@@ -27,15 +27,17 @@ from app.ap_skills.agent_validation_response import _field_score, build_aiagent_
 
 AGENT = "ap-invoice"
 DECISIONS = ["MATCHED", "PARTIALLY_MATCHED", "NOT_MATCHED", "DUPLICATE", "NON_INVOICE"]
-MODEL_KEYS = {"doc_type", "reason", "ai_insight", "confidence", "invoice", "po", "vendor_similarity", "terms", "duplicate"}
+MODEL_KEYS = {"doc_type", "reason", "ai_insight", "confidence", "invoice", "po", "vendor_similarity", "terms", "duplicate", "vendor_check"}
 COMPUTED_KEYS = {"decision", "ap_label", "ap_payment_terms", "ap_extracted", "ap_result", "ap_inv_amount", "ap_total_delta", "ap_total_score",
                  "ap_vendor_score", "ap_has_line_rows", "ap_line_average", "ap_score_raw", "ap_score", "po_decision", "ap_field_matching",
                  "ap_line_matching", "ap_po_row", "ap_terms_raw", "ap_due_from_terms", "ap_due_date", "ap_supplier_status",
-                 "ap_supplier_validation", "ap_invoice_errors", "ap_missing_lines", "ap_back_order", "ap_checked_decision"}
+                 "ap_vendor_master_status", "ap_supplier_validation", "ap_invoice_errors", "ap_missing_lines", "ap_back_order", "ap_checked_decision"}
 VALIDATORS = {"A1-NON-INVOICE-NO-LINES", "A1-LINE-HAS-CONTENT", "A1-INVOICE-HAS-NUMBER-OR-TOTAL", "A1-NO-LABEL-IN-ADDRESS",
               "A1-NO-LABEL-IN-BUYER", "A1-VENDOR-ADDRESS-NOT-BILL-TO",
               "A2-NON-INVOICE-NO-PO", "A2-NO-PO-IS-EMPTY", "A2-PO-LOOKED-UP", "A2-FOUND-PO-HAS-NUMBER", "A2-PO-LINE-EXISTS", "A2-NO-PO-LINE-NO-SIMILARITY",
-              "A3-DUPLICATE-NEEDS-INVOICE-NUMBER", "A3-DUPLICATE-ONE-KIND", "A3-TERMS-DAYS", "A3-INVOICE-DATE-ISO", "A3-INVOICE-DATE-ISO-HAS-SOURCE"}
+              "A3-DUPLICATE-NEEDS-INVOICE-NUMBER", "A3-DUPLICATE-ONE-KIND", "A3-TERMS-DAYS", "A3-INVOICE-DATE-ISO", "A3-INVOICE-DATE-ISO-HAS-SOURCE",
+              "A4-NON-INVOICE-NOT-CHECKED", "A4-NOT-FOUND-IS-EMPTY", "A4-FOUND-HAS-RECORD", "A4-MISMATCH-VALUES-DIFFER",
+              "A4-MISMATCH-ONCE-PER-FIELD"}
 
 
 def definition():
@@ -54,6 +56,20 @@ def po_line(item_no, description, quantity, rate, amount, uom="EA"):
 def no_po() -> dict[str, Any]:
     return {"found": False, "record_id": "", "po_number": "", "vendor": "", "vendor_code": "", "po_date": "", "terms": "", "currency": "",
             "total": None, "total_is_gross": False, "lines": []}
+
+
+def not_checked() -> dict[str, Any]:
+    """No vendor master in the run (the workflow chose none): the supplier is checked against the PO only."""
+    return {"checked": False, "found": False, "matched_by": "", "invoice_tax_id": "", "invoice_vendor_code": "", "record_id": "",
+            "master": {"name": "", "tax_id": "", "vendor_code": "", "address": "", "active": None}, "mismatches": []}
+
+
+def vendor_found(**master) -> dict[str, Any]:
+    """The supplier found in the vendor master by its vendor code, every detail agreeing."""
+    return {"checked": True, "found": True, "matched_by": "vendor_code", "invoice_tax_id": "123456789RT0001", "invoice_vendor_code": "VND001",
+            "record_id": "7", "mismatches": [],
+            "master": {"name": "Example Supplies Ltd", "tax_id": "123456789RT0001", "vendor_code": "VND001", "address": "1 Example Road, Toronto",
+                       "active": True, **master}}
 
 
 def invoice_output() -> dict[str, Any]:
@@ -81,6 +97,7 @@ def invoice_output() -> dict[str, Any]:
         "vendor_similarity": 1.0,
         "terms": {"basis": "NET", "net_days": 30},
         "duplicate": {"duplicate_of": "", "possible_duplicate_of": ""},
+        "vendor_check": not_checked(),
     }
 
 
@@ -123,12 +140,13 @@ def test_definition_loads_as_a_directory():
 
     assert set(d.tools) <= IMPLEMENTED and {"read_document", "load_skill", "find_record", "submit_output"} <= set(d.tools)
     assert "search_tickets" in d.tools and [(t.name, t.workflow, t.workflow_id) for t in d.tickets] == [("this_workflow", None, None)]  # this workflow
-    assert [(r.name, r.form) for r in d.records] == [("po_master", "PO Master")] and not d.records[0].fields  # every PO field is read
+    assert [(r.name, r.form, r.optional) for r in d.records] == [("po_master", "PO Master", None), ("vendor_master", None, True)]
+    assert not d.records[0].fields and not d.records[1].fields  # every field is read; the vendor master is chosen per workflow
     assert d.inputs.documents == ["documents"]
     assert d.output.routing.field == "decision" and d.output.routing.map == {k: k for k in DECISIONS}
     assert set(d.display.status_map) == set(DECISIONS)
     assert d.display.headline_amount_field == "invoice.total" and d.display.reference_field == "invoice.invoice_number"
-    assert {s.name for s in d.skills} == {"classify-document", "read-invoice", "po-match", "duplicates", "payment-terms", "output-fields"} and all(s.mode == "always" for s in d.skills)
+    assert {s.name for s in d.skills} == {"classify-document", "read-invoice", "po-match", "duplicates", "payment-terms", "output-fields", "vendor-check"} and all(s.mode == "always" for s in d.skills)
 
 
 def test_directory_loader_is_stable():
@@ -652,3 +670,96 @@ async def test_ap_result_shape_is_unchanged_by_the_new_fields():
     done = await V.finalized(invoice_output())
     header = done["ap_result"]["Extracted Invoice JSON"]["invoice_header"]
     assert "Bill To Address" not in header and "Notes" not in header  # the old agent's AIAGENTResponse has neither
+
+
+# ------------------------------------------------------------------ 4f: the supplier check in the workflow's vendor master
+def test_the_vendor_master_is_optional_and_the_runner_hides_it_when_not_chosen():
+    from app.agent_builder.overrides import apply_overrides, resolve_optional_records, validate_overrides
+
+    d = definition()
+    off = resolve_optional_records(d)
+    assert [r.name for r in off.records] == ["po_master"] and "`vendor_master`: not chosen for this workflow" in off.instructions
+    form = "3c1f8e52-6a7b-4c9d-8e0f-1a2b3c4d5e6f"
+    on = resolve_optional_records(apply_overrides(d, validate_overrides(d, {"record_sources": {"vendor_master": form}})))
+    assert {r.name: r.form_id for r in on.records}["vendor_master"] == form and "`vendor_master`: available" in on.instructions
+
+
+def test_vendor_check_skill_and_instructions_explain_the_check():
+    d = definition()
+    skill = next(s.body for s in d.skills if s.name == "vendor-check")
+    vc = d.output.json_schema["properties"]["vendor_check"]
+    assert all(f"`{k}`" in skill for k in vc["required"]) and "`vendor_master`" in skill
+    assert "Optional master forms in this run" in skill and "Optional master forms in this run" in d.instructions
+    assert "skill `vendor-check`" in d.instructions
+
+
+def _with_vendor(vc):
+    return lambda: {**invoice_output(), "vendor_check": vc()}
+
+
+@pytest.mark.parametrize("make", [_with_vendor(vendor_found), _with_vendor(lambda: {**not_checked(), "checked": True, "invoice_tax_id": "123"})])
+async def test_vendor_check_answers_fit_and_pass(make):
+    jsonschema.validate(make(), definition().output.json_schema)
+    assert await V.issues(make()) == [] and await V.issues(make(), "warn") == []
+
+
+def _mismatch(o, field="tax_id", inv="123456789RT0001", mas="999999999RT0001"):
+    o["vendor_check"]["mismatches"].append({"field": field, "invoice_value": inv, "master_value": mas})
+
+
+@pytest.mark.parametrize(
+    "vid, breaks",
+    [
+        ("A4-NON-INVOICE-NOT-CHECKED", lambda o: o.update(doc_type="other", vendor_check={**not_checked(), "checked": True})),
+        ("A4-NOT-FOUND-IS-EMPTY", lambda o: o["vendor_check"].update(found=False)),
+        ("A4-FOUND-HAS-RECORD", lambda o: o["vendor_check"].update(record_id="")),
+        ("A4-FOUND-HAS-RECORD", lambda o: o["vendor_check"].update(checked=False)),
+        ("A4-MISMATCH-VALUES-DIFFER", lambda o: _mismatch(o, mas="123456789RT0001")),
+        ("A4-MISMATCH-VALUES-DIFFER", lambda o: _mismatch(o, inv="")),
+        ("A4-MISMATCH-ONCE-PER-FIELD", lambda o: (_mismatch(o), _mismatch(o, mas="888"))),
+    ],
+)
+async def test_each_4f_validator_catches_its_mistake(vid, breaks):
+    out = {**invoice_output(), "vendor_check": vendor_found()}
+    breaks(out)
+    assert vid in await V.issues(out)
+
+
+async def test_without_a_vendor_master_the_supplier_block_is_the_old_po_check():
+    done = await V.finalized(invoice_output())
+    assert done["ap_vendor_master_status"] == "" and done["ap_supplier_status"] == "ACTIVE"
+    assert done["ap_result"]["supplier_validation"] == (await old_response(invoice_output(), done))["supplier_validation"]
+
+
+async def test_vendor_master_found_and_agreeing_is_active():
+    done = await V.finalized({**invoice_output(), "vendor_check": vendor_found()})
+    sv = done["ap_result"]["supplier_validation"]
+    assert done["ap_vendor_master_status"] == "ACTIVE"
+    assert sv["status"] == "ACTIVE" and sv["vendor_master_match"] is True and sv["source"] == "vendor_master" and sv["matched_by"] == "vendor_code"
+    assert sv["mismatch"] == [] and sv["validation_details"]["reason"] == "Supplier found in the vendor master; the invoice details agree."
+    assert sv["vendor_master_record"] == {"record_id": "7", "name": "Example Supplies Ltd", "tax_id": "123456789RT0001", "vendor_code": "VND001",
+                                          "address": "1 Example Road, Toronto", "active": True}
+    assert done["decision"] == "MATCHED" and done["ap_score"] == 100.0
+
+
+async def test_vendor_master_mismatch_lists_the_fields_and_leaves_the_decision():
+    out = {**invoice_output(), "vendor_check": vendor_found(tax_id="999999999RT0001")}
+    _mismatch(out)
+    done = await V.finalized(out)
+    sv = done["ap_result"]["supplier_validation"]
+    assert sv["status"] == "MISMATCH"
+    assert sv["mismatch"] == [{"field": "tax_id", "invoice_value": "123456789RT0001", "master_value": "999999999RT0001"}]
+    assert sv["validation_details"]["reason"] == "Supplier found in the vendor master, but 1 detail differs from the invoice."
+    assert done["decision"] == "MATCHED"  # the vendor master check does not change the decision (the PO supplier check does)
+
+
+async def test_vendor_master_inactive_and_not_found():
+    inactive = await V.finalized({**invoice_output(), "vendor_check": vendor_found(active=False)})
+    assert inactive["ap_result"]["supplier_validation"]["status"] == "INACTIVE"
+    assert inactive["ap_result"]["supplier_validation"]["validation_details"]["reason"] == "Supplier found in the vendor master, but it is not active there."
+    no_status = await V.finalized({**invoice_output(), "vendor_check": vendor_found(active=None)})
+    assert no_status["ap_result"]["supplier_validation"]["status"] == "ACTIVE"  # a master without a status field
+    missing = await V.finalized({**invoice_output(), "vendor_check": {**not_checked(), "checked": True}})
+    sv = missing["ap_result"]["supplier_validation"]
+    assert sv["status"] == "NOT_FOUND" and sv["vendor_master_match"] is False and sv["vendor_master_record"] is None and sv["matched_by"] is None
+    assert sv["validation_details"]["reason"] == "Supplier not found in the vendor master."

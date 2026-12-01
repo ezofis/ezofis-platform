@@ -4,7 +4,7 @@
 # object a node with apResult.enabled + path "ap_result" stores for the AP screens). 4b: the PO match (find_record on the PO master,
 # line pairing; the platform computes the scores and the decision). 4c: duplicates (search_tickets), the supplier check, back order,
 # payment terms and the due date, the full decision (the old agent's default checks; GL coding and 3-way matching were opt-in there
-# and wait for a GL / GRN master).
+# and wait for a GL / GRN master). 4f: the supplier check in the vendor master the workflow chooses (optional `vendor_master`).
 agent: ap-invoice
 name: AP Invoice (generic)
 description: Reads an incoming accounts-payable document, decides whether it is an invoice, reads the invoice and its lines, and builds
@@ -35,6 +35,12 @@ records:
   description: The PO master. One entry per purchase order, with its supplier (a name, or a code and a name), the PO amount and the
     order lines. Search it by its PO number field.
   form: PO Master
+# The vendor master (optional): each workflow chooses its own in the AP step's "Master forms" (recordSources). A run whose workflow chose
+# none does not have it, and the supplier is then checked against the PO only (as before). Read only.
+- name: vendor_master
+  description: The vendor master. One entry per supplier, with its name, vendor code, tax ID, address and sometimes a status. Search it
+    by the vendor code field, the tax ID field or the name field.
+  optional: true
 # Earlier tickets of the workflow the run works on (no workflow named = this one), for the duplicate check. Read only; the current
 # ticket is never returned.
 tickets:

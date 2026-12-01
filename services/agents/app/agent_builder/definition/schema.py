@@ -119,6 +119,10 @@ class RecordSource(_Strict):
 
     The form is named by ``form`` (its name in the tenant) or ``form_id``. ``key_fields`` limits the fields a search may use (empty: any
     field of the form); ``fields`` limits the fields returned (empty: every field of the form). Field names are the form's own labels.
+
+    ``optional: true``: a master each workflow may choose (node setting ``recordSources``, sent as ``overrides.record_sources``). It needs
+    no ``form``; a run whose workflow chose none does not have it (``overrides.resolve_optional_records``), so the part of the agent's
+    work that reads it is switched off. None (not false) when unset, so older definitions keep their content hash.
     """
 
     name: str = Field(min_length=1)  # what the model passes as ``source``
@@ -127,6 +131,7 @@ class RecordSource(_Strict):
     form_id: Optional[str] = None
     key_fields: list[str] = Field(default_factory=list)
     fields: list[str] = Field(default_factory=list)
+    optional: Optional[bool] = None
 
     @field_validator("name")
     @classmethod
@@ -139,8 +144,10 @@ class RecordSource(_Strict):
     def _form(self) -> "RecordSource":
         self.form = (self.form or "").strip() or None
         self.form_id = (self.form_id or "").strip() or None
-        if not self.form and not self.form_id:
-            raise ValueError("give the master form as 'form' (its name) or 'form_id'")
+        if self.optional is False:
+            self.optional = None
+        if not self.form and not self.form_id and not self.optional:
+            raise ValueError("give the master form as 'form' (its name) or 'form_id' (or mark it 'optional: true' to let each workflow choose it)")
         return self
 
 

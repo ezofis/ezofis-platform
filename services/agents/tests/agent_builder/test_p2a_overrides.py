@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from app import config
 from app.agent_builder import api as run_api
 from app.agent_builder.definition import definition_from_dict
-from app.agent_builder.overrides import apply_overrides, validate_overrides
+from app.agent_builder.overrides import apply_overrides, resolve_optional_records, validate_overrides
 from tests.agent_builder.byo_support import GATEWAY_KEY
 from tests.agent_builder.runner_support import GOOD, MemoryRepo, RuleValidator, definition, err, make_runner, submit
 
@@ -164,5 +164,71 @@ async def test_the_records_section_lists_the_masters_a_step_can_point_elsewhere(
 
     assert "records" in READ_SECTIONS and "records" not in WRITE_SECTIONS  # read only: the form is chosen per workflow step
     got = await section_value(None, {"definition": with_records().to_dict()}, "records")
-    assert got == [{"name": "po_master", "description": "The PO master.", "form": "PO Master", "form_id": None},
-                   {"name": "vendors", "description": "Vendor list.", "form": None, "form_id": PO_FORM}]
+    assert got == [{"name": "po_master", "description": "The PO master.", "form": "PO Master", "form_id": None, "optional": False},
+                   {"name": "vendors", "description": "Vendor list.", "form": None, "form_id": PO_FORM, "optional": False}]
+
+
+# ---------------------------------------------------------------- optional masters: each workflow chooses one, or the work is skipped
+VENDOR_FORM = "3c1f8e52-6a7b-4c9d-8e0f-1a2b3c4d5e6f"
+
+
+def with_optional_master(**vendor):
+    d = definition()
+    d["tools"] = [*d.get("tools", []), "find_record"]
+    d["records"] = [{"name": "po_master", "description": "The PO master.", "form": "PO Master"},
+                    {"name": "vendor_master", "description": "The vendor master.", "optional": True, **vendor}]
+    return definition_from_dict(d)
+
+
+def test_an_optional_master_needs_no_form_and_keeps_older_hashes():
+    from app.agent_builder.definition import DefinitionError
+
+    d = with_optional_master()
+    assert {r.name: r.optional for r in d.records} == {"po_master": None, "vendor_master": True}
+    assert "optional" not in d.to_dict()["records"][0]  # unset stays out of the stored form (content hash of older agents)
+    plain = definition()
+    plain["tools"] = [*plain.get("tools", []), "find_record"]
+    plain["records"] = [{"name": "po_master", "form": "PO Master", "optional": False}]
+    assert "optional" not in definition_from_dict(plain).to_dict()["records"][0]
+    plain["records"] = [{"name": "po_master"}]  # not optional: a form is still required
+    with pytest.raises((DefinitionError, ValueError)):
+        definition_from_dict(plain)
+
+
+def test_an_optional_master_the_workflow_did_not_choose_is_removed_and_the_model_is_told():
+    d = with_optional_master()
+    run = resolve_optional_records(d)
+    assert [r.name for r in run.records] == ["po_master"] and "find_record" in run.tools
+    assert "`vendor_master`: not chosen for this workflow" in run.instructions
+    assert [r.name for r in d.records] == ["po_master", "vendor_master"]  # the stored definition is unchanged
+
+
+def test_an_optional_master_the_workflow_chose_is_kept():
+    d = with_optional_master()
+    run = resolve_optional_records(apply_overrides(d, validate_overrides(d, {"record_sources": {"vendor_master": VENDOR_FORM}})))
+    assert {r.name: r.form_id for r in run.records}["vendor_master"] == VENDOR_FORM
+    assert "`vendor_master`: available" in run.instructions and "not chosen" not in run.instructions
+
+
+def test_a_definition_default_form_counts_as_chosen():
+    run = resolve_optional_records(with_optional_master(form="Vendor Master"))
+    assert [r.name for r in run.records] == ["po_master", "vendor_master"]
+
+
+def test_only_optional_masters_and_none_chosen_drops_find_record():
+    d = definition()
+    d["tools"] = [*d.get("tools", []), "find_record"]
+    d["records"] = [{"name": "vendor_master", "optional": True}]
+    run = resolve_optional_records(definition_from_dict(d))
+    assert run.records is None and "find_record" not in run.tools
+
+
+def test_an_agent_without_optional_masters_is_unchanged():
+    d = with_records()
+    assert resolve_optional_records(d) is d
+    assert resolve_optional_records(definition_from_dict(definition())) is not None
+
+
+def test_record_sources_on_an_agent_without_records_is_a_clear_error():
+    with pytest.raises(ValueError, match="unknown master"):
+        validate_overrides(definition_from_dict(definition()), {"record_sources": {"vendor_master": VENDOR_FORM}})

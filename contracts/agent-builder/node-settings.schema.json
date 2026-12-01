@@ -265,7 +265,7 @@
       "description": "autoProceedAt >= reviewBelow is checked by the editor and the engine (JSON Schema cannot compare two values)."
     },
     "recordSources": {
-      "description": "Optional: the agent's master name (a records entry, e.g. po_master) -> the form id this node uses instead (sent as overrides.record_sources). Lets each workflow use its own master form with the same agent version.",
+      "description": "Optional: the agent's master name (a records entry, e.g. po_master) -> the form id this node uses instead (sent as overrides.record_sources). Lets each workflow use its own master form with the same agent version. An optional master (records entry with optional: true, e.g. AP Invoice's vendor_master) is used only when named here.",
       "type": "object",
       "additionalProperties": {
         "type": "string",

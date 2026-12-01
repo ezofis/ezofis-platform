@@ -20,6 +20,16 @@ example "Invoice Process_MF") sets that form name when the agent is installed fo
 can copy any master's columns (PO Amount or Gross Amount, a vendor code and a vendor name, PO Line Item or PODetail) into the standard
 `po` fields. That replaces the per-master column fallbacks of the old agent.
 
+## Vendor master (optional)
+`records` also lists `vendor_master` with `optional: true` and no form: each workflow chooses its own vendor master in the AP step's
+"Master forms" (`recordSources`, sent as `overrides.record_sources`). A run whose workflow chose none does not have it (the runner
+removes it and tells the model so), and the supplier is checked against the PO only, as before. With one, the model (skill
+`vendor-check`) reads the supplier's tax ID and vendor code from the invoice and searches the master with `find_record` by vendor code,
+then tax ID, then name (exact matches), copies the entry into `vendor_check.master` and lists the details that differ (`mismatches`:
+name, tax ID, vendor code, address). The platform turns it into `supplier_validation`: ACTIVE (found, details agree), MISMATCH,
+INACTIVE (the master's status says so) or NOT_FOUND, with `vendor_master_match`, `matched_by`, `vendor_master_record` and the reason.
+The vendor master check does not change the decision or the score (the PO supplier check still does).
+
 ## Earlier tickets
 `tickets` lists one source, `this_workflow`: earlier tickets of the workflow the run works on (the current ticket is never returned). The
 duplicate check searches it with `search_tickets` by the form's invoice number field, and by the supplier field for near-duplicates.
@@ -61,7 +71,8 @@ Known differences from the old agent:
   up every invoice line billed against a PO line; the old agent took one invoice line per PO line (a kit's first piece).
 - Duplicates: an earlier ticket of this workflow with the same invoice number and supplier (the old agent also looked at its own run
   history and an invoice-history API). A possible duplicate needs a very similar number from the same supplier with the same total.
-- No vendor master: without a PO the supplier is UNVERIFIED (the old agent could ask a vendor-master API).
+- Without a vendor master chosen for the workflow and without a PO, the supplier is UNVERIFIED (the old agent could ask a vendor-master
+  API). With one, the vendor master result replaces the PO supplier check in `supplier_validation` (as the old agent's vendor master did).
 - "PO Number" scores 100 when the invoice and the PO both have one (the PO was found by that number); "Currency" is 100 when the codes
   are equal, else 0 (the old agent used a text similarity).
 - The decision label uses the default AP labels (Matched, Partially Matched, Not Matched, Duplicate, Non-Invoice), not a tenant's
@@ -85,7 +96,8 @@ showed the model can copy from OCR text. They are not part of `ap_result` (the o
 | 4b | PO match: `find_record` on the PO master, line pairing, field and line matching, score, decision, `po_row` | merged (#715) |
 | 4c | `search_tickets` duplicates, supplier check, back order, payment terms and due date, the full decision | merged (#717) |
 | 4d | Nonprod test: a copy of Invoice Process with this agent, `apResult` on and a 13-field form mapping; two tickets Matched | done (30 Nov 2026) |
-| 4e | `bill_to_address` and `notes`; addresses and the buyer without their printed labels (checks A1-NO-LABEL-*) | this package |
+| 4e | `bill_to_address` and `notes`; addresses and the buyer without their printed labels (checks A1-NO-LABEL-*) | merged (#727) |
+| 4f | Supplier check in the vendor master each workflow chooses (optional `vendor_master`, `vendor_check`, checks A4-*) | this package |
 
 Not included, as they were opt-in in the old agent and need a master the tenants do not have yet: GL coding (a GL master) and 3-way
 matching (a goods-receipt master; none on nonprod as of 30 Nov 2026). Each can be added later as one more `records` source and a skill.
