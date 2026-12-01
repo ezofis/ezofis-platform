@@ -19,6 +19,12 @@ import { createDocumentApprovalFormAndWorkflow } from '@/pages/dashboard/workflo
 import { resolvePredefinedFieldKey } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/headerSimilarity'
 import { LINE_ITEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/lineItemSchema'
 import { SYSTEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/templateSchema'
+import {
+  findFormIdByName,
+  findRepositoryIdByName,
+  findWorkflowIdByName,
+  formHasEntries,
+} from '@/pages/dashboard/workflows/accounts-payable/utils/findExistingSetupItems'
 import requestStore from '@/pages/requests/stores/useRequestStore'
 import authUserStore from '@/stores/authUserStore'
 import { StepFooter, StepLayout } from '../components/StepLayout'
@@ -565,22 +571,42 @@ const StepFour = () => {
         storageSettings,
       )
 
-      // 1. Create Folder
-      const folderRes = await createRepository(processedFolderPayload)
-      if (folderRes.error) {
-        showToast({
-          message: `Failed to create Folder: ${folderRes.error}`,
-          variant: 'error',
-        })
-        setIsSaving(false)
-        return
-      }
+      // A run that failed part-way leaves its folder, forms and workflow behind.
+      // Reuse them (by name) so clicking Activate again carries on from the
+      // step that failed instead of stopping on "folder already exists".
+      const [
+        existingFolderId,
+        existingFormId,
+        existingMasterFormId,
+        existingWorkflowId,
+      ] = await Promise.all([
+        findRepositoryIdByName(processedFolderPayload.name),
+        findFormIdByName(formPayload.settings.general.name),
+        findFormIdByName(masterFormPayload.settings.general.name),
+        findWorkflowIdByName(
+          apSetupPayloads.workflowPayload.settings.general.name,
+        ),
+      ])
 
-      const folderId =
-        folderRes.data?.repositoryId ??
-        folderRes.data?.id ??
-        folderRes.data?.folderId ??
-        folderRes.data
+      // 1. Create Folder
+      let folderId: string | number = existingFolderId
+      if (!folderId) {
+        const folderRes = await createRepository(processedFolderPayload)
+        if (folderRes.error) {
+          showToast({
+            message: `Failed to create Folder: ${folderRes.error}`,
+            variant: 'error',
+          })
+          setIsSaving(false)
+          return
+        }
+
+        folderId =
+          folderRes.data?.repositoryId ??
+          folderRes.data?.id ??
+          folderRes.data?.folderId ??
+          folderRes.data
+      }
       if (!folderId) {
         showToast({
           message: 'Folder created but did not return a valid folder ID.',
@@ -591,22 +617,25 @@ const StepFour = () => {
       }
 
       // 2. Prepare Form payload with dynamic folderId placeholder replacement
-      const processedFormPayload = replacePlaceholders(formPayload, {
-        folderId,
-      })
-      const formRes = await formApi.createForm(
-        JSON.stringify(processedFormPayload),
-      )
-      if (formRes.error) {
-        showToast({
-          message: `Failed to create Form: ${formRes.error}`,
-          variant: 'error',
+      let formId: string | number = existingFormId
+      if (!formId) {
+        const processedFormPayload = replacePlaceholders(formPayload, {
+          folderId,
         })
-        setIsSaving(false)
-        return
-      }
+        const formRes = await formApi.createForm(
+          JSON.stringify(processedFormPayload),
+        )
+        if (formRes.error) {
+          showToast({
+            message: `Failed to create Form: ${formRes.error}`,
+            variant: 'error',
+          })
+          setIsSaving(false)
+          return
+        }
 
-      const formId = formRes.data?.id ?? formRes.data?.formId ?? formRes.data
+        formId = formRes.data?.id ?? formRes.data?.formId ?? formRes.data
+      }
       if (!formId) {
         showToast({
           message: 'Form created but did not return a valid form ID.',
@@ -617,22 +646,25 @@ const StepFour = () => {
       }
 
       // 3. Create Master Form
-      const masterFormRes = await formApi.createForm(
-        JSON.stringify(masterFormPayload),
-      )
-      if (masterFormRes.error) {
-        showToast({
-          message: `Failed to create Master Form: ${masterFormRes.error}`,
-          variant: 'error',
-        })
-        setIsSaving(false)
-        return
-      }
+      let masterFormId: string | number = existingMasterFormId
+      if (!masterFormId) {
+        const masterFormRes = await formApi.createForm(
+          JSON.stringify(masterFormPayload),
+        )
+        if (masterFormRes.error) {
+          showToast({
+            message: `Failed to create Master Form: ${masterFormRes.error}`,
+            variant: 'error',
+          })
+          setIsSaving(false)
+          return
+        }
 
-      const masterFormId =
-        masterFormRes.data?.id ??
-        masterFormRes.data?.formId ??
-        masterFormRes.data
+        masterFormId =
+          masterFormRes.data?.id ??
+          masterFormRes.data?.formId ??
+          masterFormRes.data
+      }
       if (!masterFormId) {
         showToast({
           message: 'Master Form created but did not return a valid form ID.',
@@ -644,8 +676,11 @@ const StepFour = () => {
 
       // 3.5. Upload Master File (PO Master.xlsx or custom file). Skipped when the customer has no PO master file yet
       // (App only): they import it later from the PO master entries page, and no demo data goes into their App.
+      // Also skipped when an earlier run already loaded it into the existing master form.
       const poMasterSkipped =
-        !!erpSettings.skipPoMaster && !erpSettings.templateUploaded
+        (!!erpSettings.skipPoMaster && !erpSettings.templateUploaded) ||
+        (!!existingMasterFormId &&
+          (await formHasEntries(String(existingMasterFormId))))
       if (!poMasterSkipped) {
         try {
           let file: File
@@ -720,23 +755,26 @@ const StepFour = () => {
         erpSettings,
         masterFormId,
       )
-      const workflowRes = await workflowApi.createWorkflow(workflowPayload)
-      if (workflowRes.error) {
-        showToast({
-          message: `Failed to create Workflow: ${workflowRes.error}`,
-          variant: 'error',
-        })
-        setIsSaving(false)
-        return
-      }
+      let createdWorkflowId: string | number = existingWorkflowId
+      if (!createdWorkflowId) {
+        const workflowRes = await workflowApi.createWorkflow(workflowPayload)
+        if (workflowRes.error) {
+          showToast({
+            message: `Failed to create Workflow: ${workflowRes.error}`,
+            variant: 'error',
+          })
+          setIsSaving(false)
+          return
+        }
 
-      const createdWorkflowId =
-        workflowRes.payload?.id ??
-        workflowRes.payload?.data?.id ??
-        (typeof workflowRes.payload === 'string' ||
-        typeof workflowRes.payload === 'number'
-          ? String(workflowRes.payload)
-          : '')
+        createdWorkflowId =
+          workflowRes.payload?.id ??
+          workflowRes.payload?.data?.id ??
+          (typeof workflowRes.payload === 'string' ||
+          typeof workflowRes.payload === 'number'
+            ? String(workflowRes.payload)
+            : '')
+      }
 
       // If Gmail connector is used, register Gmail push and link the email-ingest mailbox
       if (

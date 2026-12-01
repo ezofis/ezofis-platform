@@ -58,7 +58,20 @@ const createForm = async (payload: any) => {
     response.data = data // Should be Form ID (String)
   } catch (e) {
     console.error(e)
-    response.error = 'Error creating form'
+    // Show the API's reason (e.g. { error: "..." }) so a failed setup says why.
+    const body = (
+      e as {
+        response?: {
+          data?: string | { error?: string; message?: string; title?: string }
+        }
+      }
+    )?.response?.data
+    const text =
+      typeof body === 'string'
+        ? body
+        : body?.error || body?.message || body?.title
+    response.error =
+      typeof text === 'string' && text.trim() ? text : 'Error creating form'
   }
   return response
 }
