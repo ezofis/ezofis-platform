@@ -1,6 +1,7 @@
 import { useLingui } from '@lingui/react/macro'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
+import { openApSetupPreview } from '@/pages/dashboard/workflows/setupPreview'
 import useSettingsOriginBreadcrumbs from '@/pages/settings/hooks/useSettingsOriginBreadcrumbs'
 import AiWorkflowBuilder from './components/AiWorkflowBuilder'
 import Table from './components/Table'
@@ -39,6 +40,11 @@ const WorkflowsPage = () => {
             params: { workflowId: 'new' },
             to: '/workflow-builder/$workflowId',
           })
+        }}
+        onApSetup={() => {
+          // The AP setup runs on the dashboard, as it does after onboarding.
+          openApSetupPreview()
+          void navigate({ to: '/' })
         }}
         onBack={() => setShowAiBuilder(false)}
         onManualCreate={() => {

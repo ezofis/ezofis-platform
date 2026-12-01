@@ -247,7 +247,9 @@ const DashboardPage = () => {
 
   // Default AP command center is for the Accounts Payable workflow only.
   // A repository with the same name uses the repository dashboard.
+  // A running AP setup always shows here, also when another folder or workflow (e.g. from the DMS setup) is selected.
   const isApDashboard =
+    isSetupStarted ||
     (isWorkflowSource && isAccountsPayableName(selectedName)) ||
     (!selectedSource && (!repositoryId || repositoryId === 'ap'))
 

@@ -1,5 +1,6 @@
 import authUserStore from '../../stores/authUserStore'
 import { axiosV6 } from '../axios'
+import { isNameTakenError } from '../createFolder'
 import { connectWatchFox } from '../emailIngest'
 
 const createProcessTransaction = async (payload: any) => {
@@ -73,7 +74,8 @@ const createWorkflow = async (payload: any) => {
   } catch (e: any) {
     console.error(e)
 
-    if (e.response?.status === 406) {
+    response.nameTaken = isNameTakenError(e, [406])
+    if (response.nameTaken) {
       response.error = 'workflow with the given name already exists'
     } else {
       response.error = 'error creating workflow'

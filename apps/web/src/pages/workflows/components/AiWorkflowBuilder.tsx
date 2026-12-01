@@ -18,6 +18,8 @@ import {
 
 interface AiWorkflowBuilderProps {
   onApply: (payload: any, promptName: string) => void
+  /** Opens the guided Accounts Payable setup (email, ERP, storage), the same one onboarding starts. */
+  onApSetup?: () => void
   onBack: () => void
   onManualCreate?: () => void
 }
@@ -52,6 +54,7 @@ const SAMPLE_PROMPTS = [
 
 export default function AiWorkflowBuilder({
   onApply,
+  onApSetup,
   onBack,
   onManualCreate,
 }: AiWorkflowBuilderProps) {
@@ -205,6 +208,28 @@ export default function AiWorkflowBuilder({
               )
             })}
           </div>
+
+          {onApSetup && (
+            <div className='mt-2 flex w-full flex-col items-start gap-3 rounded-2xl border border-gray-4 bg-surface-primary p-4 shadow-xs transition-colors hover:border-primary-9/50 sm:flex-row sm:items-center'>
+              <div className='flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-2 text-primary-10'>
+                <Icon className='size-5' name='lucide:receipt-text' />
+              </div>
+              <div className='min-w-0 flex-1 text-left'>
+                <p className='text-sm font-semibold text-gray-12'>
+                  {t`Accounts Payable automation`}
+                </p>
+                <p className='mt-0.5 text-xs text-gray-10'>
+                  {t`Guided setup: connect email, ERP and storage, and the AP agent processes your invoices.`}
+                </p>
+              </div>
+              <Button
+                label={t`Get started`}
+                size='sm'
+                suffixIcon='lucide:arrow-right'
+                onClick={onApSetup}
+              />
+            </div>
+          )}
 
           <div className='mt-2 flex items-center justify-center gap-2 text-xs text-gray-9'>
             <span>{t`Or prefer to build from scratch?`}</span>

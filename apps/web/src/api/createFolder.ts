@@ -18,6 +18,7 @@ export const createRepository = async (payload: any) => {
   } catch (e) {
     console.error(e)
     response.error = apiErrorMessage(e, 'Error creating folder')
+    response.nameTaken = isNameTakenError(e, [409])
   }
   return response
 }
@@ -84,6 +85,18 @@ export const deleteRepository = async (id: string) => {
 const tenantHeaders = () => {
   const tenantId = authUserStore.getState().session?.tenantId || ''
   return tenantId ? { 'X-Tenant-Id': tenantId } : undefined
+}
+
+/**
+ * True when the API refused a create because the name is in use. Folders answer 409, forms 406, workflows 406 or
+ * 400 "... already exists".
+ */
+export const isNameTakenError = (e: unknown, statuses: number[]) => {
+  const res = (e as { response?: { data?: unknown; status?: number } })
+    ?.response
+  if (!res?.status) return false
+  if (statuses.includes(res.status)) return true
+  return res.status === 400 && /already exist/i.test(apiErrorMessage(e, ''))
 }
 
 const apiErrorMessage = (e: unknown, fallback: string): string => {

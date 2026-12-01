@@ -15,16 +15,20 @@ import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn } from '@/components/common/animations'
 import apSetupPayloads from '@/pages/dashboard/workflows/accounts-payable/constants/apSetupPayloads.json'
 import setupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
+import {
+  clearApSetupProgress,
+  readApSetupProgress,
+  saveApSetupProgress,
+} from '@/pages/dashboard/workflows/accounts-payable/utils/apSetupProgress'
+import { formHasEntries } from '@/pages/dashboard/workflows/accounts-payable/utils/findExistingSetupItems'
+import {
+  createWithFreeName,
+  withGeneralName,
+} from '@/pages/dashboard/workflows/accounts-payable/utils/freeName'
 import { createDocumentApprovalFormAndWorkflow } from '@/pages/dashboard/workflows/document-approval/createDocumentApproval'
 import { resolvePredefinedFieldKey } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/headerSimilarity'
 import { LINE_ITEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/lineItemSchema'
 import { SYSTEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/templateSchema'
-import {
-  findFormIdByName,
-  findRepositoryIdByName,
-  findWorkflowIdByName,
-  formHasEntries,
-} from '@/pages/dashboard/workflows/accounts-payable/utils/findExistingSetupItems'
 import requestStore from '@/pages/requests/stores/useRequestStore'
 import authUserStore from '@/stores/authUserStore'
 import { StepFooter, StepLayout } from '../components/StepLayout'
@@ -571,27 +575,24 @@ const StepFour = () => {
         storageSettings,
       )
 
-      // A run that failed part-way leaves its folder, forms and workflow behind.
-      // Reuse them (by name) so clicking Activate again carries on from the
-      // step that failed instead of stopping on "folder already exists".
-      const [
-        existingFolderId,
-        existingFormId,
-        existingMasterFormId,
-        existingWorkflowId,
-      ] = await Promise.all([
-        findRepositoryIdByName(processedFolderPayload.name),
-        findFormIdByName(formPayload.settings.general.name),
-        findFormIdByName(masterFormPayload.settings.general.name),
-        findWorkflowIdByName(
-          apSetupPayloads.workflowPayload.settings.general.name,
-        ),
-      ])
+      // A run that failed part-way left its folder, forms and workflow behind: reuse those (remembered by id), so
+      // clicking Activate again carries on from the step that failed. Items the user made themselves are never
+      // reused: when "Accounts Payable" (or another setup name) is already taken, the setup gets the next free name
+      // ("Accounts Payable 2", ...).
+      const {
+        folderId: existingFolderId = '',
+        formId: existingFormId = '',
+        masterFormId: existingMasterFormId = '',
+        workflowId: existingWorkflowId = '',
+      } = readApSetupProgress()
 
       // 1. Create Folder
       let folderId: string | number = existingFolderId
       if (!folderId) {
-        const folderRes = await createRepository(processedFolderPayload)
+        const { res: folderRes } = await createWithFreeName(
+          processedFolderPayload.name,
+          (name) => createRepository({ ...processedFolderPayload, name }),
+        )
         if (folderRes.error) {
           showToast({
             message: `Failed to create Folder: ${folderRes.error}`,
@@ -606,6 +607,7 @@ const StepFour = () => {
           folderRes.data?.id ??
           folderRes.data?.folderId ??
           folderRes.data
+        if (folderId) saveApSetupProgress({ folderId: String(folderId) })
       }
       if (!folderId) {
         showToast({
@@ -622,8 +624,12 @@ const StepFour = () => {
         const processedFormPayload = replacePlaceholders(formPayload, {
           folderId,
         })
-        const formRes = await formApi.createForm(
-          JSON.stringify(processedFormPayload),
+        const { res: formRes } = await createWithFreeName(
+          formPayload.settings.general.name,
+          (name) =>
+            formApi.createForm(
+              JSON.stringify(withGeneralName(processedFormPayload, name)),
+            ),
         )
         if (formRes.error) {
           showToast({
@@ -635,6 +641,7 @@ const StepFour = () => {
         }
 
         formId = formRes.data?.id ?? formRes.data?.formId ?? formRes.data
+        if (formId) saveApSetupProgress({ formId: String(formId) })
       }
       if (!formId) {
         showToast({
@@ -648,8 +655,12 @@ const StepFour = () => {
       // 3. Create Master Form
       let masterFormId: string | number = existingMasterFormId
       if (!masterFormId) {
-        const masterFormRes = await formApi.createForm(
-          JSON.stringify(masterFormPayload),
+        const { res: masterFormRes } = await createWithFreeName(
+          masterFormPayload.settings.general.name,
+          (name) =>
+            formApi.createForm(
+              JSON.stringify(withGeneralName(masterFormPayload, name)),
+            ),
         )
         if (masterFormRes.error) {
           showToast({
@@ -664,6 +675,8 @@ const StepFour = () => {
           masterFormRes.data?.id ??
           masterFormRes.data?.formId ??
           masterFormRes.data
+        if (masterFormId)
+          saveApSetupProgress({ masterFormId: String(masterFormId) })
       }
       if (!masterFormId) {
         showToast({
@@ -757,7 +770,11 @@ const StepFour = () => {
       )
       let createdWorkflowId: string | number = existingWorkflowId
       if (!createdWorkflowId) {
-        const workflowRes = await workflowApi.createWorkflow(workflowPayload)
+        const { res: workflowRes } = await createWithFreeName(
+          apSetupPayloads.workflowPayload.settings.general.name,
+          (name) =>
+            workflowApi.createWorkflow(withGeneralName(workflowPayload, name)),
+        )
         if (workflowRes.error) {
           showToast({
             message: `Failed to create Workflow: ${workflowRes.error}`,
@@ -774,6 +791,8 @@ const StepFour = () => {
           typeof workflowRes.payload === 'number'
             ? String(workflowRes.payload)
             : '')
+        if (createdWorkflowId)
+          saveApSetupProgress({ workflowId: String(createdWorkflowId) })
       }
 
       // If Gmail connector is used, register Gmail push and link the email-ingest mailbox
@@ -832,6 +851,9 @@ const StepFour = () => {
           configuration: 1,
         })
       }
+
+      // Everything is made: a later AP setup starts fresh (with free names) instead of reusing these.
+      clearApSetupProgress()
 
       // Setup is done: go straight to the "Try with Sample Invoice" request page (no popup).
       closeNewRequest()

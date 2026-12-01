@@ -1,6 +1,7 @@
 import { getCurrentFormUser } from '@/utils/currentFormUser'
 import authUserStore from '../../stores/authUserStore'
 import { axiosV6 } from '../axios'
+import { isNameTakenError } from '../createFolder'
 
 const getFormDataById = async (id: string) => {
   const response: any = { data: null, error: '' }
@@ -72,6 +73,7 @@ const createForm = async (payload: any) => {
         : body?.error || body?.message || body?.title
     response.error =
       typeof text === 'string' && text.trim() ? text : 'Error creating form'
+    response.nameTaken = isNameTakenError(e, [406])
   }
   return response
 }
