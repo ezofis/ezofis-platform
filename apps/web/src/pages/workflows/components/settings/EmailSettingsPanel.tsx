@@ -183,6 +183,56 @@ export default function EmailSettingsPanel({
     )
   }
 
+  // A Gmail / Outlook node with no mailbox yet starts on the mailbox already connected in this account (for example the
+  // one picked in the AP setup). It happens once per node (connectionDefaulted), so a mailbox the user clears stays clear.
+  useEffect(() => {
+    if (nodeData.connection || nodeData.connectorId) return
+    if (nodeData.connectionDefaulted) return
+    if (!Array.isArray(apiConnections) || apiConnections.length === 0) return
+    type Conn = {
+      email?: string
+      externalAccountEmail?: string
+      id?: number | string | null
+      name?: string
+    }
+    const first = (apiConnections as Conn[]).find((item) => item?.id != null)
+    if (!first) return
+    const id = String(first.id)
+    const email = first.externalAccountEmail || first.email || ''
+    setNodes((nodes) =>
+      nodes.map((n) =>
+        n.id === currentNode?.id
+          ? {
+              ...n,
+              data: {
+                ...n.data,
+                account: email || first.name || '',
+                connection: id,
+                connectionDefaulted: true,
+                connectionLabel: email || first.name || id,
+                connectorId: id,
+                externalAccountEmail: email,
+                mailInitiate: {
+                  ...(n.data?.mailInitiate as
+                    Record<string, unknown> | undefined),
+                  connectorId: id,
+                  connectorType: provider.toUpperCase(),
+                },
+              },
+            }
+          : n,
+      ),
+    )
+  }, [
+    apiConnections,
+    currentNode?.id,
+    nodeData.connection,
+    nodeData.connectionDefaulted,
+    nodeData.connectorId,
+    provider,
+    setNodes,
+  ])
+
   // Connection Success Listener — same payload as AP onboarding
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
