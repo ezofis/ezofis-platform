@@ -7,6 +7,7 @@ import Icon from '@/components/base/icon/Icon'
 import {
   billingConfigQueryKey,
   getCheckoutStatus,
+  getCurrentLicense,
   licenseQueryKey,
 } from '@/features/license/api'
 import {
@@ -24,7 +25,7 @@ import '@/features/license/license.css'
 const MAX_POLLS = 60
 /** Waiting while the user pays in the Stripe tab: keep asking for up to 30 minutes. */
 const MAX_POLLS_WAITING = 900
-/** Keep the all-green checklist on screen this long before opening the workspace. */
+/** Keep the all-green checklist on screen this long before opening License & Subscription. */
 const GO_HOME_DELAY_MS = 1200
 
 type StepState = 'done' | 'todo' | 'wait'
@@ -32,8 +33,8 @@ type StepState = 'done' | 'todo' | 'wait'
 /**
  * /upgrade/success?session_id=…: Stripe sends the admin back here after paying for Starter. Shows a receipt while the
  * API confirms the payment, issues and applies the Starter key and emails key, certificate and receipt (the receipt
- * is emailed and Settings, License & Subscription has the subscription). Once every step is green it opens the
- * workspace by itself.
+ * is emailed and Settings, License & Subscription has the subscription). Once every step is green it opens
+ * Settings, License & Subscription by itself.
  */
 const CheckoutSuccessPage = () => {
   const { t } = useLingui()
@@ -67,6 +68,18 @@ const CheckoutSuccessPage = () => {
   const data = status.data
   const state = data?.state
   const payment = data?.payment ?? null
+  // An API that lost track of its own activation keeps answering "activating" although the key is applied: the
+  // workspace's license then already shows the paid plan, so take that as done.
+  const appliedLicense = useQuery({
+    enabled: state === 'activating',
+    queryFn: getCurrentLicense,
+    queryKey: [...licenseQueryKey, 'checkout', sessionId],
+    refetchInterval: 3000,
+  })
+  const active =
+    state === 'active' ||
+    (state === 'activating' &&
+      Boolean(appliedLicense.data?.isPaid && !appliedLicense.data.isTrial))
 
   useEffect(() => {
     if (status.dataUpdatedAt) setPolls((n) => n + 1)
@@ -94,10 +107,10 @@ const CheckoutSuccessPage = () => {
   }, [hosting, sessionId])
 
   useEffect(() => {
-    if (state !== 'active') return
+    if (!active) return
     let gone = false
     // Paid now: the trial chip, lock and view-only mode go away; Create sandbox appears. Refresh all of it, show the
-    // green checklist for a moment, then open the workspace (no success page or popup).
+    // green checklist for a moment, then open Settings → License & Subscription (no extra click or popup).
     setOpen({ viewOnly: false })
     const refreshed = Promise.allSettled([
       queryClient.invalidateQueries({ queryKey: licenseQueryKey }),
@@ -106,12 +119,18 @@ const CheckoutSuccessPage = () => {
     ])
     const shown = new Promise((r) => setTimeout(r, GO_HOME_DELAY_MS))
     void Promise.all([refreshed, shown]).then(() => {
-      if (!gone) void navigate({ replace: true, to: '/' })
+      if (gone) return
+      openSettingsPage('license')
+      void navigate({
+        replace: true,
+        search: { page: 'license' },
+        to: '/settings',
+      })
     })
     return () => {
       gone = true
     }
-  }, [state, queryClient, setOpen, load, navigate])
+  }, [active, queryClient, setOpen, load, navigate])
 
   const goHome = () => void navigate({ to: '/' })
   /** Payment cancelled: back to Settings → License & Subscription, on Billing details with the form kept. */
@@ -126,11 +145,11 @@ const CheckoutSuccessPage = () => {
   }
   const waiting =
     Boolean(sessionId) &&
+    !active &&
     !status.error &&
     (status.isLoading || state === 'pending' || state === 'activating') &&
     polls < maxPolls
   const failed = Boolean(status.error) || state === 'failed'
-  const active = state === 'active'
   const paid = Boolean(payment) || active
 
   const steps: { label: string; note?: string; state: StepState }[] = [
@@ -156,7 +175,7 @@ const CheckoutSuccessPage = () => {
   ]
 
   let title = t`Starter plan is active`
-  let subtitle = t`Taking you to your workspace…`
+  let subtitle = t`Taking you to License & Subscription…`
   let tone: 'bad' | 'ok' | 'wait' = 'ok'
   if (!sessionId) {
     title = t`No payment to check`

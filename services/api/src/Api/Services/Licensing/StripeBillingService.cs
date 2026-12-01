@@ -402,22 +402,30 @@ public sealed class StripeBillingService(
             keyId = await db.LaBillingSubscriptions.AsNoTracking().Where(b => b.TenantId == tenantId).Select(b => b.KeyId).FirstAsync(ct);
             if (claimed == 0)
             {
-                return keyId == Claimed
-                    ? new CheckoutStatus("activating", Payment: payment)
-                    : new CheckoutStatus("active", License: await apply.GetCurrentAsync(tenantId, ct), Payment: payment, KeyId: keyId);
+                if (keyId != Claimed)
+                    return new CheckoutStatus("active", License: await apply.GetCurrentAsync(tenantId, ct), Payment: payment, KeyId: keyId);
+                // Claimed, but the plan may already be applied by a call that stopped before recording its key
+                // (older builds let a cancelled request leave the claim behind): the paid license means it is done.
+                var current = await apply.GetCurrentAsync(tenantId, ct);
+                return current is { IsPaid: true, IsTrial: false }
+                    ? new CheckoutStatus("active", License: current, Payment: payment)
+                    : new CheckoutStatus("activating", Payment: payment);
             }
         }
 
+        // Once claimed, finish even if the caller goes away (a closed tab or a dropped poll): stopping half way would
+        // leave the claim behind and the success page on "activating" for good.
+        var done = CancellationToken.None;
         try
         {
-            keyId = await IssueAndApplyAsync(tenantId, session, periodEnd, payment, ct);
-            await SetRowAsync(tenantId, b => { b.KeyId = keyId; b.LastError = null; }, ct);
-            return new CheckoutStatus("active", License: await apply.GetCurrentAsync(tenantId, ct), Payment: payment, KeyId: keyId);
+            keyId = await IssueAndApplyAsync(tenantId, session, periodEnd, payment, done);
+            await SetRowAsync(tenantId, b => { b.KeyId = keyId; b.LastError = null; }, done);
+            return new CheckoutStatus("active", License: await apply.GetCurrentAsync(tenantId, done), Payment: payment, KeyId: keyId);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
             logger.LogError(ex, "Stripe activation failed for tenant {TenantId}, session {SessionId}.", tenantId, sessionId);
-            await SetRowAsync(tenantId, b => { b.KeyId = null; b.LastError = ex.Message; }, ct);
+            await SetRowAsync(tenantId, b => { b.KeyId = null; b.LastError = ex.Message; }, done);
             return new CheckoutStatus("failed",
                 "Your payment went through, but the plan could not be activated automatically. EZOFIS has been told and will activate it for you.",
                 Payment: payment);

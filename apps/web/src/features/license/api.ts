@@ -312,6 +312,8 @@ export const getCheckoutStatus = async (sessionId: string) =>
   (
     await axiosV6.get<CheckoutStatus>(
       `license/billing/checkout/${encodeURIComponent(sessionId)}`,
+      // The 2 s poll must never abort the call that is issuing the key: the API would stop half way.
+      { skipCancellation: true },
     )
   ).data
 

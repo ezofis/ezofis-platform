@@ -30,6 +30,9 @@ type Form = {
 
 type Group = 'address' | 'email' | 'gst' | 'name'
 
+/** Turned off for now: true brings back the pencil (on hover) that edits each billing detail. */
+const BILLING_DETAILS_EDITABLE = false
+
 const fromSub = (sub?: null | SubscriptionDetails): Form => ({
   city: sub?.billTo?.city ?? '',
   country: sub?.billTo?.country ?? 'IN',
@@ -191,15 +194,17 @@ export default function PaidBillingDetails({
       ) : (
         <div className='pln-kv-value'>
           <span className={cn(!value && 'empty')}>{value || t`Not added`}</span>
-          <IconButton
-            aria-label={t`Edit ${label}`}
-            className='pln-kv-edit'
-            color='gray'
-            icon='lucide:pencil'
-            size='sm'
-            variant='ghost'
-            onClick={() => startEdit(group)}
-          />
+          {BILLING_DETAILS_EDITABLE && (
+            <IconButton
+              aria-label={t`Edit ${label}`}
+              className='pln-kv-edit'
+              color='gray'
+              icon='lucide:pencil'
+              size='sm'
+              variant='ghost'
+              onClick={() => startEdit(group)}
+            />
+          )}
         </div>
       )}
     </div>
