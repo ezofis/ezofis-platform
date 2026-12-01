@@ -1576,7 +1576,11 @@ const Request = ({
   const currentAgentData = useMemo(() => {
     // Generic Agent node run: insight text and 0..100 score for the header.
     if (!qualifyResponse?.qualifier_result && genericHeader.insight) {
-      return { reason: genericHeader.insight, score: genericHeader.score }
+      return {
+        decision: genericHeader.decision || undefined,
+        reason: genericHeader.insight,
+        score: genericHeader.score,
+      }
     }
     // For Generic Workflows where AI Insights comes from Qualify Agent Response
     if (qualifyResponse?.qualifier_result) {

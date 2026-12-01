@@ -491,15 +491,25 @@ export { isEmpty as isEmptyValue, isPlainObject }
 export type GenericHeaderFacts = {
   amount: number | null
   currency: string | null
+  /** The newest finished run's result for the header chip (its display chip, else its outcome: NOT_MATCHED -> Not Matched). */
+  decision: string
   insight: string
   /** 0..100, what the header ring takes. */
   score: number | undefined
 }
 
+/** `NOT_MATCHED` -> `Not Matched` (what the ticket header chip shows). */
+export const outcomeLabel = (outcome: string) =>
+  outcome
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+    .trim()
+
 /**
- * Header amount, score badge and AI-insight text from the stored runs: each
- * fact comes from the newest finished run that has it, so a later node without
- * an amount does not blank the amount an earlier node produced.
+ * Header amount, score badge, result chip and AI-insight text from the stored
+ * runs: each fact comes from the newest finished run that has it, so a later
+ * node without an amount does not blank the amount an earlier node produced.
  */
 export const genericHeaderFacts = (
   runs: InstanceAgentRun[],
@@ -518,9 +528,14 @@ export const genericHeaderFacts = (
   }
   const amount = first((r) => r.display?.headline_amount)
   const score = first((r) => r.display?.score)
+  const decision = first(
+    (r) =>
+      r.display?.chip?.label || (r.outcome ? outcomeLabel(r.outcome) : null),
+  )
   return {
     amount: amount === null ? null : Number(amount),
     currency: first((r) => r.display?.currency) as string | null,
+    decision: String(decision ?? ''),
     insight: String(first((r) => r.display?.insight ?? r.insight) ?? ''),
     score: scorePercent(score === null ? null : Number(score)),
   }
