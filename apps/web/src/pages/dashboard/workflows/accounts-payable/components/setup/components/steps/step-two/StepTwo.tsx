@@ -1,11 +1,14 @@
 import { useLingui } from '@lingui/react/macro'
-import { useEffect } from 'react'
 import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
+import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn, AnimateSlideUp } from '@/components/common/animations'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import setupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
-import { openApOAuthAuthorize } from '@/pages/dashboard/workflows/accounts-payable/utils/oauthAuthorize'
+import {
+  openApOAuthAuthorize,
+  useApOAuthResult,
+} from '@/pages/dashboard/workflows/accounts-payable/utils/oauthAuthorize'
 import { LINE_ITEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/lineItemSchema'
 import { SYSTEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/templateSchema'
 import authUserStore from '@/stores/authUserStore'
@@ -32,49 +35,31 @@ const StepTwo = () => {
       erpSettings.system as (typeof OAUTH_ERP_SYSTEMS)[number],
     )
 
-  useEffect(() => {
-    const handleMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin) return
-      if (event.data.type !== 'CONNECTION_SUCCESS') return
-
-      const externalAccountEmail =
-        typeof event.data.externalAccountEmail === 'string'
-          ? event.data.externalAccountEmail
-          : typeof event.data.email === 'string'
-            ? event.data.email
-            : ''
-      const connectorId =
-        typeof event.data.connectorId === 'string' ? event.data.connectorId : ''
-      const connector =
-        typeof event.data.connector === 'string' ? event.data.connector : ''
-      const current = setupStore.getState().erpSettings
-
-      if (
-        !current.system ||
-        !OAUTH_ERP_SYSTEMS.includes(
-          current.system as (typeof OAUTH_ERP_SYSTEMS)[number],
-        )
-      ) {
-        return
-      }
-
-      setErpSettings({
-        ...current,
-        account:
-          externalAccountEmail ||
-          connector ||
-          session?.email ||
-          current.account ||
-          '',
-        connectorId,
-        isConnected: true,
-        isConnecting: false,
+  // Back from the QuickBooks sign-in (same tab, see openApOAuthAuthorize).
+  useApOAuthResult('AP_ERP', (result) => {
+    const current = setupStore.getState().erpSettings
+    if (!result.succeeded || !result.connectorId) {
+      setErpSettings({ ...current, isConnected: false, isConnecting: false })
+      showToast({
+        message:
+          result.error ||
+          t`We couldn't connect ${current.system}. Please try again.`,
+        variant: 'error',
       })
+      return
     }
-
-    window.addEventListener('message', handleMessage)
-    return () => window.removeEventListener('message', handleMessage)
-  }, [session?.email, setErpSettings])
+    setErpSettings({
+      ...current,
+      account:
+        result.externalAccountEmail ||
+        result.connectorName ||
+        session?.email ||
+        '',
+      connectorId: result.connectorId,
+      isConnected: true,
+      isConnecting: false,
+    })
+  })
 
   const handleConnect = async () => {
     setErpSettings({
@@ -82,9 +67,13 @@ const StepTwo = () => {
       isConnecting: true,
     })
 
-    const { error } = await openApOAuthAuthorize(erpSettings.system)
+    const { error } = await openApOAuthAuthorize(erpSettings.system, 'AP_ERP')
     if (error) {
       console.error(error)
+      showToast({
+        message: t`We couldn't start the ${erpSettings.system} sign-in. Please try again.`,
+        variant: 'error',
+      })
       setErpSettings({
         ...erpSettings,
         isConnecting: false,

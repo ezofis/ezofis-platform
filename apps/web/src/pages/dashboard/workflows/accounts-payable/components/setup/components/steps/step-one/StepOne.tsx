@@ -1,12 +1,13 @@
 import { useLingui } from '@lingui/react/macro'
-import { useEffect } from 'react'
 import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
 import Divider from '@/components/base/Divider'
 import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn, AnimateSlideUp } from '@/components/common/animations'
-import connectorApi from '@/api/connector'
-import { openApOAuthAuthorize } from '@/pages/dashboard/workflows/accounts-payable/utils/oauthAuthorize'
+import {
+  openApOAuthAuthorize,
+  useApOAuthResult,
+} from '@/pages/dashboard/workflows/accounts-payable/utils/oauthAuthorize'
 import authUserStore from '@/stores/authUserStore'
 import setupStore from '../../../../../stores/useSetupStore'
 import { StepFooter, StepLayout } from '../components/StepLayout'
@@ -20,52 +21,30 @@ const StepOne = () => {
   const setEmailSettings = setupStore((state) => state.setEmailSettings)
   const session = authUserStore((state) => state.session)
 
-  useEffect(() => {
-    const handleMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin) return
-      if (event.data.type !== 'CONNECTION_SUCCESS') return
-
-      const externalAccountEmail =
-        typeof event.data.externalAccountEmail === 'string'
-          ? event.data.externalAccountEmail
-          : typeof event.data.email === 'string'
-            ? event.data.email
-            : ''
-      const connectorId =
-        typeof event.data.connectorId === 'string' ? event.data.connectorId : ''
-      const connector =
-        typeof event.data.connector === 'string' ? event.data.connector : ''
-      const current = setupStore.getState().emailSettings
-      const connectedEmail =
-        externalAccountEmail || session?.email || current.email || ''
-
-      if (
-        !current.provider ||
-        current.provider === 'DIRECT_UPLOAD' ||
-        current.provider === 'Custom'
-      ) {
-        return
-      }
-
-      setEmailSettings({
-        ...current,
-        account: connectedEmail || connector,
-        connectorId,
-        email: connectedEmail,
-        isConnected: true,
-        isConnecting: false,
+  // Back from the Gmail / Outlook sign-in (same tab, see openApOAuthAuthorize). /auth already turned on
+  // Gmail push for the new connection.
+  useApOAuthResult('AP_EMAIL', (result) => {
+    const current = setupStore.getState().emailSettings
+    if (!result.succeeded || !result.connectorId) {
+      setEmailSettings({ ...current, isConnected: false, isConnecting: false })
+      showToast({
+        autoClose: 6000,
+        message: t`Unable to connect ${providerLabel} at the moment. You can get started with Quick Drop and connect ${providerLabel} later in settings.`,
+        variant: 'info',
       })
-
-      if (current.provider === 'gmail' && connectorId) {
-        void connectorApi.enableGmailPush(connectorId).catch((err) => {
-          console.warn('Failed to enable Gmail push:', err)
-        })
-      }
+      return
     }
-
-    window.addEventListener('message', handleMessage)
-    return () => window.removeEventListener('message', handleMessage)
-  }, [session?.email, setEmailSettings])
+    const connectedEmail =
+      result.externalAccountEmail || session?.email || current.email || ''
+    setEmailSettings({
+      ...current,
+      account: connectedEmail || result.connectorName || '',
+      connectorId: result.connectorId,
+      email: connectedEmail,
+      isConnected: true,
+      isConnecting: false,
+    })
+  })
 
   const handleConnect = async () => {
     setEmailSettings({
@@ -73,7 +52,10 @@ const StepOne = () => {
       isConnecting: true,
     })
 
-    const { error } = await openApOAuthAuthorize(emailSettings.provider)
+    const { error } = await openApOAuthAuthorize(
+      emailSettings.provider,
+      'AP_EMAIL',
+    )
     if (error) {
       console.error(error)
       // Not shown as an error: an info toast points to Quick Drop as another way to start.

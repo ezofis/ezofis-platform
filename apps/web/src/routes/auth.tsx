@@ -279,7 +279,12 @@ function AuthPage() {
         // GCP from the folder wizard: signing in is only half of it. Check EZOFIS can write to the bucket before
         // saying "connected", so the page shows one honest result.
         let storageCheckError: string | undefined
-        if (returnInfo && normalizedProvider === 'GCP') {
+        // Not for the AP setup (connectorType AP_*): it signs in to GCP without a bucket.
+        if (
+          returnInfo &&
+          normalizedProvider === 'GCP' &&
+          !returnInfo.connectorType.startsWith('AP_')
+        ) {
           const check = await connectorApi.testStorageConnection(
             'GCP',
             details.id,

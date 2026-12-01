@@ -1,10 +1,13 @@
 import { useLingui } from '@lingui/react/macro'
-import { useEffect } from 'react'
 import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
+import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn, AnimateSlideUp } from '@/components/common/animations'
 import setupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
-import { openApOAuthAuthorize } from '@/pages/dashboard/workflows/accounts-payable/utils/oauthAuthorize'
+import {
+  openApOAuthAuthorize,
+  useApOAuthResult,
+} from '@/pages/dashboard/workflows/accounts-payable/utils/oauthAuthorize'
 import authUserStore from '@/stores/authUserStore'
 import { StepFooter, StepLayout } from '../components/StepLayout'
 import StorageSystem from './components/StorageSystem'
@@ -16,49 +19,35 @@ const StepThree = () => {
   const setStorageSettings = setupStore((state) => state.setStorageSettings)
   const session = authUserStore((state) => state.session)
 
-  useEffect(() => {
-    const handleMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin) return
-      if (event.data.type !== 'CONNECTION_SUCCESS') return
-
-      const externalAccountEmail =
-        typeof event.data.externalAccountEmail === 'string'
-          ? event.data.externalAccountEmail
-          : typeof event.data.email === 'string'
-            ? event.data.email
-            : ''
-      const connectorId =
-        typeof event.data.connectorId === 'string' ? event.data.connectorId : ''
-      const connector =
-        typeof event.data.connector === 'string' ? event.data.connector : ''
-      const current = setupStore.getState().storageSettings
-
-      if (
-        !current.system ||
-        current.system === 'Included storage' ||
-        current.system === 'Default Storage' ||
-        current.system === 'Available Storage'
-      ) {
-        return
-      }
-
+  // Back from the OneDrive / Google Drive / GCP sign-in (same tab, see openApOAuthAuthorize).
+  useApOAuthResult('AP_STORAGE', (result) => {
+    const current = setupStore.getState().storageSettings
+    if (!result.succeeded || !result.connectorId) {
       setStorageSettings({
         ...current,
-        account:
-          externalAccountEmail ||
-          connector ||
-          session?.email ||
-          current.account ||
-          '',
-        connectorId,
-        isConnected: true,
+        isConnected: false,
         isConnecting: false,
       })
+      showToast({
+        message:
+          result.error ||
+          t`We couldn't connect ${current.system}. Please try again.`,
+        variant: 'error',
+      })
+      return
     }
-
-    window.addEventListener('message', handleMessage)
-    return () => window.removeEventListener('message', handleMessage)
-  }, [session?.email, setStorageSettings])
+    setStorageSettings({
+      ...current,
+      account:
+        result.externalAccountEmail ||
+        result.connectorName ||
+        session?.email ||
+        '',
+      connectorId: result.connectorId,
+      isConnected: true,
+      isConnecting: false,
+    })
+  })
 
   const handleConnect = async () => {
     setStorageSettings({
@@ -66,9 +55,16 @@ const StepThree = () => {
       isConnecting: true,
     })
 
-    const { error } = await openApOAuthAuthorize(storageSettings.system)
+    const { error } = await openApOAuthAuthorize(
+      storageSettings.system,
+      'AP_STORAGE',
+    )
     if (error) {
       console.error(error)
+      showToast({
+        message: t`We couldn't start the ${storageSettings.system} sign-in. Please try again.`,
+        variant: 'error',
+      })
       setStorageSettings({
         ...storageSettings,
         isConnecting: false,
