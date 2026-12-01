@@ -34,7 +34,7 @@ COMPUTED_KEYS = {"decision", "ap_label", "ap_payment_terms", "ap_extracted", "ap
                  "ap_supplier_validation", "ap_invoice_errors", "ap_missing_lines", "ap_back_order", "ap_checked_decision"}
 VALIDATORS = {"A1-NON-INVOICE-NO-LINES", "A1-LINE-HAS-CONTENT", "A1-INVOICE-HAS-NUMBER-OR-TOTAL", "A1-NO-LABEL-IN-ADDRESS",
               "A1-NO-LABEL-IN-BUYER", "A1-VENDOR-ADDRESS-NOT-BILL-TO",
-              "A2-NON-INVOICE-NO-PO", "A2-NO-PO-IS-EMPTY", "A2-FOUND-PO-HAS-NUMBER", "A2-PO-LINE-EXISTS", "A2-NO-PO-LINE-NO-SIMILARITY",
+              "A2-NON-INVOICE-NO-PO", "A2-NO-PO-IS-EMPTY", "A2-PO-LOOKED-UP", "A2-FOUND-PO-HAS-NUMBER", "A2-PO-LINE-EXISTS", "A2-NO-PO-LINE-NO-SIMILARITY",
               "A3-DUPLICATE-NEEDS-INVOICE-NUMBER", "A3-DUPLICATE-ONE-KIND", "A3-TERMS-DAYS", "A3-INVOICE-DATE-ISO", "A3-INVOICE-DATE-ISO-HAS-SOURCE"}
 
 
@@ -199,6 +199,7 @@ def _add_empty_line(o):
         ("A2-NON-INVOICE-NO-PO", other_output, lambda o: o.update(po=invoice_output()["po"])),
         ("A2-NO-PO-IS-EMPTY", not_found_output, lambda o: o.update(vendor_similarity=0.7)),
         ("A2-NO-PO-IS-EMPTY", not_found_output, lambda o: o["invoice"]["lines"][0].update(po_line=1, description_similarity=1.0)),
+        ("A2-PO-LOOKED-UP", not_found_output, lambda o: o.update(reason="Read the invoice; duplicate search did not work.")),
         ("A2-FOUND-PO-HAS-NUMBER", invoice_output, lambda o: o["po"].update(record_id="")),
         ("A2-PO-LINE-EXISTS", invoice_output, lambda o: o["invoice"]["lines"][1].update(po_line=3)),
         ("A2-NO-PO-LINE-NO-SIMILARITY", invoice_output, lambda o: o["invoice"]["lines"][1].update(po_line=None)),
