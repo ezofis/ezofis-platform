@@ -93,6 +93,7 @@
     "tables": [],
     "checks": [],
     "formula_tools": [],
+    "records": [],
     "tools": {
       "enabled": [
         "submit_output",
