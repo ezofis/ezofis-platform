@@ -97,7 +97,7 @@ evaluation   {id, state, finished_at, out_of_date} | null
 gate_enabled bool        false when the server runs without the gate (then state is passing and says so)
 ```
 
-Reason codes: `no_evaluation`, `evaluation_running`, `evaluation_out_of_date`, `evaluation_incomplete`, `evaluation_failed`, `correct_decisions_low`, `important_cases_wrong`, `too_few_cases`, `no_cases`, `data_changed`, `cannot_verify`. The texts come from the same `publish.judge()` the publish route uses (rewritten in plain words, one `code` per reason) plus the minimum-cases rule. The publish route's own 409 `publish_gate_failed` carries the technical reasons; the screen shows these instead.
+Reason codes: `no_evaluation`, `evaluation_running`, `evaluation_out_of_date`, `evaluation_incomplete`, `evaluation_failed`, `correct_decisions_low`, `important_cases_wrong`, `pass_rate_low` (a kind of case, or the overall match, is below the pass rate the publish gate requires; readiness never says ready when the gate refuses), `too_few_cases`, `no_cases`, `data_changed`, `cannot_verify`. The texts come from the same `publish.judge()` the publish route uses (rewritten in plain words, one `code` per reason) plus the minimum-cases rule. The publish route's own 409 `publish_gate_failed` carries the technical reasons; the screen shows these instead.
 
 State `published` means the agent has no open draft: the live version is the head. The minimum-cases rule applies only to an agent that has never been published.
 
