@@ -87,18 +87,6 @@ export default function useAgentDraftSession(
     void client.invalidateQueries({ queryKey: agentHistoryKey(slug) })
   }, [client, save.kind, slug])
 
-  // Leaving the page with unsaved text asks first (the browser's own prompt).
-  const unsaved = dirty || save.kind === 'saving'
-  useEffect(() => {
-    if (!unsaved) return
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault()
-      e.returnValue = ''
-    }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [unsaved])
-
   const newest = editor.history.reduce<(typeof editor.history)[number] | null>(
     (m, v) => (!m || v.number > m.number ? v : m),
     null,

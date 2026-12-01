@@ -154,6 +154,10 @@ const AppLayout = ({ children }: Props) => {
     )
   }
 
+  // Signed out (Log out, an expired session): nothing of the app shows while the redirect to sign-in happens. Clearing
+  // the session first used to leave the pages and the sandbox header on screen for a moment.
+  if (!isAuthenticated) return null
+
   if (isMobile) {
     return (
       <div className='flex min-h-dvh flex-col bg-surface-secondary'>

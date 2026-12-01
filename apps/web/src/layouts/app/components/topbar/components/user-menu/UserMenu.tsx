@@ -6,6 +6,7 @@ import MenuItem from '@/components/base/menu/MenuItem'
 import showToast from '@/components/base/toast/showToast'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
+import useShareGuest from '@/hooks/useShareGuest'
 import { reloadToSignIn, resolveSignInPath } from '@/lib/branding/session'
 import { clearClassicRuntimeCookie } from '@/lib/classic-gateway'
 import authUserStore from '@/stores/authUserStore'
@@ -20,6 +21,7 @@ const UserMenu = () => {
   const resetAuthState = authUserStore((state) => state.resetAuthState)
   // Shared-link sessions: just the user and Log out.
   const isGuestShare = useIsGuestShare()
+  const { goToSignUp, isExternalGuest } = useShareGuest()
   const sandbox = useSandboxStore((state) => state.status)
   const switchEnv = useSandboxStore((state) => state.switchTo)
   const setSandboxOpen = useSandboxStore((state) => state.setOpen)
@@ -33,6 +35,11 @@ const UserMenu = () => {
   }
 
   const logout = () => {
+    // An external guest has no account to sign in to: logging out leads to sign-up.
+    if (isExternalGuest) {
+      goToSignUp()
+      return
+    }
     const signInPath = resolveSignInPath()
     try {
       sessionStorage.clear()

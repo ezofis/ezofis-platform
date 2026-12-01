@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
+import authUserStore from '@/stores/authUserStore'
 import useSandboxStore from './useSandboxStore'
 import './sandbox.css'
 
@@ -11,8 +12,12 @@ import './sandbox.css'
  * True while the current tenant is a sandbox (a sign-up sandbox, or the sandbox of an App). Kept private: this file
  * exports only components, so Fast Refresh can hot-swap it without reloading the sandbox store.
  */
-const useIsSandbox = () =>
-  useSandboxStore((s) => s.status?.environment === 'sandbox')
+const useIsSandbox = () => {
+  const isSandbox = useSandboxStore((s) => s.status?.environment === 'sandbox')
+  // The sandbox status outlives the session for a moment on Log out: the bar must not show on a signed-out page.
+  const isAuthenticated = authUserStore((s) => s.isAuthenticated)
+  return isSandbox && isAuthenticated
+}
 
 /** Same look as the base Popover; the "What is Sandbox?" card opens on hover. */
 const hoverCardClassNames = {
@@ -26,11 +31,13 @@ const hoverCardClassNames = {
 export const SandboxMobileBar = () => {
   const { t } = useLingui()
   const isSandbox = useIsSandbox()
+  // A shared-link guest sees only what was shared with them: no sandbox bar (same rule as the desktop banner).
+  const isGuestShare = useIsGuestShare()
   const switchTo = useSandboxStore((s) => s.switchTo)
   const setOpen = useSandboxStore((s) => s.setOpen)
   // Sign-up sandbox with no App yet: Switch to App creates the App first (go live).
   const preLive = useSandboxStore((s) => Boolean(s.status?.preLive))
-  if (!isSandbox) return null
+  if (!isSandbox || isGuestShare) return null
   return (
     <div className='sbx-mbar'>
       <span className='sbx-pill'>{t`SANDBOX`}</span>
