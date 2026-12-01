@@ -6,6 +6,11 @@ import type { Option } from '@/types/option'
 import connectorApi from '@/api/connector'
 import { getConnectionQueryOptions } from '@/api/connectorQueries'
 import emailIngestApi from '@/api/emailIngest'
+import {
+  connectEmailIntakeMailbox,
+  listEmailIntakeMailboxes,
+} from '@/api/v6/emailIntake'
+import { getWorkflowWatches } from '@/api/v6/watchFox'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import InputSelect from '@/components/base/inputs/InputSelect'
@@ -212,10 +217,11 @@ export default function EmailSettingsPanel({
                 connectionLabel: email || first.name || id,
                 connectorId: id,
                 externalAccountEmail: email,
+                // No connector in mailInitiate: the mailbox is linked below as an Email intake mailbox (as "Add
+                // mailbox" does), and the older "start by email" link would block that.
                 mailInitiate: {
                   ...(n.data?.mailInitiate as
                     Record<string, unknown> | undefined),
-                  connectorId: id,
                   connectorType: provider.toUpperCase(),
                 },
               },
@@ -231,6 +237,47 @@ export default function EmailSettingsPanel({
     nodeData.connectorId,
     provider,
     setNodes,
+  ])
+
+  // The default mailbox also reads mail: when this workflow has no mailbox yet (EZOFIS or WatchFox), link it as an Email
+  // intake mailbox, the same one "Add mailbox" makes. Linking again is harmless (the API just keeps it on).
+  useEffect(() => {
+    if (!workflowId || !nodeData.connectionDefaulted) return
+    const connectorId = String(nodeData.connectorId || '')
+    if (!connectorId || nodeData.intakeLinked === connectorId) return
+    const id = String(workflowId)
+    let cancelled = false
+    void (async () => {
+      try {
+        const [mailboxes, watchData] = await Promise.all([
+          listEmailIntakeMailboxes(id),
+          getWorkflowWatches(id).catch(() => null),
+        ])
+        if (cancelled) return
+        if (mailboxes.length > 0 || (watchData?.watches?.length ?? 0) > 0) {
+          return
+        }
+        await connectEmailIntakeMailbox(connectorId, id)
+        if (cancelled) return
+        updateNodeData('intakeLinked', connectorId)
+        void queryClient.invalidateQueries({
+          queryKey: ['email-intake', 'mailboxes', id],
+        })
+      } catch (err) {
+        console.warn('Could not link the default mailbox:', err)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // updateNodeData is recreated every render; the ids above decide when to run.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    nodeData.connectionDefaulted,
+    nodeData.connectorId,
+    nodeData.intakeLinked,
+    queryClient,
+    workflowId,
   ])
 
   // Connection Success Listener — same payload as AP onboarding
