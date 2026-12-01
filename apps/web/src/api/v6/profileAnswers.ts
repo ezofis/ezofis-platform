@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { PROFILE_QUESTION } from '@/constants/profileQuestions'
 import authUserStore from '@/stores/authUserStore'
 import { axiosV6 } from '../axios'
@@ -42,8 +43,9 @@ export const toProfileAnswers = (questions: SavedAnswer[]): ProfileAnswers => {
  * The signed-in user's sign-up answers in this workspace. Empty when they skipped them, were invited
  * instead of signing up, or the call fails: callers then fall back to general suggestions.
  */
-export const getMyProfileAnswers = async (): Promise<ProfileAnswers> => {
-  const userId = authUserStore.getState().session?.id
+export const getMyProfileAnswers = async (
+  userId = authUserStore.getState().session?.id,
+): Promise<ProfileAnswers> => {
   if (!userId) return {}
   try {
     const { data } = await axiosV6({
@@ -58,4 +60,19 @@ export const getMyProfileAnswers = async (): Promise<ProfileAnswers> => {
   } catch {
     return {}
   }
+}
+
+/**
+ * The signed-in user's sign-up answers; null until they are loaded. Waits for the user session: after switching to
+ * the Sandbox the page reloads without one, and the folder setup can open before /userSession has answered.
+ */
+export const useMyProfileAnswers = (): null | ProfileAnswers => {
+  const userId = authUserStore((state) => state.session?.id)
+  const { data } = useQuery({
+    enabled: Boolean(userId),
+    queryKey: ['profileAnswers', userId],
+    staleTime: 5 * 60 * 1000,
+    queryFn: () => getMyProfileAnswers(userId),
+  })
+  return data ?? null
 }

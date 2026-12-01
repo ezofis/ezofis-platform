@@ -1,7 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { ProfileAnswers } from '@/api/v6/profileAnswers'
-import { getMyProfileAnswers } from '@/api/v6/profileAnswers'
+import { useMyProfileAnswers } from '@/api/v6/profileAnswers'
 import Button from '@/components/base/button/Button'
 import Divider from '@/components/base/Divider'
 import Icon from '@/components/base/icon/Icon'
@@ -55,7 +54,7 @@ const FolderSetupStep = () => {
   const { i18n } = useLingui()
   const [showAllTemplates, setShowAllTemplates] = useState(false)
   // Role, department and industry from sign-up; null until loaded, {} when they were skipped.
-  const [profile, setProfile] = useState<null | ProfileAnswers>(null)
+  const profile = useMyProfileAnswers()
   const prefilled = useRef(false)
 
   const prompt = useDmsSetupStore((state) => state.prompt)
@@ -72,16 +71,6 @@ const FolderSetupStep = () => {
   const canGenerate = Boolean(prompt.trim()) && !isGenerating
   const canContinue = Boolean(folderName.trim())
   const showGeneratedDetails = Boolean(folderName.trim() || description.trim())
-
-  useEffect(() => {
-    let cancelled = false
-    void getMyProfileAnswers().then((answers) => {
-      if (!cancelled) setProfile(answers)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [])
 
   // Ideas that come from the user's own answers (not the general fall-back ones) go first.
   const personal = useMemo(() => {

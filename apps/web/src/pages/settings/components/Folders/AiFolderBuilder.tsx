@@ -9,10 +9,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import {
-  getMyProfileAnswers,
-  type ProfileAnswers,
-} from '@/api/v6/profileAnswers'
+import { useMyProfileAnswers } from '@/api/v6/profileAnswers'
 import { getActiveWizardDraft, saveWizardDraft } from '@/api/v6/wizardDrafts'
 import GoogleDriveLogo from '@/assets/brands/googledrive.svg'
 import OneDriveLogo from '@/assets/brands/onedrive.svg'
@@ -1370,16 +1367,7 @@ export default function AiFolderBuilder({
   )
 
   // Role, department and industry from sign-up pick the first suggestions; null until loaded.
-  const [profile, setProfile] = useState<null | ProfileAnswers>(null)
-  useEffect(() => {
-    let cancelled = false
-    void getMyProfileAnswers().then((answers) => {
-      if (!cancelled) setProfile(answers)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  const profile = useMyProfileAnswers()
   const suggestions = useMemo(() => suggestFolders(profile ?? {}), [profile])
 
   const nameChips = useMemo<ChipOption[]>(
