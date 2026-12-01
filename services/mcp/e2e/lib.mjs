@@ -140,10 +140,11 @@ export function check(name, ok, detail = '') {
   return { name, status: ok === null ? 'not_run' : ok ? 'pass' : 'fail', detail };
 }
 
-/** Scenario verdict from its checks: fail if any fails, not_run if none ran, else pass (partly not run is noted). */
+/** Scenario verdict from its checks: fail if any fails, not_run if none ran, partial if some did not run, else pass. */
 export function verdict(checks) {
   if (checks.some((c) => c.status === 'fail')) return 'fail';
   if (checks.every((c) => c.status === 'not_run')) return 'not_run';
+  if (checks.some((c) => c.status === 'not_run')) return 'partial';
   return 'pass';
 }
 

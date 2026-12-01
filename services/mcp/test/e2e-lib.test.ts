@@ -35,9 +35,10 @@ describe('e2e lib (slice S11)', () => {
     expect(lib.containsText({ a: [{ b: 'Via MCP (Claude Code)' }] }, 'via mcp')).toBe(true);
     expect(lib.containsText({ a: 1 }, 'x')).toBe(false);
     const checks = [lib.check('a', true), lib.check('b', null, 'later')];
-    expect(lib.verdict(checks)).toBe('pass');
+    expect(lib.verdict(checks)).toBe('partial');
+    expect(lib.verdict([lib.check('a', true)])).toBe('pass');
     expect(lib.verdict([lib.check('a', false)])).toBe('fail');
     expect(lib.verdict([lib.check('a', null)])).toBe('not_run');
-    expect(lib.toMarkdown([{ id: 1, title: 'Session', verdict: 'pass', checks }])).toContain('| 1 Session | pass | 1/2 pass; not_run: b (later) |');
+    expect(lib.toMarkdown([{ id: 1, title: 'Session', verdict: 'partial', checks }])).toContain('| 1 Session | partial | 1/2 pass; not_run: b (later) |');
   });
 });
