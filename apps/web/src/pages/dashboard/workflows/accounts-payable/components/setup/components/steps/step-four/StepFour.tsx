@@ -13,7 +13,9 @@ import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn } from '@/components/common/animations'
+import { queryClient } from '@/lib/tanstack-query/queryClient'
 import apSetupPayloads from '@/pages/dashboard/workflows/accounts-payable/constants/apSetupPayloads.json'
+import { AP_SETUP_DONE_QUERY_KEY } from '@/pages/dashboard/workflows/accounts-payable/hooks/useApSetupOffer'
 import setupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import {
   clearApSetupProgress,
@@ -854,6 +856,10 @@ const StepFour = () => {
 
       // Everything is made: a later AP setup starts fresh (with free names) instead of reusing these.
       clearApSetupProgress()
+      // The Setup guide, workflow list and New Workflow stop offering the AP setup.
+      void queryClient.invalidateQueries({
+        queryKey: [AP_SETUP_DONE_QUERY_KEY],
+      })
 
       // Setup is done: go straight to the "Try with Sample Invoice" request page (no popup).
       closeNewRequest()

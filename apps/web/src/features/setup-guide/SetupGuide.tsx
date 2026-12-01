@@ -8,6 +8,7 @@ import workflowsApiV6 from '@/api/v6/workflows'
 import Icon from '@/components/base/icon/Icon'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import { queryClient } from '@/lib/tanstack-query/queryClient'
+import useApSetupOffer from '@/pages/dashboard/workflows/accounts-payable/hooks/useApSetupOffer'
 import { AP_SETUP_WORKFLOW_NAME } from '@/pages/dashboard/workflows/accounts-payable/utils/apSetupStatus'
 import documentApprovalPayloads from '@/pages/dashboard/workflows/document-approval/documentApprovalPayloads.json'
 import useDmsSetupStore from '@/pages/dashboard/workflows/document-repository/stores/useDmsSetupStore'
@@ -136,6 +137,10 @@ const SetupGuide = () => {
   }, [canSee, load, serverSteps, tenantId, userId])
 
   useAutoDetect(canSee ? owner : '')
+  // "Configure a workflow" also offers the guided AP setup until it has been run (checked only while that step shows).
+  const apSetup = useApSetupOffer(
+    canSee && guide.open && !guide.done.includes('workflow'),
+  )
 
   const isDone = (s: SetupStep) =>
     Boolean(s.initiallyDone) || guide.done.includes(s.id)
@@ -248,6 +253,23 @@ const SetupGuide = () => {
                             <li key={b.id}>{i18n._(b)}</li>
                           ))}
                         </ul>
+                      )}
+                      {step.id === 'workflow' && apSetup.available && (
+                        <div className='sg-tip'>
+                          <p>
+                            {t`Do you want to automate Accounts Payable? The AP agent reads your invoices and matches them to purchase orders.`}
+                          </p>
+                          <button
+                            className='sg-primary'
+                            type='button'
+                            onClick={() => {
+                              apSetup.start()
+                              guide.setMinimised(true)
+                            }}
+                          >
+                            {t`Set up AP automation`}
+                          </button>
+                        </div>
                       )}
                       <div className='sg-actions'>
                         {step.action && (

@@ -113,26 +113,21 @@ export default function AiWorkflowBuilder({
     />
   )
 
+  // Same banner as the "Create a workflow" tip, so the page keeps one design; the button replaces the video.
   const apSetupCard = (
-    <div className='flex w-full flex-col items-start gap-3 rounded-2xl border border-gray-4 bg-surface-primary p-4 shadow-xs transition-colors hover:border-primary-9/50 sm:flex-row sm:items-center'>
-      <div className='flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-2 text-primary-10'>
-        <Icon className='size-5' name='lucide:receipt-text' />
-      </div>
-      <div className='min-w-0 flex-1 text-left'>
-        <p className='text-sm font-semibold text-gray-12'>
-          {t`Accounts Payable automation`}
-        </p>
-        <p className='mt-0.5 text-xs text-gray-10'>
-          {t`Guided setup: connect email, ERP and storage, and the AP agent processes your invoices.`}
-        </p>
-      </div>
-      <Button
-        label={t`Get started`}
-        size='sm'
-        suffixIcon='lucide:arrow-right'
-        onClick={onApSetup}
-      />
-    </div>
+    <InfoCard
+      description={t`Do you want the AP agent to read your invoices, match them to purchase orders and route approvals? Click Get started: a short guided setup connects your email, ERP and storage.`}
+      icon='lucide:receipt-text'
+      title={t`Set up Accounts Payable automation`}
+      trailing={
+        <Button
+          label={t`Get started`}
+          size='xs'
+          suffixIcon='lucide:arrow-right'
+          onClick={onApSetup}
+        />
+      }
+    />
   )
 
   return (

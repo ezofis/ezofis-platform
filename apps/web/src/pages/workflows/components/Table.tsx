@@ -44,13 +44,18 @@ import EmailActivityReport from './settings/EmailActivityReport'
 import WorkflowSlaReportModal from './WorkflowSlaReportModal'
 
 /** Workflow ids compare without dashes or case. */
-const idKey = (id: unknown) => String(id ?? '').replace(/-/g, '').toLowerCase()
+const idKey = (id: unknown) =>
+  String(id ?? '')
+    .replace(/-/g, '')
+    .toLowerCase()
 
 interface TableProps {
+  /** Starts the guided Accounts Payable setup; set only while it has not been run in this workspace. */
+  onApSetup?: () => void
   onCreate?: () => void
 }
 
-const Table = ({ onCreate }: TableProps) => {
+const Table = ({ onApSetup, onCreate }: TableProps) => {
   const { t } = useLingui()
   const navigate = useNavigate()
   const session = authUserStore((state) => state.session)
@@ -90,14 +95,17 @@ const Table = ({ onCreate }: TableProps) => {
     () =>
       new Map(
         (agentWorkflows ?? [])
-          .map((row) => [
-            idKey(row.workflowId),
-            [
-              ...new Set(
-                row.agents.map((agent) => agent.agentName).filter(Boolean),
-              ),
-            ],
-          ] as [string, string[]])
+          .map(
+            (row) =>
+              [
+                idKey(row.workflowId),
+                [
+                  ...new Set(
+                    row.agents.map((agent) => agent.agentName).filter(Boolean),
+                  ),
+                ],
+              ] as [string, string[]],
+          )
           .filter(([, agents]) => agents.length > 0),
       ),
     [agentWorkflows],
@@ -160,7 +168,10 @@ const Table = ({ onCreate }: TableProps) => {
                       variant='ghost'
                       onClick={(e) => {
                         e.stopPropagation()
-                        setMailWorkflow({ id: String(row.id), name: String(row.name) })
+                        setMailWorkflow({
+                          id: String(row.id),
+                          name: String(row.name),
+                        })
                       }}
                     />
                   ) : showMailIcons ? (
@@ -602,6 +613,19 @@ const Table = ({ onCreate }: TableProps) => {
         searchPlaceholder={t`Search workflows...`}
         searchQuery=''
         actionButtons={[
+          ...(onApSetup
+            ? [
+                {
+                  color: 'primary' as const,
+                  icon: 'lucide:receipt-text',
+                  id: 'ap-setup',
+                  label: t`Set up AP automation`,
+                  tooltip: t`Guided setup: the AP agent processes your invoices`,
+                  variant: 'outline' as const,
+                  onClick: onApSetup,
+                },
+              ]
+            : []),
           {
             color: 'gray',
             disabled: isFetching,
