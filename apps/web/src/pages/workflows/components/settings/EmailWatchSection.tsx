@@ -42,6 +42,8 @@ interface Props {
   /** The mail node's own provider, used as the default choice. */
   defaultProvider: WatchFoxProvider
   workflowId: null | string
+  /** The node already has an EZOFIS mailbox set (for example from the AP setup), even if it is not linked yet. */
+  hasDirectConnection?: boolean
 }
 
 /**
@@ -51,6 +53,7 @@ interface Props {
  */
 export default function EmailWatchSection({
   defaultProvider,
+  hasDirectConnection = false,
   workflowId,
 }: Props) {
   const { t } = useLingui()
@@ -147,12 +150,28 @@ export default function EmailWatchSection({
   }
   useEffect(() => {
     if (viaPicked.current || !agentLoaded || !watchData) return
-    viaPicked.current = true
     const hasAgent = (agentMailboxes?.length ?? 0) > 0
     const hasWatchFox = watches.length > 0
-    if (hasAgent && !hasWatchFox) setVia('ezofis')
-    else if (hasWatchFox && !hasAgent) setVia('watchfox')
-  }, [agentLoaded, agentMailboxes, watchData, watches.length])
+    if (hasAgent && hasWatchFox) {
+      viaPicked.current = true
+    } else if (hasAgent) {
+      viaPicked.current = true
+      setVia('ezofis')
+    } else if (hasWatchFox) {
+      viaPicked.current = true
+      setVia('watchfox')
+    } else if (hasDirectConnection) {
+      // Nothing linked yet, but the node already has an EZOFIS mailbox (it links on save): open on EZOFIS Agent.
+      viaPicked.current = true
+      setVia('ezofis')
+    }
+  }, [
+    agentLoaded,
+    agentMailboxes,
+    hasDirectConnection,
+    watchData,
+    watches.length,
+  ])
 
   const onError = (error: unknown) =>
     showToast({
