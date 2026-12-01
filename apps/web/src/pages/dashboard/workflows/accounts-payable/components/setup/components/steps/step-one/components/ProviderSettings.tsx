@@ -167,7 +167,10 @@ const ProviderSettings = () => {
                         account: '',
                         connectorId: '',
                         email: '',
-                        isConnected: false,
+                        // Via WatchFox nothing is signed in here: done once a type is picked.
+                        isConnected:
+                          current.via === 'watchfox' &&
+                          (current.watchTypes?.length ?? 0) > 0,
                         isConnecting: false,
                         provider: item.value,
                       })

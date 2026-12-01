@@ -12,6 +12,7 @@ import authUserStore from '@/stores/authUserStore'
 import setupStore from '../../../../../stores/useSetupStore'
 import { StepFooter, StepLayout } from '../components/StepLayout'
 import ImapSettings from './components/ImapSettings'
+import MailDeliverySettings from './components/MailDeliverySettings'
 import ProviderSettings from './components/ProviderSettings'
 
 const StepOne = () => {
@@ -71,6 +72,10 @@ const StepOne = () => {
     }
   }
 
+  const isMailProvider =
+    emailSettings.provider === 'gmail' || emailSettings.provider === 'outlook'
+  const viaWatchFox = isMailProvider && emailSettings.via === 'watchfox'
+
   const providerLabel = emailSettings.provider
     ? emailSettings.provider.charAt(0).toUpperCase() +
       emailSettings.provider.slice(1)
@@ -82,8 +87,9 @@ const StepOne = () => {
       title={t`Let's set up your AP workflow`}
       footer={
         <StepFooter align='end'>
-          {emailSettings.isConnected ? (
+          {emailSettings.isConnected || viaWatchFox ? (
             <Button
+              disabled={!emailSettings.isConnected}
               key='continue-button'
               label={t`Continue`}
               suffixIcon='tabler:arrow-right'
@@ -122,6 +128,12 @@ const StepOne = () => {
         <ProviderSettings />
       </AnimateFadeIn>
 
+      {isMailProvider && (
+        <AnimateFadeIn delay={0.35}>
+          <MailDeliverySettings />
+        </AnimateFadeIn>
+      )}
+
       {emailSettings.provider === 'Custom' && (
         <AnimateFadeIn delay={0.4}>
           <>
@@ -140,25 +152,43 @@ const StepOne = () => {
         </AnimateSlideUp>
       )}
 
-      {emailSettings.provider === 'gmail' && !emailSettings.isConnected && (
-        <AnimateSlideUp delay={0.4}>
-          <Alert
-            text={t`Gmail selected. Click Connect Gmail to link your account.`}
-            variant='primary'
-          />
-        </AnimateSlideUp>
-      )}
+      {emailSettings.provider === 'gmail' &&
+        !emailSettings.isConnected &&
+        !viaWatchFox && (
+          <AnimateSlideUp delay={0.4}>
+            <Alert
+              text={t`Gmail selected. Click Connect Gmail to link your account.`}
+              variant='primary'
+            />
+          </AnimateSlideUp>
+        )}
 
-      {emailSettings.provider === 'outlook' && !emailSettings.isConnected && (
+      {emailSettings.provider === 'outlook' &&
+        !emailSettings.isConnected &&
+        !viaWatchFox && (
+          <AnimateSlideUp delay={0.4}>
+            <Alert
+              text={t`Outlook selected. Click Connect Outlook to link your account.`}
+              variant='primary'
+            />
+          </AnimateSlideUp>
+        )}
+
+      {viaWatchFox && (
         <AnimateSlideUp delay={0.4}>
           <Alert
-            text={t`Outlook selected. Click Connect Outlook to link your account.`}
-            variant='primary'
+            variant={emailSettings.isConnected ? 'green' : 'primary'}
+            text={
+              emailSettings.isConnected
+                ? t`WatchFox selected. You'll sign in to ${providerLabel} through WatchFox right after you activate the workflow.`
+                : t`Pick at least one email type for WatchFox to forward.`
+            }
           />
         </AnimateSlideUp>
       )}
 
       {emailSettings.isConnected &&
+        !viaWatchFox &&
         emailSettings.provider !== 'DIRECT_UPLOAD' && (
           <AnimateSlideUp delay={0.4}>
             <Alert

@@ -31,9 +31,9 @@ import {
 import useDefaultSectionOpen from '@/pages/workflows/utils/useDefaultSectionOpen'
 import cn from '@/utils/cn'
 import DirectMailboxPanel from './DirectMailboxPanel'
-import MailboxConnectGuide from './MailboxConnectGuide'
 import EmailTicketSettings from './EmailTicketSettings'
 import { Caption, ChoicePill, SettingRow } from './EmailWatchParts'
+import MailboxConnectGuide from './MailboxConnectGuide'
 import WebhookOnlyPanel from './WebhookOnlyPanel'
 
 type Mode = 'mailbox' | 'webhook'
@@ -154,7 +154,6 @@ export default function EmailWatchSection({
     else if (hasWatchFox && !hasAgent) setVia('watchfox')
   }, [agentLoaded, agentMailboxes, watchData, watches.length])
 
-
   const onError = (error: unknown) =>
     showToast({
       message:
@@ -211,7 +210,9 @@ export default function EmailWatchSection({
       ? selectedTypes.filter((item) => item !== id)
       : [...selectedTypes, id]
     if (watches.length > 0 && next.length === 0) {
-      onError(new Error(t`Keep at least one type while a mailbox is connected.`))
+      onError(
+        new Error(t`Keep at least one type while a mailbox is connected.`),
+      )
       return
     }
     setSelectedTypes(next)
@@ -227,9 +228,7 @@ export default function EmailWatchSection({
 
   const typeCount = selectedTypes.length
   const summary =
-    typeCount === 1
-      ? t`1 type selected`
-      : t`${typeCount} types selected`
+    typeCount === 1 ? t`1 type selected` : t`${typeCount} types selected`
 
   return (
     <section className='@container overflow-hidden rounded-[22px] border border-gray-3 bg-surface shadow-[0_18px_40px_-24px_var(--color-gray-a6)]'>
@@ -330,12 +329,12 @@ export default function EmailWatchSection({
                       {via === 'watchfox' && (
                         <div className='divide-y divide-gray-3/60 border-t border-gray-3/60'>
                           <SettingRow
+                            label={t`Watch for`}
                             hint={
                               watches.length > 0
                                 ? t`Emails WatchFox catches for this workflow.`
                                 : t`Emails WatchFox should catch for this workflow.`
                             }
-                            label={t`Watch for`}
                           >
                             <TypeChips
                               selected={selectedTypes}
@@ -381,8 +380,11 @@ export default function EmailWatchSection({
                                 }}
                               >
                                 <Icon
-                                  className={cn('size-3.5', isFetching && 'animate-spin')}
                                   name='lucide:refresh-cw'
+                                  className={cn(
+                                    'size-3.5',
+                                    isFetching && 'animate-spin',
+                                  )}
                                 />
                               </button>
                             </div>
@@ -393,10 +395,16 @@ export default function EmailWatchSection({
                               <div className='flex flex-col items-center gap-3 rounded-xl border border-dashed border-gray-4 bg-gray-1 px-4 py-6 text-center'>
                                 <span className='flex items-center gap-1.5'>
                                   <span className='flex size-10 items-center justify-center rounded-xl bg-surface shadow-sm'>
-                                    <Icon className='size-5' name='logos:google-gmail' />
+                                    <Icon
+                                      className='size-5'
+                                      name='logos:google-gmail'
+                                    />
                                   </span>
                                   <span className='flex size-10 items-center justify-center rounded-xl bg-surface shadow-sm'>
-                                    <Icon className='size-5' name='vscode-icons:file-type-outlook' />
+                                    <Icon
+                                      className='size-5'
+                                      name='vscode-icons:file-type-outlook'
+                                    />
                                   </span>
                                 </span>
                                 <span className='space-y-0.5'>
@@ -497,7 +505,7 @@ export default function EmailWatchSection({
   )
 }
 
-function TypeChips({
+export function TypeChips({
   selected,
   types,
   onToggle,
@@ -598,7 +606,9 @@ function WatchRow({
         <span className='relative flex size-10 shrink-0 items-center justify-center rounded-xl bg-gray-2'>
           <Icon
             className='size-5'
-            name={outlook ? 'vscode-icons:file-type-outlook' : 'logos:google-gmail'}
+            name={
+              outlook ? 'vscode-icons:file-type-outlook' : 'logos:google-gmail'
+            }
           />
           <span
             className={cn(
@@ -615,7 +625,10 @@ function WatchRow({
         </span>
 
         <span className='min-w-0 flex-1'>
-          <span className='block truncate text-13 font-medium text-gray-12' title={label}>
+          <span
+            className='block truncate text-13 font-medium text-gray-12'
+            title={label}
+          >
             {label}
           </span>
           <span className='flex items-center gap-1.5 text-12 text-gray-10'>
@@ -635,7 +648,7 @@ function WatchRow({
             </span>
             {typeText ? (
               <>
-                <span aria-hidden className='text-gray-7'>
+                <span className='text-gray-7' aria-hidden>
                   ·
                 </span>
                 <span className='truncate'>{typeText}</span>
@@ -697,10 +710,13 @@ function WatchRow({
         )}
       </div>
 
-      {watch.status === 'needs_attention' || (watch.lastError && watch.status !== 'active') ? (
+      {watch.status === 'needs_attention' ||
+      (watch.lastError && watch.status !== 'active') ? (
         <div className='mt-2 flex items-center gap-2'>
           {watch.lastError ? (
-            <p className='min-w-0 flex-1 text-12 text-orange-11'>{watch.lastError}</p>
+            <p className='min-w-0 flex-1 text-12 text-orange-11'>
+              {watch.lastError}
+            </p>
           ) : (
             <span className='flex-1' />
           )}
