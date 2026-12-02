@@ -1,5 +1,6 @@
 import type {
   AgentReleaseRun,
+  AgentReleaseTenant,
   AgentReleaseTenantResult,
   AgentReleaseTenantStatus,
 } from '@/api/v6/agentReleases'
@@ -91,3 +92,19 @@ export const releaseErrorCode = (data: unknown): null | string =>
   typeof (data as { error?: unknown }).error === 'string'
     ? (data as { error: string }).error
     : null
+
+/** The clients a release can go to, as dropdown options by name (the source and tenants without Agent Builder are left out). */
+export const clientOptions = (tenants: AgentReleaseTenant[]) =>
+  tenants
+    .filter((t) => t.canReceive)
+    .map((t) => ({ id: t.id, name: t.name || t.id, value: t.id }))
+
+/** The comma separated ids the API takes, from the chosen options (and back). */
+export const idsText = (chosen: { id: number | string }[]): string =>
+  chosen.map((o) => String(o.id)).join(',')
+
+export const idsOf = (text: string): string[] =>
+  text
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)

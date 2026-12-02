@@ -181,6 +181,21 @@ public class AgentReleaseTests
     }
 
     [Fact]
+    public async Task Tenants_ListsEveryActiveTenant_MarkingTheSourceAndWhoCanReceive()
+    {
+        var tenants = await Service(new Client()).TenantsAsync(default);
+        Assert.Equal(new[] { "EZOFIS", "Client A", "Client B", "Not allowed" }, tenants.Select(t => t.Name));
+        Assert.True(tenants.Single(t => t.Id == Source).IsSource);
+        Assert.False(tenants.Single(t => t.Id == Source).CanReceive);
+        Assert.True(tenants.Single(t => t.Id == ClientA).CanReceive);
+        Assert.False(tenants.Single(t => t.Id == NotAllowed).CanReceive);
+
+        var off = await Service(new Client(), Options(source: "")).TenantsAsync(default);  // releases off: still listed, to find the EZOFIS tenant
+        Assert.Equal(4, off.Count);
+        Assert.DoesNotContain(off, t => t.IsSource);
+    }
+
+    [Fact]
     public async Task Controller_WithoutASource_SaysReleasesAreOff_InsteadOfAnError()
     {
         var client = new Client();
