@@ -1,6 +1,8 @@
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { getCreditsMaster } from '@/api/v6/billing'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import {
@@ -10,6 +12,7 @@ import {
 } from '@/features/license/api'
 import useManageBilling from '@/features/license/useManageBilling'
 import cn from '@/utils/cn'
+import { openSettingsPage } from '../../helpers/settingsNavigation'
 import SettingsWizardLayout from '../SettingsWizardLayout'
 import InvoicesTable from './InvoicesTable'
 import PaidBillingDetails from './PaidBillingDetails'
@@ -50,9 +53,38 @@ const money = (cents: number, currency: string) =>
     style: 'currency',
   }).format(cents / 100)
 
+const num = (n: number) => n.toLocaleString('en-US')
+
+/** Share of a limit in use, 0–100 (0 when there is no limit). */
+const pct = (used: number, limit: number) =>
+  limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0
+
+/** Bar and tag colour: brand under 80 %, warn from 80 %, full at 100 %. */
+const level = (percent: number) =>
+  percent >= 100 ? 'full' : percent >= 80 ? 'warn' : ''
+
 type Props = {
   license: CurrentLicense
   onBack: () => void
+}
+
+/** This month's AI credits (allocated, used, left), as on Settings → Credits. */
+const useMonthCredits = () => {
+  const now = new Date()
+  const month = now.getMonth() + 1
+  const year = now.getFullYear()
+  return useQuery({
+    queryKey: ['license', 'credits-month', month, year] as const,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const res = await getCreditsMaster({
+        allocationMonth: month,
+        allocationYear: year,
+      })
+      if (res.error) throw new Error(res.error)
+      return res.data
+    },
+  })
 }
 
 /**
@@ -98,8 +130,32 @@ export default function SubscribedBilling({ license, onBack }: Props) {
     : ending
       ? t`The subscription ends on ${endDate}.`
       : t`Payment received. Stripe sends your receipts.`
-  const credits = starterPlan.data?.credits?.toLocaleString('en-US') ?? '—'
   const cycleName = sub?.yearly ? t`Annual` : t`Monthly`
+
+  // Users: people in the workspace against the plan's seats.
+  const usersUsed = license.usersInUse ?? 0
+  const usersFree = Math.max(0, users - usersUsed)
+  const usersPct = pct(usersUsed, users)
+
+  // AI credits: this month's allocation; the Stripe plan's monthly credits until one exists.
+  const { data: monthCredits } = useMonthCredits()
+  const creditsLimit =
+    monthCredits?.initialCredit ?? starterPlan.data?.credits ?? 0
+  const creditsUsed = monthCredits?.overallConsumedCredit ?? 0
+  const creditsLeft =
+    monthCredits?.balanceCredit ?? Math.max(0, creditsLimit - creditsUsed)
+  const creditsPct = pct(creditsUsed, creditsLimit)
+  const seats = num(users)
+  const creditsTotal = num(creditsLimit)
+  const creditsRemaining = num(creditsLeft)
+
+  const renewDate = sub?.cancelAt ?? sub?.currentPeriodEnd
+  const daysLeft = renewDate
+    ? Math.max(
+        0,
+        Math.ceil((new Date(renewDate).getTime() - Date.now()) / 86_400_000),
+      )
+    : null
 
   const manage = (
     <Button
@@ -174,24 +230,104 @@ export default function SubscribedBilling({ license, onBack }: Props) {
                   />
                 </div>
               </div>
-              <dl className='pln-facts'>
-                <div>
-                  <dt>{t`Plan`}</dt>
-                  <dd>{t`${plan} · ${cycleName}`}</dd>
+              <div className='pln-usage'>
+                <div className='pln-meter'>
+                  <span className='pln-meter-label'>
+                    <Icon name='lucide:star' />
+                    {t`Plan`}
+                  </span>
+                  <div className='pln-meter-value'>{plan}</div>
+                  <div className='pln-meter-foot'>
+                    <span>
+                      {sub?.nextAmount != null
+                        ? `${cycleName} · ${money(sub.nextAmount, sub.currency)}`
+                        : cycleName}
+                    </span>
+                  </div>
                 </div>
-                <div>
-                  <dt>{t`Users`}</dt>
-                  <dd>{users}</dd>
+
+                <div className='pln-meter'>
+                  <div className='pln-meter-top'>
+                    <span className='pln-meter-label'>
+                      <Icon name='lucide:users' />
+                      {t`Users`}
+                    </span>
+                    <span
+                      className={cn('pln-tag', usersFree > 0 ? 'ok' : 'full')}
+                    >
+                      {usersFree > 0 ? t`${usersFree} free` : t`Full`}
+                    </span>
+                  </div>
+                  <div className='pln-meter-value'>
+                    {num(usersUsed)}
+                    <small>{t`/ ${seats} used`}</small>
+                  </div>
+                  <div className={cn('pln-bar', level(usersPct))}>
+                    <span style={{ width: `${usersPct}%` }} />
+                  </div>
+                  <div className='pln-meter-foot'>
+                    <button
+                      className='pln-link'
+                      type='button'
+                      onClick={() => openSettingsPage('user-management')}
+                    >
+                      {t`Manage users`}
+                    </button>
+                  </div>
                 </div>
-                <div>
-                  <dt>{t`AI credits`}</dt>
-                  <dd>{t`${credits} / month`}</dd>
+
+                <div className='pln-meter'>
+                  <div className='pln-meter-top'>
+                    <span className='pln-meter-label'>
+                      <Icon name='lucide:sparkles' />
+                      {t`AI credits`}
+                    </span>
+                    {creditsLimit > 0 && (
+                      <span
+                        className={cn('pln-tag', level(creditsPct) || 'ok')}
+                      >
+                        {creditsPct}%
+                      </span>
+                    )}
+                  </div>
+                  <div className='pln-meter-value'>
+                    {num(creditsUsed)}
+                    <small>
+                      {creditsLimit > 0 ? t`/ ${creditsTotal} used` : t`used`}
+                    </small>
+                  </div>
+                  <div className={cn('pln-bar', level(creditsPct))}>
+                    <span style={{ width: `${creditsPct}%` }} />
+                  </div>
+                  <div className='pln-meter-foot'>
+                    <span>{t`${creditsRemaining} left this month`}</span>
+                    <button
+                      className='pln-link'
+                      type='button'
+                      onClick={() => openSettingsPage('credit')}
+                    >
+                      {t`View`}
+                    </button>
+                  </div>
                 </div>
-                <div>
-                  <dt>{ending ? t`Ends on` : t`Renews on`}</dt>
-                  <dd>{endDate}</dd>
+
+                <div className='pln-meter'>
+                  <span className='pln-meter-label'>
+                    <Icon name='lucide:calendar' />
+                    {ending ? t`Ends on` : t`Renews on`}
+                  </span>
+                  <div className='pln-meter-value'>{endDate}</div>
+                  {daysLeft != null && (
+                    <div className='pln-meter-foot'>
+                      <span>
+                        {daysLeft === 1
+                          ? t`1 day left`
+                          : t`${daysLeft} days left`}
+                      </span>
+                    </div>
+                  )}
                 </div>
-              </dl>
+              </div>
               {showPlans && <UpgradePlans yearly={Boolean(sub?.yearly)} />}
             </>
           )}
