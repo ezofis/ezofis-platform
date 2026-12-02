@@ -102,16 +102,22 @@ public sealed class WatchFoxWatchStore
         Guid workflowId,
         string connectionId,
         Guid exceptId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? mailboxEmail = null)
     {
+        // The same mailbox: the same WatchFox connection, or the same address signed in again (a new sign-in gets a
+        // new connection id), so one workflow never watches one address twice.
         await using var connection = await OpenAsync(connectionString, cancellationToken);
         await using var cmd = new NpgsqlCommand($"""
             SELECT {Columns} FROM dbo."WatchFoxWatch"
-            WHERE "WorkflowId" = @WorkflowId AND "ConnectionId" = @ConnectionId
+            WHERE "WorkflowId" = @WorkflowId
+              AND ("ConnectionId" = @ConnectionId
+                   OR (@MailboxEmail <> '' AND lower(trim(coalesce("MailboxEmail", ''))) = @MailboxEmail))
               AND "Id" <> @ExceptId AND "IsDeleted" = false
             """, connection);
         cmd.Parameters.AddWithValue("@WorkflowId", workflowId);
         cmd.Parameters.AddWithValue("@ConnectionId", connectionId);
+        cmd.Parameters.AddWithValue("@MailboxEmail", (mailboxEmail ?? string.Empty).Trim().ToLowerInvariant());
         cmd.Parameters.AddWithValue("@ExceptId", exceptId);
         return await ReadManyAsync(cmd, cancellationToken);
     }

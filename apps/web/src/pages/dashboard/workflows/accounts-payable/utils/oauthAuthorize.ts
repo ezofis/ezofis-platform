@@ -57,9 +57,15 @@ export const openApOAuthAuthorize = async (
   const tab = openSignInTab()
   const signIn = tab ? prepareSignInTab(section) : null
 
+  // Gmail / Outlook mail signs in with the Email intake app (catalog.EmailIntakeProviders), the same one as the
+  // email node's "Add mailbox": Gmail accepts its new-mail watch, so the setup's mailbox reads mail too.
+  const isMailbox =
+    section === 'AP_EMAIL' &&
+    (providerCode === 'GMAIL' || providerCode === 'OUTLOOK')
   const response = await connectorApi.authorizeOAuth({
     name: `AP ${providerCode}`,
     providerCode,
+    ...(isMailbox ? { purpose: 'EmailIntake' as const } : {}),
     successRedirectUrl:
       signIn?.successRedirectUrl ?? `${window.location.origin}/auth`,
   })
