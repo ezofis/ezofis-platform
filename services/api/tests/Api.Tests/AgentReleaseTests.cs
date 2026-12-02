@@ -181,6 +181,18 @@ public class AgentReleaseTests
     }
 
     [Fact]
+    public async Task Controller_WithoutASource_SaysReleasesAreOff_InsteadOfAnError()
+    {
+        var client = new Client();
+        var controller = new AgentReleasesController(Service(client, Options(source: "")));
+        var ok = Assert.IsType<OkObjectResult>(await controller.Current(default));
+        var json = System.Text.Json.JsonSerializer.SerializeToNode(ok.Value)!;
+        Assert.Null(json["sourceTenantId"]);
+        Assert.Empty(json["releases"]!.AsArray());
+        Assert.Empty(client.Sent);
+    }
+
+    [Fact]
     public async Task Controller_ChecksTheBody_AndAnswersAReleaseErrorWithItsCode()
     {
         var controller = new AgentReleasesController(Service(new Client(), Options(source: "")))

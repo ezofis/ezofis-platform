@@ -22,6 +22,7 @@ import showToast from '@/components/base/toast/showToast'
 import {
   failedTenantIds,
   previousVersion,
+  releaseErrorCode,
   type ReleaseTone,
   resultTone,
   type StatusRow,
@@ -74,7 +75,22 @@ const AgentReleasesSection = () => {
   const versionText = (n: null | number) => t`version ${n}`
   const rollBackText = (n: null | number) => t`Roll back to version ${n}`
 
-  const fail = (e: AxiosError) =>
+  /** The API's error codes as sentences; anything else as the API says it. */
+  const errorText = (e: AxiosError<{ error?: string }>) => {
+    const code = releaseErrorCode(e?.response?.data)
+    if (code === 'release_source_not_set')
+      return t`No release source tenant is set (AgentBuilder__ReleaseSourceTenantId). Releases are off.`
+    if (code === 'agent_builder_disabled')
+      return t`Agent Builder is off on this server, so there is nothing to release.`
+    if (code === 'agents_unavailable')
+      return t`The agents service could not be reached. Try again in a minute.`
+    return getV6ApiErrorMessage(
+      e?.response?.data,
+      t`Agent releases are not available here.`,
+    )
+  }
+
+  const fail = (e: AxiosError<{ error?: string }>) =>
     showToast({
       message: getV6ApiErrorMessage(
         e.response?.data,
@@ -139,11 +155,8 @@ const AgentReleasesSection = () => {
   if (info.isError) {
     return (
       <Alert
+        text={errorText(info.error as AxiosError<{ error?: string }>)}
         variant='primary'
-        text={getV6ApiErrorMessage(
-          (info.error as AxiosError)?.response?.data,
-          t`Agent releases are not available here.`,
-        )}
       />
     )
   }

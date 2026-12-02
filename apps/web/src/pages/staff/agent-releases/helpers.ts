@@ -83,3 +83,11 @@ export const previousVersion = (row: StatusRow): null | number =>
   row.releasedVersion && row.releasedVersion > 1
     ? row.releasedVersion - 1
     : null
+
+/** The `error` code of an API answer (`{"error": "release_source_not_set", "detail": ...}`), or null. */
+export const releaseErrorCode = (data: unknown): null | string =>
+  data &&
+  typeof data === 'object' &&
+  typeof (data as { error?: unknown }).error === 'string'
+    ? (data as { error: string }).error
+    : null

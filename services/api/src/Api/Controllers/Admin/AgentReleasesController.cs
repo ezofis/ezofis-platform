@@ -22,10 +22,17 @@ public sealed class AgentReleasesController : ControllerBase
         _releases = releases;
     }
 
-    /// <summary>The release source tenant and what it has released (each agent's client slug, name and version).</summary>
+    /// <summary>
+    /// The release source tenant and what it has released (each agent's client slug, name and version). With no source configured the answer
+    /// is <c>{"sourceTenantId": null, "releases": []}</c> (releases are off), not an error, so the page can say so.
+    /// </summary>
     [HttpGet]
-    public async Task<IActionResult> Current(CancellationToken cancellationToken) =>
-        await Guarded(async () => Ok(new { sourceTenantId = _releases.SourceTenantId, releases = await _releases.CurrentAsync(cancellationToken) }));
+    public async Task<IActionResult> Current(CancellationToken cancellationToken)
+    {
+        if (_releases.SourceTenantId is null)
+            return Ok(new { sourceTenantId = (Guid?)null, releases = Array.Empty<object>() });
+        return await Guarded(async () => Ok(new { sourceTenantId = _releases.SourceTenantId, releases = await _releases.CurrentAsync(cancellationToken) }));
+    }
 
     /// <summary>
     /// Release one agent to the client tenants, one tenant at a time. A dry run (nothing written) unless <c>apply</c> is true. <c>version</c>
