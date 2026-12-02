@@ -10,6 +10,7 @@ import {
   SandboxBanner,
   SandboxMobileBar,
 } from '@/features/sandbox/SandboxTopbar'
+import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import BrandingSync from '@/lib/branding/BrandingSync'
 import {
   isSignInReloadPending,
@@ -79,8 +80,15 @@ const AppLayout = ({ children }: Props) => {
     useGeoStore.getState().fetchLocation()
   }, [])
 
+  // Sandbox only: a pending first-run setup starts the Accounts Payable wizard and keeps the user on '/'. The DMS
+  // choice is started by SandboxOverlays. The App never forces the wizard (the first-setup popup asks instead).
+  const workspaceEnv = useSandboxStore((s) => s.status?.environment)
+  const chosenSetup = useSandboxStore((s) => s.status?.chosenSetup)
+  const sessionConfiguration = authUserStore((s) => s.session?.configuration)
+  const sessionFetched = useRef(false)
   useEffect(() => {
     if (!authUserStore.getState().isAuthenticated) return
+    if (workspaceEnv !== 'sandbox' || chosenSetup === 'dms') return
 
     const applyIncompleteSetup = (configuration: unknown) => {
       if (String(configuration) === '0') {
@@ -92,6 +100,11 @@ const AppLayout = ({ children }: Props) => {
       }
     }
 
+    if (sessionFetched.current) {
+      applyIncompleteSetup(sessionConfiguration)
+      return
+    }
+    sessionFetched.current = true
     const fetchSession = async () => {
       try {
         // Gated: runs on browser refresh; skipped if sign-in already loaded session
@@ -105,9 +118,9 @@ const AppLayout = ({ children }: Props) => {
       }
     }
     fetchSession()
-    // Mount-only (browser refresh). Sign-in already calls userSession before entering the app.
+    // Runs once the workspace is known to be the Sandbox; the session is fetched once (browser refresh).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [workspaceEnv, chosenSetup, sessionConfiguration])
 
   useEffect(() => {
     if (!isAuthenticated) {

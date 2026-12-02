@@ -14,6 +14,7 @@ import {
   getSandboxStatus,
   switchEnvironment,
 } from './api'
+import { rememberWorkspaceEnv } from './firstSetup'
 
 const CHOICE_KEY = 'ezofis-env-choice'
 const CHOOSER_SHOWN_KEY = 'ezofis-env-chooser-shown'
@@ -152,6 +153,7 @@ const createSandboxStore = () =>
     load: async () => {
       const { data } = await getSandboxStatus()
       if (!data) return
+      rememberWorkspaceEnv(data.tenantId, data.environment)
       set({ status: data })
       // Sign-in: while the App's own setup is not finished and it has a sandbox, open the sandbox. Once the App is
       // configured, sign-in stays in the App. Only once per sign-in: an explicit Switch to App is never undone.
@@ -253,7 +255,10 @@ const createSandboxStore = () =>
 
     setPushTarget: (pushTarget) => set({ pushTarget }),
 
-    setStatus: (status) => set({ status }),
+    setStatus: (status) => {
+      rememberWorkspaceEnv(status.tenantId, status.environment)
+      set({ status })
+    },
   }))
 
 // Dev server only: after a live code update Vite can load this file twice, and a screen using the second, empty copy

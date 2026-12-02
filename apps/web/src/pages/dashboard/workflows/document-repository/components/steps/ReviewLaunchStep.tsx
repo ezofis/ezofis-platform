@@ -4,6 +4,8 @@ import { createRepository } from '@/api/createFolder'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
+import { isSetupPostponed } from '@/features/sandbox/firstSetup'
+import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import {
   StepFooter,
   StepLayout,
@@ -148,8 +150,12 @@ const ReviewLaunchStep = () => {
       }
 
       // Save onboarding configuration status via API endpoint for DMS setup completion
+      // In the App, an Accounts Payable setup put off for later (2) stays put off, so its "Set up" entries remain.
       const userId = authUserStore.getState().session?.id || ''
-      if (userId) {
+      const keepApPostponed =
+        useSandboxStore.getState().status?.environment === 'live' &&
+        isSetupPostponed(authUserStore.getState().session?.configuration)
+      if (userId && !keepApPostponed) {
         const configRes = await apiRouter.saveUserConfiguration(userId, {
           message: 'configuration:completed',
         })

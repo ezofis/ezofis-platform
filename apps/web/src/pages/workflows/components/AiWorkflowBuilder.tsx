@@ -3,13 +3,15 @@ import { Textarea } from '@mantine/core'
 import { motion } from 'motion/react'
 import { useState } from 'react'
 import Button from '@/components/base/button/Button'
-import InfoCard from '@/components/base/InfoCard'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
+import InfoCard from '@/components/base/InfoCard'
 import showToast from '@/components/base/toast/showToast'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import AiDisclaimer from '@/components/common/AiDisclaimer'
 import { WORKFLOW_AI_BUILDER_GUIDE } from '@/constants/pageGuides'
+import ApSetupButton from '@/features/sandbox/ApSetupButton'
+import { useApSetupOffer } from '@/features/sandbox/firstSetupActions'
 import {
   generateWorkflowConfigViaQwen,
   shortenDescription,
@@ -56,6 +58,7 @@ export default function AiWorkflowBuilder({
   onManualCreate,
 }: AiWorkflowBuilderProps) {
   const { i18n, t } = useLingui()
+  const offerAp = useApSetupOffer()
 
   const [prompt, setPrompt] = useState('')
   const [isGenerating, setIsGenerating] = useState(false)
@@ -135,12 +138,23 @@ export default function AiWorkflowBuilder({
         <div className='w-full max-w-3xl'>
           <InfoCard
             description={i18n._(WORKFLOW_AI_BUILDER_GUIDE.description)}
-            showVideo
             title={i18n._(WORKFLOW_AI_BUILDER_GUIDE.title)}
+            showVideo
+            footer={
+              offerAp ? (
+                <div className='flex flex-wrap items-center gap-3'>
+                  <p className='min-w-0 flex-1'>
+                    <span className='font-semibold'>{t`Want to automate your Accounts Payable?`}</span>{' '}
+                    {t`Set up Accounts Payable and the AP Agent reads your invoices and matches them to your purchase orders.`}
+                  </p>
+                  <ApSetupButton color='primary' size='sm' variant='solid' />
+                </div>
+              ) : undefined
+            }
           />
         </div>
         <div className='flex flex-col items-center gap-3 text-center'>
-          <div className='bg-purple-2 text-purple-11 flex h-12 w-12 items-center justify-center rounded-2xl'>
+          <div className='flex h-12 w-12 items-center justify-center rounded-2xl bg-purple-2 text-purple-11'>
             <AiBrandIcon className='size-6' variant='outline-purple' />
           </div>
           <h1 className='text-xl font-semibold text-gray-12 md:text-2xl'>

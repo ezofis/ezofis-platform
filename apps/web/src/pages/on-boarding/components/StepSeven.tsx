@@ -191,10 +191,12 @@ const StepSeven = () => {
         showToast({ message: sandboxError, variant: 'error' })
       }
       leaving = true
-      // Fill the bar, give it a moment to show, then open the setup.
+      // Fill the bar, give it a moment to show, then open the setup (Sandbox). In the App the first-setup popup asks
+      // instead, so nothing is forced or locked there.
       setDone(true)
       await new Promise((r) => setTimeout(r, 500))
-      launchSetup(setup, goHome)
+      if (startedInSandbox) launchSetup(setup, goHome)
+      else goHome()
     } catch (e: unknown) {
       console.error(e)
       showToast({
