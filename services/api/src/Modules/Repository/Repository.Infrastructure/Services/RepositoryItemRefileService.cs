@@ -203,7 +203,8 @@ public sealed class RepositoryItemRefileService : IRepositoryItemRefileService
         await tx.CommitAsync(cancellationToken);
 
         if (!string.Equals(newPath, item.FilePath, StringComparison.Ordinal))
-            await TryDeleteOldFileAsync(connection, repo, tenantId, item.FilePath, storage, itemId, cancellationToken);
+            await TryDeleteOldFileAsync(
+                connection, repo, tenantId, item.FilePath, currentFolderNames.Count, storage, itemId, cancellationToken);
 
         _logger.LogInformation(
             "Refiled repository item {ItemId}: {OldPath} -> {NewPath} (version {Version}).",
@@ -352,12 +353,16 @@ public sealed class RepositoryItemRefileService : IRepositoryItemRefileService
         await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    /// <summary>Deletes the old file unless another row still points at it. Best-effort.</summary>
+    /// <summary>
+    /// Deletes the old file unless another row still points at it, then the folders it leaves empty (the
+    /// "Inbox" placeholders on OneDrive / Google Drive; blob and GCP have no empty folders to leave). Best-effort.
+    /// </summary>
     private async Task TryDeleteOldFileAsync(
         NpgsqlConnection connection,
         RepositoryDetailDto repo,
         Guid tenantId,
         string oldPath,
+        int oldFolderLevels,
         StorageRef storage,
         Guid itemId,
         CancellationToken cancellationToken)
@@ -378,6 +383,18 @@ public sealed class RepositoryItemRefileService : IRepositoryItemRefileService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Refile of item {ItemId}: old file {OldPath} was not deleted.", itemId, oldPath);
+            return;
+        }
+
+        if (oldFolderLevels <= 0)
+            return;
+        try
+        {
+            await _fileStorage.DeleteEmptyParentFoldersAsync(tenantId, oldPath, oldFolderLevels, storage, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Refile of item {ItemId}: empty folders above {OldPath} were not removed.", itemId, oldPath);
         }
     }
 }

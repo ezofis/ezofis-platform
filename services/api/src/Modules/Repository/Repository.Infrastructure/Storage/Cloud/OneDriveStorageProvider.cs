@@ -196,6 +196,53 @@ internal sealed class OneDriveStorageProvider : CloudStorageProviderBase
         return destinationRelativePath.Replace('\\', '/').TrimStart('/');
     }
 
+    /// <summary>
+    /// Deletes the folder when it has no children. The delete carries the folder's eTag (If-Match), so a file
+    /// added between the check and the delete makes Graph refuse it (412) and the folder stays. A deleted folder
+    /// goes to the OneDrive recycle bin; the next upload to that path creates it again.
+    /// </summary>
+    public override async Task<bool> DeleteFolderIfEmptyAsync(Guid tenantId, StorageRef storage, string folderRelativePath, CancellationToken cancellationToken)
+    {
+        if (CloudPaths.Segments(folderRelativePath).Length == 0)
+            return false;
+
+        var context = await GetContextAsync(storage, cancellationToken);
+        var url = $"{DriveBase(context)}/root:/{ItemPath(context, folderRelativePath)}";
+
+        string? eTag;
+        using (var response = await SendAsync(context, () => new HttpRequestMessage(HttpMethod.Get, $"{url}?select=folder,eTag"), cancellationToken))
+        {
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                return true;
+            await EnsureSuccessAsync(response, context, "read", folderRelativePath, cancellationToken);
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+            if (!IsEmptyFolder(doc.RootElement))
+                return false;
+            eTag = doc.RootElement.TryGetProperty("eTag", out var tag) ? tag.GetString() : null;
+        }
+
+        using var delete = await SendAsync(context, () =>
+        {
+            var request = new HttpRequestMessage(HttpMethod.Delete, url);
+            if (!string.IsNullOrEmpty(eTag))
+                request.Headers.TryAddWithoutValidation("If-Match", eTag);
+            return request;
+        }, cancellationToken);
+        if (delete.StatusCode == HttpStatusCode.NotFound)
+            return true;
+        if (delete.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict)
+            return false;
+        await EnsureSuccessAsync(delete, context, "delete", folderRelativePath, cancellationToken);
+        return true;
+    }
+
+    /// <summary>A Graph driveItem that is a folder with <c>childCount</c> 0.</summary>
+    internal static bool IsEmptyFolder(JsonElement item) =>
+        item.TryGetProperty("folder", out var folder)
+        && folder.TryGetProperty("childCount", out var count)
+        && count.ValueKind == JsonValueKind.Number
+        && count.GetInt64() == 0;
+
     private async Task<(string Url, long Size)> GetDownloadAsync(CloudContext context, string relativePath, CancellationToken cancellationToken)
     {
         var key = CacheKey(context, relativePath);

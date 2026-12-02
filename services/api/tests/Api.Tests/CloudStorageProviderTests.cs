@@ -156,6 +156,79 @@ public sealed class CloudStorageProviderTests
         Assert.Single(((FakeGoogleDrive)fake).Items.Values, i => i.Name == "a.pdf" && i.Trashed);
     }
 
+    /// <summary>
+    /// The AP refile: the file is archived under Inbox placeholders, moved to its real folder after OCR, the old
+    /// file deleted, then the folders it left empty are removed: OneDrive and Google Drive end up like blob / GCP,
+    /// with no empty Inbox folder. A folder that still holds another file stays, as does archive/{repository}.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Providers))]
+    public async Task Refile_LeavesNoEmptyInboxFolders_OnEveryProvider(string code)
+    {
+        var (router, storage, fake, _) = Create(code);
+        const string inboxFile = "archive/AP/Inbox/Inbox/INV-001.pdf";
+        const string waitingFile = "archive/AP/Inbox/Other/INV-002.pdf";
+        const string filedPath = "archive/AP/Acme/2026/INV-001.pdf";
+
+        await router.SaveAsync(TenantId, Guid.Empty, Guid.Empty, "INV-001.pdf", new MemoryStream([1]), storage, inboxFile);
+        await router.SaveAsync(TenantId, Guid.Empty, Guid.Empty, "INV-002.pdf", new MemoryStream([2]), storage, waitingFile);
+
+        await router.CopyAsync(TenantId, inboxFile, filedPath, storage);
+        await router.DeleteAsync(TenantId, inboxFile, storage);
+        await router.DeleteEmptyParentFoldersAsync(TenantId, inboxFile, maxLevels: 2, storage);
+
+        Assert.Equal([1], await router.ReadRangeAsync(TenantId, filedPath, storage, 0, 1));
+        Assert.Equal([2], await router.ReadRangeAsync(TenantId, waitingFile, storage, 0, 1));
+
+        switch (fake)
+        {
+            case FakeOneDrive oneDrive:
+                Assert.DoesNotContain("EZOFIS/archive/AP/Inbox/Inbox", oneDrive.Folders.Keys);
+                Assert.Contains("EZOFIS/archive/AP/Inbox", oneDrive.Folders.Keys);
+                Assert.Contains("EZOFIS/archive/AP", oneDrive.Folders.Keys);
+                Assert.All(oneDrive.FolderDeleteIfMatch, Assert.NotNull);
+                break;
+            case FakeGoogleDrive drive:
+                var inbox = drive.Items.Values.Where(i => i.IsFolder && i.Name == "Inbox").ToList();
+                Assert.Equal(2, inbox.Count);
+                Assert.Single(inbox, i => i.Trashed);
+                Assert.Single(drive.Items.Values, i => i.IsFolder && i.Name == "AP" && !i.Trashed);
+                break;
+        }
+
+        // The next invoice goes into Inbox/Inbox again: the folder is made anew, not reused from a stale cache.
+        await router.SaveAsync(TenantId, Guid.Empty, Guid.Empty, "INV-003.pdf", new MemoryStream([3]), storage, "archive/AP/Inbox/Inbox/INV-003.pdf");
+        Assert.Equal([3], await router.ReadRangeAsync(TenantId, "archive/AP/Inbox/Inbox/INV-003.pdf", storage, 0, 1));
+        if (fake is FakeGoogleDrive again)
+            Assert.Single(again.Items.Values, i => i.Name == "INV-003.pdf" && !i.Trashed && !again.Items[i.Parent].Trashed);
+    }
+
+    [Fact]
+    public async Task OneDrive_FolderChangedAfterTheCheck_IsNotDeleted()
+    {
+        var (router, storage, fake, _) = Create("ONEDRIVE");
+        var oneDrive = (FakeOneDrive)fake;
+        await router.SaveAsync(TenantId, Guid.Empty, Guid.Empty, "a.pdf", new MemoryStream([1]), storage, "archive/AP/Inbox/a.pdf");
+        await router.DeleteAsync(TenantId, "archive/AP/Inbox/a.pdf", storage);
+
+        // Another upload lands in the folder between the emptiness check and the delete: the eTag no longer matches.
+        oneDrive.ChangeFolderAfterNextCheck = true;
+        await router.DeleteEmptyParentFoldersAsync(TenantId, "archive/AP/Inbox/a.pdf", maxLevels: 1, storage);
+
+        Assert.Contains("EZOFIS/archive/AP/Inbox", oneDrive.Folders.Keys);
+    }
+
+    [Theory]
+    [InlineData("archive/AP/Inbox/Inbox/a.pdf", 2, new[] { "archive/AP/Inbox/Inbox", "archive/AP/Inbox" })]
+    [InlineData("archive/AP/Inbox/Inbox/a.pdf", 9, new[] { "archive/AP/Inbox/Inbox", "archive/AP/Inbox" })]
+    [InlineData("archive/AP/Inbox/Inbox/a.pdf", 1, new[] { "archive/AP/Inbox/Inbox" })]
+    [InlineData("archive/AP/a.pdf", 3, new string[0])]
+    [InlineData("archive/AP/Inbox/a.pdf", 0, new string[0])]
+    public void RemovableParentFolders_StopAtTheRepositoryFolder(string path, int maxLevels, string[] expected)
+    {
+        Assert.Equal(expected, RepositoryFileStorageRouter.RemovableParentFolders(path, maxLevels));
+    }
+
     [Fact]
     public async Task Gcs_EzofisAccount_SignsWithTheServerKey_WhenTheConnectorHasNoKey()
     {
@@ -452,6 +525,11 @@ public sealed class CloudStorageProviderTests
     internal sealed class FakeOneDrive : FakeCloud
     {
         public ConcurrentDictionary<string, byte[]> Files { get; } = new();
+        /// <summary>Folders as OneDrive keeps them: created by a write below them, kept when emptied. Value = eTag version.</summary>
+        public ConcurrentDictionary<string, int> Folders { get; } = new();
+        public List<string?> FolderDeleteIfMatch { get; } = [];
+        /// <summary>Simulates another upload into the folder right after the next folder lookup answered.</summary>
+        public bool ChangeFolderAfterNextCheck { get; set; }
         public List<byte[]> SessionChunks { get; } = [];
         public bool SawAuthorizationOnPreSignedUrls { get; private set; }
         private readonly Dictionary<string, (string Path, MemoryStream Data)> _sessions = new();
@@ -475,7 +553,7 @@ public sealed class CloudStorageProviderTests
                 SessionChunks.Add(body);
                 if (session.Data.Length == range.Length)
                 {
-                    Files[session.Path] = session.Data.ToArray();
+                    PutFile(session.Path, session.Data.ToArray());
                     return Json(new { id = "item" }, HttpStatusCode.Created);
                 }
                 return Json(new { nextExpectedRanges = new[] { $"{session.Data.Length}-" } }, HttpStatusCode.Accepted);
@@ -489,7 +567,7 @@ public sealed class CloudStorageProviderTests
 
             if (op == ":/content" && request.Method == HttpMethod.Put)
             {
-                Files[itemPath] = body;
+                PutFile(itemPath, body);
                 return Json(new { id = "item" }, HttpStatusCode.Created);
             }
 
@@ -500,8 +578,38 @@ public sealed class CloudStorageProviderTests
                 return Json(new { uploadUrl = $"https://upload.test/{id}" });
             }
 
+            if (request.Method == HttpMethod.Delete && Folders.TryGetValue(itemPath, out var version))
+            {
+                var ifMatch = request.Headers.TryGetValues("If-Match", out var values) ? values.Single() : null;
+                FolderDeleteIfMatch.Add(ifMatch);
+                if (ifMatch != null && ifMatch != ETag(itemPath, version))
+                    return new HttpResponseMessage(HttpStatusCode.PreconditionFailed);
+                // Like OneDrive: a folder delete takes everything inside with it.
+                foreach (var key in Folders.Keys.Where(k => k == itemPath || k.StartsWith(itemPath + "/")))
+                    Folders.TryRemove(key, out _);
+                foreach (var key in Files.Keys.Where(k => k.StartsWith(itemPath + "/")))
+                    Files.TryRemove(key, out _);
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+            }
+
             if (request.Method == HttpMethod.Delete)
                 return Files.TryRemove(itemPath, out _) ? new HttpResponseMessage(HttpStatusCode.NoContent) : NotFound();
+
+            if (Folders.TryGetValue(itemPath, out var folderVersion))
+            {
+                var children = Files.Keys.Concat(Folders.Keys).Count(k => k.StartsWith(itemPath + "/") && !k[(itemPath.Length + 1)..].Contains('/'));
+                var answer = Json(new Dictionary<string, object>
+                {
+                    ["eTag"] = ETag(itemPath, folderVersion),
+                    ["folder"] = new { childCount = children }
+                });
+                if (ChangeFolderAfterNextCheck)
+                {
+                    ChangeFolderAfterNextCheck = false;
+                    Folders[itemPath] = folderVersion + 1;
+                }
+                return answer;
+            }
 
             if (!Files.TryGetValue(itemPath, out var data)) return NotFound();
             return Json(new Dictionary<string, object>
@@ -510,6 +618,17 @@ public sealed class CloudStorageProviderTests
                 ["@microsoft.graph.downloadUrl"] = $"https://download.test/{Uri.EscapeDataString(itemPath)}"
             });
         }
+
+        /// <summary>Stores the file and creates (or bumps the eTag of) every folder above it.</summary>
+        public void PutFile(string path, byte[] data)
+        {
+            Files[path] = data;
+            var segments = path.Split('/');
+            for (var depth = 1; depth < segments.Length; depth++)
+                Folders.AddOrUpdate(string.Join('/', segments[..depth]), 1, (_, v) => v + 1);
+        }
+
+        private static string ETag(string path, int version) => $"\"{{{path}}},{version}\"";
     }
 
     internal sealed class FakeGoogleDrive : FakeCloud
@@ -569,8 +688,9 @@ public sealed class CloudStorageProviderTests
                 var parent = Regex.Match(q, "^'(?<p>[^']+)' in parents").Groups["p"].Value;
                 var name = Regex.Match(q, "name = '(?<n>(?:[^'\\\\]|\\\\.)*)'").Groups["n"].Value.Replace("\\'", "'").Replace("\\\\", "\\");
                 var folder = q.Contains("mimeType = 'application/vnd.google-apps.folder'");
+                var anyChild = !q.Contains(" name = ");
                 var files = Items.Values
-                    .Where(i => i.Parent == parent && i.Name == name && i.IsFolder == folder && !i.Trashed)
+                    .Where(i => i.Parent == parent && !i.Trashed && (anyChild || (i.Name == name && i.IsFolder == folder)))
                     .Select(i => new { id = i.Id });
                 return Json(new { files });
             }

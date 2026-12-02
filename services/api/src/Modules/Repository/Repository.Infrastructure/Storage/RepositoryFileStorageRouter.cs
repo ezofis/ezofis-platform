@@ -61,6 +61,38 @@ internal sealed class RepositoryFileStorageRouter : IRepositoryFileStorage
         CancellationToken cancellationToken = default) =>
         Resolve(storage).CopyAsync(tenantId, storage, sourceRelativePath, destinationRelativePath, cancellationToken);
 
+    /// <summary>Path segments a folder must have to be removable: below <c>archive/{repository}</c>.</summary>
+    internal const int MinRemovableFolderDepth = 3;
+
+    public async Task DeleteEmptyParentFoldersAsync(
+        Guid tenantId,
+        string filePath,
+        int maxLevels,
+        StorageRef storage,
+        CancellationToken cancellationToken = default)
+    {
+        var provider = Resolve(storage);
+        foreach (var folder in RemovableParentFolders(filePath, maxLevels))
+        {
+            if (!await provider.DeleteFolderIfEmptyAsync(tenantId, storage, folder, cancellationToken))
+                return;
+        }
+    }
+
+    /// <summary>
+    /// Parent folders of <paramref name="filePath"/>, deepest first, at most <paramref name="maxLevels"/>, never
+    /// shallower than <see cref="MinRemovableFolderDepth"/> segments.
+    /// </summary>
+    internal static IReadOnlyList<string> RemovableParentFolders(string? filePath, int maxLevels)
+    {
+        var segments = (filePath ?? string.Empty).Replace('\\', '/')
+            .Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var folders = new List<string>();
+        for (var depth = segments.Length - 1; depth >= MinRemovableFolderDepth && folders.Count < maxLevels; depth--)
+            folders.Add(string.Join('/', segments[..depth]));
+        return folders;
+    }
+
     public bool CanRead(StorageRef storage) =>
         _providers.TryGetValue(StorageRef.NormalizeCode(storage.Code), out var provider) && provider.CanRead;
 
