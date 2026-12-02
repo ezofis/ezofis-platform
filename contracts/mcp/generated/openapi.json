@@ -11117,7 +11117,7 @@
         "tags": [
           "FieldMapping"
         ],
-        "summary": "Map Excel sheet columns to form header / line-item fields via Python\r\n(`http://52.172.32.88:8095/api/v1/field-mapping`).",
+        "summary": "Map Excel sheet columns (or another form's fields) to form header / line-item fields\r\nvia the agents service (`{Agents:ChatUrl}`, `intent=field_map`).",
         "parameters": [
           {
             "name": "X-Tenant-Id",
