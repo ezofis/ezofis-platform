@@ -105,6 +105,10 @@ export interface AgentReleaseTenant {
   id: string
   isSource: boolean
   name: null | string
+  /** The owner's email (who signed up). */
+  email?: null | string
+  /** `live` (the App) or `sandbox`. */
+  environment?: string
 }
 
 export const getAgentReleaseTenants = async (): Promise<AgentReleaseTenant[]> =>

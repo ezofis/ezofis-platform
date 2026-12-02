@@ -63,7 +63,12 @@ public sealed record AgentReleaseRun(
     IReadOnlyList<AgentReleaseTenantResult> Results,
     IReadOnlyList<Guid> UnknownTenantIds);
 
-public sealed record AgentReleaseTenant(Guid Id, string? Name, bool IsSource, bool CanReceive);
+/// <param name="Email">The owner's email (who signed up).</param>
+/// <param name="Environment"><c>live</c> (the App) or <c>sandbox</c>.</param>
+public sealed record AgentReleaseTenant(Guid Id, string? Name, string? Email, string Environment, bool IsSource, bool CanReceive);
+
+/// <summary>An active tenant of the catalog: name, owner email and <c>live</c> / <c>sandbox</c>.</summary>
+public sealed record ReleaseCatalogTenant(Guid Id, string? Name, string? Email = null, string Environment = "live");
 
 public sealed record AgentReleaseTenantStatus(Guid TenantId, string? TenantName, JsonNode? Agents, string? Error);
 
@@ -77,20 +82,20 @@ public sealed class AgentReleaseException(string code, string message, int statu
 /// <summary>The tenants a release goes to: active tenants of the catalog.</summary>
 public interface IAgentReleaseTenants
 {
-    Task<IReadOnlyList<(Guid Id, string? Name)>> ListActiveAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<ReleaseCatalogTenant>> ListActiveAsync(CancellationToken cancellationToken);
 }
 
 public sealed class CatalogAgentReleaseTenants(IDbContextFactory<CatalogDbContext> catalogFactory) : IAgentReleaseTenants
 {
-    public async Task<IReadOnlyList<(Guid Id, string? Name)>> ListActiveAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<ReleaseCatalogTenant>> ListActiveAsync(CancellationToken cancellationToken)
     {
         await using var context = await catalogFactory.CreateDbContextAsync(cancellationToken);
         var rows = await context.Tenants.AsNoTracking()
             .Where(t => t.IsActive && t.ConnectionString != null && t.ConnectionString != "")
             .OrderBy(t => t.Name)
-            .Select(t => new { t.Id, t.Name })
+            .Select(t => new { t.Id, t.Name, t.Email, t.Environment })
             .ToListAsync(cancellationToken);
-        return rows.Select(r => (r.Id, (string?)r.Name)).ToList();
+        return rows.Select(r => new ReleaseCatalogTenant(r.Id, r.Name, r.Email, string.IsNullOrWhiteSpace(r.Environment) ? "live" : r.Environment)).ToList();
     }
 }
 
@@ -155,7 +160,7 @@ public sealed class AgentReleaseService : IAgentReleaseService
         {
             if (i > 0)
                 await _delay(PauseBetweenTenants, cancellationToken);
-            var (id, name) = clients[i];
+            var (id, name) = (clients[i].Id, clients[i].Name);
             results.Add(await InstallAsync(source, id, name, request.SourceSlug, request.TargetSlug, request.Name, version, request.Apply,
                 request.OverwriteTenantEdits, releasedBy, cancellationToken));
         }
@@ -175,7 +180,7 @@ public sealed class AgentReleaseService : IAgentReleaseService
         var source = RequireSource();
         var (clients, _) = await ClientsAsync(source, null, cancellationToken);
         var list = new List<AgentReleaseTenantStatus>(clients.Count);
-        foreach (var (id, name) in clients)
+        foreach (var (id, name) in clients.Select(c => (c.Id, c.Name)))
         {
             try
             {
@@ -197,7 +202,8 @@ public sealed class AgentReleaseService : IAgentReleaseService
         var source = SourceTenantId;
         var all = await _tenants.ListActiveAsync(cancellationToken);
         return all
-            .Select(t => new AgentReleaseTenant(t.Id, t.Name, t.Id == source, t.Id != source && _options.Enabled && _options.IsTenantAllowed(t.Id)))
+            .Select(t => new AgentReleaseTenant(t.Id, t.Name, t.Email, t.Environment, t.Id == source,
+                t.Id != source && _options.Enabled && _options.IsTenantAllowed(t.Id)))
             .ToList();
     }
 
@@ -243,7 +249,7 @@ public sealed class AgentReleaseService : IAgentReleaseService
         }
     }
 
-    private async Task<(List<(Guid Id, string? Name)> Clients, IReadOnlyList<Guid> Unknown)> ClientsAsync(
+    private async Task<(List<ReleaseCatalogTenant> Clients, IReadOnlyList<Guid> Unknown)> ClientsAsync(
         Guid source, IReadOnlySet<Guid>? only, CancellationToken cancellationToken)
     {
         var all = await _tenants.ListActiveAsync(cancellationToken);
