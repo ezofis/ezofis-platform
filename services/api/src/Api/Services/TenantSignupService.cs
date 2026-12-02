@@ -273,7 +273,25 @@ public sealed class TenantSignupService : ITenantSignupService
         if (!signupSandbox && request.SandboxOfTenantId is null && request.AppOfSandboxId is null)
             _brevo.Signup(tenantId);
 
+        QueueReleasedAgents(tenantId);
+
         return new TenantSignupResult(tenantId, displayName, dbName, tenantConnectionString);
+    }
+
+    /// <summary>
+    /// The agents EZOFIS released to its clients (AP Invoice...) are installed for the new tenant in a background job, so a slow or busy
+    /// agents service never blocks or fails sign-up; the job retries. Nothing happens when releases are not configured.
+    /// </summary>
+    private void QueueReleasedAgents(Guid tenantId)
+    {
+        try
+        {
+            _jobs.Enqueue<SaaSApp.Api.AgentBuilder.IAgentReleaseService>(s => s.InstallCurrentAsync(tenantId, CancellationToken.None));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not queue the released agents for new tenant {TenantId}; install them from the staff console.", tenantId);
+        }
     }
 
     /// <summary>

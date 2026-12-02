@@ -4,6 +4,16 @@
 description: API routes that belong to no toolset (sign-in, EZOFIS staff, payments, internal and anonymous routes and
   the like). Every route here is out, with its reason.
 routes:
+  # Admin/AgentReleasesController
+  - route: GET /api/admin/agent-releases
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: POST /api/admin/agent-releases/run
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: GET /api/admin/agent-releases/status
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
   # Admin/AiGatewayController
   - route: GET /api/admin/ai-gateway/overview
     include: false

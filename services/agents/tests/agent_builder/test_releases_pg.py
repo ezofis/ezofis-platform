@@ -130,3 +130,18 @@ async def test_an_ordinary_agent_of_the_client_is_not_locked(c, pool):
     await make_live(pool, B, toy(agent="own-agent"))
     r = await c.get(f"/internal/agent-builder/tenants/{B}/agents/own-agent/draft/sections/instructions", headers=hdr(B))
     assert r.status_code == 200, r.text
+
+
+async def test_the_current_release_is_recorded_in_the_source_tenant(c, pool):
+    await make_live(pool, A, toy(agent=SOURCE_SLUG))
+    current = f"/internal/gateway/tenants/{A}/agent-builder/releases/current"
+    key = {"X-Gateway-Key": GATEWAY_KEY}
+    assert (await c.get(current, headers=key)).json() == {"releases": []}
+    r = await c.put(current, json={"source_slug": SOURCE_SLUG, "target_slug": SLUG, "name": "Toy (released)", "released_by": "staff@example.com"},
+                    headers=key)
+    assert r.status_code == 200, r.text
+    assert (r.json()["version"], r.json()["name"]) == (1, "Toy (released)")
+    got = (await c.get(current, headers=key)).json()["releases"]
+    assert [(e["target_slug"], e["version"]) for e in got] == [(SLUG, 1)]
+    bad = await c.put(current, json={"source_slug": "nope", "target_slug": SLUG}, headers=key)
+    assert bad.status_code == 404 and bad.json()["error"] == "source_agent_not_found"
