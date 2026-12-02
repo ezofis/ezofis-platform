@@ -80,45 +80,34 @@ const AppLayout = ({ children }: Props) => {
     useGeoStore.getState().fetchLocation()
   }, [])
 
+  useEffect(() => {
+    if (!authUserStore.getState().isAuthenticated) return
+    // Gated: runs on browser refresh; skipped if sign-in already loaded session
+    authApi.getSession().catch((err) => {
+      console.error('Failed to fetch session on app layout mount:', err)
+    })
+    // Mount-only (browser refresh). Sign-in already calls userSession before entering the app.
+  }, [])
+
   // Sandbox only: a pending first-run setup starts the Accounts Payable wizard and keeps the user on '/'. The DMS
   // choice is started by SandboxOverlays. The App never forces the wizard (the first-setup popup asks instead).
+  // Once per workspace load, so leaving the wizard keeps working as before.
   const workspaceEnv = useSandboxStore((s) => s.status?.environment)
   const chosenSetup = useSandboxStore((s) => s.status?.chosenSetup)
   const sessionConfiguration = authUserStore((s) => s.session?.configuration)
-  const sessionFetched = useRef(false)
+  const incompleteSetupApplied = useRef(false)
   useEffect(() => {
-    if (!authUserStore.getState().isAuthenticated) return
+    if (incompleteSetupApplied.current) return
     if (workspaceEnv !== 'sandbox' || chosenSetup === 'dms') return
-
-    const applyIncompleteSetup = (configuration: unknown) => {
-      if (String(configuration) === '0') {
-        useSetupStore.getState().setIsSetupStarted(true)
-        useSetupStore.getState().setisApSetUpCompleted(false)
-        if (pathname !== '/' && !isStaffPath(pathname)) {
-          navigate({ replace: true, to: '/' })
-        }
-      }
-    }
-
-    if (sessionFetched.current) {
-      applyIncompleteSetup(sessionConfiguration)
+    if (sessionConfiguration === undefined || sessionConfiguration === null)
       return
+    incompleteSetupApplied.current = true
+    if (String(sessionConfiguration) !== '0') return
+    useSetupStore.getState().setIsSetupStarted(true)
+    useSetupStore.getState().setisApSetUpCompleted(false)
+    if (pathname !== '/' && !isStaffPath(pathname)) {
+      navigate({ replace: true, to: '/' })
     }
-    sessionFetched.current = true
-    const fetchSession = async () => {
-      try {
-        // Gated: runs on browser refresh; skipped if sign-in already loaded session
-        const res = await authApi.getSession()
-        applyIncompleteSetup(
-          res?.data?.configuration ??
-            authUserStore.getState().session?.configuration,
-        )
-      } catch (err) {
-        console.error('Failed to fetch session on app layout mount:', err)
-      }
-    }
-    fetchSession()
-    // Runs once the workspace is known to be the Sandbox; the session is fetched once (browser refresh).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceEnv, chosenSetup, sessionConfiguration])
 

@@ -1,6 +1,7 @@
-import { Trans } from '@lingui/react/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
+import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import { AnimateFadeIn } from '@/components/common/animations'
 import { isSetupPostponed } from '@/features/sandbox/firstSetup'
@@ -24,6 +25,7 @@ const readHidden = (key: string) => {
 
 /** App only: "Accounts Payable isn't set up in this App yet" strip on the dashboard, once the setup is put off. */
 const SetupCallout = () => {
+  const { t } = useLingui()
   const navigate = useNavigate()
   const isSetupStarted = setupStore((state) => state.isSetupStarted)
   const offer = useApSetupOffer()
@@ -63,13 +65,17 @@ const SetupCallout = () => {
           </span>
           <Icon name='tabler:arrow-right' />
         </button>
-        <button
-          className='ml-auto cursor-pointer text-13 text-gray-11 transition-colors hover:text-gray-12 active:text-gray-13'
-          type='button'
-          onClick={hide}
-        >
-          <Trans>Hide</Trans>
-        </button>
+        <div className='ml-auto'>
+          <IconButton
+            ariaLabel={t`Hide`}
+            color='gray'
+            icon='lucide:x'
+            size='sm'
+            tooltip={t`Hide`}
+            variant='ghost'
+            onClick={hide}
+          />
+        </div>
       </div>
     </AnimateFadeIn>
   )

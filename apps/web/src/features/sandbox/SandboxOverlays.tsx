@@ -17,6 +17,7 @@ import {
   createSandbox as startCreateSandbox,
 } from './api'
 import AppSetupPrompt from './AppSetupPrompt'
+import { isSetupPostponed } from './firstSetup'
 import PushAllDialog from './PushAllDialog'
 import PushToAppDialog from './PushToAppDialog'
 import {
@@ -651,7 +652,6 @@ const GettingReadyScreen = () => {
   const { t } = useLingui()
   const switchTo = useSandboxStore((s) => s.switchTo)
   const setOpen = useSandboxStore((s) => s.setOpen)
-  const navigate = useNavigate()
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -787,6 +787,17 @@ const SandboxOverlays = () => {
     if (environment === 'live' && restrictNavigation)
       useSetupStore.getState().setRestrictNavigationUntilApSetup(false)
   }, [environment, restrictNavigation])
+
+  // App: once the wizard is closed again (Do it later, or left from the sidebar), a setup that is put off counts as
+  // configured again, as on a fresh load (starting the wizard clears it).
+  const apWizardOpen = useSetupStore((s) => s.isSetupStarted)
+  const apCompleted = useSetupStore((s) => s.isApSetUpCompleted)
+  const sessionConfiguration = authUserStore((s) => s.session?.configuration)
+  useEffect(() => {
+    if (environment !== 'live' || apWizardOpen || apCompleted) return
+    if (isSetupPostponed(sessionConfiguration))
+      useSetupStore.getState().setisApSetUpCompleted(true)
+  }, [environment, apWizardOpen, apCompleted, sessionConfiguration])
 
   // Sandbox not configured yet and "AI Document Management" was picked at Activate: open the DMS folder setup, not
   // the Accounts Payable setup that an unconfigured sandbox shows by default. In the App the popup asks instead.
