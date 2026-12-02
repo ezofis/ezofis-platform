@@ -300,6 +300,7 @@ export class Executor {
     factsHash: string,
     factsChanged = false,
     summaryOverride?: string,
+    dismissed = false,
   ): ExecResult {
     const m = this.opts.catalog.meta(tool);
     const { token, expiresAt } = makeConfirmToken(
@@ -318,6 +319,11 @@ export class Executor {
       how_to_confirm: `Show the summary to the person. Only if they agree, call ${tool.name} again with the same input and confirm: "<confirm_token>". Any change to the input needs a new summary.`,
     };
     if (factsChanged) body['facts_changed'] = true;
+    if (dismissed) {
+      // The client closed the prompt without an answer (a headless client does this every time). That is no refusal: ask in chat instead.
+      body['prompt_dismissed'] = true;
+      body['how_to_confirm'] = `The client closed the confirmation prompt without an answer. Show the summary to the person in the conversation and ask. Only if they say yes, call ${tool.name} again with the same input and confirm: "<confirm_token>". If they say no, do nothing.`;
+    }
     return {
       result: {
         structuredContent: body,
@@ -383,7 +389,8 @@ export class Executor {
           confirmToken = confirm;
         } else if (ctx.elicit) {
           const answer = await ctx.elicit(this.summary(tool, args, facts));
-          if (answer === 'decline' || answer === 'cancel') return cancelled();
+          if (answer === 'decline') return cancelled();
+          if (answer === 'cancel') return this.needsConfirmation(ctx, tool, args, facts, factsHash, false, undefined, true);
           if (answer === 'unsupported') return this.needsConfirmation(ctx, tool, args, facts, factsHash);
         } else {
           return this.needsConfirmation(ctx, tool, args, facts, factsHash);
@@ -420,7 +427,8 @@ export class Executor {
       if (/_is_live$/.test(refusal.error)) {
         const summary = `${this.summary(tool, args, {})} ${refusal.message}`.trim();
         const answer = ctx.elicit ? await ctx.elicit(summary) : 'unsupported';
-        if (answer === 'decline' || answer === 'cancel') return cancelled();
+        if (answer === 'decline') return cancelled();
+        if (answer === 'cancel') return this.needsConfirmation(ctx, tool, args, {}, noFacts, false, summary, true);
         if (answer === 'unsupported') return this.needsConfirmation(ctx, tool, args, {}, noFacts, false, summary);
         res = await send(true);
       }

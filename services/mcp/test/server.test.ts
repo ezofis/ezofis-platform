@@ -380,6 +380,19 @@ describe('confirmation (design 5.4)', () => {
     await client.close();
   });
 
+  it('a prompt the client closes without an answer falls back to the token (headless clients), and the token then confirms', async () => {
+    const { client } = await connect(h, { elicit: () => ({ action: 'cancel' }) });
+    const args = { name: 'request_approve', arguments: { workflow_id: 7, request_id: 42 } };
+    const first = structured(await client.callTool({ name: 'ezofis_call_tool', arguments: args })) as Record<string, unknown>;
+    expect(first).toMatchObject({ needs_confirmation: true, prompt_dismissed: true });
+    expect(first['confirm_token']).toEqual(expect.any(String));
+    expect(h.api.calls('POST /api/workflows/7/instances/42/approve')).toHaveLength(0);
+    const again = await client.callTool({ name: 'ezofis_call_tool', arguments: { name: 'request_approve', arguments: { ...args.arguments, confirm: first['confirm_token'] } } });
+    expect(structured(again)).toEqual({ headline: 'Approved.' });
+    expect(h.api.calls('POST /api/workflows/7/instances/42/approve')).toHaveLength(1);
+    await client.close();
+  });
+
   it('draft_or_live: no confirmation in draft mode, confirmation when live; etag goes to If-Match', async () => {
     let mode = 'draft';
     h.api.on('GET /api/agent-builder/agents/triage/draft/settings', () => ({ body: { mode } }));
