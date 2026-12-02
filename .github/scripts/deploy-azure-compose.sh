@@ -71,6 +71,8 @@ services:
       Hangfire__RunServerInApi: "true"
       Hangfire__ServerName: v6-api
       Hangfire__ApiWorkerCount: "1"
+      # Files in OneDrive / Google Drive / GCP folders reach the agents as signed links under this; must equal the agents' EZOFIS_API_BASE.
+      RepositoryStorage__AgentFileBaseUrl: http://api:5000/api
   agents:
     image: ${IMAGE_AGENTS}:${agents_tag}
     restart: always
