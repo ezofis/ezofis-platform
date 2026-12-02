@@ -13,7 +13,10 @@ import {
   lookupSocialDirectories,
 } from '@/api/v5/loginDirectories'
 import authApiV6 from '@/api/v6/auth'
-import { resumePendingSignup } from '@/api/v6/pendingSignup'
+import {
+  type PendingSignupDetails,
+  resumePendingSignup,
+} from '@/api/v6/pendingSignup'
 import { setSocialProof } from '@/api/v6/socialProof'
 import Alert from '@/components/base/Alert'
 import Badge from '@/components/base/Badge'
@@ -89,14 +92,20 @@ const extractAccessToken = (payload: unknown): string => {
   return candidates.map((item) => String(item || '').trim()).find(Boolean) || ''
 }
 
+type SignInCredentials = { password: string } | { provider: string }
+
 type TenantOption = {
   email: string
   id: number | string
   label: string
+  /** A sign-up for this email that was started but not activated yet. Choosing it resumes that sign-up. */
+  pendingSignup?: PendingSignupDetails
   product?: 'v5' | 'v6'
   readyIdentity?: unknown
   value: number | string
 }
+
+const PENDING_SIGNUP_OPTION_ID = 'pending-signup'
 
 const SignInForm = ({
   branding,
@@ -338,13 +347,31 @@ const SignInForm = ({
    */
   const resumeSignup = async (
     signInEmail: string,
-    credentials: { password: string } | { provider: string },
+    credentials: SignInCredentials,
   ): Promise<boolean> => {
+    const data = await findPendingSignup(signInEmail, credentials)
+    if (!data) return false
+    continuePendingSignup(data, credentials)
+    return true
+  }
+
+  /** The saved, not yet activated sign-up for this email (checked with the same password / social token), if any. */
+  const findPendingSignup = async (
+    signInEmail: string,
+    credentials: SignInCredentials,
+  ): Promise<null | PendingSignupDetails> => {
     // Share links, branded and embedded sign-ins always sign in to a known workspace.
     if (onSignedIn || shareTenantId || brandingTenantId || !signInEmail)
-      return false
+      return null
     const { data } = await resumePendingSignup(signInEmail, credentials)
-    if (!data) return false
+    return data
+  }
+
+  /** Opens onboarding where the saved sign-up stopped (Personalize, or Activate when Personalize was done). */
+  const continuePendingSignup = (
+    data: PendingSignupDetails,
+    credentials: SignInCredentials,
+  ) => {
     const { resetSignUpUserData, setSignUpUserData } = authUserStore.getState()
     resetSignUpUserData()
     setSignUpUserData({
@@ -369,7 +396,34 @@ const SignInForm = ({
       variant: 'success',
     })
     void navigate({ params: { token: 'new' }, to: '/on-boarding/$token' })
-    return true
+  }
+
+  /**
+   * "Select account": the workspaces this email can sign in to, plus a sign-up it started but has not finished
+   * (catalog.PendingSignups). That one is listed last, tagged "Sign-up pending".
+   */
+  const showAccountChooser = async (
+    accounts: TenantOption[],
+    signInEmail: string,
+    credentials: SignInCredentials,
+  ) => {
+    const pending = await findPendingSignup(signInEmail, credentials)
+    setTenantList(
+      pending
+        ? [
+            ...accounts,
+            {
+              email: pending.email,
+              id: PENDING_SIGNUP_OPTION_ID,
+              label: pending.organisation?.trim() || t`New workspace`,
+              pendingSignup: pending,
+              product: 'v6',
+              value: PENDING_SIGNUP_OPTION_ID,
+            },
+          ]
+        : accounts,
+    )
+    setShowTenantListModal(true)
   }
 
   // === EMAIL + PASSWORD LOGIN (with tenant + social support) ===
@@ -410,8 +464,9 @@ const SignInForm = ({
         }
         resolvedTenantId = account.value
       } else if (directory.accounts.length > 1) {
-        setTenantList(directory.accounts)
-        setShowTenantListModal(true)
+        await showAccountChooser(directory.accounts, sEmail, {
+          provider: sType || 'Google',
+        })
         return
       }
     }
@@ -440,8 +495,9 @@ const SignInForm = ({
         product: 'v6' as const,
         value: tenant.id,
       }))
-      setTenantList(mapped)
-      setShowTenantListModal(true)
+      await showAccountChooser(mapped, sEmail, {
+        provider: sType || 'Google',
+      })
     } else {
       await completeSignIn(data, sEmail, targetTenantId)
     }
@@ -496,7 +552,7 @@ const SignInForm = ({
             return
           }
           if (status === 300 && Array.isArray(data)) {
-            setTenantList(
+            await showAccountChooser(
               data.map((tenant) => {
                 const row = tenant as {
                   email?: string
@@ -512,8 +568,9 @@ const SignInForm = ({
                   value: id,
                 }
               }),
+              email,
+              { password },
             )
-            setShowTenantListModal(true)
             return
           }
           await completeSignIn(data, email, account.value)
@@ -521,8 +578,7 @@ const SignInForm = ({
         }
 
         if (directory.accounts.length > 1) {
-          setTenantList(directory.accounts)
-          setShowTenantListModal(true)
+          await showAccountChooser(directory.accounts, email, { password })
           return
         }
         // No Classic/V6 mix found — keep the current V6 login path.
@@ -552,8 +608,7 @@ const SignInForm = ({
           product: 'v6',
           value: tenant.id,
         }))
-        setTenantList(mapped)
-        setShowTenantListModal(true)
+        await showAccountChooser(mapped, email, { password })
       } else {
         await completeSignIn(data, email, targetTenantId)
       }
@@ -720,6 +775,13 @@ const SignInForm = ({
       (tenant) => String(tenant.id) === String(tenantId),
     )
     setSelectedTenantId(tenantId)
+    if (selected?.pendingSignup) {
+      continuePendingSignup(
+        selected.pendingSignup,
+        socialLogged ? { provider: loginType || 'Google' } : { password },
+      )
+      return
+    }
     setLoading(true)
     try {
       if (selected?.product === 'v5') {
@@ -983,6 +1045,13 @@ const SignInForm = ({
                     <span className='min-w-0 flex-1 truncate text-14 font-medium text-gray-13'>
                       {optionName}
                     </span>
+                    {tenant.pendingSignup ? (
+                      <Badge
+                        className='shrink-0 rounded-full px-2.5 py-0.5 text-11 font-medium'
+                        color='orange'
+                        label={t`Sign-up pending`}
+                      />
+                    ) : null}
                     {renderRowAction(isLoadingThis)}
                   </button>
                 )
