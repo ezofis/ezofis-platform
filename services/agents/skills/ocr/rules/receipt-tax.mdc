@@ -13,7 +13,10 @@ Only when HST is one of the requested fields:
 - These are NOT tax amounts: the TIP line, the AMOUNT or TOTAL lines, an HST registration number ("HST # 712951110RP0001"),
   and a line labelled "HTS" (that is a date/time stamp, not tax). Never copy the Tips value into HST.
 - When the receipt prints HST, use that printed value.
-- When the receipt prints no HST: HST = 13% of Total (Total is the amount without tips), rounded to 2 decimal places.
-  Example: Total 100.00 and no HST printed → HST 13.00.
+- When the receipt prints no HST: the amount paid already includes HST, so HST = Total × 13 / 113 (Total is the amount
+  without tips), rounded to 2 decimal places. Never 13% of the Total.
+  Work it out exactly: HST = Total - (Total / 1.13), rounded to 2 decimals, and check that (Total - HST) × 1.13 ≈ Total.
+  Examples: Total 34.88 → HST 4.01. Total 48.03 → HST 5.53. Total 244.00 → HST 28.07. Total 113.00 → HST 13.00.
+  Never 13% of the Total (244.00 → 31.72 is wrong).
 - Always round HST to 2 decimal places.
 - Exception: when Expense For is "Presto" and Category is "Travel", do not calculate or return HST: set HST to null and return only the Total.

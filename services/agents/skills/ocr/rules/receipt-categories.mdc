@@ -3,7 +3,12 @@ description: Receipt Category and Expense For (allowed values only)
 alwaysApply: true
 ---
 
-**Apply this rule only when the document is a receipt** (a sales receipt, restaurant or bar bill, card payment slip or similar). For any other document, such as an invoice, purchase order, statement or contract, ignore this rule completely and read it with the other OCR rules.
+**Apply this rule when the document is a receipt** (a sales receipt, restaurant or bar bill, card payment slip or similar),
+**and also whenever Category or Expense For is requested together with receipt fields such as Merchant, Tips or HST**, even
+if you are not sure the document is a receipt. For any other document, such as an invoice, purchase order, statement or
+contract, ignore this rule completely and read it with the other OCR rules.
+
+When this rule applies, Category and Expense For are never left empty: return a value from the list below, or "Unknown".
 
 # Receipt Category and Expense For
 
@@ -41,10 +46,26 @@ the answer from another receipt, and do not choose a value because it appears fi
    Clues: the merchant's name and what it is known for, the items, and the kind of receipt. Lines such as Server, Table,
    Guests, Check # or a TIP line, and food or drink items, mean a restaurant, bar or pub (a meal). Fuel, litres or a pump number
    mean gas; a parking lot or garage means parking; a car service means vehicle expenses. A card payment slip has no items:
-   use the merchant name and these lines. A card slip with a TIP line, or a merchant name that is a restaurant, steakhouse,
-   grill, bar, pub, public house, cafe, bistro or sushi house, is a meal (Meals).
+   use the merchant name and these lines.
+   Check the other categories before Meals. The place decides, not the items: food or drink bought at a sports arena,
+   stadium, concert hall or event venue is Entertainment, not Meals (for example 2 Heineken at Scotiabank Arena from
+   Maple Leaf Sports & Entertainment → Entertainment / Associate Events).
+   - A sports or entertainment venue, arena, stadium, event tickets or a game (for example Maple Leaf Sports & Entertainment,
+     Scotiabank Arena, Ticketmaster, a golf club or green fees, hockey, baseball or basketball tickets) → Entertainment
+     (a named sport → that sport; otherwise Associate Events).
+   - Fuel, a gas station (Petro-Canada, Esso, Shell, Pioneer) → Travel: Gas. Parking (Green P, Impark, Indigo) → Travel:
+     Parking. Uber or Lyft → Travel: Uber. Highway 407 → Travel: 407. Presto or transit → Travel: Presto. Taxi, train, bus,
+     flight → Travel: Other Transportation.
+   - Car repair, oil change, tires, car wash, licence or registration, car rental, a traffic ticket → Vehicle expenses.
+   - A membership or annual dues → Membership. A conference, seminar or sponsorship → Marketing or Donation.
+   Meals when the receipt is for food or drink: restaurant, bar, pub, cafe, bistro, grill, steakhouse or sushi house,
+   or food and drink items. A TIP line alone does not override a clue for another category above; but a card payment slip
+   whose only clue is a TIP line (no business name, no items, nothing pointing to another category) is a meal (Meals).
 2. Then choose the Expense For value on that Category's line that matches the receipt most specifically
    (for example a named sport, a fuel purchase, a parking lot, a toll road, a transit card, a ride-share trip).
-3. When the Category is clear but the receipt does not show a detail that separates two values on its line (for example who
-   the meal was for), still choose the single most likely value from that line; do not answer "Unknown" for Expense For then.
+3. When the Category is clear but the receipt does not show which Expense For value applies (for example who the meal was
+   for), use the fixed default for that Category, so the same kind of receipt always gets the same answer:
+   Meals → Staff Meals; Travel → Other Transportation; Entertainment → Associate Events; Membership → Club Membership;
+   Marketing → Events; Vehicle expenses → Car Maintenance; Donation → Sponsorships; Other → Equipment;
+   Partners Retreat → Other. Do not answer "Unknown" for Expense For when the Category is known.
 4. Only when no Category can be determined from the receipt at all, set Category and Expense For to "Unknown".
