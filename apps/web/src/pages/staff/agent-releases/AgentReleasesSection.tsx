@@ -33,6 +33,7 @@ import {
   resultTone,
   type StatusRow,
   statusRows,
+  tenantOptions as toTenantOptions,
 } from './helpers'
 
 const toneColor: Record<ReleaseTone, BadgeColor> = {
@@ -175,15 +176,12 @@ const AgentReleasesSection = () => {
 
   const off = info.isSuccess && !info.data.sourceTenantId
   const allTenants = tenants.data ?? []
-  const clients = clientOptions(allTenants)
+  const words = { live: t`Live`, sandbox: t`Sandbox` }
+  const clients = clientOptions(allTenants, words)
   const chosenIds = idsOf(onlyTenantIds)
   const chosen = clients.filter((o) => chosenIds.includes(o.id))
   const sourceName = allTenants.find((x) => x.isSource)?.name
-  const tenantOptions = allTenants.map((x) => ({
-    id: x.id,
-    name: x.name || x.id,
-    value: x.id,
-  }))
+  const tenantOptions = toTenantOptions(allTenants, words)
   const copyId = async () => {
     if (!pickedSource) return
     try {

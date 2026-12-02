@@ -93,11 +93,35 @@ export const releaseErrorCode = (data: unknown): null | string =>
     ? (data as { error: string }).error
     : null
 
-/** The clients a release can go to, as dropdown options by name (the source and tenants without Agent Builder are left out). */
-export const clientOptions = (tenants: AgentReleaseTenant[]) =>
-  tenants
-    .filter((t) => t.canReceive)
-    .map((t) => ({ id: t.id, name: t.name || t.id, value: t.id }))
+/** How a tenant reads in a dropdown: "Name · owner@example.com · Live" (Sandbox for a sandbox). */
+export const tenantLabel = (
+  t: AgentReleaseTenant,
+  words: { live: string; sandbox: string },
+): string =>
+  [
+    t.name || t.id,
+    t.email,
+    t.environment === 'sandbox' ? words.sandbox : words.live,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+/** Every tenant as a dropdown option, labelled with name, email and type. */
+export const tenantOptions = (
+  tenants: AgentReleaseTenant[],
+  words: { live: string; sandbox: string },
+) =>
+  tenants.map((t) => ({ id: t.id, name: tenantLabel(t, words), value: t.id }))
+
+/** The clients a release can go to (the source and tenants without Agent Builder are left out). */
+export const clientOptions = (
+  tenants: AgentReleaseTenant[],
+  words: { live: string; sandbox: string },
+) =>
+  tenantOptions(
+    tenants.filter((t) => t.canReceive),
+    words,
+  )
 
 /** The comma separated ids the API takes, from the chosen options (and back). */
 export const idsText = (chosen: { id: number | string }[]): string =>

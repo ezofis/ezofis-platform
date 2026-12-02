@@ -37,10 +37,11 @@ public class AgentReleaseTests
 
     private sealed class Tenants : IAgentReleaseTenants
     {
-        public Task<IReadOnlyList<(Guid Id, string? Name)>> ListActiveAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<(Guid Id, string? Name)>>(new List<(Guid, string?)>
+        public Task<IReadOnlyList<ReleaseCatalogTenant>> ListActiveAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ReleaseCatalogTenant>>(new List<ReleaseCatalogTenant>
             {
-                (Source, "EZOFIS"), (ClientA, "Client A"), (ClientB, "Client B"), (NotAllowed, "Not allowed"),
+                new(Source, "EZOFIS", "admin@example.com"), new(ClientA, "Client A", "a@example.com"),
+                new(ClientB, "Client B", "b@example.com", "sandbox"), new(NotAllowed, "Not allowed"),
             });
     }
 
@@ -189,6 +190,8 @@ public class AgentReleaseTests
         Assert.False(tenants.Single(t => t.Id == Source).CanReceive);
         Assert.True(tenants.Single(t => t.Id == ClientA).CanReceive);
         Assert.False(tenants.Single(t => t.Id == NotAllowed).CanReceive);
+        Assert.Equal(("a@example.com", "live"), (tenants.Single(t => t.Id == ClientA).Email, tenants.Single(t => t.Id == ClientA).Environment));
+        Assert.Equal("sandbox", tenants.Single(t => t.Id == ClientB).Environment);
 
         var off = await Service(new Client(), Options(source: "")).TenantsAsync(default);  // releases off: still listed, to find the EZOFIS tenant
         Assert.Equal(4, off.Count);

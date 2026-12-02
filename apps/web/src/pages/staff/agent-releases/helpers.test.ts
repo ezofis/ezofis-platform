@@ -12,6 +12,7 @@ import {
   releaseErrorCode,
   resultTone,
   statusRows,
+  tenantLabel,
 } from './helpers'
 
 const result = (
@@ -95,16 +96,44 @@ describe('agent release helpers', () => {
   })
 
   it('offers clients by name and turns choices into the ids text', () => {
-    const options = clientOptions([
-      { canReceive: false, id: 's', isSource: true, name: 'EZOFIS' },
-      { canReceive: true, id: 'a', isSource: false, name: 'Client A' },
-      { canReceive: true, id: 'b', isSource: false, name: null },
-      { canReceive: false, id: 'c', isSource: false, name: 'No Agent Builder' },
-    ])
+    const words = { live: 'Live', sandbox: 'Sandbox' }
+    const options = clientOptions(
+      [
+        { canReceive: false, id: 's', isSource: true, name: 'EZOFIS' },
+        {
+          canReceive: true,
+          email: 'a@example.com',
+          environment: 'live',
+          id: 'a',
+          isSource: false,
+          name: 'Client A',
+        },
+        {
+          canReceive: true,
+          environment: 'sandbox',
+          id: 'b',
+          isSource: false,
+          name: null,
+        },
+        {
+          canReceive: false,
+          id: 'c',
+          isSource: false,
+          name: 'No Agent Builder',
+        },
+      ],
+      words,
+    )
     expect(options).toEqual([
-      { id: 'a', name: 'Client A', value: 'a' },
-      { id: 'b', name: 'b', value: 'b' },
+      { id: 'a', name: 'Client A · a@example.com · Live', value: 'a' },
+      { id: 'b', name: 'b · Sandbox', value: 'b' },
     ])
+    expect(
+      tenantLabel(
+        { canReceive: false, id: 'x', isSource: true, name: 'EZOFIS Admin' },
+        words,
+      ),
+    ).toBe('EZOFIS Admin · Live')
     expect(idsText(options)).toBe('a,b')
     expect(idsOf(' a, b ,,')).toEqual(['a', 'b'])
     expect(idsOf('')).toEqual([])
