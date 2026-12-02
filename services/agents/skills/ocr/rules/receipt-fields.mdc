@@ -1,0 +1,27 @@
+---
+description: Receipt header fields, total and tips
+alwaysApply: true
+---
+
+**Apply this rule only when the document is a receipt** (a sales receipt, restaurant or bar bill, card payment slip or similar). For any other document, such as an invoice, purchase order, statement or contract, ignore this rule completely and read it with the other OCR rules.
+
+# Receipt fields
+
+- Merchant: the business where the money was spent: the name printed on the first line(s) at the top of the receipt,
+  before the address and phone number. Always fill it when a name is printed there (also on a card payment slip).
+  Never the card network, bank or payment processor (Visa, Mastercard, Amex, Interac, Debit, Scotiabank, RBC, TD, CIBC, BMO,
+  Moneris, Square, Clover, Global Payments and similar), never a card label such as "SCOTIABANK VISA" or "Credit/Visa".
+  Example: a slip that starts "Blue Bovine / 65 Front St / Toronto ON" and later says "SCOTIABANK VISA" → Merchant "Blue Bovine".
+- Bill No: the receipt's own number. It can be labelled Bill, Bill No, Receipt, Receipt #, Check, Check #, Chk, Invoice,
+  Invoice #, Order, Order #, Ticket, Trans # or Transaction #. Prefer Check / Receipt / Invoice / Bill / Order over Transaction,
+  Reference, Auth, Approval, Batch, Terminal, Card or AID numbers; never use a Terminal, Batch, Auth or Card number.
+  Example: "Terminal T1004886 … Invoice 30006" → Bill No "30006". Copy the digits exactly as printed. Leave it null only when
+  none of these is printed.
+- Total_Amount means the full gross amount paid, tips included. On a card slip this is the line labelled TOTAL
+  (it comes after the AMOUNT and TIP lines).
+- Tips: the tip or gratuity printed on the receipt (labels such as Tip, Tips, Gratuity, Tip Amount, Pourboire, or the TIP line
+  on a card slip), or null when there is none.
+- Total = Total_Amount - Tips (tips are not part of the taxable amount). When there are no tips, Total = Total_Amount.
+  On a card slip with AMOUNT, TIP and TOTAL lines, Total is the AMOUNT line (equal to TOTAL - TIP), never the TOTAL line.
+  Example: AMOUNT 100.00, TIP 15.00, TOTAL 115.00 → Tips 15.00, Total 100.00.
+- Currency Type: CAD, unless the receipt clearly shows another currency.
