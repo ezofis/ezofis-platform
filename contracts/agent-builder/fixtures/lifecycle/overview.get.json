@@ -19,7 +19,8 @@
       "needs_attention": true,
       "owner": "7d1c2f6e-0b0a-4f55-9a53-3c1f5a1f0a01",
       "icon": "tags",
-      "updated_at": "2026-11-23T16:02:44Z"
+      "updated_at": "2026-11-23T16:02:44Z",
+      "managed": false
     },
     {
       "slug": "document-summary",
@@ -36,7 +37,8 @@
       "needs_attention": false,
       "owner": null,
       "icon": "sparkles",
-      "updated_at": "2026-11-20T08:00:00Z"
+      "updated_at": "2026-11-20T08:00:00Z",
+      "managed": false
     },
     {
       "slug": "expense-check",
@@ -53,7 +55,8 @@
       "needs_attention": false,
       "owner": "7d1c2f6e-0b0a-4f55-9a53-3c1f5a1f0a01",
       "icon": "file-search",
-      "updated_at": "2026-11-24T07:15:00Z"
+      "updated_at": "2026-11-24T07:15:00Z",
+      "managed": false
     }
   ]
 }

@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.agent_builder.api import _iso, get_actor, get_repo
 from app.agent_builder.api_common import DEFAULT_ROUTE_ACTIONS, ENDPOINT_ROUTES, Actor
 from app.agent_builder.catalog_api import KIND_ICONS
+from app.agent_builder.releases import SETTING_PREFIX
 from app.llm.gateway_admin import require_key
 
 logger = logging.getLogger("orchestrator.agent_builder")
@@ -61,7 +62,13 @@ async def fetch_overview_data(repo: Any) -> dict[str, dict[str, dict[str, Any]]]
     stats = {str(r["agent_id"]): dict(r) for r in await pool.fetch(_RUN_STATS_SQL, tenant, WINDOW_DAYS)}
     last = {str(r["agent_id"]): dict(r) for r in await pool.fetch(_LAST_RUN_SQL, tenant)}
     versions = {str(r["agent_id"]): dict(r) for r in await pool.fetch(_VERSIONS_SQL, tenant)}
-    return {"stats": stats, "last": last, "versions": versions}
+    released = {str(r["key"])[len(_RELEASE_PREFIX):] for r in await pool.fetch(_RELEASED_SQL, tenant, _RELEASE_PREFIX + "%")}
+    return {"stats": stats, "last": last, "versions": versions, "released": released}  # type: ignore[dict-item]
+
+
+# Agents released by EZOFIS into this tenant (releases.py): ``managed`` in the list, so the web shows them read-only.
+_RELEASE_PREFIX = SETTING_PREFIX
+_RELEASED_SQL = "SELECT key FROM agents.tenant_setting WHERE tenant_id = $1 AND key LIKE $2"
 
 
 def status_label(agent: dict[str, Any], *, draft_number: Optional[int], published_number: Optional[int]) -> str:
@@ -107,6 +114,7 @@ def agent_row(agent: dict[str, Any], data: dict[str, dict[str, dict[str, Any]]],
         "last_run_at": _iso(last["started_at"]) if last else None, "last_run_outcome": last.get("outcome") if last else None,
         "runs_30d": runs, "review_rate": rate, "needs_attention": rate is not None and rate > ATTENTION_THRESHOLD and label != "archived",
         "owner": owner_label(agent, actor_id), "icon": KIND_ICONS.get(agent.get("kind")), "updated_at": _iso(agent.get("updated_at")),
+        "managed": aid in (data.get("released") or ()),
     }
 
 

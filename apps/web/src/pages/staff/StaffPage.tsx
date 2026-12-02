@@ -6,6 +6,7 @@ import Title from '@/components/base/Title'
 import useLicensePending from '@/hooks/useLicensePending'
 import useStaffAccess from '@/hooks/useStaffAccess'
 import cn from '@/utils/cn'
+import AgentReleasesSection from './agent-releases/AgentReleasesSection'
 import AiGatewaySection from './ai-gateway/AiGatewaySection'
 import LicenseCenterSection from './license/LicenseCenterSection'
 import DeleteTenantPanel from './tenants/DeleteTenantPanel'
@@ -17,6 +18,7 @@ import TenantsSection from './tenants/TenantsSection'
  * tenants, service health): build the section, add it to the API's section list, and register it below.
  */
 const sectionComponents: Record<string, ComponentType> = {
+  'agent-releases': AgentReleasesSection,
   'ai-gateway': AiGatewaySection,
   'delete-tenants': DeleteTenantPanel,
   'license': LicenseCenterSection,
