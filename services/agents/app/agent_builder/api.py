@@ -75,7 +75,50 @@ async def get_repo(request: Request, tenant_id: str, actor: Actor = Depends(get_
     tenant_id = canon(tenant_id)
     repo = AgentBuilderRepository(await tenant_pool(request, tenant_id), tenant_id)
     await refuse_shared_agent_edit(request, repo, actor)
+    await refuse_released_agent_access(request, repo, actor)
     return repo
+
+
+# A client may use a released agent (releases.py) but not change it or read its instructions: only these routes pass for it.
+RELEASED_OPEN_ROUTES = frozenset({"agent_read", "copy_read", "run_create", "run_get", "run_list"})
+RELEASED_OPEN_DRAFT_SECTIONS = ("/draft/sections/records",)  # the designer's "Master forms" dropdowns read the master names
+
+
+async def released_agent(repo: Any, agent: Optional[dict[str, Any]]) -> bool:
+    from app.agent_builder.releases import release_marker
+
+    return agent is not None and await release_marker(repo, agent) is not None
+
+
+async def refuse_released_agent_access(request: Request, repo: Any, actor: Actor) -> None:
+    """Released agents (built and tested by EZOFIS in its own tenant, ``releases.py``) are read-only for the client and their instructions,
+    skills and rules stay hidden: a client changes the agent's behaviour through the workflow step's settings. Staff pass. Always on (unlike
+    ``agent_builder_shared_agents_read_only``), because a release would otherwise overwrite the client's changes."""
+    if actor.role == "staff":
+        return
+    key = route_key(request)
+    slug = request.path_params.get("slug")
+    if key == "run_get_full":  # the full trace holds the prompt, so the instructions
+        from app.agent_builder.store import NotFoundError
+
+        try:
+            run = await repo.get_run(str(request.path_params.get("run_id") or ""))
+            version = await repo.get_version(str(run["agent_version_id"]))
+            agent = await repo.get_agent(str(version["agent_id"]))
+        except (NotFoundError, ValueError, KeyError, TypeError):
+            return  # the route itself answers 404
+        if await released_agent(repo, agent):
+            raise HTTPException(status_code=403, detail={"error": "released_agent_hidden",
+                                                         "detail": "This agent is provided by EZOFIS; its full run detail is not shown."})
+        return
+    if not slug or key in RELEASED_OPEN_ROUTES:
+        return
+    if key == "draft_read" and request.url.path.endswith(RELEASED_OPEN_DRAFT_SECTIONS):
+        return
+    if await released_agent(repo, await repo.find_agent_by_slug(slug)):
+        raise HTTPException(status_code=403, detail={"error": "released_agent_read_only",
+                                                     "detail": "This agent is provided by EZOFIS and cannot be changed here. Change its behaviour in the "
+                                                               "workflow step's settings (master forms, step note, check severity)."})
 
 
 SHARED_EDIT_ROUTES = frozenset({"draft_write", "data_write", "draft_settings_write"})

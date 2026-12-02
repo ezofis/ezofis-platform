@@ -10,6 +10,7 @@ Frozen agreements between the Phase 2 packages so they can be built in parallel 
 | `responses.schema.json` | response bodies of 4.2/4.3 | P2-A, P2-D, P2-F, P2-G |
 | `agents-service-additions.md` | 4.2: routes, headers/roles, run request/response changes | P2-A (provider), P2-B, P2-D (consumers) |
 | `dotnet-endpoints.md` | 4.3: .NET endpoints for the web, permission check | P2-D, P2-B (two routes), P2-F, P2-G |
+| `releases-api.md` | Agent releases: an agent built and tested in the EZOFIS tenant is copied, published, into client tenants (staff routes, states, the client lock) | API release job, staff console |
 | `draft-api.md` | Phase 4 (P4-0): draft and Save API for instructions, skills and rules (ETag, versions, rollback, audit, evaluation gate); fixtures in `fixtures/draft/` | P4-1/P4-2 (node panel), `AgentBuilderController` |
 | `checks-api.md` | Phase 4 (P4-4): Checks editor - writable `checks` section, plain-language builder compiled to CEL, tester with explanations; fixtures in `fixtures/checks/` | node panel Checks section, `AgentBuilderController` |
 | `tools-api.md` | Phase 4 (P4-6a, b, c): tools registry, user-defined formula tools (sandboxed CEL, table lookup, rule tables), web-service tools (allow-list, deny-list, secrets by reference) and agent-as-tool, all stored in the agent version; tester equals run | node panel Tools section, `AgentBuilderController` |

@@ -5,6 +5,8 @@ gateway key (``require_key``); the browser never reaches them.
     POST /internal/gateway/tenants/{tenant}/agent-builder/starter-agents/install   Document Preparation + FTL Qualify (idempotent; issues listed)
     POST /internal/gateway/tenants/{tenant}/agent-builder/ftl-import               multipart: rulebook, overrides, price_book (+ embedder, publish)
     POST /internal/gateway/tenants/{tenant}/agent-builder/bundles/{bundle}/install  json {apply, overwrite_tenant_edits}: dry run, then apply
+    POST /internal/gateway/tenants/{tenant}/agent-builder/releases/install          release an agent of the EZOFIS tenant into this client
+    GET  /internal/gateway/tenants/{tenant}/agent-builder/releases                  the released agents of this client (releases-api.md)
 
 The customer's model for these agents is the inference point ``agent-builder`` (a seeded catalog agent) of the existing
 ``PUT /internal/gateway/tenants/{tenant}/agents/{slug}`` route.
@@ -73,6 +75,55 @@ async def install_agent_bundle(tenant_id: str, bundle: str, body: BundleInstallB
     logger.info("staff_bundle_install", extra={"tenant_id": tid, "bundle": bundle, "apply": body.apply, "overwrite": body.overwrite_tenant_edits,
                                               "summary": out.get("summary"), "issues": len(out.get("issues", []))})
     return out
+
+
+class ReleaseInstallBody(BaseModel):
+    source_tenant_id: str  # EZOFIS's own tenant, where the agent is built and tested (the API sends its configured release source)
+    source_slug: str
+    target_slug: str  # one fixed slug per released agent in every client (``ap-invoice``)
+    name: Optional[str] = None  # the name clients see ("AP Invoice"); default = the source agent's name
+    version: Optional[int] = None  # None = the source's published version; a number = that version (a roll-back)
+    apply: bool = False  # false = dry run: read-only, says what would happen
+    overwrite_tenant_edits: bool = False
+    released_by: str = "staff-console"
+
+
+@router.post("/{tenant_id}/agent-builder/releases/install")
+async def install_agent_release(tenant_id: str, body: ReleaseInstallBody, request: Request) -> Any:
+    """Release one agent of the source tenant into this (client) tenant (``releases.install_release``). The definition is read here, straight
+    from the source tenant's database: it never travels through the API or the browser."""
+    from fastapi.responses import JSONResponse
+
+    from app.agent_builder.definition.schema import SLUG_RE
+    from app.agent_builder.releases import ReleaseError, install_release
+    from app.agent_builder.store import AgentBuilderRepository
+
+    if not SLUG_RE.match(body.target_slug or "") or not SLUG_RE.match(body.source_slug or ""):
+        raise HTTPException(status_code=422, detail="source_slug and target_slug must be agent slugs.")
+    if body.name is not None and not (1 <= len(body.name.strip()) <= 80):
+        raise HTTPException(status_code=422, detail="name must be 1 to 80 characters.")
+    src_pool, src_tid = await _pool(request, body.source_tenant_id)
+    pool, tid = await _pool(request, tenant_id)
+    try:
+        out = await install_release(
+            AgentBuilderRepository(src_pool, src_tid), AgentBuilderRepository(pool, tid), source_slug=body.source_slug,
+            target_slug=body.target_slug, name=(body.name or "").strip() or None, version=body.version, apply=body.apply,
+            overwrite_tenant_edits=body.overwrite_tenant_edits, released_by=(body.released_by or "staff-console")[:120])
+    except ReleaseError as exc:
+        return JSONResponse({"error": exc.code, "detail": str(exc)}, status_code=exc.status)
+    logger.info("staff_agent_release", extra={"tenant_id": tid, "source_tenant_id": src_tid, "agent": body.target_slug, "apply": body.apply,
+                                             "state": out.get("state"), "action": out.get("action"), "issues": len(out.get("issues", []))})
+    return out
+
+
+@router.get("/{tenant_id}/agent-builder/releases")
+async def list_agent_releases(tenant_id: str, request: Request) -> dict[str, Any]:
+    """The released agents of this tenant and the release each came from (for the staff status list)."""
+    from app.agent_builder.releases import list_released
+    from app.agent_builder.store import AgentBuilderRepository
+
+    pool, tid = await _pool(request, tenant_id)
+    return {"agents": await list_released(AgentBuilderRepository(pool, tid))}
 
 
 @router.post("/{tenant_id}/agent-builder/ftl-import")
