@@ -924,7 +924,7 @@ const StepFour = () => {
           />
           <Button
             disabled={isSaving}
-            label={t`Activate Automation`}
+            label={t`Activate Agent`}
             loading={isSaving}
             suffixIcon='tabler:bolt'
             onClick={handleClose}
