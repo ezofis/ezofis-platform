@@ -6,6 +6,7 @@ import type {
 import {
   failedTenantIds,
   previousVersion,
+  releaseErrorCode,
   resultTone,
   statusRows,
 } from './helpers'
@@ -79,5 +80,14 @@ describe('agent release helpers', () => {
     expect(rows[1]).toMatchObject({ error: 'busy', tenantName: 't2' })
     expect(previousVersion(rows[0])).toBe(1)
     expect(previousVersion({ ...rows[0], releasedVersion: 1 })).toBeNull()
+  })
+
+  it('reads the error code of an API answer', () => {
+    expect(
+      releaseErrorCode({ detail: 'x', error: 'release_source_not_set' }),
+    ).toBe('release_source_not_set')
+    expect(releaseErrorCode({ detail: 'x' })).toBeNull()
+    expect(releaseErrorCode(undefined)).toBeNull()
+    expect(releaseErrorCode('busy')).toBeNull()
   })
 })

@@ -4125,7 +4125,7 @@
         "tags": [
           "AgentReleases"
         ],
-        "summary": "The release source tenant and what it has released (each agent's client slug, name and version).",
+        "summary": "The release source tenant and what it has released (each agent's client slug, name and version). With no source configured the answer\r\nis `{\"sourceTenantId\": null, \"releases\": []}` (releases are off), not an error, so the page can say so.",
         "parameters": [
           {
             "name": "X-Tenant-Id",
