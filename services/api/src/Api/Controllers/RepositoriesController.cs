@@ -1013,12 +1013,19 @@ public sealed class RepositoriesController : ControllerBase
         Guid id,
         Guid itemId,
         [FromBody] CreateRepositoryItemShareRequest request,
+        [FromServices] SaaSApp.Api.Services.Licensing.LicenseApplyService licenses,
         CancellationToken cancellationToken)
     {
         var tenantId = RequireTenantId();
         var userId = GetUserId();
         if (userId == null || userId == Guid.Empty)
             return Unauthorized(new { error = "User id is required." });
+
+        if (request.AddToUserList
+            && await SaaSApp.Api.Services.Licensing.ShareUserLimit.CheckAsync(licenses, tenantId, cancellationToken) is { } limitError)
+        {
+            return BadRequest(new { error = limitError, code = "user_limit_reached" });
+        }
 
         try
         {
@@ -1161,6 +1168,59 @@ public sealed class RepositoriesController : ControllerBase
 
         var revoked = await _itemShares.RevokeShareAsync(shareId, tenantId, userId.Value, cancellationToken);
         return revoked ? NoContent() : NotFound(new { error = "Share not found or already revoked." });
+    }
+
+    /// <summary>People this file is shared with (active shares, one row per person).</summary>
+    [HttpGet("/api/repositories/{id:guid}/items/{itemId:guid}/shares")]
+    [Authorize(Policy = AuthorizationPolicies.TenantUser)]
+    [ProducesResponseType(typeof(IReadOnlyList<RepositoryItemShareListItemDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListItemShares(Guid id, Guid itemId, CancellationToken cancellationToken)
+    {
+        var tenantId = RequireTenantId();
+        var userId = GetUserId();
+        if (userId == null || userId == Guid.Empty)
+            return Unauthorized();
+
+        var shares = await _itemShares.ListSharesForItemAsync(tenantId, id, itemId, userId.Value, cancellationToken);
+        return Ok(shares);
+    }
+
+    /// <summary>
+    /// Change a file share (person who shared it only): <c>action</c> 1 = can edit, 0 = view only, and/or
+    /// <c>expiresAtUtc</c>. Workflow request shares are changed through the workflow request instead.
+    /// </summary>
+    [HttpPatch("/api/repositories/share/{shareId:guid}")]
+    [Authorize(Policy = AuthorizationPolicies.TenantUser)]
+    [ProducesResponseType(typeof(RepositoryItemShareListItemDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateShare(
+        Guid shareId,
+        [FromBody] UpdateRepositoryItemShareRequest request,
+        CancellationToken cancellationToken)
+    {
+        var tenantId = RequireTenantId();
+        var userId = GetUserId();
+        if (userId == null || userId == Guid.Empty)
+            return Unauthorized();
+
+        var existing = await _itemShares.GetManageableShareAsync(shareId, tenantId, userId.Value, cancellationToken);
+        if (existing == null)
+            return NotFound(new { error = "Share not found or already revoked." });
+        if (existing.WorkflowInstanceId != null)
+            return BadRequest(new { error = "This share belongs to a workflow request. Change it from the request." });
+
+        try
+        {
+            var updated = await _itemShares.UpdateShareAsync(shareId, tenantId, userId.Value, request, cancellationToken);
+            return updated == null
+                ? NotFound(new { error = "Share not found or already revoked." })
+                : Ok(updated);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
     }
 
     [HttpGet("/api/repositories/{id:guid}/items/{itemId:guid}/timeline")]

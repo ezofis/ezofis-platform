@@ -6,6 +6,13 @@ import type { ButtonColor } from '@/components/base/button/types'
 import type { SubProcessRow } from '@/features/sub-workflow'
 import type { StageTrailItem } from '@/pages/requests/utils/workflow.utils'
 import { getUserListQueryOptions } from '@/api/userQueries'
+import { getLicenseSummary } from '@/api/v6/license'
+import {
+  listInstanceShares,
+  revokeInstanceShare,
+  shareErrorMessage,
+  updateInstanceShare,
+} from '@/api/v6/shareAccess'
 import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
@@ -16,6 +23,16 @@ import OverlayHeaderWrapper from '@/components/base/overlay/OverlayHeaderWrapper
 import showToast from '@/components/base/toast/showToast'
 import Tooltip from '@/components/base/Tooltip'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
+import SharePeopleList, {
+  type SharePerson,
+} from '@/components/common/share/SharePeopleList'
+import {
+  classifyRecipient,
+  defaultGuestExpiry,
+  expiryToIso,
+  isExternalUserRecord,
+  isoToDateInput,
+} from '@/components/common/share/shareRecipients'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
 // import InputSelect from '@/components/base/inputs/InputSelect'
 import TruncatedExpandText from '@/pages/requests/components/request/components/generic-overview/TruncatedExpandText'
@@ -24,8 +41,10 @@ import {
   localizeRequestListTab,
   localizeRequestStatus,
 } from '@/pages/requests/utils/localizeRequestUi'
+import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
 import { parseInsightText } from '@/utils/parseInsightText'
+import { isAdminRole } from '@/utils/sessionPermissions'
 import { parseUtcDate } from '@/utils/utcDate'
 import { isAmountStillLoading } from './headerAmounts'
 import StageTrail from './StageTrail'
@@ -62,6 +81,8 @@ interface HeaderProps {
   poValue?: string | number
   raisedBy?: any
   selectedItem?: any
+  /** Workflow instance of this request: used to list, change and remove its shares. */
+  shareInstanceId?: string
   showApprove?: boolean
   /** Generic (non-Accounts-Payable) requests: show only the ticket number
    * and action buttons — no PO/currency badges, status pill, AI Insights,
@@ -94,7 +115,12 @@ interface HeaderProps {
   onNext?: () => void
   onPrev?: () => void
   onShare?: (
-    shares: { action: number; email: string }[],
+    shares: {
+      action: number
+      addToUserList?: boolean
+      email: string
+      expiresAtUtc?: string
+    }[],
     message: string,
   ) => Promise<boolean>
 }
@@ -340,6 +366,7 @@ const Header: React.FC<HeaderProps> = ({
   requestNo,
   rightView,
   selectedItem,
+  shareInstanceId,
   showApprove: _showApprove,
   simple = false,
   stage,
@@ -543,10 +570,257 @@ const Header: React.FC<HeaderProps> = ({
 
   const shareRoleOptions = React.useMemo(() => {
     return [
-      { id: 'View', name: 'View' },
-      { id: 'Manage', name: 'Manage' },
+      { id: 'View', name: t`View only` },
+      { id: 'Manage', name: t`Can act` },
     ]
-  }, [])
+  }, [t])
+
+  // People with access: the owner, people already shared with (from the API) and people just chosen.
+  const myEmail = authUserStore((state) => state.session?.email)
+  const myRole = authUserStore((state) => state.session?.role)
+  const canAddUsers = isAdminRole(myRole)
+  const [pendingMeta, setPendingMeta] = React.useState<
+    Record<string, { addToUserList?: boolean; expiresAt?: string }>
+  >({})
+
+  const { data: existingShares = [] } = useQuery({
+    enabled: showShare && Boolean(shareInstanceId),
+    queryKey: ['request-shares', shareInstanceId],
+    staleTime: 0,
+    queryFn: () => listInstanceShares(String(shareInstanceId)),
+  })
+
+  const memberEmails = React.useMemo(
+    () =>
+      new Set(
+        (rawUsers as any[])
+          .filter((u) => !isExternalUserRecord(u))
+          .map((u) => getEmail(u).toLowerCase()),
+      ),
+    [rawUsers],
+  )
+  const externalEmails = React.useMemo(
+    () =>
+      new Set(
+        (rawUsers as any[])
+          .filter((u) => isExternalUserRecord(u))
+          .map((u) => getEmail(u).toLowerCase()),
+      ),
+    [rawUsers],
+  )
+
+  const hasPendingNewUser = Object.values(selectedUsersToShare).some(
+    ({ user }) =>
+      classifyRecipient(getEmail(user), memberEmails, externalEmails) ===
+      'new-user',
+  )
+  const { data: licences } = useQuery({
+    enabled: showShare && canAddUsers && hasPendingNewUser,
+    queryKey: ['license-summary', 'share'],
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const response = await getLicenseSummary()
+      if (!response.data || response.data.usersLimit <= 0) return null
+      return {
+        available: Math.max(
+          0,
+          response.data.usersLimit - response.data.usersCount,
+        ),
+        total: response.data.usersLimit,
+      }
+    },
+  })
+
+  const [busyShareIds, setBusyShareIds] = React.useState<string[]>([])
+  const sharePeople = React.useMemo<SharePerson[]>(() => {
+    const people: SharePerson[] = []
+    const seen = new Set<string>()
+    const me = (myEmail || '').toLowerCase()
+
+    // Owner first.
+    const owner = (rawUsers as any[]).find(
+      (user) =>
+        ticketUserId &&
+        (String(user.userId) === String(ticketUserId) ||
+          String(user.id) === String(ticketUserId).toLowerCase() ||
+          String(user.value) === String(ticketUserId) ||
+          String(user.loginName) === String(ticketUserId)),
+    )
+    if (owner) {
+      const email = getEmail(owner)
+      seen.add(email.toLowerCase())
+      people.push({
+        email,
+        key: `owner:${email.toLowerCase()}`,
+        kind: 'owner',
+        name: getDisplayName(owner),
+        role: 'Manage',
+        you: email.toLowerCase() === me,
+      })
+    }
+
+    // People already shared with.
+    existingShares.forEach((share) => {
+      const email = share.recipientEmail
+      const lower = email.toLowerCase()
+      if (seen.has(lower)) return
+      seen.add(lower)
+      const known = (rawUsers as any[]).find(
+        (user) => getEmail(user).toLowerCase() === lower,
+      )
+      // Already shared with: anyone outside the user list is an external guest.
+      const kind: 'guest' | 'member' = memberEmails.has(lower)
+        ? 'member'
+        : 'guest'
+      people.push({
+        busy: busyShareIds.includes(share.shareId),
+        email,
+        expiresAt: isoToDateInput(share.expiresAtUtc),
+        key: `share:${share.shareId}`,
+        kind,
+        name: known ? getDisplayName(known) : email.split('@')[0],
+        readOnly: !share.canManage,
+        role: share.action === 0 ? 'View' : 'Manage',
+      })
+    })
+
+    // People just chosen (not shared yet).
+    Object.entries(selectedUsersToShare).forEach(([id, entry]) => {
+      const email = getEmail(entry.user)
+      const lower = email.toLowerCase()
+      if (!email || seen.has(lower)) return
+      seen.add(lower)
+      const kind = classifyRecipient(email, memberEmails, externalEmails)
+      people.push({
+        addToUserList: pendingMeta[id]?.addToUserList,
+        email,
+        expiresAt: pendingMeta[id]?.expiresAt || defaultGuestExpiry(),
+        key: `pending:${id}`,
+        kind,
+        name:
+          kind === 'member' ? getDisplayName(entry.user) : email.split('@')[0],
+        pending: true,
+        role: entry.permission || globalShareRole.id,
+      })
+    })
+
+    return people
+  }, [
+    busyShareIds,
+    existingShares,
+    globalShareRole.id,
+    memberEmails,
+    myEmail,
+    pendingMeta,
+    rawUsers,
+    selectedUsersToShare,
+    ticketUserId,
+  ])
+
+  const withBusy = async (shareId: string, task: () => Promise<unknown>) => {
+    setBusyShareIds((prev) => [...prev, shareId])
+    try {
+      await task()
+    } finally {
+      setBusyShareIds((prev) => prev.filter((id) => id !== shareId))
+    }
+  }
+  const sharesKey = ['request-shares', shareInstanceId]
+  /** Show the change at once; refetch only if the API call fails. */
+  const patchShares = (
+    shareId: string,
+    patch: Partial<(typeof existingShares)[number]> | null,
+  ) =>
+    queryClient.setQueryData<typeof existingShares>(sharesKey, (old = []) =>
+      patch
+        ? old.map((share) =>
+            share.shareId === shareId ? { ...share, ...patch } : share,
+          )
+        : old.filter((share) => share.shareId !== shareId),
+    )
+
+  const handleShareRoleChange = async (key: string, role: string) => {
+    if (key.startsWith('pending:')) {
+      const id = key.slice('pending:'.length)
+      setSelectedUsersToShare((prev) =>
+        prev[id] ? { ...prev, [id]: { ...prev[id], permission: role } } : prev,
+      )
+      return
+    }
+    const shareId = key.slice('share:'.length)
+    if (!shareInstanceId) return
+    patchShares(shareId, { action: role === 'View' ? 0 : 1 })
+    try {
+      await withBusy(shareId, () =>
+        updateInstanceShare(shareInstanceId, shareId, {
+          action: role === 'View' ? 0 : 1,
+        }),
+      )
+      queryClient.invalidateQueries({ queryKey: ['inbox'] })
+      showToast({ message: t`Access updated`, variant: 'success' })
+    } catch (error) {
+      queryClient.invalidateQueries({ queryKey: sharesKey })
+      showToast({
+        message: shareErrorMessage(error, t`Failed to update access`),
+        variant: 'error',
+      })
+    }
+  }
+
+  const handleShareExpiryChange = async (key: string, value: string) => {
+    if (key.startsWith('pending:')) {
+      const id = key.slice('pending:'.length)
+      setPendingMeta((prev) => ({
+        ...prev,
+        [id]: { ...prev[id], expiresAt: value },
+      }))
+      return
+    }
+    const shareId = key.slice('share:'.length)
+    const expiresAtUtc = expiryToIso(value)
+    if (!shareInstanceId || !expiresAtUtc) return
+    patchShares(shareId, { expiresAtUtc })
+    try {
+      await withBusy(shareId, () =>
+        updateInstanceShare(shareInstanceId, shareId, { expiresAtUtc }),
+      )
+      showToast({ message: t`Expiry date updated`, variant: 'success' })
+    } catch (error) {
+      queryClient.invalidateQueries({ queryKey: sharesKey })
+      showToast({
+        message: shareErrorMessage(error, t`Failed to update the expiry date`),
+        variant: 'error',
+      })
+    }
+  }
+
+  const handleShareRemove = async (key: string) => {
+    if (key.startsWith('pending:')) {
+      const id = key.slice('pending:'.length)
+      setSelectedUsersToShare((prev) => {
+        const next = { ...prev }
+        delete next[id]
+        return next
+      })
+      return
+    }
+    const shareId = key.slice('share:'.length)
+    if (!shareInstanceId) return
+    patchShares(shareId, null)
+    try {
+      await withBusy(shareId, () =>
+        revokeInstanceShare(shareInstanceId, shareId),
+      )
+      queryClient.invalidateQueries({ queryKey: ['inbox'] })
+      showToast({ message: t`Access removed`, variant: 'success' })
+    } catch (error) {
+      queryClient.invalidateQueries({ queryKey: sharesKey })
+      showToast({
+        message: shareErrorMessage(error, t`Failed to remove access`),
+        variant: 'error',
+      })
+    }
+  }
 
   const getProgressStyles = (pct: number) => {
     if (pct < 100) {
@@ -627,21 +901,46 @@ const Header: React.FC<HeaderProps> = ({
   //   })
   // }
 
+  const pendingShareCount = Object.keys(selectedUsersToShare).length
+  const shareButtonLabel =
+    pendingShareCount === 0
+      ? t`Share`
+      : pendingShareCount === 1
+        ? t`Share with 1 person`
+        : t`Share with ${pendingShareCount} people`
+
   const handleBulkShare = async () => {
     const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(shareSearch)
     const selectedCount = Object.keys(selectedUsersToShare).length
     if (selectedCount === 0 && !isEmail) return
 
-    const shares: { action: number; email: string }[] = []
-    Object.values(selectedUsersToShare).forEach(({ permission, user }) => {
-      const email = getEmail(user)
-      if (email) {
-        shares.push({
-          action: (permission || globalShareRole.id) === 'View' ? 0 : 1,
-          email,
-        })
-      }
-    })
+    const shares: {
+      action: number
+      addToUserList?: boolean
+      email: string
+      expiresAtUtc?: string
+    }[] = []
+    Object.entries(selectedUsersToShare).forEach(
+      ([id, { permission, user }]) => {
+        const email = getEmail(user)
+        if (email) {
+          const kind = classifyRecipient(email, memberEmails, externalEmails)
+          shares.push({
+            action: (permission || globalShareRole.id) === 'View' ? 0 : 1,
+            addToUserList:
+              kind === 'new-user' &&
+              canAddUsers &&
+              pendingMeta[id]?.addToUserList
+                ? true
+                : undefined,
+            email,
+            expiresAtUtc: expiryToIso(
+              pendingMeta[id]?.expiresAt || defaultGuestExpiry(),
+            ),
+          })
+        }
+      },
+    )
     if (isEmail) {
       shares.push({
         action: globalShareRole.id === 'View' ? 0 : 1,
@@ -662,12 +961,16 @@ const Header: React.FC<HeaderProps> = ({
           return next
         })
         setSelectedUsersToShare({})
+        setPendingMeta({})
         setShowShare(false)
         setShareSearch('')
         setShareMessage('')
 
         queryClient.invalidateQueries({ queryKey: ['user-list'] })
         queryClient.invalidateQueries({ queryKey: ['inbox'] })
+        queryClient.invalidateQueries({
+          queryKey: ['request-shares', shareInstanceId],
+        })
       }
     } else {
       // Fallback
@@ -1705,7 +2008,7 @@ const Header: React.FC<HeaderProps> = ({
                 {showShare && (
                   <motion.div
                     animate={{ opacity: 1, scale: 1, y: 0 }}
-                    className='absolute top-full right-0 z-[100] mt-3 w-[340px] overflow-hidden rounded-xl border border-[var(--gray-3)] bg-surface shadow-2xl backdrop-blur-md'
+                    className='ez-scrollbar absolute top-full right-0 z-[100] mt-3 max-h-[calc(100vh-140px)] w-[460px] max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain rounded-xl border border-[var(--gray-3)] bg-surface shadow-2xl backdrop-blur-md'
                     exit={{ opacity: 0, scale: 0.95, y: 10 }}
                     initial={{ opacity: 0, scale: 0.95, y: 10 }}
                     transition={{ duration: 0.15 }}
@@ -1818,7 +2121,7 @@ const Header: React.FC<HeaderProps> = ({
                     </div>
 
                     {/* User List */}
-                    <div className='max-h-[280px] overflow-y-auto px-2 py-2'>
+                    <div className='py-1'>
                       {usersLoading ? (
                         <div className='flex flex-col gap-2 px-2 py-2'>
                           {[1, 2, 3].map((i) => (
@@ -1834,6 +2137,27 @@ const Header: React.FC<HeaderProps> = ({
                             </div>
                           ))}
                         </div>
+                      ) : !shareSearch ? (
+                        <SharePeopleList
+                          canAddUsers={canAddUsers}
+                          licences={licences}
+                          people={sharePeople}
+                          roleOptions={shareRoleOptions}
+                          onAddToUserListChange={(key, value) => {
+                            const id = key.slice('pending:'.length)
+                            setPendingMeta((prev) => ({
+                              ...prev,
+                              [id]: { ...prev[id], addToUserList: value },
+                            }))
+                          }}
+                          onExpiryChange={(key, value) =>
+                            void handleShareExpiryChange(key, value)
+                          }
+                          onRemove={(key) => void handleShareRemove(key)}
+                          onRoleChange={(key, role) =>
+                            void handleShareRoleChange(key, role)
+                          }
+                        />
                       ) : users.length > 0 ||
                         Object.keys(selectedUsersToShare).length > 0 ? (
                         [
@@ -2115,14 +2439,14 @@ const Header: React.FC<HeaderProps> = ({
                             disabled={!canShare || isSharing}
                             type='button'
                             className={cn(
-                              'mt-1 flex w-full items-center justify-center gap-2 rounded-lg py-2 text-[13px] font-bold shadow-sm transition-all',
+                              'mt-1 flex h-10 w-full items-center justify-center gap-2 rounded-[10px] text-[14px] font-semibold transition-all',
                               canShare && !isSharing
-                                ? 'cursor-pointer bg-[var(--primary-9)] text-white hover:bg-[var(--primary-10)] hover:shadow-md active:scale-95'
+                                ? 'cursor-pointer bg-[var(--primary-9)] text-white shadow-sm hover:bg-[var(--primary-10)] hover:shadow-md active:scale-[0.98]'
                                 : 'cursor-not-allowed bg-[var(--gray-3)] text-[var(--gray-8)]',
                             )}
                             onClick={handleBulkShare}
                           >
-                            {isSharing ? t`Sharing...` : t`Share`}
+                            {isSharing ? t`Sharing...` : shareButtonLabel}
                           </button>
 
                           <div className='mt-2 flex items-center justify-between border-t border-[var(--gray-2)] pt-3'>

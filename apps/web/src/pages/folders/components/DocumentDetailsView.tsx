@@ -3046,6 +3046,11 @@ export function DocumentDetailsView({
                     sharedIds={sharedEmails}
                     sharedRoles={sharedRoles}
                     title={t`Share`}
+                    shareTarget={
+                      id && repositoryId
+                        ? { itemId: id, repositoryId }
+                        : undefined
+                    }
                     onOpenChange={(open) => {
                       if (open && autoOpenShare) onShareOpened?.()
                     }}
@@ -3087,7 +3092,9 @@ export function DocumentDetailsView({
                         // View → share API only
                         for (const share of viewShares) {
                           await folderApi.inviteToShare({
+                            addToUserList: share.addToUserList,
                             email: share.email,
+                            expiresAtUtc: share.expiresAtUtc,
                             itemId: id,
                             message:
                               message ||

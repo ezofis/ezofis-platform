@@ -14,7 +14,11 @@ public sealed record CreateRepositoryItemShareRequest(
     /// <summary>
     /// Invite permission (same UX as workflow share): <c>0</c> = Can View, <c>1</c> = Can Edit (upload).
     /// </summary>
-    int Action = 0);
+    int Action = 0,
+    /// <summary>When the link stops working (UTC). Default: the configured share expiry. At most one year ahead.</summary>
+    DateTime? ExpiresAtUtc = null,
+    /// <summary>Also add the recipient to the organization's user list (uses one licence) instead of sharing as an external guest.</summary>
+    bool AddToUserList = false);
 
 /// <summary>
 /// Share a live filtered view of a repository (folder access + filter only).
@@ -70,7 +74,32 @@ public sealed record CreateWorkflowInboxShareRequest(
     /// Inbox action flag for the shared ticket: <c>1</c> (default) = show verify/approve buttons,
     /// <c>0</c> = hide action buttons in the UI.
     /// </summary>
-    int Action = 1);
+    int Action = 1,
+    /// <summary>When the link stops working (UTC). Default: the configured share expiry. At most one year ahead.</summary>
+    DateTime? ExpiresAtUtc = null,
+    /// <summary>Also add the recipient to the organization's user list (uses one licence).</summary>
+    bool AddToUserList = false);
+
+/// <summary>A person a file or workflow request is shared with (the "People with access" list).</summary>
+public sealed record RepositoryItemShareListItemDto(
+    Guid ShareId,
+    string RecipientEmail,
+    /// <summary>0 = View only, 1 = Can edit (file) / Can act (workflow request).</summary>
+    int Action,
+    string Permission,
+    DateTime SharedAtUtc,
+    DateTime ExpiresAtUtc,
+    Guid SharedByUserId,
+    /// <summary>True when the current user shared it, so they can change or remove it.</summary>
+    bool CanManage,
+    Guid? WorkflowInstanceId);
+
+/// <summary>Change an active share. Fields left out stay as they are.</summary>
+public sealed record UpdateRepositoryItemShareRequest(
+    /// <summary>0 = View only, 1 = Can edit (file) / Can act (workflow request).</summary>
+    int? Action = null,
+    /// <summary>New expiry (UTC). Must be in the future and at most one year ahead.</summary>
+    DateTime? ExpiresAtUtc = null);
 
 public sealed record CreateRepositoryItemShareResult(
     Guid ShareId,
@@ -148,7 +177,11 @@ public sealed record RepositoryItemSharePreviewDto(
     string? FiltersJson = null,
     string? RepositoryName = null,
     Guid? SourceDashboardId = null,
-    Guid? SourceWorkflowId = null);
+    Guid? SourceWorkflowId = null,
+    /// <summary>Display name of the user who shared it.</summary>
+    string? SharedByName = null,
+    /// <summary>Email of the user who shared it.</summary>
+    string? SharedByEmail = null);
 
 /// <summary>A file that was shared with the logged-in user (for the "Shared with me" list).</summary>
 public sealed record SharedWithMeItemDto(
@@ -244,6 +277,36 @@ public interface IRepositoryItemShareService
         string viewerEmail,
         Guid? repositoryId = null,
         Guid? itemId = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Active shares of one file (single-file shares, including workflow request shares of that file).</summary>
+    Task<IReadOnlyList<RepositoryItemShareListItemDto>> ListSharesForItemAsync(
+        Guid sourceTenantId,
+        Guid repositoryId,
+        Guid itemId,
+        Guid currentUserId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Active shares of one workflow request.</summary>
+    Task<IReadOnlyList<RepositoryItemShareListItemDto>> ListSharesForWorkflowInstanceAsync(
+        Guid sourceTenantId,
+        Guid workflowInstanceId,
+        Guid currentUserId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>An active share the user created (sharer only), or null.</summary>
+    Task<RepositoryItemShareListItemDto?> GetManageableShareAsync(
+        Guid shareId,
+        Guid sourceTenantId,
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Change access and/or expiry of an active share (sharer only). Null when not found.</summary>
+    Task<RepositoryItemShareListItemDto?> UpdateShareAsync(
+        Guid shareId,
+        Guid sourceTenantId,
+        Guid userId,
+        UpdateRepositoryItemShareRequest request,
         CancellationToken cancellationToken = default);
 
     Task<bool> RevokeShareAsync(

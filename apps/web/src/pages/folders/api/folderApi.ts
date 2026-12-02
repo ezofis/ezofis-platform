@@ -895,7 +895,9 @@ export const folderApi = {
   },
 
   async inviteToShare(payload: {
+    addToUserList?: boolean
     email: string
+    expiresAtUtc?: string
     itemId: string
     message?: string
     permission: string
@@ -904,7 +906,9 @@ export const folderApi = {
     const action = payload.permission === 'Can Edit' ? 1 : 0
     const result = await shareRepositoryItem({
       action,
+      addToUserList: payload.addToUserList,
       email: payload.email.trim(),
+      expiresAtUtc: payload.expiresAtUtc,
       itemId: payload.itemId,
       message: payload.message,
       repositoryId: payload.repositoryId,

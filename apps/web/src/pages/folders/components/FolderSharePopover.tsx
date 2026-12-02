@@ -12,18 +12,41 @@ import {
 import { createPortal } from 'react-dom'
 import type { SignRequestSigningMode } from '@/api/v6/folder/signRequest'
 import { getUserListQueryOptions } from '@/api/userQueries'
+import { getLicenseSummary } from '@/api/v6/license'
+import {
+  listItemShares,
+  revokeItemShare,
+  shareErrorMessage,
+  updateItemShare,
+} from '@/api/v6/shareAccess'
 import Icon from '@/components/base/icon/Icon'
 import InputCheckbox from '@/components/base/inputs/InputCheckbox'
 import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
 import SortableContainer from '@/components/base/sortable/SortableContainer'
 import SortableItem from '@/components/base/sortable/SortableItem'
 import showToast from '@/components/base/toast/showToast'
+import SharePeopleList, {
+  type SharePerson,
+} from '@/components/common/share/SharePeopleList'
+import {
+  classifyRecipient,
+  defaultGuestExpiry,
+  expiryToIso,
+  isExternalUserRecord,
+  isoToDateInput,
+} from '@/components/common/share/shareRecipients'
+import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
+import { isAdminRole } from '@/utils/sessionPermissions'
 
 export type FolderShareInvitePayload = {
   /** 0 = View, 1 = Manage/Edit, 2 = Sign */
   action: number
+  /** New user only: also add them to the organization's user list. */
+  addToUserList?: boolean
   email: string
+  /** Guest only: when the link stops working (ISO, UTC). */
+  expiresAtUtc?: string
   permission: string
 }
 
@@ -53,6 +76,8 @@ type FolderSharePopoverProps = {
   sharedIds?: Iterable<string>
   /** Optional role per shared email/id (`View` | `Sign` | …). */
   sharedRoles?: Record<string, string>
+  /** The file this popover shares: lets it list, change and remove who already has access. */
+  shareTarget?: { itemId: string; repositoryId: string }
   successMessage?: string
   title?: string
   triggerClassName?: string
@@ -132,6 +157,7 @@ export default function FolderSharePopover({
   roleOptions,
   sharedIds,
   sharedRoles,
+  shareTarget,
   successMessage,
   title,
   triggerClassName,
@@ -229,6 +255,59 @@ export default function FolderSharePopover({
     getUserListQueryOptions(),
   )
 
+  // People with access: the owner, people already shared with (from the API) and people just chosen.
+  const myEmail = authUserStore((state) => state.session?.email)
+  const canAddUsers = isAdminRole(authUserStore((state) => state.session?.role))
+  const [pendingMeta, setPendingMeta] = useState<
+    Record<string, { addToUserList?: boolean; expiresAt?: string }>
+  >({})
+  const memberEmails = useMemo(
+    () =>
+      new Set(
+        (rawUsers as any[])
+          .filter((u) => !isExternalUserRecord(u))
+          .map((u) => getEmail(u).toLowerCase()),
+      ),
+    [rawUsers],
+  )
+  const externalEmails = useMemo(
+    () =>
+      new Set(
+        (rawUsers as any[])
+          .filter((u) => isExternalUserRecord(u))
+          .map((u) => getEmail(u).toLowerCase()),
+      ),
+    [rawUsers],
+  )
+  const sharesQueryKey = ['item-shares', shareTarget?.itemId]
+  const { data: existingShares = [] } = useQuery({
+    enabled: showShare && Boolean(shareTarget),
+    queryKey: sharesQueryKey,
+    staleTime: 0,
+    queryFn: () => listItemShares(shareTarget!),
+  })
+  const hasPendingNewUser = Object.values(selectedUsersToShare).some(
+    ({ user }) =>
+      classifyRecipient(getEmail(user), memberEmails, externalEmails) ===
+      'new-user',
+  )
+  const { data: licences } = useQuery({
+    enabled: showShare && canAddUsers && hasPendingNewUser,
+    queryKey: ['license-summary', 'share'],
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const response = await getLicenseSummary()
+      if (!response.data || response.data.usersLimit <= 0) return null
+      return {
+        available: Math.max(
+          0,
+          response.data.usersLimit - response.data.usersCount,
+        ),
+        total: response.data.usersLimit,
+      }
+    },
+  })
+
   useEffect(() => {
     if (!sharedIds) return
     setSharedUsers(new Set(sharedIds))
@@ -263,7 +342,7 @@ export default function FolderSharePopover({
       const rect = shareRef.current?.getBoundingClientRect()
       if (!rect) return
 
-      const width = 360
+      const width = Math.min(460, window.innerWidth - 16)
       const gap = 8
       const edge = 8
       const left = Math.min(
@@ -443,6 +522,14 @@ export default function FolderSharePopover({
     setShareSearch('')
   }, [shareSearch, globalShareRole.id])
 
+  const pendingShareCount = Object.keys(selectedUsersToShare).length
+  const shareButtonLabel =
+    pendingShareCount === 0
+      ? t`Share`
+      : pendingShareCount === 1
+        ? t`Share with 1 person`
+        : t`Share with ${pendingShareCount} people`
+
   const handleBulkShare = async () => {
     const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(shareSearch)
     const selectedCount = Object.keys(selectedUsersToShare).length
@@ -462,9 +549,17 @@ export default function FolderSharePopover({
       const email = getEmail(entry.user)
       const role = entry.permission || globalShareRole.id
       if (email) {
+        const kind = classifyRecipient(email, memberEmails, externalEmails)
         shares.push({
           action: roleAction(role),
+          addToUserList:
+            kind === 'new-user' && canAddUsers && pendingMeta[id]?.addToUserList
+              ? true
+              : undefined,
           email,
+          expiresAtUtc: expiryToIso(
+            pendingMeta[id]?.expiresAt || defaultGuestExpiry(),
+          ),
           permission: role,
         })
       }
@@ -502,7 +597,9 @@ export default function FolderSharePopover({
         return next
       })
       closeShare()
+      setPendingMeta({})
       queryClient.invalidateQueries({ queryKey: ['user-list'] })
+      queryClient.invalidateQueries({ queryKey: sharesQueryKey })
 
       const signCount = signShares.length
       const viewCount = shares.length - signCount
@@ -541,6 +638,232 @@ export default function FolderSharePopover({
     [selectedOrder, selectedUsersToShare],
   )
   const isSequential = signingModeOption.id === 'sequential'
+
+  const existingRoleOptions = useMemo(
+    () => [
+      { id: 'View', name: t`View only` },
+      { id: 'Manage', name: t`Can edit` },
+    ],
+    [t],
+  )
+
+  const [busyShareIds, setBusyShareIds] = useState<string[]>([])
+  const sharePeople = useMemo<SharePerson[]>(() => {
+    const people: SharePerson[] = []
+    const seen = new Set<string>()
+    const me = (myEmail || '').toLowerCase()
+
+    const owner = (rawUsers as any[]).find(
+      (user) =>
+        ownerUserId &&
+        (String(user.userId) === String(ownerUserId) ||
+          String(user.id) === String(ownerUserId).toLowerCase() ||
+          String(user.value) === String(ownerUserId) ||
+          String(user.loginName) === String(ownerUserId)),
+    )
+    if (owner) {
+      const email = getEmail(owner)
+      seen.add(email.toLowerCase())
+      people.push({
+        email,
+        key: `owner:${email.toLowerCase()}`,
+        kind: 'owner',
+        name: getDisplayName(owner),
+        role: 'Manage',
+        you: email.toLowerCase() === me,
+      })
+    }
+
+    existingShares.forEach((share) => {
+      const email = share.recipientEmail
+      const lower = email.toLowerCase()
+      if (seen.has(lower)) return
+      seen.add(lower)
+      const known = (rawUsers as any[]).find(
+        (user) => getEmail(user).toLowerCase() === lower,
+      )
+      // Already shared with: anyone outside the user list is an external guest.
+      const kind: 'guest' | 'member' = memberEmails.has(lower)
+        ? 'member'
+        : 'guest'
+      people.push({
+        busy: busyShareIds.includes(share.shareId),
+        email,
+        expiresAt: isoToDateInput(share.expiresAtUtc),
+        key: `share:${share.shareId}`,
+        kind,
+        name: known ? getDisplayName(known) : email.split('@')[0],
+        readOnly: !share.canManage,
+        role: share.action === 0 ? 'View' : 'Manage',
+        roleOptions: existingRoleOptions,
+      })
+    })
+
+    // Sign requests sent from this view (not part of the share list): shown, not editable here.
+    ;(sharedIds ? [...sharedIds] : []).forEach((entry) => {
+      const email = String(entry)
+      const lower = email.toLowerCase()
+      if (!email.includes('@') || seen.has(lower)) return
+      if ((sharedRoles?.[email] || sharedRoles?.[lower]) !== 'Sign') return
+      seen.add(lower)
+      const known = (rawUsers as any[]).find(
+        (user) => getEmail(user).toLowerCase() === lower,
+      )
+      people.push({
+        email,
+        key: `signer:${lower}`,
+        kind: classifyRecipient(email, memberEmails, externalEmails),
+        name: known ? getDisplayName(known) : email.split('@')[0],
+        readOnly: true,
+        role: 'Sign',
+        roleOptions: [{ id: 'Sign', name: t`Sign` }],
+      })
+    })
+
+    Object.entries(selectedUsersToShare).forEach(([id, entry]) => {
+      const email = getEmail(entry.user)
+      const lower = email.toLowerCase()
+      if (!email || seen.has(lower)) return
+      seen.add(lower)
+      const kind = classifyRecipient(email, memberEmails, externalEmails)
+      people.push({
+        addToUserList: pendingMeta[id]?.addToUserList,
+        email,
+        expiresAt: pendingMeta[id]?.expiresAt || defaultGuestExpiry(),
+        key: `pending:${id}`,
+        kind,
+        name:
+          kind === 'member' ? getDisplayName(entry.user) : email.split('@')[0],
+        pending: true,
+        role: entry.permission || globalShareRole.id,
+        roleOptions: shareRoleOptions.map((opt) => ({
+          id: opt.id,
+          name: opt.name,
+        })),
+      })
+    })
+
+    return people
+  }, [
+    existingRoleOptions,
+    busyShareIds,
+    existingShares,
+    globalShareRole.id,
+    memberEmails,
+    myEmail,
+    ownerUserId,
+    pendingMeta,
+    rawUsers,
+    selectedUsersToShare,
+    sharedIds,
+    sharedRoles,
+    shareRoleOptions,
+    t,
+  ])
+
+  const withBusy = async (shareId: string, task: () => Promise<unknown>) => {
+    setBusyShareIds((prev) => [...prev, shareId])
+    try {
+      await task()
+    } finally {
+      setBusyShareIds((prev) => prev.filter((id) => id !== shareId))
+    }
+  }
+  /** Show the change at once; refetch only if the API call fails. */
+  const patchShares = (
+    shareId: string,
+    patch: Partial<(typeof existingShares)[number]> | null,
+  ) =>
+    queryClient.setQueryData<typeof existingShares>(
+      sharesQueryKey,
+      (old = []) =>
+        patch
+          ? old.map((share) =>
+              share.shareId === shareId ? { ...share, ...patch } : share,
+            )
+          : old.filter((share) => share.shareId !== shareId),
+    )
+
+  const handleShareRoleChange = async (key: string, role: string) => {
+    if (key.startsWith('pending:')) {
+      const id = key.slice('pending:'.length)
+      setSelectedUsersToShare((prev) =>
+        prev[id] ? { ...prev, [id]: { ...prev[id], permission: role } } : prev,
+      )
+      if (role === 'Sign') {
+        setSelectedOrder((prev) => (prev.includes(id) ? prev : [...prev, id]))
+      }
+      return
+    }
+    if (!key.startsWith('share:')) return
+    const shareId = key.slice('share:'.length)
+    patchShares(shareId, { action: role === 'View' ? 0 : 1 })
+    try {
+      await withBusy(shareId, () =>
+        updateItemShare(shareId, { action: role === 'View' ? 0 : 1 }),
+      )
+      showToast({ message: t`Access updated`, variant: 'success' })
+    } catch (error) {
+      queryClient.invalidateQueries({ queryKey: sharesQueryKey })
+      showToast({
+        message: shareErrorMessage(error, t`Failed to update access`),
+        variant: 'error',
+      })
+    }
+  }
+
+  const handleShareExpiryChange = async (key: string, value: string) => {
+    if (key.startsWith('pending:')) {
+      const id = key.slice('pending:'.length)
+      setPendingMeta((prev) => ({
+        ...prev,
+        [id]: { ...prev[id], expiresAt: value },
+      }))
+      return
+    }
+    const expiresAtUtc = expiryToIso(value)
+    if (!key.startsWith('share:') || !expiresAtUtc) return
+    patchShares(key.slice('share:'.length), { expiresAtUtc })
+    try {
+      await withBusy(key.slice('share:'.length), () =>
+        updateItemShare(key.slice('share:'.length), { expiresAtUtc }),
+      )
+      showToast({ message: t`Expiry date updated`, variant: 'success' })
+    } catch (error) {
+      queryClient.invalidateQueries({ queryKey: sharesQueryKey })
+      showToast({
+        message: shareErrorMessage(error, t`Failed to update the expiry date`),
+        variant: 'error',
+      })
+    }
+  }
+
+  const handleShareRemove = async (key: string) => {
+    if (key.startsWith('pending:')) {
+      const id = key.slice('pending:'.length)
+      setSelectedUsersToShare((prev) => {
+        const next = { ...prev }
+        delete next[id]
+        return next
+      })
+      setSelectedOrder((prev) => prev.filter((entry) => entry !== id))
+      return
+    }
+    if (!key.startsWith('share:')) return
+    patchShares(key.slice('share:'.length), null)
+    try {
+      await withBusy(key.slice('share:'.length), () =>
+        revokeItemShare(key.slice('share:'.length)),
+      )
+      showToast({ message: t`Access removed`, variant: 'success' })
+    } catch (error) {
+      queryClient.invalidateQueries({ queryKey: sharesQueryKey })
+      showToast({
+        message: shareErrorMessage(error, t`Failed to remove access`),
+        variant: 'error',
+      })
+    }
+  }
 
   const resolveSharedRole = (id: string, email: string) => {
     const byId = sharedRoles?.[id]
@@ -729,6 +1052,30 @@ export default function FolderSharePopover({
                             </div>
                           ))}
                         </div>
+                      ) : !shareSearch ? (
+                        <SharePeopleList
+                          canAddUsers={canAddUsers}
+                          licences={licences}
+                          people={sharePeople}
+                          roleOptions={shareRoleOptions.map((opt) => ({
+                            id: opt.id,
+                            name: opt.name,
+                          }))}
+                          onAddToUserListChange={(key, value) => {
+                            const id = key.slice('pending:'.length)
+                            setPendingMeta((prev) => ({
+                              ...prev,
+                              [id]: { ...prev[id], addToUserList: value },
+                            }))
+                          }}
+                          onExpiryChange={(key, value) =>
+                            void handleShareExpiryChange(key, value)
+                          }
+                          onRemove={(key) => void handleShareRemove(key)}
+                          onRoleChange={(key, role) =>
+                            void handleShareRoleChange(key, role)
+                          }
+                        />
                       ) : users.length > 0 ||
                         Object.keys(selectedUsersToShare).length > 0 ? (
                         [
@@ -1059,9 +1406,9 @@ export default function FolderSharePopover({
                           disabled={!canShare || isSharing}
                           type='button'
                           className={cn(
-                            'flex w-full items-center justify-center gap-2 rounded-lg py-2 text-[13px] font-bold shadow-sm transition-all',
+                            'flex h-10 w-full items-center justify-center gap-2 rounded-[10px] text-[14px] font-semibold transition-all',
                             canShare && !isSharing
-                              ? 'cursor-pointer bg-[var(--primary-9)] text-white hover:bg-[var(--primary-10)] hover:shadow-md active:scale-95'
+                              ? 'cursor-pointer bg-[var(--primary-9)] text-white shadow-sm hover:bg-[var(--primary-10)] hover:shadow-md active:scale-[0.98]'
                               : 'cursor-not-allowed bg-[var(--gray-3)] text-[var(--gray-8)]',
                           )}
                           onClick={() => void handleBulkShare()}
@@ -1070,7 +1417,7 @@ export default function FolderSharePopover({
                             ? t`Sharing...`
                             : selectingSign
                               ? t`Send sign request`
-                              : t`Share`}
+                              : shareButtonLabel}
                         </button>
                       </div>
                     )
