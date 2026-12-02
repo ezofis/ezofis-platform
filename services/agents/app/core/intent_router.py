@@ -71,6 +71,7 @@ class Intent(str, Enum):
     FILE_PREPARATION = "file_preparation"
     FOLDER_MOVER = "folder_mover"
     FORM_SYNC = "form_sync"
+    FIELD_MAP = "field_map"
 
 
 # Keyword/phrase triggers per intent. Checked as substrings of the
