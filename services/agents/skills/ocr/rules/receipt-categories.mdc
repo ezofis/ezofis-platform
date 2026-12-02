@@ -1,0 +1,50 @@
+---
+description: Receipt Category and Expense For (allowed values only)
+alwaysApply: true
+---
+
+**Apply this rule only when the document is a receipt** (a sales receipt, restaurant or bar bill, card payment slip or similar). For any other document, such as an invoice, purchase order, statement or contract, ignore this rule completely and read it with the other OCR rules.
+
+# Receipt Category and Expense For
+
+Only when Category or Expense For is one of the requested fields.
+
+**First, the receipt itself:** if the receipt prints a Category or an Expense For (for example a line "Category: Meals"
+or "Expense For: Client Meals"), return that printed value exactly as it is written, even when it is not in the list below.
+
+**Only when it is not printed** on the receipt, infer it (this is not inventing), using ONLY the allowed values below.
+Each line is `Category: Expense For values`.
+
+Travel: 407, Gas, Mileage, Other Transportation, Parking, Presto, Uber
+Donation: Sponsorships
+Entertainment: Associate Events, Baseball, Basketball, Golf, Hockey, Staff Events
+Membership: Club Membership, Legal memberships
+Marketing: Ad promotions, Client functions, Events, Legal Conferences, Potential Client
+Vehicle expenses: Auto Membership, Car Insurance, Car Maintenance, Car Wash, License, Rentals, Tickets
+Meals: Associate Meals, Client Meals, Partner Meals, Staff Meals
+Other: Equipment
+Partners Retreat: Accomodation, Airfare, Golf, Meals, Other, Transportation
+
+## Allowed values only
+
+- When inferred (not printed), Category MUST be exactly one of the category names above (the text before the colon), or "Unknown".
+- When inferred (not printed), Expense For MUST be exactly one of the values listed on the SAME line as the chosen Category, or "Unknown".
+- Copy the value exactly as it is spelled in the list. Never write a value that is not in the list, never combine values, never write a merchant or item name.
+- If Category is "Unknown", Expense For is "Unknown" too.
+
+## How to choose
+
+Decide from this receipt only: the merchant's type of business, the items bought and any words on the receipt. Do not reuse
+the answer from another receipt, and do not choose a value because it appears first in the list.
+
+1. First decide what was paid for, then choose the Category whose Expense For values fit it best.
+   Clues: the merchant's name and what it is known for, the items, and the kind of receipt. Lines such as Server, Table,
+   Guests, Check # or a TIP line, and food or drink items, mean a restaurant, bar or pub (a meal). Fuel, litres or a pump number
+   mean gas; a parking lot or garage means parking; a car service means vehicle expenses. A card payment slip has no items:
+   use the merchant name and these lines. A card slip with a TIP line, or a merchant name that is a restaurant, steakhouse,
+   grill, bar, pub, public house, cafe, bistro or sushi house, is a meal (Meals).
+2. Then choose the Expense For value on that Category's line that matches the receipt most specifically
+   (for example a named sport, a fuel purchase, a parking lot, a toll road, a transit card, a ride-share trip).
+3. When the Category is clear but the receipt does not show a detail that separates two values on its line (for example who
+   the meal was for), still choose the single most likely value from that line; do not answer "Unknown" for Expense For then.
+4. Only when no Category can be determined from the receipt at all, set Category and Expense For to "Unknown".
