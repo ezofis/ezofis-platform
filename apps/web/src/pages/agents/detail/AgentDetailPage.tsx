@@ -50,13 +50,16 @@ export default function AgentDetailPage({ slug, tab }: Props) {
     retry: false,
   })
   const agent = list.data?.find((a) => a.slug === slug) ?? null
+  // Released by EZOFIS (releases-api.md): the client uses it but cannot read or change its text; its draft is never loaded.
+  const managed = agent?.managed === true
+  const canChange = canEdit && !managed
 
   const refreshReadiness = useCallback(
     () => client.invalidateQueries({ queryKey: readinessKey(slug) }),
     [client, slug],
   )
   const session = useAgentDraftSession(slug, {
-    enabled: visible && canEdit,
+    enabled: visible && canChange && list.isSuccess,
     onSaved: () => {
       void refreshReadiness()
       void client.invalidateQueries({ queryKey: ['agents-overview'] })
@@ -173,6 +176,8 @@ export default function AgentDetailPage({ slug, tab }: Props) {
   const version = editor.server?.headVersion || agent?.latestVersion || null
   const TabBody = active?.Component
   const needsEdit = active?.needs === 'edit' && !canEdit
+  const lockedByEzofis =
+    managed && (active?.needs === 'edit' || active?.id === 'evaluation')
 
   return (
     <AgentDetailContext.Provider value={context}>
@@ -198,7 +203,11 @@ export default function AgentDetailPage({ slug, tab }: Props) {
                   }
                 />
               ) : null}
-              {!canEdit ? <Badge color='gray' label={t`View only`} /> : null}
+              {managed ? (
+                <Badge color='blue' label={t`Managed by EZOFIS`} />
+              ) : !canEdit ? (
+                <Badge color='gray' label={t`View only`} />
+              ) : null}
             </div>
             {agent?.purpose ? (
               <p className='text-13 text-gray-10'>{agent.purpose}</p>
@@ -226,7 +235,7 @@ export default function AgentDetailPage({ slug, tab }: Props) {
         </div>
 
         <GateBar
-          canPublish={canEdit}
+          canPublish={canChange}
           slug={slug}
           onGoToTab={goToTab}
           onPublished={() => {
@@ -271,7 +280,13 @@ export default function AgentDetailPage({ slug, tab }: Props) {
         </Tabs>
 
         <div data-testid={`agent-tab-${active?.id ?? DEFAULT_AGENT_TAB}`}>
-          {needsEdit ? (
+          {lockedByEzofis ? (
+            <EmptyState
+              description={t`EZOFIS provides and updates this agent, so its instructions, skills and checks are not shown here. Change how it works for a workflow in that workflow's agent step: master forms, a note for the step, and check severity.`}
+              icon='lucide:shield-check'
+              title={t`Managed by EZOFIS`}
+            />
+          ) : needsEdit ? (
             <EmptyState
               description={t`You can see the results, not the text. Ask for edit rights to change this agent.`}
               icon='lucide:eye'

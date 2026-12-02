@@ -1,0 +1,85 @@
+import type {
+  AgentReleaseRun,
+  AgentReleaseTenantResult,
+  AgentReleaseTenantStatus,
+} from '@/api/v6/agentReleases'
+
+export type ReleaseTone = 'danger' | 'neutral' | 'success' | 'warning'
+
+/** What happened (or would happen) for one client, and how to colour it. Actions come from the agents service. */
+export const resultTone = (r: AgentReleaseTenantResult): ReleaseTone => {
+  if (r.error) return 'danger'
+  const action = r.result?.action ?? ''
+  if (
+    [
+      'created',
+      'updated',
+      'would_create',
+      'would_update',
+      'would_publish',
+    ].includes(action)
+  )
+    return 'success'
+  if (['kept', 'draft_saved', 'would_save_draft'].includes(action))
+    return 'warning'
+  return 'neutral'
+}
+
+/** The clients that failed in a run, as the `onlyTenantIds` text to re-run just them. Empty when none failed. */
+export const failedTenantIds = (
+  run: AgentReleaseRun | null | undefined,
+): string =>
+  (run?.results ?? [])
+    .filter((r) => r.error)
+    .map((r) => r.tenantId)
+    .join(',')
+
+/** One row per client and released agent, for the status table. A client the service could not read gives one row with its error. */
+export interface StatusRow {
+  error: null | string
+  matches: boolean
+  name: string
+  publishedVersion: null | number
+  releasedVersion: null | number
+  slug: string
+  sourceSlug: string
+  tenantId: string
+  tenantName: string
+}
+
+export const statusRows = (tenants: AgentReleaseTenantStatus[]): StatusRow[] =>
+  tenants.flatMap((t): StatusRow[] => {
+    const tenantName = t.tenantName || t.tenantId
+    if (t.error || !t.agents) {
+      return [
+        {
+          error: t.error ?? null,
+          matches: false,
+          name: '',
+          publishedVersion: null,
+          releasedVersion: null,
+          slug: '',
+          sourceSlug: '',
+          tenantId: t.tenantId,
+          tenantName,
+        },
+      ]
+    }
+    return t.agents.map((a) => ({
+      error: null,
+      matches: a.matches_release,
+      name: a.name,
+      publishedVersion: a.published_version,
+      releasedVersion: a.release?.source_version ?? null,
+      slug: a.slug,
+      sourceSlug: a.release?.source_slug ?? '',
+      tenantId: t.tenantId,
+      tenantName,
+    }))
+  })
+
+/** The version a one-client roll-back goes back to: one before what the client runs now; null when there is nothing earlier. */
+export const previousVersion = (row: StatusRow): null | number =>
+  row.releasedVersion && row.releasedVersion > 1
+    ? row.releasedVersion - 1
+    : null

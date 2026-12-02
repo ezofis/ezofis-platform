@@ -146,3 +146,11 @@ async def test_estimate_uses_the_mean_of_the_last_finished_evaluation():
     assert await eval_api._observed_tokens_per_run(store, "a") == 2300
     assert await eval_api._observed_tokens_per_run(_EvalStore([running], {}), "a") is None
     assert await eval_api._observed_tokens_per_run(_EvalStore([{**finished, "summary": {}}], {"e2": [{}]}), "a") is None
+
+
+def test_overview_marks_agents_released_by_ezofis_as_managed():
+    released = {**data(), "released": {"id-ap"}}
+    rows = {r["slug"]: r for r in overview.build_overview([agent("ap", "active", "v1", owner="ezofis"), agent("own")], released)["agents"]}
+    assert rows["ap"]["managed"] is True and rows["ap"]["owner"] == "EZOFIS"
+    assert rows["own"]["managed"] is False
+    assert overview.agent_row(agent("x"), data())["managed"] is False  # no release data at all

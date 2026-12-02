@@ -27,6 +27,8 @@ export interface AgentOverviewItem {
   evaluationState?: string
   lastRunAt?: string | null
   latestVersion?: number | null
+  /** Released by EZOFIS into this tenant: read-only here, changed through the workflow step's settings. */
+  managed?: boolean
   owner?: string
   /** Share of the last 30 days' runs a person stepped in on, 0-100; null when there are no runs. */
   reviewRate?: number | null
@@ -117,6 +119,7 @@ export const normalizeOverviewItem = (raw: Raw): AgentOverviewItem => {
     evaluationState: pick(raw, 'evaluationState', 'evaluation_state'),
     lastRunAt: pick(raw, 'lastRunAt', 'last_run_at') ?? null,
     latestVersion: typeof version === 'number' ? version : null,
+    managed: raw?.managed === true,
     name: String(raw?.name ?? raw?.slug ?? ''),
     needsAttention: Boolean(pick(raw, 'needsAttention', 'needs_attention')),
     owner: raw?.owner ? String(raw.owner) : undefined,
