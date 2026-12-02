@@ -349,3 +349,15 @@ tickets:
 ## `derive_variant` (table-driven alternatives of a quote)
 
 Generic: the model supplies base lines (`code`, `category`, `qty`, `unit_price`) and boolean `facts`; a rules table (kind `table`) decides, a price table gives codes and prices (integer cents). Arguments `price_field`, `status_field`, `category_field`, `blocked_status` name the price table's columns. Rules table columns (all text): `key`, `variant`, `order`, `title`, `rule_ids`, `action` (`replace` | `add`, else the rule is reported as not derivable), `requires_categories`, `forbids_categories`, `requires_facts`, `forbids_facts`, `source_category`, `source_code_regex` (named groups become `{placeholders}`), `target_codes` (`|` separated templates), `target_category`, `remove_category`, `skip_target_regex`, `skip_reason`, `qty_multiplier`, `place` (`after_source` | `append`), `line_note`, `no_option_reason`. Full semantics: the docstring of `tools/variants.py`; an insurance example is in `tests/agent_builder/test_required_tools_and_generic.py`. Engine code must not name a customer or product: a test scans for that (customer-specific data lives in `builtin/`).
+
+## Releases (EZOFIS tenant -> client tenants)
+
+EZOFIS builds and tests an agent in its own tenant; `releases.py` copies a published version of it into a client tenant, published, under
+one fixed slug and name (`ap-invoice-2` in the EZOFIS tenant -> `ap-invoice`, "AP Invoice", in every client). A dry run says what would
+happen; states: missing, up_to_date, update_available, tenant_edited (kept; the release waits as a draft), kept_tenant_draft, slug_taken
+(the client's own agent, never taken over). A roll-back releases an earlier version as the client's next version. Version 1 releases
+agents without tables or rule books only. Staff routes in `staff_setup.py`; contract `contracts/agent-builder/releases-api.md`.
+
+A released agent is read-only for the client (`api.refuse_released_agent_access`, always on): it can be listed, run and used in workflows,
+and its draft section `records` stays readable (Master forms), but its instructions, skills, rules and checks are neither shown nor
+changed. The client tunes it in the workflow step's settings. Tests: `test_releases_unit.py` (no database), `test_releases_pg.py`.
