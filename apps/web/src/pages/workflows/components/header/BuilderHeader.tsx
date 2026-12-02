@@ -1,7 +1,9 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useReactFlow } from '@xyflow/react'
 import { useState } from 'react'
 import connectorApi from '@/api/connector'
+import { getConnectionQueryOptions } from '@/api/connectorQueries'
 import emailIngestApi from '@/api/emailIngest'
 import workflowsApiV6 from '@/api/v6/workflows'
 import Button from '@/components/base/button/Button'
@@ -12,6 +14,7 @@ import useWorkflowStore from '../../stores/useWorkflowStore'
 import { validateBusinessHours } from '../../utils/businessHours'
 import { validateDataSync } from '../../utils/dataIntegrationMapping'
 import { exportWorkflow } from '../../utils/exportWorkflow'
+import { linkWorkflowMailbox } from '../../utils/linkWorkflowMailbox'
 import { getNodeToolType, NODE_TOOL_TYPE } from '../../utils/nodeToolTypes'
 import { diffSlaSettings, getWorkflowSlaError } from '../../utils/slaSettings'
 import {
@@ -32,6 +35,7 @@ const BuilderHeader = () => {
   const navigate = useNavigate()
   const { workflowId } = useParams({ strict: false }) as any
   const { getEdges, getNodes } = useReactFlow()
+  const queryClient = useQueryClient()
   const { workflowDescription, workflowName, workflowStatus } =
     useWorkflowStore((state) => state)
   const [isSaving, setIsSaving] = useState(false)
@@ -258,29 +262,61 @@ const BuilderHeader = () => {
             .catch((err) => console.warn('SLA verification failed:', err))
         }
 
-        // Automatically link Gmail email-ingest mailbox if workflow contains a Gmail trigger node
+        // The Gmail / Outlook trigger's mailbox reads mail: link it as an Email intake mailbox (as "Add mailbox"
+        // does), so it shows under Connected mailboxes. A node with no mailbox uses the account's connected one (the
+        // AP setup's), unless the user disconnected it there. A workflow that already has a mailbox keeps it; a non-AP
+        // workflow that already reads Gmail the older way keeps that link, refreshed as before.
         if (finalWorkflowId && finalWorkflowId !== 'new') {
-          const gmailNode = getNodes().find(
-            (n) =>
-              getNodeToolType(n.data) === NODE_TOOL_TYPE.GMAIL &&
-              Boolean(n.data?.connectorId || n.data?.connection),
-          )
-          if (gmailNode) {
-            const connectorId = String(
-              gmailNode.data?.connectorId || gmailNode.data?.connection,
+          const nodes = getNodes()
+          const mailNode = nodes.find((n) => {
+            const toolType = getNodeToolType(n.data)
+            return (
+              toolType === NODE_TOOL_TYPE.GMAIL ||
+              toolType === NODE_TOOL_TYPE.OUTLOOK
             )
-            void connectorApi.enableGmailPush(connectorId).catch(console.error)
-            void emailIngestApi
-              .syncMailboxForWorkflow({
+          })
+          if (mailNode) {
+            const isGmail =
+              getNodeToolType(mailNode.data) === NODE_TOOL_TYPE.GMAIL
+            const isApWorkflow = nodes.some(
+              (n) => getNodeToolType(n.data) === NODE_TOOL_TYPE.AP_AGENT,
+            )
+            const nodeConnectorId = String(
+              mailNode.data?.connectorId || mailNode.data?.connection || '',
+            )
+            const disconnected =
+              !nodeConnectorId && Boolean(mailNode.data?.connectionDefaulted)
+            void (async () => {
+              let connectorId = nodeConnectorId
+              if (!connectorId && !disconnected) {
+                const connections = await queryClient.fetchQuery(
+                  getConnectionQueryOptions(isGmail ? 'gmail' : 'outlook'),
+                )
+                const first = (
+                  Array.isArray(connections)
+                    ? (connections as { id?: number | string | null }[])
+                    : []
+                ).find((item) => item?.id != null)
+                connectorId = first ? String(first.id) : ''
+              }
+              if (!connectorId) return
+              const result = await linkWorkflowMailbox({
+                connectorId,
+                isApWorkflow,
+                workflowId: finalWorkflowId,
+              })
+              if (result !== 'older' || !isGmail) return
+              await connectorApi.enableGmailPush(connectorId)
+              await emailIngestApi.syncMailboxForWorkflow({
                 connectorId,
                 isEnabled: true,
                 masterSource: 'InternalForm',
                 pollIntervalMinutes: 0,
                 workflowId: finalWorkflowId,
               })
-              .catch((err) =>
-                console.warn('Failed to sync email-ingest mailbox:', err),
-              )
+            })().catch((err) =>
+              console.warn('Failed to link the workflow mailbox:', err),
+            )
           }
         }
 

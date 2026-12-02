@@ -15,6 +15,13 @@ import ImapSettings from './components/ImapSettings'
 import MailDeliverySettings from './components/MailDeliverySettings'
 import ProviderSettings from './components/ProviderSettings'
 
+/**
+ * The setup connects Gmail / Outlook through EZOFIS only: the "Connect directly / Via WatchFox" choice is hidden. A
+ * WatchFox mailbox is only for the one workflow it is connected to, while the EZOFIS mailbox becomes every Gmail /
+ * Outlook workflow's default. WatchFox stays in the workflow's email node. Set to true to offer it here again.
+ */
+const OFFER_WATCHFOX_IN_SETUP = false
+
 const StepOne = () => {
   const { t } = useLingui()
   const setStep = setupStore((state) => state.setStep)
@@ -74,7 +81,10 @@ const StepOne = () => {
 
   const isMailProvider =
     emailSettings.provider === 'gmail' || emailSettings.provider === 'outlook'
-  const viaWatchFox = isMailProvider && emailSettings.via === 'watchfox'
+  const viaWatchFox =
+    OFFER_WATCHFOX_IN_SETUP &&
+    isMailProvider &&
+    emailSettings.via === 'watchfox'
 
   const providerLabel = emailSettings.provider
     ? emailSettings.provider.charAt(0).toUpperCase() +
@@ -128,7 +138,7 @@ const StepOne = () => {
         <ProviderSettings />
       </AnimateFadeIn>
 
-      {isMailProvider && (
+      {OFFER_WATCHFOX_IN_SETUP && isMailProvider && (
         <AnimateFadeIn delay={0.35}>
           <MailDeliverySettings />
         </AnimateFadeIn>

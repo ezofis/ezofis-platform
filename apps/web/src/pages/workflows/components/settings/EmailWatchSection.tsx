@@ -44,6 +44,8 @@ interface Props {
   workflowId: null | string
   /** The node already has an EZOFIS mailbox set (for example from the AP setup), even if it is not linked yet. */
   hasDirectConnection?: boolean
+  /** An EZOFIS mailbox was disconnected (its connector id). */
+  onMailboxDisconnected?: (connectorId: string) => void
 }
 
 /**
@@ -55,6 +57,7 @@ export default function EmailWatchSection({
   defaultProvider,
   hasDirectConnection = false,
   workflowId,
+  onMailboxDisconnected,
 }: Props) {
   const { t } = useLingui()
   const bodyId = useId()
@@ -374,6 +377,7 @@ export default function EmailWatchSection({
                         <DirectMailboxPanel
                           defaultProvider={provider}
                           workflowId={workflowId}
+                          onDisconnected={onMailboxDisconnected}
                           onError={onError}
                         />
                       ) : (

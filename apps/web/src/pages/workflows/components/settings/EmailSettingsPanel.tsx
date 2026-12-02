@@ -6,11 +6,6 @@ import type { Option } from '@/types/option'
 import connectorApi from '@/api/connector'
 import { getConnectionQueryOptions } from '@/api/connectorQueries'
 import emailIngestApi from '@/api/emailIngest'
-import {
-  connectEmailIntakeMailbox,
-  listEmailIntakeMailboxes,
-} from '@/api/v6/emailIntake'
-import { getWorkflowWatches } from '@/api/v6/watchFox'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import InputSelect from '@/components/base/inputs/InputSelect'
@@ -19,6 +14,7 @@ import InputSwitch from '@/components/base/inputs/InputSwitch'
 import Input from '@/components/base/inputs/InputText'
 import showToast from '@/components/base/toast/showToast'
 import useWorkflowStore from '@/pages/workflows/stores/useWorkflowStore'
+import { linkWorkflowMailbox } from '@/pages/workflows/utils/linkWorkflowMailbox'
 import {
   getNodeToolType,
   NODE_TOOL_TYPE,
@@ -239,41 +235,37 @@ export default function EmailSettingsPanel({
     setNodes,
   ])
 
-  // The default mailbox also reads mail: when this workflow has no mailbox yet (EZOFIS or WatchFox), link it as an Email
-  // intake mailbox, the same one "Add mailbox" makes. Linking again is harmless (the API just keeps it on).
+  // The node's mailbox reads mail: when the saved workflow has no mailbox yet, link it as an Email intake mailbox (as
+  // "Add mailbox" does), so it shows under Connected mailboxes. An AP workflow linked the older way is switched over.
+  // Once per mailbox and node (intakeLinked), so a mailbox disconnected in Connected mailboxes is not linked again.
+  const isApWorkflow = liveNodes.some(
+    (n) => getNodeToolType(n.data) === NODE_TOOL_TYPE.AP_AGENT,
+  )
   useEffect(() => {
-    if (!workflowId || !nodeData.connectionDefaulted) return
-    const connectorId = String(nodeData.connectorId || '')
+    if (!workflowId || String(workflowId) === 'new') return
+    const connectorId = String(
+      nodeData.connectorId || nodeData.connection || '',
+    )
     if (!connectorId || nodeData.intakeLinked === connectorId) return
     const id = String(workflowId)
     let cancelled = false
-    void (async () => {
-      try {
-        const [mailboxes, watchData] = await Promise.all([
-          listEmailIntakeMailboxes(id),
-          getWorkflowWatches(id).catch(() => null),
-        ])
-        if (cancelled) return
-        if (mailboxes.length > 0 || (watchData?.watches?.length ?? 0) > 0) {
-          return
-        }
-        await connectEmailIntakeMailbox(connectorId, id)
-        if (cancelled) return
+    void linkWorkflowMailbox({ connectorId, isApWorkflow, workflowId: id })
+      .then((result) => {
+        if (cancelled || result !== 'linked') return
         updateNodeData('intakeLinked', connectorId)
         void queryClient.invalidateQueries({
           queryKey: ['email-intake', 'mailboxes', id],
         })
-      } catch (err) {
-        console.warn('Could not link the default mailbox:', err)
-      }
-    })()
+      })
+      .catch((err) => console.warn('Could not link the mailbox:', err))
     return () => {
       cancelled = true
     }
     // updateNodeData is recreated every render; the ids above decide when to run.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    nodeData.connectionDefaulted,
+    isApWorkflow,
+    nodeData.connection,
     nodeData.connectorId,
     nodeData.intakeLinked,
     queryClient,
@@ -835,6 +827,32 @@ export default function EmailSettingsPanel({
             hasDirectConnection={Boolean(
               nodeData.connectorId || nodeData.connection,
             )}
+            onMailboxDisconnected={(connectorId) => {
+              // Disconnected means disconnected: drop it from the node too, so Save and reopening don't link it again.
+              const current = String(
+                nodeData.connectorId || nodeData.connection || '',
+              )
+              if (current !== connectorId) return
+              setNodes((nodes) =>
+                nodes.map((n) =>
+                  n.id === currentNode?.id
+                    ? {
+                        ...n,
+                        data: {
+                          ...n.data,
+                          account: '',
+                          connection: '',
+                          connectionDefaulted: true,
+                          connectionLabel: '',
+                          connectorId: '',
+                          externalAccountEmail: '',
+                          intakeLinked: '',
+                        },
+                      }
+                    : n,
+                ),
+              )
+            }}
           />
         )}
 

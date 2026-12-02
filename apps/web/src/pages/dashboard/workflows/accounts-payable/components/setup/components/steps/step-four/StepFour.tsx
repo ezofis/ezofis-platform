@@ -6,7 +6,11 @@ import apiRouter from '@/api/apiRouter'
 import { createRepository } from '@/api/createFolder'
 import formApi from '@/api/form/form'
 import { connectEmailIntakeMailbox } from '@/api/v6/emailIntake'
-import { connectWatchFoxMailbox } from '@/api/v6/watchFox'
+import {
+  connectWatchFoxMailbox,
+  getWorkflowEmailSettings,
+  saveWorkflowEmailSettings,
+} from '@/api/v6/watchFox'
 import workflowsApiV6 from '@/api/v6/workflows'
 import workflowApi from '@/api/workflow/workflow'
 import poMasterUrl from '@/assets/PO Master.xlsx?url'
@@ -35,6 +39,7 @@ import { resolvePredefinedFieldKey } from '@/pages/requests/components/request/c
 import { LINE_ITEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/lineItemSchema'
 import { SYSTEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/templateSchema'
 import requestStore from '@/pages/requests/stores/useRequestStore'
+import { linkMailboxToMailWorkflows } from '@/pages/workflows/utils/linkWorkflowMailbox'
 import authUserStore from '@/stores/authUserStore'
 import { StepFooter, StepLayout } from '../components/StepLayout'
 import WorkflowPreview from './components/WorkflowPreview'
@@ -786,6 +791,21 @@ const StepFour = () => {
           if (intake.pushError) {
             console.warn('New-mail alerts are not on yet:', intake.pushError)
           }
+
+          // AP: one ticket per invoice file. Set only while the workflow still has the default (one ticket per
+          // email), so a choice already made in its email node is kept.
+          try {
+            const ticketSettings = await getWorkflowEmailSettings(
+              String(createdWorkflowId),
+            )
+            if (ticketSettings.isDefault) {
+              await saveWorkflowEmailSettings(String(createdWorkflowId), {
+                ticketMode: 'attachment',
+              })
+            }
+          } catch (ticketErr) {
+            console.warn('Could not set one ticket per attachment:', ticketErr)
+          }
         } catch (intakeErr) {
           console.error('Failed to link the email intake mailbox:', intakeErr)
           showToast({
@@ -793,6 +813,18 @@ const StepFour = () => {
             message: t`Your mailbox could not be linked right now. Open the workflow's email step and use Add mailbox.`,
             variant: 'info',
           })
+        }
+
+        // The same mailbox is the default for the account's other Gmail / Outlook workflows: they read mail too,
+        // without opening or saving them. In the background, so Activate does not wait for it.
+        const mailProvider = mailProviderOf(emailSettings.provider)
+        if (mailProvider) {
+          void linkMailboxToMailWorkflows({
+            connectorId: intakeConnectorId,
+            provider: mailProvider,
+          }).catch((err) =>
+            console.warn('Could not link the mailbox to other workflows:', err),
+          )
         }
       }
 
