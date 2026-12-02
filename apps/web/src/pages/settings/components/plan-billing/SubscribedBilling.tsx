@@ -176,6 +176,8 @@ export default function SubscribedBilling({ license, onBack }: Props) {
     <div className='flex h-full min-h-0 flex-col overflow-hidden'>
       <SettingsWizardLayout
         activeStep={step}
+        // Wider than other settings pages so the four plan cards have room.
+        contentClassName='max-w-[960px]'
         headerTitle={STEPS[step]!.title}
         moduleTitle={msg`License & Subscription`}
         steps={steps}
