@@ -55,7 +55,8 @@ describe('applyEmailAgentSettings', () => {
     expect(start.settings.connectionLabel).toBe('ap@example.com')
     expect(start.settings.externalAccountEmail).toBe('ap@example.com')
     expect(start.settings.account).toBe('ap@example.com')
-    expect(start.settings.mailInitiate.connectorId).toBe('abc-123')
+    expect(start.settings.mailInitiate.connectorId).toBe('')
+    expect(start.settings.connectorId).toBe('abc-123')
     expect(start.settings.mailInitiate.connectorType).toBe('OUTLOOK')
   })
 

@@ -3,10 +3,9 @@ import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import * as XLSX from 'xlsx'
 import apiRouter from '@/api/apiRouter'
-import connectorApi from '@/api/connector'
 import { createRepository } from '@/api/createFolder'
-import emailIngestApi from '@/api/emailIngest'
 import formApi from '@/api/form/form'
+import { connectEmailIntakeMailbox } from '@/api/v6/emailIntake'
 import { connectWatchFoxMailbox } from '@/api/v6/watchFox'
 import workflowsApiV6 from '@/api/v6/workflows'
 import workflowApi from '@/api/workflow/workflow'
@@ -19,7 +18,6 @@ import apSetupPayloads from '@/pages/dashboard/workflows/accounts-payable/consta
 import setupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import {
   applyEmailAgentSettings,
-  buildMailboxLink,
   mailProviderOf,
 } from '@/pages/dashboard/workflows/accounts-payable/utils/apEmailAgent'
 import {
@@ -773,26 +771,28 @@ const StepFour = () => {
             : '')
       }
 
-      // A connected Gmail or Outlook mailbox: link the email-ingest mailbox to the new workflow (Gmail also needs its push
-      // watch). The mailbox's PO master source follows the ERP chosen in the setup.
-      const mailboxLink = buildMailboxLink(
-        emailSettings,
-        erpSettings,
-        createdWorkflowId ? String(createdWorkflowId) : '',
-        masterFormId,
-      )
-      if (mailboxLink) {
+      // A Gmail or Outlook mailbox signed in through EZOFIS: link it to the workflow as an Email intake mailbox, the same
+      // one the email node's "Add mailbox" makes. It shows under Connected mailboxes and new emails start tickets.
+      const intakeConnectorId =
+        !viaWatchFox && mailProviderOf(emailSettings.provider)
+          ? emailSettings.connectorId || ''
+          : ''
+      if (intakeConnectorId && createdWorkflowId) {
         try {
-          if (mailProviderOf(emailSettings.provider) === 'gmail') {
-            await connectorApi.enableGmailPush(mailboxLink.connectorId)
+          const intake = await connectEmailIntakeMailbox(
+            intakeConnectorId,
+            String(createdWorkflowId),
+          )
+          if (intake.pushError) {
+            console.warn('New-mail alerts are not on yet:', intake.pushError)
           }
-          const mailboxRes =
-            await emailIngestApi.syncMailboxForWorkflow(mailboxLink)
-          if (mailboxRes.error) {
-            console.warn('Mailbox sync warning:', mailboxRes.error)
-          }
-        } catch (mailboxErr) {
-          console.error('Failed to link email mailbox:', mailboxErr)
+        } catch (intakeErr) {
+          console.error('Failed to link the email intake mailbox:', intakeErr)
+          showToast({
+            autoClose: 8000,
+            message: t`Your mailbox could not be linked right now. Open the workflow's email step and use Add mailbox.`,
+            variant: 'info',
+          })
         }
       }
 

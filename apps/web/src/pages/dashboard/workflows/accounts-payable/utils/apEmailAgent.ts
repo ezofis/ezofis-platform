@@ -85,9 +85,11 @@ export const applyEmailAgentSettings = <T>(
       connectionLabel: account,
       connectorId,
       externalAccountEmail: account.includes('@') ? account : '',
+      // No connector in mailInitiate: that would make the save link the older "start by email" mailbox, which
+      // blocks the Email intake mailbox the setup links after the workflow exists (the same one "Add mailbox" makes).
       mailInitiate: {
         ...block.settings.mailInitiate,
-        connectorId,
+        connectorId: '',
         connectorType,
       },
       toolType,
