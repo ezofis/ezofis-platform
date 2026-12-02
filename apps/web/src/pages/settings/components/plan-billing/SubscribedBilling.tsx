@@ -300,7 +300,7 @@ export default function SubscribedBilling({ license, onBack }: Props) {
                     <span style={{ width: `${creditsPct}%` }} />
                   </div>
                   <div className='pln-meter-foot'>
-                    <span>{t`${creditsRemaining} left this month`}</span>
+                    <span>{t`${creditsRemaining} left`}</span>
                     <button
                       className='pln-link'
                       type='button'

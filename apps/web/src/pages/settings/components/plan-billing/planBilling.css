@@ -877,9 +877,9 @@
 .pln-meter {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
   min-width: 0;
-  padding: 16px 18px;
+  padding: 12px 16px;
   border: 1px solid var(--gray-3);
   border-radius: 12px;
   background: var(--surface, #fff);
@@ -899,6 +899,7 @@
   line-height: 16px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  white-space: nowrap;
   color: var(--gray-10);
 }
 .pln-meter-label svg {
@@ -908,9 +909,9 @@
 }
 .pln-meter-value {
   overflow-wrap: anywhere;
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 700;
-  line-height: 26px;
+  line-height: 24px;
   color: var(--gray-13);
 }
 .pln-meter-value small {
@@ -946,8 +947,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   margin-top: auto;
+  white-space: nowrap;
   font-size: 12.5px;
   line-height: 18px;
   color: var(--gray-10);
