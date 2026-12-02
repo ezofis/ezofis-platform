@@ -328,6 +328,18 @@ public sealed class User : Entity<Guid>, ITenantEntity
         ModifiedAtUtc = DateTime.UtcNow;
     }
 
+    /// <summary>
+    /// The first-run setup was put off for later (Configuration = 2): in the App nothing is locked and the setup can be
+    /// started any time. Only a pending setup (0) is put off; a completed one (1) stays completed.
+    /// </summary>
+    public void MarkConfigurationPostponed()
+    {
+        if (Configuration != 0)
+            return;
+        Configuration = 2;
+        ModifiedAtUtc = DateTime.UtcNow;
+    }
+
     /// <summary>The finished setup guide step ids, in the order they were finished.</summary>
     public IReadOnlyList<string> GetSetupGuideSteps() =>
         string.IsNullOrWhiteSpace(SetupGuideSteps)
