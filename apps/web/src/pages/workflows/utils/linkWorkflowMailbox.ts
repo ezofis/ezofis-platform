@@ -3,7 +3,11 @@ import {
   connectEmailIntakeMailbox,
   listEmailIntakeMailboxes,
 } from '@/api/v6/emailIntake'
-import { getWorkflowWatches } from '@/api/v6/watchFox'
+import {
+  getWorkflowEmailSettings,
+  getWorkflowWatches,
+  saveWorkflowEmailSettings,
+} from '@/api/v6/watchFox'
 import workflowsApiV6 from '@/api/v6/workflows'
 
 const isEmailIntake = (source?: string) =>
@@ -22,7 +26,58 @@ export type MailboxLinkResult = 'kept' | 'linked' | 'older'
  * A workflow that already has a mailbox keeps it. An AP workflow linked the older way (by the AP setup or the
  * builder's Save before they used Email intake) is switched to Email intake; the API keeps its PO master settings.
  */
-export const linkWorkflowMailbox = async ({
+// One link at a time per workflow and mailbox: opening the node, Save and Activate (and React's development
+// double run) can ask at the same moment, and two parallel links of one mailbox clash in the API.
+const linksInFlight = new Map<string, Promise<MailboxLinkResult>>()
+const LINK_CHANGE_EVENT = 'ezofis:mailbox-link-change'
+
+const announceLinkChange = (workflowId: string) => {
+  // No window outside the browser (tests, server rendering): nothing listens there.
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(
+    new CustomEvent(LINK_CHANGE_EVENT, { detail: { workflowId } }),
+  )
+}
+
+/** True while this workflow's mailbox is being linked (the node shows "Connecting…" meanwhile). */
+export const isLinkingMailbox = (workflowId: string) =>
+  [...linksInFlight.keys()].some((key) => key.startsWith(`${workflowId}:`))
+
+/** Called when a link of this workflow's mailbox starts or ends; returns the unsubscribe. */
+export const onMailboxLinkChange = (
+  workflowId: string,
+  listener: () => void,
+) => {
+  const handler = (event: Event) => {
+    if (
+      (event as CustomEvent<{ workflowId: string }>).detail?.workflowId ===
+      workflowId
+    ) {
+      listener()
+    }
+  }
+  window.addEventListener(LINK_CHANGE_EVENT, handler)
+  return () => window.removeEventListener(LINK_CHANGE_EVENT, handler)
+}
+
+export const linkWorkflowMailbox = (args: {
+  connectorId: string
+  isApWorkflow: boolean
+  workflowId: string
+}): Promise<MailboxLinkResult> => {
+  const key = `${args.workflowId}:${args.connectorId}`
+  const running = linksInFlight.get(key)
+  if (running) return running
+  const link = linkOnce(args).finally(() => {
+    linksInFlight.delete(key)
+    announceLinkChange(args.workflowId)
+  })
+  linksInFlight.set(key, link)
+  announceLinkChange(args.workflowId)
+  return link
+}
+
+const linkOnce = async ({
   connectorId,
   isApWorkflow,
   workflowId,
@@ -47,7 +102,27 @@ export const linkWorkflowMailbox = async ({
   if (readsTheOlderWay && !isApWorkflow) return 'older'
 
   await connectEmailIntakeMailbox(connectorId, workflowId)
+  await applyMailboxTicketDefaults(workflowId)
   return 'linked'
+}
+
+/**
+ * A workflow whose mailbox comes from the setup or the default starts on one ticket per PDF attachment (emails
+ * with no PDF are skipped). Only while it still has the default settings, so a choice made in the node stays.
+ * The API's own default (one ticket per email) is left for workflows such as FTL that rely on it.
+ */
+export const applyMailboxTicketDefaults = async (workflowId: string) => {
+  try {
+    const settings = await getWorkflowEmailSettings(workflowId)
+    if (!settings.isDefault) return
+    await saveWorkflowEmailSettings(workflowId, {
+      attachmentTypes: ['.pdf'],
+      noAttachmentAction: 'skip',
+      ticketMode: 'attachment',
+    })
+  } catch (err) {
+    console.warn('Could not set one ticket per PDF attachment:', err)
+  }
 }
 
 type SavedBlock = {

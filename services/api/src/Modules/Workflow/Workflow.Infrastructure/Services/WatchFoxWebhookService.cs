@@ -607,8 +607,8 @@ public sealed class WatchFoxWebhookService : IWatchFoxWebhookService
 
         var webhookUrl = WorkflowEmailWebhookRules.BuildWebhookUrl(_emailIngest.Value.WorkflowWebhookUrl, tenantId, record.WorkflowId);
 
-        // Connecting the same mailbox to the same workflow again replaces its watch.
-        foreach (var old in await _store.ListSameMailboxAsync(cs, record.WorkflowId, connection, record.Id, cancellationToken))
+        // Connecting the same mailbox (same connection or same address) to the same workflow again replaces its watch.
+        foreach (var old in await _store.ListSameMailboxAsync(cs, record.WorkflowId, connection, record.Id, cancellationToken, email))
         {
             if (!string.IsNullOrWhiteSpace(old.WatchId))
             {

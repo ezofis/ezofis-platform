@@ -1,10 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useReactFlow } from '@xyflow/react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import connectorApi from '@/api/connector'
 import { getConnectionQueryOptions } from '@/api/connectorQueries'
 import emailIngestApi from '@/api/emailIngest'
+import { listEmailIntakeMailboxes } from '@/api/v6/emailIntake'
 import workflowsApiV6 from '@/api/v6/workflows'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
@@ -49,6 +50,17 @@ const BuilderHeader = () => {
 
   // Ask before leaving only when the workflow changed since it was opened or last saved (a new one: since it was created).
   const isNewWorkflow = workflowId === 'new'
+
+  // Load the workflow's connected mailboxes while the builder opens, so its Gmail / Outlook node lists them at once.
+  useEffect(() => {
+    if (!workflowId || workflowId === 'new') return
+    const id = String(workflowId)
+    void queryClient.prefetchQuery({
+      queryKey: ['email-intake', 'mailboxes', id],
+      staleTime: 30 * 1000,
+      queryFn: () => listEmailIntakeMailboxes(id),
+    })
+  }, [queryClient, workflowId])
   const handleBack = () => {
     if (hasUnsavedWorkflowChanges(getNodes(), getEdges())) setLeaveOpen(true)
     else goBack()

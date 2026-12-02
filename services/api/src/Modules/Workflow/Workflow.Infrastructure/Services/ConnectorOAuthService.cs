@@ -898,14 +898,17 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
     /// Local testing only (Development): <c>ConnectorProviderOverrides:{CODE}:ClientId / ClientSecret /
     /// RedirectUri / Scopes</c> in appsettings.Development.json replace the catalog values, so a laptop can sign in
     /// with its own test OAuth app that returns to localhost. Works on a copy; the catalog row is never changed.
+    /// Email intake providers (catalog.EmailIntakeProviders) read <c>EmailIntakeProviderOverrides:{CODE}</c> instead.
     /// </summary>
-    private ConnectorProvider ApplyLocalOverride(ConnectorProvider provider)
+    private ConnectorProvider ApplyLocalOverride(
+        ConnectorProvider provider,
+        string sectionName = "ConnectorProviderOverrides")
     {
         var environment = _configuration["ASPNETCORE_ENVIRONMENT"] ?? _configuration["DOTNET_ENVIRONMENT"];
         if (!string.Equals(environment, "Development", StringComparison.OrdinalIgnoreCase))
             return provider;
 
-        var section = _configuration.GetSection($"ConnectorProviderOverrides:{provider.ProviderCode.Trim().ToUpperInvariant()}");
+        var section = _configuration.GetSection($"{sectionName}:{provider.ProviderCode.Trim().ToUpperInvariant()}");
         var clientId = section["ClientId"]?.Trim();
         var clientSecret = section["ClientSecret"]?.Trim();
         var redirectUri = section["RedirectUri"]?.Trim();
@@ -914,7 +917,10 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
             && string.IsNullOrWhiteSpace(redirectUri) && string.IsNullOrWhiteSpace(scopes))
             return provider;
 
-        _logger.LogInformation("Using the local OAuth app override for provider {ProviderCode}.", provider.ProviderCode);
+        _logger.LogInformation(
+            "Using the local OAuth app override {Section} for provider {ProviderCode}.",
+            sectionName,
+            provider.ProviderCode);
         return new ConnectorProvider
         {
             Id = provider.Id,
@@ -1004,7 +1010,7 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
             if (!await reader.ReadAsync(cancellationToken))
                 throw new InvalidOperationException(
                     $"Email intake provider '{code}' is not set up. Add it to catalog.EmailIntakeProviders.");
-            return new ConnectorProvider
+            var intakeProvider = new ConnectorProvider
             {
                 Id = reader.GetGuid(0),
                 ProviderCode = reader.GetString(1),
@@ -1019,6 +1025,9 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
                 CreatedAtUtc = reader.GetDateTime(10),
                 ModifiedAtUtc = reader.IsDBNull(11) ? null : reader.GetDateTime(11),
             };
+            // A laptop signs in to the Email intake app through its own redirect (EmailIntakeProviderOverrides), like
+            // ConnectorProviderOverrides does for the other connectors. Development only.
+            return ApplyLocalOverride(intakeProvider, "EmailIntakeProviderOverrides");
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UndefinedTable)
         {

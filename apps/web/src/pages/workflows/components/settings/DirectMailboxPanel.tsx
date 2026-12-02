@@ -16,6 +16,10 @@ import {
   rememberMailIntakePending,
 } from '@/lib/mailIntakeReturn'
 import useWorkflowStore from '@/pages/workflows/stores/useWorkflowStore'
+import {
+  isLinkingMailbox,
+  onMailboxLinkChange,
+} from '@/pages/workflows/utils/linkWorkflowMailbox'
 import cn from '@/utils/cn'
 import MailboxConnectGuide from './MailboxConnectGuide'
 import { MAIL_INTAKE_RETRY_EVENT } from './MailIntakeReturnFlow'
@@ -55,8 +59,24 @@ export default function DirectMailboxPanel({
   } = useQuery({
     queryKey,
     refetchOnWindowFocus: true,
+    // Loaded ahead when the builder opens; kept a while so reopening the node shows it at once.
+    staleTime: 30 * 1000,
     queryFn: () => listEmailIntakeMailboxes(workflowId),
   })
+
+  // The default mailbox may be linking right now (opening the node, Save, Activate): say so, and reload the list
+  // by itself when it is done, so nobody has to press Refresh.
+  const [linking, setLinking] = useState(() => isLinkingMailbox(workflowId))
+  useEffect(() => {
+    setLinking(isLinkingMailbox(workflowId))
+    return onMailboxLinkChange(workflowId, () => {
+      const now = isLinkingMailbox(workflowId)
+      setLinking(now)
+      if (!now) void queryClient.invalidateQueries({ queryKey })
+    })
+    // queryKey is rebuilt from workflowId.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queryClient, workflowId])
 
   const refresh = () => queryClient.invalidateQueries({ queryKey })
 
@@ -203,6 +223,16 @@ export default function DirectMailboxPanel({
 
       {isLoading ? (
         <div className='h-16 animate-pulse rounded-xl bg-gray-2' />
+      ) : mailboxes.length === 0 && linking ? (
+        <div className='flex items-center gap-3 rounded-xl border border-gray-3 bg-gray-1 px-4 py-4'>
+          <Icon
+            className='size-4 animate-spin text-primary-10'
+            name='lucide:loader-2'
+          />
+          <span className='text-13 text-gray-11'>
+            {t`Connecting your mailbox…`}
+          </span>
+        </div>
       ) : mailboxes.length === 0 ? (
         <div className='flex flex-col items-center gap-3 rounded-xl border border-dashed border-gray-4 bg-gray-1 px-4 py-6 text-center'>
           <span className='flex items-center gap-1.5'>

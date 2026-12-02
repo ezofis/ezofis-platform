@@ -4,7 +4,11 @@ import {
   connectEmailIntakeMailbox,
   listEmailIntakeMailboxes,
 } from '@/api/v6/emailIntake'
-import { getWorkflowWatches } from '@/api/v6/watchFox'
+import {
+  getWorkflowEmailSettings,
+  getWorkflowWatches,
+  saveWorkflowEmailSettings,
+} from '@/api/v6/watchFox'
 import {
   linkWorkflowMailbox,
   savedHasApAgent,
@@ -22,6 +26,8 @@ vi.mock('@/api/v6/workflows', () => ({
   default: { getWorkflowById: vi.fn(), getWorkflows: vi.fn() },
 }))
 vi.mock('@/api/v6/watchFox', () => ({
+  saveWorkflowEmailSettings: vi.fn(),
+  getWorkflowEmailSettings: vi.fn(),
   getWorkflowWatches: vi.fn(),
 }))
 
@@ -43,6 +49,10 @@ const setUp = ({
     payload: all,
   } as never)
   vi.mocked(connectEmailIntakeMailbox).mockResolvedValue({} as never)
+  vi.mocked(getWorkflowEmailSettings).mockResolvedValue({
+    isDefault: true,
+  } as never)
+  vi.mocked(saveWorkflowEmailSettings).mockResolvedValue({} as never)
 }
 
 const run = (isApWorkflow = false) =>
@@ -55,6 +65,31 @@ describe('linkWorkflowMailbox', () => {
     setUp()
     expect(await run()).toBe('linked')
     expect(connectEmailIntakeMailbox).toHaveBeenCalledWith('c-1', 'wf-1')
+  })
+
+  it('starts a newly linked workflow on one ticket per PDF attachment', async () => {
+    setUp()
+    await run()
+    expect(saveWorkflowEmailSettings).toHaveBeenCalledWith('wf-1', {
+      attachmentTypes: ['.pdf'],
+      noAttachmentAction: 'skip',
+      ticketMode: 'attachment',
+    })
+  })
+
+  it('keeps ticket settings someone already chose', async () => {
+    setUp()
+    vi.mocked(getWorkflowEmailSettings).mockResolvedValue({
+      isDefault: false,
+    } as never)
+    await run()
+    expect(saveWorkflowEmailSettings).not.toHaveBeenCalled()
+  })
+
+  it('links one mailbox once when asked twice at the same time', async () => {
+    setUp()
+    await Promise.all([run(), run()])
+    expect(connectEmailIntakeMailbox).toHaveBeenCalledTimes(1)
   })
 
   it('keeps a workflow that already has an Email intake mailbox', async () => {

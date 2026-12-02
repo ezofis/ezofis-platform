@@ -458,8 +458,28 @@ public sealed class EmailIngestController : ControllerBase
 
         try
         {
-            var existing = (await EmailIngest.ListMailboxesAsync(cancellationToken))
+            var mailboxes = await EmailIngest.ListMailboxesAsync(cancellationToken);
+            var existing = mailboxes
                 .FirstOrDefault(m => m.ConnectorId == request.ConnectorId && m.WorkflowId == request.WorkflowId);
+            if (existing == null)
+            {
+                // The same address already on this workflow (a new sign-in of a mailbox it has, for example the AP
+                // setup's default): update that mailbox to the new sign-in rather than adding a row and removing the
+                // old one, so the mailbox stays and two calls at once don't both add and remove rows.
+                var connector = await _services.GetRequiredService<IConnectorService>()
+                    .GetByIdAsync(request.ConnectorId, cancellationToken);
+                var email = connector?.ExternalAccountEmail?.Trim();
+                if (!string.IsNullOrEmpty(email))
+                {
+                    existing = mailboxes
+                        .Where(m => m.WorkflowId == request.WorkflowId
+                            && EmailIngestMasterSources.IsEmailIntake(m.MasterSource)
+                            && string.Equals(m.ConnectorProviderCode, connector!.ProviderCode, StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(m.ExternalAccountEmail?.Trim(), email, StringComparison.OrdinalIgnoreCase))
+                        .OrderBy(m => m.CreatedAtUtc)
+                        .FirstOrDefault();
+                }
+            }
             // The same mailbox linked the older way (invoice intake, saved by the AP setup or the builder's Save before
             // they used Email intake) is switched to Email intake, so it shows under Connected mailboxes. Its PO master
             // form / connector stay on the mailbox.
@@ -475,9 +495,10 @@ public sealed class EmailIngestController : ControllerBase
                 ? await EmailIngest.CreateMailboxAsync(upsert, cancellationToken)
                 : await EmailIngest.UpdateMailboxAsync(existing.Id, upsert, cancellationToken) ?? existing;
 
-            // Signing in again with an address this workflow already has: keep only the new connection,
-            // so the list shows each mailbox once and every email is read once for this workflow.
-            await RemoveOlderCopiesAsync(tenantId, mailbox, cancellationToken);
+            // Signing in again with an address this workflow already has: the mailbox already there stays (for
+            // example the AP setup's default) and moves to the new connection, so the list shows each address once
+            // and every email is read once for this workflow. It goes only when the user disconnects it.
+            mailbox = await RemoveOlderCopiesAsync(tenantId, mailbox, request.ConnectorId, cancellationToken);
 
             DateTime? pushExpirationUtc = null;
             var pushEnabled = false;
@@ -525,25 +546,53 @@ public sealed class EmailIngestController : ControllerBase
     }
 
     /// <summary>
-    /// Removes this workflow's other Email Intake mailboxes for the same provider and address as
-    /// <paramref name="kept"/>. Other workflows that use the same address are not touched.
+    /// Keeps one Email Intake mailbox per provider and address on this workflow: the first one stays and takes
+    /// <paramref name="connectorId"/> (the new sign-in), and <paramref name="latest"/> and other copies go.
+    /// Returns the mailbox that stays. Other workflows that use the same address are not touched.
     /// </summary>
-    private async Task RemoveOlderCopiesAsync(
+    private async Task<EmailIngestMailboxDto> RemoveOlderCopiesAsync(
         Guid tenantId,
-        EmailIngestMailboxDto kept,
+        EmailIngestMailboxDto latest,
+        Guid connectorId,
         CancellationToken cancellationToken)
     {
-        var email = kept.ExternalAccountEmail?.Trim();
+        var email = latest.ExternalAccountEmail?.Trim();
         if (string.IsNullOrEmpty(email))
-            return;
+            return latest;
 
-        var copies = (await EmailIngest.ListMailboxesAsync(cancellationToken))
-            .Where(m => m.Id != kept.Id
-                && m.WorkflowId == kept.WorkflowId
+        var sameAddress = (await EmailIngest.ListMailboxesAsync(cancellationToken))
+            .Where(m => m.Id != latest.Id
+                && m.WorkflowId == latest.WorkflowId
                 && EmailIngestMasterSources.IsEmailIntake(m.MasterSource)
-                && string.Equals(m.ConnectorProviderCode, kept.ConnectorProviderCode, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(m.ConnectorProviderCode, latest.ConnectorProviderCode, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(m.ExternalAccountEmail?.Trim(), email, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(m => m.CreatedAtUtc)
             .ToList();
+
+        // The first mailbox with this address stays and takes the new connection; the new row and any other
+        // copies go.
+        var kept = latest;
+        var copies = new List<EmailIngestMailboxDto>();
+        if (sameAddress.Count > 0)
+        {
+            var first = sameAddress[0];
+            kept = await EmailIngest.UpdateMailboxAsync(
+                    first.Id,
+                    new EmailIngestMailboxUpsertRequest(
+                        connectorId,
+                        first.WorkflowId,
+                        IsEnabled: true,
+                        first.PollIntervalMinutes,
+                        first.QueryFilter,
+                        EmailIngestMasterSources.EmailIntake,
+                        first.MasterFormId,
+                        first.MasterConnectorId,
+                        first.AttachmentExtensions),
+                    cancellationToken)
+                ?? first;
+            copies.AddRange(sameAddress.Skip(1));
+            copies.Add(latest);
+        }
 
         foreach (var copy in copies)
         {
@@ -592,6 +641,8 @@ public sealed class EmailIngestController : ControllerBase
                 // Left on if it can't be changed now; the new connection still works.
             }
         }
+
+        return kept;
     }
 
     private IEmailIntakeActivityService ActivityReport => _services.GetRequiredService<IEmailIntakeActivityService>();
