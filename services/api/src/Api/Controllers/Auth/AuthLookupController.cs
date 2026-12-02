@@ -48,6 +48,11 @@ public sealed class AuthLookupController : ControllerBase
                     select new { t.Id, t.Name, ut.Role, t.Environment, t.PairedTenantId })
                 .ToListAsync(cancellationToken);
 
+            // External users (share / sign-request recipients) only open what was shared with them; that is not a
+            // workspace to pick at sign-in. Leave those out when the person belongs to any workspace as a real user.
+            // Someone who is only an external user anywhere keeps them, so their sign-in still works.
+            rows = WithoutExternalUsers(rows, r => r.Role);
+
             // A sandbox is opened from inside its App (the App ⇄ Sandbox switcher), so it is not a separate account
             // to pick at sign-in. It is listed only when the person has no access to its App.
             var ids = rows.Select(r => r.Id).ToHashSet();
@@ -65,6 +70,17 @@ public sealed class AuthLookupController : ControllerBase
             return Ok(new TenantLookupResponse(Array.Empty<TenantLookupItem>(), RequiresOrgSelection: false));
         }
     }
+
+    /// <summary>
+    /// The memberships to list at sign-in: external-user ones are dropped when there is any other membership.
+    /// </summary>
+    internal static List<T> WithoutExternalUsers<T>(List<T> rows, Func<T, string?> role) =>
+        rows.Any(r => !IsExternalUser(role(r)))
+            ? rows.Where(r => !IsExternalUser(role(r))).ToList()
+            : rows;
+
+    private static bool IsExternalUser(string? role) =>
+        string.Equals(role?.Trim(), SaaSApp.Users.Domain.Entities.User.RoleExternalUser, StringComparison.OrdinalIgnoreCase);
 
     // GET /api/auth/emails was removed: it listed every user's email (for one tenant, or all
     // tenants) without sign-in. Its only caller was the external V6 Playground's account picker.
