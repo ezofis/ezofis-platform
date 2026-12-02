@@ -227,12 +227,15 @@ const createSandboxStore = () =>
       setToLocalStorage(identity, 'identity')
       setToLocalStorage(String(data.tenantId), 'tenantId', 'STRING')
       safe(() => localStorage.removeItem('session'), undefined)
-      // The other workspace has its own user session and its own first-run setup: drop this one's, so the next page
-      // load fetches /userSession again (a leftover "already fetched" flag from sign-in left the name blank, "U").
-      safe(
-        () => sessionStorage.removeItem('ezofis.userSessionFetched'),
-        undefined,
-      )
+      // Everything this tab keeps in sessionStorage belongs to the workspace it is in: the open request (ticket),
+      // selected workflow, folder, settings page, the "user session fetched" flag (left over, the name showed "U")...
+      // The reload keeps sessionStorage, so a sandbox ticket left open reappeared in the App after its setup. Drop it
+      // all and keep only the flag that says the user already switched (so sign-in does not send them back).
+      safe(() => sessionStorage.clear(), undefined)
+      safe(() => sessionStorage.setItem(CHOOSER_SHOWN_KEY, '1'), undefined)
+      // Processing request jobs of this workspace (their ids mean nothing in the other one).
+      safe(() => localStorage.removeItem('v6_job_mappings'), undefined)
+      safe(() => localStorage.removeItem('v6_job_statuses'), undefined)
       safe(() => localStorage.removeItem('isApSetUpCompleted'), undefined)
       safe(
         () => localStorage.removeItem('restrictNavigationUntilApSetup'),
