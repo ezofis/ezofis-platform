@@ -31,10 +31,13 @@ export type MailboxLinkResult = 'kept' | 'linked' | 'older'
 const linksInFlight = new Map<string, Promise<MailboxLinkResult>>()
 const LINK_CHANGE_EVENT = 'ezofis:mailbox-link-change'
 
-const announceLinkChange = (workflowId: string) =>
+const announceLinkChange = (workflowId: string) => {
+  // No window outside the browser (tests, server rendering): nothing listens there.
+  if (typeof window === 'undefined') return
   window.dispatchEvent(
     new CustomEvent(LINK_CHANGE_EVENT, { detail: { workflowId } }),
   )
+}
 
 /** True while this workflow's mailbox is being linked (the node shows "Connecting…" meanwhile). */
 export const isLinkingMailbox = (workflowId: string) =>
