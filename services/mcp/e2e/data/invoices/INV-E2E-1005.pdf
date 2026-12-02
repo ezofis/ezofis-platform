@@ -1,0 +1,43 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Length 340 >>
+stream
+BT
+/F1 12 Tf
+14 TL
+72 740 Td
+(INVOICE INV-E2E-1005 \(synthetic test data\)) '
+(Vendor: Brightpath Demo Services) '
+(Bill to: EZOFIS E2E Test Organization, billing@example.com) '
+(Invoice date: 2026-10-30) '
+(Item: Cleaning service, October) '
+(Total: 640.00 USD) '
+(This invoice is made up for software testing. It is not a real bill.) '
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000311 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+702
+%%EOF
