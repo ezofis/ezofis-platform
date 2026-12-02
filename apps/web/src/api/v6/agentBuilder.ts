@@ -122,6 +122,8 @@ export interface AgentVersionSummary {
   properties: AgentOutputProperty[]
   validators: AgentValidatorInfo[]
   versionId: string
+  /** Set when the agent's answer has an AP-shaped result (`ap_result`, AP Invoice): the step can feed the AP screens. */
+  apResultPath?: string
   display?: Record<string, unknown>
   routingField?: string
 }
@@ -289,6 +291,11 @@ export const normalizeSummary = (raw: unknown): AgentVersionSummary => {
     : []
   return {
     agent: asString(s.agent),
+    apResultPath: asRecord(
+      asRecord(pick(s, 'outputSchema', 'output_schema')).properties,
+    ).ap_result
+      ? 'ap_result'
+      : undefined,
     display: asRecord(s.display),
     inputs: {
       acceptsFiles: Boolean(pick(inputs, 'acceptsFiles', 'accepts_files')),

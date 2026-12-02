@@ -167,6 +167,21 @@ public class AgentBuilderControllerTests
     }
 
     [Fact]
+    public async Task AgentsList_PassesManagedThrough_SoTheDesignerShowsAReleasedAgentReadOnly()
+    {
+        var client = new RecordingClient
+        {
+            Respond = _ => new AgentBuilderReply(200,
+                """{"agents":[{"slug":"ap-invoice","name":"AP Invoice","status":"active","managed":true},{"slug":"own","name":"Own","status":"active"}]}"""),
+        };
+        var result = Assert.IsType<ObjectResult>(await Controller(client, new FakeAuthorizer(true), Opts(true)).ListAgents(null, default));
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(result.Value));
+        var agents = doc.RootElement.GetProperty("agents");
+        Assert.True(agents[0].GetProperty("managed").GetBoolean());
+        Assert.False(agents[1].GetProperty("managed").GetBoolean());  // older agents service without the field: false
+    }
+
+    [Fact]
     public async Task EmptyAllowList_MeansEveryTenant()
     {
         Assert.NotEqual(404, StatusOf(await Controller(new RecordingClient(), new FakeAuthorizer(true), Opts(true)).ListAgents(null, default)));
