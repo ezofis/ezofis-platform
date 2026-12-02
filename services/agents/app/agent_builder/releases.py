@@ -179,3 +179,32 @@ async def list_released(repo: Any) -> list[dict[str, Any]]:
                     "matches_release": bool(current and current["content_hash"] == marker.get("content_hash")),
                     "release": {k: marker.get(k) for k in ("source_slug", "source_version", "released_at", "released_by")}})
     return out
+
+
+# ------------------------------------------------------------------------------------------------ the current releases (source tenant)
+CURRENT_KEY = "releases:current"  # agents.tenant_setting of the SOURCE tenant: what a new client gets at signup
+MAX_CURRENT = 50
+
+
+async def current_releases(repo: Any) -> list[dict[str, Any]]:
+    """The agents released to clients, one entry per client slug: ``{source_slug, target_slug, name, version, released_at, released_by}``."""
+    from app.agent_builder.store.draft_repo import DraftRepository
+
+    value = await DraftRepository(repo).get_setting(CURRENT_KEY)
+    return [e for e in value if isinstance(e, dict)] if isinstance(value, list) else []
+
+
+async def set_current_release(repo: Any, *, source_slug: str, target_slug: str, name: Optional[str], version: Optional[int],
+                              released_by: str) -> dict[str, Any]:
+    """Record (in the source tenant) that ``target_slug`` is now released from ``source_slug`` version ``version`` (None = the published one,
+    stored as its number). A release, a roll-back and a new client's signup all read this. Checks the version exists and is not a draft."""
+    from app.agent_builder.store.draft_repo import DraftRepository
+
+    agent, v = await source_version(repo, source_slug, version)
+    entry = {"source_slug": source_slug, "target_slug": target_slug, "name": name or agent["name"], "version": v["number"],
+             "released_at": datetime.now(timezone.utc).isoformat(), "released_by": released_by}
+    entries = [e for e in await current_releases(repo) if e.get("target_slug") != target_slug]
+    if len(entries) >= MAX_CURRENT:
+        raise ReleaseError("too_many_releases", f"At most {MAX_CURRENT} agents can be released.")
+    await DraftRepository(repo).set_setting(str(agent["id"]), CURRENT_KEY, [*entries, entry], actor=released_by, actor_role="staff")
+    return entry

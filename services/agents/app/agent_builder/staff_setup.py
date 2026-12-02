@@ -7,6 +7,8 @@ gateway key (``require_key``); the browser never reaches them.
     POST /internal/gateway/tenants/{tenant}/agent-builder/bundles/{bundle}/install  json {apply, overwrite_tenant_edits}: dry run, then apply
     POST /internal/gateway/tenants/{tenant}/agent-builder/releases/install          release an agent of the EZOFIS tenant into this client
     GET  /internal/gateway/tenants/{tenant}/agent-builder/releases                  the released agents of this client (releases-api.md)
+    GET  /internal/gateway/tenants/{tenant}/agent-builder/releases/current          what this (source) tenant has released, at which version
+    PUT  /internal/gateway/tenants/{tenant}/agent-builder/releases/current          record a release or roll-back before installing it
 
 The customer's model for these agents is the inference point ``agent-builder`` (a seeded catalog agent) of the existing
 ``PUT /internal/gateway/tenants/{tenant}/agents/{slug}`` route.
@@ -124,6 +126,48 @@ async def list_agent_releases(tenant_id: str, request: Request) -> dict[str, Any
 
     pool, tid = await _pool(request, tenant_id)
     return {"agents": await list_released(AgentBuilderRepository(pool, tid))}
+
+
+class CurrentReleaseBody(BaseModel):
+    source_slug: str
+    target_slug: str
+    name: Optional[str] = None
+    version: Optional[int] = None  # None = the source's published version (stored as its number)
+    released_by: str = "staff-console"
+
+
+@router.get("/{tenant_id}/agent-builder/releases/current")
+async def get_current_releases(tenant_id: str, request: Request) -> dict[str, Any]:
+    """The agents this (source) tenant has released to clients, and the version of each: what a new client gets at signup."""
+    from app.agent_builder.releases import current_releases
+    from app.agent_builder.store import AgentBuilderRepository
+
+    pool, tid = await _pool(request, tenant_id)
+    return {"releases": await current_releases(AgentBuilderRepository(pool, tid))}
+
+
+@router.put("/{tenant_id}/agent-builder/releases/current")
+async def put_current_release(tenant_id: str, body: CurrentReleaseBody, request: Request) -> Any:
+    """Record a release (or a roll-back) in the source tenant before it is installed in the clients."""
+    from fastapi.responses import JSONResponse
+
+    from app.agent_builder.definition.schema import SLUG_RE
+    from app.agent_builder.releases import ReleaseError, set_current_release
+    from app.agent_builder.store import AgentBuilderRepository
+
+    if not SLUG_RE.match(body.target_slug or "") or not SLUG_RE.match(body.source_slug or ""):
+        raise HTTPException(status_code=422, detail="source_slug and target_slug must be agent slugs.")
+    if body.name is not None and not (1 <= len(body.name.strip()) <= 80):
+        raise HTTPException(status_code=422, detail="name must be 1 to 80 characters.")
+    pool, tid = await _pool(request, tenant_id)
+    try:
+        entry = await set_current_release(AgentBuilderRepository(pool, tid), source_slug=body.source_slug, target_slug=body.target_slug,
+                                          name=(body.name or "").strip() or None, version=body.version,
+                                          released_by=(body.released_by or "staff-console")[:120])
+    except ReleaseError as exc:
+        return JSONResponse({"error": exc.code, "detail": str(exc)}, status_code=exc.status)
+    logger.info("staff_agent_release_current", extra={"tenant_id": tid, "agent": body.target_slug, "version": entry["version"]})
+    return entry
 
 
 @router.post("/{tenant_id}/agent-builder/ftl-import")
