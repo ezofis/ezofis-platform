@@ -8676,6 +8676,16 @@
           "action": {
             "type": "integer",
             "format": "int32"
+          },
+          "expiresAtUtc": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "addToUserList": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -8713,7 +8723,9 @@
               "repositoryId",
               "itemId",
               "message",
-              "action"
+              "action",
+              "expiresAtUtc",
+              "addToUserList"
             ]
           },
           "uses_model_tokens": false,
@@ -14054,6 +14066,16 @@
           "action": {
             "type": "integer",
             "format": "int32"
+          },
+          "expiresAtUtc": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "addToUserList": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -14097,7 +14119,9 @@
               "message",
               "provisionGuestUser",
               "workflowInstanceId",
-              "action"
+              "action",
+              "expiresAtUtc",
+              "addToUserList"
             ]
           },
           "uses_model_tokens": false,

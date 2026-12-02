@@ -273,6 +273,15 @@ routes:
     safety: read
     title: My inbox in a workflow
     description: Your inbox in one workflow with filter, sort, grouping and paging.
+  - route: GET /api/Workflows/instances/{instanceId}/shares
+    include: false
+    reason: Share popover list for the request (people, access, expiry); the UI only for now
+  - route: PATCH /api/Workflows/instances/{instanceId}/shares/{shareId}
+    include: false
+    reason: Changes a person's access or expiry from the share popover; the UI only for now
+  - route: DELETE /api/Workflows/instances/{instanceId}/shares/{shareId}
+    include: false
+    reason: Removes a person's share from the share popover; the UI only for now
   - route: POST /api/Workflows/instances/{instanceId}/share-file
     include: true
     tool: request_file_share
