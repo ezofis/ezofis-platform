@@ -14,6 +14,9 @@ import { createAgentNode } from '../../utils/agentNode'
 import AgentNodeSettingsPanel from './AgentNodeSettingsPanel'
 
 const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }))
+const published = vi.hoisted(() => ({
+  data: [{ managed: false, name: 'Parts Quote', slug: 'parts-quote' }],
+}))
 vi.mock('@/api/axios', () => ({ axiosV6: http }))
 vi.mock('../../../../api/axios', () => ({ axiosV6: http }))
 vi.mock('@iconify/react', async (importOriginal) => ({
@@ -41,9 +44,7 @@ vi.mock('../agent/useAgentNode', () => ({
 }))
 vi.mock('../../hooks/useAgentBuilder', () => ({
   agentBuilderKeys: { versions: (s: string) => ['v', s] },
-  usePublishedAgents: () => ({
-    data: [{ name: 'Parts Quote', slug: 'parts-quote' }],
-  }),
+  usePublishedAgents: () => published,
 }))
 vi.mock('@/api/v6/agentData', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/v6/agentData')>()),
@@ -117,6 +118,32 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.resetAllMocks()
+  published.data = [
+    { managed: false, name: 'Parts Quote', slug: 'parts-quote' },
+  ]
+})
+
+describe('AgentNodeSettingsPanel with an agent released by EZOFIS', () => {
+  it('never reads its text, says it is managed, and keeps the step note', async () => {
+    published.data = [
+      { managed: true, name: 'Parts Quote', slug: 'parts-quote' },
+    ]
+    mount()
+    expect(await screen.findByTestId('agent-managed')).toBeTruthy()
+    expect(screen.queryByTestId('agent-load-error')).toBeNull()
+    expect(
+      http.get.mock.calls.some(([url]) => String(url).includes('/draft')),
+    ).toBe(false)
+    expect(screen.queryByText('>Skill<')).toBeNull()
+    fireEvent.click(screen.getByText('Instruction'))
+    expect(
+      await screen.findByText(/EZOFIS provides and updates this agent/),
+    ).toBeTruthy()
+    const note = screen.getByLabelText(
+      'Note for this node',
+    ) as HTMLTextAreaElement
+    expect(note.value).toBe('node only')
+  })
 })
 
 describe('AgentNodeSettingsPanel layout', () => {

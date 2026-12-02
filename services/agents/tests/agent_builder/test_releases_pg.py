@@ -145,3 +145,12 @@ async def test_the_current_release_is_recorded_in_the_source_tenant(c, pool):
     assert [(e["target_slug"], e["version"]) for e in got] == [(SLUG, 1)]
     bad = await c.put(current, json={"source_slug": "nope", "target_slug": SLUG}, headers=key)
     assert bad.status_code == 404 and bad.json()["error"] == "source_agent_not_found"
+
+
+async def test_the_catalog_list_marks_a_released_agent_as_managed(c, pool):
+    await released(c, pool)
+    await make_live(pool, B, toy(agent="own-agent"))
+    rows = {a["slug"]: a for a in (await c.get(f"/internal/agent-builder/tenants/{B}/agents", headers=hdr(B))).json()["agents"]}
+    assert rows[SLUG]["managed"] is True and rows["own-agent"]["managed"] is False
+    one = (await c.get(client_path(), headers=hdr(B))).json()
+    assert one["managed"] is True

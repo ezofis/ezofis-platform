@@ -12,13 +12,7 @@ import { axiosV6 } from '../axios'
 const BASE = '/agent-builder'
 
 export type AgentBuilderAction =
-  | 'approve'
-  | 'create'
-  | 'delete'
-  | 'edit'
-  | 'export'
-  | 'manage'
-  | 'view'
+  'approve' | 'create' | 'delete' | 'edit' | 'export' | 'manage' | 'view'
 
 export interface AgentBuilderStatus {
   enabled: boolean
@@ -37,14 +31,25 @@ export interface AgentListItem {
   slug: string
   status: string
   tabTitle: string
+  /** Released by EZOFIS into this tenant: read-only, its instructions are not readable here. */
+  managed?: boolean
 }
 
-export interface AgentVersionItem {
-  id: string
-  number: number
-  state: string
-  note?: string
-  publishedAt?: string
+export interface AgentMappingIssue {
+  code: string
+  message: string
+  path: string
+  severity: 'error' | 'warning'
+}
+
+export interface AgentMappingSuggestion {
+  mapping: unknown[]
+  unmappedControls: Array<{
+    controlJsonId: string
+    label: string
+    required: boolean
+  }>
+  unmappedOutputPaths: string[]
 }
 
 export interface AgentOutcomeOption {
@@ -54,6 +59,44 @@ export interface AgentOutcomeOption {
   value?: string
 }
 
+export interface AgentOutputProperty {
+  kind: 'array' | 'boolean' | 'number' | 'object' | 'string'
+  label: string
+  /** Dotted path in the run output. */
+  path: string
+  /** Columns when the property is an array of objects. */
+  columns?: Array<{ label: string; path: string }>
+}
+
+export interface AgentRunView {
+  record: Record<string, unknown> | null
+  run: Record<string, unknown> | null
+  trace?: unknown
+}
+
+export interface AgentTestRunRequest {
+  agentSlug: string
+  source:
+    | { blobPaths: string[]; kind: 'sample_files' }
+    | { instanceId: string; kind: 'ticket_readonly'; workflowId: string }
+  fields?: Record<string, string>
+  overrides?: {
+    nodeNote?: string
+    /** Only 'off' is sent: the agents service reads images and scanned PDFs with OCR by default. */
+    ocr?: 'off'
+    validatorSeverity?: Record<string, 'error' | 'warn'>
+  }
+  versionId?: string
+}
+
+export interface AgentTestRunStarted {
+  runId: string
+  status: string
+  agent?: string
+  location?: string
+  version?: number
+}
+
 export interface AgentValidatorInfo {
   id: string
   message: string
@@ -61,13 +104,12 @@ export interface AgentValidatorInfo {
   appliesTo?: string
 }
 
-export interface AgentOutputProperty {
-  /** Dotted path in the run output. */
-  path: string
-  label: string
-  kind: 'array' | 'boolean' | 'number' | 'object' | 'string'
-  /** Columns when the property is an array of objects. */
-  columns?: Array<{ label: string; path: string }>
+export interface AgentVersionItem {
+  id: string
+  number: number
+  state: string
+  note?: string
+  publishedAt?: string
 }
 
 export interface AgentVersionSummary {
@@ -82,52 +124,6 @@ export interface AgentVersionSummary {
   versionId: string
   display?: Record<string, unknown>
   routingField?: string
-}
-
-export interface AgentMappingSuggestion {
-  mapping: unknown[]
-  unmappedControls: Array<{
-    controlJsonId: string
-    label: string
-    required: boolean
-  }>
-  unmappedOutputPaths: string[]
-}
-
-export interface AgentMappingIssue {
-  code: string
-  message: string
-  path: string
-  severity: 'error' | 'warning'
-}
-
-export interface AgentTestRunRequest {
-  agentSlug: string
-  fields?: Record<string, string>
-  overrides?: {
-    nodeNote?: string
-    /** Only 'off' is sent: the agents service reads images and scanned PDFs with OCR by default. */
-    ocr?: 'off'
-    validatorSeverity?: Record<string, 'error' | 'warn'>
-  }
-  source:
-    | { blobPaths: string[]; kind: 'sample_files' }
-    | { instanceId: string; kind: 'ticket_readonly'; workflowId: string }
-  versionId?: string
-}
-
-export interface AgentTestRunStarted {
-  runId: string
-  status: string
-  agent?: string
-  location?: string
-  version?: number
-}
-
-export interface AgentRunView {
-  record: Record<string, unknown> | null
-  run: Record<string, unknown> | null
-  trace?: unknown
 }
 
 const asRecord = (value: unknown): Record<string, unknown> =>
@@ -185,6 +181,7 @@ export const normalizeAgentList = (raw: unknown): AgentListItem[] => {
       description: asString(a.description),
       icon: asString(a.icon),
       kind: asString(a.kind),
+      managed: a.managed === true,
       name: asString(a.name, asString(a.slug)),
       slug: asString(a.slug),
       status: asString(a.status),
@@ -286,8 +283,7 @@ export const normalizeSummary = (raw: unknown): AgentVersionSummary => {
           id: asString(v.id),
           message: asString(v.message),
           severity: (v.severity === 'warn' ? 'warn' : 'error') as
-            | 'error'
-            | 'warn',
+            'error' | 'warn',
         }
       })
     : []
@@ -310,30 +306,6 @@ export const normalizeSummary = (raw: unknown): AgentVersionSummary => {
 }
 
 export const agentBuilderApi = {
-  async getRun(id: string, detail: 'full' | 'summary' = 'summary') {
-    const { data } = await axiosV6.get(`${BASE}/runs/${id}`, {
-      params: { detail },
-    })
-    const r = asRecord(data)
-    return {
-      record: (r.record as Record<string, unknown>) ?? null,
-      run: (r.run as Record<string, unknown>) ?? null,
-      trace: r.trace,
-    } satisfies AgentRunView
-  },
-
-  async getStatus(): Promise<AgentBuilderStatus> {
-    const { data } = await axiosV6.get(`${BASE}/status`)
-    return normalizeStatus(data)
-  },
-
-  async getVersionSummary(versionId: string): Promise<AgentVersionSummary> {
-    const { data } = await axiosV6.get(
-      `${BASE}/agent-versions/${versionId}/summary`,
-    )
-    return normalizeSummary(data)
-  },
-
   async listAgents(): Promise<AgentListItem[]> {
     const { data } = await axiosV6.get(`${BASE}/agents`, {
       params: { status: 'published' },
@@ -401,5 +373,29 @@ export const agentBuilderApi = {
     })
     const issues = asRecord(data).issues
     return Array.isArray(issues) ? (issues as AgentMappingIssue[]) : []
+  },
+
+  async getRun(id: string, detail: 'full' | 'summary' = 'summary') {
+    const { data } = await axiosV6.get(`${BASE}/runs/${id}`, {
+      params: { detail },
+    })
+    const r = asRecord(data)
+    return {
+      record: (r.record as Record<string, unknown>) ?? null,
+      run: (r.run as Record<string, unknown>) ?? null,
+      trace: r.trace,
+    } satisfies AgentRunView
+  },
+
+  async getStatus(): Promise<AgentBuilderStatus> {
+    const { data } = await axiosV6.get(`${BASE}/status`)
+    return normalizeStatus(data)
+  },
+
+  async getVersionSummary(versionId: string): Promise<AgentVersionSummary> {
+    const { data } = await axiosV6.get(
+      `${BASE}/agent-versions/${versionId}/summary`,
+    )
+    return normalizeSummary(data)
   },
 }

@@ -51,7 +51,21 @@ async def _current_definition(repo: Any, agent: dict[str, Any]) -> tuple[Optiona
     return v, v.get("definition") or {}
 
 
-async def _agent_row(repo: Any, agent: dict[str, Any]) -> dict[str, Any]:
+async def released_agent_ids(repo: Any) -> set[str]:
+    """Ids of the agents EZOFIS released into this tenant (releases.py), one query for the whole list. A repository without a database
+    (test doubles) has none."""
+    from app.agent_builder.releases import SETTING_PREFIX
+
+    pool = getattr(repo, "_pool", None)
+    if pool is None:
+        return set()
+    rows = await pool.fetch("SELECT key FROM agents.tenant_setting WHERE tenant_id = $1 AND key LIKE $2", repo.tenant_id, SETTING_PREFIX + "%")
+    return {str(r["key"])[len(SETTING_PREFIX):] for r in rows}
+
+
+async def _agent_row(repo: Any, agent: dict[str, Any], released: Optional[set[str]] = None) -> dict[str, Any]:
+    if released is None:
+        released = await released_agent_ids(repo)
     version, definition = await _current_definition(repo, agent)
     current = version if version is not None and agent.get("current_version_id") else None
     display = (definition or {}).get("display") or {}
@@ -61,6 +75,8 @@ async def _agent_row(repo: Any, agent: dict[str, Any]) -> dict[str, Any]:
         "current_version_id": str(agent["current_version_id"]) if agent.get("current_version_id") else None,
         "icon": KIND_ICONS.get(agent["kind"]), "display": {"tab_title": display["tab_title"]} if display.get("tab_title") else {},
         "updated_at": _iso(agent.get("updated_at")),
+        # Released by EZOFIS: the designer shows it read-only (its instructions are not readable here).
+        "managed": str(agent["id"]) in released,
     }
 
 
@@ -121,7 +137,8 @@ async def list_agents(tenant_id: str, status: str = "published", actor: Actor = 
         agents = [a for a in agents if a.get("current_version_id") and a["status"] != "archived"]
     else:
         agents = [a for a in agents if a["status"] == status]
-    return {"agents": [await _agent_row(repo, a) for a in agents]}
+    released = await released_agent_ids(repo)
+    return {"agents": [await _agent_row(repo, a, released) for a in agents]}
 
 
 @router.get("/tenants/{tenant_id}/agents/{slug}")
