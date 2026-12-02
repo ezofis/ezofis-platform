@@ -133,6 +133,7 @@ public sealed partial class WorkflowsController
         {
             try
             {
+                await _requestAct.EnsureYourStepAsync(id, activityId, userId, cancellationToken);
                 await _requestAct.EnsureNoPasswordAsync(id, activityId, action, userId, cancellationToken);
             }
             catch (RequestRuleException ex)

@@ -116,7 +116,7 @@ export const PROMPTS: PromptDef[] = [
       'Switch on the requests toolset with ezofis_toolsets {enable: ["requests"]}.',
       `List the inbox with request_inbox${a['workflow'] ? ` for "${a['workflow']}"` : ''}; read each request with request_get and request_history.`,
       'Summarize each one for the person and ask what to do. Comment with request_comment_add.',
-      'Act with request_act (or request_approve / request_reject); each act asks for confirmation: show the summary first.',
+      'Approve, reject or submit with request_move_next (check request_next for the ways out); each asks for confirmation: show the summary first.',
     ],
   },
   {

@@ -123,8 +123,11 @@ public class IdempotencyMiddlewareTests
     {
         var catalog = McpRouteCatalog.LoadEmbedded();
         Assert.True(catalog.Find("POST", "api/Workflows/{id:guid}/start/json")!.IdempotencyRequired);
-        Assert.True(catalog.Find("POST", "api/Workflows/instances/{instanceId:guid}/actions")!.IdempotencyRequired);
-        Assert.True(catalog.Find("POST", "api/Workflows/instances/bulk-actions")!.IdempotencyRequired);
+        Assert.True(catalog.Find("POST", "api/Workflows/instances/{instanceId:guid}/move-next")!.IdempotencyRequired);
+        Assert.True(catalog.Find("POST", "api/Workflows/instances/bulk-move-next")!.IdempotencyRequired);
+        // F7: the old step endpoints are not offered to keys.
+        Assert.Null(catalog.Find("POST", "api/Workflows/instances/{instanceId:guid}/actions"));
+        Assert.Null(catalog.Find("POST", "api/Workflows/instances/bulk-actions"));
     }
 
     [Fact]

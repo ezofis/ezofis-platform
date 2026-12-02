@@ -2166,16 +2166,6 @@
     },
     {
       "method": "POST",
-      "route": "/api/Workflows/instances/{instanceId}/actions",
-      "safety": "live",
-      "toolset": "requests",
-      "tools": [
-        "request_act"
-      ],
-      "idempotency": "required"
-    },
-    {
-      "method": "POST",
       "route": "/api/Workflows/instances/{instanceId}/move-next",
       "safety": "live",
       "toolset": "requests",
@@ -2230,36 +2220,6 @@
       "tools": [
         "request_sla_status"
       ]
-    },
-    {
-      "method": "POST",
-      "route": "/api/Workflows/instances/{instanceId}/steps/{stepInstanceId}/approve",
-      "safety": "live",
-      "toolset": "requests",
-      "tools": [
-        "request_approve"
-      ],
-      "idempotency": "required"
-    },
-    {
-      "method": "POST",
-      "route": "/api/Workflows/instances/{instanceId}/steps/{stepInstanceId}/reject",
-      "safety": "live",
-      "toolset": "requests",
-      "tools": [
-        "request_reject"
-      ],
-      "idempotency": "required"
-    },
-    {
-      "method": "POST",
-      "route": "/api/Workflows/instances/bulk-actions",
-      "safety": "live",
-      "toolset": "requests",
-      "tools": [
-        "requests_act_bulk"
-      ],
-      "idempotency": "required"
     },
     {
       "method": "POST",

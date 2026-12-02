@@ -208,7 +208,7 @@ describe('tool finder on the real catalogue (generated/tools.json plus the file 
 
   it.each([
     ['upload invoice', ['file_upload_start']],
-    ['approve my invoices', ['request_approve', 'request_act']],
+    ['approve my invoices', ['request_move_next', 'requests_move_next_bulk']],
     ['search for files in a folder', ['docs_query', 'doc_search']],
     ['start a request', ['request_start']],
   ])('%s → one of %j in the top 3', (q, expected) => {

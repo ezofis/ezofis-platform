@@ -389,6 +389,10 @@ public sealed record RetentionAiDraft(RetentionPolicyUpsertRequest Policy, strin
 public sealed record RetentionAiDraftResult(IReadOnlyList<RetentionAiDraft> Drafts, string? Question, IReadOnlyList<string> Warnings);
 
 /// <summary>Thrown when AI drafting is turned off or the agents service cannot answer; the API returns 503.</summary>
+/// <summary>Restore was asked for a document a person binned: restore only covers what retention binned, so nothing changed.</summary>
+public sealed class RetentionNotRestorableException()
+    : Exception("This document was moved to the bin by a person, not by retention, so it can't be restored here. Nothing was changed.");
+
 public sealed class RetentionAiUnavailableException : Exception
 {
     public RetentionAiUnavailableException(string message) : base(message) { }
