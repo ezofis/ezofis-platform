@@ -2,7 +2,7 @@ import { axiosV6 } from '@/api/axios'
 import authUserStore from '@/stores/authUserStore'
 
 /*
- * Lookups that let "Activate Automation" be clicked again after a failed run.
+ * Lookups that let "Activate Agent" be clicked again after a failed run.
  * Setup creates a folder, forms and workflows one after another; when a later
  * step fails, the earlier ones already exist. On the next click we reuse those
  * (by name) instead of creating them again, which used to fail with

@@ -280,6 +280,24 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
     )
   }, [selectedNode, setNodes])
 
+  // The block whose settings are open was deleted (its own trash button, the Delete key, the menu, ...):
+  // close the panel instead of leaving the settings of a block that no longer exists.
+  const seenSelectedId = useRef<null | string>(null)
+  useEffect(() => {
+    if (!selectedNode) {
+      seenSelectedId.current = null
+      return
+    }
+    if (nodes.some((node) => node.id === selectedNode.id)) {
+      seenSelectedId.current = selectedNode.id
+      return
+    }
+    if (seenSelectedId.current === selectedNode.id) {
+      seenSelectedId.current = null
+      selectNode(null)
+    }
+  }, [nodes, selectedNode, selectNode])
+
   // Dynamic Edge Handle Logic: Snap to best face based on relative position
   useEffect(() => {
     setEdges((eds) => {
