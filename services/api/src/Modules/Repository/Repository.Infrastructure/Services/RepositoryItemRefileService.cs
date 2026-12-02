@@ -204,7 +204,7 @@ public sealed class RepositoryItemRefileService : IRepositoryItemRefileService
 
         if (!string.Equals(newPath, item.FilePath, StringComparison.Ordinal))
             await TryDeleteOldFileAsync(
-                connection, repo, tenantId, item.FilePath, currentFolderNames.Count, storage, itemId, cancellationToken);
+                connection, repo, tenantId, item.FilePath, newPath, currentFolderNames.Count, storage, itemId, cancellationToken);
 
         _logger.LogInformation(
             "Refiled repository item {ItemId}: {OldPath} -> {NewPath} (version {Version}).",
@@ -362,6 +362,7 @@ public sealed class RepositoryItemRefileService : IRepositoryItemRefileService
         RepositoryDetailDto repo,
         Guid tenantId,
         string oldPath,
+        string newPath,
         int oldFolderLevels,
         StorageRef storage,
         Guid itemId,
@@ -390,7 +391,7 @@ public sealed class RepositoryItemRefileService : IRepositoryItemRefileService
             return;
         try
         {
-            await _fileStorage.DeleteEmptyParentFoldersAsync(tenantId, oldPath, oldFolderLevels, storage, cancellationToken);
+            await _fileStorage.DeleteEmptyParentFoldersAsync(tenantId, oldPath, oldFolderLevels, storage, cancellationToken, keepPath: newPath);
         }
         catch (Exception ex)
         {

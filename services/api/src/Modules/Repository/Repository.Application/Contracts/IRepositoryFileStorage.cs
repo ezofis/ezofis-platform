@@ -47,13 +47,16 @@ public interface IRepositoryFileStorage
     /// above, while they are empty, at most <paramref name="maxLevels"/> levels and never the first two path
     /// segments (<c>archive/{repository}</c>). Only storages with real folders (OneDrive, Google Drive) remove
     /// anything; on blob and GCP a folder is a path prefix that is already gone with its last file.
+    /// The folder holding <paramref name="keepPath"/> (where the file moved to) and every folder above it are never
+    /// touched, whatever an emptiness check says: a OneDrive folder delete takes its contents with it.
     /// </summary>
     Task DeleteEmptyParentFoldersAsync(
         Guid tenantId,
         string filePath,
         int maxLevels,
         StorageRef storage,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? keepPath = null);
 
     bool CanRead(StorageRef storage);
 

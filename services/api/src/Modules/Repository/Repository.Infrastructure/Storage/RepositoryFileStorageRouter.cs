@@ -69,10 +69,11 @@ internal sealed class RepositoryFileStorageRouter : IRepositoryFileStorage
         string filePath,
         int maxLevels,
         StorageRef storage,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? keepPath = null)
     {
         var provider = Resolve(storage);
-        foreach (var folder in RemovableParentFolders(filePath, maxLevels))
+        foreach (var folder in RemovableParentFolders(filePath, maxLevels, keepPath))
         {
             if (!await provider.DeleteFolderIfEmptyAsync(tenantId, storage, folder, cancellationToken))
                 return;
@@ -81,17 +82,26 @@ internal sealed class RepositoryFileStorageRouter : IRepositoryFileStorage
 
     /// <summary>
     /// Parent folders of <paramref name="filePath"/>, deepest first, at most <paramref name="maxLevels"/>, never
-    /// shallower than <see cref="MinRemovableFolderDepth"/> segments.
+    /// shallower than <see cref="MinRemovableFolderDepth"/> segments. Stops at the first folder that holds
+    /// <paramref name="keepPath"/> (directly or further down), compared ignoring case as OneDrive / Drive paths are.
     /// </summary>
-    internal static IReadOnlyList<string> RemovableParentFolders(string? filePath, int maxLevels)
+    internal static IReadOnlyList<string> RemovableParentFolders(string? filePath, int maxLevels, string? keepPath = null)
     {
-        var segments = (filePath ?? string.Empty).Replace('\\', '/')
-            .Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var segments = Segments(filePath);
+        var keep = Segments(keepPath);
         var folders = new List<string>();
         for (var depth = segments.Length - 1; depth >= MinRemovableFolderDepth && folders.Count < maxLevels; depth--)
+        {
+            if (keep.Length > depth && keep.Take(depth).SequenceEqual(segments.Take(depth), StringComparer.OrdinalIgnoreCase))
+                break;
             folders.Add(string.Join('/', segments[..depth]));
+        }
         return folders;
     }
+
+    private static string[] Segments(string? path) =>
+        (path ?? string.Empty).Replace('\\', '/')
+            .Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     public bool CanRead(StorageRef storage) =>
         _providers.TryGetValue(StorageRef.NormalizeCode(storage.Code), out var provider) && provider.CanRead;

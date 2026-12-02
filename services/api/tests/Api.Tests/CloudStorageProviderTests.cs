@@ -218,6 +218,53 @@ public sealed class CloudStorageProviderTests
         Assert.Contains("EZOFIS/archive/AP/Inbox", oneDrive.Folders.Keys);
     }
 
+    /// <summary>
+    /// OCR filled the invoice number but no folder field: the file is renamed inside the same Inbox/Inbox folder.
+    /// That folder (and those above it) must stay even when OneDrive's childCount still says 0, because a OneDrive
+    /// folder delete takes the file with it.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Providers))]
+    public async Task Refile_WithinTheSameFolder_KeepsTheFolderAndTheFile(string code)
+    {
+        var (router, storage, fake, _) = Create(code);
+        if (fake is FakeOneDrive oneDrive)
+            oneDrive.StaleChildCount = true;
+        const string oldPath = "archive/AP/Inbox/Inbox/REQ-1.pdf";
+        const string newPath = "archive/AP/Inbox/Inbox/INV-123.pdf";
+
+        await router.SaveAsync(TenantId, Guid.Empty, Guid.Empty, "REQ-1.pdf", new MemoryStream([7]), storage, oldPath);
+        await router.CopyAsync(TenantId, oldPath, newPath, storage);
+        await router.DeleteAsync(TenantId, oldPath, storage);
+        await router.DeleteEmptyParentFoldersAsync(TenantId, oldPath, maxLevels: 2, storage, keepPath: newPath);
+
+        Assert.Equal([7], await router.ReadRangeAsync(TenantId, newPath, storage, 0, 1));
+    }
+
+    [Fact]
+    public async Task OneDrive_StaleChildCount_DoesNotDeleteAFolderThatHasFiles()
+    {
+        var (router, storage, fake, _) = Create("ONEDRIVE");
+        ((FakeOneDrive)fake).StaleChildCount = true;
+        await router.SaveAsync(TenantId, Guid.Empty, Guid.Empty, "b.pdf", new MemoryStream([5]), storage, "archive/AP/Inbox/Inbox/b.pdf");
+
+        // No keepPath: only the children listing stands between the folder and a recursive delete.
+        await router.DeleteEmptyParentFoldersAsync(TenantId, "archive/AP/Inbox/Inbox/a.pdf", maxLevels: 2, storage);
+
+        Assert.Equal([5], await router.ReadRangeAsync(TenantId, "archive/AP/Inbox/Inbox/b.pdf", storage, 0, 1));
+    }
+
+    [Theory]
+    [InlineData("archive/AP/Inbox/Inbox/a.pdf", "archive/AP/Inbox/Inbox/b.pdf", new string[0])]
+    [InlineData("archive/AP/Inbox/Inbox/a.pdf", "archive/ap/inbox/inbox/B.pdf", new string[0])]
+    [InlineData("archive/AP/Inbox/Inbox/a.pdf", "archive/AP/Inbox/Acme/b.pdf", new[] { "archive/AP/Inbox/Inbox" })]
+    [InlineData("archive/AP/Inbox/Inbox/a.pdf", "archive/AP/Acme/2026/b.pdf", new[] { "archive/AP/Inbox/Inbox", "archive/AP/Inbox" })]
+    [InlineData("archive/AP/Inbox/Inbox/a.pdf", "archive/AP/Inbox/Inbox/Sub/b.pdf", new string[0])]
+    public void RemovableParentFolders_NeverIncludeTheNewFilesFolders(string path, string keepPath, string[] expected)
+    {
+        Assert.Equal(expected, RepositoryFileStorageRouter.RemovableParentFolders(path, 5, keepPath));
+    }
+
     [Theory]
     [InlineData("archive/AP/Inbox/Inbox/a.pdf", 2, new[] { "archive/AP/Inbox/Inbox", "archive/AP/Inbox" })]
     [InlineData("archive/AP/Inbox/Inbox/a.pdf", 9, new[] { "archive/AP/Inbox/Inbox", "archive/AP/Inbox" })]
@@ -530,6 +577,8 @@ public sealed class CloudStorageProviderTests
         public List<string?> FolderDeleteIfMatch { get; } = [];
         /// <summary>Simulates another upload into the folder right after the next folder lookup answered.</summary>
         public bool ChangeFolderAfterNextCheck { get; set; }
+        /// <summary>Graph's childCount lagging after an upload: folders report 0 whatever they hold.</summary>
+        public bool StaleChildCount { get; set; }
         public List<byte[]> SessionChunks { get; } = [];
         public bool SawAuthorizationOnPreSignedUrls { get; private set; }
         private readonly Dictionary<string, (string Path, MemoryStream Data)> _sessions = new();
@@ -578,6 +627,16 @@ public sealed class CloudStorageProviderTests
                 return Json(new { uploadUrl = $"https://upload.test/{id}" });
             }
 
+            if (op == ":/children" && request.Method == HttpMethod.Get)
+            {
+                if (!Folders.ContainsKey(itemPath)) return NotFound();
+                var direct = Files.Keys.Concat(Folders.Keys)
+                    .Where(k => k.StartsWith(itemPath + "/") && !k[(itemPath.Length + 1)..].Contains('/'))
+                    .Select(k => new { id = k })
+                    .Take(1);
+                return Json(new { value = direct });
+            }
+
             if (request.Method == HttpMethod.Delete && Folders.TryGetValue(itemPath, out var version))
             {
                 var ifMatch = request.Headers.TryGetValues("If-Match", out var values) ? values.Single() : null;
@@ -601,7 +660,7 @@ public sealed class CloudStorageProviderTests
                 var answer = Json(new Dictionary<string, object>
                 {
                     ["eTag"] = ETag(itemPath, folderVersion),
-                    ["folder"] = new { childCount = children }
+                    ["folder"] = new { childCount = StaleChildCount ? 0 : children }
                 });
                 if (ChangeFolderAfterNextCheck)
                 {

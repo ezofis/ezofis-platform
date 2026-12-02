@@ -197,8 +197,9 @@ internal sealed class OneDriveStorageProvider : CloudStorageProviderBase
     }
 
     /// <summary>
-    /// Deletes the folder when it has no children. The delete carries the folder's eTag (If-Match), so a file
-    /// added between the check and the delete makes Graph refuse it (412) and the folder stays. A deleted folder
+    /// Deletes the folder when it has no children (childCount 0 and an empty children list). The delete carries the
+    /// folder's eTag (If-Match), so a file added between the check and the delete makes Graph refuse it (412) and
+    /// the folder stays. A deleted folder
     /// goes to the OneDrive recycle bin; the next upload to that path creates it again.
     /// </summary>
     public override async Task<bool> DeleteFolderIfEmptyAsync(Guid tenantId, StorageRef storage, string folderRelativePath, CancellationToken cancellationToken)
@@ -219,6 +220,17 @@ internal sealed class OneDriveStorageProvider : CloudStorageProviderBase
             if (!IsEmptyFolder(doc.RootElement))
                 return false;
             eTag = doc.RootElement.TryGetProperty("eTag", out var tag) ? tag.GetString() : null;
+        }
+
+        // childCount can lag just after an upload into the folder: list the children too, and keep the folder if
+        // that shows anything (or cannot be read).
+        using (var children = await SendAsync(context, () => new HttpRequestMessage(HttpMethod.Get, $"{url}:/children?$top=1&$select=id"), cancellationToken))
+        {
+            if (!children.IsSuccessStatusCode)
+                return false;
+            using var doc = JsonDocument.Parse(await children.Content.ReadAsStringAsync(cancellationToken));
+            if (!doc.RootElement.TryGetProperty("value", out var value) || value.ValueKind != JsonValueKind.Array || value.GetArrayLength() > 0)
+                return false;
         }
 
         using var delete = await SendAsync(context, () =>
