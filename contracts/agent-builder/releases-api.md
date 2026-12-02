@@ -51,3 +51,24 @@ A released agent carries a marker (`agents.tenant_setting`, key `release:<agent 
   slug; a run's full detail (`?detail=full`, which holds the prompt) answers 403 `released_agent_hidden`.
 
 The client changes the agent's behaviour in the workflow step's settings (master forms, step note, check severity), which every release keeps.
+
+### `GET` / `PUT /internal/gateway/tenants/{source tenant}/agent-builder/releases/current`
+
+What the source tenant has released: `{"releases": [{source_slug, target_slug, name, version, released_at, released_by}]}` (GET). PUT
+`{source_slug, target_slug, name?, version?, released_by}` records one (the version number of the published version when `version` is null;
+a draft is refused like the install). A new client gets these at signup.
+
+## .NET API (staff console; `PlatformStaff` policy)
+
+Setting `AgentBuilder:ReleaseSourceTenantId` (`AgentBuilder__ReleaseSourceTenantId`): the EZOFIS tenant agents are built and released from.
+Empty = releases off (409 `release_source_not_set`). Clients = active catalog tenants with Agent Builder (`AgentBuilder:TenantIds`), except the
+source; one at a time, 200 ms apart.
+
+- `GET /api/admin/agent-releases` -> `{sourceTenantId, releases}` (the current releases).
+- `POST /api/admin/agent-releases/run` `{sourceSlug, targetSlug, name?, version?, apply, overwriteTenantEdits, onlyTenantIds?}` -> `{apply,
+  sourceSlug, targetSlug, version, tenants, actions: {action: count}, failed, results: [{tenantId, tenantName, status, result, error}],
+  unknownTenantIds}`. A dry run unless `apply`; with `apply` the release is recorded first (`PUT .../releases/current`), then installed in
+  each client with that version number. One failing client does not stop the others; re-run with `onlyTenantIds`. A roll-back is a run with
+  an earlier `version`.
+- `GET /api/admin/agent-releases/status` -> `{tenants: [{tenantId, tenantName, agents, error}]}`.
+- Signup: `TenantSignupService` queues `IAgentReleaseService.InstallCurrentAsync(tenantId)` (Hangfire; retried when the agents service fails).

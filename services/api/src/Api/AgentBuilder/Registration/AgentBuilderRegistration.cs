@@ -16,6 +16,7 @@ public static class AgentBuilderRegistration
         services.AddAgentMapper(configuration);         // P2-C
         services.AddAgentBuilderAccess(configuration);  // P2-D
         services.AddAgentTicketSummary(configuration);  // P2-E
+        services.AddAgentReleases();                    // releases from the EZOFIS tenant to clients
         return services;
     }
 }

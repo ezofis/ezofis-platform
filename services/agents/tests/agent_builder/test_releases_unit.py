@@ -235,3 +235,34 @@ def test_released_definition_keeps_the_content_and_changes_only_slug_and_name():
     assert d["agent"] == "ap-invoice-2"  # the source is not changed
     assert releases.released_definition(d, target_slug="ap-invoice", name=None)["name"] == "AP Invoice (generic)"
 
+
+
+class _FakeDrafts:
+    def __init__(self, repo):
+        self.repo = repo
+
+    async def get_setting(self, key):
+        return self.repo.settings.get(key)
+
+    async def set_setting(self, agent_id, key, value, *, actor, actor_role):
+        self.repo.settings[key] = value
+
+
+async def test_the_current_release_records_the_version_number_and_replaces_the_same_client_slug(monkeypatch):
+    from app.agent_builder.store import draft_repo
+
+    monkeypatch.setattr(draft_repo, "DraftRepository", _FakeDrafts)
+    src = FakeRepo(SOURCE)
+    await src.make_live(ap())
+    assert await releases.current_releases(src) == []
+    first = await releases.set_current_release(src, source_slug="ap-invoice-2", target_slug="ap-invoice", name="AP Invoice", version=None,
+                                               released_by="staff@example.com")
+    assert (first["version"], first["name"], first["released_by"]) == (1, "AP Invoice", "staff@example.com")
+    await src.make_live(ap("Version two."))
+    await releases.set_current_release(src, source_slug="ap-invoice-2", target_slug="ap-invoice", name=None, version=None, released_by="s")
+    back = await releases.set_current_release(src, source_slug="ap-invoice-2", target_slug="ap-invoice", name=None, version=1, released_by="s")
+    got = await releases.current_releases(src)
+    assert len(got) == 1 and got[0]["version"] == 1 and back["name"] == "AP Invoice (generic)"
+    with pytest.raises(releases.ReleaseError) as e:
+        await releases.set_current_release(src, source_slug="nope", target_slug="x", name=None, version=None, released_by="s")
+    assert e.value.code == "source_agent_not_found"

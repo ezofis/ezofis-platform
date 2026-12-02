@@ -23,6 +23,12 @@ public sealed class AgentBuilderOptions
     public int TimeoutSeconds { get; set; } = 30;
 
     /// <summary>
+    /// The EZOFIS tenant where agents are built and tested, and released from to every client tenant (<see cref="AgentReleaseService"/>).
+    /// Empty = releases are off. Set per environment (<c>AgentBuilder__ReleaseSourceTenantId</c>).
+    /// </summary>
+    public string ReleaseSourceTenantId { get; set; } = string.Empty;
+
+    /// <summary>
     /// Route key -> comma-separated actions the caller must hold ALL of (empty text = any signed-in user). Keys are the constants in
     /// <see cref="AgentBuilderRoutes"/>. Configuration binds over these defaults key by key
     /// (<c>AgentBuilder__RouteActions__runs.full=view,manage</c>).
