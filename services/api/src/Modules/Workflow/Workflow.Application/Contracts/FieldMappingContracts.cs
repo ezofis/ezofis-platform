@@ -35,6 +35,6 @@ public sealed class FieldMappingFormField
 
 public interface IFieldMappingService
 {
-    /// <summary>POST excel/form field definitions to the Python field-mapping API and return its JSON response.</summary>
+    /// <summary>Map source columns to form fields with the agents <c>field_map</c> intent; returns its <c>field_map_result</c>.</summary>
     Task<JsonElement> MapFieldsAsync(FieldMappingRequest request, CancellationToken cancellationToken = default);
 }

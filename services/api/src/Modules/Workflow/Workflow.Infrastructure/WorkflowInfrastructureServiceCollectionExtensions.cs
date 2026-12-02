@@ -240,9 +240,10 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<IPdfTemplateService, PdfTemplateService>();
         services.AddScoped<IWorkflowSubProcessService, WorkflowSubProcessService>();
 
+        // Agents /chat intent=field_map: name matches need no model call; the rest is one call.
         services.AddHttpClient(nameof(FieldMappingService), client =>
         {
-            client.Timeout = TimeSpan.FromMinutes(2);
+            client.Timeout = TimeSpan.FromSeconds(60);
         });
         services.AddScoped<IFieldMappingService, FieldMappingService>();
 

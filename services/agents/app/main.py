@@ -114,6 +114,7 @@ from app.agents.catalog_agent import CatalogAgent
 from app.models.form_sync import FormSyncRequest, FormSyncResponse
 from app.services.form_sync_service import FormSyncService
 from app.agents.form_sync_agent import FormSyncAgent
+from app.agents.field_map_agent import FieldMapAgent
 from app.retention_agent.schemas import DraftRequest as RetentionDraftRequest
 from app.retention_agent.service import RetentionDraftService
 from app.agents.chat_agent import ChatAgent
@@ -703,6 +704,7 @@ async def lifespan(app: FastAPI):
     agent_router.register(Intent.FTL_QUALIFIER, ftl_qualifier_agent.handle)
     agent_router.register(Intent.FTL_QUOTE_ESTIMATOR, ftl_quote_estimator_agent.handle)
     agent_router.register(Intent.FORM_SYNC, form_sync_agent.handle)
+    agent_router.register(Intent.FIELD_MAP, FieldMapAgent(llm_adapter).handle)
 
     app.state.redis_client = redis_client
     from app.llm import gateway_admin
@@ -3506,6 +3508,14 @@ async def _chat(request: Request, background_tasks: BackgroundTasks) -> ChatResp
             "tenant_id": getattr(p, "tenant_id", None) if p else None,
             "model": getattr(p, "model", None) if p else None,
         }
+    elif intent == Intent.FIELD_MAP:
+        p = payload.payload
+        document_job = {
+            # {excelSheets, headerFields, lineItemFields}, sent as payload.form_payload.
+            "mapping": getattr(p, "form_payload", None) if p else None,
+            "tenant_id": getattr(p, "tenant_id", None) if p else None,
+            "model": getattr(p, "model", None) if p else None,
+        }
 
     # Gate 3: permission check — needs the classified intent, so it can
     # only run here, not earlier. The Dispatcher/agent must never be
@@ -3922,6 +3932,7 @@ async def _chat(request: Request, background_tasks: BackgroundTasks) -> ChatResp
         pdf_base64=result.get("pdf_base64"),
         pdf_filename=result.get("pdf_filename"),
         form_sync_result=result.get("form_sync_result") or result.get("data"),
+        field_map_result=result.get("field_map_result"),
     )
 
 

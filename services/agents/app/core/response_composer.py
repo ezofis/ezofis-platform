@@ -164,6 +164,7 @@ class ResponseComposer:
         pdf_base64: Optional[str] = None,
         pdf_filename: Optional[str] = None,
         form_sync_result: Optional[dict] = None,
+        field_map_result: Optional[dict] = None,
     ) -> ChatResponse:
         from app.llm.burgr_route import routing_snapshot
 
@@ -208,6 +209,7 @@ class ResponseComposer:
             pdf_base64=pdf_base64,
             pdf_filename=pdf_filename,
             form_sync_result=form_sync_result,
+            field_map_result=field_map_result,
         )
 
     async def _llm_synthesize(self, *, system_prompt: str, user_content: str) -> dict:

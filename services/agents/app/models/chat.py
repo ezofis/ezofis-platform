@@ -951,6 +951,7 @@ class ChatRequest(BaseModel):
                 "file_preparation",
                 "folder_mover",
                 "form_sync",
+                "field_map",
             }:
                 return self
             raise ValueError(
@@ -1204,6 +1205,10 @@ class ChatResponse(BaseModel):
     form_sync_result: Optional[dict[str, Any]] = Field(
         default=None,
         description="Form Sync Agent output — source_record_id, target_records_count, target_records, message.",
+    )
+    field_map_result: Optional[dict[str, Any]] = Field(
+        default=None,
+        description="Field Map Agent output — headerFields / lineItemFields pairs {masterField, excelField, dataType, matchedBy}.",
     )
 
     @model_serializer(mode="wrap")

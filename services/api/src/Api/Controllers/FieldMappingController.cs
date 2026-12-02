@@ -5,7 +5,7 @@ using SaaSApp.Workflow.Application.Contracts;
 
 namespace SaaSApp.Api.Controllers;
 
-/// <summary>Proxy to Python field-mapping (excel columns ↔ form fields).</summary>
+/// <summary>Field mapping (excel columns / form fields ↔ form fields) via the agents service.</summary>
 [ApiController]
 [Route("api/field-mapping")]
 [Authorize(Policy = AuthorizationPolicies.TenantUser)]
@@ -17,8 +17,8 @@ public sealed class FieldMappingController : ControllerBase
         _fieldMapping = fieldMapping;
 
     /// <summary>
-    /// Map Excel sheet columns to form header / line-item fields via Python
-    /// (<c>http://52.172.32.88:8095/api/v1/field-mapping</c>).
+    /// Map Excel sheet columns (or another form's fields) to form header / line-item fields
+    /// via the agents service (<c>{Agents:ChatUrl}</c>, <c>intent=field_map</c>).
     /// </summary>
     [HttpPost]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -46,11 +46,11 @@ public sealed class FieldMappingController : ControllerBase
         }
         catch (HttpRequestException ex)
         {
-            return StatusCode(StatusCodes.Status502BadGateway, new { error = $"Field-mapping service unreachable: {ex.Message}" });
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = $"Field-mapping agent unreachable: {ex.Message}" });
         }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return StatusCode(StatusCodes.Status504GatewayTimeout, new { error = "Field-mapping service timed out." });
+            return StatusCode(StatusCodes.Status504GatewayTimeout, new { error = "Field-mapping agent timed out." });
         }
     }
 }
