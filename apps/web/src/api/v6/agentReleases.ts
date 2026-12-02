@@ -97,3 +97,16 @@ export const getAgentReleaseStatus = async (): Promise<
 > =>
   (await axiosV6.get<{ tenants: AgentReleaseTenantStatus[] }>(`${base}/status`))
     .data?.tenants ?? []
+
+/** An active tenant, for the page's pickers (`GET /admin/agent-releases/tenants`). */
+export interface AgentReleaseTenant {
+  /** False for the source tenant and for tenants without Agent Builder. */
+  canReceive: boolean
+  id: string
+  isSource: boolean
+  name: null | string
+}
+
+export const getAgentReleaseTenants = async (): Promise<AgentReleaseTenant[]> =>
+  (await axiosV6.get<{ tenants: AgentReleaseTenant[] }>(`${base}/tenants`)).data
+    ?.tenants ?? []

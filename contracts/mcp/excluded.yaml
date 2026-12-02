@@ -14,6 +14,9 @@ routes:
   - route: GET /api/admin/agent-releases/status
     include: false
     reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: GET /api/admin/agent-releases/tenants
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
   # Admin/AiGatewayController
   - route: GET /api/admin/ai-gateway/overview
     include: false

@@ -8,6 +8,7 @@ import {
   type CurrentRelease,
   getAgentReleases,
   getAgentReleaseStatus,
+  getAgentReleaseTenants,
   runAgentRelease,
 } from '@/api/v6/agentReleases'
 import { getV6ApiErrorMessage } from '@/api/v6/auth'
@@ -17,10 +18,15 @@ import Button from '@/components/base/button/Button'
 import Card from '@/components/base/Card'
 import InputCheckbox from '@/components/base/inputs/InputCheckbox'
 import InputNumber from '@/components/base/inputs/InputNumber'
+import InputSelect from '@/components/base/inputs/InputSelect'
+import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
 import InputText from '@/components/base/inputs/InputText'
 import showToast from '@/components/base/toast/showToast'
 import {
+  clientOptions,
   failedTenantIds,
+  idsOf,
+  idsText,
   previousVersion,
   releaseErrorCode,
   type ReleaseTone,
@@ -52,10 +58,16 @@ const AgentReleasesSection = () => {
   const [overwrite, setOverwrite] = useState(false)
   const [armed, setArmed] = useState<null | string>(null)
   const [run, setRun] = useState<AgentReleaseRun | null>(null)
+  const [pickedSource, setPickedSource] = useState<null | string>(null)
 
   const info = useQuery({
     queryFn: getAgentReleases,
     queryKey: ['staff', 'agent-releases'],
+    retry: false,
+  })
+  const tenants = useQuery({
+    queryFn: getAgentReleaseTenants,
+    queryKey: ['staff', 'agent-releases', 'tenants'],
     retry: false,
   })
   const status = useQuery({
@@ -162,6 +174,28 @@ const AgentReleasesSection = () => {
   }
 
   const off = info.isSuccess && !info.data.sourceTenantId
+  const allTenants = tenants.data ?? []
+  const clients = clientOptions(allTenants)
+  const chosenIds = idsOf(onlyTenantIds)
+  const chosen = clients.filter((o) => chosenIds.includes(o.id))
+  const sourceName = allTenants.find((x) => x.isSource)?.name
+  const tenantOptions = allTenants.map((x) => ({
+    id: x.id,
+    name: x.name || x.id,
+    value: x.id,
+  }))
+  const copyId = async () => {
+    if (!pickedSource) return
+    try {
+      await navigator.clipboard.writeText(pickedSource)
+      showToast({ message: t`Tenant id copied`, variant: 'success' })
+    } catch {
+      showToast({
+        message: t`Could not copy; select the id below and copy it`,
+        variant: 'error',
+      })
+    }
+  }
   const ready = !off && sourceSlug.trim() !== '' && targetSlug.trim() !== ''
   const failed = failedTenantIds(run)
 
@@ -169,10 +203,39 @@ const AgentReleasesSection = () => {
     <div className='space-y-4'>
       <Card title={t`Released agents`}>
         {off ? (
-          <Alert
-            text={t`No release source tenant is set (AgentBuilder__ReleaseSourceTenantId). Releases are off.`}
-            variant='primary'
-          />
+          <div className='space-y-3'>
+            <Alert
+              text={t`No release source tenant is set (AgentBuilder__ReleaseSourceTenantId). Releases are off.`}
+              variant='primary'
+            />
+            <p className='text-12 text-gray-10'>
+              {t`Pick the EZOFIS tenant where agents are built and tested, and copy its id for the setting AgentBuilder__ReleaseSourceTenantId on this server's API.`}
+            </p>
+            <div className='flex flex-wrap items-end gap-2'>
+              <div className='min-w-72 flex-1'>
+                <InputSelect
+                  label={t`EZOFIS tenant`}
+                  options={tenantOptions}
+                  placeholder={t`Choose a tenant`}
+                  value={
+                    tenantOptions.find((o) => o.id === pickedSource) ?? null
+                  }
+                  onChange={(o) => setPickedSource(o ? String(o.id) : null)}
+                />
+              </div>
+              <Button
+                disabled={!pickedSource}
+                label={t`Copy id`}
+                variant='outline'
+                onClick={copyId}
+              />
+            </div>
+            {pickedSource && (
+              <p className='font-mono text-12 text-gray-11 select-all'>
+                {pickedSource}
+              </p>
+            )}
+          </div>
         ) : info.data?.releases.length ? (
           <ul className='space-y-1 text-13'>
             {info.data.releases.map((r) => (
@@ -185,6 +248,7 @@ const AgentReleasesSection = () => {
         ) : (
           <p className='text-13 text-gray-10'>{t`Nothing released yet.`}</p>
         )}
+        {!off && sourceName && <SourceLine name={sourceName} />}
       </Card>
 
       <Card title={t`Release an agent to every client`}>
@@ -217,11 +281,13 @@ const AgentReleasesSection = () => {
             value={version}
             onChange={setVersion}
           />
-          <InputText
-            description={t`Comma separated tenant ids; empty = every client`}
+          <InputSelectMultiple
+            description={t`Empty = every client with Agent Builder`}
             label={t`Only these clients`}
-            value={onlyTenantIds}
-            onChange={setOnlyTenantIds}
+            options={clients}
+            placeholder={t`Every client`}
+            value={chosen}
+            onChange={(v) => setOnlyTenantIds(idsText(v))}
           />
           <div className='flex items-end'>
             <InputCheckbox
@@ -343,6 +409,13 @@ const AgentReleasesSection = () => {
         )}
       </Card>
     </div>
+  )
+}
+
+const SourceLine = ({ name }: { name: string }) => {
+  const { t } = useLingui()
+  return (
+    <p className='mt-3 text-12 text-gray-10'>{t`Released from: ${name}`}</p>
   )
 }
 

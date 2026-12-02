@@ -4,7 +4,10 @@ import type {
   AgentReleaseTenantResult,
 } from '@/api/v6/agentReleases'
 import {
+  clientOptions,
   failedTenantIds,
+  idsOf,
+  idsText,
   previousVersion,
   releaseErrorCode,
   resultTone,
@@ -89,5 +92,21 @@ describe('agent release helpers', () => {
     expect(releaseErrorCode({ detail: 'x' })).toBeNull()
     expect(releaseErrorCode(undefined)).toBeNull()
     expect(releaseErrorCode('busy')).toBeNull()
+  })
+
+  it('offers clients by name and turns choices into the ids text', () => {
+    const options = clientOptions([
+      { canReceive: false, id: 's', isSource: true, name: 'EZOFIS' },
+      { canReceive: true, id: 'a', isSource: false, name: 'Client A' },
+      { canReceive: true, id: 'b', isSource: false, name: null },
+      { canReceive: false, id: 'c', isSource: false, name: 'No Agent Builder' },
+    ])
+    expect(options).toEqual([
+      { id: 'a', name: 'Client A', value: 'a' },
+      { id: 'b', name: 'b', value: 'b' },
+    ])
+    expect(idsText(options)).toBe('a,b')
+    expect(idsOf(' a, b ,,')).toEqual(['a', 'b'])
+    expect(idsOf('')).toEqual([])
   })
 })

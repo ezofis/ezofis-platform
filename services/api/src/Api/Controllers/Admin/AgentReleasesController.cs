@@ -54,6 +54,11 @@ public sealed class AgentReleasesController : ControllerBase
         return await Guarded(async () => Ok(await _releases.RunAsync(request, staff, cancellationToken)));
     }
 
+    /// <summary>Every active tenant by name: which one is the release source, and which can receive releases (the page's pickers).</summary>
+    [HttpGet("tenants")]
+    public async Task<IActionResult> Tenants(CancellationToken cancellationToken) =>
+        Ok(new { tenants = await _releases.TenantsAsync(cancellationToken) });
+
     /// <summary>For each client tenant: its released agents, their version and the release each came from.</summary>
     [HttpGet("status")]
     public async Task<IActionResult> Status(CancellationToken cancellationToken) =>

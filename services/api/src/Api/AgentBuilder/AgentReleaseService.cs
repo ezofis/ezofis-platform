@@ -29,6 +29,12 @@ public interface IAgentReleaseService
     Task<IReadOnlyList<AgentReleaseTenantStatus>> StatusAsync(CancellationToken cancellationToken);
 
     /// <summary>
+    /// Every active tenant by name, for the page's pickers (pick clients by name, find the EZOFIS tenant's id). <c>IsSource</c> marks the
+    /// release source; <c>CanReceive</c> is false for the source and for tenants without Agent Builder. Works while releases are off.
+    /// </summary>
+    Task<IReadOnlyList<AgentReleaseTenant>> TenantsAsync(CancellationToken cancellationToken);
+
+    /// <summary>
     /// A new tenant (signup, Hangfire job): install the current releases. Does nothing when releases are off, Agent Builder is off for the
     /// tenant, or it is the source tenant. Throws when the agents service cannot be reached, so the job is retried.
     /// </summary>
@@ -56,6 +62,8 @@ public sealed record AgentReleaseRun(
     int Failed,
     IReadOnlyList<AgentReleaseTenantResult> Results,
     IReadOnlyList<Guid> UnknownTenantIds);
+
+public sealed record AgentReleaseTenant(Guid Id, string? Name, bool IsSource, bool CanReceive);
 
 public sealed record AgentReleaseTenantStatus(Guid TenantId, string? TenantName, JsonNode? Agents, string? Error);
 
@@ -182,6 +190,15 @@ public sealed class AgentReleaseService : IAgentReleaseService
             }
         }
         return list;
+    }
+
+    public async Task<IReadOnlyList<AgentReleaseTenant>> TenantsAsync(CancellationToken cancellationToken)
+    {
+        var source = SourceTenantId;
+        var all = await _tenants.ListActiveAsync(cancellationToken);
+        return all
+            .Select(t => new AgentReleaseTenant(t.Id, t.Name, t.Id == source, t.Id != source && _options.Enabled && _options.IsTenantAllowed(t.Id)))
+            .ToList();
     }
 
     public async Task InstallCurrentAsync(Guid tenantId, CancellationToken cancellationToken)
