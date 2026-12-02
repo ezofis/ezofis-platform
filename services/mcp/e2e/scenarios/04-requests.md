@@ -15,7 +15,7 @@ Steps as Alex (`ezofis`):
 Steps as Blair (`ezofis_b`):
 4. Switch the `requests` toolset on. `request_inbox_all`: find the new request.
 5. Add a comment: `MCP-E2E {{RUN_ID}}: checked by Blair through MCP.` (`request_comment_add`).
-6. Approve Blair's step (`request_approve` or `request_act`). Note whether the summary names the request, the step and who gets it next.
+6. Approve Blair's step (`request_move_next` with review Approve). Note whether the summary names the request, the step and who gets it next.
 7. Read `request_history` and note whether the comment and approval show as done through MCP ("via MCP").
 
 Write `out/s4.json` with exactly these keys:

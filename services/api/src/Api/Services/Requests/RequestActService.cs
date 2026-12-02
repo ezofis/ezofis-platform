@@ -67,6 +67,20 @@ public sealed record RequestFieldsResult(
     [property: JsonPropertyName("updated")] IReadOnlyList<string> Updated,
     [property: JsonPropertyName("message")] string Message);
 
+/// <summary>Whether a person may act, given the request's open steps and whether each waits for them.</summary>
+public static class RequestStepRule
+{
+    public static bool MayAct(IEnumerable<(string ActivityId, bool Yours)> openSteps, string? activityId)
+    {
+        var open = openSteps.ToList();
+        if (open.Count == 0)
+            return true;
+        var wanted = activityId?.Trim();
+        return open.Any(s => s.Yours
+            && (string.IsNullOrEmpty(wanted) || string.Equals(s.ActivityId, wanted, StringComparison.OrdinalIgnoreCase)));
+    }
+}
+
 /// <summary>
 /// Request rules for calls made with a key and for the MCP confirmations: what happens next (N-10), the password rule (N-07)
 /// and the person's field corrections with the step's edit rules (N-09). Reads the request's open steps from
@@ -263,6 +277,29 @@ public sealed class RequestActService
                 "action_needs_person",
                 $"This step asks for your password in EZOFIS before {what} {name}. Open the request in EZOFIS and act there.");
         }
+    }
+
+    // ------------------------------------------------------------------------------------------------ your step
+
+    /// <summary>
+    /// A key call may act only where the request waits for this person (themselves or a group of theirs): 403
+    /// <c>not_your_step</c> otherwise, also for admins. A request with no open step is left to the action to answer.
+    /// </summary>
+    public async Task EnsureYourStepAsync(Guid instanceId, string? activityId, Guid userId, CancellationToken ct)
+    {
+        var instance = await _workflows.GetInstanceByIdAsync(instanceId, ct);
+        if (instance is null)
+            return; // The action itself answers "not found".
+
+        var open = await OpenStepsAsync(instance.WorkflowId, instanceId, userId, ct);
+        if (RequestStepRule.MayAct(open.Select(s => (s.ActivityId, s.Yours)), activityId))
+            return;
+
+        var name = string.IsNullOrWhiteSpace(instance.ReferenceNumber) ? "This request" : instance.ReferenceNumber;
+        throw new RequestRuleException(
+            StatusCodes.Status403Forbidden,
+            "not_your_step",
+            $"{name} is not waiting for you at this step, so nothing was changed. Check request_next to see who has it.");
     }
 
     // ------------------------------------------------------------------------------------------------ N-09

@@ -74,7 +74,7 @@ export const CORE_TOOLS: Tool[] = [
     description: 'The full definition of one tool: inputs (JSON Schema), safety class, whether it asks for confirmation, related tools and an example call.',
     inputSchema: {
       type: 'object',
-      properties: { name: { type: 'string', description: 'Tool name, e.g. "request_approve".' } },
+      properties: { name: { type: 'string', description: 'Tool name, e.g. "request_move_next".' } },
       required: ['name'],
       additionalProperties: false,
     },

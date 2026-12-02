@@ -294,6 +294,10 @@ public sealed class RetentionController : ControllerBase
         {
             return await action(tenantId.Value);
         }
+        catch (RetentionNotRestorableException ex)
+        {
+            return Conflict(new { error = ex.Message });
+        }
         catch (RetentionValidationException ex)
         {
             return BadRequest(new { error = ex.Message, errors = ex.Errors });

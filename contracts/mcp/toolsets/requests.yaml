@@ -452,25 +452,11 @@ routes:
     title: Extract email attachments
     description: Take the attachments out of an email file on a request and attach each one to the request.
   - route: POST /api/Workflows/instances/{instanceId}/steps/{stepInstanceId}/approve
-    include: true
-    tool: request_approve
-    safety: live
-    title: Approve a step
-    description: "Approve your step of a request. The request moves on to the next step's people. When the step asks for your password in EZOFIS, the call is refused with action_needs_person: the person acts in the app."
-    confirm_summary: "Approve {next.request.number} at your step; it moves on at once. {next.text}"
-    confirm_facts:
-      - {as: next, route: "GET /api/Workflows/instances/{instanceId}/next?action=Approve"}
-    idempotency: required
+    include: false
+    reason: "Writes the old step records only: the request does not move in the workflow and the assignee is not checked; use `request_move_next`"
   - route: POST /api/Workflows/instances/{instanceId}/steps/{stepInstanceId}/reject
-    include: true
-    tool: request_reject
-    safety: live
-    title: Reject a step
-    description: "Reject your step of a request. The request is sent back or ended, as the workflow says. When the step asks for your password in EZOFIS, the call is refused with action_needs_person: the person acts in the app."
-    confirm_summary: "Reject {next.request.number} at your step; it is sent back or ended at once. {next.text}"
-    confirm_facts:
-      - {as: next, route: "GET /api/Workflows/instances/{instanceId}/next?action=Reject"}
-    idempotency: required
+    include: false
+    reason: "Writes the old step records only: the request does not move in the workflow and the assignee is not checked; use `request_move_next`"
   - route: PATCH /api/Workflows/{workflowId}/instances/{instanceId}/ap-agent/metadata
     include: false
     reason: Written by the AP agent pipeline; a person corrects fields through `request_fields_update` (gap N-09)
@@ -508,9 +494,9 @@ routes:
     include: true
     tool: request_move_next
     safety: live
-    title: Send a request on
-    description: "Send a request on from your step with an action (review, for example Approve or Submit) and your form
-      values; check request_next first for the ways out. The next step's people get it at once. Form settings are checked
+    title: Approve, reject or send a request on
+    description: "Approve, reject, submit or forward your step of a request: send it on with an action (review, for example Approve, Reject or Submit) and your form
+      values. Only the person the step waits for may act; check request_next first for the ways out. The next step's people get it at once. Form settings are checked
       before step settings, as in the app. When the step asks for your password in EZOFIS, the call is refused with action_needs_person: the person acts in the app."
     confirm_summary: "Send {next.request.number} on with \"{body.review}\"; the next people get it at once. {next.text}"
     confirm_facts: ["GET /api/Workflows/instances/{instanceId}/next"]
@@ -535,7 +521,7 @@ routes:
     include: true
     tool: requests_move_next_bulk
     safety: live
-    title: Send many requests on
+    title: Approve or send many requests on
     description: "Send several requests at the same step on with one action (review), without form changes. At most 50 at
       a time; the confirmation lists every request. When the step asks for your password in EZOFIS, the call is refused with action_needs_person: the person acts in the app."
     confirm_summary: "Send these {next.count} requests on with \"{review}\"; their next people get them at once.\n{next.text}"
@@ -543,30 +529,11 @@ routes:
       - {as: next, route: "GET /api/Workflows/instances/next?ids={instanceIds}&action={review}"}
     idempotency: required
   - route: POST /api/Workflows/instances/{instanceId}/actions
-    include: true
-    tool: request_act
-    safety: live
-    title: Act on a request
-    description: "Take an action on a request: Approve, Reject, Hold, Resume, Cancel, Reassign (with assignToUserId),
-      RequestInfo or Complete, with a comment. For the workflow's own actions (Forward, Submit, custom labels) use
-      request_move_next. When the step asks for your password in EZOFIS, the call is refused with action_needs_person: the person acts in the app."
-    confirm_summary: "{action} {next.request.number} ({next.request.workflow}); the request follows the workflow at once.
-      {next.text}"
-    confirm_facts:
-      - {as: next, route: "GET /api/Workflows/instances/{instanceId}/next?action={action}"}
-    idempotency: required
+    include: false
+    reason: "Writes the old step records only: the request does not move in the workflow and the assignee is not checked; use `request_move_next`"
   - route: POST /api/Workflows/instances/bulk-actions
-    include: true
-    tool: requests_act_bulk
-    safety: live
-    title: Act on many requests
-    description: "Take one action (Approve, Reject, Hold, Resume, Cancel, Reassign, RequestInfo or Complete) on up to 50
-      requests with one comment. Each request is acted on by itself and the answer lists each result. The confirmation
-      lists every request. When the step asks for your password in EZOFIS, the call is refused with action_needs_person: the person acts in the app."
-    confirm_summary: "{action} these {next.count} requests; each follows the workflow at once.\n{next.text}"
-    confirm_facts:
-      - {as: next, route: "GET /api/Workflows/instances/next?ids={instanceIds}&action={action}"}
-    idempotency: required
+    include: false
+    reason: "Writes the old step records only: the request does not move in the workflow and the assignee is not checked; use `request_move_next`"
   - route: GET /api/Workflows/instances/{instanceId}/next
     include: true
     tool: request_next
