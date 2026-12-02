@@ -52,4 +52,17 @@ internal interface IStorageProvider
         string sourceRelativePath,
         string destinationRelativePath,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Removes the folder at <paramref name="folderRelativePath"/> when it holds nothing. True when the folder is
+    /// gone afterwards (removed now, or already missing); false when it still has content or the backend has no
+    /// real folders. Blob, local disk and GCP keep folders only as path prefixes, which vanish with their last
+    /// file, so they keep this default. OneDrive and Google Drive have real folders and override it.
+    /// </summary>
+    Task<bool> DeleteFolderIfEmptyAsync(
+        Guid tenantId,
+        StorageRef storage,
+        string folderRelativePath,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(false);
 }

@@ -54,6 +54,10 @@ internal abstract class CloudStorageProviderBase : IStorageProvider
     public abstract Task DeleteAsync(Guid tenantId, StorageRef storage, string relativePath, CancellationToken cancellationToken);
     public abstract Task<string> CopyAsync(Guid tenantId, StorageRef storage, string sourceRelativePath, string destinationRelativePath, CancellationToken cancellationToken);
 
+    /// <inheritdoc cref="IStorageProvider.DeleteFolderIfEmptyAsync"/>
+    public virtual Task<bool> DeleteFolderIfEmptyAsync(Guid tenantId, StorageRef storage, string folderRelativePath, CancellationToken cancellationToken) =>
+        Task.FromResult(false);
+
     /// <summary>File size in bytes; throws <see cref="FileNotFoundException"/> when missing.</summary>
     protected abstract Task<long> GetSizeAsync(CloudContext context, string relativePath, CancellationToken cancellationToken);
 

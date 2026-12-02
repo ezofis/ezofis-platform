@@ -42,6 +42,19 @@ public interface IRepositoryFileStorage
         StorageRef storage,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// After a file has left <paramref name="filePath"/> (moved or deleted): removes its folder, then the folder
+    /// above, while they are empty, at most <paramref name="maxLevels"/> levels and never the first two path
+    /// segments (<c>archive/{repository}</c>). Only storages with real folders (OneDrive, Google Drive) remove
+    /// anything; on blob and GCP a folder is a path prefix that is already gone with its last file.
+    /// </summary>
+    Task DeleteEmptyParentFoldersAsync(
+        Guid tenantId,
+        string filePath,
+        int maxLevels,
+        StorageRef storage,
+        CancellationToken cancellationToken = default);
+
     bool CanRead(StorageRef storage);
 
     /// <summary>

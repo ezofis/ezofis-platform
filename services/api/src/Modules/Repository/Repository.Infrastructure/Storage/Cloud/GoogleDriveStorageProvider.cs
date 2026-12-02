@@ -184,41 +184,129 @@ internal sealed class GoogleDriveStorageProvider : CloudStorageProviderBase
         return id;
     }
 
-    /// <summary>Folder id for the logical folder path (root folder first); null when missing and not creating.</summary>
+    /// <summary>
+    /// Folder id for the logical folder path (root folder first); null when missing and not creating. A walk that
+    /// used cached ids is checked against Drive: a folder trashed since (an emptied folder removed by
+    /// <see cref="DeleteFolderIfEmptyAsync"/>, here or on another server) drops the cache and the walk runs again,
+    /// so no file is written into, or looked up in, a trashed folder.
+    /// </summary>
     private async Task<string?> EnsureFolderAsync(CloudContext context, IReadOnlyList<string> folders, bool create, CancellationToken cancellationToken)
     {
         var gate = FolderLocks.GetOrAdd(context.ConnectorId, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken);
         try
         {
-            var parent = await GetRootFolderAsync(context, create, cancellationToken);
-            if (parent == null)
-                return null;
+            var (id, usedCache) = await WalkFoldersAsync(context, folders, create, useCache: true, cancellationToken);
+            if (!usedCache || (id != null && await IsLiveFolderAsync(context, id, cancellationToken)))
+                return id;
 
-            var walked = new List<string>();
-            foreach (var name in folders)
+            ForgetFolders(context);
+            return (await WalkFoldersAsync(context, folders, create, useCache: false, cancellationToken)).Id;
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <summary>One folder-by-folder walk; the caller holds the connector's folder lock.</summary>
+    private async Task<(string? Id, bool UsedCache)> WalkFoldersAsync(
+        CloudContext context, IReadOnlyList<string> folders, bool create, bool useCache, CancellationToken cancellationToken)
+    {
+        var parent = await GetRootFolderAsync(context, create, cancellationToken);
+        if (parent == null)
+            return (null, false);
+
+        var usedCache = false;
+        var walked = new List<string>();
+        foreach (var name in folders)
+        {
+            walked.Add(name);
+            var key = FolderKey(context, string.Join('/', walked));
+            if (useCache && FolderIds.TryGetValue(key, out var known))
             {
-                walked.Add(name);
-                var key = FolderKey(context, string.Join('/', walked));
-                if (FolderIds.TryGetValue(key, out var known))
-                {
-                    parent = known;
-                    continue;
-                }
-
-                var id = await FindChildAsync(context, parent, name, folder: true, cancellationToken);
-                if (id == null)
-                {
-                    if (!create)
-                        return null;
-                    id = await CreateFolderAsync(context, parent, name, cancellationToken);
-                }
-
-                FolderIds[key] = id;
-                parent = id;
+                usedCache = true;
+                parent = known;
+                continue;
             }
 
-            return parent;
+            var id = await FindChildAsync(context, parent, name, folder: true, cancellationToken);
+            if (id == null)
+            {
+                if (!create)
+                    return (null, usedCache);
+                id = await CreateFolderAsync(context, parent, name, cancellationToken);
+            }
+
+            FolderIds[key] = id;
+            parent = id;
+        }
+
+        return (parent, usedCache);
+    }
+
+    /// <summary>False when the folder is gone or in the trash (also when an ancestor is: Drive reports it as trashed).</summary>
+    private async Task<bool> IsLiveFolderAsync(CloudContext context, string folderId, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(context, () => new HttpRequestMessage(HttpMethod.Get,
+            $"{ApiBase}/files/{Uri.EscapeDataString(folderId)}?fields=trashed"), cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return false;
+        await EnsureSuccessAsync(response, context, "lookup", folderId, cancellationToken);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return !(doc.RootElement.TryGetProperty("trashed", out var trashed) && trashed.ValueKind == JsonValueKind.True);
+    }
+
+    /// <summary>Drops this binding's cached folder ids below the root (root ids stay: they are never removed here).</summary>
+    private static void ForgetFolders(CloudContext context)
+    {
+        var prefix = FolderKey(context, string.Empty);
+        foreach (var key in FolderIds.Keys)
+        {
+            if (key.StartsWith(prefix, StringComparison.Ordinal) && !key.StartsWith(prefix + "\u0000root:", StringComparison.Ordinal))
+                FolderIds.TryRemove(key, out _);
+        }
+    }
+
+    /// <summary>
+    /// Moves the folder to the Drive trash when it has no children (files or folders). Runs under the connector's
+    /// folder lock, so an upload on this server cannot create a file in it at the same moment.
+    /// </summary>
+    public override async Task<bool> DeleteFolderIfEmptyAsync(Guid tenantId, StorageRef storage, string folderRelativePath, CancellationToken cancellationToken)
+    {
+        var folders = CloudPaths.Segments(folderRelativePath);
+        if (folders.Length == 0)
+            return false;
+
+        var context = await GetContextAsync(storage, cancellationToken);
+        var gate = FolderLocks.GetOrAdd(context.ConnectorId, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            // Fresh walk: a cached id may point at a folder that is already gone.
+            var (id, _) = await WalkFoldersAsync(context, folders, create: false, useCache: false, cancellationToken);
+            if (id == null)
+                return true;
+
+            var q = $"'{Escape(id)}' in parents and trashed = false";
+            using (var list = await SendAsync(context, () => new HttpRequestMessage(HttpMethod.Get,
+                       $"{ApiBase}/files?q={Uri.EscapeDataString(q)}&fields=files(id)&pageSize=1&spaces=drive"), cancellationToken))
+            {
+                await EnsureSuccessAsync(list, context, "lookup", folderRelativePath, cancellationToken);
+                using var doc = JsonDocument.Parse(await list.Content.ReadAsStringAsync(cancellationToken));
+                if (doc.RootElement.GetProperty("files").GetArrayLength() > 0)
+                    return false;
+            }
+
+            ForgetFolders(context);
+            using var response = await SendAsync(context, () => new HttpRequestMessage(HttpMethod.Patch, $"{ApiBase}/files/{Uri.EscapeDataString(id)}")
+            {
+                Content = Json(new { trashed = true })
+            }, cancellationToken);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                return true;
+            await EnsureSuccessAsync(response, context, "delete", folderRelativePath, cancellationToken);
+            return true;
         }
         finally
         {
