@@ -122,6 +122,8 @@ const AppLayout = ({ children }: Props) => {
       !isApSetUpCompleted &&
       pathname !== '/' &&
       pathname !== '/upgrade' &&
+      // The Stripe success page activates the paid plan; sending it to "/" mid-setup left payments unactivated.
+      pathname !== '/upgrade/success' &&
       !isStaffPath(pathname)
     ) {
       navigate({ replace: true, to: '/' })
