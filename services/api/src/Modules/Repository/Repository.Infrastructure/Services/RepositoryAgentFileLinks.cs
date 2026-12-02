@@ -43,16 +43,33 @@ internal sealed class RepositoryAgentFileLinks : IRepositoryAgentFileLinks
         if (!await IsOutsideEzofisAsync(tenantId, repoId, id, cancellationToken))
             return storedPath;
 
-        var baseUrl = _configuration["RepositoryStorage:AgentFileBaseUrl"]?.Trim().TrimEnd('/');
+        var baseUrl = AgentFileBaseUrl(_configuration);
         if (string.IsNullOrWhiteSpace(baseUrl))
         {
-            _logger.LogWarning(
-                "Item {ItemId} is in cloud storage but RepositoryStorage:AgentFileBaseUrl is not set; the agent gets the stored path and cannot read it.",
+            _logger.LogError(
+                "Item {ItemId} is in cloud storage but neither RepositoryStorage:AgentFileBaseUrl nor EZOFIS_API_BASE is set; the agent gets the stored path and cannot read it.",
                 id);
             return storedPath;
         }
 
         return $"{baseUrl}/storage/signed/{CreateToken(tenantId, repoId, id, DateTimeOffset.UtcNow.Add(Lifetime))}";
+    }
+
+    /// <summary>
+    /// The API base URL as the agents reach it. <c>RepositoryStorage:AgentFileBaseUrl</c> when set, else
+    /// <c>EZOFIS_API_BASE</c>: the agents' own setting, which they only accept signed links under. On the Azure
+    /// stamps every container shares the App Settings, so the API sees the agents' value there.
+    /// </summary>
+    internal static string? AgentFileBaseUrl(IConfiguration configuration)
+    {
+        foreach (var key in new[] { "RepositoryStorage:AgentFileBaseUrl", "EZOFIS_API_BASE" })
+        {
+            var value = configuration[key]?.Trim().TrimEnd('/');
+            if (!string.IsNullOrWhiteSpace(value))
+                return value;
+        }
+
+        return null;
     }
 
     public async Task<bool> IsOutsideEzofisAsync(Guid tenantId, Guid repositoryId, Guid itemId, CancellationToken cancellationToken = default)
