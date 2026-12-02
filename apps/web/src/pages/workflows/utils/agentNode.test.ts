@@ -12,6 +12,7 @@ vi.mock('@/api/axios', () => ({ axiosV6: {} }))
 import {
   type AgentNodeSettings,
   createAgentNode,
+  defaultApResult,
   extractFormControls,
   hasAgentErrors,
   suggestMappingLocal,
@@ -244,5 +245,54 @@ describe('form controls and suggested mapping', () => {
         { controlJsonId: 'c1', kind: 'field', path: 'project_type' },
       ]).some((m) => m.path === 'project_type'),
     ).toBe(false)
+  })
+})
+
+describe('AP result of an agent step', () => {
+  it('the summary says when the agent answers with an AP result', () => {
+    const ap = normalizeSummary({
+      summary: {
+        output_schema: {
+          properties: {
+            ap_result: { type: 'object' },
+            decision: { type: 'string' },
+          },
+        },
+      },
+    })
+    expect(ap.apResultPath).toBe('ap_result')
+    expect(
+      normalizeSummary({
+        summary: {
+          output_schema: { properties: { decision: { type: 'string' } } },
+        },
+      }).apResultPath,
+    ).toBeUndefined()
+  })
+
+  it('a step on such an agent feeds the AP screens by default, and a switched-off step stays off', () => {
+    const node = createAgentNode('ap-invoice')
+    expect(defaultApResult(node, 'ap_result')).toEqual({
+      enabled: true,
+      fileDocument: true,
+      path: 'ap_result',
+    })
+    expect(defaultApResult(node, undefined)).toBeNull()
+    expect(
+      defaultApResult({ ...node, apResult: { enabled: false } }, 'ap_result'),
+    ).toBeNull()
+    expect(
+      defaultApResult(
+        { ...node, apResult: { enabled: true, path: 'ap_result' } },
+        'ap_result',
+      ),
+    ).toBeNull()
+  })
+
+  it('the agents list says which agents EZOFIS released (managed)', () => {
+    const list = normalizeAgentList({
+      agents: [{ managed: true, slug: 'ap-invoice' }, { slug: 'own' }],
+    })
+    expect(list.map((a) => a.managed)).toEqual([true, false])
   })
 })

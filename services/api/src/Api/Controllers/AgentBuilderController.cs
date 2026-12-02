@@ -957,6 +957,8 @@ public sealed partial class AgentBuilderController : ControllerBase
                 ["icon"] = a["icon"]?.DeepClone(),
                 ["display"] = new JsonObject { ["tabTitle"] = a["display"]?["tab_title"]?.DeepClone() },
                 ["updatedAt"] = a["updated_at"]?.DeepClone(),
+                // Released by EZOFIS into this tenant: the designer shows it read-only (its text is not readable here).
+                ["managed"] = a["managed"]?.GetValueKind() == System.Text.Json.JsonValueKind.True,
             });
         }
 

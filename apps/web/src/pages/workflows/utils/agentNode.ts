@@ -321,6 +321,19 @@ export interface AgentValidationContext {
   summary?: AgentVersionSummary | null
 }
 
+/**
+ * An agent whose answer has an AP result (AP Invoice) feeds the AP screens: Decision Details, the AP list columns, the upload page with
+ * the sample invoices, and the document filing. A step on such an agent turns it on by default (`apResult`), unless someone switched it
+ * off on purpose (`enabled: false` is kept). Null when nothing changes.
+ */
+export const defaultApResult = (
+  node: AgentNodeSettings,
+  apResultPath?: string,
+): AgentNodeSettings['apResult'] | null =>
+  apResultPath && node.apResult === undefined
+    ? { enabled: true, fileDocument: true, path: apResultPath }
+    : null
+
 const entriesOf = (rec?: Record<string, string>) => Object.entries(rec || {})
 
 export const validateAgentNode = (

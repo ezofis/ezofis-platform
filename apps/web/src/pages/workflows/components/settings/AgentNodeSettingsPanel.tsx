@@ -1,11 +1,12 @@
 import type { Node } from '@xyflow/react'
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { requestApi } from '@/api/requests/requests'
 import { agentDraftApi } from '@/api/v6/agentDraft'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
+import InputCheckbox from '@/components/base/inputs/InputCheckbox'
 import InputNumber from '@/components/base/inputs/InputNumber'
 import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
 import InputSelect from '@/components/base/inputs/InputSelect'
@@ -15,6 +16,7 @@ import useAgentDraftEditor from '../../hooks/useAgentDraftEditor'
 import useAgentWorkflowCopy from '../../hooks/useAgentWorkflowCopy'
 import useWorkflowStore from '../../stores/useWorkflowStore'
 import {
+  defaultApResult,
   extractFormControls,
   isOcrOn,
   validateAgentNode,
@@ -77,6 +79,12 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
     : editor.isError
       ? 'error'
       : 'ready'
+
+  // An agent with an AP result (AP Invoice) feeds the AP screens by default; a switch below turns it off.
+  const apDefault = defaultApResult(agent, summary?.apResultPath)
+  useEffect(() => {
+    if (apDefault) update((prev) => ({ ...prev, apResult: apDefault }))
+  }, [apDefault, update])
 
   const issues = validateAgentNode(agent, {
     controls: agent.form ? formQuery.data : undefined,
@@ -324,6 +332,50 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
                 />
               }
             />
+
+            {summary?.apResultPath ? (
+              <SettingCard
+                description={t`Saves the agent's answer for the Accounts Payable screens: Decision Details, the AP list columns and the upload page with sample invoices.`}
+                icon='lucide:receipt-text'
+                iconClassName='text-primary-10'
+                title={t`Accounts Payable screens`}
+                action={
+                  <InputSwitch
+                    aria-label={t`Accounts Payable screens`}
+                    checked={agent.apResult?.enabled === true}
+                    data-testid='agent-ap-result-switch'
+                    onChange={(checked) =>
+                      update((prev) => ({
+                        ...prev,
+                        apResult: {
+                          ...prev.apResult,
+                          enabled: checked,
+                          path: prev.apResult?.path || summary.apResultPath,
+                        },
+                      }))
+                    }
+                  />
+                }
+              >
+                {agent.apResult?.enabled ? (
+                  <InputCheckbox
+                    checked={agent.apResult.fileDocument === true}
+                    label={t`File the document in the repository with the answer (metadata and folder), as the AP agent does`}
+                    onChange={(checked) =>
+                      update((prev) => ({
+                        ...prev,
+                        apResult: {
+                          enabled: true,
+                          path: prev.apResult?.path || summary.apResultPath,
+                          ...prev.apResult,
+                          fileDocument: checked,
+                        },
+                      }))
+                    }
+                  />
+                ) : null}
+              </SettingCard>
+            ) : null}
 
             <SettingCard
               description={t`Reads the text in image files and scanned PDF pages (OCR) before the agent runs. Turn off to read only files that already contain text.`}
