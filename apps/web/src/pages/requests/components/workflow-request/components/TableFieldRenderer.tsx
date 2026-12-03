@@ -11,7 +11,6 @@ import {
   getRepositoryItemFacets,
   getRepositorys,
   uploadForOcr,
-  uploadForStaticMetadata,
 } from '@/api/v6/folder/folder'
 import {
   fetchFtlCatalogCodes,
@@ -127,7 +126,6 @@ import {
 import { getWorkflowRepositoryId } from '@/pages/requests/components/workflow-request/utils/gmailFormAttachment'
 import {
   useWorkflowAttachments,
-  useWorkflowName,
   useWorkflowOpenAttachment,
   useWorkflowRepositoryId,
   useWorkflowTableUpload,
@@ -1835,9 +1833,6 @@ const TableFieldRenderer = ({
   const { t } = useLingui()
   const contextRepositoryId = useWorkflowRepositoryId()
   const repositoryId = repositoryIdProp || contextRepositoryId
-  const workflowName = useWorkflowName()
-  const isExpenseReimbursement =
-    workflowName.trim().toLowerCase() === 'expense reimbursement'
   const isFlat = variant !== 'form'
   const general = field?.settings?.general || {}
   const specific = field?.settings?.specific || {}
@@ -2952,7 +2947,7 @@ const TableFieldRenderer = ({
     const targetNames = targets.map((t) => t.name || t.label || t.id)
     // The form's own repository, else the first one (as the builder preview does)
     const ocrRepositoryId = repositoryId || fallbackRepositoryId
-    if (!ocrRepositoryId && !isExpenseReimbursement) {
+    if (!ocrRepositoryId) {
       return {
         text: t`Text could not be read from the document: no repository is available for this form.`,
         tone: 'error',
@@ -2966,33 +2961,14 @@ const TableFieldRenderer = ({
     let failure = ''
     try {
       for (const file of files) {
-        let ocrFieldList: Array<{ name?: string; value?: unknown }> | undefined
-        let ocrJson: string | undefined
-        let ocrText: string | undefined
-        let error: unknown
-        if (isExpenseReimbursement) {
-          const res = await uploadForStaticMetadata(
-            file,
-            hints.map((h) => h.replace(',', ', ')),
-          )
-          error = res.error
-          let payload = res.data
-          if (typeof payload === 'string') {
-            try {
-              payload = JSON.parse(payload)
-            } catch {
-              payload = null
-            }
-          }
-          ocrFieldList = payload?.ocrResult
-          ocrText =
-            typeof payload?.ocrText === 'string' ? payload.ocrText : undefined
-        } else {
-          const res = await uploadForOcr(ocrRepositoryId || '', file, hints)
-          error = res.error
-          ocrFieldList = res.data?.ocrFieldList
-          ocrJson = res.data?.ocrJson
-        }
+        const res = await uploadForOcr(ocrRepositoryId, file, hints)
+        const error: unknown = res.error
+        const ocrFieldList:
+          Array<{ name?: string; value?: unknown }> | undefined =
+          res.data?.ocrFieldList
+        const ocrJson: string | undefined = res.data?.ocrJson
+        const ocrText: string | undefined =
+          typeof res.data?.ocrText === 'string' ? res.data.ocrText : undefined
         if (error || !ocrFieldList) {
           failure = String(error || 'no data was returned')
           console.warn('[table uploadForOcr] OCR extraction warning:', failure)
