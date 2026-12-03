@@ -32,6 +32,7 @@ public sealed class LargeUploadController : ControllerBase
     }
 
     /// <summary>POST api/uploadAndIndex/large/init — start a large upload.</summary>
+    [SaaSApp.Api.Filters.RequiresCredits]
     [HttpPost("/api/uploadAndIndex/large/init")]
     [ProducesResponseType(typeof(LargeUploadSession), StatusCodes.Status200OK)]
     public Task<IActionResult> Init([FromBody] LargeUploadInitRequest request, CancellationToken cancellationToken) =>

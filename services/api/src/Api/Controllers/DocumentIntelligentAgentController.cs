@@ -20,6 +20,7 @@ namespace SaaSApp.Api.Controllers;
 [ApiController]
 [Route("api/repositories/document-intelligent-agent")]
 [Authorize(Policy = AuthorizationPolicies.TenantUser)]
+[SaaSApp.Api.Filters.RequiresCredits]
 public sealed class DocumentIntelligentAgentController : ControllerBase
 {
     private readonly IDocumentIntelligentAgentClient _client;

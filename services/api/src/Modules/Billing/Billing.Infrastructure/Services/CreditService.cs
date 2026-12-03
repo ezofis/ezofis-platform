@@ -60,17 +60,21 @@ public sealed class CreditService : ICreditService
                 "Your Credit Balance is not listed for this month.");
         }
 
-        if (creditMaster.BalanceCredit < creditToConsume)
+        // One conditional UPDATE: two actions racing for the last credit can't both take it (read-then-save could
+        // let both through and push the balance below 0).
+        var modifiedBy = userId?.ToString("D");
+        var charged = await db.CreditMasters
+            .Where(c => c.Id == creditMaster.Id && c.BalanceCredit >= creditToConsume)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(c => c.BalanceCredit, c => c.BalanceCredit - creditToConsume)
+                .SetProperty(c => c.OverallConsumedCredit, c => (c.OverallConsumedCredit ?? 0) + creditToConsume)
+                .SetProperty(c => c.ModifiedAt, nowUtc)
+                .SetProperty(c => c.ModifiedBy, modifiedBy),
+                cancellationToken);
+        if (charged == 0)
         {
             return new CreditUpdateResult(CreditUpdateStatus.LimitExceeded, "credit limit exceeded");
         }
-
-        creditMaster.BalanceCredit -= creditToConsume;
-        creditMaster.OverallConsumedCredit = (creditMaster.OverallConsumedCredit ?? 0) + creditToConsume;
-        creditMaster.ModifiedAt = nowUtc;
-        creditMaster.ModifiedBy = userId?.ToString("D");
-
-        await db.SaveChangesAsync(cancellationToken);
 
         var tableSuffix = GetTransactionTableSuffix(nowUtc);
         await EnsureCreditTransactionTableAsync(tableSuffix, cancellationToken);
@@ -96,6 +100,19 @@ public sealed class CreditService : ICreditService
         rows.OrderByDescending(c => string.Equals(c.CreditType, "Standard", StringComparison.OrdinalIgnoreCase))
             .ThenByDescending(c => c.BalanceCredit)
             .FirstOrDefault();
+
+    public async Task<int?> GetAvailableCreditAsync(Guid tenantId, CancellationToken cancellationToken = default)
+    {
+        var nowIst = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, IndiaTimeZone());
+        await using var db = await _catalogFactory.CreateDbContextAsync(cancellationToken);
+        var rows = await db.CreditMasters.AsNoTracking()
+            .Where(c => c.TenantId == tenantId
+                        && c.AllocationMonth == nowIst.Month
+                        && c.AllocationYear == nowIst.Year
+                        && !c.IsDeleted)
+            .ToListAsync(cancellationToken);
+        return PickMain(rows.Where(c => !IsDocumentSummaryType(c.CreditType)))?.BalanceCredit;
+    }
 
     public async Task<CreditMasterDto?> GetCreditMasterAsync(
         Guid tenantId,

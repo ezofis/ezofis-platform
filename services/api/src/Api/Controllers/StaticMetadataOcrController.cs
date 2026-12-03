@@ -23,6 +23,7 @@ namespace SaaSApp.Api.Controllers;
 [ApiController]
 [Route("api/ocr/static-metadata")]
 [Authorize(Policy = AuthorizationPolicies.TenantUser)]
+[SaaSApp.Api.Filters.RequiresCredits]
 public sealed class StaticMetadataOcrController : ControllerBase
 {
     private readonly IStaticMetadataOcrClient _client;

@@ -8,6 +8,12 @@ public interface ICreditService
         CreditUpdateRequest request,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Credits left this month in the allocation a general charge would use (the same row
+    /// <see cref="UpdateCreditAsync"/> picks). Null when the tenant has no allocation row for the month.
+    /// </summary>
+    Task<int?> GetAvailableCreditAsync(Guid tenantId, CancellationToken cancellationToken = default);
+
     Task<CreditMasterDto?> GetCreditMasterAsync(
         Guid tenantId,
         int? allocationMonth = null,

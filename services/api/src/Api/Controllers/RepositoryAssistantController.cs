@@ -14,6 +14,7 @@ namespace SaaSApp.Api.Controllers;
 [ApiController]
 [Route("api/repositories/assistant")]
 [Authorize(Policy = AuthorizationPolicies.TenantUser)]
+[SaaSApp.Api.Filters.RequiresCredits]
 public sealed class RepositoryAssistantController : ControllerBase
 {
     private readonly IRepositoryPythonAssistantClient _client;

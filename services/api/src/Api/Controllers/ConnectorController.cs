@@ -234,6 +234,7 @@ public sealed class ConnectorController : ControllerBase
     }
 
     /// <summary>Upload a file to the connected storage provider.</summary>
+    [SaaSApp.Api.Filters.RequiresCredits]
     [HttpPost("{id:guid}/files/upload")]
     [DisableRequestSizeLimit]
     [RequestFormLimits(MultipartBodyLengthLimit = 104_857_600)]

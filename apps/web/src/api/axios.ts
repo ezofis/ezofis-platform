@@ -3,6 +3,10 @@ import axios, {
   type AxiosResponse,
   type InternalAxiosRequestConfig,
 } from 'axios'
+import {
+  isCreditsExhausted,
+  showCreditsExhausted,
+} from '../features/credits/creditsExhausted'
 import { isAuthEntryPath, reloadToSignIn } from '../lib/branding/session'
 import usePortalSessionStore, {
   getActivePortalAccessToken,
@@ -147,6 +151,11 @@ const handleResponseError = (error: AxiosError) => {
 
   if (axios.isCancel(error)) {
     return Promise.reject(error)
+  }
+
+  // Hard block at 0 credits (uploads, workflow starts, AI): one app-wide dialog. The caller still gets the error.
+  if (isCreditsExhausted(error.response?.status, error.response?.data)) {
+    showCreditsExhausted(error.response?.data)
   }
 
   if (error.response?.status === 401) {
