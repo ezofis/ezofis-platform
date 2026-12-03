@@ -268,6 +268,7 @@ export interface Question {
       currencyParentFieldId?: string
       customDefaultValue?: any
       customOptions?: string
+      optionDetails?: Record<string, { description?: string; tag?: string }>
       dateDefaultValueType?: 'CUSTOM' | 'TODAY' | 'PARENT_FIELD'
       decimalPrecision?: number
       defaultCountryCode?: string

@@ -70,6 +70,8 @@ import {
   updatePhoneFieldValue,
   withExtraFieldOptions,
 } from '../utils/fieldRendering'
+import ChoiceCards from '@/components/common/ChoiceCards'
+import { hasChoiceCards } from '@/helpers/choiceDetails'
 import CompactDropzone from './CompactDropzone'
 import MasterFillSync from './MasterFillSync'
 import MasterPreselectSync from './MasterPreselectSync'
@@ -172,6 +174,7 @@ const ChoiceRadioGroupField = ({
   }, [options, field])
 
   const allOptions = [...baseOptions, ...customList]
+  const showCards = hasChoiceCards(field, allOptions)
 
   const optionsPerLine = specific.optionsPerLine ?? 3
   const isAutoFlex = optionsPerLine === 0
@@ -248,53 +251,64 @@ const ChoiceRadioGroupField = ({
           loading && 'hidden',
         )}
       >
-        <div
-          className={cn(
-            'w-full gap-x-4 gap-y-1',
-            isAutoFlex ? 'flex flex-wrap items-center' : 'grid',
-          )}
-          style={
-            !isAutoFlex
-              ? {
-                  gridTemplateColumns: `repeat(${effectiveCols}, minmax(0, 1fr))`,
-                }
-              : undefined
-          }
-        >
-          {allOptions.map((opt, i) => {
-            const isSelected = selectedValue === opt
-            return (
-              <div
-                key={i}
-                className={cn(
-                  'flex min-h-8 min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-13 transition-colors',
-                  isAutoFlex ? 'shrink-0' : '',
-                  readOnly
-                    ? 'cursor-not-allowed text-gray-10'
-                    : 'cursor-pointer text-gray-12 hover:bg-gray-2 active:bg-gray-3',
-                  isSelected && !readOnly && 'font-medium text-gray-13',
-                )}
-                onClick={() => !readOnly && onChange(opt)}
-              >
+        {showCards ? (
+          <ChoiceCards
+            columns={optionsPerLine}
+            disabled={readOnly}
+            field={field}
+            options={allOptions}
+            selected={[selectedValue]}
+            onSelect={onChange}
+          />
+        ) : (
+          <div
+            className={cn(
+              'w-full gap-x-4 gap-y-1',
+              isAutoFlex ? 'flex flex-wrap items-center' : 'grid',
+            )}
+            style={
+              !isAutoFlex
+                ? {
+                    gridTemplateColumns: `repeat(${effectiveCols}, minmax(0, 1fr))`,
+                  }
+                : undefined
+            }
+          >
+            {allOptions.map((opt, i) => {
+              const isSelected = selectedValue === opt
+              return (
                 <div
+                  key={i}
                   className={cn(
-                    'flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors',
-                    isSelected
-                      ? readOnly
-                        ? 'border-gray-8 bg-gray-8'
-                        : 'border-primary-9 bg-primary-9'
-                      : 'border-gray-5 bg-surface',
+                    'flex min-h-8 min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-13 transition-colors',
+                    isAutoFlex ? 'shrink-0' : '',
+                    readOnly
+                      ? 'cursor-not-allowed text-gray-10'
+                      : 'cursor-pointer text-gray-12 hover:bg-gray-2 active:bg-gray-3',
+                    isSelected && !readOnly && 'font-medium text-gray-13',
                   )}
+                  onClick={() => !readOnly && onChange(opt)}
                 >
-                  {isSelected && (
-                    <span className='size-1.5 rounded-full bg-white' />
-                  )}
+                  <div
+                    className={cn(
+                      'flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors',
+                      isSelected
+                        ? readOnly
+                          ? 'border-gray-8 bg-gray-8'
+                          : 'border-primary-9 bg-primary-9'
+                        : 'border-gray-5 bg-surface',
+                    )}
+                  >
+                    {isSelected && (
+                      <span className='size-1.5 rounded-full bg-white' />
+                    )}
+                  </div>
+                  <span className='truncate'>{opt}</span>
                 </div>
-                <span className='truncate'>{opt}</span>
-              </div>
-            )
-          })}
-        </div>
+              )
+            })}
+          </div>
+        )}
 
         {!readOnly &&
           (specific.allowCustomEntries || specific.allowToAddNewOptions) && (
@@ -376,6 +390,7 @@ const ChoiceCheckboxGroupField = ({
   }, [options, field])
 
   const allOptions = [...baseOptions, ...customList]
+  const showCards = hasChoiceCards(field, allOptions)
 
   const optionsPerLine = specific.optionsPerLine ?? 3
   const isAutoFlex = optionsPerLine === 0
@@ -465,53 +480,65 @@ const ChoiceCheckboxGroupField = ({
           loading && 'hidden',
         )}
       >
-        <div
-          className={cn(
-            'w-full gap-x-4 gap-y-1',
-            isAutoFlex ? 'flex flex-wrap items-center' : 'grid',
-          )}
-          style={
-            !isAutoFlex
-              ? {
-                  gridTemplateColumns: `repeat(${effectiveCols}, minmax(0, 1fr))`,
-                }
-              : undefined
-          }
-        >
-          {allOptions.map((opt, i) => {
-            const isSelected = selectedList.includes(opt)
-            return (
-              <div
-                key={i}
-                className={cn(
-                  'flex min-h-8 min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-13 transition-colors',
-                  isAutoFlex ? 'shrink-0' : '',
-                  readOnly
-                    ? 'cursor-not-allowed text-gray-10'
-                    : 'cursor-pointer text-gray-12 hover:bg-gray-2 active:bg-gray-3',
-                  isSelected && !readOnly && 'font-medium text-gray-13',
-                )}
-                onClick={() => handleToggle(opt)}
-              >
+        {showCards ? (
+          <ChoiceCards
+            columns={optionsPerLine}
+            disabled={readOnly}
+            field={field}
+            options={allOptions}
+            selected={selectedList}
+            multiple
+            onSelect={handleToggle}
+          />
+        ) : (
+          <div
+            className={cn(
+              'w-full gap-x-4 gap-y-1',
+              isAutoFlex ? 'flex flex-wrap items-center' : 'grid',
+            )}
+            style={
+              !isAutoFlex
+                ? {
+                    gridTemplateColumns: `repeat(${effectiveCols}, minmax(0, 1fr))`,
+                  }
+                : undefined
+            }
+          >
+            {allOptions.map((opt, i) => {
+              const isSelected = selectedList.includes(opt)
+              return (
                 <div
+                  key={i}
                   className={cn(
-                    'flex size-4 shrink-0 items-center justify-center rounded border transition-colors',
-                    isSelected
-                      ? readOnly
-                        ? 'border-gray-8 bg-gray-8 text-white'
-                        : 'border-primary-9 bg-primary-9 text-white'
-                      : 'border-gray-5 bg-surface',
+                    'flex min-h-8 min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-13 transition-colors',
+                    isAutoFlex ? 'shrink-0' : '',
+                    readOnly
+                      ? 'cursor-not-allowed text-gray-10'
+                      : 'cursor-pointer text-gray-12 hover:bg-gray-2 active:bg-gray-3',
+                    isSelected && !readOnly && 'font-medium text-gray-13',
                   )}
+                  onClick={() => handleToggle(opt)}
                 >
-                  {isSelected && (
-                    <Icon height={10} name='lucide:check' width={10} />
-                  )}
+                  <div
+                    className={cn(
+                      'flex size-4 shrink-0 items-center justify-center rounded border transition-colors',
+                      isSelected
+                        ? readOnly
+                          ? 'border-gray-8 bg-gray-8 text-white'
+                          : 'border-primary-9 bg-primary-9 text-white'
+                        : 'border-gray-5 bg-surface',
+                    )}
+                  >
+                    {isSelected && (
+                      <Icon height={10} name='lucide:check' width={10} />
+                    )}
+                  </div>
+                  <span className='truncate'>{opt}</span>
                 </div>
-                <span className='truncate'>{opt}</span>
-              </div>
-            )
-          })}
-        </div>
+              )
+            })}
+          </div>
+        )}
 
         {!readOnly &&
           (specific.allowCustomEntries || specific.allowToAddNewOptions) && (
