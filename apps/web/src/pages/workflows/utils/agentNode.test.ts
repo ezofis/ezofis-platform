@@ -299,14 +299,14 @@ describe('AP result of an agent step', () => {
 })
 
 describe('form note switch', () => {
-  it('is on for new nodes and for older nodes without the setting', () => {
-    expect(isFormNoteOn(createAgentNode('document-preparation'))).toBe(true)
-    expect(isFormNoteOn({ inputs: {} })).toBe(true)
-    expect(isFormNoteOn({})).toBe(true)
+  it('is off for new nodes and for older nodes without the setting', () => {
+    expect(isFormNoteOn(createAgentNode('document-preparation'))).toBe(false)
+    expect(isFormNoteOn({ inputs: {} })).toBe(false)
+    expect(isFormNoteOn({})).toBe(false)
   })
 
-  it('is off only when the node turned it off', () => {
+  it('is on only when the node turned it on', () => {
+    expect(isFormNoteOn({ inputs: { formNote: 'on' } })).toBe(true)
     expect(isFormNoteOn({ inputs: { formNote: 'off' } })).toBe(false)
-    expect(isFormNoteOn({ inputs: { formNote: 'auto' } })).toBe(true)
   })
 })

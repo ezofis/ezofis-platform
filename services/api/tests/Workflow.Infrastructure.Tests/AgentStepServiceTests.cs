@@ -481,10 +481,13 @@ public sealed class AgentStepServiceTests
     private static string FormNoteText(JsonElement file) =>
         System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(file.GetProperty("content_b64").GetString()!));
 
+    private static AgentNodeSettings FormNoteNode(string? mode = AgentFormNoteModes.On) =>
+        Node("act_prep") with { Inputs = new AgentNodeInputs { FormNote = mode } };
+
     [Fact]
     public async Task A_form_ticket_without_email_gets_its_answers_as_Form_md_after_the_attachments()
     {
-        var rig = Build("act_prep", null, Envelope("document-preparation.prepared"));
+        var rig = Build("act_prep", FormNoteNode(), Envelope("document-preparation.prepared"));
         rig.Env.Files.Add(File("site-photo.pdf", "inbox/site-photo.pdf", 10_000_000));
         rig.Env.FormAnswers.Add(new AgentFormAnswer("Project / site", "Project A"));
         rig.Env.FormAnswers.Add(new AgentFormAnswer("Survey completed by", "Raja"));
@@ -501,7 +504,7 @@ public sealed class AgentStepServiceTests
     [Fact]
     public async Task A_ticket_with_an_email_gets_no_form_note()
     {
-        var rig = Build("act_prep", null, Envelope("document-preparation.prepared"));
+        var rig = Build("act_prep", FormNoteNode(), Envelope("document-preparation.prepared"));
         rig.Env.Files.Add(File("RFQ.EML", "inbox/rfq.eml", 10_000_000));
         rig.Env.FormAnswers.Add(new AgentFormAnswer("Project / site", "Project A"));
         await rig.Service.ExecuteAsync(Args("act_prep"), "j");
@@ -510,11 +513,13 @@ public sealed class AgentStepServiceTests
         Assert.Equal(0, rig.Env.FormAnswerCalls);
     }
 
-    [Fact]
-    public async Task The_form_note_can_be_turned_off_on_the_node()
+    [Theory]
+    [InlineData(null)] // existing nodes have no setting: their inputs stay exactly as before
+    [InlineData("off")]
+    [InlineData("auto")]
+    public async Task The_form_note_is_off_unless_the_node_turned_it_on(string? mode)
     {
-        var node = Node("act_prep") with { Inputs = new AgentNodeInputs { FormNote = "OFF" } };
-        var rig = Build("act_prep", node, Envelope("document-preparation.prepared"));
+        var rig = Build("act_prep", FormNoteNode(mode), Envelope("document-preparation.prepared"));
         rig.Env.FormAnswers.Add(new AgentFormAnswer("Project / site", "Project A"));
         await rig.Service.ExecuteAsync(Args("act_prep"), "j");
         Assert.Empty(Inputs(rig).GetProperty("files").EnumerateArray());
@@ -524,7 +529,7 @@ public sealed class AgentStepServiceTests
     [Fact]
     public async Task No_filled_answers_means_no_form_note()
     {
-        var rig = Build("act_prep", null, Envelope("document-preparation.prepared"));
+        var rig = Build("act_prep", FormNoteNode(), Envelope("document-preparation.prepared"));
         await rig.Service.ExecuteAsync(Args("act_prep"), "j");
         Assert.Empty(Inputs(rig).GetProperty("files").EnumerateArray());
         Assert.Equal(1, rig.Env.FormAnswerCalls);
@@ -533,7 +538,7 @@ public sealed class AgentStepServiceTests
     [Fact]
     public async Task A_form_that_cannot_be_read_leaves_the_note_out_and_the_agent_still_runs()
     {
-        var rig = Build("act_prep", null, Envelope("document-preparation.prepared"));
+        var rig = Build("act_prep", FormNoteNode(), Envelope("document-preparation.prepared"));
         rig.Env.Files.Add(File("a.pdf", "inbox/a.pdf", 10_000_000));
         rig.Env.FormAnswersThrow = new InvalidOperationException("form table missing");
         await rig.Service.ExecuteAsync(Args("act_prep"), "j");

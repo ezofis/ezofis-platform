@@ -641,12 +641,12 @@ public sealed class AgentStepService : IAgentStepService
 
     /// <summary>
     /// The form note (<see cref="AgentFormNote"/>): for a ticket with no email, its filled form answers as an inline <c>Form.md</c> input
-    /// file. Null when the node turned it off, the ticket has an email, or nothing was filled in. A failure to read the form leaves the
-    /// note out (logged) and never stops the run: the agent still gets the attachments.
+    /// file. Null unless the node turned it on (off by default), when the ticket has an email, or when nothing was filled in. A failure
+    /// to read the form leaves the note out (logged) and never stops the run: the agent still gets the attachments.
     /// </summary>
     private async Task<JsonObject?> BuildFormNoteAsync(AgentStepContext ctx, Guid workflowId, Guid instanceId, IReadOnlyList<AgentInputFile> files, CancellationToken cancellationToken)
     {
-        if (AgentFormNoteModes.IsOff(ctx.Settings.Inputs?.FormNote) || AgentFormNote.HasEmail(files))
+        if (!AgentFormNoteModes.IsOn(ctx.Settings.Inputs?.FormNote) || AgentFormNote.HasEmail(files))
             return null;
         try
         {
