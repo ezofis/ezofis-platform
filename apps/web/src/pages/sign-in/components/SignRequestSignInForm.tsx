@@ -3,13 +3,17 @@ import { useLingui } from '@lingui/react/macro'
 import { useGoogleLogin } from '@react-oauth/google'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { login as ezofisLogin, getSession } from '@/api/v6/auth'
-import { setSocialProof } from '@/api/v6/socialProof'
+import {
+  login as ezofisLogin,
+  getSession,
+  getTwoFactorChallenge,
+} from '@/api/v6/auth'
 import {
   getSignRequestInvitePreview,
   setSignRequestPassword,
   signRequestSocialLogin,
 } from '@/api/v6/folder/signRequest'
+import { setSocialProof } from '@/api/v6/socialProof'
 import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
 import GoogleButton from '@/components/base/button/GoogleButton'
@@ -182,6 +186,13 @@ const SignRequestSignInForm = ({
     })
     if (loginResult.error) {
       setError(String(loginResult.error))
+      setSubmitting(false)
+      return
+    }
+    if (getTwoFactorChallenge(loginResult.data)) {
+      setError(
+        t`Two-factor sign in is on for this account. Sign in from the main sign-in page to enter your code.`,
+      )
       setSubmitting(false)
       return
     }

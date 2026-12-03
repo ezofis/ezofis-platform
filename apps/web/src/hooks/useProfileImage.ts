@@ -1,49 +1,35 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { getProfilePhoto } from '@/api/v6/profilePhoto'
 import authUserStore from '@/stores/authUserStore'
-import { getBaseUrl } from '@/utils/origin'
 
+export const profilePhotoKey = (userId?: string) => ['profile-photo', userId]
+
+/**
+ * The signed-in user's profile photo as an address an <img> can show, or ''
+ * when there is none (initials are shown then). The photo is stored by the
+ * API, so it is the same on every device.
+ */
 export default function useProfileImage() {
-  const session = authUserStore((state) => state.session)
-  const API_URI = getBaseUrl()
-  const defaultUrl = session
-    ? `${API_URI}/user/avatar/${session.tenantId}/${session.id}`
-    : ''
-
-  const [imageUrl, setImageUrl] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return (
-        sessionStorage.getItem('custom-profile-image') ||
-        localStorage.getItem('custom-profile-image') ||
-        defaultUrl
-      )
-    }
-    return defaultUrl
+  const userId = authUserStore((state) => state.session?.id)
+  const { data } = useQuery({
+    enabled: Boolean(userId),
+    queryFn: getProfilePhoto,
+    queryKey: profilePhotoKey(userId),
+    retry: false,
+    staleTime: 5 * 60 * 1000,
   })
 
+  const [imageUrl, setImageUrl] = useState('')
   useEffect(() => {
-    // Keep standard fallback updated if session changes
-    const customImage =
-      sessionStorage.getItem('custom-profile-image') ||
-      localStorage.getItem('custom-profile-image')
-    setImageUrl(customImage || defaultUrl)
-  }, [defaultUrl])
-
-  useEffect(() => {
-    const handleUpdate = () => {
-      const customImage =
-        sessionStorage.getItem('custom-profile-image') ||
-        localStorage.getItem('custom-profile-image')
-      setImageUrl(customImage || defaultUrl)
+    if (!data) {
+      setImageUrl('')
+      return
     }
-
-    window.addEventListener('storage', handleUpdate)
-    window.addEventListener('custom-preferences-updated', handleUpdate)
-
-    return () => {
-      window.removeEventListener('storage', handleUpdate)
-      window.removeEventListener('custom-preferences-updated', handleUpdate)
-    }
-  }, [defaultUrl])
+    const url = URL.createObjectURL(data)
+    setImageUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [data])
 
   return imageUrl
 }

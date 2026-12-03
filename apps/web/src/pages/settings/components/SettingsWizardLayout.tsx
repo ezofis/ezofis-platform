@@ -74,6 +74,8 @@ export type SettingsWizardLayoutProps = {
   hideFooter?: boolean
   /** No page-guide banner above the step (the stepper already says what each step is for). */
   hideGuide?: boolean
+  /** No title block above the stepper (the top bar already names the page). */
+  hideHeader?: boolean
   isBackDisabled?: boolean
   isLoading?: boolean
   /** Creating (never saved) rather than editing: the leave question's wording. */
@@ -111,6 +113,7 @@ export default function SettingsWizardLayout({
   headerTitle,
   hideFooter = false,
   hideGuide = false,
+  hideHeader = false,
   isBackDisabled = false,
   isLoading = false,
   isNewItem = false,
@@ -144,7 +147,7 @@ export default function SettingsWizardLayout({
   const isLastStep = activeStep === steps.length - 1
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   // Settings pages show where you are in the breadcrumb, so the page title block is not repeated.
-  const showHeader = !resolvedModuleTitle
+  const showHeader = !resolvedModuleTitle && !hideHeader
 
   // Unsaved changes: the sidebar, the breadcrumb and closing the tab ask to save or leave.
   const trackChanges = unsavedValue !== undefined

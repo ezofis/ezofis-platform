@@ -296,19 +296,64 @@ public sealed class User : Entity<Guid>, ITenantEntity
         ModifiedAtUtc = DateTime.UtcNow;
     }
 
-    /// <summary>Enable 2FA by storing encrypted TOTP secret.</summary>
+    /// <summary>MFA method value for a code sent by email at sign-in.</summary>
+    public const string MfaMethodEmailOtp = "Email OTP";
+
+    /// <summary>MFA method value for a code from an authenticator app at sign-in.</summary>
+    public const string MfaMethodAuthenticatorOtp = "Authenticator OTP";
+
+    /// <summary>MfaMethods value: sign-in texts a code to the user's mobile number (same wording as the User Management screen).</summary>
+    public const string MfaMethodSmsOtp = "Mobile OTP";
+
+    /// <summary>True when sign-in texts the second-step code to the user's mobile number.</summary>
+    public bool UsesSmsTwoFactor =>
+        string.Equals(MfaMethods?.Trim(), MfaMethodSmsOtp, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True when sign-in sends the second-step code by email (also legacy users with 2FA on and no authenticator secret).</summary>
+    public bool UsesEmailTwoFactor =>
+        string.Equals(MfaMethods?.Trim(), MfaMethodEmailOtp, StringComparison.OrdinalIgnoreCase)
+        || (string.IsNullOrWhiteSpace(MfaMethods) && string.IsNullOrEmpty(TotpSecretEncrypted));
+
+    /// <summary>Enable 2FA with an authenticator app by storing the encrypted TOTP secret.</summary>
     public void EnableTwoFactor(string encryptedTotpSecret)
     {
         TotpSecretEncrypted = encryptedTotpSecret;
         TwoFactorAuthentication = true;
+        MfaMethods = MfaMethodAuthenticatorOtp;
         ModifiedAtUtc = DateTime.UtcNow;
     }
 
-    /// <summary>Disable 2FA and clear TOTP secret.</summary>
+    /// <summary>Enable 2FA with a code sent by email at sign-in (drops any authenticator secret).</summary>
+    public void EnableEmailTwoFactor()
+    {
+        TotpSecretEncrypted = null;
+        TwoFactorAuthentication = true;
+        MfaMethods = MfaMethodEmailOtp;
+        ModifiedAtUtc = DateTime.UtcNow;
+    }
+
+    /// <summary>Enable 2FA with codes texted to the mobile number; drops any authenticator secret.</summary>
+    public void EnableSmsTwoFactor()
+    {
+        TotpSecretEncrypted = null;
+        TwoFactorAuthentication = true;
+        MfaMethods = MfaMethodSmsOtp;
+        ModifiedAtUtc = DateTime.UtcNow;
+    }
+
+    /// <summary>Disable 2FA and clear the TOTP secret and method.</summary>
     public void DisableTwoFactor()
     {
         TotpSecretEncrypted = null;
         TwoFactorAuthentication = false;
+        MfaMethods = null;
+        ModifiedAtUtc = DateTime.UtcNow;
+    }
+
+    /// <summary>Set the stored path of the profile photo, or clear it with null.</summary>
+    public void SetAvatar(string? avatarPath)
+    {
+        AvatarPath = string.IsNullOrWhiteSpace(avatarPath) ? null : avatarPath.Trim();
         ModifiedAtUtc = DateTime.UtcNow;
     }
 

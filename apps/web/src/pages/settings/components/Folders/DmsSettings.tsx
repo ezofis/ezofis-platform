@@ -974,7 +974,7 @@ export default function DmsFolderConfiguration({
       if (error) {
         showToast({
           message: error,
-          variant: 'warning',
+          variant: 'error',
         })
         return false
       }
@@ -2532,7 +2532,7 @@ export default function DmsFolderConfiguration({
         if (piiError) {
           showToast({
             message: t`Folder saved, but the extra sensitive values were not saved: ${piiError}`,
-            variant: 'warning',
+            variant: 'error',
           })
         }
       }

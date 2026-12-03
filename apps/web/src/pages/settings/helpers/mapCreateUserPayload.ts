@@ -65,7 +65,10 @@ export const mapDraftUserToCreatePayload = (
     'location': user.location,
     'LoginType': mapLoginTypeToApi(user.loginType),
     'Manager': user.manager,
-    'MFA Methods': (user.mfaMethods ?? []).join(', '),
+    // Sign-in reads "Authenticator OTP" (EzofisAuthService.ResolveMfaMethod).
+    'MFA Methods': (user.mfaMethods ?? [])
+      .map((m) => (m === 'Authenticator App' ? 'Authenticator OTP' : m))
+      .join(', '),
     'MFAuthentication': user.mfaEnabled ? 'Yes' : 'No',
     'passwordExpiryDays': user.passwordExpiryDays,
     'phoneNo': user.phoneNumber,

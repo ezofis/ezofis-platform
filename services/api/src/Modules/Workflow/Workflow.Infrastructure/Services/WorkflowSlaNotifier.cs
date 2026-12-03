@@ -66,7 +66,7 @@ public sealed class WorkflowSlaNotifier
     /// prefix is kept; without a usable country code the number is returned as-is (the SMS sender then
     /// applies <c>Sms:Twilio:DefaultCountryCode</c>).
     /// </summary>
-    internal static string? ComposePhone(string? phoneNo, string? countryCode)
+    public static string? ComposePhone(string? phoneNo, string? countryCode)
     {
         var phone = phoneNo?.Trim();
         if (string.IsNullOrEmpty(phone))
