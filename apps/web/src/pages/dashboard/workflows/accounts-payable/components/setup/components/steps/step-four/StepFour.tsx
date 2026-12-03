@@ -151,6 +151,8 @@ const getStorageProviderCode = (system?: string) => {
       return 'GOOGLE_DRIVE'
     case 'GCP':
       return 'GCP'
+    case 'On-premise share':
+      return 'ONPREM_SHARE'
     case 'OneDrive':
     case 'One Drive':
       return 'ONE_DRIVE'
