@@ -3,7 +3,7 @@ import { useGoogleLogin } from '@react-oauth/google'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { type FormEvent, useEffect, useState } from 'react'
 import apiRouter from '@/api/apiRouter'
-import authApiV6 from '@/api/v6/auth'
+import authApiV6, { getTwoFactorChallenge } from '@/api/v6/auth'
 import { setSocialProof } from '@/api/v6/socialProof'
 import showToast from '@/components/base/toast/showToast'
 import { redirectAfterLogin } from '@/pages/sign-in/utils/redirectAfterLogin'
@@ -173,6 +173,10 @@ export function LoginScreen({ onSignIn }: LoginScreenProps) {
           })),
         )
         setShowTenantList(true)
+      } else if (getTwoFactorChallenge(data)) {
+        setError(
+          'Two-factor sign in is on for this account. Sign in from the main sign-in page to enter your code.',
+        )
       } else {
         showToast({ message: 'Successfully logged in', variant: 'success' })
         onSignIn?.({ password, username: email })

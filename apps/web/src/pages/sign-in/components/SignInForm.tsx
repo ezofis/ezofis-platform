@@ -6,13 +6,14 @@ import { useNavigate } from '@tanstack/react-router'
 import { useSearch } from '@tanstack/react-router'
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
+import type { TwoFactorChallenge } from '@/api/v6/auth'
 import apiRouter from '@/api/apiRouter'
 import { loginClassic, socialLoginClassic } from '@/api/v5/classicAuth'
 import {
   lookupLoginDirectories,
   lookupSocialDirectories,
 } from '@/api/v5/loginDirectories'
-import authApiV6 from '@/api/v6/auth'
+import authApiV6, { getTwoFactorChallenge } from '@/api/v6/auth'
 import {
   type PendingSignupDetails,
   resumePendingSignup,
@@ -45,6 +46,7 @@ import cn from '@/utils/cn'
 import { setToLocalStorage } from '@/utils/local-storage'
 import { resolveAuthPath, useIsWhiteLabel } from '@/utils/whiteLabel'
 import { redirectAfterLogin } from '../utils/redirectAfterLogin'
+import TwoFactorSignInStep from './TwoFactorSignInStep'
 
 export type SignedInIdentity = {
   accessToken: string
@@ -176,6 +178,12 @@ const SignInForm = ({
     'version',
   )
   const [versionFilter, setVersionFilter] = useState<'v5' | 'v6' | null>(null)
+  // Two-factor sign in: the password was right, the code step is next.
+  const [twoFactor, setTwoFactor] = useState<null | {
+    challenge: TwoFactorChallenge
+    email: string
+    tenantId?: number | string
+  }>(null)
 
   // === environment-based flags (computed in Vue) ===
   const origin =
@@ -268,6 +276,18 @@ const SignInForm = ({
     signedEmail: string,
     usedTenantId?: string | number,
   ) => {
+    const challenge = getTwoFactorChallenge(data)
+    if (challenge) {
+      setShowTenantListModal(false)
+      setTwoFactor({
+        challenge,
+        email: signedEmail,
+        tenantId: usedTenantId ?? challenge.tenantId,
+      })
+      return
+    }
+    // After a 2FA code the code screen stays up (showing "Signing you in…") until the app has moved on,
+    // so the sign-in form does not flash back while the session loads.
     if (onSignedIn) {
       const identity = asIdentityRecord(data) || {}
       const accessToken = extractAccessToken(data)
@@ -836,6 +856,31 @@ const SignInForm = ({
           ? 'APP'
           : 'EZOFIS'
     welcomeDescription = t`Hi, Welcome back to ${appName}`
+  }
+
+  if (twoFactor) {
+    return (
+      <TwoFactorSignInStep
+        challenge={twoFactor.challenge}
+        email={twoFactor.email}
+        persistIdentity={persistIdentity}
+        onBack={() => {
+          setTwoFactor(null)
+          setPassword('')
+          setError(null)
+        }}
+        onResend={async () => {
+          await signIn(twoFactor.tenantId)
+          showToast({
+            message: t`We sent a new code to ${twoFactor.email}.`,
+            variant: 'success',
+          })
+        }}
+        onSignedIn={(data) =>
+          completeSignIn(data, twoFactor.email, twoFactor.tenantId)
+        }
+      />
+    )
   }
 
   // Account picker (multiple V6 tenants) vs version picker (Current vs Classic)

@@ -3,7 +3,7 @@ import { useLingui } from '@lingui/react/macro'
 import { useGoogleLogin } from '@react-oauth/google'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import authApiV6 from '@/api/v6/auth'
+import authApiV6, { getTwoFactorChallenge } from '@/api/v6/auth'
 import { setSocialProof } from '@/api/v6/socialProof'
 import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
@@ -132,7 +132,7 @@ const ShareSignInForm = ({ email, shareToken }: Props) => {
       return
     }
 
-    const { error: apiError } = await authApiV6.login({
+    const { data: loginData, error: apiError } = await authApiV6.login({
       email,
       password,
       tenantId: shareCtx.sourceTenantId,
@@ -151,6 +151,11 @@ const ShareSignInForm = ({ email, shareToken }: Props) => {
       } else {
         setError(apiError)
       }
+      setSubmitting(false)
+    } else if (getTwoFactorChallenge(loginData)) {
+      setError(
+        t`Two-factor sign in is on for this account. Sign in from the main sign-in page to enter your code.`,
+      )
       setSubmitting(false)
     } else {
       handleLoggedNavigation()

@@ -163,6 +163,12 @@ const normalizeYesNoFlag = (value: unknown) => {
   )
 }
 
+/** The server stores "Authenticator OTP" (set up in My Account); this screen calls it "Authenticator App". */
+export const toUiMfaMethod = (method: string): string =>
+  method.trim().toLowerCase() === 'authenticator otp'
+    ? 'Authenticator App'
+    : method
+
 const extractMfaMethods = (raw: Record<string, any>): string[] => {
   const candidates = [
     raw.mfaMethods,
@@ -378,7 +384,7 @@ export const mapApiUserToSettingsUser = (
         raw.MfaEnabled ??
         true,
     ),
-    mfaMethods: extractMfaMethods(raw),
+    mfaMethods: extractMfaMethods(raw).map(toUiMfaMethod),
     passwordExpiryDays: Number(
       raw.passwordExpiryDays || raw.PasswordExpiryDays || 90,
     ),

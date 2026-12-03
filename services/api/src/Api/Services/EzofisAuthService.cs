@@ -18,9 +18,14 @@ namespace SaaSApp.Api.Services;
 public sealed class EzofisAuthService : IEzofisAuthService
 {
     private const string PendingLoginCacheKeyPrefix = "2fa_login_";
-    private const string MfaMethodEmailOtp = "Email OTP";
-    private const string MfaMethodAuthenticatorOtp = "Authenticator OTP";
+    private const string MfaMethodEmailOtp = SaaSApp.Users.Domain.Entities.User.MfaMethodEmailOtp;
+    private const string MfaMethodSmsOtp = SaaSApp.Users.Domain.Entities.User.MfaMethodSmsOtp;
+    private const string MfaMethodAuthenticatorOtp = SaaSApp.Users.Domain.Entities.User.MfaMethodAuthenticatorOtp;
+    /// <summary>Authenticator chosen but not linked yet: sign-in shows a QR code and links the app with its first code.</summary>
+    private const string MfaMethodAuthenticatorSetup = "Authenticator Setup";
     private static readonly TimeSpan PendingLoginExpiry = TimeSpan.FromMinutes(5);
+    /// <summary>Longer for a first sign-in that links an authenticator: installing the app and scanning take time.</summary>
+    private static readonly TimeSpan PendingSetupExpiry = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan AccessTokenExpiry = TimeSpan.FromDays(1);
 
     private readonly IUserRepository _userRepository;
@@ -29,6 +34,7 @@ public sealed class EzofisAuthService : IEzofisAuthService
     private readonly IRepositorySignRequestService _signRequestService;
     private readonly ITwoFactorService _twoFactorService;
     private readonly ILoginEmailOtpService _loginEmailOtp;
+    private readonly ILoginSmsOtpService _loginSmsOtp;
     private readonly ISocialTokenVerifier _socialTokenVerifier;
     private readonly IMemoryCache _cache;
     private readonly IConfiguration _configuration;
@@ -42,7 +48,9 @@ public sealed class EzofisAuthService : IEzofisAuthService
         string? EmailOtp,
         string? LoggedFrom,
         string? IpAddress,
-        string? UserAgent);
+        string? UserAgent,
+        bool Social = false,
+        string? SetupSecret = null);
 
     public EzofisAuthService(
         IUserRepository userRepository,
@@ -51,6 +59,7 @@ public sealed class EzofisAuthService : IEzofisAuthService
         IRepositorySignRequestService signRequestService,
         ITwoFactorService twoFactorService,
         ILoginEmailOtpService loginEmailOtp,
+        ILoginSmsOtpService loginSmsOtp,
         IMemoryCache cache,
         IConfiguration configuration,
         LoginHistoryStore loginHistory,
@@ -65,6 +74,7 @@ public sealed class EzofisAuthService : IEzofisAuthService
         _signRequestService = signRequestService;
         _twoFactorService = twoFactorService;
         _loginEmailOtp = loginEmailOtp;
+        _loginSmsOtp = loginSmsOtp;
         _cache = cache;
         _configuration = configuration;
         _loginHistory = loginHistory;
@@ -138,31 +148,7 @@ public sealed class EzofisAuthService : IEzofisAuthService
         }
 
         if (user.TwoFactorAuthentication)
-        {
-            var method = ResolveMfaMethod(user);
-            var tempToken = Guid.NewGuid().ToString("N");
-            string? emailOtp = null;
-            string? message = null;
-
-            if (string.Equals(method, MfaMethodEmailOtp, StringComparison.OrdinalIgnoreCase))
-            {
-                emailOtp = await _loginEmailOtp.SendLoginOtpAsync(user.Email, user.DisplayName, cancellationToken);
-                message = "OTP sent to email";
-            }
-
-            _cache.Set(
-                PendingLoginCacheKeyPrefix + tempToken,
-                new PendingTwoFactorLogin(user.Id.ToString(), tenantId, method, emailOtp, loggedFrom, ipAddress, userAgent),
-                PendingLoginExpiry);
-
-            return new LoginRequiresTwoFactor(
-                tempToken,
-                tenantId,
-                user.Id,
-                (int)PendingLoginExpiry.TotalSeconds,
-                method,
-                message);
-        }
+            return await StartTwoFactorAsync(user, tenantId, loggedFrom, ipAddress, userAgent, social: false, cancellationToken);
 
         var success = BuildLoginSuccess(user, tenantId, AuthenticationMethods.PasswordOnly);
         await RecordLoginHistoryAsync(user.Id, tenantId, user.Email, loggedFrom, ipAddress, userAgent, cancellationToken);
@@ -462,7 +448,12 @@ public sealed class EzofisAuthService : IEzofisAuthService
 
         var codeTrimmed = code.Trim().Replace(" ", "", StringComparison.Ordinal);
         var verified = false;
-        if (string.Equals(cached.Method, MfaMethodEmailOtp, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(cached.Method, MfaMethodAuthenticatorSetup, StringComparison.Ordinal))
+        {
+            verified = await _twoFactorService.EnableWithSecretAsync(cached.UserId, cached.SetupSecret ?? "", codeTrimmed, cancellationToken);
+        }
+        else if (string.Equals(cached.Method, MfaMethodEmailOtp, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(cached.Method, MfaMethodSmsOtp, StringComparison.OrdinalIgnoreCase))
         {
             verified = !string.IsNullOrEmpty(cached.EmailOtp)
                 && string.Equals(cached.EmailOtp, codeTrimmed, StringComparison.Ordinal);
@@ -482,11 +473,14 @@ public sealed class EzofisAuthService : IEzofisAuthService
             throw new UnauthorizedAccessException("User not found.");
 
         // Password and the second step both passed: the only place a token gets the two-step claim.
-        var success = BuildLoginSuccess(user, cached.TenantId, AuthenticationMethods.PasswordAndSecondStep);
-        await RecordLoginHistoryAsync(
-            user.Id, cached.TenantId, user.Email, cached.LoggedFrom, cached.IpAddress, cached.UserAgent, cancellationToken);
+        // A Google / Microsoft sign-in had no password, so it keeps the claims of a normal social sign-in.
+        var amr = cached.Social ? null : AuthenticationMethods.PasswordAndSecondStep;
+        var success = BuildLoginSuccess(user, cached.TenantId, amr);
+        if (!cached.Social)
+            await RecordLoginHistoryAsync(
+                user.Id, cached.TenantId, user.Email, cached.LoggedFrom, cached.IpAddress, cached.UserAgent, cancellationToken);
         return await WithRefreshTokenAsync(
-            success, cached.TenantId, cached.LoggedFrom, cached.UserAgent, cached.IpAddress, AuthenticationMethods.PasswordAndSecondStep, cancellationToken);
+            success, cached.TenantId, cached.LoggedFrom, cached.UserAgent, cached.IpAddress, amr, cancellationToken);
     }
 
     private async Task RecordLoginHistoryAsync(
@@ -518,8 +512,12 @@ public sealed class EzofisAuthService : IEzofisAuthService
         var method = user.MfaMethods?.Trim();
         if (string.Equals(method, MfaMethodEmailOtp, StringComparison.OrdinalIgnoreCase))
             return MfaMethodEmailOtp;
-        if (string.Equals(method, MfaMethodAuthenticatorOtp, StringComparison.OrdinalIgnoreCase))
-            return MfaMethodAuthenticatorOtp;
+        // Authenticator chosen but not linked yet (an admin picked it in User Management): link it at this sign-in.
+        if (string.Equals(method, MfaMethodAuthenticatorOtp, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(method, "Authenticator App", StringComparison.OrdinalIgnoreCase))
+            return string.IsNullOrWhiteSpace(user.TotpSecretEncrypted) ? MfaMethodAuthenticatorSetup : MfaMethodAuthenticatorOtp;
+        if (string.Equals(method, MfaMethodSmsOtp, StringComparison.OrdinalIgnoreCase))
+            return MfaMethodSmsOtp;
 
         // Legacy: MFA flag on with no method — email OTP when no authenticator secret is stored.
         if (string.IsNullOrWhiteSpace(user.TotpSecretEncrypted))
@@ -545,9 +543,15 @@ public sealed class EzofisAuthService : IEzofisAuthService
         // The email must be proven by a Google / Microsoft token; an email alone never signs anyone in.
         await _socialTokenVerifier.VerifyAsync(provider, email, proof, cancellationToken);
         var result = await SocialLoginCoreAsync(email, provider, tenantId, cancellationToken);
-        return result is LoginSuccess success
-            ? await WithRefreshTokenAsync(success, tenantId, loggedFrom, null, null, null, cancellationToken)
-            : result;
+        if (result is not LoginSuccess success)
+            return result;
+
+        // Google / Microsoft proved the email; a user with 2FA on still enters their code before getting a token.
+        var user = await _userRepository.GetByIdAsync(success.UserId, cancellationToken);
+        if (user is { TwoFactorAuthentication: true })
+            return await StartTwoFactorAsync(user, tenantId, loggedFrom, null, null, social: true, cancellationToken);
+
+        return await WithRefreshTokenAsync(success, tenantId, loggedFrom, null, null, null, cancellationToken);
     }
 
     public async Task<LoginSuccess> RefreshAsync(
@@ -590,6 +594,65 @@ public sealed class EzofisAuthService : IEzofisAuthService
     {
         var issued = await _refreshTokens.IssueForSignInAsync(tenantId, success.UserId, loggedFrom, userAgent, ipAddress, cancellationToken, amr);
         return issued is null ? success : success with { RefreshToken = issued.Token, RefreshExpiresIn = issued.ExpiresInSeconds };
+    }
+
+    /// <summary>The first step passed and the user has 2FA on: keep the sign-in pending (and email the code for email 2FA)
+    /// until POST /2fa/complete checks the second step.</summary>
+    private async Task<LoginRequiresTwoFactor> StartTwoFactorAsync(
+        SaaSApp.Users.Domain.Entities.User user,
+        Guid tenantId,
+        string? loggedFrom,
+        string? ipAddress,
+        string? userAgent,
+        bool social,
+        CancellationToken cancellationToken)
+    {
+        var method = ResolveMfaMethod(user);
+        var tempToken = Guid.NewGuid().ToString("N");
+        string? emailOtp = null;
+        string? message = null;
+        TotpSetupResult? setup = null;
+
+        if (string.Equals(method, MfaMethodAuthenticatorSetup, StringComparison.Ordinal))
+        {
+            setup = _twoFactorService.CreateSetup(user.Email);
+            message = "Link your authenticator app";
+        }
+
+        if (string.Equals(method, MfaMethodSmsOtp, StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                emailOtp = await _loginSmsOtp.SendCodeAsync(user, "sign-in", cancellationToken);
+                message = "OTP sent to mobile " + LoginSmsOtpService.Mask(_loginSmsOtp.PhoneOf(user)!);
+            }
+            catch (InvalidOperationException)
+            {
+                // No number, SMS not set up, or the provider refused: email the code so the user is not locked out.
+                method = MfaMethodEmailOtp;
+            }
+        }
+
+        if (string.Equals(method, MfaMethodEmailOtp, StringComparison.OrdinalIgnoreCase))
+        {
+            emailOtp = await _loginEmailOtp.SendLoginOtpAsync(user.Email, user.DisplayName, cancellationToken);
+            message = "OTP sent to email";
+        }
+
+        _cache.Set(
+            PendingLoginCacheKeyPrefix + tempToken,
+            new PendingTwoFactorLogin(user.Id.ToString(), tenantId, method, emailOtp, loggedFrom, ipAddress, userAgent, social, setup?.ManualEntryKey),
+            setup == null ? PendingLoginExpiry : PendingSetupExpiry);
+
+        return new LoginRequiresTwoFactor(
+            tempToken,
+            tenantId,
+            user.Id,
+            (int)(setup == null ? PendingLoginExpiry : PendingSetupExpiry).TotalSeconds,
+            method,
+            message,
+            setup?.QrCodeUri,
+            setup?.ManualEntryKey);
     }
 
     private async Task<LoginResult> SocialLoginCoreAsync(

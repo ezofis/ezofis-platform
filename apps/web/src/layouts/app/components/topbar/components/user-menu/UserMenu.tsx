@@ -70,9 +70,9 @@ const UserMenu = () => {
             onClick={() => goto('security')}
           />
           <MenuItem
-            icon='lucide:settings-2'
-            label={t`Preferences`}
-            onClick={() => goto('preferences')}
+            icon='lucide:circle-check'
+            label={t`Review`}
+            onClick={() => goto('review')}
           />
           {/* In the sandbox: straight to the App (nothing is copied; each runs its own setup). An older sign-up
               sandbox without an App uses the preLive item below, which creates the App first. */}

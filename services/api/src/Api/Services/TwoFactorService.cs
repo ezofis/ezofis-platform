@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using OtpNet;
 using SaaSApp.Users.Application.Contracts;
@@ -14,9 +15,15 @@ namespace SaaSApp.Api.Services;
 public sealed class TwoFactorService : ITwoFactorService
 {
     private const string SetupCacheKeyPrefix = "2fa_setup_";
+    private const string EmailCodeCacheKeyPrefix = "2fa_email_";
+    private const string SmsCodeCacheKeyPrefix = "2fa_sms_";
     private static readonly TimeSpan SetupCacheExpiry = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan EmailCodeExpiry = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan EmailCodeResendWait = TimeSpan.FromSeconds(30);
 
     private readonly IUserRepository _userRepository;
+    private readonly IServiceProvider _services;
+    private readonly ILoginEmailOtpService _loginEmailOtp;
     private readonly ITenantContext _tenantContext;
     private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly IMemoryCache _cache;
@@ -25,6 +32,8 @@ public sealed class TwoFactorService : ITwoFactorService
 
     public TwoFactorService(
         IUserRepository userRepository,
+        IServiceProvider services,
+        ILoginEmailOtpService loginEmailOtp,
         ITenantContext tenantContext,
         IHttpContextAccessor httpContextAccessor,
         IMemoryCache cache,
@@ -32,6 +41,8 @@ public sealed class TwoFactorService : ITwoFactorService
         ILogger<TwoFactorService> logger)
     {
         _userRepository = userRepository;
+        _services = services;
+        _loginEmailOtp = loginEmailOtp;
         _tenantContext = tenantContext;
         _httpContextAccessor = httpContextAccessor;
         _cache = cache;
@@ -41,22 +52,44 @@ public sealed class TwoFactorService : ITwoFactorService
 
     public async Task<TotpSetupResult> SetupAsync(CancellationToken cancellationToken = default)
     {
-        var (userId, _) = await GetCurrentUserAsync(cancellationToken);
-        if (userId == null)
+        var (userId, user) = await GetCurrentUserAsync(cancellationToken);
+        if (userId == null || user == null)
             throw new UnauthorizedAccessException("User not authenticated.");
 
+        var setup = CreateSetup(user.Email);
+        _cache.Set(SetupCacheKeyPrefix + userId, setup.ManualEntryKey, SetupCacheExpiry);
+        return setup;
+    }
+
+    public TotpSetupResult CreateSetup(string accountName)
+    {
         var secret = new byte[20];
         RandomNumberGenerator.Fill(secret);
         var base32Secret = Base32Encoding.ToString(secret).Replace("=", "");
 
-        var totp = new Totp(secret, step: 30);
-        var issuer = "Ezofis";
-        var accountName = $"Ezofis ({userId})";
+        const string issuer = "Ezofis";
         var qrUri = $"otpauth://totp/{Uri.EscapeDataString(issuer)}:{Uri.EscapeDataString(accountName)}?secret={base32Secret}&issuer={Uri.EscapeDataString(issuer)}&algorithm=SHA1&digits=6&period=30";
-
-        _cache.Set(SetupCacheKeyPrefix + userId, base32Secret, SetupCacheExpiry);
-
         return new TotpSetupResult(qrUri, base32Secret);
+    }
+
+    public async Task<bool> EnableWithSecretAsync(string userId, string base32Secret, string code, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrEmpty(userId) || string.IsNullOrEmpty(base32Secret) || string.IsNullOrEmpty(code))
+            return false;
+
+        var secretBytes = Base32Encoding.ToBytes(base32Secret);
+        if (!new Totp(secretBytes, step: 30).VerifyTotp(code.Trim().Replace(" ", ""), out _, new VerificationWindow(1, 1)))
+            return false;
+
+        var user = await _userRepository.GetByIdAsync(Guid.Parse(userId), cancellationToken);
+        if (user == null)
+            return false;
+
+        user.EnableTwoFactor(_dataProtection.CreateProtector("Ezofis.Totp").Protect(Convert.ToBase64String(secretBytes)));
+        _userRepository.Update(user);
+        await SaveAsync(cancellationToken);
+        _logger.LogInformation("Authenticator linked at sign-in for user {UserId}", userId);
+        return true;
     }
 
     public async Task<bool> EnableAsync(string code, CancellationToken cancellationToken = default)
@@ -81,6 +114,7 @@ public sealed class TwoFactorService : ITwoFactorService
         var encrypted = protector.Protect(Convert.ToBase64String(secretBytes));
         user.EnableTwoFactor(encrypted);
         _userRepository.Update(user);
+        await SaveAsync(cancellationToken);
 
         _cache.Remove(SetupCacheKeyPrefix + userId);
         _logger.LogInformation("2FA enabled for user {UserId}", userId);
@@ -96,7 +130,12 @@ public sealed class TwoFactorService : ITwoFactorService
         if (!user.TwoFactorAuthentication)
             return true;
 
-        if (!await VerifyAsync(user.Id.ToString(), code, cancellationToken))
+        var verified = user.UsesSmsTwoFactor
+            ? TryConsumeCode(SmsCodeCacheKeyPrefix, user.Id.ToString(), code)
+            : user.UsesEmailTwoFactor
+            ? TryConsumeEmailCode(user.Id.ToString(), code)
+            : await VerifyAsync(user.Id.ToString(), code, cancellationToken);
+        if (!verified)
         {
             _logger.LogWarning("Invalid 2FA code during disable for user {UserId}", user.Id);
             return false;
@@ -104,9 +143,117 @@ public sealed class TwoFactorService : ITwoFactorService
 
         user.DisableTwoFactor();
         _userRepository.Update(user);
+        await SaveAsync(cancellationToken);
         _logger.LogInformation("2FA disabled for user {UserId}", user.Id);
         return true;
     }
+
+    public async Task<EmailCodeResult> SendEmailCodeAsync(CancellationToken cancellationToken = default)
+    {
+        var (userId, user) = await GetCurrentUserAsync(cancellationToken);
+        if (userId == null || user == null)
+            throw new UnauthorizedAccessException("User not authenticated.");
+
+        var key = EmailCodeCacheKeyPrefix + userId;
+        if (_cache.TryGetValue<PendingEmailCode>(key, out var pending) && pending != null)
+        {
+            var wait = pending.SentAtUtc + EmailCodeResendWait - DateTime.UtcNow;
+            if (wait > TimeSpan.Zero)
+                return new EmailCodeResult(false, (int)Math.Ceiling(wait.TotalSeconds));
+        }
+
+        var code = await _loginEmailOtp.SendLoginOtpAsync(
+            user.Email,
+            user.DisplayName,
+            cancellationToken,
+            "Here is your EZOFIS code to change two-factor sign in:");
+        _cache.Set(key, new PendingEmailCode(code, DateTime.UtcNow), EmailCodeExpiry);
+        return new EmailCodeResult(true);
+    }
+
+    public async Task<bool> EnableEmailAsync(string code, CancellationToken cancellationToken = default)
+    {
+        var (userId, user) = await GetCurrentUserAsync(cancellationToken);
+        if (userId == null || user == null)
+            throw new UnauthorizedAccessException("User not authenticated.");
+
+        if (!TryConsumeEmailCode(userId, code))
+        {
+            _logger.LogWarning("Invalid email 2FA code during enable for user {UserId}", userId);
+            return false;
+        }
+
+        user.EnableEmailTwoFactor();
+        _userRepository.Update(user);
+        await SaveAsync(cancellationToken);
+        _logger.LogInformation("Email 2FA enabled for user {UserId}", userId);
+        return true;
+    }
+
+    public async Task<SmsCodeResult> SendSmsCodeAsync(CancellationToken cancellationToken = default)
+    {
+        var (userId, user) = await GetCurrentUserAsync(cancellationToken);
+        if (userId == null || user == null)
+            throw new UnauthorizedAccessException("User not authenticated.");
+
+        var key = SmsCodeCacheKeyPrefix + userId;
+        if (_cache.TryGetValue<PendingEmailCode>(key, out var pending) && pending != null)
+        {
+            var wait = pending.SentAtUtc + EmailCodeResendWait - DateTime.UtcNow;
+            if (wait > TimeSpan.Zero)
+                return new SmsCodeResult(false, null, (int)Math.Ceiling(wait.TotalSeconds));
+        }
+
+        var sms = _services.GetRequiredService<ILoginSmsOtpService>();
+        var code = await sms.SendCodeAsync(user, "two-factor sign in", cancellationToken);
+        _cache.Set(key, new PendingEmailCode(code, DateTime.UtcNow), EmailCodeExpiry);
+        return new SmsCodeResult(true, LoginSmsOtpService.Mask(sms.PhoneOf(user)!));
+    }
+
+    public async Task<bool> EnableSmsAsync(string code, CancellationToken cancellationToken = default)
+    {
+        var (userId, user) = await GetCurrentUserAsync(cancellationToken);
+        if (userId == null || user == null)
+            throw new UnauthorizedAccessException("User not authenticated.");
+
+        if (!TryConsumeCode(SmsCodeCacheKeyPrefix, userId, code))
+        {
+            _logger.LogWarning("Invalid SMS 2FA code during enable for user {UserId}", userId);
+            return false;
+        }
+
+        user.EnableSmsTwoFactor();
+        _userRepository.Update(user);
+        await SaveAsync(cancellationToken);
+        _logger.LogInformation("SMS 2FA enabled for user {UserId}", userId);
+        return true;
+    }
+
+    /// <summary>Checks the emailed code; a matching code works once.</summary>
+    private bool TryConsumeEmailCode(string userId, string code) =>
+        TryConsumeCode(EmailCodeCacheKeyPrefix, userId, code);
+
+    /// <summary>Checks a code that was emailed or texted; a matching code works once.</summary>
+    private bool TryConsumeCode(string prefix, string userId, string code)
+    {
+        var key = prefix + userId;
+        if (!_cache.TryGetValue<PendingEmailCode>(key, out var pending) || pending == null)
+            return false;
+        var given = code.Trim().Replace(" ", "");
+        if (!CryptographicOperations.FixedTimeEquals(
+                System.Text.Encoding.UTF8.GetBytes(pending.Code),
+                System.Text.Encoding.UTF8.GetBytes(given)))
+            return false;
+        _cache.Remove(key);
+        return true;
+    }
+
+    private sealed record PendingEmailCode(string Code, DateTime SentAtUtc);
+
+    /// <summary>Saves the user change. Resolved here, not in the constructor: the unit of work needs the request's tenant
+    /// database, and this service is also created at startup and on anonymous routes.</summary>
+    private Task SaveAsync(CancellationToken cancellationToken) =>
+        _services.GetRequiredService<IUnitOfWork>().SaveChangesAsync(cancellationToken);
 
     public async Task<bool> VerifyAsync(string userId, string code, CancellationToken cancellationToken = default)
     {

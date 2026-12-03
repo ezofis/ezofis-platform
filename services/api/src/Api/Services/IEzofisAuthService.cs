@@ -121,15 +121,20 @@ public sealed record LoginSuccess(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? RefreshExpiresIn = null) : LoginResult;
 
 /// <summary>2FA required. Call POST /api/auth/2fa/complete with TempToken and code. Send X-Tenant-Id: TenantId.</summary>
-/// <param name="Method">Email OTP or Authenticator OTP.</param>
+/// <param name="Method">Email OTP, Mobile OTP, Authenticator OTP, or Authenticator Setup (first sign-in with an
+/// authenticator that is not linked yet: scan SetupQrCodeUri, then send the app's code to /2fa/complete).</param>
 /// <param name="Message">Human-readable hint (e.g. OTP sent to email).</param>
+/// <param name="SetupQrCodeUri">Authenticator Setup only: otpauth URI to show as a QR code.</param>
+/// <param name="SetupKey">Authenticator Setup only: the same secret for typing in by hand.</param>
 public sealed record LoginRequiresTwoFactor(
     string TempToken,
     Guid TenantId,
     Guid UserId,
     int ExpiresInSeconds,
     string Method = "Authenticator OTP",
-    string? Message = null) : LoginResult;
+    string? Message = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SetupQrCodeUri = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SetupKey = null) : LoginResult;
 
 /// <summary>Guest-invited user must set password first. Call POST /api/auth/share/set-password.</summary>
 public sealed record LoginRequiresPasswordSetup(Guid TenantId, Guid UserId, string Email, string? ShareToken) : LoginResult;

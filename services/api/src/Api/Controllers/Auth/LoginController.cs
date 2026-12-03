@@ -100,9 +100,11 @@ public sealed class LoginController : ControllerBase
     /// <summary>
     /// Social login (Google / Microsoft). Email + provider only — no password.
     /// User must exist with matching loginType/authStrategy (GOOGLE or MICROSOFT).
+    /// If 2FA is on, returns tempToken (and emails the code for email 2FA); call POST /2fa/complete with the code.
     /// </summary>
     [HttpPost("social/login")]
     [ProducesResponseType(typeof(LoginSuccess), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(LoginRequiresTwoFactor), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> SocialLogin([FromBody] SocialLoginRequest request, CancellationToken cancellationToken)

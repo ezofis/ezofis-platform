@@ -1462,7 +1462,7 @@ export default function AiFolderBuilder({
     if (error) {
       showToast({
         message: error,
-        variant: 'warning',
+        variant: 'error',
       })
     }
   }, [])

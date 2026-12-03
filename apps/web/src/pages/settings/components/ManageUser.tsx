@@ -721,7 +721,7 @@ export default function ManageUser({ onBack }: ManageUserProps) {
       if (error) {
         showToast({
           message: error,
-          variant: 'warning',
+          variant: 'error',
         })
       }
     },
@@ -1832,6 +1832,16 @@ function Authentication({
             </div>
             {methodError ? (
               <p className='text-xs text-[var(--red-9)]'>{methodError}</p>
+            ) : selectedMethod ? (
+              // What sign-in will do with this choice (EzofisAuthService.StartTwoFactorAsync).
+              <p className='flex items-start gap-1.5 text-xs text-[var(--gray-11)]'>
+                <Icon className='mt-px size-3.5 shrink-0' name='lucide:info' />
+                {selectedMethod === 'Mobile OTP'
+                  ? t`At sign-in we text a 6-digit code to the phone number in Login Details. If the text can't be sent, we email the code instead.`
+                  : selectedMethod === 'Authenticator App'
+                    ? t`At their next sign-in, the user scans a QR code to link their authenticator app. After that, sign-in asks for the code from the app.`
+                    : t`At sign-in we email a 6-digit code to the user's email address.`}
+              </p>
             ) : null}
           </div>
         </AnimateFadeIn>

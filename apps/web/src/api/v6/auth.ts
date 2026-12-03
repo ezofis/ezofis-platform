@@ -207,20 +207,12 @@ export const login = async (
 
     if (status !== 200) throw new Error('invalid status code')
 
-    if (data) {
-      const identityWithTenant = {
-        ...data,
-        tenantId: payload.tenantId,
-      }
-      if (options?.persistIdentity === false) {
-        response.data = identityWithTenant
-      } else {
-        setToLocalStorage(identityWithTenant, 'identity')
-        setToLocalStorage(String(payload.tenantId), 'tenantId', 'STRING')
-        const { setIdentity } = authUserStore.getState()
-        setIdentity(identityWithTenant)
-        response.data = 'Success'
-      }
+    const challenge = toTwoFactorChallenge(data, payload.tenantId)
+    if (challenge) {
+      // Two-factor sign in is on: nothing is signed in until the code is checked (completeTwoFactorLogin).
+      response.data = { twoFactor: challenge }
+    } else if (data) {
+      response.data = storeLoginIdentity(data, payload.tenantId, options)
     } else {
       response.error = 'No data returned'
     }
@@ -232,6 +224,106 @@ export const login = async (
     )
   }
   return response
+}
+
+/** Sign-in paused for a second step: the code from the authenticator app, the email or a text message. */
+export type TwoFactorChallenge = {
+  expiresInSeconds: number
+  message: string
+  /** 'setup': an authenticator was chosen but isn't linked yet; scan setupQrCodeUri, then enter the app's code. */
+  method: 'authenticator' | 'email' | 'setup' | 'sms'
+  /** For a text message: the masked number it went to ("•••• 7876"). */
+  sentTo: string
+  /** Setup only: the same secret for typing into the app by hand. */
+  setupKey: string
+  /** Setup only: otpauth URI shown as a QR code. */
+  setupQrCodeUri: string
+  tempToken: string
+  tenantId: string
+}
+
+/** The sign-in response when two-factor sign in is on (it carries a tempToken instead of tokens). */
+const toTwoFactorChallenge = (
+  data: unknown,
+  tenantId: string,
+): null | TwoFactorChallenge => {
+  const d = data as null | Record<string, unknown>
+  if (!d?.tempToken) return null
+  const method = String(d.method || '').toLowerCase()
+  const message = d.message ? String(d.message) : ''
+  return {
+    expiresInSeconds: Number(d.expiresInSeconds) || 300,
+    message,
+    method:
+      method === 'email otp'
+        ? 'email'
+        : method === 'mobile otp'
+          ? 'sms'
+          : method === 'authenticator setup'
+            ? 'setup'
+            : 'authenticator',
+    // EzofisAuthService: "OTP sent to mobile •••• 7876".
+    sentTo: message.replace(/^OTP sent to mobile\s*/i, ''),
+    setupKey: d.setupKey ? String(d.setupKey) : '',
+    setupQrCodeUri: d.setupQrCodeUri ? String(d.setupQrCodeUri) : '',
+    tempToken: String(d.tempToken),
+    tenantId: String(d.tenantId || tenantId),
+  }
+}
+
+export const getTwoFactorChallenge = (
+  data: unknown,
+): null | TwoFactorChallenge =>
+  (data as { twoFactor?: TwoFactorChallenge } | null)?.twoFactor ?? null
+
+/** Keeps the signed-in identity (or hands it back when persistIdentity is false), like a normal login. */
+const storeLoginIdentity = (
+  data: Record<string, unknown>,
+  tenantId: string,
+  options?: { persistIdentity?: boolean },
+) => {
+  const identityWithTenant = { ...data, tenantId }
+  if (options?.persistIdentity === false) return identityWithTenant
+  setToLocalStorage(identityWithTenant, 'identity')
+  setToLocalStorage(String(tenantId), 'tenantId', 'STRING')
+  authUserStore
+    .getState()
+    .setIdentity(
+      identityWithTenant as Parameters<
+        ReturnType<typeof authUserStore.getState>['setIdentity']
+      >[0],
+    )
+  return 'Success'
+}
+
+/** POST /auth/2fa/complete: finishes a sign-in paused by two-factor sign in. */
+export const completeTwoFactorLogin = async (
+  payload: { code: string; tempToken: string; tenantId: string },
+  options?: { persistIdentity?: boolean },
+): Promise<{ data: unknown; error: string }> => {
+  try {
+    const { data } = await axiosV6({
+      data: { code: payload.code, tempToken: payload.tempToken },
+      headers: { 'X-Tenant-Id': payload.tenantId },
+      method: 'POST',
+      skipAuthToken: true,
+      skipCancellation: true,
+      url: '/auth/2fa/complete',
+    })
+    if (!data) return { data: null, error: 'No data returned' }
+    return {
+      data: storeLoginIdentity(data, payload.tenantId, options),
+      error: '',
+    }
+  } catch (e) {
+    return {
+      data: null,
+      error: getV6ApiErrorMessage(
+        (e as { response?: { data?: unknown } })?.response?.data,
+        'Invalid code.',
+      ),
+    }
+  }
 }
 
 export const getSession = async (options?: { force?: boolean }) => {
@@ -340,20 +432,11 @@ export const socialLogin = async (
 
     if (status !== 200) throw new Error('invalid status code')
 
-    if (data) {
-      const identityWithTenant = {
-        ...data,
-        tenantId: payload.tenantId,
-      }
-      if (options?.persistIdentity === false) {
-        response.data = identityWithTenant
-      } else {
-        setToLocalStorage(identityWithTenant, 'identity')
-        setToLocalStorage(String(payload.tenantId), 'tenantId', 'STRING')
-        const { setIdentity } = authUserStore.getState()
-        setIdentity(identityWithTenant)
-        response.data = 'Success'
-      }
+    const challenge = toTwoFactorChallenge(data, payload.tenantId)
+    if (challenge) {
+      response.data = { twoFactor: challenge }
+    } else if (data) {
+      response.data = storeLoginIdentity(data, payload.tenantId, options)
     } else {
       response.error = 'No data returned'
     }
