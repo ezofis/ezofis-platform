@@ -260,7 +260,7 @@ def test_a_message_that_is_not_a_request_is_missing_content_in_the_instructions(
 
 
 def test_a_runaway_run_ends_as_a_review_through_a_token_budget():
-    assert F.definition().model.params.token_budget == 120000
+    assert F.definition().model.params.token_budget == 300000
 
 
 async def test_unknown_type_with_missing_content_must_be_needs_review_not_disqualify():
