@@ -179,3 +179,39 @@ export const updatePortalJson = (
   portalJson: string,
   explicit?: PortalJsonIds,
 ) => savePortalJson('PUT', portalJson, explicit)
+
+export type PortalLinkShareResult = { failed: string[]; sent: string[] }
+
+// Emails the link of one of the signed-in user's own portals
+export const sharePortalLink = async (payload: {
+  message: string
+  portalId: number
+  recipients: string[]
+}) => {
+  const response: { data: PortalLinkShareResult | null; error: string } = {
+    data: null,
+    error: '',
+  }
+
+  try {
+    const { data } = await axiosV6({
+      data: payload,
+      method: 'POST',
+      skipCancellation: true,
+      url: `${PORTAL_JSON_URL}/share-link`,
+    })
+    response.data = {
+      failed: Array.isArray(data?.failed) ? data.failed : [],
+      sent: Array.isArray(data?.sent) ? data.sent : [],
+    }
+  } catch (error: unknown) {
+    const err = error as { response?: { data?: unknown } }
+    console.error(error)
+    response.error = getV6ApiErrorMessage(
+      err?.response?.data,
+      'Failed to share the portal link',
+    )
+  }
+
+  return response
+}
