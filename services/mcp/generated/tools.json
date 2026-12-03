@@ -16,7 +16,7 @@
       "summary": "Build, test, evaluate, publish and use Agent Builder agents (the Agent Builder MCP contract), and follow agent runs in workflows.",
       "default": true,
       "status": "ready",
-      "tools": 87
+      "tools": 88
     },
     {
       "name": "requests",
@@ -4544,7 +4544,7 @@
     {
       "name": "agent_try",
       "title": "Try the agent",
-      "description": "Runs the draft (default) or the published version on one input and answers in plain words: `ran.label`, status, output, checks, steps. A test: no workflow, no ticket, side-effect tools are not executed. Starts a try session for follow-up turns (30 minutes idle, 20 turns, per person). The API checks `create` only; the screen also asks for `edit` because it runs the draft text (gap G-12).",
+      "description": "Runs the draft (default) or the published version on one input and answers in plain words: `ran.label`, status, output, checks, steps. A test: no workflow, no ticket, side-effect tools are not executed. Starts a try session for follow-up turns (30 minutes idle, 20 turns, per person). The API checks `create` only; the screen also asks for `edit` because it runs the draft text (gap G-12). A slow run answers `status: running`: read it with `agent_try_get`.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4710,6 +4710,60 @@
       }
     },
     {
+      "name": "agent_try_get",
+      "title": "Read a try session",
+      "description": "The current turn of a try session: `status: running`, or its answer. Use it after `agent_try` or `agent_try_turn` answers `running` (large files take minutes); read again every 5 to 10 seconds.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "The agent's slug (from agents_overview or agent_create).",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "session": {
+            "type": "string",
+            "description": "",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "slug",
+          "session"
+        ]
+      },
+      "annotations": {
+        "title": "Read a try session",
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "_meta": {
+        "ezofis/agent-builder": {
+          "method": "GET",
+          "route": "/api/agent-builder/agents/{slug}/draft/try/{session}",
+          "route_key": "test-runs",
+          "action": "create",
+          "safety": "test",
+          "confirm": "never",
+          "uses_model_tokens": false,
+          "query_params": []
+        },
+        "ezofis/mcp": {
+          "toolset": "agents",
+          "safety": "test",
+          "confirm": "never",
+          "source": "agent-builder",
+          "method": "GET",
+          "route": "/api/agent-builder/agents/{slug}/draft/try/{session}",
+          "uses_model_tokens": false
+        }
+      }
+    },
+    {
       "name": "agent_try_save_case",
       "title": "Save a try turn as a test case",
       "description": "Stores the turn's input and the expected answer as a test case (set created by name, default \"Saved from Try it\").",
@@ -4799,7 +4853,7 @@
     {
       "name": "agent_try_turn",
       "title": "Follow up in a try session",
-      "description": "Next turn of a try session; the earlier turns are passed as `inputs.conversation`.",
+      "description": "Next turn of a try session; the earlier turns are passed as `inputs.conversation`. A slow run answers `status: running`: read it with `agent_try_get`.",
       "inputSchema": {
         "type": "object",
         "properties": {
