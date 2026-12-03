@@ -56,7 +56,9 @@ internal sealed class SmbShareClient : IShareClient
                 client.Disconnect();
                 throw status is NTStatus.STATUS_ACCESS_DENIED
                     ? new UnauthorizedAccessException($"The account has no access to {settings.Display}.")
-                    : new IOException($"The share {settings.Display} was not found ({status}).");
+                    : new IOException(IsDriveLetter(settings.ShareName)
+                        ? $@"{settings.Host} has no share named ""{settings.ShareName}"". For a whole drive use the admin share with a $, for example \\{settings.Host}\{settings.ShareName}$\folder."
+                        : $@"{settings.Host} has no share named ""{settings.ShareName}"". Check the share name in \\server\share\folder ({status}).");
             }
 
             return new SmbShareClient(client, store, settings.Display);
@@ -233,6 +235,8 @@ internal sealed class SmbShareClient : IShareClient
 
     private static bool IsMissing(NTStatus status) =>
         status is NTStatus.STATUS_OBJECT_NAME_NOT_FOUND or NTStatus.STATUS_OBJECT_PATH_NOT_FOUND or NTStatus.STATUS_NO_SUCH_FILE;
+
+    private static bool IsDriveLetter(string? share) => share is { Length: 1 } && char.IsAsciiLetter(share[0]);
 
     private static string ToSmb(string path) => path.Replace('/', '\\');
 
