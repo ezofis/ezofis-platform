@@ -127,6 +127,8 @@ export const deleteWorkflowRequestDraft = async (draftId: string) => {
     return { error: '' }
   } catch (error) {
     const err = error as ErrorWithResponse
+    // Already gone (or never saved): nothing left to delete
+    if (err.response?.status === 404) return { error: '' }
     return { error: err.response?.data?.error || err.message || 'Error' }
   }
 }

@@ -41,9 +41,6 @@ import {
   getMissingMandatoryFields,
   getRepoFieldValue,
   hydrateFormModel,
-  isFieldFilled,
-  isFieldHidden,
-  isFieldRequired,
   mergeOcrFieldHints,
   stringifyFieldValue,
   syntheticFieldId,
@@ -79,6 +76,7 @@ import {
   applyOcrFieldListToAnswers,
   applyRepoMandatoryToFormPanels,
   buildPortalFormModel,
+  getMissingPortalRequiredFields,
   isAnswerFilled,
   mergeExtractedAnswers,
   parseInboxFormData,
@@ -127,6 +125,8 @@ type PortalWizardProps = {
   onCancel?: () => void
   onChromeChange?: (
     chrome: {
+      // True once there is something typed or saved to throw away
+      canDiscard: boolean
       canSubmit: boolean
       // Auto-save state, shown as the draft icon in the top bar
       draftStatus: DraftSaveStatus
@@ -136,11 +136,14 @@ type PortalWizardProps = {
       submitLabel: string
       submitting: boolean
       title: string
+      onDiscard: () => Promise<void>
       onOpenPanel?: (panel: 'attachments' | 'comments') => void
       onSubmit: () => void
     } | null,
   ) => void
   onCountsChange?: (counts: { attachments: number; comments: number }) => void
+  // The draft was deleted: the parent starts a blank form
+  onDiscarded?: () => void
   /** Stage trail and budget shown in the portal header. */
   onHeaderInfoChange?: (info: PortalHeaderInfo | null) => void
   onSubmitted: () => void
@@ -178,6 +181,7 @@ const PortalWizard = ({
   onCancel,
   onChromeChange,
   onCountsChange,
+  onDiscarded,
   onHeaderInfoChange,
   onSubmitted,
 }: PortalWizardProps) => {
@@ -567,26 +571,13 @@ const PortalWizard = ({
       if (!ids.has(descriptor.fieldId) || !descriptor.matchedFieldId) return
       ids.add(descriptor.matchedFieldId)
     })
-    formPanels.forEach((panel) => {
-      ;(panel.fields || []).forEach((field) => {
-        const fieldId = String(field.id || '')
-        const jsonId = String(field.jsonId || '')
-        if (
-          hiddenFileFieldIds?.has(fieldId) ||
-          (jsonId && hiddenFileFieldIds?.has(jsonId)) ||
-          isFieldHidden(field) ||
-          !isFieldRequired(field)
-        ) {
-          return
-        }
-        const value =
-          portalFormModel[fieldId] ??
-          (jsonId ? portalFormModel[jsonId] : undefined)
-        if (!isFieldFilled(field, value)) {
-          if (fieldId) ids.add(fieldId)
-          if (jsonId) ids.add(jsonId)
-        }
-      })
+    getMissingPortalRequiredFields(
+      formPanels,
+      portalFormModel,
+      hiddenFileFieldIds,
+    ).forEach((field) => {
+      if (field.id) ids.add(String(field.id))
+      if (field.jsonId) ids.add(String(field.jsonId))
     })
     return ids
   }, [fillableRepoDescriptors, formPanels, hiddenFileFieldIds, portalFormModel])
@@ -1144,25 +1135,12 @@ const PortalWizard = ({
       seen.add(key)
       labels.push(label)
     }
-    formPanels.forEach((panel) => {
-      ;(panel.fields || []).forEach((field) => {
-        const fieldId = String(field.id || '')
-        const jsonId = String(field.jsonId || '')
-        if (
-          hiddenFileFieldIds?.has(fieldId) ||
-          (jsonId && hiddenFileFieldIds?.has(jsonId)) ||
-          isFieldHidden(field) ||
-          !isFieldRequired(field)
-        ) {
-          return
-        }
-        const value =
-          portalFormModel[fieldId] ??
-          (jsonId ? portalFormModel[jsonId] : undefined)
-        if (!isFieldFilled(field, value)) {
-          add(String(field.label || field.name || t`Required field`))
-        }
-      })
+    getMissingPortalRequiredFields(
+      formPanels,
+      portalFormModel,
+      hiddenFileFieldIds,
+    ).forEach((field) => {
+      add(String(field.label || field.name || t`Required field`))
     })
     missingMandatoryFields.forEach((name) => add(name))
     return labels
@@ -1449,6 +1427,29 @@ const PortalWizard = ({
   const handleSubmitRef = useRef(handleSubmit)
   handleSubmitRef.current = handleSubmit
 
+  // A saved draft or typed values can be thrown away, until a request exists
+  const canDiscard =
+    Boolean(activeDraft && (activeDraft.version > 0 || userEdited)) &&
+    !processing &&
+    !submitting &&
+    !staging &&
+    !apInstanceId
+
+  const handleDiscard = async () => {
+    const error = await draftSave.discard()
+    if (error) {
+      showToast({
+        message: t`Couldn't discard the draft. Please try again.`,
+        variant: 'error',
+      })
+      return
+    }
+    showToast({ message: t`Draft discarded.`, variant: 'success' })
+    onDiscarded?.()
+  }
+  const handleDiscardRef = useRef(handleDiscard)
+  handleDiscardRef.current = handleDiscard
+
   const initiateNodeLabel = useMemo(() => {
     if (!source?.workflow) return ''
     return getInitiateNodeLabel(source.workflow)
@@ -1464,6 +1465,7 @@ const PortalWizard = ({
       return
     }
     onChromeChange?.({
+      canDiscard,
       canSubmit,
       draftStatus: draftSave.status,
       isFormInitiated,
@@ -1471,12 +1473,14 @@ const PortalWizard = ({
       submitLabel,
       submitting,
       title: wizardTitle,
+      onDiscard: () => handleDiscardRef.current(),
       onOpenPanel: setOpenPanel,
       onSubmit: () => {
         void handleSubmitRef.current()
       },
     })
   }, [
+    canDiscard,
     canSubmit,
     draftSave.status,
     initiateNodeLabel,
