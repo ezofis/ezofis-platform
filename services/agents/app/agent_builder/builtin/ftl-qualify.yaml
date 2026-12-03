@@ -13,10 +13,11 @@ model:
     # largest outputs were a fraction of this. Without a cap Azure counts the model's huge default against the deployment's per-minute limit.
     max_tokens: 24000
     # A run that has used this many tokens without an accepted output ends as a review (a person looks), instead of running on. The
-    # nonprod replay used 17k to 150k tokens per ticket; large specifications read page by page are the expensive ones.
-    token_budget: 120000
+    # nonprod replay used 17k to 150k tokens per ticket; large specifications read page by page are the expensive ones. A 167-page
+    # specification used up 120k (149k raw) before an answer was accepted.
+    token_budget: 300000
     # Cached input tokens (the fixed prompt - instructions, skills and rule books - re-sent every tool round, the bulk of the input on a
-    # large spec) count a quarter towards the budget, as in ftl-quote; the raw total is still capped at 2 x token_budget (240k), so a
+    # large spec) count a quarter towards the budget, as in ftl-quote; the raw total is still capped at 2 x token_budget (600k), so a
     # runaway cannot go on. Without this a big RFQ spends the budget re-sending the same prompt and ends as review before it can decide.
     cached_token_weight: 0.25
 instructions: |-
