@@ -5,6 +5,7 @@ import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
 import Logo from '@/components/common/Logo'
+import PageLoader from '@/components/common/PageLoader'
 import SuccessCelebration from '@/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/components/SuccessCelebration'
 import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import useDmsSetupStore from '@/pages/dashboard/workflows/document-repository/stores/useDmsSetupStore'
@@ -744,11 +745,10 @@ const SignInRoutingScreen = () => {
     return () => clearTimeout(id)
   }, [setOpen])
   return (
-    <div aria-busy='true' className='sbx-full'>
-      <Brand />
-      <div className='sbx-fcard sbx-ready'>
-        <span className='sbx-ready-spin' />
-      </div>
+    // Looks like the app still loading (same spinner, same spot as the boot splash), not like a dialog. No logo:
+    // white-label sites must not show an EZOFIS brand here.
+    <div className='fixed inset-0 z-200 bg-surface'>
+      <PageLoader />
     </div>
   )
 }
