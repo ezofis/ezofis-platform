@@ -2904,6 +2904,41 @@
           </div>
         </details>
       </div>
+      <style>#fieldMapFields:not([hidden]){display:block;width:100%}#fieldMapFields>div{width:100%;margin-bottom:10px}#fieldMapFields input,#fieldMapFields textarea{width:100%;box-sizing:border-box}#fieldMapFields textarea{min-height:320px}</style>
+      <div class="mode-fields" id="fieldMapFields" hidden>
+        <div>
+          <label for="fmTenant">Tenant ID</label>
+          <input type="text" id="fmTenant" placeholder="tenant GUID (uses that tenant's Field Mapping models)" />
+        </div>
+        <div style="grid-column: 1 / -1">
+          <label for="fmInput">Input (excelSheets, headerFields, lineItemFields)</label>
+          <textarea id="fmInput" rows="14" spellcheck="false" style="width:100%;font-family:monospace;font-size:12px">{
+  "excelSheets": [
+    { "sheetName": "Header", "columns": ["Order Ref", "Provider", "Net Value", "Order Date"] },
+    { "sheetName": "Lines", "columns": ["Item Desc", "Qty", "Unit Cost", "Line Amt"] }
+  ],
+  "headerFields": [
+    { "name": "PO Number", "dataType": "SHORT_TEXT" },
+    { "name": "Vendor Name", "dataType": "SHORT_TEXT" },
+    { "name": "PO Amount", "dataType": "NUMBER" },
+    { "name": "PO Date", "dataType": "DATE" }
+  ],
+  "lineItemFields": [
+    { "name": "Description", "dataType": "SHORT_TEXT" },
+    { "name": "Quantity", "dataType": "NUMBER" },
+    { "name": "Unit Price", "dataType": "NUMBER" },
+    { "name": "Line Amount", "dataType": "NUMBER" }
+  ]
+}</textarea>
+        </div>
+        <div>
+          <button type="button" id="fmRun">Run field mapping</button>
+        </div>
+        <div style="grid-column: 1 / -1">
+          <label for="fmResult">Result</label>
+          <pre id="fmResult" style="white-space:pre-wrap;font-size:12px;max-height:320px;overflow:auto"></pre>
+        </div>
+      </div>
       <div class="mode-fields" id="documentIntelligentFields" hidden>
         <div>
           <label for="diFile">File</label>
@@ -4327,12 +4362,14 @@ const ICONS = {
   ftl_qualifier: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
   ftl_quote_estimator: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 15h0M2 9.5h20M7 8h10"/></svg>',
 };
+ICONS.field_map = ICONS.classification;
 const CAP_CHECK_SVG = '<svg class="cap-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
 const CAP_ACTIONS = [
   { slug: 'ocr', label: 'OCR', mode: 'ocr' },
   { slug: 'summary', label: 'Summary', mode: 'summary' },
   { slug: 'classification', label: 'Classification', mode: 'classification' },
   { slug: 'ramco_ocr', label: 'Ramco OCR', mode: 'ramco_ocr', alwaysShow: true },
+  { slug: 'field_map', label: 'Field Mapping', mode: 'field_map', alwaysShow: true },
   { slug: 'ftp', label: 'FTP', mode: 'ftp', alwaysShow: true },
   { slug: 'document_intelligent', label: 'Document Intelligent', mode: 'document_intelligent' },
   { slug: 'insight', label: 'Insight', mode: 'insight' },
@@ -4353,6 +4390,7 @@ const MODE_LABELS = {
   summary: 'Summary agent',
   classification: 'Classification agent',
   ramco_ocr: 'Ramco OCR agent',
+  field_map: 'Field Mapping agent',
   ftp: 'FTP agent',
   document_intelligent: 'Document Intelligent',
   insight: 'Insight agent',
@@ -4744,6 +4782,7 @@ const EMPTY_SPECS = {
   folder_mover: { title: 'Folder Mover', sub: 'Uploads the prepared files over SFTP: valid → /OCR_Process/processed, not valid → /OCR_Process/Unprocessed.', chips: '' },
   ftp: { title: 'FTP', sub: 'File or blob path + ocr_json + remarks. Delivered over SFTP to processed / unprocessed.', chips: '' },
   document_intelligent: { title: 'Document Intelligent', sub: 'Tenant required. File, blob path, or pasted text.', chips: '' },
+  field_map: { title: 'Field Mapping', sub: 'Matches uploaded file columns to form fields (AP setup, master uploads). Choose its models per tenant.', chips: '' },
   insight: { title: 'Insights', sub: 'Add a file, JSON, or pasted text.', chips: '' },
   ap: { title: 'AP', sub: 'Add an invoice file or JSON, then Run AP.', chips: '' },
   global_search: { title: 'Global Search', sub: 'Enter a query. Optional repository id searches one library only.', chips: '' },
@@ -4822,7 +4861,7 @@ function syncMainControls() {
 function setExclusiveAgentPanels(mode) {
   const docPanel = document.getElementById('docPanel');
   const showDoc = mode === 'summary' || mode === 'classification' || mode === 'ramco_ocr' || mode === 'ocr_tool' || mode === 'file_fetcher' || mode === 'prompt_builder' || mode === 'llm_reasoner' || mode === 'invoice_scorer' || mode === 'file_preparation' || mode === 'folder_mover' || mode === 'ftp' || mode === 'document_intelligent'
-    || mode === 'ocr' || mode === 'insight' || mode === 'pdf';
+    || mode === 'ocr' || mode === 'insight' || mode === 'pdf' || mode === 'field_map';
   if (docPanel) {
     docPanel.hidden = !showDoc;
     docPanel.classList.toggle('visible', showDoc);
@@ -4952,6 +4991,8 @@ function setComposerMode(mode) {
   if (ftpFields) ftpFields.hidden = mode !== 'ftp';
   const diFields = document.getElementById('documentIntelligentFields');
   if (diFields) diFields.hidden = mode !== 'document_intelligent';
+  const fmFields = document.getElementById('fieldMapFields');
+  if (fmFields) fmFields.hidden = mode !== 'field_map';
   document.getElementById('insightFields').hidden = mode !== 'insight';
   document.getElementById('ocrFields').hidden = mode !== 'ocr';
   const pdfFields = document.getElementById('pdfFields');
@@ -10945,6 +10986,7 @@ async function sendFtlQuoteJob() {
 }
 
     async function sendMessage() {
+  if (composerMode === 'field_map') return sendFieldMapJob();
   if (composerMode === 'summary') return sendSummaryJob();
   if (composerMode === 'classification') return sendClassificationJob();
   if (composerMode === 'ramco_ocr') return sendRamcoOcrJob();
@@ -11727,6 +11769,61 @@ document.getElementById('catalogTenantForm').addEventListener('submit', (e) => {
 });
 
 
+
+// Field Mapping: run the field_map intent with a tenant and an input JSON (Run button, or Enter / Send in the
+// composer). The answer shows in the chat area and in the panel's Result box.
+async function sendFieldMapJob() {
+  const out = document.getElementById('fmResult');
+  let input;
+  try {
+    input = JSON.parse(document.getElementById('fmInput').value);
+  } catch (e) {
+    if (out) out.textContent = 'Input is not valid JSON: ' + e.message;
+    addSystemMessage('Field Mapping: the input is not valid JSON (' + e.message + ').');
+    return;
+  }
+  const tenant = document.getElementById('fmTenant').value.trim();
+  addUserMessage('Field mapping' + (tenant ? ' for tenant ' + tenant : ' (default models)'));
+  if (out) out.textContent = 'Running...';
+  let text;
+  try {
+    const res = await fetch('/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        session_id: 'console-field-map-' + Date.now(),
+        intent: 'field_map',
+        message: 'Field mapping',
+        payload: { form_payload: input, ...(tenant ? { tenant_id: tenant } : {}) },
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    const result = res.ok ? (data.field_map_result ?? data) : data;
+    const lines = [];
+    if (res.ok && result && Array.isArray(result.headerFields)) {
+      lines.push('Header fields:');
+      result.headerFields.forEach((f) => lines.push(`  ${f.masterField} <- ${f.excelField}  (${f.matchedBy})`));
+      lines.push('Line item fields:');
+      (result.lineItemFields || []).forEach((f) => lines.push(`  ${f.masterField} <- ${f.excelField}  (${f.matchedBy})`));
+      lines.push('AI called: ' + (result.aiCalled ? 'yes' : 'no') + (result.aiError ? '  |  ' + result.aiError : ''));
+      lines.push('', JSON.stringify(result, null, 2));
+    } else {
+      lines.push('Error (' + res.status + '):', JSON.stringify(result, null, 2));
+    }
+    text = lines.join('\n');
+  } catch (e) {
+    text = 'Request failed: ' + e.message;
+  }
+  if (out) out.textContent = text;
+  clearEmptyState();
+  const div = document.createElement('div');
+  div.className = 'msg assistant';
+  div.innerHTML = '<div class="bubble"><pre style="white-space:pre-wrap;margin:0;font-size:12px"></pre></div>';
+  div.querySelector('pre').textContent = text;
+  transcript.appendChild(div);
+  transcript.scrollTop = transcript.scrollHeight;
+}
+document.getElementById('fmRun')?.addEventListener('click', () => sendFieldMapJob());
 </script>
 </body>
 </html>
