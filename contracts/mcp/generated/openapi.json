@@ -2562,7 +2562,7 @@
         "tags": [
           "AgentBuilder"
         ],
-        "summary": "Ends a try session.",
+        "summary": "The session's current turn: running, or its answer. The screen reads this while a slow turn runs.",
         "parameters": [
           {
             "name": "slug",
