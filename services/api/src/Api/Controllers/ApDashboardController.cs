@@ -66,6 +66,7 @@ public sealed class ApDashboardController : ControllerBase
   /// AI insight strings for the same filters as <see cref="GetDashboard"/>. Kept separate because the
   /// language-model call is slow: the page loads the numbers first and fills this in afterwards.
   /// </summary>
+  [SaaSApp.Api.Filters.RequiresCredits]
   [HttpPost("insights")]
   [ProducesResponseType(typeof(ApDashboardInsightsResponse), StatusCodes.Status200OK)]
   public async Task<IActionResult> GetInsights(

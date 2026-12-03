@@ -20,6 +20,7 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
     private readonly IApAgentPythonJobClient _apAgentPythonJobClient;
     private readonly IFtlAgentJobClient _ftlAgentJobClient;
     private readonly IAgentJobClient? _agentJobClient;
+    private readonly SaaSApp.SharedKernel.Billing.ICreditGate? _creditGate;
     private readonly IApAgentPythonPipelineService _apAgentPythonPipeline;
     private readonly IApAgentJobProgressService _apAgentJobProgress;
     private readonly IWorkflowSecurityService _security;
@@ -51,8 +52,10 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
         IWorkflowConnectorRunner connectorRunner,
         IWorkflowDynamicAssigneeService dynamicAssignees,
         ILogger<StartWorkflowCommandHandler> logger,
-        IAgentJobClient? agentJobClient = null)
+        IAgentJobClient? agentJobClient = null,
+        SaaSApp.SharedKernel.Billing.ICreditGate? creditGate = null)
     {
+        _creditGate = creditGate;
         _dynamicAssignees = dynamicAssignees;
         _repository = repository;
         _unitOfWork = unitOfWork;
@@ -79,6 +82,10 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
     {
         var tenantId = _tenantContext.TenantId ?? throw new InvalidOperationException("Tenant context is required.");
         var userId = _currentUserProvider.GetUserId() ?? throw new InvalidOperationException("User context is required.");
+
+        // Hard block at 0 credits: no new request from any source (web, API, mail, FTP, connectors). Running ones go on.
+        if (_creditGate is not null)
+            await _creditGate.EnsureCreditsAsync(tenantId, 1, cancellationToken);
 
         var workflow = await _repository.GetByIdWithStepsAsync(request.WorkflowId, cancellationToken);
         if (workflow == null || workflow.IsDeleted || workflow.TenantId != tenantId)

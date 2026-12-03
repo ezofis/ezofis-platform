@@ -5,6 +5,7 @@ import authApi from '@/api/auth'
 import AskAI from '@/components/common/ask-ai/AskAI'
 import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
 import ApiPlaygroundPanel from '@/components/playground/ApiPlaygroundPanel'
+import CreditsExhaustedDialog from '@/features/credits/CreditsExhaustedDialog'
 import { setupModeOf } from '@/features/sandbox/firstSetup'
 import SandboxOverlays from '@/features/sandbox/SandboxOverlays'
 import {
@@ -172,6 +173,7 @@ const AppLayout = ({ children }: Props) => {
           {isDemoFormOpen ? <RequestDemoForm /> : children}
         </div>
         <SandboxOverlays />
+        <CreditsExhaustedDialog />
       </div>
     )
   }
@@ -213,6 +215,7 @@ const AppLayout = ({ children }: Props) => {
       <AskAI />
       <ApiPlaygroundPanel />
       <SandboxOverlays />
+      <CreditsExhaustedDialog />
     </>
   )
 }

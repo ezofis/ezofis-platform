@@ -48,6 +48,7 @@ public sealed class ReportAiBuilderController : ControllerBase
         ToActionResult(await _service.ListAsync(RequireTenantId(), RequireUserId(), IsAdmin(), cancellationToken));
 
     /// <summary>Generate a report prompt from the user description and save it. Returns the report id.</summary>
+    [SaaSApp.Api.Filters.RequiresCredits]
     [HttpPost("prompt")]
     public async Task<IActionResult> Prompt(
         [FromBody] ReportAiPromptRequest? request,
@@ -83,6 +84,7 @@ public sealed class ReportAiBuilderController : ControllerBase
     /// Load the saved prompt for this report id and run it.
     /// JSON rows by default; set download=true for CSV/PDF/Excel, sendEmail=true to mail the file.
     /// </summary>
+    [SaaSApp.Api.Filters.RequiresCredits]
     [HttpPost("{id:guid}/run")]
     public async Task<IActionResult> Run(
         Guid id,

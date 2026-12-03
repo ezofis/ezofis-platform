@@ -56,6 +56,7 @@ public sealed class DashboardController : ControllerBase
     /// Required: <c>session_id</c>, <c>tenant_id</c> (filled from the current tenant when omitted),
     /// and one of <c>repository_id</c> or <c>workflow_id</c>. Prefer <c>message</c> from the prompts phase.
     /// </remarks>
+    [SaaSApp.Api.Filters.RequiresCredits]
     [HttpPost("schema")]
     [Produces("application/json")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -91,6 +92,7 @@ public sealed class DashboardController : ControllerBase
     /// Proxies agents <c>POST {Agents:ChatUrl}</c> with <c>intent=dashboard</c>, <c>payload.phase=prompts</c>.
     /// Use the returned <c>dashboard_result.prompt</c> as <c>message</c> on <c>POST /api/dashboard/schema</c>.
     /// </summary>
+    [SaaSApp.Api.Filters.RequiresCredits]
     [HttpPost("prompts")]
     [Produces("application/json")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -199,6 +201,7 @@ public sealed class DashboardController : ControllerBase
     /// (saved schema or pass <c>dashboard_json</c>). session_id is optional.
     /// Does not persist HTML — call POST /data/save to store it.
     /// </summary>
+    [SaaSApp.Api.Filters.RequiresCredits]
     [HttpPost("data")]
     [Produces("text/html", "application/json")]
     [ProducesResponseType(StatusCodes.Status200OK)]

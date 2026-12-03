@@ -1499,6 +1499,7 @@ public sealed class RepositoriesController : ControllerBase
     // Storage layout (not in the public description): ezts{tenantId}/archive/{repositoryName}/{folder fields}/{file}.ext;
     // folder levels are fields with IncludeInFolderStructure, the file name comes from the highest metadata level above them.
     [PublicApi]
+    [SaaSApp.Api.Filters.RequiresCredits]
     [HttpPost("/api/repositories/{id:guid}/items/upload-archive")]
     [DisableRequestSizeLimit]
     [RequestFormLimits(MultipartBodyLengthLimit = 104_857_600)]
@@ -1556,6 +1557,7 @@ public sealed class RepositoriesController : ControllerBase
 
     /// <summary>Upload a file into the repository (multipart, flat path). Optionally link to workflow via workflowId + processId and/or instanceId.</summary>
     [PublicApi]
+    [SaaSApp.Api.Filters.RequiresCredits]
     [HttpPost("/api/repositories/{id:guid}/items/upload")]
     [DisableRequestSizeLimit]
     [RequestFormLimits(MultipartBodyLengthLimit = 104_857_600)]

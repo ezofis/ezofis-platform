@@ -203,6 +203,7 @@ public sealed class RetentionController : ControllerBase
     /// AI drafts for this folder (the wizard's Suggest). Nothing is saved: drafts come back checked, counted and turned
     /// off for the admin to review. 503 when AI suggestions are off or the agents service cannot answer.
     /// </summary>
+    [SaaSApp.Api.Filters.RequiresCredits]
     [HttpPost("/api/repositories/{id:guid}/retention/ai/draft")]
     public Task<IActionResult> AiDraft(Guid id, [FromBody] RetentionAiDraftRequest? request, CancellationToken cancellationToken) =>
         Run(async tenantId =>

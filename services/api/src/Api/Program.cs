@@ -115,6 +115,7 @@ builder.Services.AddScoped<SaaSApp.Api.Services.Licensing.StripeBillingService>(
 builder.Services.Configure<SaaSApp.Api.Services.TenantDeletion.TenantDeletionOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.TenantDeletion.TenantDeletionOptions.SectionName));
 builder.Services.AddScoped<SaaSApp.Api.Services.TenantDeletion.TenantDeletionService>();
 builder.Services.AddScoped<SaaSApp.Repository.Application.Contracts.IActivityCreditCharger, ActivityCreditCharger>();
+builder.Services.AddScoped<SaaSApp.SharedKernel.Billing.ICreditGate, CreditGate>();
 builder.Services.Configure<BrandingOptions>(builder.Configuration.GetSection(BrandingOptions.SectionName));
 builder.Services.AddSingleton<IBrandingCryptoService, BrandingCryptoService>();
 builder.Services.AddScoped<IBrandingService, BrandingService>();
@@ -429,7 +430,11 @@ else
 
 // API controllers — keep default numeric enum serialization (workflow status = 1, not "active").
 // String enums (e.g. AP dashboard period) use [JsonConverter] on those types only.
-builder.Services.AddControllers(options => options.Filters.Add<SaaSApp.Api.Filters.ServiceTokenScopeFilter>());
+builder.Services.AddControllers(options =>
+{
+    options.Filters.Add<SaaSApp.Api.Filters.ServiceTokenScopeFilter>();
+    options.Filters.Add<SaaSApp.Api.Filters.CreditGateFilter>();
+});
 builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(Assembly.GetExecutingAssembly()));
 
 // Swagger / OpenAPI

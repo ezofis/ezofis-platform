@@ -481,6 +481,7 @@ public sealed partial class WorkflowsController : ControllerBase
     /// Agent Builder: start a new run of an Agent node on this ticket. Writes the result to the form (protected fields stay) and does NOT move
     /// the ticket, unless <c>confirmMove</c> is true AND the ticket is currently on that node. Requires the Agent Builder <c>edit</c> action.
     /// </summary>
+    [SaaSApp.Api.Filters.RequiresCredits]
     [HttpPost("{workflowId:guid}/instances/{instanceId:guid}/agent/rerun")]
     [Consumes("application/json")]
     [ProducesResponseType(typeof(AgentRerunResult), StatusCodes.Status200OK)]
@@ -2626,6 +2627,7 @@ public sealed partial class WorkflowsController : ControllerBase
     }
 
     /// <summary>POST start payload to Python AP Agent only (move-next is inside Python). Use ?background=true to enqueue Hangfire job.</summary>
+    [SaaSApp.Api.Filters.RequiresCredits]
     [HttpPost("{workflowId:guid}/instances/{instanceId:guid}/ap-agent/run")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status202Accepted)]

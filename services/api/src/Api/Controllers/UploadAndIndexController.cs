@@ -34,6 +34,7 @@ public sealed class UploadAndIndexController : ControllerBase
     }
 
     /// <summary>v5: POST api/uploadAndIndex/upload — stage file to monitor + stage table.</summary>
+    [SaaSApp.Api.Filters.RequiresCredits]
     [HttpPost("/api/uploadAndIndex/upload")]
     [DisableRequestSizeLimit]
     [RequestFormLimits(MultipartBodyLengthLimit = 104_857_600)]
@@ -85,6 +86,7 @@ public sealed class UploadAndIndexController : ControllerBase
     /// </summary>
     // Calls the OCR service (base64 + parameters from the fields); nothing is staged.
     [PublicApi]
+    [SaaSApp.Api.Filters.RequiresCredits]
     [HttpPost("/api/uploadAndIndex/uploadForOcr")]
     [DisableRequestSizeLimit]
     [RequestFormLimits(MultipartBodyLengthLimit = 104_857_600)]
@@ -149,6 +151,7 @@ public sealed class UploadAndIndexController : ControllerBase
     /// Stage file to monitor storage using pre-extracted OCR metadata (from uploadForOcr). Does not call OCR.
     /// Form: file, repositoryId, metadata (JSON), optional ocrJson / ocrText.
     /// </summary>
+    [SaaSApp.Api.Filters.RequiresCredits]
     [HttpPost("/api/uploadAndIndex/uploadWithOcr")]
     [DisableRequestSizeLimit]
     [RequestFormLimits(MultipartBodyLengthLimit = 104_857_600)]
@@ -210,6 +213,7 @@ public sealed class UploadAndIndexController : ControllerBase
     /// Poll GET /api/uploadAndIndex/bulkUpload/jobs/{jobId} for OCR status.
     /// List staged files with POST index/all; export/archive with PUT index/{id}.
     /// </summary>
+    [SaaSApp.Api.Filters.RequiresCredits]
     [HttpPost("/api/uploadAndIndex/bulkUpload")]
     [DisableRequestSizeLimit]
     [RequestFormLimits(MultipartBodyLengthLimit = 524_288_000)]
