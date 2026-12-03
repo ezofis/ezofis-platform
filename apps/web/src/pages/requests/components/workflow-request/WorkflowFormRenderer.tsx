@@ -22,6 +22,7 @@ import ApprovalSignatures from './components/ApprovalSignatures'
 import ExtractedFieldCell from './components/ExtractedFieldCell'
 import FieldRenderer from './components/FieldRenderer'
 import MasterFillSync from './components/MasterFillSync'
+import MissingTableCells from './components/MissingTableCells'
 import {
   fillsFromElsewhere,
   getColumnSizeClass,
@@ -870,6 +871,20 @@ const WorkflowFormRenderer = ({
                     : undefined
                 }
               />
+              {/* Columns can be off screen, so say which cells are empty.
+                  A submit error under the table already lists them. */}
+              {['DYNAMIC_TABLE', 'TABLE'].includes(
+                resolveRuntimeFieldType(field),
+              ) &&
+                !viewOnly &&
+                !isFieldEffectiveReadOnly &&
+                !(hasAttemptedSubmit && fieldHasError(field)) && (
+                  <MissingTableCells
+                    field={field}
+                    formModel={formModel}
+                    value={formModel[field.id]}
+                  />
+                )}
             </div>
           )
         })}
