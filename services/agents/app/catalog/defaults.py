@@ -17,6 +17,11 @@ BUILTIN_AGENTS: list[dict[str, str]] = [
     },
     {"slug": "insight", "name": "Insight", "description": "Analyze a document or report."},
     {"slug": "ocr", "name": "OCR", "description": "Extract and structure text from a document."},
+    {
+        "slug": "field_map",
+        "name": "Field Mapping",
+        "description": "Match uploaded file columns to form fields (AP setup, master form uploads, data integration).",
+    },
     {"slug": "forecast", "name": "Forecast", "description": "Narrate a numeric forecast."},
     {"slug": "ap", "name": "Accounts Payable", "description": "Invoice / AP document jobs."},
     {"slug": "mail", "name": "Mail", "description": "Draft an email (confirm before send)."},
