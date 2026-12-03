@@ -2,7 +2,7 @@
 
 The runner calls the charger after a run is finished and stored (``AgentRunner.run_version``); see that call for which runs are charged
 (succeeded or review, never a failed run, an idempotent repeat or a run asked by another agent). Switched on by the setting
-``agent_builder_charge_credits`` (off by default): only then does ``api.build_runner`` give the runner a charger.
+``agent_builder_charge_credits`` (on by default): only then does ``api.build_runner`` give the runner a charger.
 """
 from __future__ import annotations
 

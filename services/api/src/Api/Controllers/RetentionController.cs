@@ -24,6 +24,7 @@ public sealed class RetentionController : ControllerBase
     private readonly IRetentionManualRunService _manualRun;
     private readonly IRetentionAiService _ai;
     private readonly IRetentionDeleteNowService _deleteNow;
+    private readonly IActivityCreditCharger _credits;
 
     public RetentionController(
         ITenantProvider tenantProvider,
@@ -33,8 +34,10 @@ public sealed class RetentionController : ControllerBase
         IRetentionItemService items,
         IRetentionManualRunService manualRun,
         IRetentionAiService ai,
-        IRetentionDeleteNowService deleteNow)
+        IRetentionDeleteNowService deleteNow,
+        IActivityCreditCharger credits)
     {
+        _credits = credits;
         _tenantProvider = tenantProvider;
         _policies = policies;
         _preview = preview;
@@ -206,7 +209,18 @@ public sealed class RetentionController : ControllerBase
         {
             try
             {
-                return Ok(await _ai.DraftAsync(id, tenantId, GetUserId(), request ?? new RetentionAiDraftRequest(), cancellationToken));
+                var draft = await _ai.DraftAsync(id, tenantId, GetUserId(), request ?? new RetentionAiDraftRequest(), cancellationToken);
+                // 1 credit once the AI answered; an unavailable AI (503 below) is free.
+                await _credits.TryConsumeAsync(
+                    tenantId,
+                    GetUserId(),
+                    ActivityCreditTypes.RetentionActivity,
+                    ActivityCreditTypes.RetentionDraftSubActivity,
+                    "Retention policy AI draft",
+                    ActivityCreditTypes.DefaultCredit,
+                    ActivityCreditTypes.RepositoryItem(id),
+                    cancellationToken);
+                return Ok(draft);
             }
             catch (RetentionAiUnavailableException ex)
             {

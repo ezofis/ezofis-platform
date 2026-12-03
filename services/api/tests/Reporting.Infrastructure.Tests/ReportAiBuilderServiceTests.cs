@@ -1,6 +1,7 @@
 using System.Text.Json;
 using SaaSApp.Reporting.Application.Contracts;
 using SaaSApp.Reporting.Infrastructure.Services;
+using SaaSApp.Repository.Application.Contracts;
 
 namespace SaaSApp.Reporting.Infrastructure.Tests;
 
@@ -85,6 +86,63 @@ public sealed class ReportAiBuilderServiceTests
         Assert.Equal("""{"Objective":"Aging"}""", client.LastRun!.ReportPrompt);
         Assert.Equal("all_workflows", client.LastRun.ReportType);
         Assert.Equal(1, store.Rows[id].Runs);
+    }
+
+    [Fact]
+    public async Task GenerateAndSave_charges_one_credit_once_the_prompt_is_saved()
+    {
+        var store = new MemoryStore();
+        var client = new FakeClient
+        {
+            Prompt = AgentResult(200, """
+                {"reply":"ok","report_result":{"title":"Aging","reportPrompt":"{\"Objective\":\"Aging\"}"}}
+                """)
+        };
+        var credits = new FakeCredits();
+        var service = new ReportAiBuilderService(client, store, credits: credits);
+
+        await service.GenerateAndSaveAsync(TenantId, UserId, new ReportAiPromptRequest { Description = "Aging", ReportType = "all_workflows" });
+
+        var charge = Assert.Single(credits.Charges);
+        Assert.Equal((TenantId, ActivityCreditTypes.ReportAgentActivity, ActivityCreditTypes.ReportPromptSubActivity, 1), charge);
+    }
+
+    [Fact]
+    public async Task GenerateAndSave_failed_prompt_is_free()
+    {
+        var credits = new FakeCredits();
+        var service = new ReportAiBuilderService(
+            new FakeClient { Prompt = AgentResult(500, """{"detail":"boom"}""") }, new MemoryStore(), credits: credits);
+
+        await service.GenerateAndSaveAsync(TenantId, UserId, new ReportAiPromptRequest { Description = "Aging", ReportType = "all_workflows" });
+
+        Assert.Empty(credits.Charges);
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 0)]
+    public async Task RunSaved_charges_the_first_page_only(int page, int expectedCharges)
+    {
+        var store = new MemoryStore();
+        var id = Guid.NewGuid();
+        store.Rows[id] = new ReportAiDefinitionRecord
+        {
+            Id = id, TenantId = TenantId, OwnerUserId = UserId, SessionId = "s", Name = "Aging",
+            ReportType = "all_workflows", ReportPrompt = """{"Objective":"Aging"}"""
+        };
+        var client = new FakeClient
+        {
+            Run = AgentResult(200, """
+                {"reply":"ok","report_result":{"title":"Aging","columns":[],"rows":[],"totalCount":0,"page":1,"pageSize":25,"warnings":[]}}
+                """)
+        };
+        var credits = new FakeCredits();
+        var service = new ReportAiBuilderService(client, store, credits: credits);
+
+        await service.RunSavedAsync(TenantId, id, new ReportAiRunRequest { Page = page });
+
+        Assert.Equal(expectedCharges, credits.Charges.Count);
     }
 
     [Fact]
@@ -640,5 +698,17 @@ public sealed class ReportAiBuilderServiceTests
             Guid tenantId,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(new ReportAgentProxyResult { StatusCode = 200, RawBody = "[]" });
+    }
+
+    private sealed class FakeCredits : IActivityCreditCharger
+    {
+        public List<(Guid Tenant, string Activity, string SubActivity, int Credit)> Charges { get; } = [];
+
+        public Task<bool> TryConsumeAsync(Guid tenantId, Guid? userId, string activityType, string subActivity, string remarks,
+            int credit = 1, string? identify = null, CancellationToken cancellationToken = default)
+        {
+            Charges.Add((tenantId, activityType, subActivity, credit));
+            return Task.FromResult(true);
+        }
     }
 }

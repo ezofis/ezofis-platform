@@ -27,6 +27,7 @@ public sealed class DashboardController : ControllerBase
     private readonly IRepositoryItemShareService _itemShares;
     private readonly ITenantConnectionStringResolver _connectionResolver;
     private readonly ITenantConnectionProvider _connectionProvider;
+    private readonly IActivityCreditCharger _credits;
 
     public DashboardController(
         IDashboardPythonClient client,
@@ -34,8 +35,10 @@ public sealed class DashboardController : ControllerBase
         ITenantProvider tenantProvider,
         IRepositoryItemShareService itemShares,
         ITenantConnectionStringResolver connectionResolver,
-        ITenantConnectionProvider connectionProvider)
+        ITenantConnectionProvider connectionProvider,
+        IActivityCreditCharger credits)
     {
+        _credits = credits;
         _client = client;
         _schemaService = schemaService;
         _tenantProvider = tenantProvider;
@@ -70,6 +73,7 @@ public sealed class DashboardController : ControllerBase
         try
         {
             var result = await _client.GetSchemaAsync(request, cancellationToken);
+            await ChargeAsync(result, request.TenantId, ActivityCreditTypes.DashboardSchemaSubActivity, request.RepositoryId, request.WorkflowId, cancellationToken);
             return ToActionResult(result, fallbackContentType: "application/json");
         }
         catch (InvalidOperationException ex)
@@ -109,6 +113,7 @@ public sealed class DashboardController : ControllerBase
         try
         {
             var result = await _client.GetPromptAsync(request, cancellationToken);
+            await ChargeAsync(result, request.TenantId, ActivityCreditTypes.DashboardPromptsSubActivity, request.RepositoryId, request.WorkflowId, cancellationToken);
             return ToActionResult(result, fallbackContentType: "application/json");
         }
         catch (InvalidOperationException ex)
@@ -234,6 +239,7 @@ public sealed class DashboardController : ControllerBase
         try
         {
             var result = await _client.GetDataAsync(request, cancellationToken);
+            await ChargeAsync(result, request.TenantId, ActivityCreditTypes.DashboardDataSubActivity, request.RepositoryId, request.WorkflowId, cancellationToken);
             return ToActionResult(result, fallbackContentType: "text/html");
         }
         catch (InvalidOperationException ex)
@@ -478,6 +484,31 @@ public sealed class DashboardController : ControllerBase
             request.WorkflowId = wf;
 
         return null;
+    }
+
+    /// <summary>
+    /// 1 credit (<see cref="ActivityCreditTypes.DefaultCredit"/>) once the dashboard agent answered. A shared dashboard is charged
+    /// to the workspace that owns it (the request's tenant). A failed call is free.
+    /// </summary>
+    private async Task ChargeAsync(
+        DashboardPythonProxyResult result,
+        Guid? tenantId,
+        string subActivity,
+        Guid? repositoryId,
+        Guid? workflowId,
+        CancellationToken cancellationToken)
+    {
+        if (result.StatusCode is < 200 or >= 300 || tenantId is not { } tid || tid == Guid.Empty)
+            return;
+        await _credits.TryConsumeAsync(
+            tid,
+            GetUserId(),
+            ActivityCreditTypes.DashboardActivity,
+            subActivity,
+            $"AI dashboard {subActivity.ToLowerInvariant()}",
+            ActivityCreditTypes.DefaultCredit,
+            workflowId is { } wf ? $"workflow/{wf:D}" : ActivityCreditTypes.RepositoryItem(repositoryId),
+            cancellationToken);
     }
 
     private Guid? GetUserId()

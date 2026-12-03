@@ -246,9 +246,9 @@ class Settings(BaseSettings):
     agent_builder_shared_agents_read_only: bool = False
     # Credits: when true, every finished Agent Builder run (succeeded or review; workflow, Try it, test case and evaluation runs alike) is
     # charged 1 credit through the API's credit ledger (POST /billing/credits/update, activity AGENT_BUILDER, sub-activity = the agent).
-    # Failed runs, idempotent repeats and runs asked by another agent (part of the asking run) are not charged. Off by default.
-    # Env: AGENT_BUILDER_CHARGE_CREDITS.
-    agent_builder_charge_credits: bool = False
+    # Failed runs, idempotent repeats and runs asked by another agent (part of the asking run) are not charged. On by default
+    # (flat 1 credit per AI action until the token-based rule is agreed); set AGENT_BUILDER_CHARGE_CREDITS=false to stop charging.
+    agent_builder_charge_credits: bool = True
     # Reaper for runs stuck in running/queued (crash or restart): older than this many seconds -> failed "abandoned".
     agent_builder_reaper_enabled: bool = True
     agent_builder_stale_run_s: float = 3600.0

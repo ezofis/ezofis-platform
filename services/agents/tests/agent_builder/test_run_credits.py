@@ -139,8 +139,8 @@ def test_build_runner_charges_only_when_the_setting_is_on(monkeypatch):
     assert run_api.build_runner(_request(ez), MemoryRepo())._credit_charger is not None
 
 
-def test_the_setting_is_off_by_default(monkeypatch):
+def test_the_setting_is_on_by_default(monkeypatch):
     monkeypatch.delenv("AGENT_BUILDER_CHARGE_CREDITS", raising=False)
     from app.config import Settings
 
-    assert Settings().agent_builder_charge_credits is False
+    assert Settings().agent_builder_charge_credits is True
