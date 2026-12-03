@@ -4860,7 +4860,7 @@ function syncMainControls() {
 function setExclusiveAgentPanels(mode) {
   const docPanel = document.getElementById('docPanel');
   const showDoc = mode === 'summary' || mode === 'classification' || mode === 'ramco_ocr' || mode === 'ocr_tool' || mode === 'file_fetcher' || mode === 'prompt_builder' || mode === 'llm_reasoner' || mode === 'invoice_scorer' || mode === 'file_preparation' || mode === 'folder_mover' || mode === 'ftp' || mode === 'document_intelligent'
-    || mode === 'ocr' || mode === 'insight' || mode === 'pdf';
+    || mode === 'ocr' || mode === 'insight' || mode === 'pdf' || mode === 'field_map';
   if (docPanel) {
     docPanel.hidden = !showDoc;
     docPanel.classList.toggle('visible', showDoc);
