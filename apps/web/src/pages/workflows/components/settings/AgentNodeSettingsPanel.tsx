@@ -18,6 +18,7 @@ import useWorkflowStore from '../../stores/useWorkflowStore'
 import {
   defaultApResult,
   extractFormControls,
+  isFormNoteOn,
   isOcrOn,
   validateAgentNode,
 } from '../../utils/agentNode'
@@ -391,6 +392,29 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
                     update((prev) => ({
                       ...prev,
                       inputs: { ...prev.inputs, ocr: checked ? 'auto' : 'off' },
+                    }))
+                  }
+                />
+              }
+            />
+
+            <SettingCard
+              description={t`When a request comes in through the form (no email), the agent also reads the answers typed into the form. Fields that agents fill in are left out.`}
+              icon='lucide:clipboard-list'
+              iconClassName='text-teal-10'
+              title={t`Read the form answers`}
+              action={
+                <InputSwitch
+                  aria-label={t`Read the form answers`}
+                  checked={isFormNoteOn(agent)}
+                  data-testid='agent-form-note-switch'
+                  onChange={(checked) =>
+                    update((prev) => ({
+                      ...prev,
+                      inputs: {
+                        ...prev.inputs,
+                        formNote: checked ? 'auto' : 'off',
+                      },
                     }))
                   }
                 />

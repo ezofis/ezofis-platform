@@ -476,6 +476,72 @@ public sealed class AgentStepServiceTests
         Assert.Equal(2, files.Count(f => f.TryGetProperty("blob_path", out _)));
     }
 
+    // ---- form note (inputs.formNote)
+
+    private static string FormNoteText(JsonElement file) =>
+        System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(file.GetProperty("content_b64").GetString()!));
+
+    [Fact]
+    public async Task A_form_ticket_without_email_gets_its_answers_as_Form_md_after_the_attachments()
+    {
+        var rig = Build("act_prep", null, Envelope("document-preparation.prepared"));
+        rig.Env.Files.Add(File("site-photo.pdf", "inbox/site-photo.pdf", 10_000_000));
+        rig.Env.FormAnswers.Add(new AgentFormAnswer("Project / site", "Project A"));
+        rig.Env.FormAnswers.Add(new AgentFormAnswer("Survey completed by", "Raja"));
+        await rig.Service.ExecuteAsync(Args("act_prep"), "j");
+        var files = Inputs(rig).GetProperty("files").EnumerateArray().ToList();
+        Assert.Equal(2, files.Count);
+        Assert.Equal("site-photo.pdf", files[0].GetProperty("name").GetString());
+        Assert.Equal(AgentFormNote.FileName, files[1].GetProperty("name").GetString());
+        var text = FormNoteText(files[1]);
+        Assert.Contains("- **Project / site**: Project A", text);
+        Assert.Contains("- **Survey completed by**: Raja", text);
+    }
+
+    [Fact]
+    public async Task A_ticket_with_an_email_gets_no_form_note()
+    {
+        var rig = Build("act_prep", null, Envelope("document-preparation.prepared"));
+        rig.Env.Files.Add(File("RFQ.EML", "inbox/rfq.eml", 10_000_000));
+        rig.Env.FormAnswers.Add(new AgentFormAnswer("Project / site", "Project A"));
+        await rig.Service.ExecuteAsync(Args("act_prep"), "j");
+        var files = Inputs(rig).GetProperty("files").EnumerateArray().ToList();
+        Assert.Single(files);
+        Assert.Equal(0, rig.Env.FormAnswerCalls);
+    }
+
+    [Fact]
+    public async Task The_form_note_can_be_turned_off_on_the_node()
+    {
+        var node = Node("act_prep") with { Inputs = new AgentNodeInputs { FormNote = "OFF" } };
+        var rig = Build("act_prep", node, Envelope("document-preparation.prepared"));
+        rig.Env.FormAnswers.Add(new AgentFormAnswer("Project / site", "Project A"));
+        await rig.Service.ExecuteAsync(Args("act_prep"), "j");
+        Assert.Empty(Inputs(rig).GetProperty("files").EnumerateArray());
+        Assert.Equal(0, rig.Env.FormAnswerCalls);
+    }
+
+    [Fact]
+    public async Task No_filled_answers_means_no_form_note()
+    {
+        var rig = Build("act_prep", null, Envelope("document-preparation.prepared"));
+        await rig.Service.ExecuteAsync(Args("act_prep"), "j");
+        Assert.Empty(Inputs(rig).GetProperty("files").EnumerateArray());
+        Assert.Equal(1, rig.Env.FormAnswerCalls);
+    }
+
+    [Fact]
+    public async Task A_form_that_cannot_be_read_leaves_the_note_out_and_the_agent_still_runs()
+    {
+        var rig = Build("act_prep", null, Envelope("document-preparation.prepared"));
+        rig.Env.Files.Add(File("a.pdf", "inbox/a.pdf", 10_000_000));
+        rig.Env.FormAnswersThrow = new InvalidOperationException("form table missing");
+        await rig.Service.ExecuteAsync(Args("act_prep"), "j");
+        var files = Inputs(rig).GetProperty("files").EnumerateArray().ToList();
+        Assert.Single(files);
+        Assert.Equal("a.pdf", files[0].GetProperty("name").GetString());
+    }
+
     [Fact]
     public async Task Configured_fields_become_top_level_inputs_and_reserved_keys_are_ignored()
     {

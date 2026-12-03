@@ -102,6 +102,9 @@ public sealed record AgentStepContext(
     Guid? FormEntryId,
     string? RepositoryId);
 
+/// <summary>One filled form field as the form note (<c>Form.md</c>) shows it to the agent.</summary>
+public sealed record AgentFormAnswer(string Label, string Value);
+
 /// <summary>A ticket attachment as the engine sends it to the agents: the tenant blob path, not the bytes.</summary>
 public sealed record AgentInputFile(
     Guid Id,
@@ -126,6 +129,14 @@ public interface IAgentStepEnvironment
 
     /// <summary>Values for <c>ticket.subject|body|from|receivedAt</c> and <c>form.&lt;controlJsonId&gt;</c> sources; unknown or empty sources are absent.</summary>
     Task<IReadOnlyDictionary<string, string>> LoadTicketValuesAsync(AgentStepContext context, Guid instanceId, IReadOnlyCollection<string> sources, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The form answers a person filled in on the ticket (label + value, form order), for the form note (<c>inputs.formNote</c>).
+    /// Empty, file, layout, calculated and table controls, and every control an agent step of the workflow writes, are left out.
+    /// Empty when the ticket has no form entry.
+    /// </summary>
+    Task<IReadOnlyList<AgentFormAnswer>> LoadFormAnswersAsync(AgentStepContext context, Guid workflowId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<AgentFormAnswer>>(Array.Empty<AgentFormAnswer>());
 
     /// <summary>False when the ticket has finished, was cancelled, or is no longer on this node (a late duplicate job must not move it again).</summary>
     Task<bool> IsTicketOnActivityAsync(Guid instanceId, string activityId, CancellationToken cancellationToken);

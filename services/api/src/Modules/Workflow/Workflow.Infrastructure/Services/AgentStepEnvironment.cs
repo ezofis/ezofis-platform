@@ -30,6 +30,7 @@ public sealed class AgentStepEnvironment : IAgentStepEnvironment
     private readonly ITenantConnectionProvider _connectionProvider;
     private readonly IConfiguration _configuration;
     private readonly ILogger<AgentStepEnvironment> _logger;
+    private readonly IAgentFormStore? _forms;
 
     public AgentStepEnvironment(
         IWorkflowRepository repository,
@@ -40,8 +41,10 @@ public sealed class AgentStepEnvironment : IAgentStepEnvironment
         IMediator mediator,
         ITenantConnectionProvider connectionProvider,
         IConfiguration configuration,
-        ILogger<AgentStepEnvironment> logger)
+        ILogger<AgentStepEnvironment> logger,
+        IAgentFormStore? forms = null)
     {
+        _forms = forms;
         _repository = repository;
         _workflowJson = workflowJson;
         _attachments = attachments;
@@ -155,6 +158,21 @@ public sealed class AgentStepEnvironment : IAgentStepEnvironment
         }
 
         return result;
+    }
+
+    public async Task<IReadOnlyList<AgentFormAnswer>> LoadFormAnswersAsync(AgentStepContext context, Guid workflowId, CancellationToken cancellationToken)
+    {
+        if (_forms == null || string.IsNullOrWhiteSpace(context.FormId) || context.FormEntryId is not { } entryId || entryId == Guid.Empty)
+            return [];
+
+        var formJson = await _formData.LoadFormDataJsonAsync(context.FormId!, entryId, cancellationToken);
+        if (string.IsNullOrWhiteSpace(formJson))
+            return [];
+
+        var controls = await _forms.LoadControlsAsync(context.FormId!, cancellationToken);
+        var workflowJson = await _workflowJson.GetWorkflowJsonAsync(workflowId, cancellationToken);
+        var agentWritten = AgentFormNote.AgentWrittenControls(WorkflowAgentNodeJson.ReadAll(workflowJson).Values);
+        return AgentFormNote.Answers(controls, AgentFormText.ParseFormData(formJson), agentWritten);
     }
 
     public async Task<bool> IsTicketOnActivityAsync(Guid instanceId, string activityId, CancellationToken cancellationToken)
