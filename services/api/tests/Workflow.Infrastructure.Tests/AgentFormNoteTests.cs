@@ -97,9 +97,10 @@ public sealed class AgentFormNoteTests
 
     [Theory]
     [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("off", false)]
     [InlineData("auto", false)]
-    [InlineData(" Off ", true)]
-    [InlineData("whatever", false)]
-    public void Form_note_is_on_unless_explicitly_off(string? mode, bool off) =>
-        Assert.Equal(off, AgentFormNoteModes.IsOff(mode));
+    [InlineData(" On ", true)]
+    public void Form_note_is_off_unless_explicitly_on(string? mode, bool on) =>
+        Assert.Equal(on, AgentFormNoteModes.IsOn(mode));
 }

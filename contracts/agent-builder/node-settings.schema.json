@@ -97,9 +97,9 @@
           "description": "auto (also when absent): images and PDF pages without a text layer are read through the platform OCR service before the agent sees them. off: text layer only; such files stay needs_ocr. Sent to the agents service as overrides.ocr (only \"off\")."
         },
         "formNote": {
-          "enum": ["auto", "off"],
-          "default": "auto",
-          "description": "auto (also when absent): a ticket with no email (.eml attachment) gets its filled form answers as one extra input file, Form.md (inputs.files[], inline), built for the run only and never saved on the ticket. Empty, file, layout, calculated and table controls and every control an agent step writes are left out. off: never."
+          "enum": ["on", "off"],
+          "default": "off",
+          "description": "on: a ticket with no email (.eml attachment) gets its filled form answers as one extra input file, Form.md (inputs.files[], inline), built for the run only and never saved on the ticket. Empty, file, layout, calculated and table controls and every control an agent step writes are left out. off (also when absent): never, so existing nodes keep their inputs."
         }
       }
     },
