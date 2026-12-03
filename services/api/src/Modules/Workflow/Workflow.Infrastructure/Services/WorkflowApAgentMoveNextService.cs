@@ -1392,7 +1392,7 @@ public sealed class WorkflowApAgentMoveNextService : IWorkflowApAgentMoveNextSer
         return children;
     }
 
-    private static string NormalizeDynamicTableJson(string value, IReadOnlyList<FormControlRow> childControls)
+    internal static string NormalizeDynamicTableJson(string value, IReadOnlyList<FormControlRow> childControls)
     {
         var trimmed = (value ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(trimmed))
@@ -2404,7 +2404,7 @@ public sealed class WorkflowApAgentMoveNextService : IWorkflowApAgentMoveNextSer
         return Task.FromResult((object)formId);
     }
 
-    private sealed record FormControlRow(int Id, string JsonId, string? Name, string? Type, int ParentId, string? ColumnName = null);
+    internal sealed record FormControlRow(int Id, string JsonId, string? Name, string? Type, int ParentId, string? ColumnName = null);
 
     private static async Task<List<FormControlRow>> LoadFormControlsAsync(
         NpgsqlConnection connection,
