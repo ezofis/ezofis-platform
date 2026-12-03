@@ -1,4 +1,4 @@
-"""agent_packs_db_only: the start-up sync leaves the listed agents' packs in the Catalog alone."""
+"""agent_packs_db_only: the start-up sync only adds missing rows for the listed agents (the OCR agent by default)."""
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -9,19 +9,19 @@ from app.agent_packs import store as pack_store
 
 
 class _FakeStore:
-    calls: list[tuple[str, str]] = []
+    calls: list[tuple[str, str, bool]] = []
 
     def __init__(self, _catalog):
         pass
 
-    async def upsert_platform_skill(self, *, agent_slug, **_):
-        _FakeStore.calls.append(("skill", agent_slug))
+    async def upsert_platform_skill(self, *, agent_slug, only_if_missing=False, **_):
+        _FakeStore.calls.append(("skill", agent_slug, only_if_missing))
 
-    async def upsert_platform_rule(self, *, agent_slug, **_):
-        _FakeStore.calls.append(("rule", agent_slug))
+    async def upsert_platform_rule(self, *, agent_slug, only_if_missing=False, **_):
+        _FakeStore.calls.append(("rule", agent_slug, only_if_missing))
 
     async def deactivate_platform_rows_except(self, *, agent_slug, **_):
-        _FakeStore.calls.append(("deactivate", agent_slug))
+        _FakeStore.calls.append(("deactivate", agent_slug, False))
 
 
 @pytest.fixture(autouse=True)
@@ -30,8 +30,8 @@ def fake_store(monkeypatch):
     monkeypatch.setattr(pack_store, "AgentPackStore", _FakeStore)
 
 
-def _agents(kind: str) -> set[str]:
-    return {agent for call, agent in _FakeStore.calls if call == kind}
+def _calls(agent: str, kind: str) -> list[bool]:
+    return [missing for call, slug, missing in _FakeStore.calls if slug == agent and call == kind]
 
 
 def test_db_only_agents_parses_the_setting():
@@ -40,17 +40,27 @@ def test_db_only_agents_parses_the_setting():
     assert pack_store.db_only_agents(SimpleNamespace()) == frozenset()
 
 
-async def test_db_only_agent_is_not_synced_or_switched_off():
-    counts = await pack_store.seed_platform_packs_from_disk(object(), settings=SimpleNamespace(agent_packs_db_only="ocr"))
+def test_ocr_is_db_only_by_default():
+    from app.config import Settings
 
-    assert counts["ocr"] == 0
-    assert "ocr" not in _agents("skill") | _agents("rule") | _agents("deactivate")
-    # Other agents are synced as before.
-    assert "summary" in _agents("skill")
+    assert "ocr" in pack_store.db_only_agents(Settings())
 
 
-async def test_without_the_setting_every_pack_is_synced():
+async def test_db_only_agent_only_adds_missing_rows_and_is_never_switched_off():
+    await pack_store.seed_platform_packs_from_disk(object(), settings=SimpleNamespace(agent_packs_db_only="ocr"))
+
+    # OCR rows are written only when the Catalog does not have them (ON CONFLICT DO NOTHING).
+    assert _calls("ocr", "skill") == [True]
+    assert _calls("ocr", "rule") and all(_calls("ocr", "rule"))
+    assert _calls("ocr", "deactivate") == []
+    # Other agents are synced as before: overwrite from disk, rows without a file switched off.
+    assert _calls("summary", "skill") == [False]
+    assert _calls("summary", "deactivate") == [False]
+
+
+async def test_without_the_setting_every_pack_is_synced_from_disk():
     await pack_store.seed_platform_packs_from_disk(object(), settings=SimpleNamespace(agent_packs_db_only=""))
 
-    assert "ocr" in _agents("skill")
-    assert "ocr" in _agents("rule")
+    assert _calls("ocr", "skill") == [False]
+    assert _calls("ocr", "rule") and not any(_calls("ocr", "rule"))
+    assert _calls("ocr", "deactivate") == [False]

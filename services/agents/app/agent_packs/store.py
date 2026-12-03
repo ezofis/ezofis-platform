@@ -511,14 +511,19 @@ class AgentPackStore:
         source_file: Optional[str] = None,
         sort_order: int = 0,
         updated_by: str = "seed",
+        only_if_missing: bool = False,
     ) -> None:
+        on_conflict = (
+            "ON CONFLICT (agent_slug, slug) DO NOTHING"
+            if only_if_missing
+            else "ON CONFLICT (agent_slug, slug) DO UPDATE SET "
+            "body = EXCLUDED.body, source_file = EXCLUDED.source_file, sort_order = EXCLUDED.sort_order, "
+            "is_active = TRUE, updated_by = EXCLUDED.updated_by, updated_at = now(), version = platform_agent_skills.version + 1"
+        )
         await self._catalog._run(
             "execute",
             "INSERT INTO platform_agent_skills (id, agent_slug, slug, source_file, body, sort_order, is_active, updated_by) "
-            "VALUES ($1::uuid, $2, $3, $4, $5, $6, TRUE, $7) "
-            "ON CONFLICT (agent_slug, slug) DO UPDATE SET "
-            "body = EXCLUDED.body, source_file = EXCLUDED.source_file, sort_order = EXCLUDED.sort_order, "
-            "is_active = TRUE, updated_by = EXCLUDED.updated_by, updated_at = now(), version = platform_agent_skills.version + 1",
+            "VALUES ($1::uuid, $2, $3, $4, $5, $6, TRUE, $7) " + on_conflict,
             str(uuid.uuid4()),
             agent_slug,
             slug,
@@ -539,17 +544,22 @@ class AgentPackStore:
         always_apply: bool = True,
         sort_order: int = 0,
         updated_by: str = "seed",
+        only_if_missing: bool = False,
     ) -> None:
+        on_conflict = (
+            "ON CONFLICT (agent_slug, slug) DO NOTHING"
+            if only_if_missing
+            else "ON CONFLICT (agent_slug, slug) DO UPDATE SET "
+            "body = EXCLUDED.body, source_file = EXCLUDED.source_file, description = EXCLUDED.description, "
+            "always_apply = EXCLUDED.always_apply, "
+            "sort_order = EXCLUDED.sort_order, is_active = TRUE, updated_by = EXCLUDED.updated_by, "
+            "updated_at = now(), version = platform_agent_rules.version + 1"
+        )
         await self._catalog._run(
             "execute",
             "INSERT INTO platform_agent_rules "
             "(id, agent_slug, slug, source_file, description, body, always_apply, sort_order, is_active, updated_by) "
-            "VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, TRUE, $9) "
-            "ON CONFLICT (agent_slug, slug) DO UPDATE SET "
-            "body = EXCLUDED.body, source_file = EXCLUDED.source_file, description = EXCLUDED.description, "
-            "always_apply = EXCLUDED.always_apply, "
-            "sort_order = EXCLUDED.sort_order, is_active = TRUE, updated_by = EXCLUDED.updated_by, "
-            "updated_at = now(), version = platform_agent_rules.version + 1",
+            "VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, TRUE, $9) " + on_conflict,
             str(uuid.uuid4()),
             agent_slug,
             slug,
@@ -592,16 +602,17 @@ def db_only_agents(settings: Any = None) -> frozenset[str]:
 
 
 async def seed_platform_packs_from_disk(catalog: CatalogStore, *, settings: Any = None) -> dict[str, int]:
-    """Upsert disk SKILL.md + rules/*.mdc into platform_* tables; rows for deleted files are deactivated."""
+    """Upsert disk SKILL.md + rules/*.mdc into platform_* tables; rows for deleted files are deactivated.
+
+    Agents in agent_packs_db_only (the OCR agent by default) only get the rows the Catalog does not have yet.
+    """
     store = AgentPackStore(catalog)
     counts: dict[str, int] = {}
     db_only = db_only_agents(settings)
     for agent in _PACK_AGENTS:
-        if agent in db_only:
-            # The Catalog is the only source for this pack: leave its rows as they are.
-            counts[agent] = 0
-            logger.info("agent_packs_seed_skipped_db_only", extra={"agent": agent})
-            continue
+        # The Catalog is the source for this pack: only rows it does not have yet are added from disk (a new
+        # environment still gets the pack); existing rows are never overwritten or switched off.
+        only_missing = agent in db_only
         try:
             pack_dir = resolve_pack_dir_from_settings(agent, settings)
         except Exception:
@@ -622,6 +633,7 @@ async def seed_platform_packs_from_disk(catalog: CatalogStore, *, settings: Any 
                 body=body,
                 source_file="SKILL.md",
                 sort_order=0,
+                only_if_missing=only_missing,
             )
             n += 1
         rules_dir = pack_dir / "rules"
@@ -637,13 +649,14 @@ async def seed_platform_packs_from_disk(catalog: CatalogStore, *, settings: Any 
                     description=(meta.get("description") or "").strip() or path.stem,
                     always_apply=always,
                     sort_order=idx,
+                    only_if_missing=only_missing,
                 )
                 rule_slugs.append(path.stem)
                 n += 1
-        if skill_slugs:
+        if skill_slugs and not only_missing:
             await store.deactivate_platform_rows_except(
                 agent_slug=agent, skill_slugs=skill_slugs, rule_slugs=rule_slugs
             )
         counts[agent] = n
-        logger.info("agent_packs_seeded", extra={"agent": agent, "count": n})
+        logger.info("agent_packs_seeded", extra={"agent": agent, "count": n, "only_missing": only_missing})
     return counts
