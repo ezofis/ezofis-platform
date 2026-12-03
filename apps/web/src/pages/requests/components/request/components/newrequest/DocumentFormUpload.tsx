@@ -1,5 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { useMemo, useRef, useState } from 'react'
+import type { PortalShareLink } from '@/pages/portal/helpers/portalLinks'
 import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
 import Tooltip from '@/components/base/Tooltip'
@@ -10,6 +11,7 @@ import {
   AnimateStagger,
 } from '@/components/common/animations'
 import { extractWorkflowGraph } from '@/pages/requests/utils/workflow.utils'
+import PortalLinkShare from './PortalLinkShare'
 import { DOCUMENT_ACCEPT, isSupportedDocument, MAX_SIZE } from './utils'
 
 interface AgentProcessCard {
@@ -43,6 +45,8 @@ interface Props {
   hideSteps?: boolean
   // Largest file accepted, in bytes
   maxSize?: number
+  // Portals connected to this workflow, to copy or email from the e-form card
+  portalLinks?: PortalShareLink[]
   onFilesSelected: (files: FileList | null) => void
   // Set when the workflow also lets users fill the form instead (Show form on
   // initiate): the e-form card appears next to the drop zone
@@ -134,6 +138,7 @@ const DocumentFormUpload = ({
   hideSteps,
   isUploading,
   maxSize = MAX_SIZE,
+  portalLinks,
   workflow,
   onFilesSelected,
   onUseForm,
@@ -407,11 +412,13 @@ const DocumentFormUpload = ({
 
           {onUseForm ? (
             <AnimateSlideUp className='w-full' delay={0.18}>
-              <button
-                className='group flex h-full w-full flex-col gap-2.5 rounded-2xl border border-[var(--gray-3)] bg-surface p-3 text-left shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[var(--primary-7)] hover:shadow-md active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60'
-                disabled={isUploading}
-                type='button'
-                onClick={onUseForm}
+              {/* The whole card opens the form: the button's ::after covers it,
+              and the portal link row sits above that cover */}
+              <div
+                className={[
+                  'group relative flex h-full w-full flex-col gap-2.5 rounded-2xl border border-[var(--gray-3)] bg-surface p-3 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[var(--primary-7)] hover:shadow-md',
+                  isUploading ? 'pointer-events-none opacity-60' : '',
+                ].join(' ')}
               >
                 <span className='flex items-center gap-2.5'>
                   <span className='flex size-8 shrink-0 items-center justify-center rounded-lg bg-[var(--primary-3)] text-[var(--primary-9)] transition-transform duration-300 group-hover:-rotate-6'>
@@ -460,26 +467,37 @@ const DocumentFormUpload = ({
                       ? t`Start with ${formName}`
                       : t`Start with a blank form`}
                   </span>
-                  <span className='flex flex-wrap justify-center gap-1.5'>
-                    {[t`No file needed`, t`Type your details`].map((tag) => (
-                      <span
-                        className='rounded-md border border-[var(--gray-4)] bg-surface px-2 py-0.5 text-[10px]/4 font-medium text-[var(--gray-11)]'
-                        key={tag}
-                      >
-                        {tag}
-                      </span>
-                    ))}
-                  </span>
+                  {/* The portal link takes the tags' place, so the card
+                    does not grow */}
+                  {portalLinks?.length ? (
+                    <PortalLinkShare links={portalLinks} />
+                  ) : (
+                    <span className='flex flex-wrap justify-center gap-1.5'>
+                      {[t`No file needed`, t`Type your details`].map((tag) => (
+                        <span
+                          className='rounded-md border border-[var(--gray-4)] bg-surface px-2 py-0.5 text-[10px]/4 font-medium text-[var(--gray-11)]'
+                          key={tag}
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </span>
+                  )}
                 </span>
 
-                <span className='flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--primary-9)] text-12 font-semibold text-white shadow-md transition-colors duration-300 group-hover:bg-[var(--primary-10)]'>
+                <button
+                  className='flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[var(--primary-9)] text-12 font-semibold text-white shadow-md transition-colors duration-300 group-hover:bg-[var(--primary-10)] after:absolute after:inset-0 after:rounded-2xl'
+                  disabled={isUploading}
+                  type='button'
+                  onClick={onUseForm}
+                >
                   {t`Open the form`}
                   <Icon
                     className='size-3.5 transition-transform duration-300 group-hover:translate-x-1'
                     name='lucide:arrow-right'
                   />
-                </span>
-              </button>
+                </button>
+              </div>
             </AnimateSlideUp>
           ) : null}
         </div>

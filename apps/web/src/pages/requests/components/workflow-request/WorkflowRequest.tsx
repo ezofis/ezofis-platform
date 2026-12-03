@@ -15,6 +15,7 @@ import {
 } from '@/features/sub-workflow'
 import useLatestWorkflow from '@/features/sub-workflow/hooks/useLatestWorkflow'
 import useSubWorkflowInitiator from '@/features/sub-workflow/hooks/useSubWorkflowInitiator'
+import { useWorkflowPortalLinks } from '@/pages/portal/hooks/useWorkflowPortalLinks'
 import { useRequestDetail } from '@/pages/requests/hooks/useRequestDetails'
 import requestStore from '@/pages/requests/stores/useRequestStore'
 import {
@@ -244,6 +245,7 @@ const WorkflowRequest = ({
   // Document & Form with Show form on initiate: the upload page, or the e-form
   const [entryMode, setEntryMode] = useState<'form' | 'upload'>('upload')
   const isUsingFormEntry = offersFormEntry && entryMode === 'form'
+  const portalLinks = useWorkflowPortalLinks(workflow?.id, offersFormEntry)
   const isDocumentForm = initiateType === 'DOCUMENTFORM' && !isUsingFormEntry
   // Attachments / Comments header shortcuts: only for form-initiated workflows
   const isFormInitiated = initiateType === 'FORM' || isUsingFormEntry
@@ -1105,6 +1107,7 @@ const WorkflowRequest = ({
                   {isUploadStep ? (
                     <DocumentFormUpload
                       formName={String(form?.name || '').trim()}
+                      portalLinks={portalLinks}
                       workflow={workflow}
                       isUploading={
                         isUploadingAttachment ||

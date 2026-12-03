@@ -120,6 +120,8 @@ builder.Services.Configure<BrandingOptions>(builder.Configuration.GetSection(Bra
 builder.Services.AddSingleton<IBrandingCryptoService, BrandingCryptoService>();
 builder.Services.AddScoped<IBrandingService, BrandingService>();
 builder.Services.AddScoped<IPortalJsonService, PortalJsonService>();
+builder.Services.AddScoped<IPortalLinkMailer, PortalLinkSmtpMailer>();
+builder.Services.AddScoped<IPortalLinkShareService, PortalLinkShareService>();
 builder.Services.AddScoped<IFolderCreationDraftService, FolderCreationDraftService>();
 builder.Services.AddScoped<IWorkflowRequestDraftService, WorkflowRequestDraftService>();
 builder.Services.AddScoped<IUserCreationDraftService, UserCreationDraftService>();

@@ -410,6 +410,10 @@ routes:
     include: false
     reason: Anonymous route that takes tenant and user from the request; replaced by the new authenticated portal API
       (section 9.4, gap N-15)
+  # PortalLinkShareController
+  - route: POST /api/portal-json/share-link
+    include: false
+    reason: Emails people the person names, who may be outside the organisation; sent from the app only
   # ReportBuilderDraftController
   - route: PUT /api/report-builder/drafts
     include: false
