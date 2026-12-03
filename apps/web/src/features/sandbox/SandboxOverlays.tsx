@@ -733,6 +733,24 @@ const GettingReadyScreen = () => {
   )
 }
 
+/** Sign-in: covers the App while the status decides whether this sign-in opens the sandbox instead. */
+const SignInRoutingScreen = () => {
+  const setOpen = useSandboxStore((s) => s.setOpen)
+  // Never stuck: a slow status or switch shows the App after a few seconds.
+  useEffect(() => {
+    const id = setTimeout(() => setOpen({ routingSignIn: false }), 8000)
+    return () => clearTimeout(id)
+  }, [setOpen])
+  return (
+    <div aria-busy='true' className='sbx-full'>
+      <Brand />
+      <div className='sbx-fcard sbx-ready'>
+        <span className='sbx-ready-spin' />
+      </div>
+    </div>
+  )
+}
+
 /** Mounted once in the app shell: loads the sandbox status and shows the sandbox screens. */
 const SandboxOverlays = () => {
   const load = useSandboxStore((s) => s.load)
@@ -750,6 +768,7 @@ const SandboxOverlays = () => {
   const preparingOpen = useSandboxStore((s) => s.preparingOpen)
   const setOpen = useSandboxStore((s) => s.setOpen)
   const navigate = useNavigate()
+  const routingSignIn = useSandboxStore((s) => s.routingSignIn)
 
   const tenantId = authUserStore((s) => s.session?.tenantId)
   useEffect(() => {
@@ -847,6 +866,7 @@ const SandboxOverlays = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [environment, status?.canSwitch, status?.canCreateSandbox])
 
+  if (isAuthenticated && routingSignIn) return <SignInRoutingScreen />
   if (!status) return null
   return (
     <>

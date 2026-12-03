@@ -979,7 +979,7 @@ header.sbx-tint {
   --sbx-frame: #fff7eb;
 }
 html.sbx-on {
-  --sbx-h: 44px;
+  --sbx-h: 32px;
 }
 /* Strip colour only along the top (behind the rounded corners), never down the sides. */
 html.sbx-on body {
@@ -1145,9 +1145,9 @@ html.sbx-on .sbx-aside {
   text-decoration: underline;
 }
 
-/* Sandbox strip in the brand gradient (secondary → primary) instead of peach, with white text. */
+/* Sandbox strip: slim, in the light tints of the brand gradient (secondary → primary) with dark text. */
 :root {
-  --sbx-grad: linear-gradient(90deg, var(--secondary-10, #00b0c8) 0%, var(--primary-9, #7c5cff) 100%);
+  --sbx-grad: linear-gradient(90deg, var(--secondary-6, #8fdbe6) 0%, var(--primary-6, #b9a6ff) 100%);
 }
 html.sbx-on body {
   background:
@@ -1156,25 +1156,46 @@ html.sbx-on body {
 }
 .sbx-banner,
 :where([data-mantine-color-scheme='dark']) .sbx-banner {
+  gap: 12px;
+  padding: 0 16px;
   background: var(--sbx-grad);
-  color: #fff;
+  color: var(--gray-13);
+  font-size: 13px;
+  line-height: 18px;
+}
+.sbx-banner-l {
+  gap: 6px;
+}
+.sbx-banner-l b {
+  font-size: 13px;
+}
+.sbx-banner-msg {
+  font-size: 13px;
 }
 .sbx-banner-info,
 :where([data-mantine-color-scheme='dark']) .sbx-banner-info {
-  color: rgba(255, 255, 255, 0.9);
+  width: 20px;
+  height: 20px;
+  font-size: 13px;
+  color: var(--gray-13);
 }
 .sbx-banner-info:hover,
 .sbx-banner-info:focus-visible {
-  background: rgba(255, 255, 255, 0.18);
+  background: color-mix(in srgb, var(--primary-9) 14%, transparent);
 }
 .sbx-banner-r button,
 :where([data-mantine-color-scheme='dark']) .sbx-banner-r button {
-  border-color: rgba(255, 255, 255, 0.7);
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
+  height: 22px;
+  padding: 0 10px;
+  gap: 4px;
+  border-color: color-mix(in srgb, var(--primary-9) 35%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  font-size: 12px;
+  color: var(--primary-11, var(--gray-12));
 }
 .sbx-banner-r button:hover {
-  background: rgba(255, 255, 255, 0.2);
+  background: var(--surface);
 }
 /* The panel's curved corners sit straight on the gradient: no orange edge line. */
 html.sbx-on .sbx-sidebar,

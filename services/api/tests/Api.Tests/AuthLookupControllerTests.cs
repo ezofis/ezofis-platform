@@ -61,4 +61,34 @@ public class AuthLookupControllerTests
             () => controller.GetTenantsByEmail("user@example.com", CancellationToken.None));
         Assert.Equal(1, factory.Calls);
     }
+
+    [Fact]
+    public void External_user_memberships_are_left_out_when_the_person_has_a_workspace()
+    {
+        var rows = new List<(string Name, string Role)>
+        {
+            ("Ezofis", "TenantUser"),
+            ("Shared with me", "ExternalUser"),
+            ("Own workspace", "Admin"),
+            ("Signed for", "externaluser"),
+        };
+
+        var kept = AuthLookupController.WithoutExternalUsers(rows, r => r.Role);
+
+        Assert.Equal(new[] { "Ezofis", "Own workspace" }, kept.Select(r => r.Name));
+    }
+
+    [Fact]
+    public void Someone_who_is_only_an_external_user_keeps_those_memberships()
+    {
+        var rows = new List<(string Name, string Role)>
+        {
+            ("Shared with me", "ExternalUser"),
+            ("Signed for", "ExternalUser"),
+        };
+
+        var kept = AuthLookupController.WithoutExternalUsers(rows, r => r.Role);
+
+        Assert.Equal(2, kept.Count);
+    }
 }

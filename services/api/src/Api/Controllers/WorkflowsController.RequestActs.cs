@@ -133,6 +133,7 @@ public sealed partial class WorkflowsController
         {
             try
             {
+                await _requestAct.EnsureYourStepAsync(id, activityId, userId, cancellationToken);
                 await _requestAct.EnsureNoPasswordAsync(id, activityId, action, userId, cancellationToken);
             }
             catch (RequestRuleException ex)
@@ -141,6 +142,36 @@ public sealed partial class WorkflowsController
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// The step a move-next acts on. A key call may leave activityid out and gets the person's own open step; anyone
+    /// else must name it, as before.
+    /// </summary>
+    private async Task<(string? ActivityId, IActionResult? Refused)> MoveNextStepAsync(
+        Guid instanceId,
+        string? activityId,
+        CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(activityId))
+            return (activityId, null);
+
+        if (_requestAct is not null && RequestVia.From(HttpContext) is not null && GetWorkflowUserId() is { } userId)
+        {
+            try
+            {
+                if (await _requestAct.ResolveYourStepAsync(instanceId, userId, cancellationToken) is { } mine)
+                    return (mine, null);
+                return (null, NotFound(new { error = "not_found", message = "Request not found." }));
+            }
+            catch (RequestRuleException ex)
+            {
+                return (null, StatusCode(ex.Status, ex.Body()));
+            }
+        }
+
+        ModelState.AddModelError("activityid", "activityid is required.");
+        return (null, ValidationProblem(ModelState));
     }
 
     /// <summary>Key calls: at most 50 requests in one bulk call (open question 3). Null to go ahead.</summary>

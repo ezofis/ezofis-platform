@@ -30,7 +30,7 @@ An administrator may switch toolsets off for the whole organization.
 - live, destructive: always ask. Destructive summaries start with "This cannot be undone."
 When a tool answers \`needs_confirmation\`, show its \`summary\` to the person. Only if they agree, call the same tool
 again with the same input and \`confirm: "<confirm_token>"\`. Changing any input needs a new summary. Tokens expire
-after 10 minutes. Clients that support elicitation are asked directly and never see a token.
+after 10 minutes. Clients that support elicitation are asked directly and never see a token, unless the client closes the prompt without an answer (headless clients do): the token answer then comes back with \`prompt_dismissed\`, and you ask the person in the conversation.
 
 ## Long work
 Evaluations, test runs, uploads with OCR, sandbox pushes and similar jobs run in the background. Wait with
@@ -116,7 +116,7 @@ export const PROMPTS: PromptDef[] = [
       'Switch on the requests toolset with ezofis_toolsets {enable: ["requests"]}.',
       `List the inbox with request_inbox${a['workflow'] ? ` for "${a['workflow']}"` : ''}; read each request with request_get and request_history.`,
       'Summarize each one for the person and ask what to do. Comment with request_comment_add.',
-      'Act with request_act (or request_approve / request_reject); each act asks for confirmation: show the summary first.',
+      'Approve, reject or submit with request_move_next (check request_next for the ways out); each asks for confirmation: show the summary first.',
     ],
   },
   {

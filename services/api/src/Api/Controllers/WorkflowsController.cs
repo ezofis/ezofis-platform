@@ -2637,7 +2637,10 @@ public sealed partial class WorkflowsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> MoveToNextStep(Guid instanceId, [FromBody] MoveToNextStepRequest request, CancellationToken cancellationToken)
     {
-        if (await KeyCallRefusalAsync([instanceId], request.ActivityId, request.Review ?? "Submit", cancellationToken) is { } refused)
+        var (activityId, noStep) = await MoveNextStepAsync(instanceId, request.ActivityId, cancellationToken);
+        if (noStep is not null)
+            return noStep;
+        if (await KeyCallRefusalAsync([instanceId], activityId, request.Review ?? "Submit", cancellationToken) is { } refused)
             return refused;
         var apAgent = request.ToApAgentPayload(instanceId);
         var (formId, formEntryId) = request.ResolveFormIdentity();
@@ -2649,7 +2652,7 @@ public sealed partial class WorkflowsController : ControllerBase
             : null;
         var command = new MoveToNextStepCommand(
             instanceId,
-            request.ActivityId,
+            activityId!,
             request.Review,
             request.Comments,
             request.ActivityUserId,
@@ -3285,7 +3288,7 @@ public record RejectStepRequest(string Reason, bool CancelWorkflow = false, Guid
 
 /// <summary>Request to move workflow to next step (supports AP agent engine JSON field names).</summary>
 public record MoveToNextStepRequest(
-    [property: System.Text.Json.Serialization.JsonPropertyName("activityid")] string ActivityId,
+    [property: System.Text.Json.Serialization.JsonPropertyName("activityid")] string? ActivityId,
     string? Review = null,
     string? Comments = null,
     Guid? ActivityUserId = null,

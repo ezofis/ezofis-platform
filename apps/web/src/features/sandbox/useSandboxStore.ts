@@ -35,6 +35,11 @@ type Store = {
   pushAllOpen: boolean
   /** Item waiting for the Push to App confirm dialog. */
   pushTarget: null | { id: string; kind: PushKind; name: string }
+  /**
+   * First load of this tab after sign-in: true until the status says which workspace to open. While true the app is
+   * covered, so a sign-in that belongs in the sandbox does not show the App for a moment before switching.
+   */
+  routingSignIn: boolean
   status: SandboxStatus | null
   switching: boolean
   /** "See what you built" after the trial ended: read only, no ended screen. */
@@ -67,6 +72,7 @@ type Store = {
         | 'preparingOpen'
         | 'progressOpen'
         | 'pushAllOpen'
+        | 'routingSignIn'
         | 'viewOnly'
       >
     >,
@@ -107,6 +113,10 @@ const createSandboxStore = () =>
     progressOpen: false,
     pushAllOpen: false,
     pushTarget: null,
+    routingSignIn: safe(
+      () => sessionStorage.getItem(CHOOSER_SHOWN_KEY) !== '1',
+      false,
+    ),
     status: null,
     switching: false,
     viewOnly: false,
@@ -152,7 +162,11 @@ const createSandboxStore = () =>
 
     load: async () => {
       const { data } = await getSandboxStatus()
-      if (!data) return
+      if (!data) {
+        // No status (yet): never keep the app covered for it.
+        if (get().routingSignIn) set({ routingSignIn: false })
+        return
+      }
       rememberWorkspaceEnv(data.tenantId, data.environment)
       set({ status: data })
       // Sign-in: while the App's own setup is not finished and it has a sandbox, open the sandbox. Once the App is
@@ -168,7 +182,18 @@ const createSandboxStore = () =>
         !switchedThisSession &&
         !get().switching
       ) {
-        void get().switchTo('sandbox')
+        // The cover stays up until the reload into the sandbox; if the switch fails, show the App.
+        void get()
+          .switchTo('sandbox')
+          .then((error) => {
+            if (error) set({ routingSignIn: false })
+          })
+        return
+      }
+      if (get().routingSignIn) {
+        // Sign-in stays here: decided once for this tab, so a reload is not covered again.
+        safe(() => sessionStorage.setItem(CHOOSER_SHOWN_KEY, '1'), undefined)
+        set({ routingSignIn: false })
       }
     },
     loadItemStates: async (kind, force) => {
@@ -238,7 +263,8 @@ const createSandboxStore = () =>
         undefined,
       )
       // Short pause so a progress bar showing on this page (onboarding's "workspace is active") can fill before the reload.
-      await new Promise((r) => setTimeout(r, 500))
+      // Not for the sign-in switch into the sandbox: nothing is showing then, and the pause only delays the sandbox.
+      if (!get().routingSignIn) await new Promise((r) => setTimeout(r, 500))
       // Everything this tab keeps in sessionStorage belongs to the workspace it is in: the open request (ticket),
       // selected workflow, folder, settings page, the "user session fetched" flag (left over, the name showed "U")...
       // The reload keeps sessionStorage, so a sandbox ticket left open reappeared in the App after its setup. Drop it

@@ -145,6 +145,19 @@ public sealed class RetentionItemService : IRetentionItemService
                 await cancel.ExecuteNonQueryAsync(cancellationToken);
                 await AuditAsync(connection, tx, tenantId, repositoryId, itemId, result.FileName, RetentionAuditEvents.Restored, userId, null, cancellationToken);
             }
+            else if (result.Found)
+            {
+                await using var byHand = new NpgsqlCommand($"""
+                    SELECT is_deleted AND purge_after_utc IS NULL
+                    FROM {RepositorySqlHelper.QualifiedItemsTable(repository.ItemsTableName)}
+                    WHERE id = @ItemId AND tenant_id = @TenantId AND repository_id = @RepositoryId;
+                    """, connection, tx);
+                byHand.Parameters.AddWithValue("@ItemId", itemId);
+                byHand.Parameters.AddWithValue("@TenantId", tenantId);
+                byHand.Parameters.AddWithValue("@RepositoryId", repositoryId);
+                if (await byHand.ExecuteScalarAsync(cancellationToken) is true)
+                    throw new RetentionNotRestorableException();
+            }
 
             await tx.CommitAsync(cancellationToken);
             return result.Found ? await StateAsync(connection, repository, tenantId, itemId, cancellationToken) : null;

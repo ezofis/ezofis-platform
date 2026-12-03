@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "ezofis": {
+      "type": "http",
+      "url": "${EZOFIS_MCP_URL}",
+      "headers": { "Authorization": "Bearer ${EZOFIS_MCP_KEY}" }
+    },
+    "ezofis_b": {
+      "type": "http",
+      "url": "${EZOFIS_MCP_URL}",
+      "headers": { "Authorization": "Bearer ${EZOFIS_MCP_KEY_B}" }
+    },
+    "ezofis_read": {
+      "type": "http",
+      "url": "${EZOFIS_MCP_URL}",
+      "headers": { "Authorization": "Bearer ${EZOFIS_MCP_READ_KEY}" }
+    }
+  }
+}

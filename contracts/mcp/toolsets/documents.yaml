@@ -375,7 +375,7 @@ routes:
     tool: doc_trash
     safety: live
     title: Move a document to the bin
-    description: Move a document to the bin. Its history and shares stay; it can be restored.
+    description: Move a document to the bin. Its history and shares stay, but there is no restore for a document binned this way yet.
     confirm_summary: Move {document.fileName} to the bin. People can no longer open it.
     confirm_facts:
       - {as: document, route: "GET /api/repositories/{id}/items/{itemId}"}
@@ -521,7 +521,7 @@ routes:
     tool: retention_restore
     safety: live
     title: Restore from the retention bin
-    description: Bring a document back from the retention bin. It is exempt from retention afterwards.
+    description: Bring a document back from the retention bin (documents the retention rules binned, not ones a person binned). It is exempt from retention afterwards.
     confirm_summary: Restore document {itemId} from the retention bin. People with access can open it again.
   - route: GET /api/repositories/{id}/retention/items/{itemId}/details
     include: true

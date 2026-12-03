@@ -24,7 +24,7 @@
       "summary": "Start requests, work your inbox, act on requests, comment and attach, and follow time limits, sub-requests and agent runs on a request.",
       "default": false,
       "status": "ready",
-      "tools": 71
+      "tools": 67
     },
     {
       "name": "documents",
@@ -7169,97 +7169,6 @@
       }
     },
     {
-      "name": "request_act",
-      "title": "Act on a request",
-      "description": "Take an action on a request: Approve, Reject, Hold, Resume, Cancel, Reassign (with assignToUserId), RequestInfo or Complete, with a comment. For the workflow's own actions (Forward, Submit, custom labels) use request_move_next. When the step asks for your password in EZOFIS, the call is refused with action_needs_person: the person acts in the app.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "instanceId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "action": {
-            "enum": [
-              1,
-              2,
-              3,
-              4,
-              5,
-              6,
-              7,
-              8
-            ],
-            "type": "integer",
-            "format": "int32"
-          },
-          "comments": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "assignToUserId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "moveToNextStep": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "instanceId"
-        ],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "title": "Act on a request",
-        "readOnlyHint": false,
-        "destructiveHint": true,
-        "idempotentHint": false,
-        "openWorldHint": false
-      },
-      "_meta": {
-        "ezofis/mcp": {
-          "toolset": "requests",
-          "safety": "live",
-          "confirm": "always",
-          "source": "openapi",
-          "method": "POST",
-          "route": "/api/Workflows/instances/{instanceId}/actions",
-          "params": [
-            {
-              "name": "instanceId",
-              "in": "path",
-              "api_name": "instanceId"
-            }
-          ],
-          "body": {
-            "content_type": "application/json",
-            "mode": "fields",
-            "fields": [
-              "action",
-              "comments",
-              "assignToUserId",
-              "moveToNextStep"
-            ]
-          },
-          "uses_model_tokens": false,
-          "idempotency": "required",
-          "confirm_summary": "{action} {next.request.number} ({next.request.workflow}); the request follows the workflow at once. {next.text}",
-          "confirm_facts": [
-            {
-              "as": "next",
-              "route": "GET /api/Workflows/instances/{instanceId}/next?action={action}"
-            }
-          ]
-        }
-      }
-    },
-    {
       "name": "request_agent_rerun",
       "title": "Run an agent step again",
       "description": "Run an agent step again on a request. It writes its result into the request form (protected fields stay) and does not move the request.",
@@ -7565,84 +7474,6 @@
           "confirm_summary": "Run invoice processing on {next.request.number} ({next.request.workflow}). It fills the form, may move the request to the next step and uses credits.",
           "confirm_facts": [
             "GET /api/Workflows/instances/{instanceId}/next"
-          ]
-        }
-      }
-    },
-    {
-      "name": "request_approve",
-      "title": "Approve a step",
-      "description": "Approve your step of a request. The request moves on to the next step's people. When the step asks for your password in EZOFIS, the call is refused with action_needs_person: the person acts in the app.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "instanceId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "stepInstanceId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "comments": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "moveToNextStep": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "instanceId",
-          "stepInstanceId"
-        ],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "title": "Approve a step",
-        "readOnlyHint": false,
-        "destructiveHint": true,
-        "idempotentHint": false,
-        "openWorldHint": false
-      },
-      "_meta": {
-        "ezofis/mcp": {
-          "toolset": "requests",
-          "safety": "live",
-          "confirm": "always",
-          "source": "openapi",
-          "method": "POST",
-          "route": "/api/Workflows/instances/{instanceId}/steps/{stepInstanceId}/approve",
-          "params": [
-            {
-              "name": "instanceId",
-              "in": "path",
-              "api_name": "instanceId"
-            },
-            {
-              "name": "stepInstanceId",
-              "in": "path",
-              "api_name": "stepInstanceId"
-            }
-          ],
-          "body": {
-            "content_type": "application/json",
-            "mode": "fields",
-            "fields": [
-              "comments",
-              "moveToNextStep"
-            ]
-          },
-          "uses_model_tokens": false,
-          "idempotency": "required",
-          "confirm_summary": "Approve {next.request.number} at your step; it moves on at once. {next.text}",
-          "confirm_facts": [
-            {
-              "as": "next",
-              "route": "GET /api/Workflows/instances/{instanceId}/next?action=Approve"
-            }
           ]
         }
       }
@@ -9253,8 +9084,8 @@
     },
     {
       "name": "request_move_next",
-      "title": "Send a request on",
-      "description": "Send a request on from your step with an action (review, for example Approve or Submit) and your form values; check request_next first for the ways out. The next step's people get it at once. Form settings are checked before step settings, as in the app. When the step asks for your password in EZOFIS, the call is refused with action_needs_person: the person acts in the app.",
+      "title": "Approve, reject or send a request on",
+      "description": "Approve, reject, submit or forward your step of a request: send it on with an action (review, for example Approve, Reject or Submit) and your form values. Only the person the step waits for may act; check request_next first for the ways out. Leave activityid out to act on your own open step. The next step's people get it at once. Form settings are checked before step settings, as in the app. When the step asks for your password in EZOFIS, the call is refused with action_needs_person: the person acts in the app.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -9369,7 +9200,7 @@
         "additionalProperties": false
       },
       "annotations": {
-        "title": "Send a request on",
+        "title": "Approve, reject or send a request on",
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": false,
@@ -9623,92 +9454,6 @@
           "body": null,
           "uses_model_tokens": false,
           "idempotency": "none"
-        }
-      }
-    },
-    {
-      "name": "request_reject",
-      "title": "Reject a step",
-      "description": "Reject your step of a request. The request is sent back or ended, as the workflow says. When the step asks for your password in EZOFIS, the call is refused with action_needs_person: the person acts in the app.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "instanceId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "stepInstanceId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "reason": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "cancelWorkflow": {
-            "type": "boolean"
-          },
-          "reassignToUserId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          }
-        },
-        "required": [
-          "instanceId",
-          "stepInstanceId"
-        ],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "title": "Reject a step",
-        "readOnlyHint": false,
-        "destructiveHint": true,
-        "idempotentHint": false,
-        "openWorldHint": false
-      },
-      "_meta": {
-        "ezofis/mcp": {
-          "toolset": "requests",
-          "safety": "live",
-          "confirm": "always",
-          "source": "openapi",
-          "method": "POST",
-          "route": "/api/Workflows/instances/{instanceId}/steps/{stepInstanceId}/reject",
-          "params": [
-            {
-              "name": "instanceId",
-              "in": "path",
-              "api_name": "instanceId"
-            },
-            {
-              "name": "stepInstanceId",
-              "in": "path",
-              "api_name": "stepInstanceId"
-            }
-          ],
-          "body": {
-            "content_type": "application/json",
-            "mode": "fields",
-            "fields": [
-              "reason",
-              "cancelWorkflow",
-              "reassignToUserId"
-            ]
-          },
-          "uses_model_tokens": false,
-          "idempotency": "required",
-          "confirm_summary": "Reject {next.request.number} at your step; it is sent back or ended at once. {next.text}",
-          "confirm_facts": [
-            {
-              "as": "next",
-              "route": "GET /api/Workflows/instances/{instanceId}/next?action=Reject"
-            }
-          ]
         }
       }
     },
@@ -10261,95 +10006,6 @@
       }
     },
     {
-      "name": "requests_act_bulk",
-      "title": "Act on many requests",
-      "description": "Take one action (Approve, Reject, Hold, Resume, Cancel, Reassign, RequestInfo or Complete) on up to 50 requests with one comment. Each request is acted on by itself and the answer lists each result. The confirmation lists every request. When the step asks for your password in EZOFIS, the call is refused with action_needs_person: the person acts in the app.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "instanceIds": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          "action": {
-            "enum": [
-              1,
-              2,
-              3,
-              4,
-              5,
-              6,
-              7,
-              8
-            ],
-            "type": "integer",
-            "format": "int32"
-          },
-          "comments": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "assignToUserId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "moveToNextStep": {
-            "type": "boolean"
-          }
-        },
-        "additionalProperties": false
-      },
-      "annotations": {
-        "title": "Act on many requests",
-        "readOnlyHint": false,
-        "destructiveHint": true,
-        "idempotentHint": false,
-        "openWorldHint": false
-      },
-      "_meta": {
-        "ezofis/mcp": {
-          "toolset": "requests",
-          "safety": "live",
-          "confirm": "always",
-          "source": "openapi",
-          "method": "POST",
-          "route": "/api/Workflows/instances/bulk-actions",
-          "params": [],
-          "body": {
-            "content_type": "application/json",
-            "mode": "fields",
-            "fields": [
-              "instanceIds",
-              "action",
-              "comments",
-              "assignToUserId",
-              "moveToNextStep"
-            ]
-          },
-          "uses_model_tokens": false,
-          "idempotency": "required",
-          "confirm_summary": "{action} these {next.count} requests; each follows the workflow at once.\n{next.text}",
-          "confirm_facts": [
-            {
-              "as": "next",
-              "route": "GET /api/Workflows/instances/next?ids={instanceIds}&action={action}"
-            }
-          ]
-        }
-      }
-    },
-    {
       "name": "requests_by_activity",
       "title": "Requests at steps",
       "description": "The current requests at the given steps, as the inbox shows them.",
@@ -10744,7 +10400,7 @@
     },
     {
       "name": "requests_move_next_bulk",
-      "title": "Send many requests on",
+      "title": "Approve or send many requests on",
       "description": "Send several requests at the same step on with one action (review), without form changes. At most 50 at a time; the confirmation lists every request. When the step asks for your password in EZOFIS, the call is refused with action_needs_person: the person acts in the app.",
       "inputSchema": {
         "type": "object",
@@ -10794,7 +10450,7 @@
         "additionalProperties": false
       },
       "annotations": {
-        "title": "Send many requests on",
+        "title": "Approve or send many requests on",
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": false,
@@ -14633,7 +14289,7 @@
     {
       "name": "doc_trash",
       "title": "Move a document to the bin",
-      "description": "Move a document to the bin. Its history and shares stay; it can be restored.",
+      "description": "Move a document to the bin. Its history and shares stay, but there is no restore for a document binned this way yet.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -17682,7 +17338,7 @@
     {
       "name": "retention_restore",
       "title": "Restore from the retention bin",
-      "description": "Bring a document back from the retention bin. It is exempt from retention afterwards.",
+      "description": "Bring a document back from the retention bin (documents the retention rules binned, not ones a person binned). It is exempt from retention afterwards.",
       "inputSchema": {
         "type": "object",
         "properties": {

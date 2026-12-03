@@ -1,0 +1,21 @@
+---
+description: Receipt date reading and normalization
+alwaysApply: true
+---
+
+**Apply this rule only when the document is a receipt** (a sales receipt, restaurant or bar bill, card payment slip or similar). For any other document, such as an invoice, purchase order, statement or contract, ignore this rule completely and read it with the other OCR rules.
+
+# Receipt dates
+
+- Output format MUST be ISO: YYYY-MM-DD.
+- Recognize numeric dates (19/08/25, 19-08-25, 19.08.25) and textual dates (19 Aug 2025, Aug 19, 2025).
+- A date that starts with a 4-digit year (2025/02/05, 2025-02-05) is YYYY/MM/DD.
+- A purely numeric date that ends with a 4-digit year (02/05/2025, 2/21/2025) is MM/DD/YYYY (North American receipt format):
+  02/05/2025 → 2025-02-05 (5 February), 2/21/2025 → 2025-02-21. Only when the first part is greater than 12 is it DD/MM/YYYY
+  (21/02/2025 → 2025-02-21).
+- A purely numeric date with a 2-digit year (for example 19/08/25) is DD/MM/YY unless a label or a month name says otherwise.
+- A 2-digit year is in the 2000s: YY → 20YY (25 → 2025, 24 → 2024). Never 19YY.
+- When the first two parts of a 2-digit-year date are both 12 or less, prefer DD/MM/YY. If still unsure, choose the reading that is closest to today's date (given in the user message) and not in the future.
+- When the same receipt shows the date twice in different formats (for example a card slip line 2025/02/05), use the unambiguous one.
+- When the receipt shows no year, use the year of today's date (given in the user message).
+- Example: 19/08/25 → DD/MM/YY → 2025-08-19 (not 2019-08-25).
