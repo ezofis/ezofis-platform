@@ -7,7 +7,7 @@ export default function useEvalErrorText() {
   const texts: Record<EvalErrorCode, string> = {
     case_exists: t`A test case with this name is already in the set. Choose another name.`,
     case_in_use: t`This case was used by an evaluation, so it is kept as evidence. Change it instead.`,
-    cases_need_files: t`Some cases use sample files, which cannot be evaluated yet.`,
+    cases_need_files: t`Some cases use a ticket, or files that were not saved with the case, so they cannot be evaluated.`,
     evaluation_running: t`An evaluation of this agent is already running.`,
     forbidden: t`You need permission to edit this agent to do this.`,
     invalid: t`Something in the form is not valid.`,

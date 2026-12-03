@@ -521,3 +521,44 @@ def test_every_route_has_a_permission_key():
 
     for route in eval_api.router.routes:
         assert ENDPOINT_ROUTES.get(route.name) in DEFAULT_ROUTE_ACTIONS, f"{route.name} would answer 403 for everyone"
+
+
+def test_a_case_with_saved_sample_files_is_evaluated():
+    from app.agent_builder import eval_jobs
+
+    saved = {"name": "a.pdf", "blob_path": "agent-test/2026/12/03/" + "0" * 32 + "_a.pdf"}
+    assert not eval_jobs.needs_files({"inputs": {"files": [saved], "message": "m"}})
+    for bad in ({"files": [{"name": "a.pdf"}]}, {"files": [saved, {"name": "b", "blob_path": "documents/secret.pdf"}]}, {"ticket": {"id": "1"}}):
+        assert eval_jobs.needs_files({"inputs": bad})
+    assert eval_jobs.prepare_case_inputs({"files": [saved], "ticket": 1}) == {"files": [saved]}
+
+
+def test_the_runner_prepares_files_before_running(monkeypatch):
+    import asyncio
+    import copy
+
+    from app.agent_builder import eval_jobs, files as files_mod
+
+    seen = {}
+
+    class Inner:
+        class repo:
+            @staticmethod
+            async def get_version(_v):
+                return {"definition": {}}
+
+        async def run_version(self, version_id, inputs, **kw):
+            seen.update(inputs=inputs, kw=kw, run_files=files_mod.current_run_files.get())
+            return {"status": "succeeded"}
+
+    async def prepare(definition, inputs, run_files):
+        return {**inputs, "documents": ["prepared"]}
+
+    monkeypatch.setattr(files_mod, "prepare_inputs", prepare)
+    monkeypatch.setattr("app.agent_builder.definition.definition_from_dict", lambda d: d)
+    monkeypatch.setattr(files_mod, "blob_reader_for", lambda _s: lambda *a: b"%PDF")
+    path = "agent-test/2026/12/03/" + "0" * 32 + "_a.pdf"
+    runner = copy.copy(eval_jobs.FileCaseRunner(Inner(), "11111111-1111-1111-1111-111111111111", None))
+    asyncio.run(runner.run_version("v", {"files": [{"name": "a.pdf", "blob_path": path}]}, correlation_id="c"))
+    assert seen["inputs"]["documents"] == ["prepared"] and seen["kw"]["extra_refs"] == {"blob_files": [path]} and seen["run_files"] is not None
+    assert files_mod.current_run_files.get() is None

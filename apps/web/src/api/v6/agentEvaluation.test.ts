@@ -131,7 +131,7 @@ describe('agentEvaluation errors', () => {
     expect(e).toBeInstanceOf(EvalError)
     expect(e.code).toBe('cases_need_files')
     expect(e.cases).toEqual(['Scanned invoice'])
-    expect(e.detail).toMatch(/sample files/)
+    expect(e.detail).toMatch(/cannot be evaluated/)
   })
 
   it('reads a nested detail and falls back on the status', () => {

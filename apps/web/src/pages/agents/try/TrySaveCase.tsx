@@ -90,8 +90,8 @@ export default function TrySaveCase({ session, slug, turn }: Props) {
         {t`Keeps this input and the answer you expect. If the agent got it wrong, correct the answer below: it becomes the right answer for this case.`}
       </p>
       {turn.fileNames.length ? (
-        <p className='text-12 text-orange-11'>
-          {t`Files are kept as references only. Evaluation skips this case until they are removed.`}
+        <p className='text-12 text-gray-10'>
+          {t`The files are kept with this case, and evaluation runs the agent on them.`}
         </p>
       ) : null}
       <InputText label={t`Name`} value={name} onChange={setName} />
