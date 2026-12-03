@@ -499,7 +499,8 @@ public sealed class FtlAgentPipelineService : IFtlAgentPipelineService
 
         await SyncLineItemsToMailboxAsync(args.WorkflowId, args.InstanceId, mapped.TableColumns, cancellationToken);
 
-        var mailboxFormDataJson = MoveToNextStepFormDataComposer.FromParsedFields(mapped.FormDataFields, lineItemsJson);
+        // The mapped fields already hold the line table by jsonId; lineItemsJson is the raw agent rows.
+        var mailboxFormDataJson = MoveToNextStepFormDataComposer.FromParsedFields(mapped.FormDataFields, lineItemsJson: null);
         if (!string.IsNullOrWhiteSpace(mailboxFormDataJson))
         {
             await _mailbox.PropagateInstanceFormDataAsync(
