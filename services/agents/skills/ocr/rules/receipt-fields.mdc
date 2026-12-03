@@ -22,6 +22,9 @@ alwaysApply: true
   Reference, Auth, Approval, Batch, Terminal, Card or AID numbers; never use a Terminal, Batch, Auth or Card number.
   Example: "Terminal T1004886 … Invoice 30006" → Bill No "30006". Copy the digits exactly as printed. Leave it null only when
   none of these is printed.
+  The number can be on the line after its label (or a few lines below when the scan puts the labels first): "Order:" with
+  the order number on the next line still counts. On a card payment slip with no Check / Receipt / Invoice / Bill number,
+  use its Order or Transaction number; never its Ref#, Auth# or Approval code.
 - Total_Amount means the full gross amount paid, tax and tips included. On a card slip this is the line labelled TOTAL
   (it comes after the AMOUNT and TIP lines).
 - On an itemized bill, the amount before tips is the final amount due INCLUDING tax (TOTAL DUE, BALANCE DUE, AMOUNT DUE,
