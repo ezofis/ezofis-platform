@@ -40,8 +40,8 @@ public static class AgentFormNote
     }
 
     /// <summary>
-    /// The answers a person typed, in form order: top-level controls only (no table or table column), no calculated, file or layout
-    /// control, no control an agent writes, and no empty or default-zero value.
+    /// The answers a person typed, in form order: no calculated, file or layout control, no control an agent writes, and no empty or
+    /// default-zero value. A table becomes one answer with a line per row (<see cref="TableText"/>); its columns follow the same rules.
     /// </summary>
     public static IReadOnlyList<AgentFormAnswer> Answers(
         IReadOnlyList<AgentFormControl> controls,
@@ -51,19 +51,88 @@ public static class AgentFormNote
         var answers = new List<AgentFormAnswer>();
         foreach (var control in AgentFormText.TopLevel(controls).OrderBy(c => c.Id))
         {
-            if (AgentFormText.IsTable(control.Type) || AgentFormText.IsCalculated(control.Type) || NonAnswerTypes.Contains(control.Type)
+            if (AgentFormText.IsCalculated(control.Type) || NonAnswerTypes.Contains(control.Type)
                 || agentWritten.Contains(control.JsonId)
                 || !values.TryGetValue(control.JsonId, out var raw))
                 continue;
-            var text = ValueText(raw);
+            var text = AgentFormText.IsTable(control.Type)
+                ? TableText(AgentFormText.Children(controls, control), raw)
+                : ValueText(raw);
             if (AgentFormText.IsEmptyFormValue(text) || AgentFormText.IsZeroFormValue(text))
                 continue;
-            var label = string.IsNullOrWhiteSpace(control.Label) ? control.JsonId : control.Label.Trim();
-            answers.Add(new AgentFormAnswer(label, text!.Trim()));
+            // A table's text starts with a line break (its rows are a nested list): keep it.
+            answers.Add(new AgentFormAnswer(LabelOf(control), AgentFormText.IsTable(control.Type) ? text! : text!.Trim()));
         }
 
         return answers;
     }
+
+    /// <summary>
+    /// A table's rows as lines <c>- Row n: Column: value; Column: value</c>, the columns in form order. A cell is found by the column's
+    /// jsonId, name, stored column name or label (rows are saved with any of them). Empty, default-zero, file and calculated cells are
+    /// left out, and a row with nothing filled is left out. Null when no row has a value or the value is not a list of rows.
+    /// </summary>
+    private static string? TableText(IReadOnlyList<AgentFormControl> columns, string? raw)
+    {
+        var trimmed = raw?.Trim();
+        if (string.IsNullOrEmpty(trimmed) || trimmed[0] != '[')
+            return null;
+        JsonDocument doc;
+        try
+        {
+            doc = JsonDocument.Parse(trimmed);
+        }
+        catch (JsonException)
+        {
+            return null; // not a list of rows: nothing a person could read as a table
+        }
+
+        using (doc)
+        {
+            var answerColumns = columns.Where(c => !AgentFormText.IsCalculated(c.Type) && !NonAnswerTypes.Contains(c.Type)).ToList();
+            var lines = new List<string>();
+            var rowNumber = 0;
+            foreach (var row in doc.RootElement.EnumerateArray())
+            {
+                rowNumber++;
+                if (row.ValueKind != JsonValueKind.Object)
+                    continue;
+                var cells = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+                foreach (var prop in row.EnumerateObject())
+                    cells.TryAdd(prop.Name.Trim(), prop.Value);
+
+                var parts = new List<string>();
+                foreach (var column in answerColumns)
+                {
+                    if (CellOf(cells, column) is not { } cell)
+                        continue;
+                    var text = AgentFormText.ToText(cell);
+                    if (AgentFormText.IsEmptyFormValue(text) || AgentFormText.IsZeroFormValue(text))
+                        continue;
+                    parts.Add($"{LabelOf(column)}: {text!.Trim().Replace('\n', ' ')}");
+                }
+
+                if (parts.Count > 0)
+                    lines.Add($"- Row {rowNumber}: {string.Join("; ", parts)}");
+            }
+
+            return lines.Count == 0 ? null : "\n" + string.Join("\n", lines);
+        }
+    }
+
+    private static JsonElement? CellOf(Dictionary<string, JsonElement> cells, AgentFormControl column)
+    {
+        foreach (var key in new[] { column.JsonId, column.Name, column.ColumnName, column.Label })
+        {
+            if (!string.IsNullOrWhiteSpace(key) && cells.TryGetValue(key.Trim(), out var value))
+                return value;
+        }
+
+        return null;
+    }
+
+    private static string LabelOf(AgentFormControl control) =>
+        string.IsNullOrWhiteSpace(control.Label) ? control.JsonId : control.Label.Trim();
 
     /// <summary>The note as Markdown: a short heading and one line per answer.</summary>
     public static string Build(IReadOnlyList<AgentFormAnswer> answers)
@@ -75,9 +144,11 @@ public static class AgentFormNote
         sb.AppendLine();
         foreach (var answer in answers)
         {
-            // A multi-line answer stays inside its list item.
-            var value = answer.Value.Replace("\r\n", "\n").Replace('\r', '\n').Replace("\n", "\n  ");
-            sb.Append("- **").Append(answer.Label.Replace("\n", " ")).Append("**: ").AppendLine(value);
+            // A multi-line answer stays inside its list item; a table's rows (value starting with a line break) become a nested list.
+            var value = answer.Value.Replace("\r\n", "\n").Replace('\r', '\n');
+            var nested = value.StartsWith('\n');
+            value = value.Replace("\n", "\n  ");
+            sb.Append("- **").Append(answer.Label.Replace("\n", " ")).Append("**:").Append(nested ? string.Empty : " ").AppendLine(value);
         }
 
         return sb.ToString();

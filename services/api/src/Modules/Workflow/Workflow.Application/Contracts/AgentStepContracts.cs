@@ -132,7 +132,7 @@ public interface IAgentStepEnvironment
 
     /// <summary>
     /// The form answers a person filled in on the ticket (label + value, form order), for the form note (<c>inputs.formNote</c>).
-    /// Empty, file, layout, calculated and table controls, and every control an agent step of the workflow writes, are left out.
+    /// A table is one answer with a line per filled row. Empty, file, layout and calculated controls (and cells), and every control an agent step of the workflow writes, are left out.
     /// Empty when the ticket has no form entry.
     /// </summary>
     Task<IReadOnlyList<AgentFormAnswer>> LoadFormAnswersAsync(AgentStepContext context, Guid workflowId, CancellationToken cancellationToken) =>
