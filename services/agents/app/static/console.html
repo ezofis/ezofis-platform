@@ -2904,6 +2904,40 @@
           </div>
         </details>
       </div>
+      <div class="mode-fields" id="fieldMapFields" hidden>
+        <div>
+          <label for="fmTenant">Tenant ID</label>
+          <input type="text" id="fmTenant" placeholder="tenant GUID (uses that tenant's Field Mapping models)" />
+        </div>
+        <div style="grid-column: 1 / -1">
+          <label for="fmInput">Input (excelSheets, headerFields, lineItemFields)</label>
+          <textarea id="fmInput" rows="14" spellcheck="false" style="width:100%;font-family:monospace;font-size:12px">{
+  "excelSheets": [
+    { "sheetName": "Header", "columns": ["Order Ref", "Provider", "Net Value", "Order Date"] },
+    { "sheetName": "Lines", "columns": ["Item Desc", "Qty", "Unit Cost", "Line Amt"] }
+  ],
+  "headerFields": [
+    { "name": "PO Number", "dataType": "SHORT_TEXT" },
+    { "name": "Vendor Name", "dataType": "SHORT_TEXT" },
+    { "name": "PO Amount", "dataType": "NUMBER" },
+    { "name": "PO Date", "dataType": "DATE" }
+  ],
+  "lineItemFields": [
+    { "name": "Description", "dataType": "SHORT_TEXT" },
+    { "name": "Quantity", "dataType": "NUMBER" },
+    { "name": "Unit Price", "dataType": "NUMBER" },
+    { "name": "Line Amount", "dataType": "NUMBER" }
+  ]
+}</textarea>
+        </div>
+        <div>
+          <button type="button" id="fmRun">Run field mapping</button>
+        </div>
+        <div style="grid-column: 1 / -1">
+          <label for="fmResult">Result</label>
+          <pre id="fmResult" style="white-space:pre-wrap;font-size:12px;max-height:320px;overflow:auto"></pre>
+        </div>
+      </div>
       <div class="mode-fields" id="documentIntelligentFields" hidden>
         <div>
           <label for="diFile">File</label>
@@ -4956,6 +4990,8 @@ function setComposerMode(mode) {
   if (ftpFields) ftpFields.hidden = mode !== 'ftp';
   const diFields = document.getElementById('documentIntelligentFields');
   if (diFields) diFields.hidden = mode !== 'document_intelligent';
+  const fmFields = document.getElementById('fieldMapFields');
+  if (fmFields) fmFields.hidden = mode !== 'field_map';
   document.getElementById('insightFields').hidden = mode !== 'insight';
   document.getElementById('ocrFields').hidden = mode !== 'ocr';
   const pdfFields = document.getElementById('pdfFields');
@@ -11731,6 +11767,36 @@ document.getElementById('catalogTenantForm').addEventListener('submit', (e) => {
 });
 
 
+
+// Field Mapping: run the field_map intent with a tenant and an input JSON, show the answer.
+document.getElementById('fmRun')?.addEventListener('click', async () => {
+  const out = document.getElementById('fmResult');
+  let input;
+  try {
+    input = JSON.parse(document.getElementById('fmInput').value);
+  } catch (e) {
+    out.textContent = 'Input is not valid JSON: ' + e.message;
+    return;
+  }
+  const tenant = document.getElementById('fmTenant').value.trim();
+  out.textContent = 'Running...';
+  try {
+    const res = await fetch('/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        session_id: 'console-field-map-' + Date.now(),
+        intent: 'field_map',
+        message: 'Field mapping',
+        payload: { form_payload: input, ...(tenant ? { tenant_id: tenant } : {}) },
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    out.textContent = JSON.stringify(res.ok ? (data.field_map_result ?? data) : data, null, 2);
+  } catch (e) {
+    out.textContent = 'Request failed: ' + e.message;
+  }
+});
 </script>
 </body>
 </html>
