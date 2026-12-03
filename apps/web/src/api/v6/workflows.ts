@@ -1117,7 +1117,9 @@ export const shareFile = async (
   instanceId: string,
   payload: {
     action?: number
+    addToUserList?: boolean
     email: string
+    expiresAtUtc?: string
     itemId: string
     message: string
     repositoryId: string

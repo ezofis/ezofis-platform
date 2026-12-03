@@ -655,7 +655,9 @@ const normalizeShareList = (payload: unknown): SharedWithMeItem[] => {
 
 export const shareRepositoryItem = async (payload: {
   action: RepositoryShareAction
+  addToUserList?: boolean
   email: string
+  expiresAtUtc?: string
   itemId: string
   message?: string
   repositoryId: string
@@ -670,7 +672,9 @@ export const shareRepositoryItem = async (payload: {
     const { data, status } = await axiosV6({
       data: JSON.stringify({
         action: payload.action,
+        addToUserList: payload.addToUserList || undefined,
         email: payload.email,
+        expiresAtUtc: payload.expiresAtUtc,
         message: payload.message || '',
       }),
       headers: getFolderTenantHeaders(payload.tenantId),

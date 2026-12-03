@@ -1,4 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { CheckCircle2, Loader2, XCircle } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -10,6 +11,10 @@ import {
   type SignRequestFieldDto,
   type SignRequestInvitePreview,
 } from '@/api/v6/folder/signRequest'
+import { getShareGuestStatus } from '@/api/v6/me'
+import ExploreAgentsButton from '@/components/common/ExploreAgentsButton'
+import ShareAccessBanner from '@/components/common/ShareAccessBanner'
+import useShareGuest from '@/hooks/useShareGuest'
 import { DocumentDetailsView } from '@/pages/folders/components/DocumentDetailsView'
 import {
   loadSignRequestFields,
@@ -42,6 +47,16 @@ export default function SignRequestInvitePage({
     [],
   )
   const [error, setError] = useState('')
+  const { goToSignUp } = useShareGuest()
+
+  // New guests (no organization of their own) also get the "Explore EZOFIS AI Agents" call to action.
+  const { data: guestStatus } = useQuery({
+    enabled: gate === 'signing',
+    queryFn: getShareGuestStatus,
+    queryKey: ['me', 'share-guest', 'sign-request', inviteToken],
+    retry: false,
+    staleTime: 5 * 60 * 1000,
+  })
 
   const recipientEmail = useMemo(
     () =>
@@ -289,17 +304,32 @@ export default function SignRequestInvitePage({
 
   if (!preview?.itemId || !preview?.repositoryId) return null
 
+  const senderOrg = preview.sourceOrganizationName?.trim() || t`EZOFIS`
+
   return (
     <div className='flex h-screen min-h-0 flex-col overflow-hidden bg-surface-secondary'>
+      <ShareAccessBanner
+        access={t`View and sign`}
+        expiresAtUtc={preview.expiresAtUtc}
+        organizationName={preview.sourceOrganizationName}
+        sharedByEmail={preview.senderEmail}
+        sharedByName={preview.senderName}
+        title={t`Signature required: Document from ${senderOrg}`}
+        action={
+          guestStatus?.isExternal ? (
+            <ExploreAgentsButton onClick={goToSignUp} />
+          ) : null
+        }
+      />
       <DocumentDetailsView
-        compactActions
-        forceSigning
         id={preview.itemId}
         invitePreview={preview}
         inviteToken={inviteToken}
         repositoryId={preview.repositoryId}
         signatureFields={signatureFields}
         signRequestId={preview.signRequestId}
+        compactActions
+        forceSigning
         onDecline={async (reason) => {
           const res = await declineSignRequestInvite({
             accessToken: authUserStore.getState().identity?.accessToken,
@@ -308,7 +338,9 @@ export default function SignRequestInvitePage({
             tenantId: preview.tenantId,
           })
           if (res.error) {
-            throw new Error(String(res.error || t`Failed to decline sign request`))
+            throw new Error(
+              String(res.error || t`Failed to decline sign request`),
+            )
           }
           setGate('declined')
         }}

@@ -1278,6 +1278,7 @@ public sealed partial class WorkflowsController : ControllerBase
     public async Task<IActionResult> ShareInboxFile(
         Guid instanceId,
         [FromBody] CreateWorkflowInboxShareRequest request,
+        [FromServices] SaaSApp.Api.Services.Licensing.LicenseApplyService licenses,
         CancellationToken cancellationToken)
     {
         var tenantId = _tenantProvider.GetTenantId()
@@ -1286,6 +1287,12 @@ public sealed partial class WorkflowsController : ControllerBase
         var userId = GetCurrentUserId();
         if (userId == null || userId == Guid.Empty)
             return Unauthorized(new { error = "User id is required." });
+
+        if (request.AddToUserList
+            && await SaaSApp.Api.Services.Licensing.ShareUserLimit.CheckAsync(licenses, tenantId, cancellationToken) is { } limitError)
+        {
+            return BadRequest(new { error = limitError, code = "user_limit_reached" });
+        }
 
         try
         {
@@ -1320,6 +1327,103 @@ public sealed partial class WorkflowsController : ControllerBase
         {
             return NotFound(new { error = ex.Message });
         }
+    }
+
+    /// <summary>People this request is shared with (active shares, one row per person).</summary>
+    [HttpGet("instances/{instanceId:guid}/shares")]
+    [ProducesResponseType(typeof(IReadOnlyList<RepositoryItemShareListItemDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListInstanceShares(Guid instanceId, CancellationToken cancellationToken)
+    {
+        var tenantId = _tenantProvider.GetTenantId()
+            ?? throw new InvalidOperationException("Tenant context is required.");
+        var userId = GetCurrentUserId();
+        if (userId == null || userId == Guid.Empty)
+            return Unauthorized(new { error = "User id is required." });
+
+        var shares = await _itemShares.ListSharesForWorkflowInstanceAsync(
+            tenantId, instanceId, userId.Value, cancellationToken);
+        return Ok(shares);
+    }
+
+    /// <summary>
+    /// Change a request share (person who shared it only): <c>action</c> 1 = can act, 0 = view only, and/or
+    /// <c>expiresAtUtc</c>. When the person holds the open task, its inbox row follows the new access.
+    /// </summary>
+    [HttpPatch("instances/{instanceId:guid}/shares/{shareId:guid}")]
+    [ProducesResponseType(typeof(RepositoryItemShareListItemDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateInstanceShare(
+        Guid instanceId,
+        Guid shareId,
+        [FromBody] UpdateRepositoryItemShareRequest request,
+        CancellationToken cancellationToken)
+    {
+        var tenantId = _tenantProvider.GetTenantId()
+            ?? throw new InvalidOperationException("Tenant context is required.");
+        var userId = GetCurrentUserId();
+        if (userId == null || userId == Guid.Empty)
+            return Unauthorized(new { error = "User id is required." });
+
+        var existing = await _itemShares.GetManageableShareAsync(shareId, tenantId, userId.Value, cancellationToken);
+        if (existing == null || existing.WorkflowInstanceId != instanceId)
+            return NotFound(new { error = "Share not found or already removed." });
+
+        try
+        {
+            var updated = await _itemShares.UpdateShareAsync(shareId, tenantId, userId.Value, request, cancellationToken);
+            if (updated == null)
+                return NotFound(new { error = "Share not found or already removed." });
+
+            // Always re-sync the open task when the access is set, even if the stored value already matches: an
+            // earlier request may have saved the share and been cancelled before the inbox row followed.
+            if (request.Action is not null)
+            {
+                var recipient = await _guestProvisioning.EnsureGuestUserAsync(
+                    tenantId, existing.RecipientEmail, externalOnly: false, cancellationToken);
+                await _inboxShareAssignment.UpdateOpenInboxActionAsync(
+                    instanceId, recipient.UserId, updated.Action, cancellationToken);
+            }
+
+            return Ok(updated);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Remove a request share (person who shared it only). When the person still holds the open task, it goes
+    /// back to the person who shared it.
+    /// </summary>
+    [HttpDelete("instances/{instanceId:guid}/shares/{shareId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RevokeInstanceShare(
+        Guid instanceId,
+        Guid shareId,
+        CancellationToken cancellationToken)
+    {
+        var tenantId = _tenantProvider.GetTenantId()
+            ?? throw new InvalidOperationException("Tenant context is required.");
+        var userId = GetCurrentUserId();
+        if (userId == null || userId == Guid.Empty)
+            return Unauthorized(new { error = "User id is required." });
+
+        var existing = await _itemShares.GetManageableShareAsync(shareId, tenantId, userId.Value, cancellationToken);
+        if (existing == null || existing.WorkflowInstanceId != instanceId)
+            return NotFound(new { error = "Share not found or already removed." });
+
+        if (!await _itemShares.RevokeShareAsync(shareId, tenantId, userId.Value, cancellationToken))
+            return NotFound(new { error = "Share not found or already removed." });
+
+        var recipient = await _guestProvisioning.EnsureGuestUserAsync(
+            tenantId, existing.RecipientEmail, externalOnly: false, cancellationToken);
+        await _inboxShareAssignment.ReturnOpenInboxAsync(
+            instanceId, recipient.UserId, userId.Value, cancellationToken);
+
+        return NoContent();
     }
 
     /// <summary>Get a workflow by ID with steps and designer flow JSON (<c>workflowJson</c>) from blob/file storage.</summary>

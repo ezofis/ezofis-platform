@@ -2,6 +2,7 @@ import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import formApi from '@/api/form/form'
+import { shareErrorMessage } from '@/api/v6/shareAccess'
 import { getGroups, getUsers } from '@/api/v6/user'
 import { getWorkflowSignStatus } from '@/api/v6/workflowAttachmentEdit'
 import workflowsApiV6 from '@/api/v6/workflows'
@@ -45,8 +46,8 @@ import { useComments } from '../../hooks/useComments'
 import { useHeaderBudget } from '../../hooks/useMasterFormValue'
 import { useRequestDetail } from '../../hooks/useRequestDetails'
 import requestStore from '../../stores/useRequestStore'
-import { showApPoRecordToast } from '../../utils/apPoRecordToasts'
 import { loadAppliedValues } from '../../utils/appliedSuggestions'
+import { showApPoRecordToast } from '../../utils/apPoRecordToasts'
 import {
   isDecorativeFieldType,
   isMatrixFieldType,
@@ -3513,7 +3514,12 @@ const Request = ({
   }
 
   const handleShare = async (
-    shares: { action: number; email: string }[],
+    shares: {
+      action: number
+      addToUserList?: boolean
+      email: string
+      expiresAtUtc?: string
+    }[],
     message: string,
   ) => {
     const instanceId =
@@ -3542,7 +3548,9 @@ const Request = ({
           shares.map((share) =>
             workflowsApiV6.shareFile(String(instanceId), {
               action: share.action,
+              addToUserList: share.addToUserList,
               email: share.email,
+              expiresAtUtc: share.expiresAtUtc,
               itemId: String(itemId || ''),
               message,
               repositoryId: String(repositoryId || ''),
@@ -3554,7 +3562,10 @@ const Request = ({
       return true
     } catch (error) {
       console.error('Failed to share:', error)
-      showToast({ message: t`Failed to share request`, variant: 'error' })
+      showToast({
+        message: shareErrorMessage(error, t`Failed to share request`),
+        variant: 'error',
+      })
       return false
     }
   }
@@ -3775,6 +3786,11 @@ const Request = ({
             request?.userName ||
             authUserStore.getState().session?.name
           }
+          shareInstanceId={String(
+            selectedItem?.workflowInstanceId ||
+              request?.workflowInstanceId ||
+              '',
+          )}
           stage={
             getStageNameFromWorkflow(
               selectedItem?.activityId || request?.activityId,

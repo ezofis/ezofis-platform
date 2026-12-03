@@ -118,6 +118,101 @@ public sealed class WorkflowInboxShareAssignmentService : IWorkflowInboxShareAss
             InboxAssigned: true);
     }
 
+    public async Task<bool> UpdateOpenInboxActionAsync(
+        Guid workflowInstanceId,
+        Guid userId,
+        int action,
+        CancellationToken cancellationToken = default)
+    {
+        var held = await FindOpenTransactionHeldByAsync(workflowInstanceId, userId, cancellationToken);
+        if (held == null)
+        {
+            _logger.LogWarning(
+                "Share access changed to {Action} but user {UserId} does not hold the open task of instance {InstanceId}; inbox row not updated.",
+                action,
+                userId,
+                workflowInstanceId);
+            return false;
+        }
+
+        await _mailboxSync.SyncTransactionRowAsync(
+            held.Value.WorkflowId,
+            held.Value.TransactionId,
+            cancellationToken,
+            action == 0 ? 0 : 1);
+        _logger.LogInformation(
+            "Share access changed to {Action}: inbox row of user {UserId} re-synced for instance {InstanceId}.",
+            action,
+            userId,
+            workflowInstanceId);
+        return true;
+    }
+
+    public async Task<bool> ReturnOpenInboxAsync(
+        Guid workflowInstanceId,
+        Guid heldByUserId,
+        Guid returnToUserId,
+        CancellationToken cancellationToken = default)
+    {
+        if (returnToUserId == Guid.Empty || heldByUserId == returnToUserId)
+            return false;
+
+        var held = await FindOpenTransactionHeldByAsync(workflowInstanceId, heldByUserId, cancellationToken);
+        if (held == null)
+            return false;
+
+        var result = await AssignOpenInboxToUserAsync(
+            workflowInstanceId, returnToUserId, returnToUserId, action: 1, cancellationToken);
+        return result.InboxAssigned;
+    }
+
+    /// <summary>The open task of the request when <paramref name="userId"/> is its assignee; otherwise null.</summary>
+    private async Task<(Guid WorkflowId, int TransactionId)?> FindOpenTransactionHeldByAsync(
+        Guid workflowInstanceId,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        if (userId == Guid.Empty)
+            return null;
+
+        var instance = await _repository.GetInstanceByIdAsync(workflowInstanceId, cancellationToken);
+        if (instance == null
+            || instance.Status is WorkflowInstanceStatus.Completed or WorkflowInstanceStatus.Cancelled)
+        {
+            return null;
+        }
+
+        var connectionString = _tenantContext.ConnectionString
+            ?? throw new InvalidOperationException("Tenant connection string not resolved.");
+
+        var workflowId = instance.WorkflowId;
+        await _tableCreator.EnsureLegacyTransactionTableAsync(workflowId, connectionString, cancellationToken);
+        var transactionTable = $"workflow.transaction_{workflowId.ToString("N")[..8]}";
+
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+
+        var sql = $@"
+SELECT id
+FROM {transactionTable}
+WHERE workflow_instance_id = @WorkflowInstanceId
+  AND is_deleted = false
+  AND action_status = @ActionStatusOpen
+  AND UPPER(TRIM(COALESCE(stage_type, ''))) <> @EndStageType
+  AND activity_user_id = @UserId
+ORDER BY id DESC
+LIMIT 1;";
+
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        cmd.Parameters.AddWithValue("@WorkflowInstanceId", workflowInstanceId);
+        cmd.Parameters.AddWithValue("@ActionStatusOpen", ActionStatusOpen);
+        cmd.Parameters.AddWithValue("@EndStageType", EndStageType);
+        cmd.Parameters.AddWithValue("@UserId", userId);
+
+        var id = await cmd.ExecuteScalarAsync(cancellationToken);
+        return id is int transactionId ? (workflowId, transactionId) : null;
+    }
+
     public async Task<WorkflowShareTicketInfo?> GetTicketInfoAsync(
         Guid workflowInstanceId,
         CancellationToken cancellationToken = default)

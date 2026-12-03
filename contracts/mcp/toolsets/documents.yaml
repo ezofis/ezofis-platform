@@ -311,6 +311,12 @@ routes:
   - route: POST /api/repositories/share/{shareToken}/otp/verify
     include: false
     reason: As above
+  - route: GET /api/repositories/{id}/items/{itemId}/shares
+    include: false
+    reason: Share popover list for the document owner (people, access, expiry); the UI only for now
+  - route: PATCH /api/repositories/share/{shareId}
+    include: false
+    reason: Changes a person's access or expiry from the share popover; the UI only for now
   - route: DELETE /api/repositories/share/{shareId}
     include: true
     tool: doc_share_revoke

@@ -71,8 +71,9 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
             shareKind: ShareKinds.Item,
             sourceDashboardId: null,
             sourceWorkflowId: null,
-            externalOnly: true,
+            externalOnly: !request.AddToUserList,
             ticket: null,
+            request.ExpiresAtUtc,
             cancellationToken);
 
     public async Task<CreateRepositoryItemShareResult> CreateFilterShareAsync(
@@ -111,6 +112,7 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
             sourceWorkflowId: null,
             externalOnly: true,
             ticket: null,
+            requestedExpiresAtUtc: null,
             cancellationToken);
     }
 
@@ -153,6 +155,7 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
             sourceWorkflowId: null,
             externalOnly: false,
             ticket,
+            request.ExpiresAtUtc,
             cancellationToken);
 
     public Task<CreateRepositoryItemShareResult> CreateDashboardShareAsync(
@@ -180,6 +183,7 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
             workflowId,
             externalOnly: true,
             ticket: null,
+            requestedExpiresAtUtc: null,
             cancellationToken);
 
     private async Task<CreateRepositoryItemShareResult> CreateShareInternalAsync(
@@ -199,10 +203,12 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
         Guid? sourceWorkflowId,
         bool externalOnly,
         WorkflowShareEmailTicket? ticket,
+        DateTime? requestedExpiresAtUtc,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(email) || email.IndexOf('@') < 1)
             throw new ArgumentException("A valid recipient email is required.");
+        var expiresAt = ResolveExpiry(requestedExpiresAtUtc);
 
         var isFilterShare = string.Equals(shareKind, ShareKinds.Filter, StringComparison.OrdinalIgnoreCase);
         var isDashboardShare = string.Equals(shareKind, ShareKinds.Dashboard, StringComparison.OrdinalIgnoreCase);
@@ -238,7 +244,6 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
         var isNew = inviteAuth.RequiresPasswordSetup;
 
         var shareToken = GenerateShareToken();
-        var expiresAt = DateTime.UtcNow.AddDays(_options.DefaultExpiryDays <= 0 ? 30 : _options.DefaultExpiryDays);
         var shareId = Guid.NewGuid();
         var normalizedAction = action == 0 ? 0 : 1;
         var resolvedShareKind = isDashboardShare
@@ -429,6 +434,8 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
         }
 
         var orgName = await GetTenantNameAsync(share.SourceTenantId, cancellationToken);
+        var (sharedByName, sharedByEmail) = await ResolveSenderAsync(
+            share.SourceTenantId, share.SharedByUserId, cancellationToken);
         var authInfo = share.AutoProvisionGuest
             ? await _guestProvisioning.GetShareInviteAuthInfoAsync(
                 share.SourceTenantId,
@@ -462,7 +469,9 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
             isDashboardShare ? ShareKinds.Dashboard : isFilterShare ? ShareKinds.Filter : ShareKinds.Item,
             share.FiltersJson,
             repo.Name,
-            share.SourceDashboardId);
+            share.SourceDashboardId,
+            SharedByName: sharedByName,
+            SharedByEmail: sharedByEmail);
     }
 
     public async Task<IReadOnlyList<SharedWithMeItemDto>> ListSharesForRecipientAsync(
@@ -563,6 +572,180 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
         }
 
         return results;
+    }
+
+    public async Task<IReadOnlyList<RepositoryItemShareListItemDto>> ListSharesForItemAsync(
+        Guid sourceTenantId,
+        Guid repositoryId,
+        Guid itemId,
+        Guid currentUserId,
+        CancellationToken cancellationToken = default)
+    {
+        await RepositoryItemShareCatalogStore.EnsureTableAsync(_catalogFactory, cancellationToken);
+
+        await using var catalog = await _catalogFactory.CreateDbContextAsync(cancellationToken);
+        var now = DateTime.UtcNow;
+        var shares = await catalog.RepositoryItemShares
+            .AsNoTracking()
+            .Where(s => s.SourceTenantId == sourceTenantId
+                        && s.SourceRepositoryId == repositoryId
+                        && s.SourceItemId == itemId
+                        && s.ShareKind == ShareKinds.Item
+                        && s.Status == ShareStatuses.Active
+                        && s.ExpiresAtUtc > now)
+            .ToListAsync(cancellationToken);
+
+        return LatestPerRecipient(shares).Select(s => ToListItem(s, currentUserId)).ToList();
+    }
+
+    public async Task<IReadOnlyList<RepositoryItemShareListItemDto>> ListSharesForWorkflowInstanceAsync(
+        Guid sourceTenantId,
+        Guid workflowInstanceId,
+        Guid currentUserId,
+        CancellationToken cancellationToken = default)
+    {
+        await RepositoryItemShareCatalogStore.EnsureTableAsync(_catalogFactory, cancellationToken);
+
+        await using var catalog = await _catalogFactory.CreateDbContextAsync(cancellationToken);
+        var now = DateTime.UtcNow;
+        var shares = await catalog.RepositoryItemShares
+            .AsNoTracking()
+            .Where(s => s.SourceTenantId == sourceTenantId
+                        && s.WorkflowInstanceId == workflowInstanceId
+                        && s.Status == ShareStatuses.Active
+                        && s.ExpiresAtUtc > now)
+            .ToListAsync(cancellationToken);
+
+        return LatestPerRecipient(shares).Select(s => ToListItem(s, currentUserId)).ToList();
+    }
+
+    public async Task<RepositoryItemShareListItemDto?> GetManageableShareAsync(
+        Guid shareId,
+        Guid sourceTenantId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        await RepositoryItemShareCatalogStore.EnsureTableAsync(_catalogFactory, cancellationToken);
+
+        await using var catalog = await _catalogFactory.CreateDbContextAsync(cancellationToken);
+        var share = await catalog.RepositoryItemShares
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                s => s.Id == shareId
+                     && s.SourceTenantId == sourceTenantId
+                     && s.SharedByUserId == userId
+                     && s.Status == ShareStatuses.Active,
+                cancellationToken);
+
+        return share == null ? null : ToListItem(share, userId);
+    }
+
+    public async Task<RepositoryItemShareListItemDto?> UpdateShareAsync(
+        Guid shareId,
+        Guid sourceTenantId,
+        Guid userId,
+        UpdateRepositoryItemShareRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request.Action is null && request.ExpiresAtUtc is null)
+            throw new ArgumentException("Nothing to change: send action and/or expiresAtUtc.");
+
+        await RepositoryItemShareCatalogStore.EnsureTableAsync(_catalogFactory, cancellationToken);
+
+        RepositoryItemShare? share;
+        var actionChanged = false;
+        await using (var catalog = await _catalogFactory.CreateDbContextAsync(cancellationToken))
+        {
+            share = await catalog.RepositoryItemShares
+                .FirstOrDefaultAsync(
+                    s => s.Id == shareId
+                         && s.SourceTenantId == sourceTenantId
+                         && s.SharedByUserId == userId
+                         && s.Status == ShareStatuses.Active,
+                    cancellationToken);
+
+            if (share == null)
+                return null;
+
+            if (request.ExpiresAtUtc is { } expires)
+                share.ExpiresAtUtc = ResolveExpiry(expires);
+
+            if (request.Action is { } action)
+            {
+                var normalized = action == 0 ? 0 : 1;
+                actionChanged = normalized != share.Action;
+                share.Action = normalized;
+            }
+
+            await catalog.SaveChangesAsync(cancellationToken);
+        }
+
+        // File shares: the upload grant follows the access level. Workflow request shares keep their
+        // file grant; the caller updates their inbox action flag.
+        if (actionChanged
+            && share.WorkflowInstanceId is null
+            && share.AutoProvisionGuest
+            && share.SourceItemId is Guid itemId
+            && string.Equals(share.ShareKind, ShareKinds.Item, StringComparison.OrdinalIgnoreCase))
+        {
+            var guest = await _guestProvisioning.EnsureGuestUserAsync(
+                sourceTenantId, share.RecipientEmail, externalOnly: true, cancellationToken);
+            if (guest.UserId != Guid.Empty)
+            {
+                await _security.EnsureShareRecipientAccessAsync(
+                    share.SourceRepositoryId,
+                    sourceTenantId,
+                    guest.UserId,
+                    itemId,
+                    canUpload: share.Action == 1,
+                    userId,
+                    cancellationToken);
+            }
+        }
+
+        return ToListItem(share, userId);
+    }
+
+    /// <summary>One row per recipient (the most recent active share), oldest first.</summary>
+    private static IEnumerable<RepositoryItemShare> LatestPerRecipient(IEnumerable<RepositoryItemShare> shares) =>
+        shares
+            .GroupBy(s => s.RecipientEmail.Trim().ToLowerInvariant())
+            .Select(g => g.OrderByDescending(s => s.CreatedAtUtc).First())
+            .OrderBy(s => s.CreatedAtUtc);
+
+    private static RepositoryItemShareListItemDto ToListItem(RepositoryItemShare share, Guid currentUserId) =>
+        new(
+            share.Id,
+            share.RecipientEmail,
+            share.Action == 0 ? 0 : 1,
+            PermissionLabel(share.Action),
+            share.CreatedAtUtc,
+            share.ExpiresAtUtc,
+            share.SharedByUserId,
+            CanManage: currentUserId != Guid.Empty && share.SharedByUserId == currentUserId,
+            share.WorkflowInstanceId);
+
+    private const int MaxExpiryDays = 365;
+
+    /// <summary>Requested expiry, or the configured default. Must be in the future and at most a year ahead.</summary>
+    private DateTime ResolveExpiry(DateTime? requested)
+    {
+        var now = DateTime.UtcNow;
+        if (requested is null)
+            return now.AddDays(_options.DefaultExpiryDays <= 0 ? 30 : _options.DefaultExpiryDays);
+
+        var value = requested.Value.Kind switch
+        {
+            DateTimeKind.Local => requested.Value.ToUniversalTime(),
+            DateTimeKind.Unspecified => DateTime.SpecifyKind(requested.Value, DateTimeKind.Utc),
+            _ => requested.Value
+        };
+
+        if (value <= now)
+            throw new ArgumentException("The expiry date must be in the future.");
+        if (value > now.AddDays(MaxExpiryDays))
+            throw new ArgumentException($"The expiry date can be at most {MaxExpiryDays} days ahead.");
+        return value;
     }
 
     public async Task<bool> RevokeShareAsync(
