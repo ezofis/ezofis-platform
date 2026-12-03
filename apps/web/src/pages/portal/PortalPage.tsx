@@ -102,6 +102,7 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
     [],
   )
   const [wizardChrome, setWizardChrome] = useState<{
+    canDiscard: boolean
     canSubmit: boolean
     draftStatus: DraftSaveStatus
     isFormInitiated: boolean
@@ -111,6 +112,9 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
     title: string
   } | null>(null)
   const wizardSubmitRef = useRef<() => void>(() => {})
+  const wizardDiscardRef = useRef<() => Promise<void>>(async () => {})
+  // Changes after a discard so the form starts again, blank
+  const [wizardRun, setWizardRun] = useState(0)
   // The wizard's Attachments / Comments drawer opener (set by the wizard)
   const wizardOpenPanelRef = useRef<
     ((panel: 'attachments' | 'comments') => void) | undefined
@@ -135,6 +139,7 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
   const handleWizardChromeChange = useCallback(
     (
       chrome: {
+        canDiscard: boolean
         canSubmit: boolean
         draftStatus: DraftSaveStatus
         isFormInitiated: boolean
@@ -142,17 +147,20 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
         submitLabel: string
         submitting: boolean
         title: string
+        onDiscard: () => Promise<void>
         onOpenPanel?: (panel: 'attachments' | 'comments') => void
         onSubmit: () => void
       } | null,
     ) => {
       if (chrome) {
         wizardSubmitRef.current = chrome.onSubmit
+        wizardDiscardRef.current = chrome.onDiscard
         wizardOpenPanelRef.current = chrome.onOpenPanel
       }
       setWizardChrome((prev) => {
         if (!chrome) return prev ? null : prev
         if (
+          prev?.canDiscard === chrome.canDiscard &&
           prev?.canSubmit === chrome.canSubmit &&
           prev?.draftStatus === chrome.draftStatus &&
           prev?.isFormInitiated === chrome.isFormInitiated &&
@@ -164,6 +172,7 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
           return prev
         }
         return {
+          canDiscard: chrome.canDiscard,
           canSubmit: chrome.canSubmit,
           draftStatus: chrome.draftStatus,
           isFormInitiated: chrome.isFormInitiated,
@@ -595,6 +604,7 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
       <PortalWizard
         canTrackSubmissions={!isNewSubmissionOnly}
         draftId={wizardDraftId}
+        key={wizardRun}
         portalId={portalId}
         viewFormat={portal?.workflowViewFormat}
         workflowId={selectedWorkflowId}
@@ -602,6 +612,10 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
         onCancel={() => setView('home')}
         onChromeChange={handleWizardChromeChange}
         onCountsChange={handleSectionCountsChange}
+        onDiscarded={() => {
+          setWizardDraftId(undefined)
+          setWizardRun((run) => run + 1)
+        }}
         onHeaderInfoChange={handleHeaderInfoChange}
         onSubmitted={() => {
           setSubmissionsTick((tick) => tick + 1)
@@ -674,6 +688,9 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
               // New Submission Only: the form is the landing page, so there
               // is nothing to go back to
               onCancel: isNewSubmissionOnly ? undefined : () => setView('home'),
+              onDiscard: wizardChrome?.canDiscard
+                ? () => wizardDiscardRef.current()
+                : undefined,
               onOpenPanel: (panel) => wizardOpenPanelRef.current?.(panel),
               onSubmit: () => wizardSubmitRef.current(),
             }

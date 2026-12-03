@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  deleteWorkflowRequestDraft,
   markWorkflowRequestDraftSubmitted,
   saveWorkflowRequestDraft,
 } from '@/api/v6/workflowRequestDrafts'
@@ -44,6 +45,8 @@ export const usePortalDraftAutoSave = ({
   const savedJsonRef = useRef<null | string>(null)
   const latestRef = useRef({ draftId, portalId, values, workflowId })
   const inFlightRef = useRef(false)
+  // The save now running, so a discard can wait for it
+  const savingRef = useRef<null | Promise<unknown>>(null)
   const stoppedRef = useRef(false)
   const timerRef = useRef<number | undefined>(undefined)
   const retryRef = useRef(0)
@@ -76,12 +79,14 @@ export const usePortalDraftAutoSave = ({
 
     inFlightRef.current = true
     setStatus('saving')
-    const outcome = await saveWorkflowRequestDraft(id, {
+    const request = saveWorkflowRequestDraft(id, {
       formValues: current,
       portalId: portal,
       version: versionRef.current,
       workflowId: wf,
     })
+    savingRef.current = request
+    const outcome = await request
     inFlightRef.current = false
     if (stoppedRef.current) {
       if (outcome.kind === 'saved' && submittedRef.current) {
@@ -149,5 +154,22 @@ export const usePortalDraftAutoSave = ({
     await markWorkflowRequestDraftSubmitted(id, instanceId)
   }, [])
 
-  return { markSubmitted, status }
+  // Deletes the draft for good. Returns an error message, or '' once it is gone.
+  const discard = useCallback(async () => {
+    stoppedRef.current = true
+    window.clearTimeout(timerRef.current)
+    const id = latestRef.current.draftId
+    if (!id) return ''
+    // A save still running would create the draft again after the delete
+    await savingRef.current
+    const { error } = await deleteWorkflowRequestDraft(id)
+    if (error) {
+      // The draft is still there: keep saving to it
+      stoppedRef.current = false
+      void runSave()
+    }
+    return error
+  }, [runSave])
+
+  return { discard, markSubmitted, status }
 }

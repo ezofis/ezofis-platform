@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { useLingui } from '@lingui/react/macro'
+import { useState } from 'react'
 import type { StageTrailItem } from '@/pages/requests/utils/workflow.utils'
 import type { PortalConfig } from '@/pages/settings/helpers/portalConfigStorage'
 import Button from '@/components/base/button/Button'
@@ -66,6 +67,8 @@ type PortalWizardHeader = {
   title: string
   // Missing = no Back button (New Submission Only portals)
   onCancel?: () => void
+  // Missing = nothing to discard yet
+  onDiscard?: () => Promise<void>
   // Opens Attachments / Comments in the side drawer (instead of scrolling)
   onOpenPanel?: (panel: 'attachments' | 'comments') => void
   onSubmit: () => void
@@ -82,6 +85,9 @@ export default function PortalShell({
   onSignOut,
 }: PortalShellProps) {
   const { t } = useLingui()
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false)
+  // Leaving the form (Back) drops the question, so it is not open next time
+  if (confirmingDiscard && !wizard?.onDiscard) setConfirmingDiscard(false)
   const brandName =
     portal.branding?.brandName?.trim() || portal.name || 'EZOFIS'
   const contentWidth = fill ? 'w-full' : 'max-w-6xl'
@@ -220,22 +226,44 @@ export default function PortalShell({
                 ) : null}
               </div>
               <div className='col-start-3 flex shrink-0 items-center justify-end gap-2 sm:gap-3'>
-                <PortalBudget value={headerInfo?.budget} />
-                <PortalDraftIndicator status={wizard.draftStatus} />
-                {wizard.showSectionButtons ? (
-                  <PortalSectionButtons
-                    attachmentCount={wizard.attachmentCount}
-                    commentCount={wizard.commentCount}
-                    onOpen={wizard.onOpenPanel}
+                {confirmingDiscard && wizard.onDiscard ? (
+                  <PortalDiscardConfirm
+                    onClose={() => setConfirmingDiscard(false)}
+                    onDiscard={wizard.onDiscard}
                   />
-                ) : null}
-                <Button
-                  className='shrink-0 rounded-lg'
-                  disabled={!wizard.canSubmit}
-                  label={wizard.submitLabel || t`Submit`}
-                  loading={wizard.submitting}
-                  onClick={wizard.onSubmit}
-                />
+                ) : (
+                  <>
+                    <PortalBudget value={headerInfo?.budget} />
+                    <PortalDraftIndicator status={wizard.draftStatus} />
+                    {wizard.onDiscard ? (
+                      <Tooltip content={t`Discard draft`} position='bottom'>
+                        <IconButton
+                          ariaLabel={t`Discard draft`}
+                          className='shrink-0'
+                          color='gray'
+                          icon='lucide:trash-2'
+                          size='md'
+                          variant='ghost'
+                          onClick={() => setConfirmingDiscard(true)}
+                        />
+                      </Tooltip>
+                    ) : null}
+                    {wizard.showSectionButtons ? (
+                      <PortalSectionButtons
+                        attachmentCount={wizard.attachmentCount}
+                        commentCount={wizard.commentCount}
+                        onOpen={wizard.onOpenPanel}
+                      />
+                    ) : null}
+                    <Button
+                      className='shrink-0 rounded-lg'
+                      disabled={!wizard.canSubmit}
+                      label={wizard.submitLabel || t`Submit`}
+                      loading={wizard.submitting}
+                      onClick={wizard.onSubmit}
+                    />
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -350,6 +378,47 @@ function PortalBudget({ value }: { value?: string | null }) {
             })}`
           : raw}
       </span>
+    </div>
+  )
+}
+
+// Discarding cannot be undone, so it asks once, in place
+function PortalDiscardConfirm({
+  onClose,
+  onDiscard,
+}: {
+  onClose: () => void
+  onDiscard: () => Promise<void>
+}) {
+  const { t } = useLingui()
+  const [discarding, setDiscarding] = useState(false)
+
+  const discard = async () => {
+    setDiscarding(true)
+    try {
+      await onDiscard()
+    } finally {
+      onClose()
+    }
+  }
+
+  return (
+    <div className='animate-in fade-in flex shrink-0 items-center gap-1.5'>
+      <Button
+        color='gray'
+        disabled={discarding}
+        label={t`Keep`}
+        size='sm'
+        variant='outline'
+        onClick={onClose}
+      />
+      <Button
+        color='red'
+        label={t`Discard`}
+        loading={discarding}
+        size='sm'
+        onClick={() => void discard()}
+      />
     </div>
   )
 }
