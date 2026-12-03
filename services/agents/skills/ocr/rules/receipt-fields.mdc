@@ -12,15 +12,34 @@ alwaysApply: true
   Never the card network, bank or payment processor (Visa, Mastercard, Amex, Interac, Debit, Scotiabank, RBC, TD, CIBC, BMO,
   Moneris, Square, Clover, Global Payments and similar), never a card label such as "SCOTIABANK VISA" or "Credit/Visa".
   Example: a slip that starts "Blue Bovine / 65 Front St / Toronto ON" and later says "SCOTIABANK VISA" → Merchant "Blue Bovine".
+  Never use a street address, city, phone number or terminal id as the Merchant, even when the scan garbles it: a line that
+  starts with a street number ("22FRONI SIW" is a garbled "22 Front St W") is an address. Header words such as
+  "TRANSACTION RECORD", "SALE", "Purchase" or "Customer Copy" are not the Merchant either. Example: "TRANSACTION RECORD /
+  THE BOTTOM LINE / 22FRONI SIW / TORONTO ON" → Merchant "THE BOTTOM LINE". When the receipt prints no business name
+  (for example a card slip that starts with "65 Front St / Toronto ON"), leave Merchant empty (null).
 - Bill No: the receipt's own number. It can be labelled Bill, Bill No, Receipt, Receipt #, Check, Check #, Chk, Invoice,
   Invoice #, Order, Order #, Ticket, Trans # or Transaction #. Prefer Check / Receipt / Invoice / Bill / Order over Transaction,
   Reference, Auth, Approval, Batch, Terminal, Card or AID numbers; never use a Terminal, Batch, Auth or Card number.
   Example: "Terminal T1004886 … Invoice 30006" → Bill No "30006". Copy the digits exactly as printed. Leave it null only when
   none of these is printed.
-- Total_Amount means the full gross amount paid, tips included. On a card slip this is the line labelled TOTAL
+- Total_Amount means the full gross amount paid, tax and tips included. On a card slip this is the line labelled TOTAL
   (it comes after the AMOUNT and TIP lines).
+- On an itemized bill, the amount before tips is the final amount due INCLUDING tax (TOTAL DUE, BALANCE DUE, AMOUNT DUE,
+  or the TOTAL printed after the tax line), never a pre-tax SUBTOTAL. When TOTAL appears more than once, use the one after
+  the tax line. Do not use a cash ROUNDED TOTAL. Check it: subtotal + tax = that amount.
+  Example: SUBTOTAL 42.50, TOTAL 42.50, TAX 5.53, TOTAL DUE 48.03, ROUNDED TOTAL 48.05 → Total 48.03.
+  Example: SUBTOTAL 30.87, HST 4.01, TOTAL 34.88 → Total 34.88 (never 30.87).
+  When the total due cannot be read (garbled, for example "^8 K O3"), Total = subtotal + tax: SUBTOTAL 42.50 + TAX 5.53
+  → Total 48.03. A small cash ROUNDING amount (for example 0.02) is neither a tip nor part of the Total.
+  When the receipt shows the amount paid and a tip (Payment, Visa or Charge amount, and a Tip or Charge Tip line), Total =
+  amount paid - tip, never the item subtotal. Example: items 29.50, Tax 3.84, Payment 38.34, Charge Tip 5.00
+  → Total 33.34, Tips 5.00, HST 3.84.
+- Total ALWAYS includes tax. It is never a subtotal: if your Total plus the HST equals the next TOTAL printed on the
+  receipt, you took the subtotal by mistake; use that larger TOTAL instead.
 - Tips: the tip or gratuity printed on the receipt (labels such as Tip, Tips, Gratuity, Tip Amount, Pourboire, or the TIP line
   on a card slip), or null when there is none.
+- On a card slip with AMOUNT, TIP and TOTAL lines, check Tips = TOTAL - AMOUNT. When the printed tip is garbled or does not
+  add up (for example "$865" or "$8 65"), use TOTAL - AMOUNT. Example: AMOUNT 48.03, TIP "$865", TOTAL 56.68 → Tips 8.65.
 - Total = Total_Amount - Tips (tips are not part of the taxable amount). When there are no tips, Total = Total_Amount.
   On a card slip with AMOUNT, TIP and TOTAL lines, Total is the AMOUNT line (equal to TOTAL - TIP), never the TOTAL line.
   Example: AMOUNT 100.00, TIP 15.00, TOTAL 115.00 → Tips 15.00, Total 100.00.
