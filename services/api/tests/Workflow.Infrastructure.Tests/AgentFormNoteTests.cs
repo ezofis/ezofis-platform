@@ -40,8 +40,68 @@ public sealed class AgentFormNoteTests
 
         var answers = AgentFormNote.Answers(controls, values, NoAgentFields);
 
-        Assert.Equal(new[] { "Project / site", "Elevator contractor" }, answers.Select(a => a.Label));
+        Assert.Equal(new[] { "Project / site", "Elevator contractor", "Doors" }, answers.Select(a => a.Label));
         Assert.Equal("Project A", answers[0].Value);
+        Assert.Equal("\n- Row 1: Width: 900", answers[2].Value);
+    }
+
+    private static List<AgentFormControl> RearOpenings() =>
+    [
+        Control(10, "t_rear", "Rear Openings", "TABLE"),
+        Control(11, "c_size", "Door Size", "SINGLE_SELECT", parentId: 10),
+        Control(12, "c_hand", "Door Hand", "SINGLE_SELECT", parentId: 10),
+        Control(13, "c_photo", "Lock Roller Photo", "FILE_UPLOAD", parentId: 10),
+        Control(14, "c_qty", "Landing Door Qty", "NUMBER", parentId: 10),
+        Control(15, "c_co", "Clear Opening", "SINGLE_SELECT", parentId: 10),
+    ];
+
+    [Fact]
+    public void A_table_lists_each_filled_row_with_its_filled_cells_in_column_order()
+    {
+        // Rows are saved with column names as keys (as on the RFQ survey form) or with jsonIds; both are read.
+        var values = new Dictionary<string, string>
+        {
+            ["t_rear"] = """
+                [
+                  {"Clear Opening": "36\" CO x 84\" CH", "Door Size": "36\"", "Door Hand": "", "Lock Roller Photo": [{"id": "f1"}], "Landing Door Qty": 0},
+                  {"c_size": "", "c_hand": "  "},
+                  {"c_hand": "Left Hand", "c_qty": 2}
+                ]
+                """,
+        };
+
+        var answer = Assert.Single(AgentFormNote.Answers(RearOpenings(), values, NoAgentFields));
+
+        Assert.Equal("Rear Openings", answer.Label);
+        Assert.Equal("\n- Row 1: Door Size: 36\"; Clear Opening: 36\" CO x 84\" CH\n- Row 3: Door Hand: Left Hand; Landing Door Qty: 2", answer.Value);
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("[{\"Door Size\": \"\"}]")]
+    [InlineData("not a table")]
+    [InlineData("[\"a\", \"b\"]")]
+    public void A_table_with_nothing_filled_is_left_out(string raw) =>
+        Assert.Empty(AgentFormNote.Answers(RearOpenings(), new Dictionary<string, string> { ["t_rear"] = raw }, NoAgentFields));
+
+    [Fact]
+    public void A_table_an_agent_writes_is_left_out()
+    {
+        var values = new Dictionary<string, string> { ["t_rear"] = "[{\"Door Size\": \"36\\\"\"}]" };
+        var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "T_REAR" };
+        Assert.Empty(AgentFormNote.Answers(RearOpenings(), values, written));
+    }
+
+    [Fact]
+    public void Build_writes_a_table_as_a_nested_list()
+    {
+        var text = AgentFormNote.Build(
+        [
+            new AgentFormAnswer("Project / site", "Project A"),
+            new AgentFormAnswer("Rear Openings", "\n- Row 1: Door Size: 36\"\n- Row 2: Door Hand: Left Hand"),
+        ]);
+        Assert.Contains("- **Project / site**: Project A\n", text.Replace("\r\n", "\n"));
+        Assert.Contains("- **Rear Openings**:\n  - Row 1: Door Size: 36\"\n  - Row 2: Door Hand: Left Hand", text.Replace("\r\n", "\n"));
     }
 
     [Fact]

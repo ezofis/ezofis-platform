@@ -99,7 +99,7 @@
         "formNote": {
           "enum": ["on", "off"],
           "default": "off",
-          "description": "on: a ticket with no email (.eml attachment) gets its filled form answers as one extra input file, Form.md (inputs.files[], inline), built for the run only and never saved on the ticket. Empty, file, layout, calculated and table controls and every control an agent step writes are left out. off (also when absent): never, so existing nodes keep their inputs."
+          "description": "on: a ticket with no email (.eml attachment) gets its filled form answers as one extra input file, Form.md (inputs.files[], inline), built for the run only and never saved on the ticket. A table is listed row by row (filled cells only). Empty, file, layout and calculated controls and every control an agent step writes are left out. off (also when absent): never, so existing nodes keep their inputs."
         }
       }
     },
