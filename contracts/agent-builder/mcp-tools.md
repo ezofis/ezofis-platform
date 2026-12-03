@@ -87,7 +87,7 @@ route key needs `manage` (closed by default). Summary, matching design section 5
 |---|---|
 | signed in | `agent_builder_status` |
 | `view` | `agents_overview`, `agent_get`, `agent_versions`, `templates_list`, `template_get`, `agent_run_get`, `agent_run_history`, `evaluations_list`, `agent_publish_readiness`, `settings_get`, `agent_where_used`; `agent_use_new_workflow` and `agent_use_attach` (plus the workflow `Admin` policy, checked in code: `403 workflow_forbidden`) |
-| `create` | `agent_create`, `agent_import_check`, `agent_import`, `template_install`, `agent_test_run`, `agent_try`, `agent_try_turn`, `agent_try_end` |
+| `create` | `agent_create`, `agent_import_check`, `agent_import`, `template_install`, `agent_test_run`, `agent_try`, `agent_try_turn`, `agent_try_get`, `agent_try_end` |
 | `edit` | everything that reads or writes the definition, tables, rule sets, checks, tools, test sets and cases, evaluations (start, results, why), `agent_update`, `agent_rollback`, `agent_publish` (decision 2: anyone who may edit may publish once the gate passes) |
 | `export` | `agent_export` |
 | `delete` | `agent_archive`, `agent_restore`, `agent_delete` |
@@ -102,7 +102,7 @@ results in plain words and where the agent is used, nothing more.
 | Class | Meaning | Confirmation | Tools |
 |---|---|---|---|
 | `read` | Reads only (some are POSTs that compute something: compile, test, estimate, import check) | never | 43 tools |
-| `test` | Test runs, try sessions, evaluations: write run records, may use model tokens, never touch a ticket, a workflow or a live version | never (but see "Cost" below) | `agent_try`, `agent_try_turn`, `agent_try_end`, `agent_test_run`, `evaluation_start`, `evaluation_cancel` |
+| `test` | Test runs, try sessions, evaluations: write run records, may use model tokens, never touch a ticket, a workflow or a live version | never (but see "Cost" below) | `agent_try`, `agent_try_turn`, `agent_try_get`, `agent_try_end`, `agent_test_run`, `evaluation_start`, `evaluation_cancel` |
 | `draft` | Changes drafts, test data, names, or makes something new that is not live | never | `agent_create`, `agent_import`, `template_install`, `agent_update`, `agent_try_save_case`, test set and case writes (except set delete), `agent_policy_set` (can only make publishing stricter), `agent_use_new_workflow` (a **draft** workflow) |
 | `draft_or_live` | A save of the definition or its data. **With the evaluation gate on it is a draft; with the gate off it is live at once** for every workflow that uses the agent | when the save would be live | `agent_section_set`, `agent_definition_put`, `agent_tool_set`, `agent_tool_delete`, `agent_data_create`, `agent_data_save`, `agent_data_rows`, `agent_table_paste` (with `apply`), `agent_table_rename`, `agent_data_delete`, `agent_data_rollback` |
 | `live_if` | Live only when the target is live | when the workflow is published | `agent_use_attach` |
@@ -175,7 +175,7 @@ an outside web service and works only when an administrator switched live testin
 | `evaluation_start` | `202 {evaluation: {id, state: "running", progress}}`; a background job in the agents service | `job_wait {kind: "evaluation", id, params: {slug}}`, or poll `evaluation_get` (every 5 to 10 s) |
 | `job_wait` | MCP-server core tool (design 5.6, 10.2), no route of its own: polls the job's status route every 5 s for up to `max_seconds` (default 60, max 120), sends MCP progress notifications (`progress: done`, `total`), returns the job when it ends, or the current state with `state: running` when time is up (call again). `evaluation_wait {slug, id}` of the first contract is kept as an alias (not listed) | Keeps each tool call short; no call blocks longer than 2 minutes |
 | `agent_test_run` | Async: answers `{runId, status: "running", location}` | `job_wait {kind: "test_run", id}`, or poll `agent_run_get` |
-| `agent_try`, `agent_try_turn` | Synchronous: the answer comes when the run ends (seconds; up to the agent's own timeout, 90 s for a blank agent) | One call; on a client timeout do **not** retry blindly, the run may have finished: read `agent_run_history` |
+| `agent_try`, `agent_try_turn` | A quick run answers at once; one slower than about 20 s answers `status: running` (stopped after 15 minutes) | Read it with `agent_try_get` every 5 to 10 s; on a client timeout do **not** retry blindly: read `agent_run_history` |
 | Try sessions | Kept in the agents service's memory: 30 minutes after the last turn, at most 20 turns, owned by the person who started it; a restart ends them (`404 session_expired`) | Start a new session with `agent_try` |
 
 Retries: `evaluation_start` takes `Idempotency-Key` (the MCP server sends one on every write): the same key from the same person within
@@ -278,6 +278,7 @@ All go through the .NET catch-all `agents/{slug}/data/{**rest}` with its allow-l
 |---|---|---|---|---|---|---|
 | `agent_try` | `POST agents/{slug}/draft/try` | create | test (tokens) | `slug`, `message?`, `fields?`, `files?`, `target?` | `{try: {session, turn, ran: {target, version, label}, status, summary, output, checks, steps, follow_up_allowed, expires_in_minutes, admin?}}` | 409 `no_draft`, 409 `no_published_version`, 422 `invalid`, 429 `too_many_tries` |
 | `agent_try_turn` | `POST agents/{slug}/draft/try/{session}/turns` | create | test (tokens) | `slug`, `session`, `message?`, `fields?`, `files?` | `{try}` | 404 `session_expired` |
+| `agent_try_get` | `GET agents/{slug}/draft/try/{session}` | create | test | `slug`, `session` | `{try}` (`running`, or the answer) | 404 `session_expired` |
 | `agent_try_end` | `DELETE agents/{slug}/draft/try/{session}` | create | test | `slug`, `session` | `{ended: true}` | 404 `session_expired` |
 | `agent_try_save_case` | `POST agents/{slug}/draft/try/{session}/save-case` | edit | draft | `slug`, `session`, `name`, `test_set?`, `turn?`, `expected?`, `important?`, `notes?` | `201 {test_set, case}` | 409 `case_exists`, 404 `session_expired` |
 | `agent_test_run` | `POST test-runs` | create | test (tokens) | `agentSlug`, `source`, `versionId?`, `message?`, `fields?` | `{runId, status, mode: async, location, ...}` | 404 `ticket_or_node_not_found`, 422 `bad_input`, 503 `engine_unavailable` |

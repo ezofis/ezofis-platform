@@ -113,7 +113,8 @@ A chat-style test on the Evaluation tab: give an input, see the agent's answer a
 |---|---|---|
 | `POST agents/{slug}/draft/try` | `create` | `{message?, fields?, files?, target?: "draft"\|"published"}` → `{try}` (turn 1 of a new session). Default target `draft` |
 | `POST agents/{slug}/draft/try/{session}/turns` | `create` | `{message?, fields?, files?}` → `{try}` (same target and version as the session) |
-| `DELETE agents/{slug}/draft/try/{session}` | `create` | → `{ended: true}` |
+| `GET agents/{slug}/draft/try/{session}` | `create` | → `{try}` of the current turn (`running`, or its answer) |
+| `DELETE agents/{slug}/draft/try/{session}` | `create` | → `{ended: true}`; stops a running turn |
 | `POST agents/{slug}/draft/try/{session}/save-case` | `edit` | `{name, test_set?, turn?, expected?, important?, notes?}` → `201 {test_set, case}` |
 
 `files` are sample files uploaded through `POST test-files` (`[{name, blob_path}]`, at most 25). At least a message, fields or files is required.
@@ -121,7 +122,8 @@ A chat-style test on the Evaluation tab: give an input, see the agent's answer a
 `try` answer: `{session, turn, ran, status, summary, output, checks, steps, follow_up_allowed, expires_in_minutes, admin?}`.
 
 - `ran`: `{target, version: {id, number, state}, label}`. The label is the sentence to show: "Running your draft (version 4), not live yet." or "Running the published version (3), live. This is a test: no ticket is created." The server decides it, the UI does not.
-- `status`: `done`, `needs_review` (the agent sent the case to a person) or `failed` (nothing usable; `summary` says so in plain words, never a technical error).
+- A turn runs in the background. A call that finishes within about 20 seconds answers with the result. A slower one answers `status: running` (no output, checks, steps or `admin`); read the session every few seconds until the status changes. While a turn runs, another turn is refused (409 `try_running`) and the session does not expire. A turn is stopped after 15 minutes (`failed`). At most 3 turns run at once per tenant (429 `too_many_tries`).
+- `status`: `running`, `done`, `needs_review` (the agent sent the case to a person) or `failed` (nothing usable; `summary` says so in plain words, never a technical error).
 - `output`: the agent's structured answer (null when failed). `checks`: `[{text, ok, severity: "error"|"warning"}]`, one per check that ran, in plain language. `steps`: the plain run-record sentences.
 - `admin` (removed for everyone but a Tenant Admin or staff): `{run_id, tokens_in, tokens_out, ms, model}`.
 - Errors: 409 `no_draft` (no unpublished changes: try the published version), 409 `no_published_version`, 404 `session_expired` ("This test session ended. Start a new one."), 422 `invalid`, 429 `too_many_tries`. A session lasts 30 minutes since its last turn, holds at most 20 turns, belongs to the person who started it, and is kept in the memory of the agents service (a restart ends it: the same 404).

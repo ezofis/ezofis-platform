@@ -393,6 +393,15 @@
       ]
     },
     {
+      "method": "GET",
+      "route": "/api/agent-builder/agents/{slug}/draft/try/{session}",
+      "safety": "test",
+      "toolset": "agents",
+      "tools": [
+        "agent_try_get"
+      ]
+    },
+    {
       "method": "POST",
       "route": "/api/agent-builder/agents/{slug}/draft/try/{session}/save-case",
       "safety": "draft",

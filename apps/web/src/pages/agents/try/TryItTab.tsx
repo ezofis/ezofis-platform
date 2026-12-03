@@ -218,7 +218,7 @@ export default function TryItTab({ slug }: { slug: string }) {
             <Button
               color='primary'
               data-testid='try-run'
-              disabled={!canRun || !ready}
+              disabled={!canRun || !ready || s.pending}
               icon='lucide:play'
               label={t`Run`}
               loading={s.pending && !s.turns.length}
@@ -227,12 +227,21 @@ export default function TryItTab({ slug }: { slug: string }) {
             <Button
               color='gray'
               data-testid='try-clear'
-              disabled={s.pending}
-              label={t`Clear`}
+              disabled={s.pending && !s.working}
+              label={s.working ? t`Stop` : t`Clear`}
               variant='outline'
-              onClick={clearAll}
+              onClick={s.working ? s.clear : clearAll}
             />
           </div>
+          {s.working ? (
+            <p
+              className='text-13 text-gray-11'
+              data-testid='try-working'
+              role='status'
+            >
+              {t`The agent is still working. Large files can take a few minutes. Keep this page open.`}
+            </p>
+          ) : null}
           {s.error ? (
             <div
               className='space-y-2 rounded-md border border-red-4 bg-red-2 p-3 text-13 text-red-12'

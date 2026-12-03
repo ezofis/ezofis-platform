@@ -4,9 +4,13 @@ One call runs the agent once on what the person typed (and sample files they upl
 passed or failed, the steps taken. The run is a test run: no workflow, no ticket, only the run record is written. ``target`` says which version:
 the open draft (default) or the published one; the server returns ``ran`` with the sentence the screen shows. Token, time, model and run id are in
 one ``admin`` key that the .NET API removes for everyone but a Tenant Admin or staff.
+
+A turn runs as a background task. A quick one is answered by the call that started it; a slower one is answered with ``status: running`` and
+the screen reads the session until it ends (large documents take minutes, longer than the API waits for a reply).
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any, Optional
 
@@ -28,10 +32,13 @@ router = APIRouter(prefix="/internal/agent-builder", tags=["agent-builder-try"],
 
 # Trying an agent costs a model run, like a test run: it needs ``create``. Saving the case needs ``edit``.
 DEFAULT_ROUTE_ACTIONS.update({"try_run": ["create"]})
-ENDPOINT_ROUTES.update({"tryapi_start": "try_run", "tryapi_turn": "try_run", "tryapi_end": "try_run", "tryapi_save_case": "eval_write"})
+ENDPOINT_ROUTES.update({"tryapi_start": "try_run", "tryapi_turn": "try_run", "tryapi_get": "try_run", "tryapi_end": "try_run", "tryapi_save_case": "eval_write"})
 
 DEFAULT_SET = "Saved from Try it"
 RUN_SOURCE = {"kind": "test", "node": "try"}
+WAIT_S = 20.0             # how long a call waits for the answer; must stay under the API's wait for this service (30 s)
+MAX_RUN_S = 900.0         # a turn running longer than this is stopped
+MAX_RUNNING = 3           # turns running at once per tenant
 
 
 class TryBody(BaseModel):
@@ -157,6 +164,55 @@ async def _run_turn(request: Request, tenant_id: str, actor: Actor, store: Any, 
                       "model": env.get("model")}}
 
 
+def _running_view(session: TrySession) -> dict[str, Any]:
+    return {"session": session.id, "turn": len(session.turns) + 1, "ran": session.ran, "status": "running",
+            "summary": "The agent is still working on this. Large files can take a few minutes.", "output": None, "checks": [], "steps": [],
+            "follow_up_allowed": False, "expires_in_minutes": TTL_S // 60}
+
+
+def _failed_view(session: TrySession, given: dict[str, Any], summary: str) -> dict[str, Any]:
+    session.turns.append(Turn(inputs=given, output=None, status="failed"))
+    return {**_running_view(session), "turn": len(session.turns), "status": "failed", "summary": summary,
+            "follow_up_allowed": len(session.turns) < MAX_TURNS}
+
+
+async def _start_turn(request: Request, tenant_id: str, actor: Actor, store: Any, repo: Any, session: TrySession, version: dict[str, Any],
+                      given: dict[str, Any], agent: dict[str, Any]) -> dict[str, Any]:
+    """Runs the turn as a task. Answers with the result when it is quick; otherwise ``running``, and the session is read until it ends.
+    A refusal or error within the wait is raised to the caller, as for any request."""
+    sessions = sessions_for(request.app.state)
+    session.ran = ran_view(session.target, version)
+
+    async def turn() -> dict[str, Any]:
+        try:
+            answer = await asyncio.wait_for(_run_turn(request, tenant_id, actor, store, repo, session, version, given, agent), MAX_RUN_S)
+        except asyncio.TimeoutError:
+            answer = _failed_view(session, given, "The agent took too long and was stopped. Nothing was changed.")
+        session.answer, session.touched = answer, sessions.now()
+        return answer
+
+    task = asyncio.create_task(turn())
+    session.task = task
+    done, _ = await asyncio.wait({task}, timeout=WAIT_S)
+    if done:
+        return task.result()
+
+    def finished(t: asyncio.Task) -> None:
+        if t.cancelled() or t.exception() is None:
+            return
+        logger.warning("agent_try_run_failed", extra={"tenant_id": tenant_id, "agent": agent["slug"], "error": type(t.exception()).__name__})
+        session.answer, session.touched = _failed_view(session, given, _summary("failed", None, [])), sessions.now()
+
+    task.add_done_callback(finished)
+    return _running_view(session)
+
+
+def _check_capacity(sessions: Any, tenant_id: str) -> None:
+    if sessions.running_count(tenant_id) >= MAX_RUNNING:
+        raise HTTPException(status_code=429, detail={"error": "too_many_tries", "detail": "Other tests are still running. Wait for one to finish."},
+                            headers={"Retry-After": "30"})
+
+
 @router.post("/tenants/{tenant_id}/agents/{slug}/draft/try")
 async def tryapi_start(tenant_id: str, slug: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
     body = await _body(request, TryBody)
@@ -169,9 +225,10 @@ async def tryapi_start(tenant_id: str, slug: str, request: Request, actor: Actor
     sessions = sessions_for(request.app.state)
     if sessions.full():
         raise HTTPException(status_code=429, detail={"error": "too_many_tries", "detail": "Too many tests are open. Try again in a minute."}, headers={"Retry-After": "30"})
+    _check_capacity(sessions, tenant_id)
     session = sessions.start(tenant_id, actor.id, slug, body.target, str(version["id"]))
     try:
-        return {"try": await _run_turn(request, tenant_id, actor, store, repo, session, version, given, agent)}
+        return {"try": await _start_turn(request, tenant_id, actor, store, repo, session, version, given, agent)}
     except Exception:
         sessions.end(session.id)
         raise
@@ -190,6 +247,9 @@ async def tryapi_turn(tenant_id: str, slug: str, session_id: str, request: Reque
     store = store_for(repo)
     agent = await _agent_or_404(store, slug)
     session = _session_or_404(request, tenant_id, actor, slug, session_id)
+    if session.running:
+        raise _fail(409, "try_running", "The agent is still working on your last message.")
+    _check_capacity(sessions_for(request.app.state), tenant_id)
     if len(session.turns) >= MAX_TURNS:
         raise _fail(422, "invalid", "This test has reached its limit. Start a new one.")
     given = _given(body.message, body.fields, body.files)
@@ -199,7 +259,20 @@ async def tryapi_turn(tenant_id: str, slug: str, session_id: str, request: Reque
         version = await store.get_version(session.version_id)
     except NotFoundError:
         raise HTTPException(status_code=404, detail={"error": "session_expired", "detail": "This test session ended. Start a new one."}) from None
-    return {"try": await _run_turn(request, tenant_id, actor, store, repo, session, version, given, agent)}
+    if session.running:  # another call started a turn while this one was reading
+        raise _fail(409, "try_running", "The agent is still working on your last message.")
+    return {"try": await _start_turn(request, tenant_id, actor, store, repo, session, version, given, agent)}
+
+
+@router.get("/tenants/{tenant_id}/agents/{slug}/draft/try/{session_id}")
+async def tryapi_get(tenant_id: str, slug: str, session_id: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    await _agent_or_404(store_for(repo), slug)
+    session = _session_or_404(request, tenant_id, actor, slug, session_id)
+    if session.running:
+        return {"try": _running_view(session)}
+    if session.answer is None:
+        raise HTTPException(status_code=404, detail={"error": "session_expired", "detail": "This test session ended. Start a new one."})
+    return {"try": session.answer}
 
 
 @router.delete("/tenants/{tenant_id}/agents/{slug}/draft/try/{session_id}")

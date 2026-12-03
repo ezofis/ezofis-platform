@@ -123,6 +123,11 @@ routes:
     source: agent-builder
     tools:
       - agent_try_turn
+  - route: GET /api/agent-builder/agents/{slug}/draft/try/{session}
+    include: true
+    source: agent-builder
+    tools:
+      - agent_try_get
   - route: DELETE /api/agent-builder/agents/{slug}/draft/try/{session}
     include: true
     source: agent-builder
