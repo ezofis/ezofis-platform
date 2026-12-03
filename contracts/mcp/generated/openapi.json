@@ -31630,7 +31630,7 @@
         "tags": [
           "Users"
         ],
-        "summary": "Mark user onboarding configuration as completed (Configuration = 1).",
+        "summary": "Save the user's first-run setup state: completed (Configuration = 1) or put off for later (Configuration = 2).",
         "parameters": [
           {
             "name": "userId",
@@ -43439,7 +43439,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "Mark onboarding configuration complete. Message must be `configuration:completed`."
+        "description": "Save the first-run setup state. Message is `configuration:completed` or `configuration:postponed`."
       },
       "ConnectorDto": {
         "type": "object",
@@ -55685,7 +55685,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "User configuration flag after update (0 = pending, 1 = completed)."
+        "description": "User configuration flag after update (0 = pending, 1 = completed, 2 = put off for later)."
       },
       "UserCreationDraftDto": {
         "type": "object",

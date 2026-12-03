@@ -1,5 +1,7 @@
 import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import useDmsSetupStore from '@/pages/dashboard/workflows/document-repository/stores/useDmsSetupStore'
+import { setupModeOf } from './firstSetup'
+import useSandboxStore from './useSandboxStore'
 
 /**
  * "Where do you want to start?" (onboarding): Sandbox means the sandbox is created (or opened) on the first page load
@@ -57,7 +59,10 @@ export const launchSetup = (choice: SetupChoice, goHome: () => void) => {
   apStore.setisApSetUpCompleted(false)
   apStore.setStep(0)
   apStore.setIsSetupStarted(true)
-  apStore.setRestrictNavigationUntilApSetup(true)
+  // The other pages stay locked until the setup is done, except in an App that has a sandbox (setup optional).
+  apStore.setRestrictNavigationUntilApSetup(
+    setupModeOf(useSandboxStore.getState().status) !== 'optional',
+  )
   useSetupStore.setState({ isSetupOpen: false })
   goHome()
 }

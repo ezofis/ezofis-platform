@@ -12,6 +12,8 @@ import Menu from '@/components/base/menu/Menu'
 import MenuItem from '@/components/base/menu/MenuItem'
 import Skeleton from '@/components/base/Skeleton'
 import Tooltip from '@/components/base/Tooltip'
+import ApSetupButton from '@/features/sandbox/ApSetupButton'
+import { useApSetupOffer } from '@/features/sandbox/firstSetupActions'
 import {
   getRowProcessId,
   SubProcessListContext,
@@ -98,6 +100,7 @@ export default function AllWorkflowsInbox({
 }: AllWorkflowsInboxProps) {
   const { t } = useLingui()
   const isGuestShare = useIsGuestShare()
+  const offerAp = useApSetupOffer()
   const reduceMotion = useReducedMotion()
   const queryClient = useQueryClient()
   const inbox = useAllWorkflowsInbox()
@@ -377,6 +380,7 @@ export default function AllWorkflowsInbox({
             onSelect={onOpenWorkflow}
             onSelectAll={() => undefined}
           />
+            {offerAp && !isGuestShare && <ApSetupButton size='lg' />}
           {!isGuestShare && (
             <Menu
               position='bottom-end'

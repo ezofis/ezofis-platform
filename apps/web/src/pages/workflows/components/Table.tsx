@@ -4,6 +4,8 @@ import { useNavigate } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Column } from '@/components/base/data-table/types'
 import type { RowSize } from '@/components/base/data-table/types'
+import { listAgentWorkflows } from '@/api/v6/agentActivity'
+import { listEmailIntakeMailboxes } from '@/api/v6/emailIntake'
 import {
   mapWorkflowBrowseItem,
   type WorkflowBrowseFilter,
@@ -29,6 +31,8 @@ import Tooltip from '@/components/base/Tooltip'
 import useAskAiActionStore from '@/components/common/ask-ai/stores/useAskAiActionStore'
 import CustomFilter from '@/components/common/CustomFilter'
 import FormStatusBadge from '@/components/common/FormStatusBadge'
+import ApSetupButton from '@/features/sandbox/ApSetupButton'
+import { useApSetupOffer } from '@/features/sandbox/firstSetupActions'
 import PushToAppMenuItem from '@/features/sandbox/PushToAppMenuItem'
 import authUserStore from '@/stores/authUserStore'
 import { formatDatetime } from '@/utils/dayjs'
@@ -37,14 +41,15 @@ import {
   matchesDateRangeValue,
   parseFilterValues,
 } from '@/utils/filterUtils'
-import { listAgentWorkflows } from '@/api/v6/agentActivity'
-import { listEmailIntakeMailboxes } from '@/api/v6/emailIntake'
 import { isAdminRole } from '@/utils/sessionPermissions'
 import EmailActivityReport from './settings/EmailActivityReport'
 import WorkflowSlaReportModal from './WorkflowSlaReportModal'
 
 /** Workflow ids compare without dashes or case. */
-const idKey = (id: unknown) => String(id ?? '').replace(/-/g, '').toLowerCase()
+const idKey = (id: unknown) =>
+  String(id ?? '')
+    .replace(/-/g, '')
+    .toLowerCase()
 
 interface TableProps {
   onCreate?: () => void
@@ -54,6 +59,7 @@ const Table = ({ onCreate }: TableProps) => {
   const { t } = useLingui()
   const navigate = useNavigate()
   const session = authUserStore((state) => state.session)
+  const offerAp = useApSetupOffer()
   const loggedInUser = session?.firstName
     ? `${session.firstName} ${session.lastName || ''}`.trim()
     : session?.email || '-'
@@ -71,9 +77,9 @@ const Table = ({ onCreate }: TableProps) => {
   } | null>(null)
   const { data: intakeMailboxes } = useQuery({
     enabled: isAdmin,
-    queryFn: () => listEmailIntakeMailboxes(),
     queryKey: ['email-intake', 'mailboxes', 'all'],
     staleTime: 60 * 1000,
+    queryFn: () => listEmailIntakeMailboxes(),
   })
   const { data: agentWorkflows } = useQuery({
     enabled: isAdmin,
@@ -90,14 +96,17 @@ const Table = ({ onCreate }: TableProps) => {
     () =>
       new Map(
         (agentWorkflows ?? [])
-          .map((row) => [
-            idKey(row.workflowId),
-            [
-              ...new Set(
-                row.agents.map((agent) => agent.agentName).filter(Boolean),
-              ),
-            ],
-          ] as [string, string[]])
+          .map(
+            (row) =>
+              [
+                idKey(row.workflowId),
+                [
+                  ...new Set(
+                    row.agents.map((agent) => agent.agentName).filter(Boolean),
+                  ),
+                ],
+              ] as [string, string[]],
+          )
           .filter(([, agents]) => agents.length > 0),
       ),
     [agentWorkflows],
@@ -160,7 +169,10 @@ const Table = ({ onCreate }: TableProps) => {
                       variant='ghost'
                       onClick={(e) => {
                         e.stopPropagation()
-                        setMailWorkflow({ id: String(row.id), name: String(row.name) })
+                        setMailWorkflow({
+                          id: String(row.id),
+                          name: String(row.name),
+                        })
                       }}
                     />
                   ) : showMailIcons ? (
@@ -601,6 +613,7 @@ const Table = ({ onCreate }: TableProps) => {
         customSearchComponent={<TableSearch table={table as any} />}
         searchPlaceholder={t`Search workflows...`}
         searchQuery=''
+        trailingActions={offerAp ? <ApSetupButton size='md' /> : undefined}
         actionButtons={[
           {
             color: 'gray',
@@ -717,9 +730,9 @@ const Table = ({ onCreate }: TableProps) => {
         <EmailActivityReport
           agents={agentsByWorkflow.get(idKey(mailWorkflow.id)) ?? []}
           hasEmail={emailWorkflowIds.has(idKey(mailWorkflow.id))}
-          opened
           workflowId={mailWorkflow.id}
           workflowName={mailWorkflow.name}
+          opened
           onClose={() => setMailWorkflow(null)}
         />
       ) : null}

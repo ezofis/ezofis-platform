@@ -5,7 +5,9 @@ export type SetupStep = {
   action?: {
     label: MessageDescriptor
     /** Settings page the button opens, e.g. "user-management". */
-    page: string
+    page?: string
+    /** Starts a setup wizard instead of opening a page. */
+    run?: 'ap-setup'
   }
   bullets: MessageDescriptor[]
   description: MessageDescriptor
@@ -80,6 +82,19 @@ export const LIVE_STEPS: SetupStep[] = [
     id: 'account',
     initiallyDone: true,
     title: msg`Create your workspace`,
+  },
+  // Optional; shown only while Accounts Payable is not set up in the App (see SetupGuide).
+  {
+    action: { label: msg`Start setup`, run: 'ap-setup' },
+    bullets: [
+      msg`Choose how invoices come in`,
+      msg`Upload your PO master or connect QuickBooks`,
+      msg`Pick where documents are stored`,
+    ],
+    description: msg`Optional. The AP Agent reads invoices and matches them to your purchase orders.`,
+    id: 'ap',
+    minutes: 10,
+    title: msg`Set up Accounts Payable`,
   },
   SANDBOX_STEPS[1],
   SANDBOX_STEPS[2],

@@ -5,11 +5,13 @@ import authApi from '@/api/auth'
 import AskAI from '@/components/common/ask-ai/AskAI'
 import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
 import ApiPlaygroundPanel from '@/components/playground/ApiPlaygroundPanel'
+import { setupModeOf } from '@/features/sandbox/firstSetup'
 import SandboxOverlays from '@/features/sandbox/SandboxOverlays'
 import {
   SandboxBanner,
   SandboxMobileBar,
 } from '@/features/sandbox/SandboxTopbar'
+import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import BrandingSync from '@/lib/branding/BrandingSync'
 import {
   isSignInReloadPending,
@@ -81,33 +83,34 @@ const AppLayout = ({ children }: Props) => {
 
   useEffect(() => {
     if (!authUserStore.getState().isAuthenticated) return
-
-    const applyIncompleteSetup = (configuration: unknown) => {
-      if (String(configuration) === '0') {
-        useSetupStore.getState().setIsSetupStarted(true)
-        useSetupStore.getState().setisApSetUpCompleted(false)
-        if (pathname !== '/' && !isStaffPath(pathname)) {
-          navigate({ replace: true, to: '/' })
-        }
-      }
-    }
-
-    const fetchSession = async () => {
-      try {
-        // Gated: runs on browser refresh; skipped if sign-in already loaded session
-        const res = await authApi.getSession()
-        applyIncompleteSetup(
-          res?.data?.configuration ??
-            authUserStore.getState().session?.configuration,
-        )
-      } catch (err) {
-        console.error('Failed to fetch session on app layout mount:', err)
-      }
-    }
-    fetchSession()
+    // Gated: runs on browser refresh; skipped if sign-in already loaded session
+    authApi.getSession().catch((err) => {
+      console.error('Failed to fetch session on app layout mount:', err)
+    })
     // Mount-only (browser refresh). Sign-in already calls userSession before entering the app.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Sandbox, and an App without a sandbox: a pending first-run setup starts the Accounts Payable wizard and keeps the
+  // user on '/'. The DMS choice is started by SandboxOverlays. An App with a sandbox asks with a popup instead.
+  // Once per workspace load, so leaving the wizard keeps working as before.
+  const setupMode = useSandboxStore((s) => setupModeOf(s.status))
+  const chosenSetup = useSandboxStore((s) => s.status?.chosenSetup)
+  const sessionConfiguration = authUserStore((s) => s.session?.configuration)
+  const incompleteSetupApplied = useRef(false)
+  useEffect(() => {
+    if (incompleteSetupApplied.current) return
+    if (setupMode !== 'required' || chosenSetup === 'dms') return
+    if (sessionConfiguration === undefined || sessionConfiguration === null)
+      return
+    incompleteSetupApplied.current = true
+    if (String(sessionConfiguration) !== '0') return
+    useSetupStore.getState().setIsSetupStarted(true)
+    useSetupStore.getState().setisApSetUpCompleted(false)
+    if (pathname !== '/' && !isStaffPath(pathname)) {
+      navigate({ replace: true, to: '/' })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setupMode, chosenSetup, sessionConfiguration])
 
   useEffect(() => {
     if (!isAuthenticated) {

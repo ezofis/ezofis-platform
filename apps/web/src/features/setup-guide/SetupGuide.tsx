@@ -1,10 +1,15 @@
 import { useLingui } from '@lingui/react/macro'
-import { useLocation } from '@tanstack/react-router'
+import { useLocation, useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { getRepositoriesQueryOptions } from '@/api/folders/queries'
 import { getUsersUncancelled } from '@/api/v6/user'
 import Icon from '@/components/base/icon/Icon'
+import { isSetupPostponed } from '@/features/sandbox/firstSetup'
+import {
+  startFirstSetup,
+  useApSetupOffer,
+} from '@/features/sandbox/firstSetupActions'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import { queryClient } from '@/lib/tanstack-query/queryClient'
 import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
@@ -56,7 +61,11 @@ const useAutoDetect = (owner: string) => {
   const open = useSetupGuideStore((s) => s.open)
   const { pathname } = useLocation()
   // Comes from session.configuration of the current tenant (set on every sign-in / session load).
-  const apDone = useSetupStore((s) => s.isApSetUpCompleted)
+  // Put off for later (2) is not done: it must not tick "Configure a workflow" or change the folder count.
+  const configuration = authUserStore((s) => s.session?.configuration)
+  const apDone =
+    useSetupStore((s) => s.isApSetUpCompleted) &&
+    !isSetupPostponed(configuration)
   const dmsDone = useDmsSetupStore((s) => s.isSetupCompleted)
   const ready = loadedOwner === owner && Boolean(owner)
 
@@ -105,7 +114,15 @@ const SetupGuide = () => {
   const tenantId = status?.tenantId ?? ''
   const owner = tenantId && userId ? `${tenantId}:${userId}` : ''
   const isSandbox = status?.environment === 'sandbox'
-  const steps = isSandbox ? SANDBOX_STEPS : LIVE_STEPS
+  const offerAp = useApSetupOffer()
+  const navigate = useNavigate()
+  const steps = useMemo(
+    () =>
+      isSandbox
+        ? SANDBOX_STEPS
+        : LIVE_STEPS.filter((s) => s.id !== 'ap' || offerAp),
+    [isSandbox, offerAp],
+  )
   const canSee = Boolean(status) && isAdminRole(role)
 
   const { load } = guide
@@ -137,7 +154,8 @@ const SetupGuide = () => {
 
   const go = (step: SetupStep) => {
     if (!step.action) return
-    openSettingsPage(step.action.page)
+    if (step.action.run === 'ap-setup') void startFirstSetup('ap', navigate)
+    else if (step.action.page) openSettingsPage(step.action.page)
     guide.setMinimised(true)
   }
 

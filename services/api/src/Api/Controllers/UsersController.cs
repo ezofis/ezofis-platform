@@ -593,7 +593,7 @@ public sealed class UsersController : ControllerBase
         return Ok(result);
     }
 
-    /// <summary>Mark user onboarding configuration as completed (Configuration = 1).</summary>
+    /// <summary>Save the user's first-run setup state: completed (Configuration = 1) or put off for later (Configuration = 2).</summary>
     [HttpPost("{userId:guid}/configuration")]
     [ProducesResponseType(typeof(UserConfigurationResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -979,10 +979,10 @@ public record SetRoleMenusRequest(IReadOnlyList<Guid> Menus, Guid? DefaultLandin
 /// <summary>Onboarding pre-questions to store in catalog.UserTenants.PreQuestionsJson.</summary>
 public record UpdateUserPreQuestionsRequest(IReadOnlyList<PreQuestionAnswerDto> Questions);
 
-/// <summary>Mark onboarding configuration complete. Message must be <c>configuration:completed</c>.</summary>
+/// <summary>Save the first-run setup state. Message is <c>configuration:completed</c> or <c>configuration:postponed</c>.</summary>
 public record CompleteUserConfigurationRequest(string Message);
 
-/// <summary>User configuration flag after update (0 = pending, 1 = completed).</summary>
+/// <summary>User configuration flag after update (0 = pending, 1 = completed, 2 = put off for later).</summary>
 public record UserConfigurationResponse(Guid UserId, int Configuration, string? Message);
 
 /// <summary>Setup guide step ids the user has just finished (e.g. <c>workflow</c>).</summary>

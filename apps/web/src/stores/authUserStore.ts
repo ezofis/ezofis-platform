@@ -2,6 +2,10 @@
 import { create } from 'zustand'
 import type { User } from '@/schemas/user'
 import { resetUserSessionFetchGate } from '@/api/v6/auth'
+import {
+  knownSetupMode,
+  locksUntilSetup,
+} from '@/features/sandbox/firstSetup'
 import { clearClassicRuntimeCookie, isV6Identity } from '@/lib/classic-gateway'
 import { identifyUser } from '@/lib/posthog'
 import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
@@ -258,7 +262,13 @@ const authUserStore = create<Store>()((set) => {
         const isCompleted = String(nextSession.configuration) !== '0'
         const setupStoreState = useSetupStore.getState()
         setupStoreState.setisApSetUpCompleted(isCompleted)
-        setupStoreState.setRestrictNavigationUntilApSetup(!isCompleted)
+        // Only the Sandbox locks the other pages until the setup is done (an unknown environment locks too).
+        setupStoreState.setRestrictNavigationUntilApSetup(
+          locksUntilSetup(
+            nextSession.configuration,
+            knownSetupMode(nextSession.tenantId),
+          ),
+        )
       }
 
       if (globalThis.window !== undefined && nextSession) {

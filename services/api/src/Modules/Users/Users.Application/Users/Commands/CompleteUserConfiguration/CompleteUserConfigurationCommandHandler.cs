@@ -7,6 +7,7 @@ public sealed class CompleteUserConfigurationCommandHandler
     : IRequestHandler<CompleteUserConfigurationCommand, CompleteUserConfigurationCommandResult>
 {
     public const string CompletedMessage = "configuration:completed";
+    public const string PostponedMessage = "configuration:postponed";
 
     private readonly IUserRepository _userRepository;
 
@@ -17,19 +18,23 @@ public sealed class CompleteUserConfigurationCommandHandler
         CompleteUserConfigurationCommand request,
         CancellationToken cancellationToken)
     {
-        if (!IsCompletedMessage(request.Message))
+        var completed = IsCompletedMessage(request.Message);
+        if (!completed && !IsPostponedMessage(request.Message))
         {
             return new CompleteUserConfigurationCommandResult(
                 Found: false,
                 Configuration: 0,
-                Error: $"Message must be '{CompletedMessage}'.");
+                Error: $"Message must be '{CompletedMessage}' or '{PostponedMessage}'.");
         }
 
         var user = await _userRepository.GetByIdAsync(request.UserId, cancellationToken);
         if (user == null)
             return new CompleteUserConfigurationCommandResult(Found: false, Configuration: 0);
 
-        user.MarkConfigurationCompleted();
+        if (completed)
+            user.MarkConfigurationCompleted();
+        else
+            user.MarkConfigurationPostponed();
         _userRepository.Update(user);
 
         return new CompleteUserConfigurationCommandResult(Found: true, Configuration: user.Configuration);
@@ -37,4 +42,7 @@ public sealed class CompleteUserConfigurationCommandHandler
 
     internal static bool IsCompletedMessage(string? message) =>
         string.Equals(message?.Trim(), CompletedMessage, StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsPostponedMessage(string? message) =>
+        string.Equals(message?.Trim(), PostponedMessage, StringComparison.OrdinalIgnoreCase);
 }

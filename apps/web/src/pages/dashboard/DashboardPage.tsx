@@ -12,6 +12,7 @@ import Skeleton from '@/components/base/Skeleton'
 import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn, AnimateSlideUp } from '@/components/common/animations'
 import SkeletonCard from '@/components/common/skeletons/SkeletonCard'
+import SetupCallout from '@/pages/dashboard/workflows/accounts-payable/components/SetupCallout'
 import FolderSharePopover from '@/pages/folders/components/FolderSharePopover'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
@@ -201,8 +202,7 @@ const DashboardPage = () => {
   const selectedSource =
     sourceOptions.find((opt) => opt.selectId === selectedSourceId) ||
     sourceOptions.find(
-      (opt) =>
-        opt.kind === 'workflow' && isAccountsPayableName(opt.label),
+      (opt) => opt.kind === 'workflow' && isAccountsPayableName(opt.label),
     ) ||
     sourceOptions.find(
       (opt) => opt.kind === 'repository' && opt.value === repositoryId,
@@ -419,6 +419,7 @@ const DashboardPage = () => {
               </div>
             </AnimateFadeIn>
           )}
+          <SetupCallout />
 
           <AnimatePresence mode='wait'>
             <motion.div

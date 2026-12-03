@@ -13,6 +13,8 @@ import CustomFilter, {
   type FilterGroup,
   type FilterOption,
 } from '@/components/common/CustomFilter'
+import { DmsSetupButton } from '@/features/sandbox/ApSetupButton'
+import { useDmsSetupOffer } from '@/features/sandbox/firstSetupActions'
 import authUserStore from '@/stores/authUserStore'
 import type {
   DynamicRepositoryColumn,
@@ -737,6 +739,7 @@ export function FolderFilterBar({
 
   const hasActiveFilters = Object.values(activeFilters).some(Boolean)
 
+  const offerDms = useDmsSetupOffer() && !isGuestShare
   return (
     <CustomFilter
       activeFilters={activeFilters}
@@ -750,6 +753,9 @@ export function FolderFilterBar({
       viewMode={view === 'list' ? 'table' : 'grid'}
       multiSelect
       actionButtons={[
+        ...(offerDms
+          ? [{ id: 'dms-setup', node: <DmsSetupButton size='md' /> }]
+          : []),
         {
           color: 'gray',
           disabled: isBusy,
