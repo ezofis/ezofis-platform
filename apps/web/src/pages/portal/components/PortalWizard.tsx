@@ -19,6 +19,7 @@ import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
 import Tooltip from '@/components/base/Tooltip'
 import { applyCalculatedFields } from '@/pages/form-builder/helpers/formula'
+import { getTableFieldErrors } from '@/pages/form-builder/helpers/runtimeValidation'
 import { isFileColumnType } from '@/pages/form-builder/helpers/tableColumnFiles'
 import DocumentFormUpload from '@/pages/requests/components/request/components/newrequest/DocumentFormUpload'
 import { DOCUMENT_ACCEPT } from '@/pages/requests/components/request/components/newrequest/utils'
@@ -1265,6 +1266,27 @@ const PortalWizard = ({
         message: t`Please fill in the required fields: ${fieldList}`,
         variant: 'info',
       })
+      return
+    }
+
+    // Table columns have their own rules (required, ranges, formats), checked
+    // as in the in-app new request. Accounts Payable doesn't send the form here.
+    const tableErrors = source.isAccountsPayable
+      ? []
+      : getTableFieldErrors(
+          formPanels.map((panel) => ({
+            ...panel,
+            fields: (panel.fields || []).filter(
+              (field) => !hiddenFileFieldIds?.has(String(field.id)),
+            ),
+          })),
+          portalFormModel,
+          { formRules: source.formRules },
+        )
+    if (tableErrors.length > 0) {
+      setRevealForm(true)
+      const problems = tableErrors.join(' | ')
+      showToast({ message: t`Please correct: ${problems}`, variant: 'info' })
       return
     }
 
