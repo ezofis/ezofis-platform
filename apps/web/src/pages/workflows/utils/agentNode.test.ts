@@ -15,6 +15,7 @@ import {
   defaultApResult,
   extractFormControls,
   hasAgentErrors,
+  isFormNoteOn,
   suggestMappingLocal,
   validateAgentNode,
 } from './agentNode'
@@ -294,5 +295,18 @@ describe('AP result of an agent step', () => {
       agents: [{ managed: true, slug: 'ap-invoice' }, { slug: 'own' }],
     })
     expect(list.map((a) => a.managed)).toEqual([true, false])
+  })
+})
+
+describe('form note switch', () => {
+  it('is on for new nodes and for older nodes without the setting', () => {
+    expect(isFormNoteOn(createAgentNode('document-preparation'))).toBe(true)
+    expect(isFormNoteOn({ inputs: {} })).toBe(true)
+    expect(isFormNoteOn({})).toBe(true)
+  })
+
+  it('is off only when the node turned it off', () => {
+    expect(isFormNoteOn({ inputs: { formNote: 'off' } })).toBe(false)
+    expect(isFormNoteOn({ inputs: { formNote: 'auto' } })).toBe(true)
   })
 })

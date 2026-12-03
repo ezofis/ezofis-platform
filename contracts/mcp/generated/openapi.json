@@ -41141,6 +41141,10 @@
           "ocr": {
             "type": "string",
             "nullable": true
+          },
+          "formNote": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false

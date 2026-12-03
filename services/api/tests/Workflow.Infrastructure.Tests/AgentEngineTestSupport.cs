@@ -132,6 +132,18 @@ internal sealed class FakeEnv : IAgentStepEnvironment
     public Task<IReadOnlyDictionary<string, string>> LoadTicketValuesAsync(AgentStepContext context, Guid instanceId, IReadOnlyCollection<string> sources, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyDictionary<string, string>>(TicketValues.Where(kv => sources.Contains(kv.Key, StringComparer.OrdinalIgnoreCase)).ToDictionary(kv => kv.Key, kv => kv.Value));
 
+    public List<AgentFormAnswer> FormAnswers { get; } = new();
+    public Exception? FormAnswersThrow { get; set; }
+    public int FormAnswerCalls { get; private set; }
+
+    public Task<IReadOnlyList<AgentFormAnswer>> LoadFormAnswersAsync(AgentStepContext context, Guid workflowId, CancellationToken cancellationToken)
+    {
+        FormAnswerCalls++;
+        if (FormAnswersThrow != null)
+            throw FormAnswersThrow;
+        return Task.FromResult<IReadOnlyList<AgentFormAnswer>>(FormAnswers);
+    }
+
     public Task<bool> IsTicketOnActivityAsync(Guid instanceId, string activityId, CancellationToken cancellationToken) => Task.FromResult(OnActivity);
 
     public Task<MoveToNextStepCommandResult> MoveAsync(MoveToNextStepCommand command, CancellationToken cancellationToken)

@@ -1,5 +1,7 @@
 import type { AgentVersionSummary } from '@/api/v6/agentBuilder'
 
+export type AgentFormNoteMode = 'auto' | 'off'
+
 /**
  * Agent node settings, exactly as in
  * contracts/agent-builder/node-settings.schema.json (Blocks[].Settings.agentNode).
@@ -64,6 +66,11 @@ export interface AgentNodeSettings {
   inputs?: {
     attachments?: 'all' | string[]
     fields?: Record<string, string>
+    /**
+     * 'auto' (default, also when absent): a ticket with no email gets its filled form answers as one extra file (Form.md)
+     * for the agent only. 'off': never.
+     */
+    formNote?: AgentFormNoteMode
     nodeNote?: string
     /** 'auto' (default, also when absent): images and scanned PDF pages are read with OCR. 'off': text layer only. */
     ocr?: AgentOcrMode
@@ -95,6 +102,11 @@ export const DEFAULT_TIMEOUT_SEC = 300
 /** OCR is on unless the node explicitly turned it off (older nodes have no setting and read with OCR). */
 export const isOcrOn = (node: Pick<AgentNodeSettings, 'inputs'>): boolean =>
   node.inputs?.ocr !== 'off'
+
+/** The form note is on unless the node explicitly turned it off (older nodes have no setting and get it). */
+export const isFormNoteOn = (
+  node: Pick<AgentNodeSettings, 'inputs'>,
+): boolean => node.inputs?.formNote !== 'off'
 
 export const createAgentNode = (
   agentSlug = '',

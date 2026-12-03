@@ -595,6 +595,9 @@ public sealed class AgentStepService : IAgentStepService
             files.Add(entry);
         }
 
+        if (await BuildFormNoteAsync(ctx, workflowId, instanceId, all, cancellationToken) is { } note)
+            files.Add(note);
+
         inputs["files"] = files;
 
         // Fields: inputs.<key> = ticket.* / form.<controlJsonId> value.
@@ -634,6 +637,30 @@ public sealed class AgentStepService : IAgentStepService
 
         using var doc = JsonDocument.Parse(inputs.ToJsonString());
         return doc.RootElement.Clone();
+    }
+
+    /// <summary>
+    /// The form note (<see cref="AgentFormNote"/>): for a ticket with no email, its filled form answers as an inline <c>Form.md</c> input
+    /// file. Null when the node turned it off, the ticket has an email, or nothing was filled in. A failure to read the form leaves the
+    /// note out (logged) and never stops the run: the agent still gets the attachments.
+    /// </summary>
+    private async Task<JsonObject?> BuildFormNoteAsync(AgentStepContext ctx, Guid workflowId, Guid instanceId, IReadOnlyList<AgentInputFile> files, CancellationToken cancellationToken)
+    {
+        if (AgentFormNoteModes.IsOff(ctx.Settings.Inputs?.FormNote) || AgentFormNote.HasEmail(files))
+            return null;
+        try
+        {
+            var answers = await _env.LoadFormAnswersAsync(ctx, workflowId, cancellationToken);
+            if (answers.Count == 0)
+                return null;
+            var bytes = System.Text.Encoding.UTF8.GetBytes(AgentFormNote.Build(answers));
+            return new JsonObject { ["name"] = AgentFormNote.FileName, ["content_b64"] = Convert.ToBase64String(bytes) };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Form note for instance {InstanceId} could not be built; the agent runs without it.", instanceId);
+            return null;
+        }
     }
 
     /// <summary><c>attachments</c> = "all" (or absent) or an array of attachment ids / file names. Oldest first (the original upload leads).</summary>

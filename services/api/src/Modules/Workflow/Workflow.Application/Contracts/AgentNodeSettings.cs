@@ -76,6 +76,20 @@ public sealed record AgentNodeInputs
     [JsonPropertyName("nodeNote")] public string? NodeNote { get; init; }
     /// <summary><c>auto</c> (default, also when absent) reads images and scanned PDF pages with OCR; <c>off</c> reads the text layer only.</summary>
     [JsonPropertyName("ocr")] public string? Ocr { get; init; }
+    /// <summary>
+    /// <c>auto</c> (default, also when absent): a ticket with no email (.eml) gets its filled form answers as one extra input file,
+    /// <c>Form.md</c>, built for the run only (never saved on the ticket). Fields an agent step writes are left out. <c>off</c>: never.
+    /// </summary>
+    [JsonPropertyName("formNote")] public string? FormNote { get; init; }
+}
+
+public static class AgentFormNoteModes
+{
+    public const string Auto = "auto";
+    public const string Off = "off";
+
+    /// <summary>True only when the node explicitly turned the form note off; anything else keeps the default, auto.</summary>
+    public static bool IsOff(string? mode) => string.Equals(mode?.Trim(), Off, StringComparison.OrdinalIgnoreCase);
 }
 
 public static class AgentOcrModes
