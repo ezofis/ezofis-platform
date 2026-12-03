@@ -1,5 +1,12 @@
 import { useLingui } from '@lingui/react/macro'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type ComponentProps,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import type { PortalWorkflowViewFormat } from '@/pages/settings/helpers/portalConfigStorage'
 import { uploadForOcr } from '@/api/v6/folder/folder'
 import uploadAndIndexApi from '@/api/v6/uploadAndIndex'
@@ -13,6 +20,7 @@ import showToast from '@/components/base/toast/showToast'
 import Tooltip from '@/components/base/Tooltip'
 import { applyCalculatedFields } from '@/pages/form-builder/helpers/formula'
 import { isFileColumnType } from '@/pages/form-builder/helpers/tableColumnFiles'
+import DocumentFormUpload from '@/pages/requests/components/request/components/newrequest/DocumentFormUpload'
 import { DOCUMENT_ACCEPT } from '@/pages/requests/components/request/components/newrequest/utils'
 import {
   getFileIcon,
@@ -61,6 +69,7 @@ import {
 import {
   getStartStageHiddenFieldIds,
   getWorkflowInitiateType,
+  offersFormOnInitiate,
 } from '@/pages/requests/utils/workflow.utils'
 import cn from '@/utils/cn'
 import { getCurrentFormUser } from '@/utils/currentFormUser'
@@ -81,7 +90,11 @@ import {
   mergeExtractedAnswers,
   parseInboxFormData,
 } from '../helpers/portalForm'
-import { resolvePortalViewParts } from '../helpers/portalViewFormat'
+import {
+  getPortalDocumentField,
+  resolvePortalViewParts,
+  startsWithUploadScreen,
+} from '../helpers/portalViewFormat'
 import {
   loadPortalWizard,
   type PortalWizardSource,
@@ -211,6 +224,8 @@ const PortalWizard = ({
   const [attemptedSubmit, setAttemptedSubmit] = useState(false)
   // Document view hides the form; it comes back when required fields are left
   const [revealForm, setRevealForm] = useState(false)
+  // "Open the form" was chosen on the upload screen
+  const [usingForm, setUsingForm] = useState(false)
   // Attachments / Comments drawer, opened from the portal top bar
   const [openPanel, setOpenPanel] = useState<'attachments' | 'comments' | null>(
     null,
@@ -248,6 +263,9 @@ const PortalWizard = ({
         }
         setSource(result)
         setRevealForm(false)
+        // A reopened draft goes back to its form where the form can be opened
+        // on its own. Otherwise it asks for the document again (not saved).
+        setUsingForm(Boolean(restored) && offersFormOnInitiate(result.workflow))
         // Seed the form's configured defaults (user email/name, today's date,
         // single-option selects, table starting rows, calculated fields) the
         // same way the in-app new request does.
@@ -295,6 +313,19 @@ const PortalWizard = ({
   }, [draftId, t, workflowId, workflowName])
 
   const panels = useMemo(() => source?.panels || [], [source])
+  const hasUploadScreen = Boolean(
+    source &&
+    startsWithUploadScreen(
+      viewFormat,
+      source.workflow,
+      source.isAccountsPayable,
+    ),
+  )
+  // "Open the form" on the upload screen behaves as the Form view
+  const startedWithForm = hasUploadScreen && usingForm
+  // As in the app, removing the document brings the upload screen back
+  const showStartScreen = hasUploadScreen && !usingForm && files.length === 0
+  const canOpenForm = Boolean(source && offersFormOnInitiate(source.workflow))
   // Same rule as the in-app new request: the document upload is only for
   // workflows that start from a document (plus Accounts Payable invoices).
   // Other forms keep their file fields inline and use Attachments below.
@@ -303,14 +334,23 @@ const PortalWizard = ({
     () =>
       source
         ? resolvePortalViewParts(
-            viewFormat,
+            startedWithForm ? 'FORM' : viewFormat,
             source.workflow,
             source.isAccountsPayable,
           )
         : { showDocument: false, showForm: true },
-    [source, viewFormat],
+    [source, startedWithForm, viewFormat],
   )
   const needsDocumentSection = viewParts.showDocument
+  // The file field filled from the document upload, when the form has just one.
+  // Accounts Payable treats every file field as the invoice.
+  const documentField = useMemo(
+    () =>
+      needsDocumentSection && !source?.isAccountsPayable
+        ? getPortalDocumentField(panels)
+        : null,
+    [needsDocumentSection, panels, source?.isAccountsPayable],
+  )
 
   // Auto-save what the user types as a draft, so they can leave and come back
   const draftSave = usePortalDraftAutoSave({
@@ -323,9 +363,9 @@ const PortalWizard = ({
     workflowId: source?.workflowId || workflowId,
   })
   const showFormSections = viewParts.showForm || revealForm
-  const documentTitle =
-    source?.fileFields[0]?.label ||
-    (source?.isAccountsPayable ? t`Invoice` : t`Document`)
+  const documentTitle = source?.isAccountsPayable
+    ? source.fileFields[0]?.label || t`Invoice`
+    : String(documentField?.label || t`Document`)
 
   // Fields the workflow's start step hides from the initiator
   const stageHiddenFieldIds = useMemo(
@@ -346,22 +386,27 @@ const PortalWizard = ({
       return stageHidden.size > 0 ? stageHidden : undefined
     }
     const ids = new Set<string>(stageHidden)
-    source?.fileFields.forEach((field) => {
-      if (field.id) ids.add(field.id)
-    })
+    const addField = (field: { id?: unknown; jsonId?: unknown }) => {
+      if (field.id) ids.add(String(field.id))
+      if (field.jsonId) ids.add(String(field.jsonId))
+    }
+    if (!source?.isAccountsPayable) {
+      if (documentField) addField(documentField)
+      return ids.size > 0 ? ids : undefined
+    }
+    source.fileFields.forEach(addField)
     panels.forEach((panel) => {
       ;(panel.fields || []).forEach(
         (field: { id?: string; jsonId?: string; type?: string }) => {
           if (!FILE_FIELD_TYPES.has(String(field.type || '').toUpperCase())) {
             return
           }
-          if (field.id) ids.add(String(field.id))
-          if (field.jsonId) ids.add(String(field.jsonId))
+          addField(field)
         },
       )
     })
     return ids
-  }, [needsDocumentSection, panels, source, stageHiddenFieldIds])
+  }, [documentField, needsDocumentSection, panels, source, stageHiddenFieldIds])
 
   const repositoryFields = useMemo(
     () => source?.repositoryFields || [],
@@ -986,6 +1031,15 @@ const PortalWizard = ({
     return extraAttachments
   }
 
+  // Puts the uploaded document in the form field(s) it stands for
+  const setDocumentFieldValue = (value: unknown) => {
+    if (source?.isAccountsPayable) {
+      source.fileFields.forEach((field) => handleFieldChange(field.id, value))
+    } else if (documentField) {
+      handleFieldChange(String(documentField.id), value)
+    }
+  }
+
   const handleSelectPrimaryFiles = (list: FileList | null) => {
     const accepted = takeAcceptedFiles(list)
     if (!accepted.length) return
@@ -993,9 +1047,7 @@ const PortalWizard = ({
     setFiles([file])
     setFieldError('')
     setPrimaryPending(null)
-    source?.fileFields.forEach((field) => {
-      handleFieldChange(field.id, { fileName: file.name, rawFile: file })
-    })
+    setDocumentFieldValue({ fileName: file.name, rawFile: file })
     if (source?.isAccountsPayable && !apInstanceId) {
       void startAccountsPayable(file)
     } else if (source?.repositoryId) {
@@ -1106,6 +1158,8 @@ const PortalWizard = ({
   const removeFile = (index: number) => {
     setFiles((prev) => prev.filter((_, fileIndex) => fileIndex !== index))
     setPrimaryPending(null)
+    // A removed document must not still be sent through its form field
+    setDocumentFieldValue('')
   }
 
   const removeExtraFile = (index: number) => {
@@ -1119,6 +1173,7 @@ const PortalWizard = ({
   const submitLabel = source ? getStartActionLabel(source.workflow) : t`Submit`
   const canSubmit =
     Boolean(source) &&
+    !showStartScreen &&
     !activeTableUpload &&
     !processing &&
     !submitting &&
@@ -1192,6 +1247,15 @@ const PortalWizard = ({
   const handleSubmit = async () => {
     setAttemptedSubmit(true)
     if (!source || processing || submitting || staging) return
+
+    // Document view is the upload alone, so there has to be a document
+    if (viewFormat === 'DOCUMENT' && !files.length && !apInstanceId) {
+      showToast({
+        message: t`Please upload a document before you submit.`,
+        variant: 'info',
+      })
+      return
+    }
 
     const missing = collectMissingRequiredLabels()
     if (missing.length > 0) {
@@ -1376,13 +1440,12 @@ const PortalWizard = ({
         setStaging(false)
       }
 
-      if (needsDocumentSection && stagedPrimary?.fileId) {
-        if (!source.fileFields.length) {
-          extraAttachments.unshift({
-            fileId: stagedPrimary.fileId,
-            repositoryId: stagedPrimary.repositoryId,
-          })
-        }
+      // With no file field to carry it, the document goes as an attachment
+      if (needsDocumentSection && stagedPrimary?.fileId && !documentField) {
+        extraAttachments.unshift({
+          fileId: stagedPrimary.fileId,
+          repositoryId: stagedPrimary.repositoryId,
+        })
       }
 
       const pendingComments = comments
@@ -1455,7 +1518,8 @@ const PortalWizard = ({
     return getInitiateNodeLabel(source.workflow)
   }, [source?.workflow])
   const isFormInitiated =
-    Boolean(source) && getWorkflowInitiateType(source?.workflow) === 'FORM'
+    Boolean(source) &&
+    (startedWithForm || getWorkflowInitiateType(source?.workflow) === 'FORM')
 
   useEffect(() => {
     // While the form loads there is no top bar yet (no title, Draft badge or
@@ -1514,9 +1578,10 @@ const PortalWizard = ({
   useEffect(() => {
     onHeaderInfoChange?.({
       budget: headerBudget,
-      stageTrail: headerStageTrail,
+      // No trail on the start screen, as in the in-app new request
+      stageTrail: showStartScreen ? [] : headerStageTrail,
     })
-  }, [headerBudget, headerStageTrail, onHeaderInfoChange])
+  }, [headerBudget, headerStageTrail, onHeaderInfoChange, showStartScreen])
   useEffect(
     () => () => {
       onHeaderInfoChange?.(null)
@@ -1664,12 +1729,32 @@ const PortalWizard = ({
             </div>
           </div>
         ) : null}
+        {showStartScreen ? (
+          // Outside the form wrapper, so choosing doesn't save a draft
+          <div className='flex h-full min-h-0'>
+            <DocumentFormUpload
+              formName={source.formName}
+              isUploading={false}
+              maxSize={MAX_FILE_SIZE}
+              hideSteps
+              // The component reads only the description and agent blocks
+              workflow={
+                source.workflow as ComponentProps<
+                  typeof DocumentFormUpload
+                >['workflow']
+              }
+              onFilesSelected={handleSelectPrimaryFiles}
+              onUseForm={canOpenForm ? () => setUsingForm(true) : undefined}
+            />
+          </div>
+        ) : null}
         {/* Kept mounted (just hidden) while a table file is being indexed, so the
         form and its table keep their state. */}
         <div
           ref={setScrollEl}
           className={cn(
             'h-full min-h-0 overflow-y-auto',
+            showStartScreen && 'hidden',
             activeTableUpload && 'hidden',
           )}
           onKeyDownCapture={() => setUserEdited(true)}

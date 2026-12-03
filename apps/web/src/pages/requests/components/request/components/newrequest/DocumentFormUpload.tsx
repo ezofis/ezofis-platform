@@ -39,6 +39,10 @@ interface Props {
   workflow: WorkflowLike
   // The configured name of the workflow's form, shown on the e-form card
   formName?: string
+  // Leaves out the agent steps, for people outside the organisation (portal)
+  hideSteps?: boolean
+  // Largest file accepted, in bytes
+  maxSize?: number
   onFilesSelected: (files: FileList | null) => void
   // Set when the workflow also lets users fill the form instead (Show form on
   // initiate): the e-form card appears next to the drop zone
@@ -127,7 +131,9 @@ const orderBlocks = (blocks: FlowBlock[], rules: FlowRule[]) => {
 
 const DocumentFormUpload = ({
   formName,
+  hideSteps,
   isUploading,
+  maxSize = MAX_SIZE,
   workflow,
   onFilesSelected,
   onUseForm,
@@ -237,11 +243,19 @@ const DocumentFormUpload = ({
       : stepCount === 1
         ? t`It is then processed by ${firstStep}.`
         : t`Your request moves to the next step once it is started.`
+  // The step summary names the agents, so it is left out with the steps
+  const summary =
+    configuredSummary ||
+    (hideSteps
+      ? t`Your request moves to the next step once it is started.`
+      : stepSummary)
+  const maxSizeMb = Math.round(maxSize / (1024 * 1024))
+
   const handleFiles = (files: FileList | null) => {
     if (!files || files.length === 0) return
     const fileArray = Array.from(files)
     const valid = fileArray.every(
-      (f) => isSupportedDocument(f) && f.size <= MAX_SIZE,
+      (f) => isSupportedDocument(f) && f.size <= maxSize,
     )
     if (!valid) {
       showToast({ message: t`Invalid file type or size.`, variant: 'error' })
@@ -261,9 +275,9 @@ const DocumentFormUpload = ({
           </h2>
           <p
             className='line-clamp-2 max-w-2xl text-13/5 text-[var(--gray-10)]'
-            title={configuredSummary || stepSummary}
+            title={summary}
           >
-            {configuredSummary || stepSummary}
+            {summary}
           </p>
         </AnimateSlideUp>
 
@@ -361,7 +375,7 @@ const DocumentFormUpload = ({
                         )}
                       </h2>
                       <p className='mt-1 text-11 font-medium text-[var(--gray-9)]'>
-                        {t`PDF, Word, Excel, PowerPoint, images · Max 50 MB`}
+                        {t`PDF, Word, Excel, PowerPoint, images · Max ${maxSizeMb} MB`}
                       </p>
                     </div>
                   </AnimateStagger>
@@ -470,7 +484,7 @@ const DocumentFormUpload = ({
           ) : null}
         </div>
 
-        {agentProcesses.length > 0 && (
+        {!hideSteps && agentProcesses.length > 0 && (
           <div className='grid w-full grid-cols-1 gap-3 sm:grid-cols-2 md:auto-cols-[minmax(0,1fr)] md:grid-flow-col md:grid-cols-none'>
             {agentProcesses.map((item, idx) => (
               <AnimateEntrancePop
