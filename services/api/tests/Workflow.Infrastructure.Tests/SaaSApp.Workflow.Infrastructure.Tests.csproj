@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Modules\Workflow\Workflow.Infrastructure\SaaSApp.Workflow.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\scripts\repair-inbox-line-copies\RepairInboxLineCopies.csproj" />
   </ItemGroup>
 
 </Project>

@@ -42,12 +42,12 @@ public static class MoveToNextStepFormDataComposer
             map[key] = value;
         }
 
-        if (!string.IsNullOrWhiteSpace(lineItemsJson))
+        // The fields may already hold the lines under their table's jsonId. Otherwise they only go
+        // to a line-items key: any other array is a different table and must keep its rows.
+        if (!string.IsNullOrWhiteSpace(lineItemsJson) && !map.ContainsValue(lineItemsJson))
         {
-            var lineItemKey = map.Keys.FirstOrDefault(k => IsJsonArrayValue(map[k]))
-                ?? map.Keys.FirstOrDefault(k => k.Contains('_', StringComparison.Ordinal));
-            if (!string.IsNullOrWhiteSpace(lineItemKey))
-                map[lineItemKey] = lineItemsJson;
+            var lineItemKey = map.Keys.FirstOrDefault(ApAgentMetadataParser.IsLineItemSectionName) ?? "Line Item";
+            map[lineItemKey] = lineItemsJson;
         }
 
         if (map.Count == 0)
