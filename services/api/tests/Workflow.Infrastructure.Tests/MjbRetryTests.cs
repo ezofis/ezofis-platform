@@ -27,6 +27,18 @@ public class MjbRetryTests
         Assert.Equal(TimeSpan.FromMinutes(minutes), delay);
     }
 
+    [Theory]
+    [InlineData("No text could be extracted from the document.")]
+    [InlineData("Classification did not return OCR text.")]
+    [InlineData("OCR could not extract the invoice.")]
+    public void An_extraction_failure_is_retried_after_1_and_5_minutes(string error)
+    {
+        Assert.False(MjbRetry.IsPermanent(error));
+        Assert.Equal(TimeSpan.FromMinutes(1), MjbRetry.NextDelay(0, error, MjbRetry.AgentDelays));
+        Assert.Equal(TimeSpan.FromMinutes(5), MjbRetry.NextDelay(1, error, MjbRetry.AgentDelays));
+        Assert.Null(MjbRetry.NextDelay(2, error, MjbRetry.AgentDelays));
+    }
+
     [Fact]
     public void No_retry_when_the_tries_are_used_up()
     {

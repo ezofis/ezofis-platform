@@ -185,6 +185,23 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
                 return;
             }
 
+            if (string.IsNullOrWhiteSpace(ReadString(classification, "ocr_text")))
+            {
+                // No text was read from the file. Most often the OCR service failed for a while, so the request stays
+                // on Classification, tries again by itself, then waits for Retry instead of going to FTP Unprocessed.
+                var noTextError = ReadString(classification, "ERROR CODE")
+                    ?? ReadString(classification, "ERROR")
+                    ?? "Classification did not return OCR text.";
+                await SaveAgentJsonAsync(
+                    args, steps, activityId,
+                    FailureJson("Classification Status", MjbUsForm.StatusFailed, noTextError),
+                    formId, cancellationToken);
+                await RetryLaterOrStopAsync(
+                    args, attempt, hangfireJobId, activityId, MjbUsAgent.ClassificationLabel, noTextError,
+                    MjbRetry.AgentDelays, cancellationToken);
+                return;
+            }
+
             attempt = 0;
             await SaveAgentJsonAsync(args, steps, activityId, classification, formId, cancellationToken);
             CopyAgentFields(classification, fields);
@@ -257,17 +274,24 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
                 return;
             }
 
-            attempt = 0;
             ocr = result;
             await SaveAgentJsonAsync(args, steps, activityId, ocr, formId, cancellationToken);
             CopyAgentFields(ocr, fields);
-            var ocrReview = IsSucceeded(ocr, "Extraction Status") ? "SUCCEEDED" : "Failed";
-            if (!string.Equals(ocrReview, "SUCCEEDED", StringComparison.OrdinalIgnoreCase))
+            if (!IsSucceeded(ocr, "Extraction Status"))
             {
-                // OCR ran but could not read the file: retrying gives the same answer, so it goes to FTP Unprocessed.
-                pythonFailed = true;
-                MjbUsForm.Set(fields, MjbUsForm.RequestStatus, MjbUsForm.RequestStatusId, MjbUsForm.RequestForceClose);
+                // OCR ran but extraction failed (often a model or OCR-service hiccup): the request stays on OCR,
+                // tries again by itself, then waits for Retry instead of going to FTP Unprocessed.
+                var extractionError = ReadString(ocr, "ERROR CODE")
+                    ?? ReadString(ocr, "ERROR")
+                    ?? "OCR could not extract the invoice.";
+                await RetryLaterOrStopAsync(
+                    args, attempt, hangfireJobId, activityId, MjbUsAgent.OcrLabel, extractionError,
+                    MjbRetry.AgentDelays, cancellationToken);
+                return;
             }
+
+            attempt = 0;
+            var ocrReview = "SUCCEEDED";
 
             activityId = await MoveByReviewAsync(
                 args, steps, activityId, ocrReview, fields, formId, "MJB OCR", cancellationToken)
