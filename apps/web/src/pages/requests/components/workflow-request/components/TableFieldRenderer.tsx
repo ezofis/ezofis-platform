@@ -2479,6 +2479,16 @@ const TableFieldRenderer = ({
   ): boolean =>
     Boolean(getRowCellRuleStates(tableColumns, row)[col.id]?.readOnly)
 
+  // A cell a conditional mandatory rule asks for in this row, so it gets the
+  // red * like an always-required column (never while the cell is locked)
+  const isCellRuleRequired = (
+    col: TableColumn,
+    row: Record<string, unknown>,
+  ): boolean => {
+    const state = getRowCellRuleStates(tableColumns, row)[col.id]
+    return Boolean(state?.required && !state.readOnly)
+  }
+
   // Label of the file column a cell is still waiting on (undefined once the
   // row has its document).
   const isAwaitingOcr = (
@@ -3816,7 +3826,10 @@ const TableFieldRenderer = ({
                       ) : (
                         <span className='inline-flex items-center gap-1 truncate'>
                           {getColumnLabel(col)}
-                          {isColumnRequired(col) && (
+                          {(isColumnRequired(col) ||
+                            resolvedRows.some((row) =>
+                              isCellRuleRequired(col, row),
+                            )) && (
                             <span
                               className='-ml-0.5 text-red-9'
                               title={t`Required`}
@@ -4085,7 +4098,8 @@ const TableFieldRenderer = ({
             const filledColumns = inputColumns.filter(hasUserValue)
             const missingRequired = inputColumns.filter(
               (col) =>
-                isColumnRequired(col) &&
+                (isColumnRequired(col) ||
+                  isCellRuleRequired(col, resolvedRow)) &&
                 cellSummaryText(cellValueOf(col)) === '',
             ).length
             // Up to three filled values as the row's title, text before files
@@ -4238,7 +4252,8 @@ const TableFieldRenderer = ({
                         <div className='mb-1 flex items-center gap-1.5'>
                           <label className='block text-11 font-bold text-gray-8'>
                             {getColumnLabel(col)}
-                            {isColumnRequired(col) && (
+                            {(isColumnRequired(col) ||
+                              isCellRuleRequired(col, resolvedRow)) && (
                               <span
                                 className='ml-0.5 text-red-9'
                                 title={t`Required`}
