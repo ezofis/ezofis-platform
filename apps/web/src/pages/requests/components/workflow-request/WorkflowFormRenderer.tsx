@@ -10,7 +10,10 @@ import {
   evaluateFormRules,
   resetRuleDrivenValues,
 } from '@/pages/form-builder/helpers/ruleEngine'
-import { validateFormModel } from '@/pages/form-builder/helpers/runtimeValidation'
+import {
+  getRequiredTableCells,
+  validateFormModel,
+} from '@/pages/form-builder/helpers/runtimeValidation'
 import { findLatestRelatedAttachment } from '@/pages/requests/utils/attachmentVersions'
 import { getFieldAttachmentMap } from '@/pages/requests/utils/fieldAttachmentMap'
 import cn from '@/utils/cn'
@@ -878,16 +881,30 @@ const WorkflowFormRenderer = ({
     const allReadOnly =
       viewOnly ||
       visibleFields.every((field: any) => resolveEffectiveReadOnly(field))
-    const requiredFields = visibleFields.filter((field: any) => {
+    const isMarkedRequired = (field: (typeof visibleFields)[number]) => {
       const state = evaluatedFieldStates[field.id]
-      const isReq = state ? state.required : isFieldRequired(field)
-      return isReq && !resolveEffectiveReadOnly(field)
-    })
+      return state ? state.required : isFieldRequired(field)
+    }
+    // A table also has to have its required columns filled, whether or not the
+    // table itself is marked required
+    const tableCells = (field: (typeof visibleFields)[number]) =>
+      ['DYNAMIC_TABLE', 'TABLE'].includes(resolveRuntimeFieldType(field))
+        ? getRequiredTableCells(field, formModel[field.id], formModel)
+        : null
+    const requiredFields = visibleFields.filter(
+      (field: any) =>
+        !resolveEffectiveReadOnly(field) &&
+        (isMarkedRequired(field) ||
+          (tableCells(field)?.requiredCount ?? 0) > 0),
+    )
     return {
       allReadOnly: Boolean(allReadOnly),
-      completedCount: requiredFields.filter((field: any) =>
-        isFieldFilled(field, formModel[field.id]),
-      ).length,
+      completedCount: requiredFields.filter((field: any) => {
+        const cells = tableCells(field)
+        if (cells?.missing.length) return false
+        if (cells && !isMarkedRequired(field)) return true
+        return isFieldFilled(field, formModel[field.id])
+      }).length,
       errorCount: hasAttemptedSubmit
         ? visibleFields.filter(fieldHasError).length
         : 0,

@@ -21,6 +21,8 @@ import {
 
 export type PortalWizardSource = {
   fileFields: PortalFileField[]
+  // The form's configured name, shown on the start screen
+  formName?: string
   // Form rules (conditional logic, formulas), as the in-app new request reads them
   formRules: any[]
   isAccountsPayable: boolean
@@ -69,6 +71,7 @@ export const loadPortalWizard = async (
 
   const workflow = detailRes.data as WorkflowDetail
   let formJson: unknown = workflow.formJson
+  let formName = ''
   const formId =
     workflow.formId ||
     workflow.wFormId ||
@@ -78,6 +81,7 @@ export const loadPortalWizard = async (
     const formRes = await formApi.getFormDataById(String(formId))
     if (formRes?.data) {
       formJson = formRes.data.formJson ?? formRes.data
+      formName = String(formRes.data.name || '').trim()
     }
   }
 
@@ -108,6 +112,7 @@ export const loadPortalWizard = async (
 
   return {
     fileFields: parseFileFields(formJson),
+    formName,
     formRules: ensureNormalizedRuntimeFormJson(formJson).rules,
     isAccountsPayable: isPayable,
     layout: resolveFormLayout(formJson),

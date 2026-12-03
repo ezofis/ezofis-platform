@@ -28,6 +28,7 @@ import {
 import { getStoredFilesError, isFileColumnType } from './tableColumnFiles'
 import { getRowCellRuleStates } from './tableColumnRules'
 import { getSessionTableUser } from './tableColumnUser'
+import { getRowCountFromField } from './tableRowsFromField'
 
 dayjs.extend(isSameOrAfter)
 dayjs.extend(isSameOrBefore)
@@ -54,6 +55,70 @@ export interface FormValidationResult {
   fieldErrors: Record<string, string[]> // fieldId -> all error messages
   isValid: boolean
   missingFields: Array<{ id: string; label: string }>
+}
+
+// Never asked of the user: hidden, locked and computed columns
+const LOCKED_COLUMN_VISIBILITY = ['DISABLE', 'HIDDEN', 'READ_ONLY']
+const COMPUTED_COLUMN_TYPES = ['CALCULATED', 'COUNTER', 'LABEL']
+
+// Whether this row's cell must be filled, by the column's own setting or a
+// conditional mandatory rule. A cell a rule locks in this row is not asked for.
+const isCellRequired = (
+  col: any,
+  ruleStates: ReturnType<typeof getRowCellRuleStates>,
+): boolean => {
+  if (
+    LOCKED_COLUMN_VISIBILITY.includes(col.settings?.general?.visibility) ||
+    COMPUTED_COLUMN_TYPES.includes(String(col.type || '').toUpperCase()) ||
+    ruleStates[col.id]?.readOnly
+  ) {
+    return false
+  }
+  return Boolean(
+    col.settings?.validation?.fieldRule === 'REQUIRED' ||
+    col.isRequired ||
+    col.required ||
+    ruleStates[col.id]?.required,
+  )
+}
+
+const missingCellMessage = (rowIndex: number, col: any) =>
+  `Row ${rowIndex + 1}: ${getEffectiveColumnLabel(col)} is required and cannot be empty`
+
+/**
+ * The required cells of a TABLE / DYNAMIC_TABLE as it is shown: how many there
+ * are and a message for each one still empty. An untouched table shows one
+ * blank row; a "From a field" table shows none while that number is empty or 0.
+ */
+export function getRequiredTableCells(
+  field: any,
+  value: any,
+  formModel: Record<string, any> = {},
+): { missing: string[]; requiredCount: number } {
+  const specific = field?.settings?.specific || {}
+  const missing: string[] = []
+  let requiredCount = 0
+  if (
+    specific.rowsType === 'FROM_FIELD' &&
+    getRowCountFromField(specific, formModel) === 0
+  ) {
+    return { missing, requiredCount }
+  }
+
+  const cols = specific.tableColumns || []
+  const rows = Array.isArray(value) && value.length > 0 ? value : [{}]
+  rows.forEach((row: any, rowIndex: number) => {
+    const ruleStates = getRowCellRuleStates(cols, row || {})
+    for (const col of cols) {
+      if (!isCellRequired(col, ruleStates)) continue
+      requiredCount += 1
+      const cell = row?.[col.id] ?? (col.name ? row?.[col.name] : undefined)
+      if (isRuntimeValueEmpty(cell, col)) {
+        missing.push(missingCellMessage(rowIndex, col))
+      }
+    }
+  })
+  return { missing, requiredCount }
 }
 
 /**
@@ -203,24 +268,7 @@ export function validateFieldValue(
     isEmpty &&
     (runtimeType === 'TABLE' || runtimeType === 'DYNAMIC_TABLE')
   ) {
-    const cols = field.settings?.specific?.tableColumns || []
-    for (const col of cols) {
-      if (
-        col.settings?.general?.visibility === 'HIDDEN' ||
-        ['CALCULATED', 'COUNTER', 'LABEL'].includes(col.type)
-      ) {
-        continue
-      }
-      const isColRequired =
-        col.settings?.validation?.fieldRule === 'REQUIRED' ||
-        col.isRequired ||
-        col.required
-      if (isColRequired) {
-        errors.push(
-          `Row 1: ${getEffectiveColumnLabel(col)} is required and cannot be empty`,
-        )
-      }
-    }
+    errors.push(...getRequiredTableCells(field, value, formModel).missing)
     if (errors.length > 0) return { error: errors[0], errors, isValid: false }
   }
 
@@ -502,17 +550,9 @@ export function validateFieldValue(
         for (const col of cols) {
           const colVal = row[col.id] ?? (col.name ? row[col.name] : undefined)
           const colLabel = getEffectiveColumnLabel(col)
-          const isColRequired =
-            col.settings?.validation?.fieldRule === 'REQUIRED' ||
-            col.isRequired ||
-            col.required ||
-            ruleStates[col.id]?.required
-
           if (isRuntimeValueEmpty(colVal, col)) {
-            if (isColRequired) {
-              errors.push(
-                `Row ${rowIdx + 1}: ${colLabel} is required and cannot be empty`,
-              )
+            if (isCellRequired(col, ruleStates)) {
+              errors.push(missingCellMessage(rowIdx, col))
             }
             continue
           }
