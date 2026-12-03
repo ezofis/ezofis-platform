@@ -9085,7 +9085,7 @@
     {
       "name": "request_move_next",
       "title": "Approve, reject or send a request on",
-      "description": "Approve, reject, submit or forward your step of a request: send it on with an action (review, for example Approve, Reject or Submit) and your form values. Only the person the step waits for may act; check request_next first for the ways out. The next step's people get it at once. Form settings are checked before step settings, as in the app. When the step asks for your password in EZOFIS, the call is refused with action_needs_person: the person acts in the app.",
+      "description": "Approve, reject, submit or forward your step of a request: send it on with an action (review, for example Approve, Reject or Submit) and your form values. Only the person the step waits for may act; check request_next first for the ways out. Leave activityid out to act on your own open step. The next step's people get it at once. Form settings are checked before step settings, as in the app. When the step asks for your password in EZOFIS, the call is refused with action_needs_person: the person acts in the app.",
       "inputSchema": {
         "type": "object",
         "properties": {

@@ -79,6 +79,10 @@ public static class RequestStepRule
         return open.Any(s => s.Yours
             && (string.IsNullOrEmpty(wanted) || string.Equals(s.ActivityId, wanted, StringComparison.OrdinalIgnoreCase)));
     }
+
+    /// <summary>The steps that wait for the person: what a call that names no step may mean.</summary>
+    public static IReadOnlyList<string> Yours(IEnumerable<(string ActivityId, bool Yours)> openSteps) =>
+        openSteps.Where(s => s.Yours).Select(s => s.ActivityId).ToList();
 }
 
 /// <summary>
@@ -300,6 +304,36 @@ public sealed class RequestActService
             StatusCodes.Status403Forbidden,
             "not_your_step",
             $"{name} is not waiting for you at this step, so nothing was changed. Check request_next to see who has it.");
+    }
+
+    /// <summary>
+    /// The step a key call means when it names none: the one open step that waits for this person. 403
+    /// <c>not_your_step</c> when none does, 422 when several do or the request waits nowhere. Null when the request does
+    /// not exist (the action itself answers "not found").
+    /// </summary>
+    public async Task<string?> ResolveYourStepAsync(Guid instanceId, Guid userId, CancellationToken ct)
+    {
+        var instance = await _workflows.GetInstanceByIdAsync(instanceId, ct);
+        if (instance is null)
+            return null;
+
+        var open = await OpenStepsAsync(instance.WorkflowId, instanceId, userId, ct);
+        var mine = RequestStepRule.Yours(open.Select(s => (s.ActivityId, s.Yours)));
+        if (mine.Count == 1)
+            return mine[0];
+
+        var name = string.IsNullOrWhiteSpace(instance.ReferenceNumber) ? "This request" : instance.ReferenceNumber;
+        if (mine.Count == 0 && open.Count > 0)
+            throw new RequestRuleException(
+                StatusCodes.Status403Forbidden,
+                "not_your_step",
+                $"{name} is not waiting for you at this step, so nothing was changed. Check request_next to see who has it.");
+
+        var why = mine.Count == 0
+            ? $"{name} is not waiting at any step, so nothing was changed."
+            : $"{name} waits for you at more than one step, so nothing was changed. Send activityid with one of: {string.Join(", ", mine)}.";
+        throw new RequestRuleException(
+            StatusCodes.Status422UnprocessableEntity, "invalid", why, [new RequestIssue("body.activityid", why)]);
     }
 
     // ------------------------------------------------------------------------------------------------ N-09

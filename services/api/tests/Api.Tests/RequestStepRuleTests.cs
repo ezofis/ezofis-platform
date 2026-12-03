@@ -19,6 +19,10 @@ public class RequestStepRuleTests
         Assert.False(RequestStepRule.MayAct([("a", false)], null));
 
     [Fact]
+    public void A_call_that_names_no_step_means_the_persons_own() =>
+        Assert.Equal(["b"], RequestStepRule.Yours([("a", false), ("b", true)]));
+
+    [Fact]
     public void No_open_step_is_left_to_the_action_to_answer() =>
         Assert.True(RequestStepRule.MayAct([], "a"));
 }
