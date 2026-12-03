@@ -37,6 +37,16 @@ public sealed class OnPremShareStorageTests
     }
 
     [Fact]
+    public void Hidden_characters_from_a_copied_path_are_dropped()
+    {
+        var settings = ShareSettings.Parse($$"""{"protocol":"smb","path":{{Json("\u202A\\\\localhost\\D$\\Test Path on premise ")}}}""");
+
+        Assert.Equal("localhost", settings.Host);
+        Assert.Equal("D$", settings.ShareName);
+        Assert.Equal("Test Path on premise", settings.BasePath);
+    }
+
+    [Fact]
     public void Account_is_ignored_when_impersonation_is_off()
     {
         var settings = ShareSettings.Parse("""{"protocol":"sftp","path":"sftp://h/x","impersonate":false,"username":"u","password":"p"}""");

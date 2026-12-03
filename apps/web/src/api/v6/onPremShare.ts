@@ -39,8 +39,12 @@ const newEncryptionSecret = () => {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
+/** Trimmed, without invisible marks such as U+202A that Windows adds to a path copied from a folder's Security tab. */
+export const cleanSharePath = (path: string) =>
+  path.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim()
+
 const shareName = (input: OnPremShareInput) => {
-  const path = input.path.trim()
+  const path = cleanSharePath(input.path)
   return path.length > 80 ? `${path.slice(0, 77)}...` : path
 }
 
@@ -63,7 +67,7 @@ export const saveOnPremShare = async (
     password: !input.impersonate
       ? ''
       : input.password || (isUpdate ? SECRET_MASK : ''),
-    path: input.path.trim(),
+    path: cleanSharePath(input.path),
     protocol: input.protocol,
     username: input.impersonate ? input.username.trim() : '',
   }

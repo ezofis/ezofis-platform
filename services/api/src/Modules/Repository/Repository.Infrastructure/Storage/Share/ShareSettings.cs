@@ -54,7 +54,7 @@ internal sealed record ShareSettings(
     public static ShareSettings Parse(string? configJson)
     {
         var protocol = ParseProtocol(CloudPaths.ReadSetting(configJson, "protocol"));
-        var path = CloudPaths.ReadSetting(configJson, "path")?.Trim();
+        var path = CleanPath(CloudPaths.ReadSetting(configJson, "path"));
         if (string.IsNullOrWhiteSpace(path))
             throw new InvalidOperationException("The on-premise share has no path set.");
 
@@ -126,6 +126,13 @@ internal sealed record ShareSettings(
         var port = uri.IsDefaultPort || uri.Port <= 0 ? defaultPort : uri.Port;
         return (uri.Host, port, null, string.Join('/', CloudPaths.Segments(Uri.UnescapeDataString(uri.AbsolutePath))));
     }
+
+    /// <summary>
+    /// Trims the path and drops invisible formatting characters: Windows puts U+202A in front of a path copied from
+    /// a folder's Security tab, and the share then cannot be found.
+    /// </summary>
+    internal static string CleanPath(string? path) =>
+        new string((path ?? string.Empty).Where(c => char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format).ToArray()).Trim();
 
     private static bool ReadBool(string? json, string name) =>
         bool.TryParse(CloudPaths.ReadSetting(json, name), out var value) && value;
