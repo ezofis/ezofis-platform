@@ -48,7 +48,8 @@
     "skills",
     "rules",
     "checks",
-    "formula_tools"
+    "formula_tools",
+    "limits"
   ],
   "sections": {
     "instructions": {
@@ -133,6 +134,27 @@
         "documents": [],
         "fields": []
       }
+    },
+    "limits": {
+      "level": "none",
+      "token_budget": null,
+      "levels": [
+        {
+          "level": "standard",
+          "token_budget": 120000,
+          "allowed": true
+        },
+        {
+          "level": "large",
+          "token_budget": 300000,
+          "allowed": true
+        },
+        {
+          "level": "very_large",
+          "token_budget": 600000,
+          "allowed": false
+        }
+      ]
     }
   },
   "used_by": {
