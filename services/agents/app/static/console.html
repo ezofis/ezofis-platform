@@ -11809,8 +11809,7 @@ async function sendFieldMapJob() {
     } else {
       lines.push('Error (' + res.status + '):', JSON.stringify(result, null, 2));
     }
-    text = lines.join('
-');
+    text = lines.join('\n');
   } catch (e) {
     text = 'Request failed: ' + e.message;
   }
