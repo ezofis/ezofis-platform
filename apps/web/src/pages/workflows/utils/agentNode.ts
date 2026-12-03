@@ -1,6 +1,6 @@
 import type { AgentVersionSummary } from '@/api/v6/agentBuilder'
 
-export type AgentFormNoteMode = 'auto' | 'off'
+export type AgentFormNoteMode = 'off' | 'on'
 
 /**
  * Agent node settings, exactly as in
@@ -67,8 +67,8 @@ export interface AgentNodeSettings {
     attachments?: 'all' | string[]
     fields?: Record<string, string>
     /**
-     * 'auto' (default, also when absent): a ticket with no email gets its filled form answers as one extra file (Form.md)
-     * for the agent only. 'off': never.
+     * 'on': a ticket with no email gets its filled form answers as one extra file (Form.md) for the agent only.
+     * 'off' (default, also when absent): never.
      */
     formNote?: AgentFormNoteMode
     nodeNote?: string
@@ -103,10 +103,10 @@ export const DEFAULT_TIMEOUT_SEC = 300
 export const isOcrOn = (node: Pick<AgentNodeSettings, 'inputs'>): boolean =>
   node.inputs?.ocr !== 'off'
 
-/** The form note is on unless the node explicitly turned it off (older nodes have no setting and get it). */
+/** The form note is off unless the node turned it on (older nodes have no setting and keep their inputs). */
 export const isFormNoteOn = (
   node: Pick<AgentNodeSettings, 'inputs'>,
-): boolean => node.inputs?.formNote !== 'off'
+): boolean => node.inputs?.formNote === 'on'
 
 export const createAgentNode = (
   agentSlug = '',

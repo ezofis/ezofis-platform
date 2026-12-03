@@ -413,7 +413,7 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
                       ...prev,
                       inputs: {
                         ...prev.inputs,
-                        formNote: checked ? 'auto' : 'off',
+                        formNote: checked ? 'on' : 'off',
                       },
                     }))
                   }
