@@ -23,6 +23,7 @@ import BrandCard from '../../components/BrandCard'
 import SectionHeader from '../../components/SectionHeader'
 import { OrDivider } from '../../components/StepLayout'
 import SwitchIntegrationConfirm from '../../components/SwitchIntegrationConfirm'
+import OnPremSharePanel from './OnPremSharePanel'
 
 const includedStorageItem = {
   description:
@@ -59,6 +60,14 @@ const cloudStorageProviders: Array<{
   },
 ]
 
+const onPremShareItem = {
+  description:
+    'Store invoice documents on your Windows share, NAS, SFTP or FTP server.',
+  icon: 'lucide:server',
+  name: 'On-premise share',
+  value: 'On-premise share',
+}
+
 /** The folder wizard's storage option for an AP storage value (OneDrive / Google Drive / GCP). */
 const PANEL_OPTION_ID_BY_VALUE: Record<string, string> = {
   'GCP': 'GCP',
@@ -75,6 +84,7 @@ const getPanelOption = (value: string) => {
 
 const getStorageLabel = (value: string) => {
   if (value === includedStorageItem.value) return includedStorageItem.name
+  if (value === onPremShareItem.value) return onPremShareItem.name
   return cloudStorageProviders.find((p) => p.value === value)?.name || value
 }
 
@@ -87,6 +97,11 @@ const StorageSystem = () => {
     name: string
     apply: () => void
   } | null>(null)
+  const isOnPremSelected = storageSettings.system === onPremShareItem.value
+  // The share panel opens on the first click of the card and folds away on the next.
+  const [onPremOpen, setOnPremOpen] = useState(
+    isOnPremSelected && !storageSettings.isConnected,
+  )
 
   const animationVariants = [
     AnimateSlideUp,
@@ -231,6 +246,73 @@ const StorageSystem = () => {
             )
           })}
         </div>
+      </div>
+
+      <OrDivider />
+
+      {/* Local Storage Section */}
+      <div>
+        <AnimateSlideUp delay={0.3}>
+          <SectionHeader
+            description={t`Keep invoice documents on a share inside your network.`}
+            title={t`Local Storage`}
+          />
+        </AnimateSlideUp>
+        <AnimateSlideUp delay={0.35}>
+          <BrandCard
+            checked={isOnPremSelected}
+            connected={isOnPremSelected && storageSettings.isConnected}
+            icon={onPremShareItem.icon}
+            name={t`On-premise share`}
+            value={onPremShareItem.value}
+            description={
+              isOnPremSelected && storageSettings.isConnected
+                ? storageSettings.account || t`Connected`
+                : t`Store invoice documents on your Windows share, NAS, SFTP or FTP server.`
+            }
+            onClick={() => {
+              if (isOnPremSelected) {
+                setOnPremOpen((open) => !open)
+                return
+              }
+              requestSwitch(onPremShareItem.value, onPremShareItem.name, () => {
+                const current = setupStore.getState().storageSettings
+                setStorageSettings({
+                  ...current,
+                  account: '',
+                  connectorId: '',
+                  isConnected: false,
+                  isConnecting: false,
+                  system: onPremShareItem.value,
+                })
+                setOnPremOpen(true)
+              })
+            }}
+          />
+        </AnimateSlideUp>
+        {isOnPremSelected && onPremOpen ? (
+          <AnimateFadeIn className='mt-3'>
+            <OnPremSharePanel
+              connectorId={storageSettings.connectorId || null}
+              isConnected={storageSettings.isConnected}
+              onChanged={() => {
+                const current = setupStore.getState().storageSettings
+                if (current.isConnected)
+                  setStorageSettings({ ...current, isConnected: false })
+              }}
+              onChecked={(connectorId, account, connected) => {
+                const current = setupStore.getState().storageSettings
+                setStorageSettings({
+                  ...current,
+                  account,
+                  connectorId,
+                  isConnected: connected,
+                  isConnecting: false,
+                })
+              }}
+            />
+          </AnimateFadeIn>
+        ) : null}
       </div>
 
       {/* Same connect panel as the folder wizard: existing connections, reconnect, GCP bucket / key / EZOFIS account. */}
