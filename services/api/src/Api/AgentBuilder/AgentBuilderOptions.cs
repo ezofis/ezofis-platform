@@ -39,6 +39,20 @@ public sealed class AgentBuilderOptions
         TenantIds.Count == 0
         || TenantIds.Any(t => Guid.TryParse(t?.Trim(), out var id) && id == tenantId);
 
+    /// <summary>
+    /// The allow-list exactly as the engine reads it (<c>AgentBuilderFlag</c>): the bound list, else the comma-separated value of
+    /// <c>AgentBuilder:TenantIds</c> (an app setting like <c>id1,id2</c>), with entries that hold several ids split too.
+    /// </summary>
+    public static List<string> ReadTenantIds(IEnumerable<string?>? bound, string? csv)
+    {
+        var list = (bound ?? Array.Empty<string?>())
+            .SelectMany(t => (t ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .ToList();
+        if (list.Count == 0 && !string.IsNullOrWhiteSpace(csv))
+            list = csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        return list;
+    }
+
     /// <summary>The actions a route needs (all of them), from <see cref="RouteActions"/>; unknown route = <c>manage</c> (closed by default).</summary>
     public IReadOnlyList<string> RequiredActions(string routeKey)
     {
