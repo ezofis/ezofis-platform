@@ -219,12 +219,16 @@ const OnPremSharePanel = ({
       {/* Where an invoice lands */}
       <div className='rounded-md bg-gray-2 px-3 py-2.5'>
         <p className='text-12 text-gray-10'>
-          {t`An invoice will be saved like this. Folders after your path follow your repository and are created for you.`}
+          {t`An invoice will be saved like this. EZOFIS and your company folder come first, then your repository folders. They are created for you.`}
         </p>
         <div className='mt-2 flex flex-wrap items-center gap-1.5 text-12 text-gray-12'>
           <span className='rounded-md bg-primary-2 px-2 py-0.5 font-medium text-gray-12'>
             {base || t`Your share path`}
           </span>
+          <Icon className='size-3 text-gray-8' name='lucide:chevron-right' />
+          <span>EZOFIS</span>
+          <Icon className='size-3 text-gray-8' name='lucide:chevron-right' />
+          <span>{t`Your company`}</span>
           <Icon className='size-3 text-gray-8' name='lucide:chevron-right' />
           <span>{t`Accounts Payable`}</span>
           <Icon className='size-3 text-gray-8' name='lucide:chevron-right' />
