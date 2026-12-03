@@ -128,6 +128,22 @@ public sealed class RepositoriesController : ControllerBase
     }
 
     /// <summary>
+    /// The folders new storage links put files under (<c>EZOFIS/&lt;tenant&gt;</c>), so setup screens can show
+    /// where an invoice will be saved.
+    /// </summary>
+    [HttpGet("/api/repositories/storage-providers/tenant-folder")]
+    public async Task<IActionResult> GetStorageTenantFolder(CancellationToken cancellationToken)
+    {
+        var names = HttpContext.RequestServices.GetRequiredService<ITenantDisplayResolver>();
+        var tenantName = await names.ResolveAsync(RequireTenantId(), cancellationToken);
+        return Ok(new
+        {
+            root = SaaSApp.Repository.Infrastructure.Storage.StorageFolderNames.Root,
+            tenantFolder = SaaSApp.Repository.Infrastructure.Storage.StorageFolderNames.TenantFolder(tenantName),
+        });
+    }
+
+    /// <summary>
     /// Checks a cloud connector before a folder uses it: writes, reads back and deletes a small check file in
     /// that account (GCP bucket, OneDrive, Google Drive). 200 with <c>succeeded</c> false and the reason on failure.
     /// </summary>
