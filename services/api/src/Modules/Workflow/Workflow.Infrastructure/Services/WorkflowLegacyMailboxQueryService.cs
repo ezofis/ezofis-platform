@@ -575,21 +575,22 @@ EXISTS (
         }
     }
 
-    private sealed record FormControlNode(int Id, int ParentId, string JsonId, string? Name);
+    internal sealed record FormControlNode(int Id, int ParentId, string JsonId, string? Name, string? ColumnName = null);
 
     private static async Task<List<FormControlNode>> LoadAllFormControlsAsync(
         NpgsqlConnection connection,
         string formId,
         CancellationToken cancellationToken)
     {
+        // to_jsonb: older tenant databases may not have the "columnName" column yet.
         const string sql = """
-            SELECT id, COALESCE("parentId", 0), "jsonId", name
-            FROM dbo."wFormControl"
-            WHERE "wFormId" = @FormId
-              AND "isDeleted" = false
-              AND "jsonId" IS NOT NULL
-              AND BTRIM("jsonId") <> ''
-            ORDER BY id
+            SELECT c.id, COALESCE(c."parentId", 0), c."jsonId", c.name, to_jsonb(c) ->> 'columnName'
+            FROM dbo."wFormControl" c
+            WHERE c."wFormId" = @FormId
+              AND c."isDeleted" = false
+              AND c."jsonId" IS NOT NULL
+              AND BTRIM(c."jsonId") <> ''
+            ORDER BY c.id
             """;
         var controls = new List<FormControlNode>();
         await using var cmd = new NpgsqlCommand(sql, connection);
@@ -601,11 +602,15 @@ EXISTS (
                 reader.GetInt32(0),
                 reader.GetInt32(1),
                 reader.GetString(2).Trim(),
-                reader.IsDBNull(3) ? null : reader.GetString(3)));
+                reader.IsDBNull(3) ? null : reader.GetString(3),
+                reader.IsDBNull(4) ? null : reader.GetString(4)));
         }
 
         return controls;
     }
+
+    /// <summary>The jsonIds and label-to-jsonId names that keys of one object are resolved against.</summary>
+    private sealed record ControlKeys(HashSet<string> JsonIds, Dictionary<string, string> NameToJsonId);
 
     /// <summary>
     /// Rewrites formData so every control is keyed by its jsonId only. Properties already named
@@ -613,20 +618,25 @@ EXISTS (
     /// jsonId counterpart has been written (or renamed to the jsonId if no counterpart exists).
     /// Unrecognized keys (e.g. FTL's "quote_2"/"compare" wrapper keys) pass through unchanged.
     /// Applied recursively so nested DYNAMIC_TABLE row objects get the same treatment.
+    /// Inside a table's rows, keys are matched to that table's own columns first: column names
+    /// often repeat the table's name, or a column of another table.
     /// </summary>
-    private static string? NormalizeFormDataKeysToJsonId(string? formData, IReadOnlyList<FormControlNode> allControls)
+    internal static string? NormalizeFormDataKeysToJsonId(string? formData, IReadOnlyList<FormControlNode> allControls)
     {
         if (string.IsNullOrWhiteSpace(formData) || allControls.Count == 0)
             return formData;
 
-        var jsonIdSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var nameToJsonId = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var formKeys = new ControlKeys(
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
         foreach (var control in allControls)
         {
-            jsonIdSet.Add(control.JsonId);
+            formKeys.JsonIds.Add(control.JsonId);
             if (!string.IsNullOrWhiteSpace(control.Name))
-                nameToJsonId.TryAdd(control.Name.Trim(), control.JsonId);
+                formKeys.NameToJsonId.TryAdd(control.Name.Trim(), control.JsonId);
         }
+
+        var childKeys = BuildChildKeys(allControls);
 
         try
         {
@@ -636,7 +646,7 @@ EXISTS (
 
             using var stream = new MemoryStream();
             using (var writer = new Utf8JsonWriter(stream))
-                WriteWithJsonIdKeys(writer, doc.RootElement, nameToJsonId, jsonIdSet);
+                WriteWithJsonIdKeys(writer, doc.RootElement, formKeys, childKeys, scope: null);
 
             return Encoding.UTF8.GetString(stream.ToArray());
         }
@@ -646,40 +656,102 @@ EXISTS (
         }
     }
 
+    /// <summary>Keys of each control that has child controls (a table's columns), by the parent's jsonId.</summary>
+    private static Dictionary<string, ControlKeys> BuildChildKeys(IReadOnlyList<FormControlNode> allControls)
+    {
+        var result = new Dictionary<string, ControlKeys>(StringComparer.OrdinalIgnoreCase);
+        var byId = allControls.ToDictionary(c => c.Id);
+        foreach (var group in allControls.Where(c => c.ParentId != 0).GroupBy(c => c.ParentId))
+        {
+            if (!byId.TryGetValue(group.Key, out var parent))
+                continue;
+
+            var keys = new ControlKeys(
+                new HashSet<string>(group.Select(c => c.JsonId), StringComparer.OrdinalIgnoreCase),
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+
+            // Stored table cells are keyed by column name, else label, so that key wins over a
+            // sibling's label.
+            foreach (var child in group)
+            {
+                var storedKey = string.IsNullOrWhiteSpace(child.ColumnName) ? child.Name : child.ColumnName;
+                if (!string.IsNullOrWhiteSpace(storedKey))
+                    keys.NameToJsonId.TryAdd(storedKey.Trim(), child.JsonId);
+            }
+
+            foreach (var child in group)
+            {
+                if (!string.IsNullOrWhiteSpace(child.Name))
+                    keys.NameToJsonId.TryAdd(child.Name.Trim(), child.JsonId);
+            }
+
+            result.TryAdd(parent.JsonId, keys);
+        }
+
+        return result;
+    }
+
+    /// <param name="scope">Columns of the table whose value is being written; null outside tables.</param>
     private static void WriteWithJsonIdKeys(
         Utf8JsonWriter writer,
         JsonElement element,
-        IReadOnlyDictionary<string, string> nameToJsonId,
-        IReadOnlySet<string> jsonIdSet)
+        ControlKeys formKeys,
+        IReadOnlyDictionary<string, ControlKeys> childKeys,
+        ControlKeys? scope)
     {
         switch (element.ValueKind)
         {
             case JsonValueKind.Object:
                 writer.WriteStartObject();
                 var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var ownKeys = scope ?? formKeys;
+
+                void Write(string key, JsonElement value, bool isColumnOfScope)
+                {
+                    if (!written.Add(key))
+                        return;
+
+                    // A table's value takes that table's columns; a cell's value leaves them; a
+                    // wrapper key (e.g. "rows") keeps them.
+                    var valueScope = childKeys.TryGetValue(key, out var columns)
+                        ? columns
+                        : isColumnOfScope ? null : scope;
+                    writer.WritePropertyName(key);
+                    WriteWithJsonIdKeys(writer, value, formKeys, childKeys, valueScope);
+                }
 
                 // jsonId-named properties are authoritative -- write these first.
                 foreach (var prop in element.EnumerateObject())
                 {
-                    if (!jsonIdSet.Contains(prop.Name) || !written.Add(prop.Name))
-                        continue;
-                    writer.WritePropertyName(prop.Name);
-                    WriteWithJsonIdKeys(writer, prop.Value, nameToJsonId, jsonIdSet);
+                    if (ownKeys.JsonIds.Contains(prop.Name))
+                        Write(prop.Name, prop.Value, scope != null);
                 }
 
-                // Label-named properties: map to their jsonId; skip if that jsonId was already
-                // written above (the label duplicate is dropped), otherwise rename to jsonId.
-                foreach (var prop in element.EnumerateObject())
+                // Label-named columns of this table: skipped if the jsonId was written above (the
+                // label duplicate is dropped), otherwise renamed to the jsonId.
+                if (scope != null)
                 {
-                    if (jsonIdSet.Contains(prop.Name))
+                    foreach (var prop in element.EnumerateObject())
+                    {
+                        if (!scope.JsonIds.Contains(prop.Name)
+                            && scope.NameToJsonId.TryGetValue(prop.Name, out var columnId))
+                            Write(columnId, prop.Value, isColumnOfScope: true);
+                    }
+                }
+
+                // Everything else resolves against the whole form (jsonIds first); unknown keys
+                // pass through.
+                foreach (var prop in element.EnumerateObject().OrderByDescending(p => formKeys.JsonIds.Contains(p.Name)))
+                {
+                    if (ownKeys.JsonIds.Contains(prop.Name)
+                        || (scope != null && scope.NameToJsonId.ContainsKey(prop.Name)))
                         continue;
 
-                    var canonicalKey = nameToJsonId.TryGetValue(prop.Name, out var mapped) ? mapped : prop.Name;
-                    if (!written.Add(canonicalKey))
-                        continue;
-
-                    writer.WritePropertyName(canonicalKey);
-                    WriteWithJsonIdKeys(writer, prop.Value, nameToJsonId, jsonIdSet);
+                    var key = !formKeys.JsonIds.Contains(prop.Name)
+                        && formKeys.NameToJsonId.TryGetValue(prop.Name, out var mapped)
+                            ? mapped
+                            : prop.Name;
+                    Write(key, prop.Value, isColumnOfScope: false);
                 }
 
                 writer.WriteEndObject();
@@ -688,7 +760,7 @@ EXISTS (
             case JsonValueKind.Array:
                 writer.WriteStartArray();
                 foreach (var item in element.EnumerateArray())
-                    WriteWithJsonIdKeys(writer, item, nameToJsonId, jsonIdSet);
+                    WriteWithJsonIdKeys(writer, item, formKeys, childKeys, scope);
                 writer.WriteEndArray();
                 break;
 
