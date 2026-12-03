@@ -5,6 +5,8 @@ name: Deploy to nonprod (staging)
 #
 # Automatic run (push to main): deploys only when the commit came from a merged PR and the "CI gate" check passed on the PR's
 #   final commit. A direct push to main is never deployed (guard-main.yml raises an issue for it).
+#   A late or re-run automatic run is skipped when main has since changed something that deploys, so it cannot put an
+#   older version back. To deploy an older version on purpose, start a manual run with its tag.
 # Manual run (workflow_dispatch), by someone listed in DEPLOY_APPROVERS:
 #   - leave "tag" empty to build and deploy the selected commit, or
 #   - give an existing tag (for example nonprod-ea7b554) to put that version back. This is the rollback.
@@ -82,6 +84,16 @@ jobs:
           fi
           if [ "$AUTODEPLOY" != "true" ]; then
             echo "Automatic nonprod deploys are off (repository variable NONPROD_AUTODEPLOY is not 'true'). Nothing deployed."
+            echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # 0. Never put an older version back: skip when main has moved on in the paths that deploy (keep this list the
+          #    same as "on.push.paths" above). The run for that newer change does the deploy. A failed call stops the job.
+          CHANGED=$(gh api "repos/$REPO/compare/$SHA...main" --jq '.files[] | .filename, (.previous_filename // empty)') \
+            || { echo "::error::Could not compare $SHA with main. Nothing deployed."; echo "go=false" >> "$GITHUB_OUTPUT"; exit 1; }
+          NEWER=$(printf '%s\n' "$CHANGED" | grep -E '^(apps/web/|services/(api|agents|mcp)/|infra/azure/nonprod/|\.github/workflows/(deploy-nonprod|build-images-nonprod)\.yml$)' | head -5)
+          if [ -n "$NEWER" ]; then
+            echo "::warning::This run is for ${SHA::7}, but main has newer changes that deploy. Nothing deployed."
+            printf 'Newer on main, for example:\n%s\n' "$NEWER"
             echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
           # 1. The commit must come from a merged PR.
