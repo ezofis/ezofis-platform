@@ -11,6 +11,8 @@ import { axiosV6 } from '../axios'
 const BASE = '/agent-builder'
 
 export interface AgentDraft extends AgentDraftContent {
+  /** Null when the server does not offer the setting. */
+  readingLimit: AgentReadingLimit | null
   /** Concurrency token to send back with every write. */
   etag: string
   /** Tenant has the optional evaluation gate: saves wait as drafts. */
@@ -62,6 +64,12 @@ export interface AgentListDiff {
   changed: boolean
   changedItems: AgentItemChange[]
   removed: string[]
+}
+
+export interface AgentReadingLimit {
+  level: string
+  levels: Array<{ allowed: boolean; level: string; tokens: number }>
+  tokens: number | null
 }
 
 export interface AgentSaveIssue {
@@ -194,6 +202,21 @@ const usage = (raw: unknown): AgentUsage | null => {
   }
 }
 
+const readingLimit = (raw: unknown): AgentReadingLimit | null => {
+  const r = asRecord(raw)
+  const levels = asList(r.levels).map((entry) => {
+    const e = asRecord(entry)
+    return {
+      allowed: e.allowed === true,
+      level: str(e.level),
+      tokens: num(e.token_budget) ?? 0,
+    }
+  })
+  return levels.length
+    ? { level: str(r.level), levels, tokens: num(r.token_budget) }
+    : null
+}
+
 /** The editor view (`GET .../draft`). */
 export const normalizeDraft = (raw: unknown, slug: string): AgentDraft => {
   const r = asRecord(raw)
@@ -219,6 +242,7 @@ export const normalizeDraft = (raw: unknown, slug: string): AgentDraft => {
     knowledge: allDocs,
     liveVersion: num(live.number),
     pendingDraft: Boolean(r.pending_draft),
+    readingLimit: readingLimit(sections.limits),
     rules: normalizeTextItems(sections.rules),
     skills: normalizeTextItems(sections.skills),
     slug: str(asRecord(r.agent).slug, slug),
@@ -364,7 +388,7 @@ export const agentDraftApi = {
   /** Saves one section. `unchanged` means the server found nothing to write. */
   async saveSection(
     slug: string,
-    section: AgentSection,
+    section: AgentSection | 'limits',
     value: unknown,
     etag: string,
   ): Promise<AgentSaveResult & { unchanged: boolean }> {

@@ -156,8 +156,11 @@ async def _run_turn(request: Request, tenant_id: str, actor: Actor, store: Any, 
     session.turns.append(Turn(inputs=given, output=output, status=status))
     u = env.get("usage") or {}
     _log("agent_try_run", tenant_id, actor, agent=agent["slug"], target=session.target, agent_version=version["number"], turn=len(session.turns), status=status)
+    summary = _summary(status, output, checks)
+    if "token_budget_exceeded" in str(env.get("error") or ""):
+        summary = "The agent reached its reading limit before it finished. Raise the reading limit on the Overview tab, then try again."
     return {"session": session.id, "turn": len(session.turns), "ran": ran_view(session.target, version), "status": status,
-            "summary": _summary(status, output, checks), "output": output, "checks": checks,
+            "summary": summary, "output": output, "checks": checks,
             "steps": [x for x in (step_sentences.sentence_for_step(s) for s in steps) if x][:40],
             "follow_up_allowed": len(session.turns) < MAX_TURNS, "expires_in_minutes": TTL_S // 60,
             "admin": {"run_id": env.get("run_id"), "tokens_in": u.get("tokens_in"), "tokens_out": u.get("tokens_out"), "ms": u.get("latency_ms"),

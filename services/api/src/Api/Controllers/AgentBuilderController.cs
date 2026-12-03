@@ -324,8 +324,8 @@ public sealed partial class AgentBuilderController : ControllerBase
     // this controller checks the flag, tenant and action, builds the body from what the browser sent, adds "used_by" to the editor view and
     // passes the answers through unchanged (snake_case, like publish and rollback).
 
-    private static readonly string[] DraftReadSections = { "instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records" };
-    private static readonly string[] DraftWriteSections = { "instructions", "skills", "rules", "checks", "formula_tools" };
+    private static readonly string[] DraftReadSections = { "instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records", "limits" };
+    private static readonly string[] DraftWriteSections = { "instructions", "skills", "rules", "checks", "formula_tools", "limits" };
     private const int UsedByMaxItems = 50;
     private const int UsedByMaxWorkflows = 1000;
 
@@ -374,7 +374,7 @@ public sealed partial class AgentBuilderController : ControllerBase
         if (denied != null)
             return denied;
         if (!DraftWriteSections.Contains(section))
-            return StatusCode(422, new { error = "section_read_only", section, detail = "Only instructions, skills, rules, checks and formula tools can be saved here." });
+            return StatusCode(422, new { error = "section_read_only", section, detail = "Only instructions, skills, rules, checks, formula tools and limits can be saved here." });
         var etag = ReadEtag(request?.Etag);
         if (etag == null)
             return StatusCode(422, new { error = "etag_required", detail = "Send the ETag you read (If-Match header or the body field etag)." });
