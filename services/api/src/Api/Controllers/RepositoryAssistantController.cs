@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -17,13 +18,16 @@ public sealed class RepositoryAssistantController : ControllerBase
 {
     private readonly IRepositoryPythonAssistantClient _client;
     private readonly ITenantProvider _tenantProvider;
+    private readonly IActivityCreditCharger _credits;
 
     public RepositoryAssistantController(
         IRepositoryPythonAssistantClient client,
-        ITenantProvider tenantProvider)
+        ITenantProvider tenantProvider,
+        IActivityCreditCharger credits)
     {
         _client = client;
         _tenantProvider = tenantProvider;
+        _credits = credits;
     }
 
     /// <summary>
@@ -45,6 +49,7 @@ public sealed class RepositoryAssistantController : ControllerBase
         try
         {
             var result = await _client.SearchAsync(request, cancellationToken);
+            await ChargeAsync(result, request.TenantId, ActivityCreditTypes.AssistantSearchSubActivity, $"AI search: {request.Query}", cancellationToken);
             return ToUnwrappedActionResult(result, "global_search_result");
         }
         catch (InvalidOperationException ex)
@@ -77,6 +82,7 @@ public sealed class RepositoryAssistantController : ControllerBase
         try
         {
             var result = await _client.ChatbotAsync(request, cancellationToken);
+            await ChargeAsync(result, request.TenantId, ActivityCreditTypes.AssistantChatbotSubActivity, $"AI assistant: {request.Message}", cancellationToken);
             return ToUnwrappedActionResult(result, "chatbot_result");
         }
         catch (InvalidOperationException ex)
@@ -102,6 +108,28 @@ public sealed class RepositoryAssistantController : ControllerBase
         }
 
         return Bare(authorizationHeader) ?? Bare(bodyToken);
+    }
+
+    /// <summary>1 credit (<see cref="ActivityCreditTypes.DefaultCredit"/>) once the agent answered; a failed call is free.</summary>
+    private async Task ChargeAsync(
+        RepositoryPythonProxyResult result,
+        Guid? tenantId,
+        string subActivity,
+        string remarks,
+        CancellationToken cancellationToken)
+    {
+        if (result.StatusCode is < 200 or >= 300 || tenantId is not { } tid || tid == Guid.Empty)
+            return;
+        var raw = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub") ?? User.FindFirstValue("oid");
+        await _credits.TryConsumeAsync(
+            tid,
+            Guid.TryParse(raw, out var userId) ? userId : null,
+            ActivityCreditTypes.AssistantActivity,
+            subActivity,
+            remarks.Length > 200 ? remarks[..200] : remarks,
+            ActivityCreditTypes.DefaultCredit,
+            "repository.assistant",
+            cancellationToken);
     }
 
     private void ApplyDefaults(RepositoryAssistantSearchRequest request)

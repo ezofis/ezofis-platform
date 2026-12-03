@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SaaSApp.Reporting.Application.Contracts;
+using SaaSApp.Repository.Application.Contracts;
 
 namespace SaaSApp.Reporting.Infrastructure.Services;
 
@@ -10,19 +11,22 @@ public sealed class ReportAiBuilderService : IReportAiBuilderService
     private readonly IReportQueryService? _query;
     private readonly IReportExportService? _export;
     private readonly IReportMailService? _mail;
+    private readonly IActivityCreditCharger? _credits;
 
     public ReportAiBuilderService(
         IReportAgentPythonClient client,
         IReportAiDefinitionService store,
         IReportQueryService? query = null,
         IReportExportService? export = null,
-        IReportMailService? mail = null)
+        IReportMailService? mail = null,
+        IActivityCreditCharger? credits = null)
     {
         _client = client;
         _store = store;
         _query = query;
         _export = export;
         _mail = mail;
+        _credits = credits;
     }
 
     public async Task<ReportAiHttpResult> GenerateAndSaveAsync(
@@ -105,9 +109,22 @@ public sealed class ReportAiBuilderService : IReportAiBuilderService
         record.ReportSpecJson = ReportAgentChatMapper.SpecJson(spec);
 
         var saved = await _store.SaveAsync(record, cancellationToken);
+        await ChargeAsync(tenantId, userId, ActivityCreditTypes.ReportPromptSubActivity, saved.Id, record.Name, cancellationToken);
         return ReportAiHttpResult.Ok(
             ReportAgentChatMapper.MergePromptResponse(saved.Id, saved.SessionId, proxy.ReportResult));
     }
+
+    /// <summary>1 credit (<see cref="ActivityCreditTypes.DefaultCredit"/>) after the report agent answered. Never fails the report.</summary>
+    private Task ChargeAsync(Guid tenantId, Guid? userId, string subActivity, Guid reportId, string? name, CancellationToken cancellationToken) =>
+        _credits?.TryConsumeAsync(
+            tenantId,
+            userId,
+            ActivityCreditTypes.ReportAgentActivity,
+            subActivity,
+            $"{subActivity}: {name}",
+            ActivityCreditTypes.DefaultCredit,
+            $"reports.agent/{reportId:D}",
+            cancellationToken) ?? Task.CompletedTask;
 
     public async Task<ReportAiHttpResult> RunSavedAsync(
         Guid tenantId,
@@ -192,6 +209,9 @@ public sealed class ReportAiBuilderService : IReportAiBuilderService
             return ReportAiHttpResult.Error(422, warnings[0]);
 
         await _store.IncrementRunsAsync(tenantId, reportId, cancellationToken);
+        // One credit per AI run: the first page or an export, not every further page of the same result.
+        if (request.Page <= 1 || ExportRequested(request))
+            await ChargeAsync(tenantId, null, ActivityCreditTypes.ReportRunSubActivity, record.Id, record.Name, cancellationToken);
         var payload = ReportAgentChatMapper.MergeRunResponse(record.Id, proxy.ReportResult);
         if (!ExportRequested(request))
             return ReportAiHttpResult.Ok(payload);

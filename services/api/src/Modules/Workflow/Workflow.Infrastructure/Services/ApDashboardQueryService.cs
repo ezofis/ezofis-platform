@@ -23,6 +23,7 @@ public sealed class ApDashboardQueryService : IApDashboardQueryService
   private readonly IApDashboardInsightsClient _insightsClient;
   private readonly IMemoryCache _cache;
   private readonly ILogger<ApDashboardQueryService> _logger;
+  private readonly SaaSApp.Repository.Application.Contracts.IActivityCreditCharger? _credits;
 
   /// <summary>How long the loaded invoice list is reused, so filter changes do not hit the database again.</summary>
   internal static readonly TimeSpan InvoiceCacheTtl = TimeSpan.FromSeconds(60);
@@ -36,8 +37,10 @@ public sealed class ApDashboardQueryService : IApDashboardQueryService
     IWorkflowEzfbFormDataLoader formDataLoader,
     IApDashboardInsightsClient insightsClient,
     IMemoryCache cache,
-    ILogger<ApDashboardQueryService> logger)
+    ILogger<ApDashboardQueryService> logger,
+    SaaSApp.Repository.Application.Contracts.IActivityCreditCharger? credits = null)
   {
+    _credits = credits;
     _cache = cache;
     _tenantContext = tenantContext;
     _workflowRepository = workflowRepository;
@@ -84,7 +87,20 @@ public sealed class ApDashboardQueryService : IApDashboardQueryService
     var insights = await _insightsClient.GetInsightsAsync(result, cancellationToken);
     // Do not cache failures/empty answers: the next call should try again.
     if (insights.Count > 0)
+    {
       _cache.Set(key, insights, InsightsCacheTtl);
+      // 1 credit per fresh AI answer; a cached answer (same content within 10 minutes) and an empty answer are free.
+      if (_credits is not null)
+        await _credits.TryConsumeAsync(
+          tenantId,
+          null,
+          SaaSApp.Repository.Application.Contracts.ActivityCreditTypes.InsightActivity,
+          SaaSApp.Repository.Application.Contracts.ActivityCreditTypes.ApDashboardInsightSubActivity,
+          "AP dashboard insights",
+          SaaSApp.Repository.Application.Contracts.ActivityCreditTypes.DefaultCredit,
+          "reports.ap-dashboard",
+          cancellationToken);
+    }
     return insights;
   }
 

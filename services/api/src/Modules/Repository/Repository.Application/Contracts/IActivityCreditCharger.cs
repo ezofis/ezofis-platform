@@ -28,10 +28,32 @@ public static class ActivityCreditTypes
         : itemId is null ? $"repository.items/{repositoryId:D}"
         : $"repository.items/{repositoryId:D}/{itemId:D}";
 
+    /// <summary>
+    /// Credits per charged AI action until the token-based rule is agreed: a flat 1 for every feature.
+    /// Change it here (or per feature below) when the rule is decided.
+    /// </summary>
+    public const int DefaultCredit = 1;
+
     public const string OcrActivity = "OCR Agent";
     public const string OcrSubActivity = "AI OCR";
     public const string IntelligentUploadActivity = "Intelligent Upload";
     public const string IntelligentUploadSubActivity = "DocumentClassification";
-    public const int OcrCredit = 1;
-    public const int IntelligentUploadCredit = 1;
+    public const int OcrCredit = DefaultCredit;
+    public const int IntelligentUploadCredit = DefaultCredit;
+
+    public const string AssistantActivity = "Folders AI Assistant";
+    public const string AssistantChatbotSubActivity = "Chatbot";
+    public const string AssistantSearchSubActivity = "AI Search";
+    public const string ReportAgentActivity = "Report Agent";
+    public const string ReportPromptSubActivity = "Report Prompt";
+    public const string ReportRunSubActivity = "Report Run";
+    public const string InsightActivity = "AI Insights";
+    public const string ApDashboardInsightSubActivity = "AP Dashboard";
+    public const string WorkflowInsightSubActivity = "Workflow";
+    public const string DashboardActivity = "AI Dashboard";
+    public const string DashboardPromptsSubActivity = "Prompts";
+    public const string DashboardSchemaSubActivity = "Schema";
+    public const string DashboardDataSubActivity = "Data";
+    public const string RetentionActivity = "Retention Agent";
+    public const string RetentionDraftSubActivity = "Policy Draft";
 }

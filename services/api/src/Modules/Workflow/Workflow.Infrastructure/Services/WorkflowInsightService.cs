@@ -52,6 +52,7 @@ public sealed class WorkflowInsightService : IWorkflowInsightService
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly AgentsChatOptions _agentsChat;
     private readonly ILogger<WorkflowInsightService> _logger;
+    private readonly SaaSApp.Repository.Application.Contracts.IActivityCreditCharger? _credits;
 
     public WorkflowInsightService(
         ITenantContext tenantContext,
@@ -59,8 +60,10 @@ public sealed class WorkflowInsightService : IWorkflowInsightService
         IWorkflowTableCreator tableCreator,
         IHttpClientFactory httpClientFactory,
         IOptions<AgentsChatOptions> agentsChat,
-        ILogger<WorkflowInsightService> logger)
+        ILogger<WorkflowInsightService> logger,
+        SaaSApp.Repository.Application.Contracts.IActivityCreditCharger? credits = null)
     {
+        _credits = credits;
         _tenantContext = tenantContext;
         _repository = repository;
         _tableCreator = tableCreator;
@@ -155,6 +158,18 @@ public sealed class WorkflowInsightService : IWorkflowInsightService
         await StoreAsync(
             connection, suffix, request, owner, completed ? "Completed" : step?.Name ?? owner.Stage,
             summary, nextAction, rawInsights, error, cancellationToken);
+
+        // 1 credit per insight the AI wrote; a failed or empty answer is free.
+        if (summary is not null && _credits is not null)
+            await _credits.TryConsumeAsync(
+                request.TenantId,
+                request.UserId == Guid.Empty ? null : request.UserId,
+                SaaSApp.Repository.Application.Contracts.ActivityCreditTypes.InsightActivity,
+                SaaSApp.Repository.Application.Contracts.ActivityCreditTypes.WorkflowInsightSubActivity,
+                $"Workflow insight {owner.ReferenceNumber ?? request.InstanceId.ToString("D")}",
+                SaaSApp.Repository.Application.Contracts.ActivityCreditTypes.DefaultCredit,
+                $"workflow.instances/{request.WorkflowId:D}/{request.InstanceId:D}",
+                cancellationToken);
     }
 
     public async Task<IReadOnlyDictionary<string, WorkflowInsightDto>> GetCurrentAsync(
