@@ -9,12 +9,12 @@ import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/u
 import useDmsSetupStore from '@/pages/dashboard/workflows/document-repository/stores/useDmsSetupStore'
 import authUserStore from '@/stores/authUserStore'
 import { isStaffPath } from '@/utils/staffRoutes'
-import { shouldAskFirstSetup } from './firstSetup'
+import { setupModeOf, shouldAskFirstSetup } from './firstSetup'
 import { postponeFirstSetup, startFirstSetup } from './firstSetupActions'
 import useSandboxStore from './useSandboxStore'
 
 /**
- * App only, shown once to an admin: "Set up Accounts Payable in your App?". Nothing is locked; either answer saves
+ * App with a sandbox only (Sandbox picked at sign-up), shown once to an admin: "Set up Accounts Payable in your App?". Nothing is locked; either answer saves
  * configuration 2, so it never comes back. Esc or closing counts as Do it later.
  */
 const AppSetupPrompt = () => {
@@ -31,8 +31,8 @@ const AppSetupPrompt = () => {
   const visible =
     shouldAskFirstSetup({
       configuration,
-      environment: status?.environment,
       locked: status?.locked,
+      mode: setupModeOf(status),
       role,
     }) &&
     !isStaffPath(pathname) &&

@@ -17,7 +17,7 @@ import {
   createSandbox as startCreateSandbox,
 } from './api'
 import AppSetupPrompt from './AppSetupPrompt'
-import { isSetupPostponed } from './firstSetup'
+import { isSetupPostponed, setupModeOf } from './firstSetup'
 import PushAllDialog from './PushAllDialog'
 import PushToAppDialog from './PushToAppDialog'
 import {
@@ -652,6 +652,7 @@ const GettingReadyScreen = () => {
   const { t } = useLingui()
   const switchTo = useSandboxStore((s) => s.switchTo)
   const setOpen = useSandboxStore((s) => s.setOpen)
+  const navigate = useNavigate()
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -701,8 +702,9 @@ const GettingReadyScreen = () => {
 
   const continueInApp = () => {
     setOpen({ preparingOpen: false })
-    // In the App the first-setup popup asks instead of starting the setup.
-    takePendingSetup()
+    const pending = takePendingSetup()
+    if (pending)
+      launchSetup(pending, () => void navigate({ replace: true, to: '/' }))
   }
 
   return (
@@ -796,16 +798,17 @@ const SandboxOverlays = () => {
     return () => clearInterval(id)
   }, [isAuthenticated, load])
 
-  // The App never locks navigation for the first-run setup (only the Sandbox does). Covers the very first App load,
-  // before the environment is remembered for this tenant.
+  // An App that has a sandbox (Sandbox picked at sign-up) never locks navigation for the first-run setup. Covers the
+  // very first load, before the setup mode is remembered for this tenant.
   const environment = status?.environment
+  const setupMode = setupModeOf(status)
   const restrictNavigation = useSetupStore(
     (s) => s.restrictNavigationUntilApSetup,
   )
   useEffect(() => {
-    if (environment === 'live' && restrictNavigation)
+    if (setupMode === 'optional' && restrictNavigation)
       useSetupStore.getState().setRestrictNavigationUntilApSetup(false)
-  }, [environment, restrictNavigation])
+  }, [setupMode, restrictNavigation])
 
   // App: once the wizard is closed again (Do it later, or left from the sidebar), a setup that is put off counts as
   // configured again, as on a fresh load (starting the wizard clears it).
@@ -818,8 +821,9 @@ const SandboxOverlays = () => {
       useSetupStore.getState().setisApSetUpCompleted(true)
   }, [environment, apWizardOpen, apCompleted, sessionConfiguration])
 
-  // Sandbox not configured yet and "AI Document Management" was picked at Activate: open the DMS folder setup, not
-  // the Accounts Payable setup that an unconfigured sandbox shows by default. In the App the popup asks instead.
+  // Not configured yet and "AI Document Management" was picked at Activate: open the DMS folder setup, not the
+  // Accounts Payable setup that an unconfigured workspace shows by default. Sandbox, and an App without a sandbox;
+  // in an App with a sandbox the popup asks instead.
   // Runs once per workspace load, so leaving the setup with the sidebar still works (as for Accounts Payable).
   const chosenSetup = status?.chosenSetup
   const configuration = authUserStore((s) => s.session?.configuration)
@@ -827,7 +831,7 @@ const SandboxOverlays = () => {
   const dmsDone = useDmsSetupStore((s) => s.isSetupCompleted)
   const dmsLaunchedFor = useRef('')
   useEffect(() => {
-    if (environment !== 'sandbox') return
+    if (setupMode !== 'required') return
     if (chosenSetup !== 'dms' || String(configuration) !== '0') return
     if (dmsStarted || dmsDone || !status) return
     if (dmsLaunchedFor.current === status.tenantId) return
@@ -835,7 +839,7 @@ const SandboxOverlays = () => {
     launchSetup('dms', () => void navigate({ replace: true, to: '/' }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    environment,
+    setupMode,
     chosenSetup,
     configuration,
     dmsStarted,
@@ -854,17 +858,18 @@ const SandboxOverlays = () => {
       else if (status.canCreateSandbox) setOpen({ preparingOpen: true })
       return
     }
-    // Sandbox: the setup chosen before the switch. The setup saved at Activate wins over this browser flag (an old
-    // flag from an earlier sign-up must not start Accounts Payable when AI Document Management was picked).
-    // App: the flag is dropped; the first-setup popup asks instead.
-    if (environment === 'sandbox') {
+    // Sandbox: the setup chosen before the switch. App without a sandbox: onboarding picked App, which went live and
+    // switched here. The setup saved at Activate wins over this browser flag (an old flag from an earlier sign-up
+    // must not start Accounts Payable when AI Document Management was picked).
+    // App with a sandbox: the flag is dropped; the first-setup popup asks instead.
+    if (setupMode === 'required') {
       const pending = takePendingSetup()
       const choice = status.chosenSetup ?? pending
       if (pending && choice)
         launchSetup(choice, () => void navigate({ replace: true, to: '/' }))
-    } else if (environment === 'live') takePendingSetup()
+    } else if (setupMode === 'optional') takePendingSetup()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [environment, status?.canSwitch, status?.canCreateSandbox])
+  }, [environment, setupMode, status?.canSwitch, status?.canCreateSandbox])
 
   if (isAuthenticated && routingSignIn) return <SignInRoutingScreen />
   if (!status) return null

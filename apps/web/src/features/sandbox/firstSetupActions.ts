@@ -7,6 +7,7 @@ import {
   canOfferApSetup,
   CONFIGURATION_POSTPONED_MESSAGE,
   isSetupPending,
+  setupModeOf,
 } from './firstSetup'
 import { launchSetup, type SetupChoice } from './startInSandbox'
 import useSandboxStore from './useSandboxStore'
@@ -25,21 +26,23 @@ export const postponeFirstSetup = async (): Promise<string> => {
   return ''
 }
 
-/** Starts the AP or DMS setup from the App; the first-setup popup never comes back. */
+/** Starts the AP or DMS setup from the App; where the setup is optional, the first-setup popup never comes back. */
 export const startFirstSetup = async (
   choice: SetupChoice,
   navigate: (options: { replace?: boolean; to: string }) => unknown,
 ) => {
-  await postponeFirstSetup()
+  if (setupModeOf(useSandboxStore.getState().status) === 'optional')
+    await postponeFirstSetup()
   launchSetup(choice, () => void navigate({ replace: true, to: '/' }))
 }
 
-/** "Set up Accounts Payable" entries: App, admin, setup pending or put off. */
+/** "Set up Accounts Payable" entries: App, admin, setup put off (or pending where it is optional). */
 export const useApSetupOffer = () => {
   const environment = useSandboxStore((s) => s.status?.environment)
+  const mode = useSandboxStore((s) => setupModeOf(s.status))
   const configuration = authUserStore((s) => s.session?.configuration)
   const role = authUserStore((s) => s.session?.role)
-  return canOfferApSetup({ configuration, environment, role })
+  return canOfferApSetup({ configuration, environment, mode, role })
 }
 
 /** "Set up DMS" entry in Folders: App, admin, the DMS setup not done or started. */

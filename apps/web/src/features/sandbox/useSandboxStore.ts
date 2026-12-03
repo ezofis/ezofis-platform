@@ -14,7 +14,7 @@ import {
   getSandboxStatus,
   switchEnvironment,
 } from './api'
-import { rememberWorkspaceEnv } from './firstSetup'
+import { rememberWorkspaceEnv, setupModeOf } from './firstSetup'
 
 const CHOICE_KEY = 'ezofis-env-choice'
 const CHOOSER_SHOWN_KEY = 'ezofis-env-chooser-shown'
@@ -167,7 +167,7 @@ const createSandboxStore = () =>
         if (get().routingSignIn) set({ routingSignIn: false })
         return
       }
-      rememberWorkspaceEnv(data.tenantId, data.environment)
+      rememberWorkspaceEnv(data.tenantId, data.environment, setupModeOf(data))
       set({ status: data })
       // Sign-in: while the App's own setup is not finished and it has a sandbox, open the sandbox. Once the App is
       // configured, sign-in stays in the App. Only once per sign-in: an explicit Switch to App is never undone.
@@ -282,7 +282,11 @@ const createSandboxStore = () =>
     setPushTarget: (pushTarget) => set({ pushTarget }),
 
     setStatus: (status) => {
-      rememberWorkspaceEnv(status.tenantId, status.environment)
+      rememberWorkspaceEnv(
+        status.tenantId,
+        status.environment,
+        setupModeOf(status),
+      )
       set({ status })
     },
   }))

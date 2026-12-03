@@ -5,6 +5,7 @@ import authApi from '@/api/auth'
 import AskAI from '@/components/common/ask-ai/AskAI'
 import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
 import ApiPlaygroundPanel from '@/components/playground/ApiPlaygroundPanel'
+import { setupModeOf } from '@/features/sandbox/firstSetup'
 import SandboxOverlays from '@/features/sandbox/SandboxOverlays'
 import {
   SandboxBanner,
@@ -89,16 +90,16 @@ const AppLayout = ({ children }: Props) => {
     // Mount-only (browser refresh). Sign-in already calls userSession before entering the app.
   }, [])
 
-  // Sandbox only: a pending first-run setup starts the Accounts Payable wizard and keeps the user on '/'. The DMS
-  // choice is started by SandboxOverlays. The App never forces the wizard (the first-setup popup asks instead).
+  // Sandbox, and an App without a sandbox: a pending first-run setup starts the Accounts Payable wizard and keeps the
+  // user on '/'. The DMS choice is started by SandboxOverlays. An App with a sandbox asks with a popup instead.
   // Once per workspace load, so leaving the wizard keeps working as before.
-  const workspaceEnv = useSandboxStore((s) => s.status?.environment)
+  const setupMode = useSandboxStore((s) => setupModeOf(s.status))
   const chosenSetup = useSandboxStore((s) => s.status?.chosenSetup)
   const sessionConfiguration = authUserStore((s) => s.session?.configuration)
   const incompleteSetupApplied = useRef(false)
   useEffect(() => {
     if (incompleteSetupApplied.current) return
-    if (workspaceEnv !== 'sandbox' || chosenSetup === 'dms') return
+    if (setupMode !== 'required' || chosenSetup === 'dms') return
     if (sessionConfiguration === undefined || sessionConfiguration === null)
       return
     incompleteSetupApplied.current = true
@@ -109,7 +110,7 @@ const AppLayout = ({ children }: Props) => {
       navigate({ replace: true, to: '/' })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspaceEnv, chosenSetup, sessionConfiguration])
+  }, [setupMode, chosenSetup, sessionConfiguration])
 
   useEffect(() => {
     if (!isAuthenticated) {

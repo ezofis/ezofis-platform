@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import type { User } from '@/schemas/user'
 import { resetUserSessionFetchGate } from '@/api/v6/auth'
 import {
-  knownWorkspaceEnv,
+  knownSetupMode,
   locksUntilSetup,
 } from '@/features/sandbox/firstSetup'
 import { clearClassicRuntimeCookie, isV6Identity } from '@/lib/classic-gateway'
@@ -266,7 +266,7 @@ const authUserStore = create<Store>()((set) => {
         setupStoreState.setRestrictNavigationUntilApSetup(
           locksUntilSetup(
             nextSession.configuration,
-            knownWorkspaceEnv(nextSession.tenantId),
+            knownSetupMode(nextSession.tenantId),
           ),
         )
       }
