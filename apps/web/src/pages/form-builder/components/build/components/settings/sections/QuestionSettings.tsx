@@ -51,6 +51,7 @@ import {
 } from '@/pages/requests/components/workflow-request/utils/fieldRendering'
 import cn from '@/utils/cn'
 import SettingsSection from '../../../../common/SettingsSection'
+import ChoiceCardSettings from './ChoiceCardSettings'
 import FormulaBuilder from './FormulaBuilder'
 import MasterPreselectSettings from './MasterPreselectSettings'
 import { settingHeadingClass, settingLabelClass } from './settingLabelClasses'
@@ -2541,6 +2542,21 @@ const QuestionSettings = ({
                         }
                       />
                     </SettingRow>
+
+                    {isChoice && (
+                      <ChoiceCardSettings
+                        key={activeQuestion.id}
+                        choices={[
+                          ...new Set(
+                            getFieldOptions(activeQuestion).map((o) => o.name),
+                          ),
+                        ]}
+                        details={activeQuestion.settings.specific.optionDetails}
+                        onChange={(optionDetails) =>
+                          updateNested('specific', { optionDetails })
+                        }
+                      />
+                    )}
                   </div>
                 )}
 

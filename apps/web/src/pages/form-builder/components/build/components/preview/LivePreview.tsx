@@ -24,6 +24,8 @@ import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
 import InputTime from '@/components/base/inputs/InputTime'
 import RichTextView from '@/components/base/inputs/RichTextView'
 import BarcodeScannerPanel from '@/components/common/barcode-scanner/BarcodeScannerPanel'
+import ChoiceCards from '@/components/common/ChoiceCards'
+import { hasChoiceCards } from '@/helpers/choiceDetails'
 import CalculatedFieldInput from '@/pages/form-builder/components/common/CalculatedFieldInput'
 import {
   LegacyInlineFieldRenderer,
@@ -1234,58 +1236,70 @@ const LivePreviewChoiceGroup = ({
       </div>
 
       {/* Options Layout */}
-      <div
-        className={cn(
-          'gap-2',
-          isAutoFlex ? 'flex flex-wrap items-center' : 'grid',
-        )}
-        style={
-          !isAutoFlex
-            ? {
-                gridTemplateColumns: `repeat(${optionsPerLine}, minmax(0, 1fr))`,
-              }
-            : undefined
-        }
-      >
-        {allOptions.map((opt, i) => {
-          const isSelected = selectedList.includes(opt)
-          return (
-            <div
-              key={i}
-              className={cn(
-                'flex min-h-[38px] items-center gap-2.5 rounded-lg border px-3 py-2 text-xs transition-all',
-                disabled
-                  ? 'cursor-not-allowed'
-                  : 'cursor-pointer active:scale-[0.99]',
-                isAutoFlex ? 'flex-shrink-0' : '',
-                isSelected
-                  ? 'border-primary-9 bg-primary-1 font-semibold text-primary-9 shadow-2xs'
-                  : 'border-gray-3 bg-surface text-gray-12 hover:border-gray-4 hover:bg-gray-2',
-              )}
-              onClick={() => handleToggle(opt)}
-            >
+      {hasChoiceCards(field, allOptions) ? (
+        <ChoiceCards
+          columns={optionsPerLine}
+          disabled={disabled}
+          field={field}
+          multiple={isMulti}
+          options={allOptions}
+          selected={selectedList}
+          onSelect={handleToggle}
+        />
+      ) : (
+        <div
+          className={cn(
+            'gap-2',
+            isAutoFlex ? 'flex flex-wrap items-center' : 'grid',
+          )}
+          style={
+            !isAutoFlex
+              ? {
+                  gridTemplateColumns: `repeat(${optionsPerLine}, minmax(0, 1fr))`,
+                }
+              : undefined
+          }
+        >
+          {allOptions.map((opt, i) => {
+            const isSelected = selectedList.includes(opt)
+            return (
               <div
+                key={i}
                 className={cn(
-                  'flex size-4 shrink-0 items-center justify-center border transition-colors',
-                  isSingle ? 'rounded-full' : 'rounded-md',
+                  'flex min-h-[38px] items-center gap-2.5 rounded-lg border px-3 py-2 text-xs transition-all',
+                  disabled
+                    ? 'cursor-not-allowed'
+                    : 'cursor-pointer active:scale-[0.99]',
+                  isAutoFlex ? 'flex-shrink-0' : '',
                   isSelected
-                    ? 'border-primary-9 bg-primary-9 text-white'
-                    : 'border-gray-4 bg-surface',
+                    ? 'border-primary-9 bg-primary-1 font-semibold text-primary-9 shadow-2xs'
+                    : 'border-gray-3 bg-surface text-gray-12 hover:border-gray-4 hover:bg-gray-2',
                 )}
+                onClick={() => handleToggle(opt)}
               >
-                {isSelected && (
-                  <Icon
-                    height={10}
-                    name={isSingle ? 'lucide:circle' : 'lucide:check'}
-                    width={10}
-                  />
-                )}
+                <div
+                  className={cn(
+                    'flex size-4 shrink-0 items-center justify-center border transition-colors',
+                    isSingle ? 'rounded-full' : 'rounded-md',
+                    isSelected
+                      ? 'border-primary-9 bg-primary-9 text-white'
+                      : 'border-gray-4 bg-surface',
+                  )}
+                >
+                  {isSelected && (
+                    <Icon
+                      height={10}
+                      name={isSingle ? 'lucide:circle' : 'lucide:check'}
+                      width={10}
+                    />
+                  )}
+                </div>
+                <span className='truncate'>{opt}</span>
               </div>
-              <span className='truncate'>{opt}</span>
-            </div>
-          )
-        })}
-      </div>
+            )
+          })}
+        </div>
+      )}
 
       {/* Custom option adder */}
       {(specific.allowCustomEntries || specific.allowToAddNewOptions) &&
