@@ -70,12 +70,14 @@ public static class StorageProviderNames
     public const string Gcp = "GCP";
     public const string OneDrive = "ONEDRIVE";
     public const string GoogleDrive = "GOOGLE_DRIVE";
+    public const string OnPremShare = "ONPREM_SHARE";
 
     public static string Display(string? code) => StorageRef.NormalizeCode(code) switch
     {
         Gcp => "GCP Storage",
         OneDrive => "OneDrive",
         GoogleDrive => "Google Drive",
+        OnPremShare => "On-premise share",
         _ => "EZOFIS storage"
     };
 }

@@ -102,6 +102,8 @@ internal static class CloudPaths
             StorageProviderNames.GoogleDrive => string.IsNullOrWhiteSpace(ReadSetting(connectorConfigJson, "rootFolderId"))
                 ? Join(DefaultRoot, tenant)
                 : tenant,
+            // On-premise share: EZOFIS/<tenant> under the share path they entered, like the cloud providers.
+            StorageProviderNames.OnPremShare => Join(DefaultRoot, tenant),
             // GCP: EZOFIS/<tenant> in the bucket, like the other providers. Older connectors may carry a prefix: kept.
             _ => Join(ReadSetting(connectorConfigJson, "prefix") is { Length: > 0 } prefix && prefix.Trim('/').Length > 0
                 ? prefix

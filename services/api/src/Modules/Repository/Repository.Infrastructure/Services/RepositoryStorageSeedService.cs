@@ -253,6 +253,14 @@ public sealed class RepositoryStorageSeedService : IRepositoryStorageSeedService
         if (code == StorageProviderNames.Gcp && string.IsNullOrWhiteSpace(Storage.Cloud.CloudPaths.ReadSetting(info.ConfigJson, "bucket")))
             throw new InvalidOperationException("The GCP Storage connector has no bucket set.");
 
+        if (code == StorageProviderNames.OnPremShare)
+        {
+            // No OAuth: the share is reached with the connector's own settings (checked by the connection test).
+            if (string.IsNullOrWhiteSpace(Storage.Cloud.CloudPaths.ReadSetting(info.ConfigJson, "path")))
+                throw new InvalidOperationException("The on-premise share has no path set.");
+            return info;
+        }
+
         if (!hasServiceAccountKey)
             await _connectors.GetAsync(connectorId, withAccessToken: true, cancellationToken); // throws when it needs reconnecting
         return info;
