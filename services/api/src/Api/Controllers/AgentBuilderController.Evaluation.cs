@@ -164,6 +164,12 @@ public sealed partial class AgentBuilderController
             : TryBodyProblem(request) is { } bad ? bad
             : await EvaluationProxy(AgentBuilderRoutes.TestRuns, HttpMethod.Post, $"agents/{slug}/draft/try/{id:D}/turns", request.GetRawText(), "try.turn", id.ToString("D"), cancellationToken);
 
+    /// <summary>The session's current turn: running, or its answer. The screen reads this while a slow turn runs.</summary>
+    [HttpGet("agents/{slug}/draft/try/{session}")]
+    public async Task<IActionResult> TryRead(string slug, string session, CancellationToken cancellationToken) =>
+        !IsSlug(slug) || !Guid.TryParse(session, out var id) ? NotFound()
+            : await EvaluationProxy(AgentBuilderRoutes.TestRuns, HttpMethod.Get, $"agents/{slug}/draft/try/{id:D}", null, "try.read", id.ToString("D"), cancellationToken);
+
     /// <summary>Ends a try session.</summary>
     [HttpDelete("agents/{slug}/draft/try/{session}")]
     public async Task<IActionResult> TryEnd(string slug, string session, CancellationToken cancellationToken) =>

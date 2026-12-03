@@ -1,4 +1,7 @@
 """Agents module A1a: Try it (interactive test) offline: in-memory repository, scripted model."""
+import asyncio
+import time
+
 import pytest
 
 pytest.importorskip("cel_expr_python")
@@ -128,3 +131,50 @@ def test_every_try_route_has_a_permission_key():
 
     for route in try_api.router.routes:
         assert ENDPOINT_ROUTES.get(route.name) in DEFAULT_ROUTE_ACTIONS
+
+
+def _slow(monkeypatch, delay: float):
+    real = try_api._run_turn
+
+    async def slow(*args):
+        await asyncio.sleep(delay)
+        return await real(*args)
+
+    monkeypatch.setattr(try_api, "_run_turn", slow)
+    monkeypatch.setattr(try_api, "WAIT_S", 0.02)
+
+
+def _read_until_done(c, sid):
+    for _ in range(200):
+        t = c.get(f"{AGENT}/draft/try/{sid}", headers=EDITOR).json()["try"]
+        if t["status"] != "running":
+            return t
+        time.sleep(0.02)
+    raise AssertionError("still running")
+
+
+def test_a_slow_turn_answers_running_and_is_read_until_done(tryc, monkeypatch):
+    c = tryc()
+    _slow(monkeypatch, 0.3)
+    t = c.post(AGENT + "/draft/try", json={"message": "alpha request"}, headers=EDITOR).json()["try"]
+    assert t["status"] == "running" and t["output"] is None and t["turn"] == 1 and "admin" not in t
+    busy = c.post(f"{AGENT}/draft/try/{t['session']}/turns", json={"message": "x"}, headers=EDITOR)
+    assert busy.status_code == 409 and busy.json()["detail"]["error"] == "try_running"
+    done = _read_until_done(c, t["session"])
+    assert done["status"] == "done" and done["output"]["decision"] == "qualify" and done["turn"] == 1
+    assert c.post(f"{AGENT}/draft/try/{t['session']}/save-case", json={"name": "Slow"}, headers=EDITOR).status_code == 201
+
+
+def test_running_turns_are_limited_stoppable_and_time_bounded(tryc, monkeypatch):
+    c = tryc()
+    _slow(monkeypatch, 30)
+    ids = [c.post(AGENT + "/draft/try", json={"message": "alpha request"}, headers=EDITOR).json()["try"]["session"] for _ in range(try_api.MAX_RUNNING)]
+    assert c.post(AGENT + "/draft/try", json={"message": "alpha request"}, headers=EDITOR).status_code == 429
+    assert c.delete(f"{AGENT}/draft/try/{ids[0]}", headers=EDITOR).json() == {"ended": True}
+    assert c.get(f"{AGENT}/draft/try/{ids[0]}", headers=EDITOR).status_code == 404
+    monkeypatch.setattr(try_api, "MAX_RUN_S", 0.1)
+    sid = c.post(AGENT + "/draft/try", json={"message": "alpha request"}, headers=EDITOR).json()["try"]["session"]
+    stopped = _read_until_done(c, sid)
+    assert stopped["status"] == "failed" and "too long" in stopped["summary"]
+    for other in ids[1:]:
+        c.delete(f"{AGENT}/draft/try/{other}", headers=EDITOR)

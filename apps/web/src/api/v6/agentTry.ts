@@ -93,7 +93,7 @@ export interface TryInputs {
   versionId?: string
 }
 
-export type TryStatus = 'done' | 'failed' | 'needs_review'
+export type TryStatus = 'done' | 'failed' | 'needs_review' | 'running'
 
 export type TryTarget = 'draft' | 'published'
 
@@ -151,7 +151,11 @@ export const normalizeTryAnswer = (raw: unknown): TryAnswer => {
   const version = rec(ran.version)
   const admin = rec(t.admin)
   const status: TryStatus =
-    t.status === 'failed' || t.status === 'needs_review' ? t.status : 'done'
+    t.status === 'failed' ||
+    t.status === 'needs_review' ||
+    t.status === 'running'
+      ? t.status
+      : 'done'
   const output = rec(t.output)
   return {
     admin: Object.keys(admin).length
@@ -227,6 +231,17 @@ export const agentTryApi = {
     } catch {
       return false
     }
+  },
+
+  /** The session's current turn: still `running`, or its answer. */
+  read(slug: string, session: string) {
+    return call(async () => {
+      const { data } = await axiosV6.get(
+        `${tryPath(slug)}/${encodeURIComponent(session)}`,
+        { skipCancellation: true },
+      )
+      return normalizeTryAnswer(data)
+    })
   },
 
   saveCase(slug: string, session: string, body: SaveTryCaseBody) {

@@ -8,15 +8,19 @@ import {
 } from '@/api/v6/agentTry'
 import { endsSession, type TryTurn } from './tryItModel'
 
+export const POLL_MS = 3000
+const MAX_READ_FAILURES = 5
+
 /**
  * One try session on one agent. Run starts a session (turn 1); a follow-up
- * adds a turn to it. The session is ended on the server when the person
+ * adds a turn to it. A slow turn answers `running` and is read until it ends. The session is ended on the server when the person
  * clears it, leaves the tab, or opens another agent.
  */
 export const useTrySession = (slug: string) => {
   const [turns, setTurns] = useState<TryTurn[]>([])
   const [error, setError] = useState<null | TryError>(null)
   const [pending, setPending] = useState(false)
+  const [working, setWorking] = useState(false)
   const session = useRef<null | string>(null)
   const alive = useRef(true)
 
@@ -33,6 +37,34 @@ export const useTrySession = (slug: string) => {
       endCurrent()
     }
   }, [endCurrent])
+
+  /** Reads a running turn until it ends. Null when the person cleared or left. */
+  const waitFor = useCallback(
+    async (id: string) => {
+      let failures = 0
+      for (;;) {
+        await new Promise((resolve) => setTimeout(resolve, POLL_MS))
+        if (!alive.current || session.current !== id) return null
+        try {
+          const next = await agentTryApi.read(slug, id)
+          if (!alive.current || session.current !== id) return null
+          if (next.status !== 'running') return next
+          failures = 0
+        } catch (e) {
+          if (!alive.current || session.current !== id) return null
+          // One lost reply must not lose a run that takes minutes.
+          failures += 1
+          if (
+            endsSession(toTryError(e).code) ||
+            failures >= MAX_READ_FAILURES
+          ) {
+            throw e
+          }
+        }
+      }
+    },
+    [slug],
+  )
 
   const send = useCallback(
     async (
@@ -51,7 +83,7 @@ export const useTrySession = (slug: string) => {
         }
         const followUp = Boolean(opts.followUp && session.current)
         if (!followUp) endCurrent()
-        const answer = followUp
+        let answer = followUp
           ? await agentTryApi.turn(slug, session.current as string, full)
           : await agentTryApi.start(slug, full, opts.target ?? 'draft')
         if (!alive.current) {
@@ -60,6 +92,12 @@ export const useTrySession = (slug: string) => {
           return null
         }
         session.current = answer.session
+        if (answer.status === 'running') {
+          setWorking(true)
+          const finished = await waitFor(answer.session)
+          if (!finished) return null
+          answer = finished
+        }
         const turn: TryTurn = {
           answer,
           fileNames: (full.files ?? []).map((f) => f.name),
@@ -74,10 +112,13 @@ export const useTrySession = (slug: string) => {
         setError(err)
         return null
       } finally {
-        if (alive.current) setPending(false)
+        if (alive.current) {
+          setPending(false)
+          setWorking(false)
+        }
       }
     },
-    [endCurrent, slug],
+    [endCurrent, slug, waitFor],
   )
 
   const clear = useCallback(() => {
@@ -92,6 +133,7 @@ export const useTrySession = (slug: string) => {
     pending,
     send,
     turns,
+    working,
     hasSession: () => Boolean(session.current),
     sessionId: () => session.current,
   }

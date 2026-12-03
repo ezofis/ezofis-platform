@@ -2,7 +2,8 @@
 
 A session keeps the turns of one interactive test so a follow-up can hand the agent the earlier turns. It lives in the memory of this process only:
 30 minutes since the last turn, at most 20 turns, at most 200 sessions. A restart (or another instance) answers ``session_expired``, which the
-screen shows as "This test session ended". A session belongs to the person who started it, for one agent and one version.
+screen shows as "This test session ended". A session belongs to the person who started it, for one agent and one version. A turn runs as a task of this process; while it runs the session
+does not expire.
 """
 from __future__ import annotations
 
@@ -33,6 +34,13 @@ class TrySession:
     version_id: str
     touched: float
     turns: list[Turn] = field(default_factory=list)
+    task: Optional[Any] = None      # the turn being run (asyncio.Task), or the last one
+    answer: Optional[dict[str, Any]] = None  # the answer of the last finished turn
+    ran: Optional[dict[str, Any]] = None
+
+    @property
+    def running(self) -> bool:
+        return self.task is not None and not self.task.done()
 
 
 class TrySessions:
@@ -42,8 +50,14 @@ class TrySessions:
 
     def _sweep(self) -> None:
         now = self._clock()
-        for k in [k for k, s in self._items.items() if now - s.touched > TTL_S]:
+        for k in [k for k, s in self._items.items() if now - s.touched > TTL_S and not s.running]:
             del self._items[k]
+
+    def now(self) -> float:
+        return self._clock()
+
+    def running_count(self, tenant_id: str) -> int:
+        return sum(1 for s in self._items.values() if s.tenant_id == tenant_id and s.running)
 
     def full(self) -> bool:
         self._sweep()
@@ -63,7 +77,9 @@ class TrySessions:
         return s
 
     def end(self, session_id: str) -> None:
-        self._items.pop(session_id, None)
+        s = self._items.pop(session_id, None)
+        if s is not None and s.running:
+            s.task.cancel()
 
 
 def sessions_for(app_state: Any) -> TrySessions:

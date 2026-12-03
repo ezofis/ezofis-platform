@@ -13,6 +13,7 @@ import { renderWithProviders } from '@/test-utils/renderWithProviders'
 const mocks = vi.hoisted(() => ({
   api: {
     end: vi.fn(),
+    read: vi.fn(),
     saveCase: vi.fn(),
     start: vi.fn(),
     turn: vi.fn(),
@@ -372,5 +373,32 @@ describe('TryItTab', () => {
       'purchase-triage',
       answer().session,
     )
+  })
+
+  it('reads a slow run until it ends', async () => {
+    vi.useFakeTimers()
+    try {
+      mocks.api.start.mockResolvedValue(
+        answer({ output: null, status: 'running' }),
+      )
+      mocks.api.read.mockResolvedValue(answer({ summary: 'Finished now.' }))
+      renderTab()
+      typeMessage('Hello.')
+      await run()
+      expect(screen.getByTestId('try-working')).toBeTruthy()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3000)
+      })
+      expect(mocks.api.read).toHaveBeenCalledWith(
+        'purchase-triage',
+        answer().session,
+      )
+      expect(screen.getByTestId('try-summary').textContent).toBe(
+        'Finished now.',
+      )
+      expect(screen.queryByTestId('try-working')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

@@ -44,6 +44,7 @@ public class AgentBuilderEvaluationTests
         ("why", new[] { "edit" }, c => c.EvaluationCase("ftl-qualify", EvalId, CaseId, default), HttpMethod.Get, $"agents/ftl-qualify/evaluations/{EvalId}/cases/{CaseId}"),
         ("try start", new[] { "create" }, c => c.TryStart("ftl-qualify", Obj("{\"message\":\"hi\"}"), default), HttpMethod.Post, "agents/ftl-qualify/draft/try"),
         ("try turn", new[] { "create" }, c => c.TryTurn("ftl-qualify", EvalId, Obj("{\"message\":\"hi\"}"), default), HttpMethod.Post, $"agents/ftl-qualify/draft/try/{EvalId}/turns"),
+        ("try read", new[] { "create" }, c => c.TryRead("ftl-qualify", EvalId, default), HttpMethod.Get, $"agents/ftl-qualify/draft/try/{EvalId}"),
         ("try end", new[] { "create" }, c => c.TryEnd("ftl-qualify", EvalId, default), HttpMethod.Delete, $"agents/ftl-qualify/draft/try/{EvalId}"),
         ("try save case", new[] { "edit" }, c => c.TrySaveCase("ftl-qualify", EvalId, Obj("{\"name\":\"n\"}"), default), HttpMethod.Post, $"agents/ftl-qualify/draft/try/{EvalId}/save-case"),
         ("readiness", new[] { "view" }, c => c.PublishReadiness("ftl-qualify", default), HttpMethod.Get, "agents/ftl-qualify/publish-readiness"),
