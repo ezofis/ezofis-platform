@@ -126,22 +126,3 @@ export const getOnPremShare = async (
     return null
   }
 }
-
-/** The folders a new storage link saves under: "EZOFIS" and the tenant's own folder. Null when it cannot be read. */
-export const getStorageTenantFolder = async (): Promise<{
-  root: string
-  tenantFolder: string
-} | null> => {
-  try {
-    const { data } = await axiosV6.get(
-      '/repositories/storage-providers/tenant-folder',
-      { headers: tenantHeaders() },
-    )
-    const tenantFolder = String(data?.tenantFolder ?? '')
-    return tenantFolder
-      ? { root: String(data?.root ?? 'EZOFIS'), tenantFolder }
-      : null
-  } catch {
-    return null
-  }
-}

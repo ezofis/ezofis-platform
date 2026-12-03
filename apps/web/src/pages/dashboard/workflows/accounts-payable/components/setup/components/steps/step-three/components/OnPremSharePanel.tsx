@@ -4,7 +4,6 @@ import type { Option } from '@/types/option'
 import { testStorageConnection } from '@/api/connector'
 import {
   getOnPremShare,
-  getStorageTenantFolder,
   ON_PREM_SHARE_PROVIDER_CODE,
   type OnPremShareInput,
   saveOnPremShare,
@@ -101,21 +100,6 @@ const OnPremSharePanel = ({
   const [check, setCheck] = useState<CheckState>(
     isConnected ? { kind: 'ok' } : { kind: 'idle' },
   )
-  const [tenantFolder, setTenantFolder] = useState<{
-    root: string
-    tenantFolder: string
-  } | null>(null)
-
-  // The real EZOFIS/<tenant> folders for the "saved like this" preview.
-  useEffect(() => {
-    let active = true
-    getStorageTenantFolder().then((folder) => {
-      if (active) setTenantFolder(folder)
-    })
-    return () => {
-      active = false
-    }
-  }, [])
 
   // Coming back to this step: show the saved share.
   useEffect(() => {
@@ -235,16 +219,16 @@ const OnPremSharePanel = ({
       {/* Where an invoice lands */}
       <div className='rounded-md bg-gray-2 px-3 py-2.5'>
         <p className='text-12 text-gray-10'>
-          {t`An invoice will be saved like this.`}
+          {t`An invoice will be saved like this. EZOFIS and your company folder come first, then your repository folders. They are created for you.`}
         </p>
         <div className='mt-2 flex flex-wrap items-center gap-1.5 text-12 text-gray-12'>
           <span className='rounded-md bg-primary-2 px-2 py-0.5 font-medium text-gray-12'>
             {base || t`Your share path`}
           </span>
           <Icon className='size-3 text-gray-8' name='lucide:chevron-right' />
-          <span>{tenantFolder?.root ?? 'EZOFIS'}</span>
+          <span>EZOFIS</span>
           <Icon className='size-3 text-gray-8' name='lucide:chevron-right' />
-          <span>{tenantFolder?.tenantFolder ?? t`Your tenant`}</span>
+          <span>{t`Your company`}</span>
           <Icon className='size-3 text-gray-8' name='lucide:chevron-right' />
           <span>{t`Accounts Payable`}</span>
           <Icon className='size-3 text-gray-8' name='lucide:chevron-right' />
