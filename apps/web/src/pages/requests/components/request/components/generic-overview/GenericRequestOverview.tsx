@@ -66,6 +66,7 @@ import { isStageFormView } from '@/pages/requests/utils/stageFormView'
 import {
   computeWorkflowStages,
   listWorkflowStages,
+  offersFormOnInitiate,
   type WorkflowStageStep,
 } from '@/pages/requests/utils/workflow.utils'
 import authUserStore from '@/stores/authUserStore'
@@ -376,6 +377,8 @@ const DocumentApprovalSplitLayout = ({
   )
 }
 
+const FORM_DATA_TAB = 'form_data'
+
 const DocumentFormSplitLayout = ({
   attachments,
   attachmentsCount,
@@ -383,6 +386,7 @@ const DocumentFormSplitLayout = ({
   attachmentsNode,
   commentsCount,
   commentsNode,
+  formDataNode,
   formModel,
   formNode,
   hiddenFieldIds,
@@ -405,6 +409,9 @@ const DocumentFormSplitLayout = ({
   attachmentsNode?: ReactNode
   commentsCount?: number
   commentsNode?: ReactNode
+  // Workflow with "Show form on initiate": the form's values, shown in a Form
+  // Data tab before Attachments. Left out for other workflows.
+  formDataNode?: ReactNode
   formModel?: Record<string, any>
   formNode: ReactNode
   hiddenFieldIds?: Set<string>
@@ -771,6 +778,14 @@ const DocumentFormSplitLayout = ({
     ],
   )
 
+  const formDataTab = useMemo(
+    () =>
+      formDataNode
+        ? { icon: 'tabler:forms', id: FORM_DATA_TAB, label: t`Form Data` }
+        : null,
+    [formDataNode, t],
+  )
+
   const standardTabs = useMemo(
     () =>
       [
@@ -782,6 +797,7 @@ const DocumentFormSplitLayout = ({
               label: t`Line Items`,
             }
           : null,
+        formDataTab,
         {
           count: attachmentsCount,
           icon: 'tabler:paperclip',
@@ -801,7 +817,7 @@ const DocumentFormSplitLayout = ({
         id: string
         label: string
       }>,
-    [attachmentsCount, commentsCount, lineItemsNode, t],
+    [attachmentsCount, commentsCount, formDataTab, lineItemsNode, t],
   )
 
   const tabs = useMemo(() => {
@@ -814,6 +830,7 @@ const DocumentFormSplitLayout = ({
     }))
     return [
       ...agentTabs,
+      ...(formDataTab ? [formDataTab] : []),
       {
         count: attachmentsCount,
         icon: 'tabler:paperclip',
@@ -832,6 +849,7 @@ const DocumentFormSplitLayout = ({
     agentResponseTabs,
     attachmentsCount,
     commentsCount,
+    formDataTab,
     hasAgentResponseTabs,
     hasAgents,
     standardTabs,
@@ -1122,6 +1140,11 @@ const DocumentFormSplitLayout = ({
               {taskNode}
               {formNode}
             </div>
+          ) : activeTab === FORM_DATA_TAB && formDataNode ? (
+            <div className='flex min-h-0 flex-1 flex-col overflow-y-auto p-4'>
+              {taskNode}
+              {formDataNode}
+            </div>
           ) : activeTab === 'attachments' && attachmentsNode ? (
             // Attachments has no scroll of its own here (no onClose): this tab scrolls the list.
             <div className='flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-4 pb-4'>
@@ -1245,6 +1268,12 @@ const GenericRequestOverview = ({
     attachments.length === 0 &&
     !(selectedItem || storeSelectedItem)?._localFileUrl &&
     !(selectedItem || storeSelectedItem)?.itemId
+  // Workflow set to Document & Form with "Show form on initiate": the request
+  // also gets a Form Data tab (before Attachments) with the form's values.
+  const showFormDataTab = useMemo(
+    () => offersFormOnInitiate(rawWorkflowData),
+    [rawWorkflowData],
+  )
 
   // Form Settings → Form Layout (Classic / Single page), as on New Request.
   const formLayout = useMemo(
@@ -1936,6 +1965,39 @@ const GenericRequestOverview = ({
                   workflowId={workflowId}
                   enabled
                 />
+              }
+              formDataNode={
+                showFormDataTab ? (
+                  // The form as filled in, laid out like the form view: its
+                  // panels and layout, the form's own settings/rules first,
+                  // then this stage's hidden/read-only fields on top.
+                  <WorkflowFormRenderer
+                    attachments={attachments}
+                    currentActivityId={currentActivityId}
+                    disableOwnScroll={true}
+                    formModel={formModel}
+                    hasAttemptedSubmit={missingMandatoryFieldIds.size > 0}
+                    hiddenFieldIds={hiddenFieldIds}
+                    instanceId={instanceId}
+                    layout={formLayout}
+                    panels={panels}
+                    preparePhase={preparePhase}
+                    preparingFieldId={preparingFieldId}
+                    readOnlyFieldIds={readOnlyFieldIds}
+                    repositoryId={repositoryId}
+                    stageEditableFieldIds={stageEditableFieldIds}
+                    viewOnly={viewOnly}
+                    workflowId={workflowId}
+                    missingMandatoryFieldIds={
+                      missingMandatoryFieldIds.size > 0
+                        ? missingMandatoryFieldIds
+                        : undefined
+                    }
+                    onFieldChange={onFieldChange}
+                    onOpenAttachment={openAttachmentFromForm}
+                    onRequestUpload={viewOnly ? undefined : handleRequestUpload}
+                  />
+                ) : undefined
               }
               formNode={
                 <WorkflowFormRenderer
