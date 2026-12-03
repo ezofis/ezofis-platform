@@ -1,7 +1,9 @@
 import type { Option } from '@/types/option'
+import { evaluateFormRules } from '@/pages/form-builder/helpers/ruleEngine'
 import {
   buildSyntheticField,
   getFieldOptions,
+  isFieldFilled,
   isFieldHidden,
   isFieldRequired,
   mapOcrFieldsToModel,
@@ -555,6 +557,30 @@ export const applyRepoMandatoryToFormPanels = (
       ? { ...panel, fields: [...(panel.fields || []), ...extraFields] }
       : panel,
   )
+}
+
+// Required form fields that are still empty. Visibility matches the rendered
+// form, so a field hidden by its own or its section's logic never blocks.
+export const getMissingPortalRequiredFields = (
+  panels: FormPanel[],
+  formModel: Record<string, unknown>,
+  hiddenFieldIds?: Set<string>,
+): FormControl[] => {
+  const states = evaluateFormRules(panels, formModel)
+  return panels
+    .flatMap((panel) => panel.fields || [])
+    .filter((field) => {
+      const fieldId = String(field.id || '')
+      const jsonId = String(field.jsonId || '')
+      if (hiddenFieldIds?.has(fieldId)) return false
+      if (jsonId && hiddenFieldIds?.has(jsonId)) return false
+      const state = states[fieldId]
+      if (state ? !state.visible : isFieldHidden(field)) return false
+      if (!isFieldRequired(field)) return false
+      const value =
+        formModel[fieldId] ?? (jsonId ? formModel[jsonId] : undefined)
+      return !isFieldFilled(field, value)
+    })
 }
 
 export const buildPortalFormModel = (

@@ -41,9 +41,6 @@ import {
   getMissingMandatoryFields,
   getRepoFieldValue,
   hydrateFormModel,
-  isFieldFilled,
-  isFieldHidden,
-  isFieldRequired,
   mergeOcrFieldHints,
   stringifyFieldValue,
   syntheticFieldId,
@@ -79,6 +76,7 @@ import {
   applyOcrFieldListToAnswers,
   applyRepoMandatoryToFormPanels,
   buildPortalFormModel,
+  getMissingPortalRequiredFields,
   isAnswerFilled,
   mergeExtractedAnswers,
   parseInboxFormData,
@@ -567,26 +565,13 @@ const PortalWizard = ({
       if (!ids.has(descriptor.fieldId) || !descriptor.matchedFieldId) return
       ids.add(descriptor.matchedFieldId)
     })
-    formPanels.forEach((panel) => {
-      ;(panel.fields || []).forEach((field) => {
-        const fieldId = String(field.id || '')
-        const jsonId = String(field.jsonId || '')
-        if (
-          hiddenFileFieldIds?.has(fieldId) ||
-          (jsonId && hiddenFileFieldIds?.has(jsonId)) ||
-          isFieldHidden(field) ||
-          !isFieldRequired(field)
-        ) {
-          return
-        }
-        const value =
-          portalFormModel[fieldId] ??
-          (jsonId ? portalFormModel[jsonId] : undefined)
-        if (!isFieldFilled(field, value)) {
-          if (fieldId) ids.add(fieldId)
-          if (jsonId) ids.add(jsonId)
-        }
-      })
+    getMissingPortalRequiredFields(
+      formPanels,
+      portalFormModel,
+      hiddenFileFieldIds,
+    ).forEach((field) => {
+      if (field.id) ids.add(String(field.id))
+      if (field.jsonId) ids.add(String(field.jsonId))
     })
     return ids
   }, [fillableRepoDescriptors, formPanels, hiddenFileFieldIds, portalFormModel])
@@ -1144,25 +1129,12 @@ const PortalWizard = ({
       seen.add(key)
       labels.push(label)
     }
-    formPanels.forEach((panel) => {
-      ;(panel.fields || []).forEach((field) => {
-        const fieldId = String(field.id || '')
-        const jsonId = String(field.jsonId || '')
-        if (
-          hiddenFileFieldIds?.has(fieldId) ||
-          (jsonId && hiddenFileFieldIds?.has(jsonId)) ||
-          isFieldHidden(field) ||
-          !isFieldRequired(field)
-        ) {
-          return
-        }
-        const value =
-          portalFormModel[fieldId] ??
-          (jsonId ? portalFormModel[jsonId] : undefined)
-        if (!isFieldFilled(field, value)) {
-          add(String(field.label || field.name || t`Required field`))
-        }
-      })
+    getMissingPortalRequiredFields(
+      formPanels,
+      portalFormModel,
+      hiddenFileFieldIds,
+    ).forEach((field) => {
+      add(String(field.label || field.name || t`Required field`))
     })
     missingMandatoryFields.forEach((name) => add(name))
     return labels
