@@ -296,6 +296,9 @@ class Settings(BaseSettings):
     # Catalog + tenant_agent_* tables instead of disk/SQLite. Disk remains
     # seed source and fallback when Catalog packs are empty.
     agent_packs_from_db: bool = True
+    # Agents whose skill pack lives only in the Catalog (comma-separated, e.g. "ocr"): the start-up sync leaves their
+    # rows alone (no overwrite from disk, no switching off), so edits made in the database or the console stay.
+    agent_packs_db_only: str = ""
     # When true, ApSkillRunner resolves default skill order / pipeline knobs
     # from Catalog platform_ap_pipeline + tenant_ap_pipeline. Default true
     # (Phase 2 — pipeline from DB). Rollback: AP_PIPELINE_FROM_DB=false.

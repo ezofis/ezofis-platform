@@ -581,11 +581,27 @@ class AgentPackStore:
             )
 
 
+def db_only_agents(settings: Any = None) -> frozenset[str]:
+    """Agents listed in agent_packs_db_only (comma-separated): their packs are never synced from disk."""
+    if settings is None:
+        from app.config import get_settings
+
+        settings = get_settings()
+    raw = str(getattr(settings, "agent_packs_db_only", "") or "")
+    return frozenset(part.strip().lower() for part in raw.split(",") if part.strip())
+
+
 async def seed_platform_packs_from_disk(catalog: CatalogStore, *, settings: Any = None) -> dict[str, int]:
     """Upsert disk SKILL.md + rules/*.mdc into platform_* tables; rows for deleted files are deactivated."""
     store = AgentPackStore(catalog)
     counts: dict[str, int] = {}
+    db_only = db_only_agents(settings)
     for agent in _PACK_AGENTS:
+        if agent in db_only:
+            # The Catalog is the only source for this pack: leave its rows as they are.
+            counts[agent] = 0
+            logger.info("agent_packs_seed_skipped_db_only", extra={"agent": agent})
+            continue
         try:
             pack_dir = resolve_pack_dir_from_settings(agent, settings)
         except Exception:
