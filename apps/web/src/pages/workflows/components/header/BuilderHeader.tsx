@@ -12,9 +12,12 @@ import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import showToast from '@/components/base/toast/showToast'
+import AiBrandIcon from '@/components/common/AiBrandIcon'
 import { getSettingsReturnPath } from '@/pages/settings/helpers/settingsNavigation'
 import cn from '@/utils/cn'
+import useAskAiStore from '../../stores/useAskAiStore'
 import useWorkflowStore from '../../stores/useWorkflowStore'
+import { ASK_AI_ENABLED } from '../../utils/askAi'
 import { validateBusinessHours } from '../../utils/businessHours'
 import { validateDataSync } from '../../utils/dataIntegrationMapping'
 import { exportWorkflow } from '../../utils/exportWorkflow'
@@ -424,6 +427,7 @@ const BuilderHeader = () => {
       </div>
 
       <div className='flex shrink-0 items-center gap-2'>
+        {ASK_AI_ENABLED && <AskAiButton />}
         <IconButton
           ariaLabel={t`Workflow settings`}
           color='gray'
@@ -503,3 +507,28 @@ function useHasUnsavedChanges() {
 
 BuilderHeader.displayName = 'BuilderHeader'
 export default BuilderHeader
+
+/** Opens the Ask AI bar at the bottom of the canvas. */
+function AskAiButton() {
+  const { t } = useLingui()
+  const isOpen = useAskAiStore((s) => s.isOpen)
+  const toggle = useAskAiStore((s) => s.toggle)
+  return (
+    <button
+      aria-label={t`Ask AI`}
+      aria-pressed={isOpen}
+      title={t`Ask EZOFIS AI about this workflow`}
+      type='button'
+      className={cn(
+        'flex h-9 items-center gap-1.5 rounded-lg border px-3 text-13 font-medium transition-colors duration-150 active:scale-[0.98]',
+        isOpen
+          ? 'border-primary-7 bg-primary-3 text-primary-11'
+          : 'border-primary-5 bg-primary-1 text-primary-11 hover:bg-primary-2',
+      )}
+      onClick={toggle}
+    >
+      <AiBrandIcon className='size-4' />
+      {t`Ask AI`}
+    </button>
+  )
+}

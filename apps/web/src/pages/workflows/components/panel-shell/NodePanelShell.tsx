@@ -10,6 +10,8 @@ import Tab from '@/components/base/tabs/Tab'
 import Tabs from '@/components/base/tabs/Tabs'
 import cn from '@/utils/cn'
 import type { PanelChrome, PanelIssue, PanelTab } from './types'
+import { ASK_AI_ENABLED } from '../../utils/askAi'
+import StepAiBox from '../ask-ai/StepAiBox'
 
 interface Props<TabId extends string> {
   activeTab: TabId
@@ -43,6 +45,9 @@ export default function NodePanelShell<TabId extends string>({
   onTabChange,
 }: Props<TabId>) {
   const { t } = useLingui()
+  // Kept here, not in the tab body, so switching tabs doesn't reset them.
+  const [aiOpen, setAiOpen] = useState(true)
+  const [aiDismissed, setAiDismissed] = useState<string[]>([])
   const firstIssue = issues[0]
   const firstMessage = firstIssue?.message ?? ''
   const issueCount = issues.length
@@ -176,6 +181,16 @@ export default function NodePanelShell<TabId extends string>({
         key={activeTab}
         role='tabpanel'
       >
+        {ASK_AI_ENABLED && (
+          <StepAiBox
+            dismissed={aiDismissed}
+            isOpen={aiOpen}
+            issues={issues}
+            onDismiss={(message) => setAiDismissed((d) => [...d, message])}
+            onFix={onTabChange}
+            onToggle={() => setAiOpen((o) => !o)}
+          />
+        )}
         {children}
       </div>
 

@@ -1,0 +1,452 @@
+import type { Node } from '@xyflow/react'
+import { useLingui } from '@lingui/react/macro'
+import { useEdges, useNodes } from '@xyflow/react'
+import { useEffect, useRef, useState } from 'react'
+import Button from '@/components/base/button/Button'
+import IconButton from '@/components/base/button/IconButton'
+import Icon from '@/components/base/icon/Icon'
+import AiBrandIcon from '@/components/common/AiBrandIcon'
+import cn from '@/utils/cn'
+import useAskAiStore from '../../stores/useAskAiStore'
+import useWorkflowStore from '../../stores/useWorkflowStore'
+import { orderSteps, routeAskQuestion } from '../../utils/askAi'
+import { countStepIssues, getStepKind } from '../../utils/stepIssues'
+import useStepKindLabels from '../nodes/useStepKindLabels'
+import showNotConnected from './showNotConnected'
+
+interface Answer {
+  done: boolean
+  items: AnswerItem[]
+  lead: string
+  meta: string[]
+  title: string
+  /** Primary action; every one ends in the "not connected yet" toast. */
+  applyLabel?: string
+  /** A preview of where new steps would go. */
+  flow?: { isNew: boolean; label: string }[]
+}
+
+interface AnswerItem {
+  key: string
+  mark: string
+  text: string
+  title: string
+  tone: Tone
+  /** Opens this step's settings. */
+  node?: Node
+  tag?: string
+}
+
+type Tone = 'new' | 'ok' | 'plain' | 'warn'
+
+const stepName = (node: Node) =>
+  String(node.data?.label || node.data?.name || node.id)
+
+/**
+ * The Ask AI bar at the bottom of the canvas. UI only for now: answers are
+ * built from the steps on the canvas, and applying one shows a "not
+ * connected yet" toast. Nothing is sent or changed.
+ */
+export default function AskAiBar() {
+  const { t } = useLingui()
+  const nodes = useNodes()
+  const edges = useEdges()
+  const kindLabels = useStepKindLabels()
+  const workflowName = useWorkflowStore((s) => s.workflowName)
+  const { ask, close, isOpen, open, question, reset } = useAskAiStore()
+  const [draft, setDraft] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  // The header button opens the bar; put the cursor in it.
+  useEffect(() => {
+    if (isOpen && !question) inputRef.current?.focus()
+  }, [isOpen, question])
+
+  const steps = orderSteps(nodes, edges)
+  const issueSteps = steps
+    .map((node) => ({ count: countStepIssues(node, nodes, edges), node }))
+    .filter((s) => s.count > 0)
+  const totalIssues = issueSteps.reduce((sum, s) => sum + s.count, 0)
+  const stepCount = steps.length
+  const issueStepCount = issueSteps.length
+  const name = workflowName || t`this workflow`
+
+  const send = (text: string) => {
+    const q = text.trim()
+    if (!q) return
+    ask(q)
+    setDraft('')
+  }
+
+  const openStep = (node: Node) => {
+    useWorkflowStore.getState().selectNode(node)
+  }
+
+  const buildAnswer = (q: string): Answer => {
+    const kind = routeAskQuestion(q)
+
+    if (kind === 'fix') {
+      if (!issueSteps.length)
+        return {
+          done: true,
+          items: [],
+          lead: t`Every step has what it needs. I'll speak up if something changes.`,
+          meta: [t`Checked ${stepCount} steps`],
+          title: t`Nothing to fix`,
+        }
+      return {
+        done: false,
+        items: issueSteps.map(({ count, node }, i) => ({
+          key: node.id,
+          mark: '!',
+          node,
+          tag: count === 1 ? t`1 to fix` : t`${count} to fix`,
+          text: t`Open the step to see what is missing.`,
+          title: stepName(node) || String(i + 1),
+          tone: 'warn',
+        })),
+        lead: t`These steps still need settings before the workflow can run.`,
+        meta: [t`Checked ${stepCount} steps`, t`${totalIssues} to fix`],
+        title:
+          issueSteps.length === 1
+            ? t`1 step needs attention`
+            : t`${issueStepCount} steps need attention`,
+      }
+    }
+
+    if (kind === 'plan') {
+      const last = steps.filter((n) => getStepKind(n.data) !== 'end').at(-1)
+      const end = steps.find((n) => getStepKind(n.data) === 'end')
+      const lastName = last ? stepName(last) : t`Start`
+      const endName = end ? stepName(end) : t`End`
+      return {
+        applyLabel: t`Apply plan`,
+        done: false,
+        flow: [
+          { isNew: false, label: lastName },
+          { isNew: true, label: t`New step` },
+          { isNew: false, label: endName },
+        ],
+        items: [
+          {
+            key: 'add',
+            mark: '1',
+            tag: t`New step`,
+            text: t`Based on: “${q}”`,
+            title: t`Add a step after ${lastName}`,
+            tone: 'new',
+          },
+          {
+            key: 'settings',
+            mark: '2',
+            tag: t`After applying`,
+            text: t`I could not tell every setting from your question.`,
+            title: t`You finish the settings`,
+            tone: 'warn',
+          },
+        ],
+        lead: t`Here is what I would change. Nothing changes until you apply it.`,
+        meta: [t`1 new step`, t`Sample answer`],
+        title: t`Plan: ${q}`,
+      }
+    }
+
+    return {
+      done: totalIssues === 0,
+      items: steps.map((node, i) => {
+        const stepKind = getStepKind(node.data)
+        const fix = countStepIssues(node, nodes, edges)
+        return {
+          key: node.id,
+          mark: String(i + 1),
+          node,
+          tag: fix ? (fix === 1 ? t`1 to fix` : t`${fix} to fix`) : undefined,
+          text: (stepKind && kindLabels[stepKind]) || t`Step`,
+          title: stepName(node),
+          tone: fix ? 'warn' : 'plain',
+        }
+      }),
+      lead: t`The steps in the order a request meets them. Open any step to see its settings.`,
+      meta: [
+        t`Read ${stepCount} steps`,
+        totalIssues ? t`${totalIssues} to fix` : t`All set`,
+      ],
+      title: t`How “${name}” works`,
+    }
+  }
+
+  const answer = question ? buildAnswer(question) : null
+
+  const chips: { label: string; warn?: boolean }[] = [
+    { label: t`Explain this workflow` },
+    ...(totalIssues ? [{ label: t`What should I fix?`, warn: true }] : []),
+    { label: t`Add a Slack alert when rejected` },
+    { label: t`Post approved requests to SAP` },
+  ]
+
+  return (
+    <div className='pointer-events-none absolute inset-x-0 bottom-5 z-20 flex justify-center px-20'>
+      <div className='pointer-events-auto flex w-full max-w-[660px] flex-col overflow-hidden rounded-2xl border border-gray-3 bg-surface shadow-lg'>
+        {isOpen && (
+          <div className='animate-in fade-in slide-in-from-bottom-2 flex max-h-[min(460px,55vh)] flex-col gap-3 overflow-y-auto border-b border-gray-3 p-4 duration-200'>
+            {answer ? (
+              <AnswerView
+                answer={answer}
+                question={question ?? ''}
+                onBack={reset}
+                onClose={close}
+                onOpenStep={openStep}
+              />
+            ) : (
+              <>
+                <div className='flex items-start gap-3'>
+                  <span className='flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary-2'>
+                    <AiBrandIcon className='size-5' />
+                  </span>
+                  <div className='flex min-w-0 flex-1 flex-col gap-0.5'>
+                    <span className='font-poppins text-15 font-semibold text-gray-13'>
+                      {t`What would you like to do?`}
+                    </span>
+                    <span className='text-13 text-gray-10'>
+                      {t`Ask in plain words. I can explain this workflow, find what is missing, or plan new steps. Nothing changes until you apply it.`}
+                    </span>
+                  </div>
+                  <IconButton
+                    ariaLabel={t`Close Ask AI`}
+                    color='gray'
+                    icon='lucide:x'
+                    tooltip={t`Close`}
+                    variant='ghost'
+                    onClick={close}
+                  />
+                </div>
+                <div className='flex flex-wrap gap-2'>
+                  {chips.map((chip) => (
+                    <button
+                      key={chip.label}
+                      type='button'
+                      className={cn(
+                        'rounded-full border px-3 py-1.5 text-12 font-medium transition-colors duration-150 active:scale-[0.98]',
+                        chip.warn
+                          ? 'border-orange-6 bg-orange-2 text-orange-11 hover:bg-orange-3'
+                          : 'border-gray-4 bg-gray-1 text-gray-12 hover:bg-gray-2',
+                      )}
+                      onClick={() => send(chip.label)}
+                    >
+                      {chip.label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        <form
+          className='flex items-center gap-2 py-2 pr-2 pl-3.5'
+          onSubmit={(e) => {
+            e.preventDefault()
+            send(draft)
+          }}
+        >
+          <AiBrandIcon className='size-4.5 shrink-0' />
+          <input
+            aria-label={t`Ask EZOFIS AI`}
+            className='h-9 min-w-0 flex-1 bg-transparent text-14 text-gray-13 outline-none placeholder:text-gray-9'
+            placeholder={t`Ask EZOFIS AI to add a step, connect an app, or explain this workflow…`}
+            ref={inputRef}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onFocus={open}
+          />
+          <IconButton
+            ariaLabel={t`Send`}
+            color='primary'
+            disabled={!draft.trim()}
+            icon='lucide:arrow-up'
+            tooltip={t`Send`}
+            type='submit'
+            variant='solid'
+          />
+        </form>
+      </div>
+    </div>
+  )
+}
+
+function AnswerView({
+  answer,
+  question,
+  onBack,
+  onClose,
+  onOpenStep,
+}: {
+  answer: Answer
+  question: string
+  onBack: () => void
+  onClose: () => void
+  onOpenStep: (node: Node) => void
+}) {
+  const { t } = useLingui()
+  return (
+    <div className='flex flex-col gap-3'>
+      <div className='flex items-center gap-2'>
+        <span className='min-w-0 flex-1 truncate rounded-lg bg-gray-2 px-2.5 py-1 text-12 text-gray-11'>
+          {question}
+        </span>
+        <IconButton
+          ariaLabel={t`Close Ask AI`}
+          color='gray'
+          icon='lucide:x'
+          tooltip={t`Close`}
+          variant='ghost'
+          onClick={onClose}
+        />
+      </div>
+
+      <div className='flex items-start gap-3'>
+        <span
+          className={cn(
+            'flex size-9 shrink-0 items-center justify-center rounded-xl',
+            answer.done ? 'bg-green-2 text-green-11' : 'bg-primary-2',
+          )}
+        >
+          {answer.done ? (
+            <Icon className='size-5' name='lucide:check' />
+          ) : (
+            <AiBrandIcon className='size-5' />
+          )}
+        </span>
+        <div className='flex min-w-0 flex-1 flex-col gap-1.5'>
+          <div className='flex flex-wrap gap-1.5'>
+            {answer.meta.map((m) => (
+              <span
+                className='rounded-full bg-gray-2 px-2 py-0.5 text-11 font-medium text-gray-11'
+                key={m}
+              >
+                {m}
+              </span>
+            ))}
+          </div>
+          <span className='font-poppins text-15 font-semibold text-gray-13'>
+            {answer.title}
+          </span>
+          <span className='text-13 text-gray-10'>{answer.lead}</span>
+        </div>
+      </div>
+
+      {answer.flow && (
+        <div className='flex flex-col gap-1.5 rounded-xl border border-gray-3 bg-gray-1 p-3'>
+          <span className='text-11 font-semibold tracking-wide text-gray-10 uppercase'>
+            {t`Preview`}
+          </span>
+          <div className='flex flex-wrap items-center gap-1.5'>
+            {answer.flow.map((step, i) => (
+              <span className='flex items-center gap-1.5' key={step.label + i}>
+                <span
+                  className={cn(
+                    'rounded-lg px-2.5 py-1 text-12 font-medium',
+                    step.isNew
+                      ? 'border border-dashed border-primary-7 bg-primary-1 text-primary-11'
+                      : 'border border-gray-4 bg-surface text-gray-12',
+                  )}
+                >
+                  {step.label}
+                  {step.isNew && (
+                    <span className='text-10 ml-1.5 font-bold'>{t`NEW`}</span>
+                  )}
+                </span>
+                {i < (answer.flow?.length ?? 0) - 1 && (
+                  <Icon
+                    className='size-3.5 text-gray-9'
+                    name='lucide:arrow-right'
+                  />
+                )}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {answer.items.length > 0 && (
+        <ul className='flex flex-col gap-2'>
+          {answer.items.map((item) => (
+            <li
+              key={item.key}
+              className={cn(
+                'flex items-start gap-2.5 rounded-xl border p-3',
+                item.tone === 'warn'
+                  ? 'border-orange-6 bg-orange-1'
+                  : 'border-gray-3 bg-surface',
+              )}
+            >
+              <span
+                className={cn(
+                  'flex size-6 shrink-0 items-center justify-center rounded-md text-12 font-bold',
+                  item.tone === 'warn' && 'bg-orange-3 text-orange-11',
+                  item.tone === 'new' && 'bg-primary-2 text-primary-11',
+                  item.tone === 'ok' && 'bg-green-2 text-green-11',
+                  item.tone === 'plain' && 'bg-gray-2 text-gray-11',
+                )}
+              >
+                {item.mark}
+              </span>
+              <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
+                <span className='flex flex-wrap items-center gap-1.5'>
+                  <span className='text-13 font-semibold text-gray-13'>
+                    {item.title}
+                  </span>
+                  {item.tag && (
+                    <span
+                      className={cn(
+                        'rounded-full px-1.5 py-0.5 text-11 font-semibold',
+                        item.tone === 'warn'
+                          ? 'bg-orange-3 text-orange-11'
+                          : 'bg-primary-2 text-primary-11',
+                      )}
+                    >
+                      {item.tag}
+                    </span>
+                  )}
+                </span>
+                <span className='text-12 text-gray-10'>{item.text}</span>
+              </span>
+              {item.node && (
+                <Button
+                  color='gray'
+                  size='xs'
+                  variant='subtle'
+                  onClick={() => item.node && onOpenStep(item.node)}
+                >
+                  {t`Open`}
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className='flex flex-wrap gap-2'>
+        {answer.applyLabel ? (
+          <>
+            <Button color='primary' size='sm' onClick={showNotConnected}>
+              {answer.applyLabel}
+            </Button>
+            <Button color='gray' size='sm' variant='outline' onClick={onBack}>
+              {t`Not now`}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button color='primary' size='sm' onClick={onClose}>
+              {t`Done`}
+            </Button>
+            <Button color='gray' size='sm' variant='outline' onClick={onBack}>
+              {t`Ask something else`}
+            </Button>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

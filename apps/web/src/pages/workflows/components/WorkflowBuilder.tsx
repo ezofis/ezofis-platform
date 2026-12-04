@@ -25,10 +25,12 @@ import {
   peekAnyMailIntakeDone,
 } from '@/lib/mailIntakeReturn'
 import useWorkflowStore from '../stores/useWorkflowStore'
+import { ASK_AI_ENABLED } from '../utils/askAi'
 import { generateId } from '../utils/generateId'
 import { getNodeToolType, NODE_TOOL_TYPE } from '../utils/nodeToolTypes'
 import { workflowSnapshot } from '../utils/workflowSnapshot'
 import AddNodeMenu from './AddNodeMenu'
+import AskAiBar from './ask-ai/AskAiBar'
 import CustomEdge from './edges/CustomEdge'
 import BuilderHeader from './header/BuilderHeader'
 import CustomNode from './nodes/CustomNode'
@@ -498,6 +500,7 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
               </div>
             )}
           </ReactFlow>
+          {ASK_AI_ENABLED && <AskAiBar />}
         </div>
 
         {isPanelOpen && (

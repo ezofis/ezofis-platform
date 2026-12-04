@@ -11,11 +11,8 @@ import { memo } from 'react'
 import Icon from '@/components/base/icon/Icon'
 import cn from '@/utils/cn'
 import useWorkflowStore from '../../stores/useWorkflowStore'
-import {
-  countStepIssues,
-  getStepKind,
-  type StepKind,
-} from '../../utils/stepIssues'
+import { countStepIssues, getStepKind } from '../../utils/stepIssues'
+import useStepKindLabels from './useStepKindLabels'
 
 const CustomNode = ({ data, id, selected }: NodeProps) => {
   const isTrigger = data.type === 'trigger'
@@ -27,17 +24,7 @@ const CustomNode = ({ data, id, selected }: NodeProps) => {
     const self = state.nodeLookup.get(id)
     return self ? countStepIssues(self, state.nodes, state.edges) : 0
   })
-  const kindLabels: Record<StepKind, string> = {
-    agent: t`AI agent`,
-    condition: t`Condition`,
-    connector: t`Workflow connector`,
-    email: t`Email`,
-    end: t`End`,
-    files: t`Files`,
-    human: t`Human task`,
-    message: t`Message`,
-    start: t`Start`,
-  }
+  const kindLabels = useStepKindLabels()
   const kind = getStepKind(data)
   const kindLine =
     (kind && kindLabels[kind]) ||
