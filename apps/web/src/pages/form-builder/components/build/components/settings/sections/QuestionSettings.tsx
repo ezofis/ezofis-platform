@@ -144,6 +144,51 @@ interface QuestionSettingsProps {
   activeQuestion: Question
 }
 
+// Display-only fields hold no value, so a master form column can never be one.
+const MASTER_NON_VALUE_TYPES = [
+  'DIVIDER',
+  'HEADING',
+  'IMAGE',
+  'LABEL',
+  'PARAGRAPH',
+  'TEXT_BUILDER',
+]
+
+// The master form's value fields, each tagged with the panel it sits in so
+// fields with the same name in different panels can be told apart.
+const getMasterFieldOptions = (details: any) => {
+  if (!details) return []
+  let raw =
+    details.formJson || details.data?.formJson || details.data || details
+  if (typeof raw === 'string') {
+    try {
+      raw = JSON.parse(raw)
+    } catch {
+      return []
+    }
+  }
+  const panels: any[] = raw?.panels || []
+  return panels
+    .flatMap((p, index) => {
+      const panelName = String(
+        p.settings?.title || p.title || `Section ${index + 1}`,
+      )
+      return (p.fields || [])
+        .filter(
+          (f: any) =>
+            !MASTER_NON_VALUE_TYPES.includes(
+              String(f.type || '').toUpperCase(),
+            ),
+        )
+        .map((f: any) => ({
+          description: panelName,
+          id: String(f.id || f.label || ''),
+          name: String(f.label || f.name || f.displayLabel || f.id || ''),
+        }))
+    })
+    .filter((col) => Boolean(col.id))
+}
+
 const QuestionSettings = ({
   activeQuestion: rawQuestion,
 }: QuestionSettingsProps) => {
@@ -264,30 +309,7 @@ const QuestionSettings = ({
     },
   })
 
-  const searchMasterFields = (() => {
-    if (!searchMasterFormDetails) return []
-    let raw =
-      searchMasterFormDetails.formJson ||
-      searchMasterFormDetails.data?.formJson ||
-      searchMasterFormDetails.data ||
-      searchMasterFormDetails
-    if (typeof raw === 'string') {
-      try {
-        raw = JSON.parse(raw)
-      } catch {
-        return []
-      }
-    }
-    const panels: any[] = raw?.panels || []
-    return panels
-      .flatMap((p) =>
-        (p.fields || []).map((f: any) => ({
-          id: String(f.id || f.label || ''),
-          name: String(f.label || f.name || f.displayLabel || f.id || ''),
-        })),
-      )
-      .filter((col) => Boolean(col.id))
-  })()
+  const searchMasterFields = getMasterFieldOptions(searchMasterFormDetails)
 
   const { data: masterFormDetails } = useQuery({
     enabled: !!currentMasterFormId,
@@ -299,30 +321,7 @@ const QuestionSettings = ({
     },
   })
 
-  const masterColumns = (() => {
-    if (!masterFormDetails) return []
-    let raw =
-      masterFormDetails.formJson ||
-      masterFormDetails.data?.formJson ||
-      masterFormDetails.data ||
-      masterFormDetails
-    if (typeof raw === 'string') {
-      try {
-        raw = JSON.parse(raw)
-      } catch {
-        return []
-      }
-    }
-    const panels: any[] = raw?.panels || []
-    return panels
-      .flatMap((p) =>
-        (p.fields || []).map((f: any) => ({
-          id: String(f.id || f.label || ''),
-          name: String(f.label || f.name || f.displayLabel || f.id || ''),
-        })),
-      )
-      .filter((col) => Boolean(col.id))
-  })()
+  const masterColumns = getMasterFieldOptions(masterFormDetails)
 
   const { data: connectors = [] } = useQuery({
     queryKey: ['connectors'],
@@ -2545,13 +2544,13 @@ const QuestionSettings = ({
 
                     {isChoice && (
                       <ChoiceCardSettings
+                        details={activeQuestion.settings.specific.optionDetails}
                         key={activeQuestion.id}
                         choices={[
                           ...new Set(
                             getFieldOptions(activeQuestion).map((o) => o.name),
                           ),
                         ]}
-                        details={activeQuestion.settings.specific.optionDetails}
                         onChange={(optionDetails) =>
                           updateNested('specific', { optionDetails })
                         }
