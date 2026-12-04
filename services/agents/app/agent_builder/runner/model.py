@@ -199,6 +199,9 @@ class TenantDefaultResolver:
       ``catalog_agent_slug`` (default ``agent-builder``) via
       ``apply_tenant_agent_llm`` (tenant default model + its fallbacks). That
       function never mutates the shared adapter.
+    * When the catalog holds NO selection for the tenant (neither for the agent nor a customer default), the system default
+      preset of the environment (``DEFAULT_LLM_PRESET``) runs, recorded as ``system_default:<preset>``. A selection that
+      exists but cannot be used (no API key) is still an error, and so is a lookup that fails.
     * Without a catalog (CLI, tests) an explicit ``preset_id`` is required. We
       never fall back silently to the console's process-wide default model:
       what ran must be knowable (benchmarks).
@@ -242,6 +245,10 @@ class TenantDefaultResolver:
 
         sel = await apply_tenant_agent_llm(self._catalog, tenant_id, self._slug)
         ov = sel.get("overrides")
+        if not ov and not sel.get("default_slug"):
+            system = await self._system_default(tenant_id)
+            if system is not None:
+                return system
         if not ov:
             raise ModelResolutionError(
                 f"tenant has no usable default model for catalog agent {self._slug!r} (missing selection or API key)"
@@ -251,6 +258,25 @@ class TenantDefaultResolver:
         return ResolvedModel(
             label=f"tenant_default:{slug or ov.get('model')}", primary=_config_from_overrides(ov, slug), fallbacks=fallbacks
         )
+
+    async def _system_default(self, tenant_id: str) -> Optional[ResolvedModel]:
+        """The environment's default preset, only when the catalog really has nothing for this tenant."""
+        from app.llm import model_presets
+
+        # apply_tenant_agent_llm turns a failed lookup into an empty answer; ask again so that a database problem is never
+        # mistaken for "nothing selected".
+        try:
+            slugs = await self._catalog.resolve_tenant_agent_llm_slugs((tenant_id or "").strip(), self._slug)
+        except Exception as exc:
+            logger.warning("agent_builder_model_lookup_failed", extra={"error_type": type(exc).__name__})
+            return None
+        if (slugs.get("default_slug") or "").strip():
+            return None
+        preset = model_presets.DEFAULT_PRESET_ID
+        ov = model_presets.resolve_preset_overrides(preset)
+        if not ov:
+            return None
+        return ResolvedModel(label=f"system_default:{preset}", primary=_config_from_overrides(ov, preset), fallbacks=[])
 
 
 def _chars(value: Any) -> int:
