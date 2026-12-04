@@ -834,6 +834,9 @@ public sealed class CreateUserRequest
     public string? LoginType { get; set; }
 
     public int? PasswordExpiryDays { get; set; }
+
+    // Optional: the web form sends "" when left empty, which is read as not set.
+    [JsonConverter(typeof(SaaSApp.Api.Helpers.OptionalDateTimeJsonConverter))]
     public DateTime? AccountExpiryDate { get; set; }
     public string? ForcePasswordResetOnLogin { get; set; }
 
@@ -887,6 +890,9 @@ public sealed class UpdateUserRequest
     public string? LoginType { get; set; }
 
     public int? PasswordExpiryDays { get; set; }
+
+    // Optional: the web form sends "" when left empty, which is read as not set.
+    [JsonConverter(typeof(SaaSApp.Api.Helpers.OptionalDateTimeJsonConverter))]
     public DateTime? AccountExpiryDate { get; set; }
     public string? ForcePasswordResetOnLogin { get; set; }
 

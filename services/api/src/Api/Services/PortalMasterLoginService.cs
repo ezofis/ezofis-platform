@@ -166,14 +166,15 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
 
         var entry = await FindEntryAsync(config, username, cancellationToken, allowSameEmailRows: true);
         var email = entry != null && IsActive(entry) ? ResolveEmail(username, entry) : null;
-        if (entry == null || email == null || !await ConsumeOtpAsync(email, otp.Trim(), cancellationToken))
+        var otpId = entry != null && email != null ? await ConsumeOtpAsync(email, otp.Trim(), cancellationToken) : null;
+        if (entry == null || otpId == null)
         {
             RegisterFailure(throttleKey);
             throw new UnauthorizedAccessException("Invalid or expired code.");
         }
 
         _cache.Remove(throttleKey);
-        return await IssueAsync(tenantId, config, username, entry, cancellationToken);
+        return await ReleaseOtpOnErrorAsync(otpId.Value, () => IssueAsync(tenantId, config, username, entry, cancellationToken));
     }
 
     public async Task SendEmailOtpAsync(
@@ -207,14 +208,16 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
         var throttleKey = ThrottleKey(tenantId, portalId, address);
         EnsureNotLocked(throttleKey);
 
-        if (!await ConsumeOtpAsync(address, otp.Trim(), cancellationToken))
+        var otpId = await ConsumeOtpAsync(address, otp.Trim(), cancellationToken);
+        if (otpId == null)
         {
             RegisterFailure(throttleKey);
             throw new UnauthorizedAccessException("Invalid or expired code.");
         }
 
         _cache.Remove(throttleKey);
-        var issued = await _authService.IssuePortalAccessTokenAsync(tenantId, address, cancellationToken);
+        var issued = await ReleaseOtpOnErrorAsync(
+            otpId.Value, () => _authService.IssuePortalAccessTokenAsync(tenantId, address, cancellationToken));
         if (issued is not LoginSuccess success)
             throw new UnauthorizedAccessException("Invalid or expired code.");
 
@@ -504,7 +507,8 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
 
     // ---------------------------------------------------------------- one-time codes
 
-    private async Task<bool> ConsumeOtpAsync(string email, string otp, CancellationToken cancellationToken)
+    /// <summary>Marks a matching, unexpired code as used and returns its id; null when there is none.</summary>
+    private async Task<int?> ConsumeOtpAsync(string email, string otp, CancellationToken cancellationToken)
     {
         var normalized = email.Trim().ToLowerInvariant();
         await using var catalog = await _catalogFactory.CreateDbContextAsync(cancellationToken);
@@ -514,13 +518,47 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
             .FirstOrDefaultAsync(cancellationToken);
 
         if (row == null || DateTime.UtcNow > row.ValidateAt)
-            return false;
+            return null;
 
         // One use only.
         row.Status = "verified";
         row.ModifiedAt = DateTime.UtcNow;
         await catalog.SaveChangesAsync(cancellationToken);
-        return true;
+        return row.Id;
+    }
+
+    /// <summary>
+    /// Runs the sign-in after the code was accepted. When it fails with a server error (not a refusal), the code
+    /// is made usable again, so the visitor can press Submit again instead of asking for a new code.
+    /// </summary>
+    private async Task<T> ReleaseOtpOnErrorAsync<T>(int otpId, Func<Task<T>> signIn)
+    {
+        try
+        {
+            return await signIn();
+        }
+        catch (Exception ex) when (ex is not UnauthorizedAccessException
+                                   and not ArgumentException
+                                   and not PortalLoginLockedException
+                                   and not OperationCanceledException)
+        {
+            try
+            {
+                await using var catalog = await _catalogFactory.CreateDbContextAsync(CancellationToken.None);
+                var row = await catalog.OtpVerifications.FirstOrDefaultAsync(x => x.Id == otpId, CancellationToken.None);
+                if (row is { Status: "verified" })
+                {
+                    row.Status = LoginOtpStatus;
+                    row.ModifiedAt = DateTime.UtcNow;
+                    await catalog.SaveChangesAsync(CancellationToken.None);
+                }
+            }
+            catch (Exception releaseEx)
+            {
+                _logger.LogWarning(releaseEx, "Portal sign-in: could not make the one-time code usable again.");
+            }
+            throw;
+        }
     }
 
     // ---------------------------------------------------------------- token + throttling

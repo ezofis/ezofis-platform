@@ -118,7 +118,7 @@ const RoleMenu = ({
         ref={ref}
         type='button'
         className={cn(
-          'flex h-[18px] cursor-pointer items-center gap-1 rounded-md pr-1 pl-1.5 text-[13px] leading-[18px] font-semibold whitespace-nowrap text-gray-13 transition-colors hover:bg-surface-raised active:scale-95',
+          'flex h-[18px] cursor-pointer items-center gap-1 rounded-md pr-1 pl-1.5 text-[13px] leading-[18px] font-semibold whitespace-nowrap text-gray-12 transition-colors hover:bg-surface-raised active:scale-95',
           rect && 'bg-surface-raised',
         )}
         onClick={() =>

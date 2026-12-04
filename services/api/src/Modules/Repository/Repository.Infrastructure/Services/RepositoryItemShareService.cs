@@ -229,12 +229,14 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
 
         var recipientEmail = email.Trim().ToLowerInvariant();
         Guid? guestUserId = null;
+        var recipientIsTenantUser = false;
 
         if (provisionGuestUser)
         {
             var guest = await _guestProvisioning.EnsureGuestUserAsync(
                 sourceTenantId, recipientEmail, externalOnly, cancellationToken);
             guestUserId = guest.UserId;
+            recipientIsTenantUser = string.Equals(guest.Role, SaaSApp.Users.Domain.Entities.User.RoleTenantUser, StringComparison.OrdinalIgnoreCase);
         }
 
         // Existing tenant users (password/social already set) → isnew=false (skip set-password page).
@@ -317,6 +319,11 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
         }
 
         var shareUrl = BuildShareUrl(shareToken, recipientEmail, isNew);
+        // A new tenant user (added to the user list) with no sign-in yet also gets a link to set a
+        // password or link Google / Microsoft, so they can use the normal sign-in page later.
+        var setupSignInUrl = recipientIsTenantUser && isNew
+            ? BuildShareUrl(shareToken, recipientEmail, isNew, oneTimeCode: false)
+            : null;
         var label = isDashboardShare
             ? "dashboard"
             : isFilterShare
@@ -328,6 +335,7 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
             recipientEmail,
             label,
             shareUrl,
+            setupSignInUrl,
             message,
             provisionGuestUser,
             isNew,
@@ -958,7 +966,9 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-    private string BuildShareUrl(string shareToken, string recipientEmail, bool isNew)
+    /// <param name="oneTimeCode">True: the link signs in with a code sent by email. False: the link opens the
+    /// sign-in setup page (set a password, or continue with Google / Microsoft).</param>
+    private string BuildShareUrl(string shareToken, string recipientEmail, bool isNew, bool oneTimeCode = true)
     {
         var baseUrl = (_options.FrontendBaseUrl ?? "").Trim().TrimEnd('/');
         if (string.IsNullOrEmpty(baseUrl))
@@ -970,7 +980,7 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
 
         var emailQuery = Uri.EscapeDataString(recipientEmail);
         var isNewQuery = isNew ? "true" : "false";
-        return $"{baseUrl}{signInPath}?shareToken={Uri.EscapeDataString(shareToken)}&email={emailQuery}&isnew={isNewQuery}&auth=otp";
+        return $"{baseUrl}{signInPath}?shareToken={Uri.EscapeDataString(shareToken)}&email={emailQuery}&isnew={isNewQuery}" + (oneTimeCode ? "&auth=otp" : "");
     }
 
     /// <summary>
@@ -991,6 +1001,7 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
         string recipientEmail,
         string? fileName,
         string shareUrl,
+        string? setupSignInUrl,
         string? message,
         bool guestInvite,
         bool isNew,
@@ -1044,6 +1055,14 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
                       : $"<li><strong>Request No:</strong> {EzofisOtpMail.EncodeDisplayText(ticket.RequestNo)}</li>")
                 : $"<li><strong>Document name:</strong> {EzofisOtpMail.EncodeDisplayText(docName)}</li>";
             var safeUrl = WebUtility.HtmlEncode(shareUrl);
+            var setupBlock = string.IsNullOrWhiteSpace(setupSignInUrl)
+                ? ""
+                : $"""
+                    <p style="margin:0 0 12px;font-size:15px;line-height:1.5;color:#333;">You have also been added as a user. Set up how you sign in (a password, Google or Microsoft) to use the sign-in page next time.</p>
+                    <p style="margin:0 0 24px;">
+                      <a href="{WebUtility.HtmlEncode(setupSignInUrl)}" style="display:inline-block;padding:11px 21px;background:#ffffff;color:#111111;text-decoration:none;border:1px solid #111111;border-radius:4px;font-size:14px;font-weight:600;">Set up your sign-in</a>
+                    </p>
+                  """;
             var safeSenderEmail = WebUtility.HtmlEncode(senderEmail ?? "");
             var senderEmailRow = string.IsNullOrWhiteSpace(senderEmail)
                 ? ""
@@ -1070,6 +1089,7 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
                     <p style="margin:0 0 24px;">
                       <a href="{safeUrl}" style="display:inline-block;padding:12px 22px;background:#111111;color:#ffffff;text-decoration:none;border-radius:4px;font-size:14px;font-weight:600;">Continue</a>
                     </p>
+                    {setupBlock}
                     <p style="margin:28px 0 8px;font-size:13px;line-height:1.5;color:#555;">If you do not recognize this request or have any concerns, do not continue and contact <a href="mailto:support@ezofis.com" style="color:#0b57d0;text-decoration:underline;">support@ezofis.com</a>.</p>
                     <p style="margin:0;font-size:13px;line-height:1.5;color:#555;">Your security is our top priority and we appreciate your attention to this matter.</p>
                   </div>

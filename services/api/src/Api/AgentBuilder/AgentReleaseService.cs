@@ -48,7 +48,8 @@ public sealed record AgentReleaseRequest(
     int? Version,
     bool Apply,
     bool OverwriteTenantEdits,
-    IReadOnlySet<Guid>? OnlyTenantIds);
+    IReadOnlySet<Guid>? OnlyTenantIds,
+    string? Description = null);
 
 public sealed record AgentReleaseTenantResult(Guid TenantId, string? TenantName, int Status, JsonNode? Result, string? Error);
 
@@ -146,7 +147,7 @@ public sealed class AgentReleaseService : IAgentReleaseService
             var body = JsonSerializer.Serialize(new
             {
                 source_slug = request.SourceSlug, target_slug = request.TargetSlug, name = request.Name, version = request.Version,
-                released_by = releasedBy,
+                released_by = releasedBy, description = request.Description,
             });
             var reply = await _client.SendAsync(HttpMethod.Put, $"tenants/{source}/agent-builder/releases/current", body, cancellationToken);
             if (reply.Status is < 200 or >= 300)
@@ -162,7 +163,7 @@ public sealed class AgentReleaseService : IAgentReleaseService
                 await _delay(PauseBetweenTenants, cancellationToken);
             var (id, name) = (clients[i].Id, clients[i].Name);
             results.Add(await InstallAsync(source, id, name, request.SourceSlug, request.TargetSlug, request.Name, version, request.Apply,
-                request.OverwriteTenantEdits, releasedBy, cancellationToken));
+                request.OverwriteTenantEdits, releasedBy, cancellationToken, request.Description));
         }
 
         var actions = results
@@ -219,7 +220,8 @@ public sealed class AgentReleaseService : IAgentReleaseService
             if (string.IsNullOrWhiteSpace(sourceSlug) || string.IsNullOrWhiteSpace(targetSlug))
                 continue;
             var result = await InstallAsync(source, tenantId, null, sourceSlug, targetSlug, entry?["name"]?.GetValue<string>(),
-                entry?["version"]?.GetValue<int>(), apply: true, overwrite: false, "signup", cancellationToken);
+                entry?["version"]?.GetValue<int>(), apply: true, overwrite: false, "signup", cancellationToken,
+                entry?["description"]?.GetValue<string>());
             if (result.Status is 0 or >= 500)
                 throw new InvalidOperationException($"Installing the released agent {targetSlug} for a new tenant failed ({result.Error}); the job retries.");
             if (result.Error != null)
@@ -229,12 +231,12 @@ public sealed class AgentReleaseService : IAgentReleaseService
 
     private async Task<AgentReleaseTenantResult> InstallAsync(
         Guid source, Guid tenantId, string? tenantName, string sourceSlug, string targetSlug, string? name, int? version, bool apply,
-        bool overwrite, string releasedBy, CancellationToken cancellationToken)
+        bool overwrite, string releasedBy, CancellationToken cancellationToken, string? description = null)
     {
         var body = JsonSerializer.Serialize(new
         {
             source_tenant_id = source.ToString(), source_slug = sourceSlug, target_slug = targetSlug, name, version, apply,
-            overwrite_tenant_edits = overwrite, released_by = releasedBy,
+            overwrite_tenant_edits = overwrite, released_by = releasedBy, description,
         });
         try
         {

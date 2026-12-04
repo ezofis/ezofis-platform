@@ -21,6 +21,7 @@ import InputNumber from '@/components/base/inputs/InputNumber'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
 import InputText from '@/components/base/inputs/InputText'
+import InputTextarea from '@/components/base/inputs/InputTextarea'
 import showToast from '@/components/base/toast/showToast'
 import {
   clientOptions,
@@ -31,6 +32,7 @@ import {
   releaseErrorCode,
   type ReleaseTone,
   resultTone,
+  startingDescription,
   type StatusRow,
   statusRows,
   tenantOptions as toTenantOptions,
@@ -54,6 +56,8 @@ const AgentReleasesSection = () => {
   const [sourceSlug, setSourceSlug] = useState('ap-invoice-2')
   const [targetSlug, setTargetSlug] = useState('ap-invoice')
   const [name, setName] = useState('AP Invoice')
+  // null = not touched yet: start from the released description once the release record has loaded.
+  const [description, setDescription] = useState<null | string>(null)
   const [version, setVersion] = useState<number | string>('')
   const [onlyTenantIds, setOnlyTenantIds] = useState('')
   const [overwrite, setOverwrite] = useState(false)
@@ -130,11 +134,15 @@ const AgentReleasesSection = () => {
     },
   })
 
+  const shownDescription =
+    description ??
+    startingDescription(info.data?.releases ?? [], targetSlug.trim())
   const body = (
     apply: boolean,
     over: Partial<AgentReleaseRunBody> = {},
   ): AgentReleaseRunBody => ({
     apply,
+    description: shownDescription.trim() || undefined,
     name: name.trim() || undefined,
     overwriteTenantEdits: overwrite,
     sourceSlug: sourceSlug.trim(),
@@ -279,6 +287,16 @@ const AgentReleasesSection = () => {
             value={version}
             onChange={setVersion}
           />
+          <div className='md:col-span-2'>
+            <InputTextarea
+              description={t`What clients read about this agent in their Agents list. Your own notes on the source agent are not shown to them.`}
+              label={t`Description clients see`}
+              maxLength={1000}
+              rows={3}
+              value={shownDescription}
+              onChange={setDescription}
+            />
+          </div>
           <InputSelectMultiple
             description={t`Empty = every client with Agent Builder`}
             label={t`Only these clients`}

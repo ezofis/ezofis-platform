@@ -317,17 +317,18 @@ public sealed class EzofisAuthService : IEzofisAuthService
         if (string.IsNullOrWhiteSpace(email))
             throw new ArgumentException("Email is required.");
 
-        var guest = await _guestProvisioning.EnsureGuestUserAsync(tenantId, email, externalOnly: true, cancellationToken);
-        if (!string.Equals(guest.Role, SaaSApp.Users.Domain.Entities.User.RoleExternalUser, StringComparison.OrdinalIgnoreCase))
-        {
-            // The email belongs to a real tenant user: they must use Application Sign-in instead.
-            throw new UnauthorizedAccessException("This account must sign in with Application Sign-in.");
-        }
-
+        const string portalRole = SaaSApp.Users.Domain.Entities.User.RoleExternalUser;
         var normalized = email.Trim().ToLowerInvariant();
+
+        // A real tenant user whose email is on the master form signs in to the portal as a visitor:
+        // same user id, but the token carries ExternalUser, never their own role. Their user row is left untouched.
+        var internalUserId = await _guestProvisioning.FindInternalUserIdAsync(tenantId, email, cancellationToken);
+        var userId = internalUserId
+            ?? (await _guestProvisioning.EnsureGuestUserAsync(tenantId, email, externalOnly: true, cancellationToken)).UserId;
+
         return new LoginSuccess(
-            guest.UserId,
-            GenerateJwt(guest.UserId, normalized, email.Trim(), guest.Role, tenantId),
+            userId,
+            GenerateJwt(userId, normalized, email.Trim(), portalRole, tenantId),
             "Bearer",
             (int)AccessTokenExpiry.TotalSeconds);
     }
@@ -678,7 +679,16 @@ public sealed class EzofisAuthService : IEzofisAuthService
             throw new UnauthorizedAccessException(noAccount);
 
         if (IsEzofisPasswordUser(user))
-            throw new UnauthorizedAccessException("You should login with password.");
+        {
+            if (!string.IsNullOrEmpty(user.PasswordHash))
+                throw new UnauthorizedAccessException("You should login with password.");
+
+            // Invited by a share and no sign-in chosen yet: the provider already proved the email,
+            // so link this provider (as the share setup page does) and sign in.
+            await _guestProvisioning.ConfirmGuestSocialLoginAsync(tenantId, user.Email, normalizedProvider, cancellationToken);
+            user = await _userRepository.GetByIdAsync(user.Id, cancellationToken)
+                ?? throw new UnauthorizedAccessException(noAccount);
+        }
 
         if (!MatchesSocialProvider(user, normalizedProvider))
             throw new UnauthorizedAccessException($"You should login with {DescribeExpectedProvider(user)}.");

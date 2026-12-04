@@ -394,7 +394,9 @@ public sealed class AgentStepService : IAgentStepService
                 FormLineItemsJson: map?.FormLineItemsJson,
                 // The whole ticket form (earlier steps' values + this node's), so the mailbox snapshot of the move keeps them.
                 SubmittedFormDataJson: map?.MailboxFormDataJson,
-                TargetActivityId: decision.TargetActivityId),
+                TargetActivityId: decision.TargetActivityId,
+                // The AP result comment (e.g. "ap-invoice: MATCHED. ...") looks like a v5 rule echo and would be dropped; keep it.
+                KeepComment: ctx.Settings.ApResult is { Enabled: true }),
             cancellationToken);
         if (!moved.Success)
             throw new InvalidOperationException(moved.Message ?? "Agent move-next failed.");
@@ -472,6 +474,22 @@ public sealed class AgentStepService : IAgentStepService
         IsRerun = isRerun,
     };
 
+    /// <summary>
+    /// Node setting <c>apResult</c> on and no comment template of its own: a succeeded run's comment is the AP result's <c>reason</c>
+    /// ("The overall matching score is 100%. ..."), the text the old AP Agent wrote. Null otherwise (the usual template).
+    /// </summary>
+    internal static string? ApResultReason(AgentNodeSettings settings, AgentRunEnvelope env)
+    {
+        if (settings.ApResult is not { Enabled: true } apResult || env.Status != AgentRunStatuses.Succeeded || env.Output is not { } output
+            || !string.IsNullOrWhiteSpace(settings.Display?.CommentTemplate))
+            return null;
+        if (SelectPath(output, apResult.Path) is not { ValueKind: JsonValueKind.Object } row
+            || !row.TryGetProperty("reason", out var reason) || reason.ValueKind != JsonValueKind.String)
+            return null;
+        var text = reason.GetString()?.Trim();
+        return string.IsNullOrEmpty(text) ? null : text;
+    }
+
     /// <summary>The ticket comment for a finished run. Pure (unit tested).</summary>
     internal static string BuildComment(AgentNodeSettings settings, AgentRunEnvelope env, AgentRouteDecision decision, AgentMapResult? map)
     {
@@ -479,7 +497,7 @@ public sealed class AgentStepService : IAgentStepService
         if (env.Status == AgentRunStatuses.Failed)
             text = $"{AgentLabel} ({env.Agent}) could not finish: {env.Error ?? "unknown error"}.";
         else
-            text = AgentCommentTemplate.Render(settings, env);
+            text = ApResultReason(settings, env) ?? AgentCommentTemplate.Render(settings, env);
 
         if (env.Status == AgentRunStatuses.Review)
             text = AgentCommentTemplate.WithReviewErrors(text, env);

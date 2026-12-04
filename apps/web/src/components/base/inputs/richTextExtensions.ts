@@ -12,13 +12,18 @@ export const richTextExtensions = [
   StarterKit.configure({
     // Keep h1-h3 only, matching what the toolbar offers.
     heading: { levels: [1, 2, 3] },
-    link: { openOnClick: false, autolink: true },
+    link: { autolink: true, openOnClick: false },
   }),
   TextStyle,
   Color,
   Highlight.configure({ multicolor: true }),
   TextAlign.configure({ types: ['heading', 'paragraph'] }),
 ]
+
+// Tailwind's base reset strips list bullets and indent; put them back inside
+// rich text so bullet and numbered lists show in the editor and the view.
+export const richTextListClasses =
+  '[&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 [&_ul_ul]:list-[circle]'
 
 /** HTML stored by the editor, or '' when it holds no content. */
 export const emptyToBlank = (html: string, isEmpty: boolean) =>

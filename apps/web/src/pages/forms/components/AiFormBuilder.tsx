@@ -23,7 +23,8 @@ import SlaFormDialog from './SlaFormDialog'
 interface AiFormBuilderProps {
   onApply: (payload: any) => void
   onBack: () => void
-  onManualCreate?: () => void
+  // Opens the empty builder with the type picked on the first step
+  onManualCreate?: (formType: FormTypeOption | null) => void
 }
 
 const FORM_TYPE_OPTIONS = [
@@ -90,7 +91,7 @@ export default function AiFormBuilder({
 
   const handleManual = () => {
     if (onManualCreate) {
-      onManualCreate()
+      onManualCreate(formType)
     } else {
       onApply(null)
     }

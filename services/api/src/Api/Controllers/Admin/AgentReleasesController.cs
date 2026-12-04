@@ -48,8 +48,11 @@ public sealed class AgentReleasesController : ControllerBase
             return BadRequest(new { error = $"onlyTenantIds must be comma separated tenant ids; '{invalid}' is not one." });
         if (body.Version is < 1)
             return BadRequest(new { error = "version must be 1 or more." });
+        if (body.Description is { Length: > 1000 })
+            return BadRequest(new { error = "description must be at most 1000 characters." });
         var request = new AgentReleaseRequest(body.SourceSlug.Trim(), body.TargetSlug.Trim(), string.IsNullOrWhiteSpace(body.Name) ? null : body.Name.Trim(),
-            body.Version, body.Apply, body.OverwriteTenantEdits, only);
+            body.Version, body.Apply, body.OverwriteTenantEdits, only,
+            string.IsNullOrWhiteSpace(body.Description) ? null : body.Description.Trim());
         var staff = User.FindFirst("email")?.Value ?? User.FindFirst("sub")?.Value ?? "staff";
         return await Guarded(async () => Ok(await _releases.RunAsync(request, staff, cancellationToken)));
     }
@@ -84,4 +87,5 @@ public sealed record AgentReleaseRunBody(
     int? Version = null,
     bool Apply = false,
     bool OverwriteTenantEdits = false,
-    string? OnlyTenantIds = null);
+    string? OnlyTenantIds = null,
+    string? Description = null);

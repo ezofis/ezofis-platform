@@ -11,6 +11,7 @@ import {
   previousVersion,
   releaseErrorCode,
   resultTone,
+  startingDescription,
   statusRows,
   tenantLabel,
 } from './helpers'
@@ -137,5 +138,16 @@ describe('agent release helpers', () => {
     expect(idsText(options)).toBe('a,b')
     expect(idsOf(' a, b ,,')).toEqual(['a', 'b'])
     expect(idsOf('')).toEqual([])
+  })
+
+  it('starts the description from the release record, else the AP Invoice default', () => {
+    expect(
+      startingDescription(
+        [{ description: 'Released text', target_slug: 'ap-invoice' }],
+        'ap-invoice',
+      ),
+    ).toBe('Released text')
+    expect(startingDescription([], 'ap-invoice')).toMatch(/supplier invoices/)
+    expect(startingDescription([], 'other-agent')).toBe('')
   })
 })

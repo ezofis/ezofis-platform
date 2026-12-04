@@ -30,6 +30,13 @@ public static class WorkflowCommentHelper
         return RuleProceedCommentRegex.IsMatch(trimmed);
     }
 
+    /// <summary>
+    /// Whether a move-next comment goes into the comment thread: any non-empty text except automatic rule echoes, unless the
+    /// caller asked to keep it (a generic Agent step that writes the AP result: "ap-invoice: MATCHED. ..." looks like an echo).
+    /// </summary>
+    public static bool ShouldSaveMoveComment(string? comments, bool keepComment) =>
+        !string.IsNullOrWhiteSpace(comments) && (keepComment || !IsAutomaticRuleProceedComment(comments));
+
     private static bool TryParseRuleProceedJson(string trimmed)
     {
         if (!trimmed.StartsWith('{'))

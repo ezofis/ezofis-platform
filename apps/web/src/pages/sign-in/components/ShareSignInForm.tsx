@@ -43,12 +43,16 @@ const ShareSignInForm = ({ email, shareToken }: Props) => {
   >(null)
 
   useEffect(() => {
+    // A repeated identical request cancels the earlier one; ignore the result of a replaced run.
+    let active = true
     const fetchPreview = async () => {
       setLoading(true)
       const res = await authApiV6.getSharePreview(shareToken)
+      if (!active) return
       if (res.error) {
         setError(res.error)
       } else if (res.data) {
+        setError(null)
         const preview = res.data
         setAllowedAuthMethods(preview.allowedAuthMethods || [])
         setRequiredSocialProvider(preview.requiredSocialProvider || null)
@@ -70,6 +74,9 @@ const ShareSignInForm = ({ email, shareToken }: Props) => {
     }
 
     fetchPreview()
+    return () => {
+      active = false
+    }
   }, [shareToken])
 
   const handleLoggedNavigation = async () => {
