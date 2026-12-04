@@ -482,8 +482,7 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
         };
 
         // Skip v5 proceed echoes like "2MH_xxx: Matched" — those belong on review, not comments.
-        if (!string.IsNullOrWhiteSpace(request.Comments)
-            && !WorkflowCommentHelper.IsAutomaticRuleProceedComment(request.Comments))
+        if (WorkflowCommentHelper.ShouldSaveMoveComment(request.Comments, request.KeepComment))
         {
             var stepInstanceId = WorkflowStepTransitionHelper.FindStepInstance(instance, targetDefinitionStep.Id)?.Id;
             await _dynamicTableRepository.AddCommentAsync(
