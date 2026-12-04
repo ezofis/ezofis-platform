@@ -263,16 +263,16 @@ routes:
   # BrandingController
   - route: POST /api/branding/encrypt
     include: false
-    reason: Anonymous route (sign-in page branding); saving takes tenant and user from the body. Needs an authenticated
-      admin route first (gap N-19)
+    reason: Anonymous route the sign-in page uses for branding
   - route: GET /api/branding/{encryptedName}
     include: false
-    reason: Anonymous route (sign-in page branding); saving takes tenant and user from the body. Needs an authenticated
-      admin route first (gap N-19)
+    reason: Anonymous route the sign-in page uses for branding
   - route: POST /api/branding
     include: false
-    reason: Anonymous route (sign-in page branding); saving takes tenant and user from the body. Needs an authenticated
-      admin route first (gap N-19)
+    reason: "Organization branding (logos and images) is changed by an administrator in the app"
+  - route: PUT /api/branding
+    include: false
+    reason: "Organization branding (logos and images) is changed by an administrator in the app"
   # FolderCreationDraftController
   - route: PUT /api/folder-creation/drafts
     include: false

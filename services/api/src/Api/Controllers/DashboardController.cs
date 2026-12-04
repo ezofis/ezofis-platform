@@ -155,6 +155,16 @@ public sealed class DashboardController : ControllerBase
             using var doc = JsonDocument.Parse(schemaJson);
             var (repoFromJson, workflowFromJson) = DashboardSchemaJsonResolver.ExtractScopeIds(doc.RootElement);
 
+            // Optional If-Match with the ETag of GET schema/saved: 409 stale_etag when it changed since.
+            var ifMatch = ContentEtag.IfMatch(this);
+            var repositoryId = request.RepositoryId ?? repoFromJson;
+            var workflowId = request.WorkflowId ?? workflowFromJson;
+            using var gate = ifMatch is null ? null : await ContentEtag.LockAsync($"dashboard-schema:{request.TenantId}:{repositoryId}:{workflowId}", cancellationToken);
+            if (ifMatch is not null
+                && await _schemaService.GetAsync(request.TenantId.Value, repositoryId, workflowId, cancellationToken) is { } current
+                && ContentEtag.Stale(ifMatch, ContentEtag.Of(current.SchemaJson)) is { } stale)
+                return stale;
+
             var saved = await _schemaService.SaveAsync(
                 new SaveDashboardSchemaRequest(
                     request.TenantId.Value,
@@ -163,6 +173,7 @@ public sealed class DashboardController : ControllerBase
                     schemaJson),
                 cancellationToken);
 
+            ContentEtag.Set(this, ContentEtag.Of(saved.SchemaJson));
             return Ok(saved);
         }
         catch (ArgumentException ex)
@@ -192,6 +203,8 @@ public sealed class DashboardController : ControllerBase
         var snapshot = await _schemaService.GetAsync(tenantId.Value, repositoryId, workflowId, cancellationToken);
         if (snapshot == null)
             return NotFound(new { error = "No saved dashboard schema found for this tenant and scope." });
+
+        ContentEtag.Set(this, ContentEtag.Of(snapshot.SchemaJson));
 
         return Ok(snapshot);
     }
@@ -282,6 +295,14 @@ public sealed class DashboardController : ControllerBase
 
         try
         {
+            // Optional If-Match with the ETag of GET data/saved: 409 stale_etag when it changed since.
+            var ifMatch = ContentEtag.IfMatch(this);
+            using var gate = ifMatch is null ? null : await ContentEtag.LockAsync($"dashboard-html:{request.TenantId}:{request.RepositoryId}:{request.WorkflowId}", cancellationToken);
+            if (ifMatch is not null
+                && await _schemaService.GetHtmlAsync(request.TenantId.Value, request.RepositoryId, request.WorkflowId, cancellationToken) is { } current
+                && ContentEtag.Stale(ifMatch, ContentEtag.Of(current.DashboardHtml)) is { } stale)
+                return stale;
+
             await _schemaService.SaveHtmlAsync(
                 new SaveDashboardHtmlRequest(
                     request.TenantId.Value,
@@ -296,6 +317,8 @@ public sealed class DashboardController : ControllerBase
                 request.WorkflowId,
                 cancellationToken);
 
+            if (saved is not null)
+                ContentEtag.Set(this, ContentEtag.Of(saved.DashboardHtml));
             return Ok(saved);
         }
         catch (ArgumentException ex)

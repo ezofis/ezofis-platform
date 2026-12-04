@@ -256,6 +256,7 @@ public sealed class UsersController : ControllerBase
         var result = await _mediator.Send(new GetRoleByIdQuery(roleId), cancellationToken);
         if (result == null)
             return NotFound();
+        ContentEtag.Set(this, ContentEtagViews.Of(result));
         return Ok(result);
     }
 
@@ -267,6 +268,13 @@ public sealed class UsersController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> UpdateRole(Guid roleId, [FromBody] UpdateRoleRequest request, CancellationToken cancellationToken)
     {
+        // Optional If-Match with the ETag of GET: 409 stale_etag when the role changed since.
+        var ifMatch = ContentEtag.IfMatch(this);
+        using var gate = ifMatch is null ? null : await ContentEtag.LockAsync($"role:{roleId}", cancellationToken);
+        if (ifMatch is not null && await _mediator.Send(new GetRoleByIdQuery(roleId), cancellationToken) is { } current
+            && ContentEtag.Stale(ifMatch, ContentEtagViews.Of(current)) is { } stale)
+            return stale;
+
         var command = new UpdateRoleCommand(
             roleId,
             request.RoleName,

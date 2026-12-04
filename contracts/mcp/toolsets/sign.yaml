@@ -4,30 +4,48 @@
 toolset: sign
 title: Sign requests
 default: false
-status: seeded
-summary: Send documents for signature and follow them. Reviewed in slice S13.
+status: ready
+summary: Send documents for signature and follow them.
 routes:
   # SignRequestsController
   - route: POST /api/repositories/{repositoryId}/items/{itemId}/sign-requests
     include: true
     tool: sign_request_create
     safety: live
+    title: "Send a document for signature"
+    description: "Ask people to sign a document. signingMode is Sequential or Parallel; each signer has email, name and order. Every signer gets an email at once. Signing itself is done by the person in the app or on the signing page."
+    confirm_summary: "Send document {itemId} for signature ({signingMode}). These people get an email: {signers}."
+    open_world: true
+    idempotency: "required"
   - route: GET /api/repositories/{repositoryId}/items/{itemId}/sign-requests
     include: true
     tool: sign_requests_for_doc
     safety: read
+    title: "Signature requests of a document"
+    description: "The signature requests of one document, with each signer and their state."
+    untrusted_paths: ["[].message"]
   - route: GET /api/sign-requests/{signRequestId}
     include: true
     tool: sign_request_get
     safety: read
+    title: "A signature request"
+    description: "One signature request with its signers and their state."
+    untrusted_paths: ["message"]
   - route: POST /api/sign-requests/{signRequestId}/cancel
     include: true
     tool: sign_request_cancel
     safety: live
+    title: "Cancel a signature request"
+    description: "Cancel a signature request you can manage. Signers can no longer sign it."
+    confirm_summary: "Cancel the signature request for {request.fileName}. Signers can no longer sign it."
+    confirm_facts: [{"as": "request", "route": "GET /api/sign-requests/{signRequestId}"}]
   - route: GET /api/sign-requests/pending-for-me
     include: true
     tool: sign_requests_pending_for_me
     safety: read
+    title: "Waiting for my signature"
+    description: "Documents waiting for your signature. Sign them yourself in the app: this assistant never signs."
+    untrusted_paths: ["[].message"]
   - route: GET /api/sign-requests/{signRequestId}/file
     include: false
     reason: Streams the file; replaced by `file_download_link` with target `sign_request`
@@ -39,6 +57,10 @@ routes:
     include: true
     tool: sign_request_decline
     safety: live
+    title: "Decline to sign"
+    description: "Decline a signature request addressed to you, with an optional reason."
+    confirm_summary: "Decline to sign {request.fileName}. The sender is told."
+    confirm_facts: [{"as": "request", "route": "GET /api/sign-requests/{signRequestId}"}]
   - route: GET /api/sign-requests/invite/{inviteToken}/preview
     include: false
     reason: Anonymous invite-link page for outside signers (token in the URL)
