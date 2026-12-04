@@ -33,7 +33,7 @@ const NAME = /^[a-z][a-z0-9_]*$/;
 const ENTRY_KEYS = new Set([
   'route', 'include', 'reason', 'tool', 'tools', 'source', 'safety', 'title', 'description', 'confirm_summary',
   'confirm_facts', 'idempotency', 'hide_params', 'rename_params', 'lookup', 'poll', 'open_world', 'tags', 'uses_model_tokens',
-  'untrusted_paths', 'live_check',
+  'untrusted_paths', 'live_check', 'etag_input',
 ]);
 // A response path the MCP server wraps as untrusted text (design 11.1): dotted, `[]` walks arrays (`items[].comment`, `[].text`).
 const UNTRUSTED_PATH = /^(?:[A-Za-z_][A-Za-z0-9_]*)?(?:\[\])?(?:\.[A-Za-z_][A-Za-z0-9_]*(?:\[\])?)*$/;
@@ -305,7 +305,20 @@ export function run(root = findRoot()) {
       if (ready && worst >= 0) routes.push({ method: route.method, route: found.path, safety: SAFETY[worst], toolset: ts, tools: [...names].sort(), ...(e.poll ? { poll: true } : {}) });
       continue;
     }
-    if (e.source !== undefined) errors.push(`${where}: unknown source "${e.source}" (only agent-builder)`);
+    // Hand-built tools (services/mcp/src/guided/): the route is allowed to keys, the tool itself is not generated.
+    if (e.source === 'guided') {
+      const names = e.tools ?? [];
+      if (!Array.isArray(names) || !names.length || !names.every((n) => typeof n === 'string' && NAME.test(n) && n.length <= 64)) errors.push(`${where}: source guided needs "tools" (the hand-built tools that call this route)`);
+      if (e.tool) errors.push(`${where}: use "tools" (a list), not "tool", with source guided`);
+      if (!SAFETY.includes(e.safety)) errors.push(`${where}: "safety" must be one of ${SAFETY.join(', ')}`);
+      for (const n of Array.isArray(names) ? names : []) {
+        if (toolNames.has(n)) errors.push(`${where}: tool name "${n}" is also used by ${toolNames.get(n)}`);
+        toolNames.set(n, where);
+      }
+      if (ready && SAFETY.includes(e.safety) && Array.isArray(names)) routes.push({ method: found.method, route: found.path, safety: e.safety, toolset: ts, tools: [...names].sort() });
+      continue;
+    }
+    if (e.source !== undefined) errors.push(`${where}: unknown source "${e.source}" (agent-builder or guided)`);
     if (!e.tool) {
       errors.push(`${where}: include: true needs a "tool" name`);
       continue;
@@ -356,6 +369,8 @@ export function run(root = findRoot()) {
       const ok = name.includes('.') ? facts.has(head) || (head === 'facts' && facts.has(name.split('.')[1])) || head in built.inputSchema.properties : head in built.inputSchema.properties;
       if (!ok) errors.push(`${where}: confirm_summary placeholder {${m[1]}} is not an input of the tool or a fact (inputs: ${Object.keys(built.inputSchema.properties).join(', ') || 'none'}; facts: ${[...facts].join(', ') || 'none'})`);
     }
+    // The ETag a read answered, sent as If-Match (design 10.4).
+    if (e.etag_input) built.inputSchema.properties.etag = { type: 'string', description: 'The etag you read. The change is refused when it is no longer current.' };
     const meta = {
       toolset: ts,
       safety: e.safety,
