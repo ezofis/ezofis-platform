@@ -397,19 +397,6 @@ routes:
   - route: POST /api/portal-auth/email-otp/verify
     include: false
     reason: Sign-in of portal visitors (decision 4)
-  # PortalJsonController
-  - route: POST /api/portal-json
-    include: false
-    reason: Anonymous route that takes tenant and user from the request; replaced by the new authenticated portal API
-      (section 9.4, gap N-15)
-  - route: PUT /api/portal-json
-    include: false
-    reason: Anonymous route that takes tenant and user from the request; replaced by the new authenticated portal API
-      (section 9.4, gap N-15)
-  - route: GET /api/portal-json
-    include: false
-    reason: Anonymous route that takes tenant and user from the request; replaced by the new authenticated portal API
-      (section 9.4, gap N-15)
   # PortalLinkShareController
   - route: POST /api/portal-json/share-link
     include: false

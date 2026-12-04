@@ -94,6 +94,8 @@ export interface ToolsetInfo {
   title: string;
   description: string;
   default_on: boolean;
+  /** From the manifest: `ready` or `seeded`. */
+  status?: string;
 }
 
 export interface CatalogFile {
@@ -285,7 +287,7 @@ export function normalizeCatalog(file: CatalogFile): CatalogFile {
   if (!file || !Array.isArray(file.tools)) return file;
   const toolsets = file.toolsets?.map((t) => {
     const r = t as ToolsetInfo & { summary?: string; default?: boolean };
-    return { name: r.name, title: r.title ?? r.name, description: r.description ?? r.summary ?? '', default_on: r.default_on ?? r.default ?? false };
+    return { name: r.name, title: r.title ?? r.name, description: r.description ?? r.summary ?? '', default_on: r.default_on ?? r.default ?? false, ...(r.status ? { status: r.status } : {}) };
   });
   const tools = file.tools.map((tool) => {
     const t = structuredClone(tool) as CatalogTool;

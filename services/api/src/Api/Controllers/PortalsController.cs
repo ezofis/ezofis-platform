@@ -69,19 +69,19 @@ public sealed class PortalsController : ControllerBase
 
     [HttpPost("{id:guid}/pages")]
     public Task<IActionResult> AddPage(Guid id, [FromBody] PortalPageRequest body, CancellationToken ct) =>
-        Run(actor => _portals.AddPageAsync(actor, id, IfMatch, body, _workflows, ct));
+        Run(actor => WithIssues(actor, id, _portals.AddPageAsync(actor, id, IfMatch, body, _workflows, ct), ct));
 
     [HttpPatch("{id:guid}/pages/{pageId}")]
     public Task<IActionResult> UpdatePage(Guid id, string pageId, [FromBody] PortalPageRequest body, CancellationToken ct) =>
-        Run(actor => _portals.UpdatePageAsync(actor, id, pageId, IfMatch, body, ct));
+        Run(actor => WithIssues(actor, id, _portals.UpdatePageAsync(actor, id, pageId, IfMatch, body, ct), ct));
 
     [HttpDelete("{id:guid}/pages/{pageId}")]
     public Task<IActionResult> RemovePage(Guid id, string pageId, CancellationToken ct) =>
-        Run(actor => _portals.RemovePageAsync(actor, id, pageId, IfMatch, ct));
+        Run(actor => WithIssues(actor, id, _portals.RemovePageAsync(actor, id, pageId, IfMatch, ct), ct));
 
     [HttpPost("{id:guid}/pages/{pageId}/move")]
     public Task<IActionResult> MovePage(Guid id, string pageId, [FromBody] PortalPageRequest body, CancellationToken ct) =>
-        Run(actor => _portals.MovePageAsync(actor, id, pageId, IfMatch, body, ct));
+        Run(actor => WithIssues(actor, id, _portals.MovePageAsync(actor, id, pageId, IfMatch, body, ct), ct));
 
     /// <summary>Stores nothing.</summary>
     [HttpPost("{id:guid}/validate")]
@@ -92,14 +92,21 @@ public sealed class PortalsController : ControllerBase
     public Task<IActionResult> PreviewLink(Guid id, CancellationToken ct) => Run(actor => _portals.PreviewLinkAsync(actor, id, ct));
 
     [HttpPost("{id:guid}/publish")]
-    public Task<IActionResult> Publish(Guid id, [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] PortalPublishRequest? body,
-        CancellationToken ct) =>
-        Run(actor => _portals.PublishAsync(actor, id, IfMatch, body?.AllowIssues == true, _workflows, ct));
+    public Task<IActionResult> Publish(Guid id, [FromQuery(Name = "allow_issues")] bool allowIssues, CancellationToken ct) =>
+        Run(actor => _portals.PublishAsync(actor, id, IfMatch, allowIssues, _workflows, ct));
 
     [HttpPost("{id:guid}/unpublish")]
     public Task<IActionResult> Unpublish(Guid id, CancellationToken ct) => Run(actor => _portals.UnpublishAsync(actor, id, IfMatch, ct));
 
     private string? IfMatch => Request.Headers.IfMatch.FirstOrDefault();
+
+    /// <summary>A page change also answers what is now wrong with the portal.</summary>
+    private async Task<JsonObject> WithIssues(PortalActor actor, Guid id, Task<JsonObject> change, CancellationToken ct)
+    {
+        var answer = await change;
+        answer["issues"] = (await _portals.ValidateAsync(actor, id, _workflows, ct))["issues"]!.DeepClone();
+        return answer;
+    }
 
     private async Task<IActionResult> Run(Func<PortalActor, Task<JsonObject>> action, int status = StatusCodes.Status200OK)
     {

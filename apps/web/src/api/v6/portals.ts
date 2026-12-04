@@ -109,9 +109,9 @@ export const deletePortal = (portalId: string, etag: string) =>
 export const publishPortal = (portalId: string, etag: string) =>
   request<{ etag: string }>(
     {
-      data: { allow_issues: true },
       headers: ifMatch(etag),
       method: 'POST',
+      params: { allow_issues: true },
       url: `${PORTALS_URL}/${portalId}/publish`,
     },
     'Failed to publish the portal',

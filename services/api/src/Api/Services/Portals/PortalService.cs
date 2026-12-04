@@ -36,12 +36,6 @@ public sealed class PortalPageRequest
     [JsonPropertyName("settings")] public JsonObject? Settings { get; set; }
 }
 
-public sealed class PortalPublishRequest
-{
-    /// <summary>The web editor publishes as it always has, even with problems.</summary>
-    [JsonPropertyName("allow_issues")] public bool AllowIssues { get; set; }
-}
-
 /// <summary>What visitor sign-in, link sharing and lookups read: published portals in the saved record shape.</summary>
 public interface IPortalRecords
 {
@@ -196,7 +190,7 @@ public sealed class PortalService : IPortalRecords
         {
             var settings = PortalLegacy.Embedded(record, "settingsJson");
             if (request.Theme != null)
-                settings["branding"] = request.Theme.DeepClone();
+                settings["branding"] = MergeTheme(settings["branding"] as JsonObject, request.Theme);
             if (request.Audience != null)
                 ApplyAudience(settings, request.Audience);
             record["settingsJson"] = settings.ToJsonString();
@@ -667,12 +661,36 @@ public sealed class PortalService : IPortalRecords
     private JsonObject Detail(PortalRow row)
     {
         var portal = Summary(row, includeRecord: false);
-        portal["theme"] = PortalLegacy.Embedded(ParseRecord(row), "settingsJson")["branding"]?.DeepClone() ?? new JsonObject();
+        portal["theme"] = ShortTheme(PortalLegacy.Embedded(ParseRecord(row), "settingsJson")["branding"] as JsonObject);
         var pages = new JsonArray();
         foreach (var page in Pages(row))
             pages.Add(PageJson(page));
         portal["pages"] = pages;
         return portal;
+    }
+
+    private const string KeptImage = "(image)";
+
+    /// <summary>Logos are stored inline; answers name them instead of repeating the file.</summary>
+    private static JsonObject ShortTheme(JsonObject? theme)
+    {
+        var result = new JsonObject();
+        foreach (var (key, value) in theme ?? [])
+            result[key] = PortalLegacy.Text(value).StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? KeptImage : value?.DeepClone();
+        return result;
+    }
+
+    /// <summary>Settings that are not sent stay, and an image named in an answer is not written over the image.</summary>
+    private static JsonObject MergeTheme(JsonObject? current, JsonObject changes)
+    {
+        var result = current?.DeepClone().AsObject() ?? new JsonObject();
+        foreach (var (key, value) in changes)
+        {
+            if (PortalLegacy.Text(value) != KeptImage)
+                result[key] = value?.DeepClone();
+        }
+
+        return result;
     }
 
     /// <summary>What every change answers.</summary>
