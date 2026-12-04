@@ -5,6 +5,7 @@ using SaaSApp.Api.Controllers;
 using SaaSApp.BlobStorage;
 using SaaSApp.Repository.Application;
 using SaaSApp.Repository.Application.Contracts;
+using SaaSApp.SharedKernel.Billing;
 using SaaSApp.Workflow.Application.Contracts;
 using SaaSApp.Workflow.Application.Forms;
 
@@ -14,7 +15,7 @@ namespace SaaSApp.Api.Services.Files;
 /// Files a received upload into its target with the service the web app's own (multipart) upload route uses, and that
 /// route's permission checks (design 9.4: "permissions of that service apply"):
 /// <list type="bullet">
-/// <item><c>repository</c> — <c>POST /api/repositories/{id}/items/upload-archive</c>: folder security "upload"; the folders come from the metadata.</item>
+/// <item><c>repository</c> — <c>POST /api/repositories/{id}/items/upload-archive</c>: folder security "upload"; the folders come from the metadata. With <c>ocr</c>, OCR first reads the fields the person did not send.</item>
 /// <item><c>request_attachment</c> — <c>POST /api/workflows/{wid}/instances/{iid}/attachments</c>; the person must be able to open the workflow.</item>
 /// <item><c>request_attachment_version</c> — <c>PUT …/attachments/{aid}/content</c>: the attachment edit rules.</item>
 /// <item><c>form_master_file</c> — <c>POST /api/form/uploadMasterFile</c>: "add entries" on the form.</item>
@@ -50,7 +51,7 @@ public sealed class UploadTargetFinisher : IUploadTargetFinisher
     {
         if (!TryGuid(target, "repository_id", out var repositoryId))
             return Missing("repository_id");
-        foreach (var unsupported in new[] { "version_of_item_id", "ocr", "folder_path" })
+        foreach (var unsupported in new[] { "version_of_item_id", "folder_path" })
         {
             if (target.TryGetProperty(unsupported, out var v) && v.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined or JsonValueKind.False))
                 return FinishResult.Refused(FilesOutcome.Invalid(unsupported == "folder_path"
@@ -69,14 +70,29 @@ public sealed class UploadTargetFinisher : IUploadTargetFinisher
                 return Forbidden("You may not upload files into this repository.");
         }
 
+        var wantsOcr = target.TryGetProperty("ocr", out var ocr) && ocr.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined or JsonValueKind.False);
         var upload = _services.GetRequiredService<IRepositoryArchiveFileUploadService>();
         try
         {
-            var merged = RepositoryFormMetadataCollector.ToMetadataJson(RepositoryFormMetadataCollector.Collect(metadata.Json));
+            var values = RepositoryFormMetadataCollector.Collect(metadata.Json);
+            var content = file.Content;
+            Dictionary<string, string>? filled = null;
+            using var buffer = new MemoryStream();
+            if (wantsOcr)
+            {
+                // OCR runs before anything is filed, so a refusal leaves the upload ready to be finished again.
+                var read = await ReadWithOcrAsync(caller, repositoryId, file, buffer, ct);
+                if (read.Refusal is not null)
+                    return FinishResult.Refused(read.Refusal);
+                (values, filled) = UploadOcr.Merge(values, read.Fields);
+                content = buffer;
+            }
+
             var result = await upload.UploadItemAsync(
                 repositoryId,
                 caller.TenantId,
-                new RepositoryUploadItemRequest(file.Content, file.FileName, file.ContentType, FileSize: file.SizeBytes, Metadata: merged),
+                new RepositoryUploadItemRequest(content, file.FileName, file.ContentType, FileSize: file.SizeBytes,
+                    Metadata: RepositoryFormMetadataCollector.ToMetadataJson(values)),
                 caller.UserId,
                 ct);
             return FinishResult.Done(new Dictionary<string, object?>
@@ -86,13 +102,50 @@ public sealed class UploadTargetFinisher : IUploadTargetFinisher
                 ["file_name"] = result.FileName,
                 ["file_version"] = result.FileVersion,
                 ["folder"] = result.FolderPathSegments,
-                ["ocr"] = new { job_id = (string?)null },
+                ["ocr"] = new { job_id = (string?)null, done = wantsOcr, fields_filled = filled },
             });
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or NotSupportedException)
         {
             // The same messages the upload route answers (missing folder fields, unknown repository, …).
             return FinishResult.Refused(FilesOutcome.Invalid(ex.Message));
+        }
+    }
+
+    /// <summary>
+    /// <c>ocr: true</c>: the OCR the web app runs before it files a document (<c>POST /api/uploadAndIndex/uploadForOcr</c>),
+    /// with that route's credit check. Leaves the file in <paramref name="buffer"/>, rewound for the filing.
+    /// </summary>
+    private async Task<(IReadOnlyList<UploadIndexFieldDto>? Fields, FilesOutcome? Refusal)> ReadWithOcrAsync(
+        FilesCaller caller, Guid repositoryId, UploadedFile file, MemoryStream buffer, CancellationToken ct)
+    {
+        if (!RepositoryOcrFileSupport.SupportsAgentOcr(file.FileName, file.ContentType))
+            return (null, FilesOutcome.Invalid("OCR reads PDF, image, Word and Excel files. Finish again without ocr to file this one."));
+        if (file.SizeBytes > UploadOcr.MaxBytes)
+            return (null, FilesOutcome.Invalid("OCR reads files up to 100 MB. Finish again without ocr to file this one."));
+        if (!await _services.GetRequiredService<ICreditGate>().HasCreditsAsync(caller.TenantId, 1, ct))
+            return (null, FilesOutcome.Error(StatusCodes.Status402PaymentRequired, CreditsExhaustedException.Code, CreditsExhaustedException.DefaultMessage));
+
+        await file.Content.CopyToAsync(buffer, ct);
+        try
+        {
+            using var copy = new MemoryStream(buffer.ToArray(), writable: false);
+            var result = await _services.GetRequiredService<IRepositoryUploadIndexService>().UploadForOcrAsync(
+                repositoryId, caller.TenantId, copy, fieldsJson: null, pageNo: null, ocrType: null, validateType: null, file.FileName, ct);
+            buffer.Position = 0;
+            return (result.OcrFieldList, null);
+        }
+        catch (HttpRequestException ex)
+        {
+            _logger.LogWarning(ex, "OCR service unreachable while finishing upload {UploadId}", file.UploadId);
+            return (null, FilesOutcome.Error(StatusCodes.Status503ServiceUnavailable, "ocr_unavailable",
+                "The OCR service is not available right now. Nothing was filed; finish again later, or without ocr."));
+        }
+        catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "OCR service timed out while finishing upload {UploadId}", file.UploadId);
+            return (null, FilesOutcome.Error(StatusCodes.Status504GatewayTimeout, "ocr_timeout",
+                "The OCR service took too long to answer. Nothing was filed; finish again later, or without ocr."));
         }
     }
 
