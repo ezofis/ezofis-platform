@@ -68,9 +68,9 @@ export function getPath(obj: unknown, dotted: string): unknown {
 
 /** `{a.b}` placeholders from `scope`; unknown ones become "(unknown)". Values are never taken from model text alone for facts. */
 export function renderTemplate(template: string, scope: Record<string, unknown>): string {
-  return template.replace(/\{([A-Za-z0-9_.]+)\}/g, (_, path: string) => {
+  return template.replace(/\{([A-Za-z0-9_.]+)(?:\|([^{}]*))?\}/g, (_, path: string, missing?: string) => {
     const v = getPath(scope, path);
-    if (v === undefined || v === null) return '(unknown)';
+    if (v === undefined || v === null) return missing ?? '(unknown)';
     if (Array.isArray(v)) return v.map((x) => (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(', ');
     return typeof v === 'object' ? JSON.stringify(v) : String(v);
   });
@@ -80,7 +80,7 @@ export function renderTemplate(template: string, scope: Record<string, unknown>)
 export function fillRoute(route: string, params: Record<string, unknown>): string | null {
   let missing = false;
   const filled = route.replace(/\{([^}]+)\}/g, (_, name: string) => {
-    const v = params[name];
+    const v = params[name] ?? getPath(params, name); // `{body.review}`: a nested input
     if (v === undefined || v === null || v === '') {
       missing = true;
       return '';
@@ -244,6 +244,15 @@ export function successResult(body: unknown, extraLines: string[] = [], meta?: R
   return { structuredContent: structured, content: [{ type: 'text', text }], ...(meta ? { _meta: meta } : {}) };
 }
 
+/** A read behind the confirmation may say the action would be refused: then the person is not asked. */
+export function refusalIn(facts: Record<string, unknown>): ToolError | null {
+  for (const fact of Object.values(facts)) {
+    const r = getPath(fact, 'refusal') as { status?: unknown; error?: unknown; message?: unknown } | undefined;
+    if (r && typeof r.error === 'string') return toolError(typeof r.status === 'number' ? r.status : 409, r.error, typeof r.message === 'string' ? r.message : undefined);
+  }
+  return null;
+}
+
 export class Executor {
   constructor(private readonly opts: ExecutorOptions) {}
 
@@ -379,6 +388,8 @@ export class Executor {
         const read = await this.readFacts(ctx, tool, { ...args, ...built.params });
         if ('error' in read) return err(read.error);
         const facts = read.facts;
+        const refused = refusalIn(facts);
+        if (refused) return err(refused);
         shownFacts = facts;
         const factsHash = sha256Hex(canonicalJson(facts));
         if (typeof confirm === 'string' && confirm) {

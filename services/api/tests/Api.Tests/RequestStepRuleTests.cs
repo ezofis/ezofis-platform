@@ -25,4 +25,17 @@ public class RequestStepRuleTests
     [Fact]
     public void No_open_step_is_left_to_the_action_to_answer() =>
         Assert.True(RequestStepRule.MayAct([], "a"));
+
+    [Theory]
+    [InlineData(false, 1, "Approve", "not_your_step")]
+    [InlineData(true, 0, "Approve", "invalid")]
+    [InlineData(true, 1, "Approve", null)]
+    [InlineData(true, 0, "Forward", null)]
+    [InlineData(false, 0, null, null)]
+    public void A_confirmation_is_not_offered_for_an_action_that_would_be_refused(bool yours, int matching, string? action, string? error) =>
+        Assert.Equal(error, RequestStepRule.Refusal([(yours, matching, ["Submit"])], action, "REQ-1")?.Error);
+
+    [Fact]
+    public void A_finished_request_is_left_to_the_action_to_answer() =>
+        Assert.Null(RequestStepRule.Refusal([], "Approve", "REQ-1"));
 }

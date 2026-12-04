@@ -10,7 +10,7 @@ import {
   makeConfirmToken,
 } from '../src/crypto.js';
 import { mapApiError } from '../src/errors.js';
-import { buildRequest, factSpec, markUntrusted, pickFields, renderTemplate } from '../src/executor.js';
+import { buildRequest, factSpec, markUntrusted, pickFields, renderTemplate, fillRoute, refusalIn } from '../src/executor.js';
 import { fileURLToPath } from 'node:url';
 import { ToolFinder } from '../src/finder.js';
 import { FILE_TOOLS } from '../src/guided/files.js';
@@ -239,5 +239,19 @@ describe('session and logs', () => {
     expect(out).toContain('fine');
     expect(out).toContain('a1b2');
     expect(out).not.toContain('"p"');
+  });
+});
+
+describe('confirmation facts', () => {
+  it('stops before asking when a read says the action would be refused', () => {
+    expect(refusalIn({ next: { text: 'x' } })).toBeNull();
+    expect(refusalIn({ check: { refusal: { status: 403, error: 'not_your_step', message: 'Not yours.' } } })).toMatchObject({ error: 'not_your_step' });
+  });
+
+  it('reads nested inputs in fact routes and names an absent value', () => {
+    expect(fillRoute('/api/x?action={body.review}', { body: { review: 'Approve' } })).toBe('/api/x?action=Approve');
+    expect(fillRoute('/api/files/uploads/{uploadIds.0}', { uploadIds: ['a1'] })).toBe('/api/files/uploads/a1');
+    expect(fillRoute('/api/files/uploads/{uploadIds.0}', {})).toBeNull();
+    expect(renderTemplate('Files: {uploadIds|none}; {other}', {})).toBe('Files: none; (unknown)');
   });
 });

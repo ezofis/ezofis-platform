@@ -319,8 +319,11 @@ routes:
       file_upload_start (purpose request_start) and file_upload_finish (kind staged), then pass their ids in uploadIds;
       the first is the request's document. A retry of the same call returns the first answer; if you are unsure whether a call
       went through, check requests_sent before starting again."
-    confirm_summary: Start a request in {Workflow.name}. It goes to the first step's people at once.
-    confirm_facts: ["GET /api/Workflows/{id}"]
+    confirm_summary: "Start a request in {Workflow.name}. It goes to the first step's people at once. Form values: {formData|none}.
+      First file: {file.file_name|none}. Upload ids: {uploadIds|none}."
+    confirm_facts:
+      - "GET /api/Workflows/{id}"
+      - {as: file, route: "GET /api/files/uploads/{uploadIds.0}"}
     idempotency: required
   - route: POST /api/Workflows/{id}/raise-ticket
     include: true
@@ -508,7 +511,10 @@ routes:
       values. Only the person the step waits for may act; check request_next first for the ways out. Leave activityid out to act on your own open step. The next step's people get it at once. Form settings are checked
       before step settings, as in the app. When the step asks for your password in EZOFIS, the call is refused with action_needs_person: the person acts in the app."
     confirm_summary: "Send {next.request.number} on with \"{body.review}\"; the next people get it at once. {next.text}"
-    confirm_facts: ["GET /api/Workflows/instances/{instanceId}/next"]
+    confirm_facts:
+      - {as: next, route: "GET /api/Workflows/instances/{instanceId}/next"}
+      # Refuses before asking when the step is not the person's, or has no such way out.
+      - {as: check, route: "GET /api/Workflows/instances/{instanceId}/next?action={body.review}"}
     idempotency: required
   - route: POST /api/Workflows/instances/{instanceId}/reinitiate
     include: true

@@ -2423,7 +2423,7 @@ public sealed partial class WorkflowsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ApproveStep(Guid instanceId, Guid stepInstanceId, [FromBody] ApproveStepRequest request, CancellationToken cancellationToken)
     {
-        if (await KeyCallRefusalAsync([instanceId], null, "Approve", cancellationToken) is { } refused)
+        if (await OlderActRefusalAsync([instanceId], "Approve", cancellationToken) is { } refused)
             return refused;
         var mark = await ViaBeginAsync(cancellationToken);
         var command = new ApproveStepCommand(instanceId, stepInstanceId, request.Comments, request.MoveToNextStep);
@@ -2438,7 +2438,7 @@ public sealed partial class WorkflowsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> RejectStep(Guid instanceId, Guid stepInstanceId, [FromBody] RejectStepRequest request, CancellationToken cancellationToken)
     {
-        if (await KeyCallRefusalAsync([instanceId], null, "Reject", cancellationToken) is { } refused)
+        if (await OlderActRefusalAsync([instanceId], "Reject", cancellationToken) is { } refused)
             return refused;
         var mark = await ViaBeginAsync(cancellationToken);
         var command = new RejectStepCommand(instanceId, stepInstanceId, request.Reason, request.CancelWorkflow, request.ReassignToUserId);
@@ -2868,7 +2868,7 @@ public sealed partial class WorkflowsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> PerformAction(Guid instanceId, [FromBody] PerformActionRequest request, CancellationToken cancellationToken)
     {
-        if (await KeyCallRefusalAsync([instanceId], null, request.Action.ToString(), cancellationToken) is { } refused)
+        if (await OlderActRefusalAsync([instanceId], request.Action.ToString(), cancellationToken) is { } refused)
             return refused;
         var mark = await ViaBeginAsync(cancellationToken);
         var command = new PerformActionCommand(instanceId, request.Action, request.Comments, request.AssignToUserId, request.MoveToNextStep);

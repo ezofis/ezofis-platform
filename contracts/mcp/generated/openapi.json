@@ -53195,6 +53195,9 @@
           "text": {
             "type": "string",
             "nullable": true
+          },
+          "refusal": {
+            "$ref": "#/components/schemas/RequestRefusal"
           }
         },
         "additionalProperties": false,
@@ -53324,6 +53327,24 @@
         },
         "additionalProperties": false,
         "description": "One way out of the step: the action, where it goes and who gets it."
+      },
+      "RequestRefusal": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
       },
       "RequestSignInviteOtpDto": {
         "type": "object",

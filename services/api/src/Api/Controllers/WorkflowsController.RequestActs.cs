@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
@@ -90,7 +91,7 @@ public sealed partial class WorkflowsController
         if (!Enum.IsDefined(request.Action))
             return BadRequest(new { error = "invalid", message = "action is not a known action." });
 
-        if (await KeyCallRefusalAsync(ids, null, request.Action.ToString(), cancellationToken) is { } refused)
+        if (await OlderActRefusalAsync(ids, request.Action.ToString(), cancellationToken) is { } refused)
             return refused;
 
         var mark = await ViaBeginAsync(cancellationToken);
@@ -143,6 +144,38 @@ public sealed partial class WorkflowsController
         }
         return null;
     }
+
+    /// <summary>
+    /// The older act routes write the step records directly, so they check who is asking: key calls by the key rules
+    /// (<see cref="KeyCallRefusalAsync"/>), signed-in people by "your step, or an admin". Null to go ahead.
+    /// </summary>
+    private async Task<IActionResult?> OlderActRefusalAsync(
+        IReadOnlyList<Guid> instanceIds,
+        string action,
+        CancellationToken cancellationToken)
+    {
+        if (RequestVia.From(HttpContext) is not null)
+            return await KeyCallRefusalAsync(instanceIds, null, action, cancellationToken);
+        if (_requestAct is null || GetWorkflowUserId() is not { } userId)
+            return null;
+        var isAdmin = User.Claims.Any(c =>
+            (c.Type == ClaimTypes.Role || c.Type == "role")
+            && AdminRoleNames.Contains(c.Value, StringComparer.OrdinalIgnoreCase));
+        foreach (var id in instanceIds)
+        {
+            try
+            {
+                await _requestAct.EnsureMayUseOlderActAsync(id, userId, isAdmin, cancellationToken);
+            }
+            catch (RequestRuleException ex)
+            {
+                return StatusCode(ex.Status, new { error = ex.Error, message = ex.Message, instance_id = id });
+            }
+        }
+        return null;
+    }
+
+    private static readonly string[] AdminRoleNames = ["Admin", "Administrator", "TenantAdmin"];
 
     /// <summary>
     /// The step a move-next acts on. A key call may leave activityid out and gets the person's own open step; anyone
