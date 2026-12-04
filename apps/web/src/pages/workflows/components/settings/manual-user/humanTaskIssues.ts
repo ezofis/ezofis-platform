@@ -19,7 +19,7 @@ export type HumanTaskIssueCode =
   | 'usersMissing'
 
 export type HumanTaskTab =
-  'actions' | 'after' | 'deadline' | 'people' | 'routes'
+  'actions' | 'after' | 'deadline' | 'people' | 'routes' | 'start'
 
 interface Input {
   data: Record<string, unknown>
@@ -34,6 +34,8 @@ interface Input {
 
 const ASSIGNEE_SWITCHES = [
   'isUserEnabled',
+  // Start step only: any signed-in portal user can start it.
+  'allowPortalUsers',
   'isGroupEnabled',
   'isManagerEnabled',
   'isToRequesterEnabled',

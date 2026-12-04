@@ -36,12 +36,12 @@ const OCRAgentNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
 const ManualUserNodeSettings = lazy<
   React.ComponentType<{ chrome?: PanelChrome; node: Node }>
 >(() => import('./settings/ManualUserNodeSettings'))
-const EndNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
-  () => import('./settings/EndNodeSettings'),
-)
-const EmailNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
-  () => import('./settings/EmailNodeSettings'),
-)
+const EndNodeSettings = lazy<
+  React.ComponentType<{ chrome?: PanelChrome; node: Node }>
+>(() => import('./settings/EndNodeSettings'))
+const EmailNodeSettings = lazy<
+  React.ComponentType<{ chrome?: PanelChrome; node: Node }>
+>(() => import('./settings/EmailNodeSettings'))
 const GoogleDriveNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
   () => import('./settings/GoogleDriveNodeSettings'),
 )
@@ -744,105 +744,55 @@ function PropertiesPanel({
     )
   }
 
-  // Human task: drawn in the tabbed panel shell, which owns its own header and footer.
-  if (toolType === NODE_TOOL_TYPE.MANUAL_USER) {
-    const chrome: PanelChrome = {
-      icon: (node.data.icon as string) || 'lucide:user',
-      iconColor: node.data.iconColor as string | undefined,
-      title: (node.data.label as string) || '',
-      onCancel: handleCancel,
-      onClose,
-      onDelete: canDelete ? handleDelete : undefined,
-      onNext: hasNext ? handleNext : undefined,
-      onPrev: hasPrev ? handlePrev : undefined,
-      onRename: (label) =>
-        setNodes((nodes) =>
-          nodes.map((n) =>
-            n.id === node.id ? { ...n, data: { ...n.data, label } } : n,
-          ),
+  // Human task, Start, End and Email steps are drawn in the tabbed panel
+  // shell, which owns its own header and footer.
+  const chrome: PanelChrome = {
+    icon: (node.data.icon as string) || 'lucide:settings-2',
+    iconColor: node.data.iconColor as string | undefined,
+    title: (node.data.label as string) || '',
+    onCancel: handleCancel,
+    onClose,
+    onDelete: canDelete ? handleDelete : undefined,
+    onNext: hasNext ? handleNext : undefined,
+    onPrev: hasPrev ? handlePrev : undefined,
+    onRename: (label) =>
+      setNodes((nodes) =>
+        nodes.map((n) =>
+          n.id === node.id ? { ...n, data: { ...n.data, label } } : n,
         ),
-      onSave: handleSave,
-    }
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        <div className='min-h-0 flex-1'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <ManualUserNodeSettings chrome={chrome} node={node} />
-          </Suspense>
-        </div>
+      ),
+    onSave: handleSave,
+  }
+  const shellPanel = (content: React.ReactNode) => (
+    <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
+      <PanelResizeHandle />
+      <div className='min-h-0 flex-1'>
+        <Suspense
+          fallback={<div className='p-6 text-gray-10'>Loading settings...</div>}
+          key={node.id}
+        >
+          {content}
+        </Suspense>
       </div>
-    )
+    </div>
+  )
+
+  if (
+    toolType === NODE_TOOL_TYPE.MANUAL_USER ||
+    toolType === NODE_TOOL_TYPE.FORM_SUBMISSION
+  ) {
+    return shellPanel(<ManualUserNodeSettings chrome={chrome} node={node} />)
   }
 
-  // Render Form Submission (start) node settings panel
-  if (toolType === NODE_TOOL_TYPE.FORM_SUBMISSION) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <ManualUserNodeSettings node={node} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
-  }
-
-  // Render End node settings panel (post-completion sync)
   if (toolType === NODE_TOOL_TYPE.END) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <EndNodeSettings node={node} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
+    return shellPanel(<EndNodeSettings chrome={chrome} node={node} />)
   }
 
   if (
     toolType === NODE_TOOL_TYPE.GMAIL ||
     toolType === NODE_TOOL_TYPE.OUTLOOK
   ) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <EmailNodeSettings node={node} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
+    return shellPanel(<EmailNodeSettings chrome={chrome} node={node} />)
   }
 
   return (

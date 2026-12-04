@@ -26,7 +26,8 @@ import {
   validateSlaSettings,
 } from '@/pages/workflows/utils/slaSettings'
 import useDefaultSectionOpen from '@/pages/workflows/utils/useDefaultSectionOpen'
-import type { PanelChrome, PanelTab } from '../panel-shell/types'
+import { normalizeInitiateUsing } from '@/pages/workflows/utils/validateWorkflowSettings'
+import type { PanelChrome, PanelIssue, PanelTab } from '../panel-shell/types'
 import type {
   HumanTaskIssueCode,
   HumanTaskTab,
@@ -53,6 +54,7 @@ import {
   hasAfterSetUp,
 } from './manual-user/humanTaskIssues'
 import SecurityTab from './manual-user/SecurityTab'
+import StartSourceCard from './manual-user/StartSourceCard'
 import WorkflowInitiatorTab from './manual-user/WorkflowInitiatorTab'
 
 const PDF_TEMPLATE_PLACEHOLDER = `{
@@ -492,7 +494,14 @@ export default function ManualUserSettingsPanel({
   )
 
   // --- Tabbed panel shell (Human task) ---
-  const [activeTab, setActiveTab] = useState<HumanTaskTab>('people')
+  const isStart = !isManualUser
+  const [activeTab, setActiveTab] = useState<HumanTaskTab>(
+    isStart ? 'start' : 'people',
+  )
+  const initiateType = normalizeInitiateUsing(
+    useWorkflowStore((state) => state.initiateUsing),
+  )
+  const folderId = useWorkflowStore((state) => state.folder)
   // The step as it was when this panel opened, for the footer's "Edited" note.
   const openedDataRef = useRef(JSON.stringify(nodeData))
   const edited = JSON.stringify(nodeData) !== openedDataRef.current
@@ -519,7 +528,9 @@ export default function ManualUserSettingsPanel({
     dynamicUserField: t`choose a valid form field for Dynamic User`,
     groupsMissing: t`pick at least one group, or turn Groups off`,
     masterColumnMissing: t`enter the master table column for the assignee`,
-    noAssignee: t`nobody gets this task yet`,
+    noAssignee: isStart
+      ? t`nobody can start this workflow yet`
+      : t`nobody gets this task yet`,
     noRoutes: t`add at least one route, or requests stop at this step`,
     pdfTemplateInvalid: t`fix the PDF template JSON`,
     sla: slaError ?? '',
@@ -538,9 +549,28 @@ export default function ManualUserSettingsPanel({
     slaError,
     usesPdfTemplate: isManualUser,
   }).map((issue) => ({ message: issueMessages[issue.code], tab: issue.tab }))
+  // The start step also needs the workflow's form or folder, set in Workflow settings.
+  const startIssues: PanelIssue<HumanTaskTab>[] = !isStart
+    ? []
+    : [
+        initiateType !== 'DOCUMENT' && !formId
+          ? { message: t`choose the form a request fills in`, tab: 'start' }
+          : null,
+        initiateType !== 'FORM' && !folderId
+          ? { message: t`choose the folder documents go to`, tab: 'start' }
+          : null,
+      ].filter((i): i is PanelIssue<HumanTaskTab> => i !== null)
+  const allIssues = [...startIssues, ...issues]
 
   const tabs: PanelTab<HumanTaskTab>[] = [
-    { id: 'people', label: t`People`, state: 'done' },
+    ...(isStart
+      ? [{ id: 'start' as const, label: t`Start`, state: 'done' as const }]
+      : []),
+    {
+      id: 'people',
+      label: isStart ? t`Who starts it` : t`People`,
+      state: 'done',
+    },
     {
       id: 'actions',
       label: t`Actions`,
@@ -559,25 +589,41 @@ export default function ManualUserSettingsPanel({
     { count: outgoingRouteCount, id: 'routes', label: t`Routes` },
   ]
 
-  if (chrome && isManualUser && currentNode) {
+  if (chrome && currentNode) {
     return (
       <NodePanelShell
         activeTab={activeTab}
         chrome={chrome}
         edited={edited}
-        issues={issues}
-        subtitle={t`Human task`}
+        issues={allIssues}
+        subtitle={isStart ? t`Starts this workflow` : t`Human task`}
         tabs={tabs}
         onTabChange={setActiveTab}
       >
+        {activeTab === 'start' && (
+          <PanelCard
+            description={t`How a new request begins, and the form it fills in.`}
+            icon='lucide:play'
+            title={t`How can a request start?`}
+          >
+            <StartSourceCard />
+          </PanelCard>
+        )}
+
         {activeTab === 'people' && (
           <>
             <PanelCard
-              description={t`Add one or more ways to pick the person. Everyone found gets the task.`}
               icon='lucide:users'
-              title={t`Who should get this task?`}
+              description={
+                isStart
+                  ? t`Add one or more ways to pick who can start a request.`
+                  : t`Add one or more ways to pick the person. Everyone found gets the task.`
+              }
+              title={
+                isStart ? t`Who can start it?` : t`Who should get this task?`
+              }
             >
-              <AssigneePicker {...sectionProps} />
+              <AssigneePicker {...sectionProps} isStart={isStart} />
             </PanelCard>
             <PanelCard
               description={t`Decide how many of them must act before the request moves on.`}

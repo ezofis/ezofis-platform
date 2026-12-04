@@ -20,6 +20,10 @@ describe('getHumanTaskIssues', () => {
     expect(codes({ isManagerEnabled: true })).toEqual([])
   })
 
+  it('counts portal users as someone who can start the workflow', () => {
+    expect(codes({ allowPortalUsers: true })).toEqual([])
+  })
+
   it('flags a step nobody gets', () => {
     expect(getHumanTaskIssues({ ...base, data: {} })).toEqual([
       { code: 'noAssignee', tab: 'people' },

@@ -12,7 +12,13 @@ import useAssigneeMethods from './useAssigneeMethods'
  * cards, and an "Add who" chooser for the rest. Adding or removing one turns
  * its switch on or off, exactly as the switch list does.
  */
-export default function AssigneePicker(props: HumanTaskSectionProps) {
+export default function AssigneePicker({
+  isStart = false,
+  ...props
+}: HumanTaskSectionProps & {
+  /** On the start step, the people found can start a request. */
+  isStart?: boolean
+}) {
   const { t } = useLingui()
   const methods = useAssigneeMethods(props)
   const added = methods.filter((m) => m.enabled)
@@ -22,8 +28,12 @@ export default function AssigneePicker(props: HumanTaskSectionProps) {
   const who = added.map((m) => m.summary).join('; ')
   const summary =
     added.length === 0
-      ? t`Nobody gets this task yet.`
-      : t`The task goes to ${who}.`
+      ? isStart
+        ? t`Nobody can start this workflow yet.`
+        : t`Nobody gets this task yet.`
+      : isStart
+        ? t`A request can be started by ${who}.`
+        : t`The task goes to ${who}.`
 
   return (
     <div className='flex flex-col gap-3'>
@@ -64,7 +74,9 @@ export default function AssigneePicker(props: HumanTaskSectionProps) {
       {added.length === 0 && (
         <div className='flex items-center gap-2 rounded-lg border border-red-6 bg-red-2 p-3 text-12 text-red-11'>
           <Icon className='size-4 shrink-0' name='lucide:circle-alert' />
-          {t`Nobody gets this task yet. Add at least one way to pick a person.`}
+          {isStart
+            ? t`Nobody can start this workflow yet. Add at least one way to pick who can.`
+            : t`Nobody gets this task yet. Add at least one way to pick a person.`}
         </div>
       )}
 
