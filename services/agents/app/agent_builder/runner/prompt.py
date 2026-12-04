@@ -43,7 +43,11 @@ def _prompt_files(files: Any) -> Any:
 def select_fields(definition: AgentDefinition, inputs: dict[str, Any]) -> dict[str, Any]:
     """The definition's ``inputs.fields`` by dotted path; all non-document input when none are listed. File bytes never go in."""
     if definition.inputs.fields:
-        picked = {p: get_path(inputs, p) for p in definition.inputs.fields}
+        typed = inputs.get("fields")  # try and evaluation send typed values here, not at the top level
+        picked = {}
+        for p in definition.inputs.fields:
+            value = get_path(inputs, p)
+            picked[p] = get_path(typed, p) if value is None else value
     else:
         picked = {k: v for k, v in inputs.items() if k != "documents"}
     return {k: (_prompt_files(v) if k == "files" or k.startswith("files.") else v) for k, v in picked.items()}

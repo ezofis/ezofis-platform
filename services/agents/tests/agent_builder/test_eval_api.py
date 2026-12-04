@@ -206,7 +206,8 @@ def test_case_and_set_shapes_match_the_fixtures(world):
     assert_shape(fx("case.get.json"), r.json())
 
 
-def test_import_csv_check_then_create_and_json(world):
+def test_import_csv_check_then_create_and_json(world, caplog):
+    caplog.set_level("INFO")  # the "imported" log line is only built at INFO; a reserved key there failed the request
     c = world()
     sid = c.post(AGENT + "/test-sets", json={"name": "Imported"}, headers=H).json()["test_set"]["id"]
     checked = c.post(f"{BASE}/test-sets/{sid}/import", json=fx("import.request.csv.json"), headers=H).json()
