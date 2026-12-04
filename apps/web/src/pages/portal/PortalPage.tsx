@@ -15,6 +15,7 @@ import type { DraftSaveStatus } from './hooks/usePortalDraftAutoSave'
 import PortalDetail from './components/PortalDetail'
 import PortalDraftLanding from './components/PortalDraftLanding'
 import PortalHome from './components/PortalHome'
+import PortalHomePages from './components/PortalHomePages'
 import { PortalWizardSkeleton } from './components/PortalLayoutSkeleton'
 import PortalLogin from './components/PortalLogin'
 import PortalPicker from './components/PortalPicker'
@@ -55,6 +56,12 @@ const readPortalJsonIdsFromUrl = () => {
     userId: userId || undefined,
   }
 }
+
+// A signed, one-hour link that also shows an unpublished portal
+const readPreviewFromUrl = () =>
+  typeof window === 'undefined'
+    ? undefined
+    : new URLSearchParams(window.location.search).get('preview') || undefined
 
 const PortalPage = ({ portalId }: PortalPageProps) => {
   const { t } = useLingui()
@@ -231,7 +238,11 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
     setLoadingPortal(true)
     setPortal(null)
 
-    void getPortalConfig(portalId, readPortalJsonIdsFromUrl())
+    void getPortalConfig(
+      portalId,
+      readPortalJsonIdsFromUrl(),
+      readPreviewFromUrl(),
+    )
       .then((result) => {
         if (cancelled) return
         setPortal(result.data)
@@ -706,6 +717,9 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
             : undefined
         }
       >
+        {view === 'home' && !isNewSubmissionOnly && (
+          <PortalHomePages pages={portal.pages} />
+        )}
         {content}
       </AnimateSlideUp>
       <PortalSuccessCelebration />

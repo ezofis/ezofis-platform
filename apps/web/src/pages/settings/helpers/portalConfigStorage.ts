@@ -1,9 +1,15 @@
 import {
-  createPortalJson,
-  getPortalJson,
-  type PortalJsonIds,
-  updatePortalJson,
-} from '@/api/v6/portalJson'
+  type ApiPortal,
+  createPortal,
+  deletePortal,
+  getPublicPortal,
+  listMyPortals,
+  type PortalIds,
+  type PortalPageExtra,
+  publishPortal,
+  updatePortal,
+} from '@/api/v6/portals'
+import authUserStore from '@/stores/authUserStore'
 
 export type PortalAuthentication = {
   firstnameField: string
@@ -43,6 +49,8 @@ export type PortalConfig = {
   createdByEmail: string
   description: string
   displayValues: string
+  // Set by the portal API: Settings changes need the id and the etag
+  etag?: string
   howItWorks: unknown[]
   id: number
   isDeleted: boolean
@@ -53,6 +61,10 @@ export type PortalConfig = {
   modifiedBy: string
   modifiedByEmail: string | null
   name: string
+  // Text and link blocks of the portal home (public page only)
+  pages?: PortalPageExtra[]
+  portalId?: string
+  state?: 'draft' | 'published'
   superUser: string
   tenantId?: string
   workflow: string
@@ -366,116 +378,48 @@ export const toStoredPortalRecord = (
   }
 }
 
-const parseStoredRecords = (portalJson: string): StoredPortalRecord[] => {
-  if (!portalJson) return []
-  try {
-    const parsed = JSON.parse(portalJson) as unknown
-    if (Array.isArray(parsed)) return parsed as StoredPortalRecord[]
-    if (parsed && typeof parsed === 'object') {
-      const record = parsed as Record<string, unknown>
-      if (Array.isArray(record.portals)) {
-        return record.portals as StoredPortalRecord[]
-      }
-      if (Array.isArray(record.records)) {
-        return record.records as StoredPortalRecord[]
-      }
-      if (
-        'contentJson' in record ||
-        'settingsJson' in record ||
-        'id' in record
-      ) {
-        return [parsed as StoredPortalRecord]
-      }
-    }
-  } catch {
-    return []
+const toPortalConfig = (portal: ApiPortal): PortalConfig => ({
+  ...mapStoredRecord(portal.record as StoredPortalRecord),
+  etag: portal.etag,
+  portalId: portal.portal_id,
+  state: portal.state,
+})
+
+export const listPortalConfigs = async () => {
+  const result = await listMyPortals()
+  return {
+    data: (result.data?.portals || []).map(toPortalConfig),
+    error: result.error,
   }
-  return []
 }
 
-const toPortalConfigs = (records: StoredPortalRecord[]) =>
-  records.map(mapStoredRecord).filter((portal) => !portal.isDeleted)
+export const savePortalConfig = async (portal: PortalConfig) => {
+  const record = toStoredPortalRecord(portal)
 
-let remoteRecordExists = false
+  if (portal.portalId && portal.etag) {
+    const saved = await updatePortal(
+      portal.portalId,
+      portal.etag,
+      portal.name,
+      record,
+    )
+    return { error: saved.error }
+  }
 
-const persistRecords = async (
-  records: StoredPortalRecord[],
-  ids?: PortalJsonIds,
-) => {
-  const portalJson = JSON.stringify(records)
-  const result = remoteRecordExists
-    ? await updatePortalJson(portalJson, ids)
-    : await createPortalJson(portalJson, ids)
-
-  if (!result.error) remoteRecordExists = true
-  return result
+  // A portal made in Settings is live at once, as it always was
+  const created = await createPortal(portal.name, record)
+  if (!created.data) return { error: created.error }
+  const { etag, portal: draft } = created.data
+  const published = await publishPortal(draft.portal_id, etag)
+  // Leave nothing half made, so saving again does not make a second portal
+  if (published.error) await deletePortal(draft.portal_id, etag)
+  return { error: published.error }
 }
 
-export const listPortalConfigs = async (ids?: PortalJsonIds) => {
-  const response: { data: PortalConfig[]; error: string } = {
-    data: [],
-    error: '',
-  }
-
-  const result = await getPortalJson(ids)
-  if (result.error) {
-    response.error = result.error
-    return response
-  }
-
-  if (result.notFound) {
-    remoteRecordExists = false
-    return response
-  }
-
-  const records = parseStoredRecords(result.data?.portalJson || '')
-  remoteRecordExists = true
-  response.data = toPortalConfigs(records)
-  return response
-}
-
-export const savePortalConfig = async (
-  portal: PortalConfig,
-  ids?: PortalJsonIds,
-) => {
-  const listedResult = await getPortalJson(ids)
-  if (listedResult.error) return { error: listedResult.error }
-
-  const records = listedResult.notFound
-    ? []
-    : parseStoredRecords(listedResult.data?.portalJson || '')
-  remoteRecordExists = !listedResult.notFound
-
-  const nextRecord = toStoredPortalRecord(portal)
-  const index = records.findIndex((item) => Number(item.id) === portal.id)
-
-  if (index >= 0) {
-    records[index] = { ...records[index], ...nextRecord }
-  } else {
-    records.unshift(nextRecord)
-  }
-
-  const persisted = await persistRecords(records, ids)
-  return { error: persisted.error }
-}
-
-export const deletePortalConfig = async (
-  id: number | string,
-  ids?: PortalJsonIds,
-) => {
-  const listedResult = await getPortalJson(ids)
-  if (listedResult.error) return { error: listedResult.error }
-
-  const records = listedResult.notFound
-    ? []
-    : parseStoredRecords(listedResult.data?.portalJson || '')
-  remoteRecordExists = !listedResult.notFound
-
-  const next = records.filter((item) => Number(item.id) !== Number(id))
-  if (next.length === records.length) return { error: '' }
-
-  const persisted = await persistRecords(next, ids)
-  return { error: persisted.error }
+export const deletePortalConfig = async (portal: PortalConfig) => {
+  if (!portal.portalId || !portal.etag) return { error: '' }
+  const result = await deletePortal(portal.portalId, portal.etag)
+  return { error: result.error }
 }
 
 export const nextPortalId = (portals: Array<{ id?: number }> = []) => {
@@ -488,22 +432,36 @@ export const nextPortalId = (portals: Array<{ id?: number }> = []) => {
 
 export const getPortalConfig = async (
   id: string | number,
-  ids?: PortalJsonIds,
+  ids?: PortalIds,
+  preview?: string,
 ) => {
-  const listed = await listPortalConfigs(ids)
-  if (listed.error) {
-    return { data: null as PortalConfig | null, error: listed.error }
+  const session = authUserStore.getState().session
+  const result = await getPublicPortal(
+    String(id),
+    {
+      tenantId: ids?.tenantId || session?.tenantId || '',
+      userId: ids?.userId || session?.id || '',
+    },
+    preview,
+  )
+  if (!result.data) {
+    const missing = result.status === 404 || result.status === 400
+    return {
+      data: null as PortalConfig | null,
+      error: missing ? '' : result.error,
+    }
   }
 
-  const match =
-    listed.data.find((portal) => String(portal.id) === String(id)) || null
-  return { data: match, error: '' }
+  return {
+    data: {
+      ...mapStoredRecord(result.data.record as StoredPortalRecord),
+      pages: result.data.pages,
+    } as PortalConfig | null,
+    error: '',
+  }
 }
 
-export const getPortalPublicUrl = (
-  id: string | number,
-  ids?: PortalJsonIds,
-) => {
+export const getPortalPublicUrl = (id: string | number, ids?: PortalIds) => {
   const path = `/portals/${id}`
   const params = new URLSearchParams()
   if (ids?.tenantId) params.set('tenantId', ids.tenantId)
