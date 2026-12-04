@@ -537,7 +537,7 @@ const WorkflowFormRenderer = ({
     .filter((field: any) => {
       if (!fillsFromElsewhere(field)) return false
       if (
-        !['SHORT_TEXT', 'NUMBER', 'DATE', 'DATE_TIME'].includes(
+        !['SHORT_TEXT', 'NUMBER', 'DATE', 'DATE_TIME', 'TIME'].includes(
           resolveRuntimeFieldType(field),
         )
       ) {

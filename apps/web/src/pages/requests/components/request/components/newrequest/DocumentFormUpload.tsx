@@ -255,6 +255,9 @@ const DocumentFormUpload = ({
       ? t`Your request moves to the next step once it is started.`
       : stepSummary)
   const maxSizeMb = Math.round(maxSize / (1024 * 1024))
+  // With a portal, the e-form column is split: your own form on top, the link
+  // for someone else to fill below
+  const canSharePortal = Boolean(portalLinks?.length)
 
   const handleFiles = (files: FileList | null) => {
     if (!files || files.length === 0) return
@@ -411,12 +414,11 @@ const DocumentFormUpload = ({
           ) : null}
 
           {onUseForm ? (
-            <AnimateSlideUp className='w-full' delay={0.18}>
-              {/* The whole card opens the form: the button's ::after covers it,
-              and the portal link row sits above that cover */}
+            <AnimateSlideUp className='flex w-full flex-col gap-3' delay={0.18}>
+              {/* The whole card opens the form: the button's ::after covers it */}
               <div
                 className={[
-                  'group relative flex h-full w-full flex-col gap-2.5 rounded-2xl border border-[var(--gray-3)] bg-surface p-3 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[var(--primary-7)] hover:shadow-md',
+                  'group relative flex w-full flex-1 flex-col justify-between gap-2.5 rounded-2xl border border-[var(--gray-3)] bg-surface p-3 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[var(--primary-7)] hover:shadow-md',
                   isUploading ? 'pointer-events-none opacity-60' : '',
                 ].join(' ')}
               >
@@ -426,52 +428,52 @@ const DocumentFormUpload = ({
                   </span>
                   <span className='min-w-0'>
                     <span className='block text-13/5 font-semibold text-[var(--gray-13)]'>
-                      {t`Fill the e-form`}
+                      {canSharePortal
+                        ? t`Fill it yourself`
+                        : t`Fill the e-form`}
                     </span>
                     <span className='block text-11/4 text-[var(--gray-10)]'>
-                      {t`No document? Type the details straight into the form.`}
+                      {canSharePortal && formName
+                        ? t`No document? Type the details into ${formName}.`
+                        : t`No document? Type the details straight into the form.`}
                     </span>
                   </span>
                 </span>
 
-                <span className='flex w-full flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-[var(--primary-4)] bg-[var(--primary-1)] px-3 py-3 text-center transition-colors duration-300 group-hover:border-[var(--primary-8)] group-hover:bg-[var(--primary-2)]'>
-                  {/* A blank form being typed into */}
-                  <span
-                    className='relative -mb-9 block h-24 w-28 origin-top scale-[0.62]'
-                    aria-hidden
-                  >
-                    <span className='absolute top-0 left-3.5 h-24 w-[84px] -rotate-[8deg] rounded-xl border border-[var(--primary-5)] bg-[var(--primary-3)] transition-transform duration-500 group-hover:-translate-x-2 group-hover:-rotate-[14deg]' />
-                    <span className='absolute top-0 left-3.5 flex h-24 w-[84px] flex-col gap-[7px] rounded-xl border border-[var(--primary-5)] bg-surface px-2.5 py-3 shadow-md transition-transform duration-500 group-hover:-translate-y-1'>
-                      <span className='mb-0.5 h-1.5 w-3/5 rounded-full bg-[var(--primary-9)]' />
-                      {['w-full', 'w-full', 'w-2/3'].map((width, index) => (
-                        <span
-                          className={`h-3.5 rounded-[5px] border border-[var(--primary-5)] p-[3px] ${width}`}
-                          key={index}
-                        >
+                {canSharePortal ? null : (
+                  <span className='flex w-full flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-[var(--primary-4)] bg-[var(--primary-1)] px-3 py-3 text-center transition-colors duration-300 group-hover:border-[var(--primary-8)] group-hover:bg-[var(--primary-2)]'>
+                    {/* A blank form being typed into */}
+                    <span
+                      className='relative -mb-9 block h-24 w-28 origin-top scale-[0.62]'
+                      aria-hidden
+                    >
+                      <span className='absolute top-0 left-3.5 h-24 w-[84px] -rotate-[8deg] rounded-xl border border-[var(--primary-5)] bg-[var(--primary-3)] transition-transform duration-500 group-hover:-translate-x-2 group-hover:-rotate-[14deg]' />
+                      <span className='absolute top-0 left-3.5 flex h-24 w-[84px] flex-col gap-[7px] rounded-xl border border-[var(--primary-5)] bg-surface px-2.5 py-3 shadow-md transition-transform duration-500 group-hover:-translate-y-1'>
+                        <span className='mb-0.5 h-1.5 w-3/5 rounded-full bg-[var(--primary-9)]' />
+                        {['w-full', 'w-full', 'w-2/3'].map((width, index) => (
                           <span
-                            className='ez-form-typing block h-1.5 w-4/5 rounded-full bg-[var(--primary-7)]'
-                            style={{ animationDelay: `${index * 0.5}s` }}
-                          />
-                        </span>
-                      ))}
+                            className={`h-3.5 rounded-[5px] border border-[var(--primary-5)] p-[3px] ${width}`}
+                            key={index}
+                          >
+                            <span
+                              className='ez-form-typing block h-1.5 w-4/5 rounded-full bg-[var(--primary-7)]'
+                              style={{ animationDelay: `${index * 0.5}s` }}
+                            />
+                          </span>
+                        ))}
+                      </span>
+                      <span className='ez-form-pen absolute right-0 -bottom-1 flex size-[34px] items-center justify-center rounded-xl bg-[var(--primary-9)] text-white shadow-lg'>
+                        <Icon className='size-4' name='lucide:pencil' />
+                      </span>
                     </span>
-                    <span className='ez-form-pen absolute right-0 -bottom-1 flex size-[34px] items-center justify-center rounded-xl bg-[var(--primary-9)] text-white shadow-lg'>
-                      <Icon className='size-4' name='lucide:pencil' />
+                    <span
+                      className='line-clamp-1 max-w-full text-13/5 font-semibold break-words text-[var(--gray-13)]'
+                      title={formName}
+                    >
+                      {formName
+                        ? t`Start with ${formName}`
+                        : t`Start with a blank form`}
                     </span>
-                  </span>
-                  <span
-                    className='line-clamp-1 max-w-full text-13/5 font-semibold break-words text-[var(--gray-13)]'
-                    title={formName}
-                  >
-                    {formName
-                      ? t`Start with ${formName}`
-                      : t`Start with a blank form`}
-                  </span>
-                  {/* The portal link takes the tags' place, so the card
-                    does not grow */}
-                  {portalLinks?.length ? (
-                    <PortalLinkShare links={portalLinks} />
-                  ) : (
                     <span className='flex flex-wrap justify-center gap-1.5'>
                       {[t`No file needed`, t`Type your details`].map((tag) => (
                         <span
@@ -482,8 +484,8 @@ const DocumentFormUpload = ({
                         </span>
                       ))}
                     </span>
-                  )}
-                </span>
+                  </span>
+                )}
 
                 <button
                   className='flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[var(--primary-9)] text-12 font-semibold text-white shadow-md transition-colors duration-300 group-hover:bg-[var(--primary-10)] after:absolute after:inset-0 after:rounded-2xl'
@@ -498,6 +500,10 @@ const DocumentFormUpload = ({
                   />
                 </button>
               </div>
+
+              {portalLinks?.length ? (
+                <PortalLinkShare links={portalLinks} />
+              ) : null}
             </AnimateSlideUp>
           ) : null}
         </div>

@@ -268,7 +268,6 @@ export interface Question {
       currencyParentFieldId?: string
       customDefaultValue?: any
       customOptions?: string
-      optionDetails?: Record<string, { description?: string; tag?: string }>
       dateDefaultValueType?: 'CUSTOM' | 'TODAY' | 'PARENT_FIELD'
       decimalPrecision?: number
       defaultCountryCode?: string
@@ -343,6 +342,7 @@ export interface Question {
       maxLevel?: number
       noLabel?: string
       opinionLabels?: { max: string; mid: string; min: string }
+      optionDetails?: Record<string, { description?: string; tag?: string }>
       optionsPerLine?: number
       optionsSource?: string
       optionsType?: string
@@ -507,6 +507,8 @@ export interface Question {
       }>
       tableFixedRowLabels?: string[]
       tableViewMode?: 'ADVANCE' | 'NORMAL'
+      // PARAGRAPH fields: the static text (HTML) shown on the form.
+      textContent?: string
       timeDefaultValueType?: 'CUSTOM' | 'NOW' | 'NONE'
       // qrValue?: boolean
       uniqueCheck?: boolean

@@ -2,12 +2,12 @@ import { RichTextEditor } from '@mantine/tiptap'
 import { useEditor } from '@tiptap/react'
 import { useEffect } from 'react'
 import cn from '@/utils/cn'
-import { richTextExtensions } from './richTextExtensions'
+import { richTextExtensions, richTextListClasses } from './richTextExtensions'
 
 interface Props {
-  className?: string
   /** HTML saved by InputRichText. */
   html: string
+  className?: string
 }
 
 /** True when a saved value looks like Text Builder HTML rather than plain text. */
@@ -34,11 +34,14 @@ const RichTextView = ({ className, html }: Props) => {
 
   return (
     <RichTextEditor
+      editor={editor}
       classNames={{
-        content: 'bg-transparent p-0 text-13 text-gray-12',
+        content: cn(
+          'bg-transparent p-0 text-13 text-gray-12',
+          richTextListClasses,
+        ),
         root: cn('border-0 bg-transparent', className),
       }}
-      editor={editor}
     >
       <RichTextEditor.Content />
     </RichTextEditor>

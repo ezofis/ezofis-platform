@@ -571,6 +571,7 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
             options={folderOptions}
             placeholder='Select'
             required={isFolderRequired}
+            searchable
             value={
               folder
                 ? {
@@ -599,6 +600,7 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
             options={workflowForms}
             placeholder='Select'
             required={isFormRequired}
+            searchable
             value={
               form
                 ? {
