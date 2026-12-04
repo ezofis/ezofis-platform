@@ -47,6 +47,8 @@ MODEL_PRESETS: list[dict[str, Any]] = [
         "api_version": "2025-01-01-preview",
     },
     {
+        # Retires on Azure on 9 Feb 2027 (Microsoft retirement schedule). Kept only for tenants that picked it; nothing
+        # defaults to it any more. Use gpt-5.4-nano instead.
         "id": "gpt-5-nano",
         "label": "gpt-5-nano",
         "model": "azure/gpt-5-nano",

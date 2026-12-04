@@ -114,11 +114,12 @@ class Settings(BaseSettings):
     # Model preset for Classification / Ramco OCR when the request's `model`
     # is missing or isn't a preset with an API key (inputs carry labels like
     # "OpenAI GPT-4.1"). Empty = tenant catalog / console default as before.
-    classification_model: str = "gpt-5-nano"
-    ramco_ocr_model: str = "gpt-5-nano"
+    # Same as the nonprod and prod settings. gpt-5-nano retires on Azure on 9 Feb 2027.
+    classification_model: str = "gpt-5.4-nano"
+    ramco_ocr_model: str = "gpt-5.4-nano"
     # OCR agent model when neither the request nor the tenant's catalog
     # picks one. Not OCR_DEFAULT_MODEL: .env already sets that to Qwen.
-    ocr_agent_model: str = "gpt-5-nano"
+    ocr_agent_model: str = "gpt-5.4-nano"
     # GPT-5 reasoning effort for those two agents. At the default effort
     # gpt-5-nano spends the whole 4096-token budget reasoning on the Ramco
     # prompt (empty reply, ~95s); "minimal" answers in ~10-15s.

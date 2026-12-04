@@ -86,7 +86,7 @@ def test_classification_from_ocr_text(client, monkeypatch):
     assert result["environment"] == _ENV_PAYLOAD
     assert result["ocr_text"] == "Invoice Number: INV/26-27/002140\nTotal: 1770.00"
     assert result["ERROR CODE"] is None
-    assert calls and calls[0].get("model") == "azure/gpt-5-nano"
+    assert calls and calls[0].get("model") == "azure/gpt-5.4-nano"
     assert calls[0].get("reasoning_effort") == "minimal"
     assert body["document_id"] == "ocr_text"
     assert body["summary_result"] is None

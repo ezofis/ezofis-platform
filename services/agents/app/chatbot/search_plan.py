@@ -22,7 +22,7 @@ from app.llm.model_presets import resolve_preset_overrides
 logger = logging.getLogger("orchestrator.chatbot.search_plan")
 
 # Keyword extraction uses this preset even when the console default is another model.
-KEYWORD_PRESET_ID = os.getenv("CHATBOT_KEYWORD_PRESET", "gpt-5-nano").strip() or "gpt-5-nano"
+KEYWORD_PRESET_ID = os.getenv("CHATBOT_KEYWORD_PRESET", "gpt-5.4-nano").strip() or "gpt-5.4-nano"
 
 SearchTarget = str
 
@@ -98,7 +98,7 @@ async def chat_with_keyword_preset(
 ) -> dict[str, Any]:
     """Planner call on the small keyword preset; on any failure retry on the default model.
 
-    The keyword preset (gpt-5-nano by default) can be missing or retired in an
+    The keyword preset (gpt-5.4-nano by default) can be missing or retired in an
     environment while the default model works. Without this retry the planner
     silently failed and every question fell back to a plain keyword search.
     Raises only if the default model fails too.
