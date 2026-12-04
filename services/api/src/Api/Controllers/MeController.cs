@@ -19,7 +19,7 @@ public sealed class MeController : ControllerBase
 
     /// <summary>
     /// Returns the list of organizations (tenants) the current user can access. Same user can be in multiple tenants.
-    /// Client: after login, call this; if multiple, show picker and send selected tenant in X-Tenant-Id header for subsequent requests.
+    /// Client: to work in another of these, sign in to it; a token is refused (403) outside its own organization.
     /// </summary>
     [HttpGet("tenants")]
     [ProducesResponseType(typeof(MyTenantsResponse), StatusCodes.Status200OK)]
