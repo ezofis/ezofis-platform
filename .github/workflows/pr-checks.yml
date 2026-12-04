@@ -33,6 +33,7 @@ jobs:
       ocr: ${{ steps.filter.outputs.ocr }}
       viewer: ${{ steps.filter.outputs.viewer }}
       mobile: ${{ steps.filter.outputs.mobile }}
+      office_addin: ${{ steps.filter.outputs.office_addin }}
       mcp: ${{ steps.filter.outputs.mcp }}
       mcp_server: ${{ steps.filter.outputs.mcp_server }}
     steps:
@@ -46,6 +47,9 @@ jobs:
               - '.github/workflows/pr-checks.yml'
             mobile:
               - 'apps/mobile/**'
+              - '.github/workflows/pr-checks.yml'
+            office_addin:
+              - 'apps/office-addin/**'
               - '.github/workflows/pr-checks.yml'
             api:
               - 'services/api/**'
@@ -213,6 +217,29 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run build
 
+  office_addin:
+    name: Office add-in (type-check + test + build)
+    needs: changes
+    if: needs.changes.outputs.office_addin == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/office-addin
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: apps/office-addin/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Type-check
+        run: npx tsc -b
+      - name: Unit tests
+        run: npx vitest run
+      - name: Build
+        run: npm run build
+
   ocr:
     name: OCR service (syntax check)
     needs: changes
@@ -304,7 +331,7 @@ jobs:
   gate:
     name: CI gate
     if: always()
-    needs: [secrets, contracts, api, agents, web, mobile, ocr, viewer, mcp, mcp_server]
+    needs: [secrets, contracts, api, agents, web, mobile, office_addin, ocr, viewer, mcp, mcp_server]
     runs-on: ubuntu-latest
     steps:
       - name: Every needed job passed (skipped = untouched part)

@@ -8,6 +8,7 @@ EZOFIS V6: multi-tenant SaaS for workflows, forms, DMS, e-sign, dashboards/repor
 |---|---|---|
 | `apps/web` | Web SPA (+ Capacitor 8) | React 19, Vite 6, TS, Mantine 8, Tailwind 4, TanStack, Zustand, Lingui |
 | `apps/mobile` | Separate mobile app | React 18, JS, Vite 5, Capacitor 7 |
+| `apps/office-addin` | Outlook (then Word) add-in task pane | React 19, TS, Vite 6, Office.js, MSAL (Nested App Auth) |
 | `services/api` | Modular monolith | .NET 10, PostgreSQL (EF Core/Npgsql), Hangfire, MediatR |
 | `services/agents` | AI orchestrator | Python 3.12 FastAPI, litellm, pgvector, Redis |
 | `services/ocr` | OCR + EML→PDF | Tesseract, PaddleOCR, Playwright |
@@ -36,6 +37,7 @@ cd services/api && dotnet build SaaSApp.sln && dotnet test SaaSApp.sln
 cd services/api/src/Api && dotnet run            # /swagger, /health
 cd services/agents && pytest                     # docker compose up -d → :8010
 cd apps/mobile && npm install && npm run dev     # :5173 (copy .env.example → .env.development.local)
+cd apps/office-addin && npm install && npm run dev  # https://localhost:3100; sideload manifest/outlook.dev.xml (see its README)
 ./scripts/dev-start.ps1 [-Only api,web]          # whole stack, auto-reload
 ```
 CI (`pr-checks.yml`) runs only for changed parts; `CI gate` is the required check.

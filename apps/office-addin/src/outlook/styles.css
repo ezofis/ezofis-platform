@@ -1,0 +1,255 @@
+/* Colours follow the approved Outlook add-in prototype. */
+:root {
+  --v: #6b47ee;
+  --v-d: #5634d6;
+  --v-t: #efebfe;
+  --ink: #1f2433;
+  --ink2: #3a4052;
+  --mut: #5f6577;
+  --line: #e3e6ec;
+  --field: #dde1e8;
+  --or: #e07b1a;
+  --or-t: #fff4e6;
+  --or-b: #f6c189;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  color: var(--ink);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #fff;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+h1 {
+  margin: 8px 0 0;
+  font-size: 20px;
+  line-height: 1.3;
+}
+
+h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mut);
+}
+
+p {
+  margin: 0;
+}
+
+.signin {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 32px 20px 20px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand-name {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--v), #19c1d4);
+}
+
+.logo-lg {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.row-btns {
+  display: flex;
+  gap: 10px;
+}
+
+.row-btns .btn {
+  flex: 1;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--field);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink2);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--v);
+  color: var(--v);
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.btn.pri {
+  border-color: var(--v);
+  background: var(--v);
+  color: #fff;
+}
+
+.btn.pri:hover:not(:disabled) {
+  background: var(--v-d);
+  color: #fff;
+}
+
+.btn.tall {
+  min-height: 48px;
+  font-size: 14px;
+}
+
+.btn.small {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.btn.org {
+  justify-content: space-between;
+  font-weight: 500;
+}
+
+.btn.link {
+  border: 0;
+  background: transparent;
+  color: var(--mut);
+  text-decoration: underline;
+}
+
+.lbl {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+.inp {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--field);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.inp:focus {
+  outline: 2px solid #c8bbfa;
+  border-color: var(--v);
+}
+
+.banner {
+  padding: 10px 12px;
+  border: 1px solid var(--or-b);
+  border-left: 4px solid var(--or);
+  border-radius: 10px;
+  background: var(--or-t);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.fine,
+.muted {
+  font-size: 12px;
+  color: var(--mut);
+}
+
+.strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ph {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 56px;
+  padding: 0 12px 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ptitle {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.home .card {
+  margin: 12px 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.kv {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+  font-size: 13px;
+}
+
+.kv span:first-child {
+  color: var(--mut);
+}
+
+.kv span:last-child {
+  font-weight: 500;
+  text-align: right;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.list li:first-child {
+  border-top: 0;
+}
