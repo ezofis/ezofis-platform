@@ -207,6 +207,14 @@ export const login = async (
 
     if (status !== 200) throw new Error('invalid status code')
 
+    // A user invited by a share who has not set a password yet: the API answers with
+    // no token, so do not save it as a session.
+    if (data && !data.accessToken && !data.tempToken && data.userId) {
+      response.error =
+        'You have not set a password yet. Use "Forgot password" to create one, or sign in with Google or Microsoft.'
+      return response
+    }
+
     const challenge = toTwoFactorChallenge(data, payload.tenantId)
     if (challenge) {
       // Two-factor sign in is on: nothing is signed in until the code is checked (completeTwoFactorLogin).

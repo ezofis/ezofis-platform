@@ -678,7 +678,16 @@ public sealed class EzofisAuthService : IEzofisAuthService
             throw new UnauthorizedAccessException(noAccount);
 
         if (IsEzofisPasswordUser(user))
-            throw new UnauthorizedAccessException("You should login with password.");
+        {
+            if (!string.IsNullOrEmpty(user.PasswordHash))
+                throw new UnauthorizedAccessException("You should login with password.");
+
+            // Invited by a share and no sign-in chosen yet: the provider already proved the email,
+            // so link this provider (as the share setup page does) and sign in.
+            await _guestProvisioning.ConfirmGuestSocialLoginAsync(tenantId, user.Email, normalizedProvider, cancellationToken);
+            user = await _userRepository.GetByIdAsync(user.Id, cancellationToken)
+                ?? throw new UnauthorizedAccessException(noAccount);
+        }
 
         if (!MatchesSocialProvider(user, normalizedProvider))
             throw new UnauthorizedAccessException($"You should login with {DescribeExpectedProvider(user)}.");
