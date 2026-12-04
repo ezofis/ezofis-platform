@@ -763,3 +763,12 @@ async def test_vendor_master_inactive_and_not_found():
     sv = missing["ap_result"]["supplier_validation"]
     assert sv["status"] == "NOT_FOUND" and sv["vendor_master_match"] is False and sv["vendor_master_record"] is None and sv["matched_by"] is None
     assert sv["validation_details"]["reason"] == "Supplier not found in the vendor master."
+
+
+def test_duplicate_search_is_required_and_buyer_has_a_rule():
+    """The answer is refused until search_tickets ran (a skipped search missed a duplicate on nonprod), and the buyer is described."""
+    d = definition()
+    assert d.required_tools == ["search_tickets"]
+    text = (BUILTIN_DIR / AGENT / "output.schema.json").read_text(encoding="utf-8")
+    assert "buying company" in text
+    assert "`buyer`" in (BUILTIN_DIR / AGENT / "skills" / "read-invoice.md").read_text(encoding="utf-8")
