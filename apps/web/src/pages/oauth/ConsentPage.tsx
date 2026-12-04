@@ -106,21 +106,22 @@ export default function ConsentPage({
                 to it in EZOFIS first and start again.
               </Trans>
             </p>
-            <p className='text-13 text-orange-11'>
-              {data.redirectIsLocal ? (
+            {data.redirectIsLocal ? (
+              <p className='text-12 text-gray-10'>
                 <Trans>
-                  The app chose its own name; EZOFIS has not checked it. You
-                  will be sent back to a program on this computer ({host}). Only
-                  continue if you just started this yourself.
+                  Continue if you just started this from an app on this computer
+                  ({host}). EZOFIS does not check app names.
                 </Trans>
-              ) : (
+              </p>
+            ) : (
+              <p className='text-13 text-orange-11'>
                 <Trans>
                   The app chose its own name; EZOFIS has not checked it. You
                   will be sent to {host}. Only continue if you trust that
                   address and just started this yourself.
                 </Trans>
-              )}
-            </p>
+              </p>
+            )}
             <p className='text-12 text-gray-10'>
               <Trans>Toolsets your organization allows: {toolsets}</Trans>
             </p>
