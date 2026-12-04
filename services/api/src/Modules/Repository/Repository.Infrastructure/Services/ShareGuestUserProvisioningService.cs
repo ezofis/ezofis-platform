@@ -82,6 +82,26 @@ public sealed class ShareGuestUserProvisioningService : IShareGuestUserProvision
         return new ProvisionedGuestUser(user.Id, roleName);
     }
 
+    public async Task<Guid?> FindInternalUserIdAsync(
+        Guid tenantId,
+        string email,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedEmail = NormalizeEmail(email);
+        await using var context = await CreateUsersContextAsync(tenantId, cancellationToken);
+
+        var existing = await context.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Email.ToLower() == normalizedEmail.ToLower() && !u.IsDeleted, cancellationToken);
+
+        if (existing == null
+            || string.Equals(existing.Role, User.RoleExternalUser, StringComparison.OrdinalIgnoreCase)
+            || IsAutoCreatedTenantGuest(existing))
+            return null;
+
+        return existing.Id;
+    }
+
     /// <summary>
     /// True when this row was created by a share/sign invite and stored as TenantUser.
     /// A password, social login, or a filled profile means they are already a real user.
