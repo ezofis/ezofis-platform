@@ -350,9 +350,10 @@ export function run(root = findRoot()) {
     // {input}, or {fact.path} for a fact of confirm_facts (filled by the MCP server from its own reads, design 5.4).
     const facts = new Set((e.confirm_facts ?? []).map(factName));
     for (const m of String(e.confirm_summary ?? '').matchAll(/\{([^}]+)\}/g)) {
-      const head = m[1].split('.')[0];
+      const name = m[1].split('|')[0]; // `{x|none}`: what to say when x is absent
+      const head = name.split('.')[0];
       // Dotted inputs (`{body.review}`) are inputs too (S8b).
-      const ok = m[1].includes('.') ? facts.has(head) || (head === 'facts' && facts.has(m[1].split('.')[1])) || head in built.inputSchema.properties : head in built.inputSchema.properties;
+      const ok = name.includes('.') ? facts.has(head) || (head === 'facts' && facts.has(name.split('.')[1])) || head in built.inputSchema.properties : head in built.inputSchema.properties;
       if (!ok) errors.push(`${where}: confirm_summary placeholder {${m[1]}} is not an input of the tool or a fact (inputs: ${Object.keys(built.inputSchema.properties).join(', ') || 'none'}; facts: ${[...facts].join(', ') || 'none'})`);
     }
     const meta = {

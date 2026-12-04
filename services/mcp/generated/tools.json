@@ -9296,7 +9296,14 @@
           "idempotency": "required",
           "confirm_summary": "Send {next.request.number} on with \"{body.review}\"; the next people get it at once. {next.text}",
           "confirm_facts": [
-            "GET /api/Workflows/instances/{instanceId}/next"
+            {
+              "as": "next",
+              "route": "GET /api/Workflows/instances/{instanceId}/next"
+            },
+            {
+              "as": "check",
+              "route": "GET /api/Workflows/instances/{instanceId}/next?action={body.review}"
+            }
           ]
         }
       }
@@ -9962,9 +9969,13 @@
           },
           "uses_model_tokens": false,
           "idempotency": "required",
-          "confirm_summary": "Start a request in {Workflow.name}. It goes to the first step's people at once.",
+          "confirm_summary": "Start a request in {Workflow.name}. It goes to the first step's people at once. Form values: {formData|none}. First file: {file.file_name|none}. Upload ids: {uploadIds|none}.",
           "confirm_facts": [
-            "GET /api/Workflows/{id}"
+            "GET /api/Workflows/{id}",
+            {
+              "as": "file",
+              "route": "GET /api/files/uploads/{uploadIds.0}"
+            }
           ]
         }
       }
