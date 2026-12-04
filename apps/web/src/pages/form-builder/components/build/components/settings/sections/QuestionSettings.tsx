@@ -184,6 +184,7 @@ const getMasterFieldOptions = (details: any) => {
           description: panelName,
           id: String(f.id || f.label || ''),
           name: String(f.label || f.name || f.displayLabel || f.id || ''),
+          panelId: String(p.id || `panel-${index}`),
         }))
     })
     .filter((col) => Boolean(col.id))
@@ -322,6 +323,31 @@ const QuestionSettings = ({
   })
 
   const masterColumns = getMasterFieldOptions(masterFormDetails)
+
+  // Panel picked to narrow "Master column to show". Not saved: when none is
+  // picked it follows the panel of the column already chosen.
+  const [masterPanelId, setMasterPanelId] = useState<null | string>(null)
+  useEffect(() => {
+    setMasterPanelId(null)
+  }, [activeQuestion.id, currentMasterFormId])
+  const masterPanelOptions = [
+    { id: '', name: 'All panels' },
+    ...masterColumns
+      .filter(
+        (col, i, all) => all.findIndex((c) => c.panelId === col.panelId) === i,
+      )
+      .map((col) => ({ id: col.panelId, name: col.description })),
+  ]
+  const selectedMasterColumn = masterColumns.find(
+    (col) =>
+      col.id === String(activeQuestion.settings.specific.masterFormColumn) ||
+      col.name === activeQuestion.settings.specific.masterFormColumn,
+  )
+  const effectiveMasterPanelId =
+    masterPanelId ?? selectedMasterColumn?.panelId ?? ''
+  const masterColumnsInPanel = effectiveMasterPanelId
+    ? masterColumns.filter((col) => col.panelId === effectiveMasterPanelId)
+    : masterColumns
 
   const { data: connectors = [] } = useQuery({
     queryKey: ['connectors'],
@@ -1037,6 +1063,21 @@ const QuestionSettings = ({
             onChange={(val: string) => setLocalLabel(val)}
           />
 
+          {activeQuestion.type === 'PARAGRAPH' && (
+            <SettingRow
+              help='The text shown on the form. People read it; they do not fill it in.'
+              label='Paragraph text'
+            >
+              <InputRichText
+                minHeight={140}
+                value={activeQuestion.settings.specific.textContent || ''}
+                onChange={(html) =>
+                  updateNested('specific', { textContent: html })
+                }
+              />
+            </SettingRow>
+          )}
+
           {isConvertibleType(activeQuestion.type) &&
             !activeQuestion.notEditable && (
               <SettingRow
@@ -1736,25 +1777,40 @@ const QuestionSettings = ({
                     </SettingRow>
 
                     <SettingRow
+                      help='The master form panel to pick the column from.'
+                      label='Master panel'
+                    >
+                      <InputSelect
+                        options={masterPanelOptions}
+                        placeholder='All panels'
+                        value={
+                          masterPanelOptions.find(
+                            (o) => o.id === effectiveMasterPanelId,
+                          ) || null
+                        }
+                        onChange={(val) => {
+                          const panelId = val?.id ? String(val.id) : ''
+                          setMasterPanelId(panelId)
+                          // A column from another panel no longer fits.
+                          if (
+                            panelId &&
+                            selectedMasterColumn &&
+                            selectedMasterColumn.panelId !== panelId
+                          ) {
+                            updateNested('specific', { masterFormColumn: '' })
+                          }
+                        }}
+                      />
+                    </SettingRow>
+
+                    <SettingRow
                       help='The master form column shown as the choices.'
                       label='Master column to show'
                     >
                       <InputSelect
-                        options={masterColumns}
+                        options={masterColumnsInPanel}
                         placeholder='Select a master column'
-                        value={
-                          masterColumns.find(
-                            (col: any) =>
-                              String(col.id) ===
-                                String(
-                                  activeQuestion.settings.specific
-                                    .masterFormColumn,
-                                ) ||
-                              col.name ===
-                                activeQuestion.settings.specific
-                                  .masterFormColumn,
-                          ) || null
-                        }
+                        value={selectedMasterColumn || null}
                         onChange={(val) => {
                           updateNested('specific', {
                             masterFormColumn: val?.id ? String(val.id) : '',
