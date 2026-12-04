@@ -455,6 +455,105 @@ public class McpOAuthTests
         Assert.False(limiter.TryAcquire("c"));
     }
 
+    // ---- one organization per sign-in (#916) ----
+
+    private static readonly Guid OtherTenant = Guid.Parse("44444444-4444-4444-4444-444444444444");
+
+    private sealed class AnyResolver : ITenantConnectionStringResolver
+    {
+        public Task<string?> GetConnectionStringAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<string?>($"Host=localhost;Database={(tenantId == Tenant ? "own" : "other")}");
+    }
+
+    private static ClaimsPrincipal SignedIn() => new(new ClaimsIdentity(
+        [new Claim("email", "me@example.com"), new Claim("tid", Tenant.ToString()), new Claim("role", "TenantUser")], "test", "name", "role"));
+
+    /// <summary>Runs the real tenant middleware, as the pipeline does after sign-in.</summary>
+    private static async Task<(bool Reached, Guid? Tenant, string? Connection)> ThroughTenantRules(HttpContext http)
+    {
+        http.Response.Body = new MemoryStream();
+        http.SetEndpoint(new Endpoint(_ => Task.CompletedTask,
+            new EndpointMetadataCollection(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute()), "test"));
+        var provider = new HttpTenantProvider(new HttpContextAccessor { HttpContext = http });
+        var connection = new TenantConnectionProvider();
+        var reached = false;
+        await new TenantConnectionMiddleware(_ => { reached = true; return Task.CompletedTask; })
+            .InvokeAsync(http, provider, new AnyResolver(), connection);
+        return (reached, provider.GetTenantId(), connection.ConnectionString);
+    }
+
+    [Theory]
+    [InlineData("44444444-4444-4444-4444-444444444444")]
+    [InlineData("someone@example.com")]
+    public async Task A_connected_app_cannot_choose_another_organization_with_the_header(string header)
+    {
+        var w = new World();
+        var tokens = await w.Connect();
+
+        var call = await w.Call(tokens.AccessToken, extra: (HttpTenantProvider.TenantIdHeaderName, header));
+
+        Assert.Equal(Tenant.ToString(), call.TenantHeader);
+        call.Context.User = SignedIn();
+        var outcome = await ThroughTenantRules(call.Context);
+        Assert.True(outcome.Reached);
+        Assert.Equal(Tenant, outcome.Tenant);
+        Assert.Contains("own", outcome.Connection);
+    }
+
+    [Fact]
+    public async Task A_connected_app_cannot_name_another_organization_in_a_query_or_body()
+    {
+        var w = new World();
+        var call = await w.Call((await w.Connect()).AccessToken);
+        call.Context.User = SignedIn();
+        var descriptor = new Microsoft.AspNetCore.Mvc.Abstractions.ActionDescriptor { EndpointMetadata = [] };
+        var action = new ActionContext(call.Context, new Microsoft.AspNetCore.Routing.RouteData(), descriptor);
+        var executing = new Microsoft.AspNetCore.Mvc.Filters.ActionExecutingContext(
+            action, [], new Dictionary<string, object?> { ["tenantId"] = OtherTenant }, new object());
+
+        await new SaaSApp.Api.Filters.TenantArgumentFilter(new HttpTenantProvider(new HttpContextAccessor { HttpContext = call.Context }))
+            .OnActionExecutionAsync(executing, () => throw new InvalidOperationException("The action ran."));
+
+        Assert.Equal(403, Assert.IsType<ObjectResult>(executing.Result).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("33333333-3333-3333-3333-333333333333", true)]
+    [InlineData("44444444-4444-4444-4444-444444444444", false)]
+    public async Task Consent_works_only_in_the_organization_of_the_sign_in(string? header, bool allowed)
+    {
+        var w = new World();
+        var request = await w.Request();
+        var http = new DefaultHttpContext { User = SignedIn() };
+        if (header is not null)
+            http.Request.Headers[HttpTenantProvider.TenantIdHeaderName] = header;
+
+        var outcome = await ThroughTenantRules(http);
+
+        Assert.Equal(allowed, outcome.Reached);
+        if (!allowed)
+        {
+            Assert.Equal(403, http.Response.StatusCode);
+            return;
+        }
+
+        var controller = new OAuthConsentController(
+            w.Service, null!, new HttpTenantProvider(new HttpContextAccessor { HttpContext = http }), null!)
+        {
+            ControllerContext = new ControllerContext { HttpContext = http }
+        };
+        Assert.IsType<OkObjectResult>(await controller.Decide(new OAuthConsentRequest
+        {
+            ResponseType = request.ResponseType, ClientId = request.ClientId, RedirectUri = request.RedirectUri,
+            CodeChallenge = request.CodeChallenge, CodeChallengeMethod = request.CodeChallengeMethod,
+            Resource = request.Resource, State = request.State,
+            Decision = "approve", GrantedScope = "mcp-read", AcknowledgeNotice = true
+        }, default));
+        Assert.Equal(Tenant, Assert.Single(w.Store.Codes).Value.Code.TenantId);
+        Assert.IsType<OkObjectResult>(await controller.Connections(default));
+    }
+
     // ---- test world ----
 
     private sealed record CallResult(int Status, string? Error, bool Reached, string? Authorization, string? TenantHeader, bool SawToken, HttpContext Context);

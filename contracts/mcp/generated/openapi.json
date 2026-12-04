@@ -17738,7 +17738,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -17762,7 +17762,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -17804,7 +17804,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -17827,7 +17827,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -17851,7 +17851,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -17894,7 +17894,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -17937,7 +17937,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -17970,7 +17970,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
             "schema": {
               "type": "string",
               "format": "uuid"
