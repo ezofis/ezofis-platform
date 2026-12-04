@@ -196,7 +196,7 @@ public class McpKeyMiddlewareTests
     public async Task A_public_api_route_that_is_not_in_the_catalogue_is_refused()
     {
         var t = new Harness();
-        var context = t.Context("GET", "/api/sandbox/job", "api/sandbox/job");
+        var context = t.Context("POST", "/api/sandbox/switch", "api/sandbox/switch");
 
         await t.Run(context);
 

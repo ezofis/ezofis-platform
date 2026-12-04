@@ -224,6 +224,21 @@ public sealed class DownloadTargets : IDownloadTargets
 
     public async Task<(DownloadContent? Content, string? VersionTag)> OpenAsync(Guid tenantId, DownloadTarget target, CancellationToken ct)
     {
+        // A file the platform made for one person (N-17): it waits in the upload staging area, not in a repository.
+        if (target.Kind == PdfGenerationService.LinkKind)
+        {
+            try
+            {
+                var stream = await _services.GetRequiredService<IUploadStagingStorage>()
+                    .OpenReadAsync(tenantId, PdfGenerationService.PathOf(target.ItemId), ct);
+                return (new DownloadContent(stream, "document.pdf", "application/pdf", stream.CanSeek ? stream.Length : null), null);
+            }
+            catch (Exception ex) when (ex is IOException or Azure.RequestFailedException)
+            {
+                return (null, null);
+            }
+        }
+
         await UseTenantAsync(tenantId, ct);
         var items = _services.GetRequiredService<IRepositoryItemQueryService>();
         var item = await items.GetItemAsync(target.RepositoryId, tenantId, target.ItemId, ct);
@@ -244,6 +259,9 @@ public sealed class DownloadTargets : IDownloadTargets
 
     public async Task RecordUseAsync(Guid tenantId, Guid userId, DownloadTarget target, string? via, CancellationToken ct)
     {
+        if (target.Kind == PdfGenerationService.LinkKind)
+            return; // Not a document: there is no timeline. The download itself is still recorded.
+
         await _services.GetRequiredService<IRepositoryItemActivityService>().RecordTimelineEventAsync(
             target.RepositoryId, tenantId, target.ItemId, "downloaded", "Document downloaded",
             via is null ? "Downloaded with a download link." : $"Downloaded with a download link {via}.",
