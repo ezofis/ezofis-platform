@@ -196,6 +196,7 @@ public sealed class PortalService : IPortalRecords
             record["settingsJson"] = settings.ToJsonString();
         }
 
+        StampTenant(record, actor.TenantId);
         record["modifiedAt"] = _time.GetUtcNow().ToString("O");
         record["modifiedBy"] = actor.UserId.ToString();
         record["modifiedByEmail"] = actor.Email;
@@ -348,10 +349,19 @@ public sealed class PortalService : IPortalRecords
         var record = ParseRecord(row);
         foreach (var key in new[] { "createdBy", "createdByEmail", "modifiedBy", "modifiedByEmail" })
             record.Remove(key);
+        // The page sends this as X-Tenant-Id for the visitor, so it is never taken from what was saved.
+        StampTenant(record, row.TenantId);
         var pages = new JsonArray();
         foreach (var page in Pages(row).Where(p => p.Kind != "start_request"))
             pages.Add(PageJson(page));
         return new JsonObject { ["record"] = record, ["pages"] = pages };
+    }
+
+    private static void StampTenant(JsonObject record, Guid tenantId)
+    {
+        var settings = PortalLegacy.Embedded(record, "settingsJson");
+        settings["tenantId"] = tenantId.ToString();
+        record["settingsJson"] = settings.ToJsonString();
     }
 
     private bool ValidPreview(PortalRow row, string? token)

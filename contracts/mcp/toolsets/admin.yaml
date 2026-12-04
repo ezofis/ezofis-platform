@@ -4,8 +4,9 @@
 toolset: admin
 title: Admin
 default: false
-status: seeded
-summary: Users, roles, groups, menus, logs, credits, licence and sandbox. Tenant Admin only. Reviewed in slice S13.
+admin_only: true
+status: ready
+summary: Users, roles, groups, menus, logs, credits, licence and sandbox. Tenant Admin only.
 routes:
   # ActivityLogsController
   - route: GET /api/activity-logs
@@ -20,28 +21,41 @@ routes:
     include: true
     tool: credits_balance
     safety: read
+    title: "Credit balance"
+    description: "The organization's credit balance."
   - route: GET /api/billing/credits/master/monthly
     include: true
     tool: credits_monthly
     safety: read
+    title: "Credits by month"
+    description: "Credits by month."
   - route: POST /api/billing/credits/usage
     include: true
     tool: credits_usage
     safety: read
+    title: "Credit usage"
+    description: "What used credits in a period."
   # EventLogsController
   - route: GET /api/event-logs
     include: true
     tool: event_logs
     safety: read
+    title: "Event log"
+    description: "The event log, filtered and paged. Messages can contain text from others."
+    untrusted_paths: ["data[].message"]
   # LicenseController
   - route: GET /api/license/current
     include: true
     tool: licence_current
     safety: read
+    title: "Current licence"
+    description: "The plan, limits and term of the organization."
   - route: GET /api/license/plans
     include: true
     tool: licence_plans
     safety: read
+    title: "Plans"
+    description: "The available plans."
   - route: POST /api/license/upgrade
     include: false
     reason: Plan change with payment (decision 4)
@@ -52,10 +66,14 @@ routes:
     include: true
     tool: licence_request_latest
     safety: read
+    title: "Latest plan request"
+    description: "The latest plan change request."
   - route: POST /api/license/preview
     include: true
     tool: licence_preview
     safety: read
+    title: "Preview a licence key"
+    description: "What a licence code would change. Applies nothing; apply it in the app."
   - route: POST /api/license/apply
     include: false
     reason: "Applies a licence key file, which changes what the organization pays for (decision 4: payments). Done in the app"
@@ -64,42 +82,71 @@ routes:
     include: true
     tool: sandbox_status
     safety: read
+    title: "Sandbox status"
+    description: "Whether there is a sandbox, its trial and state."
   - route: POST /api/sandbox/extend
     include: true
     tool: sandbox_trial_extend
     safety: live
+    title: "Extend the trial"
+    description: "Use the one trial extension."
+    confirm_summary: "Extend the trial by {sandbox.extensionDays} days. This can be used once."
+    confirm_facts: [{"as": "sandbox", "route": "GET /api/sandbox/status"}]
   - route: POST /api/sandbox/create
     include: true
     tool: sandbox_create
     safety: live
+    title: "Create a sandbox"
+    description: "Create a sandbox organization with a copy of the setup. Runs in the background: follow it with job_wait {kind: \"sandbox_job\", id: \"current\"}."
+    confirm_summary: "Create a sandbox for this organization with a copy of its setup. Its trial starts now."
   - route: GET /api/sandbox/item-states
     include: true
     tool: sandbox_item_states
     safety: read
+    title: "Sandbox item states"
+    description: "Which workflows, forms or folders differ between sandbox and app."
   - route: GET /api/sandbox/push-preview
     include: true
     tool: sandbox_push_preview
     safety: read
+    title: "Preview a push"
+    description: "What pushing one item to the app would change."
   - route: POST /api/sandbox/push
     include: true
     tool: sandbox_push
     safety: live
+    title: "Push one item to the app"
+    description: "Copy one item from the sandbox to the app."
+    confirm_summary: "Push {kind} {id} from the sandbox to the app. The app uses it at once."
+    confirm_facts: [{"as": "preview", "route": "GET /api/sandbox/push-preview?kind={kind}&id={id}"}]
   - route: GET /api/sandbox/push-all-preview
     include: true
     tool: sandbox_push_all_preview
     safety: read
+    title: "Preview pushing everything"
+    description: "What pushing everything to the app would change."
   - route: POST /api/sandbox/push-all
     include: true
     tool: sandbox_push_all
     safety: live
+    title: "Push everything to the app"
+    description: "Copy all sandbox changes to the app."
+    confirm_summary: "Push all sandbox changes to the app. New workflows {preview.newWorkflows}; changed workflows {preview.changedWorkflows}; new forms {preview.newForms}; changed forms {preview.changedForms}; new folders {preview.newFolders}; changed folders {preview.changedFolders}."
+    confirm_facts: [{"as": "preview", "route": "GET /api/sandbox/push-all-preview"}]
   - route: POST /api/sandbox/go-live
     include: true
     tool: sandbox_go_live
     safety: destructive
+    title: "Go live"
+    description: "End the trial sandbox arrangement and go live. Follow it with job_wait {kind: \"sandbox_job\", id: \"current\"}."
+    confirm_summary: "Go live with this organization. The trial setup is finished and cannot be restored to how it is now."
   - route: GET /api/sandbox/job
     include: true
     tool: sandbox_job
     safety: read
+    title: "Sandbox progress"
+    description: "The state and progress of the latest sandbox job (create or go live)."
+    poll: "sandbox_job"
   - route: POST /api/sandbox/switch
     include: false
     reason: Switches the signed-in organization between App and Sandbox. One MCP connection is one organization; to work in
@@ -109,94 +156,165 @@ routes:
     include: true
     tool: user_create
     safety: live
+    title: "Add a user"
+    description: "Add a person to the organization; they get an invitation email. Leave password out so they set their own."
+    confirm_summary: "Add {displayName|a user} <{email}> with role {role|default}. They get an email."
+    secret_params: ["password"]
+    hide_params: ["Job Title", "Employee Id", "Bussiness Unit", "MFA Methods", "avatarPath", "idCardPath", "signaturePath", "uiPreference"]
+    open_world: true
+    idempotency: "required"
   - route: GET /api/Users
     include: true
     tool: users_list
     safety: read
+    title: "Users"
+    description: "The people of the organization."
   - route: GET /api/Users/roles/permissions
     include: true
     tool: role_permission_catalog
     safety: read
+    title: "Permission catalogue"
+    description: "The permissions a role can have."
   - route: GET /api/Users/roles
     include: true
     tool: roles_list
     safety: read
+    title: "Roles"
+    description: "The custom roles."
   - route: POST /api/Users/roles
     include: true
     tool: role_create
     safety: live
+    title: "Create a role"
+    description: "Create a role with permissions and members; members gain them at once."
+    confirm_summary: "Create role {roleName} with permissions {permissions|none} for users {users|none}."
   - route: GET /api/Users/roles/{roleId}
     include: true
     tool: role_get
     safety: read
+    title: "A role"
+    description: "One role with its members, permissions and etag."
   - route: PUT /api/Users/roles/{roleId}
     include: true
     tool: role_update
     safety: live
+    title: "Change a role"
+    description: "Change a role's name, members and permissions. Send etag from role_get so a newer change is not overwritten."
+    confirm_summary: "Change role {role.roleName} ({role.users} are members now). New permissions: {permissions|unchanged}. New members: {users|unchanged}. New Agent Builder actions: {actions|unchanged}. It applies at once."
+    confirm_facts: [{"as": "role", "route": "GET /api/Users/roles/{roleId}"}]
+    etag_input: true
   - route: GET /api/Users/roles/{roleId}/agent-actions
     include: true
     tool: role_agent_actions_get
     safety: read
+    title: "Agent actions of a role"
+    description: "The Agent Builder actions a role has."
   - route: PUT /api/Users/roles/{roleId}/agent-actions
     include: true
     tool: role_agent_actions_set
     safety: live
+    title: "Set agent actions of a role"
+    description: "Replace the Agent Builder actions of a role."
+    confirm_summary: "Set the Agent Builder actions of role {role.roleName} to {actions|none}."
+    confirm_facts: [{"as": "role", "route": "GET /api/Users/roles/{roleId}"}]
   - route: DELETE /api/Users/roles/{roleId}
     include: true
     tool: role_delete
     safety: destructive
+    title: "Delete a role"
+    description: "Delete a role; its members lose its permissions."
+    confirm_summary: "Delete role {role.roleName}. Its members ({role.users}) lose its permissions at once."
+    confirm_facts: [{"as": "role", "route": "GET /api/Users/roles/{roleId}"}]
   - route: GET /api/Users/groups
     include: true
     tool: groups_list
     safety: read
+    title: "Groups"
+    description: "The user groups."
   - route: GET /api/Users/groups/{groupId}/members
     include: true
     tool: group_members
     safety: read
+    title: "Group members"
+    description: "The people in a group."
   - route: GET /api/Users/groups/{groupId}
     include: true
     tool: group_get
     safety: read
+    title: "A group"
+    description: "One group with its members."
   - route: POST /api/Users/groups
     include: true
     tool: group_create
     safety: live
+    title: "Create a group"
+    description: "Create a user group with members."
+    confirm_summary: "Create group {groupName} with members {users|none}."
   - route: PUT /api/Users/groups/{groupId}
     include: true
     tool: group_update
     safety: live
+    title: "Change a group"
+    description: "Change a group's name or members; users replaces the whole member list."
+    confirm_summary: "Change group {group.name}. New members: {users|unchanged}. Assignments that use the group follow at once."
+    confirm_facts: [{"as": "group", "route": "GET /api/Users/groups/{groupId}"}]
   - route: DELETE /api/Users/groups/{groupId}
     include: true
     tool: group_delete
     safety: destructive
+    title: "Delete a group"
+    description: "Delete a user group."
+    confirm_summary: "Delete group {group.name}. Its members ({group.users}) lose what the group gave them."
+    confirm_facts: [{"as": "group", "route": "GET /api/Users/groups/{groupId}"}]
   - route: GET /api/Users/menus
     include: true
     tool: menus_list
     safety: read
+    title: "Menus"
+    description: "The navigation menus."
   - route: GET /api/Users/menus/{menuId}
     include: true
     tool: menu_get
     safety: read
+    title: "A menu"
+    description: "One navigation menu."
   - route: POST /api/Users/menus
     include: true
     tool: menu_create
     safety: live
+    title: "Create a menu"
+    description: "Add a navigation menu."
+    confirm_summary: "Add menu {label} pointing to {routePath}."
   - route: PUT /api/Users/menus/{menuId}
     include: true
     tool: menu_update
     safety: live
+    title: "Change a menu"
+    description: "Change a menu's label, address or order."
+    confirm_summary: "Change menu {menu.label}. Everyone who sees it gets the change."
+    confirm_facts: [{"as": "menu", "route": "GET /api/Users/menus/{menuId}"}]
   - route: DELETE /api/Users/menus/{menuId}
     include: true
     tool: menu_delete
     safety: destructive
+    title: "Delete a menu"
+    description: "Delete a custom menu."
+    confirm_summary: "Delete menu {menu.label}. Roles lose it."
+    confirm_facts: [{"as": "menu", "route": "GET /api/Users/menus/{menuId}"}]
   - route: GET /api/Users/roles/{roleId}/menus
     include: true
     tool: role_menus_get
     safety: read
+    title: "Menus of a role"
+    description: "The menus a role sees."
   - route: PUT /api/Users/roles/{roleId}/menus
     include: true
     tool: role_menus_set
     safety: live
+    title: "Set the menus of a role"
+    description: "Replace the menus a role sees and its start page."
+    confirm_summary: "Replace the menus of role {role.roleName}. Its members see the new menus."
+    confirm_facts: [{"as": "role", "route": "GET /api/Users/roles/{roleId}"}]
   - route: GET /api/Users/{userId}/pre-questions
     include: false
     reason: First-sign-in onboarding questions of the web app
@@ -213,14 +331,26 @@ routes:
     include: true
     tool: user_get
     safety: read
+    title: "A user"
+    description: "One person with their role and settings."
   - route: PUT /api/Users/{id}
     include: true
     tool: user_update
     safety: live
+    title: "Change a user"
+    description: "Change a person; fields you leave out stay as they are."
+    confirm_summary: "Change user {user.email}: new role {role|unchanged}, new email {email|unchanged}. A new password is set if one was given."
+    confirm_facts: [{"as": "user", "route": "GET /api/Users/{id}"}]
+    secret_params: ["password"]
+    hide_params: ["Job Title", "Employee Id", "Bussiness Unit", "MFA Methods", "avatarPath", "idCardPath", "signaturePath", "uiPreference"]
   - route: DELETE /api/Users/{id}
     include: true
     tool: user_delete
     safety: destructive
+    title: "Delete a user"
+    description: "Remove a person from the organization."
+    confirm_summary: "Delete user {user.email}. They lose access at once, and requests assigned to them stay without them."
+    confirm_facts: [{"as": "user", "route": "GET /api/Users/{id}"}]
   - route: GET /api/Users/{id:guid}/activity-logs
     include: false
     reason: Not in the API description ([ApiExplorerSettings(IgnoreApi = true)]), so no tool can be generated. Planned tool

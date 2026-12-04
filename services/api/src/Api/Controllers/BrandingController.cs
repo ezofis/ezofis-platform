@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 using SaaSApp.Api.Services;
 using SaaSApp.MultiTenancy;
+using SaaSApp.Security;
 
 namespace SaaSApp.Api.Controllers;
 
@@ -82,9 +83,10 @@ public sealed class BrandingController : ControllerBase
             row));
     }
 
-    /// <summary>Save / upsert branding details in catalog.Branding for the signed-in user's organization.</summary>
+    /// <summary>Save / upsert branding details in catalog.Branding for the signed-in user's organization. Administrators only.</summary>
+    [HttpPut]
     [HttpPost]
-    [Authorize]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
     [ProducesResponseType(typeof(BrandingDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -95,8 +97,6 @@ public sealed class BrandingController : ControllerBase
         var userId = User.CallerUserId();
         if (tenantId is null || tenantId == Guid.Empty || userId is null)
             return Unauthorized(new { error = "Sign in to save branding." });
-        if (User.IsPortalGuest())
-            return StatusCode(StatusCodes.Status403Forbidden, new { error = "Portal guests cannot change branding." });
         // Tenant, user and email in the body are ignored: branding is always saved for the signed-in user's organization.
         var email = User.FindFirstValue(ClaimTypes.Email) ?? User.FindFirstValue("email") ?? string.Empty;
 

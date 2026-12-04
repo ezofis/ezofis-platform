@@ -216,6 +216,21 @@ public sealed class PortalServiceTests
         Assert.Equal("W", (string)link["workflow_ids"]![0]!);
     }
 
+    [Fact]
+    public async Task The_organization_a_visitor_is_sent_to_is_never_taken_from_the_saved_settings()
+    {
+        var service = Service();
+        var foreign = new JsonObject { ["settingsJson"] = $$"""{"tenantId":"{{Guid.NewGuid()}}"}""" };
+        var created = await service.CreateAsync(Actor, new PortalCreateRequest { Name = "Vendors", Record = foreign }, default);
+        var updated = await service.UpdateAsync(Actor, Id(created), Tag(created), new PortalUpdateRequest { Record = foreign.DeepClone().AsObject() }, default);
+        await service.PublishAsync(Actor, Id(created), Tag(updated), true, _workflows, default);
+
+        var seen = await service.GetPublicAsync(Tenant, Me, 1, null, default);
+
+        var settings = JsonNode.Parse((string)seen!["record"]!["settingsJson"]!)!;
+        Assert.Equal(Tenant.ToString(), (string)settings["tenantId"]!);
+    }
+
     private static Guid Id(JsonObject answer) => Guid.Parse((string)answer["portal"]!["portal_id"]!);
     private static string Tag(JsonObject answer) => (string)answer["etag"]!;
     private static PortalPageRequest Start(string workflow) => new() { Kind = "start_request", Settings = new JsonObject { ["workflow_id"] = workflow } };
