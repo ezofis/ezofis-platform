@@ -375,7 +375,7 @@ public class McpOAuthTests
         var tokens = await w.Connect(scope: "mcp-read");
 
         Assert.Equal("read_only_key", (await w.Call(tokens.AccessToken, "PATCH", "/api/notifications/1/read", "api/notifications/{id}/read")).Error);
-        Assert.Equal("not_in_mcp", (await w.Call(tokens.AccessToken, "GET", "/api/sandbox/job", "api/sandbox/job")).Error);
+        Assert.Equal("not_in_mcp", (await w.Call(tokens.AccessToken, "POST", "/api/sandbox/switch", "api/sandbox/switch")).Error);
         w.Access = new McpAccess(true, false, false, McpToolsets.All);
         Assert.Equal("mcp_not_allowed", (await w.Call(tokens.AccessToken)).Error);
         w.Access = new McpAccess(false, true, false, McpToolsets.All);
