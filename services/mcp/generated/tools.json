@@ -16,7 +16,7 @@
       "summary": "Build, test, evaluate, publish and use Agent Builder agents (the Agent Builder MCP contract), and follow agent runs in workflows.",
       "default": true,
       "status": "ready",
-      "tools": 88
+      "tools": 96
     },
     {
       "name": "requests",
@@ -37,10 +37,10 @@
     {
       "name": "workflow_design",
       "title": "Workflow design",
-      "summary": "Create and change workflows, validate, preview and publish them. Reviewed in slice S9 with the step-level design API.",
+      "summary": "Create and change workflows step by step, check them, try a sample request and publish.",
       "default": false,
-      "status": "seeded",
-      "tools": 0
+      "status": "ready",
+      "tools": 8
     },
     {
       "name": "forms",
@@ -1094,6 +1094,348 @@
           "source": "agent-builder",
           "method": "GET",
           "route": "/api/agent-builder/agents/{slug}/draft/checks/editor",
+          "uses_model_tokens": false
+        }
+      }
+    },
+    {
+      "name": "agent_copy_archive",
+      "title": "Retire a workflow copy",
+      "description": "Retires the copy, for a deleted workflow or a step that goes back to the shared agent. Archived, never deleted.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "copySlug": {
+            "type": "string",
+            "description": "The copy's slug (from agent_copy_list or agent_copy_create).",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "copySlug"
+        ]
+      },
+      "annotations": {
+        "title": "Retire a workflow copy",
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "_meta": {
+        "ezofis/agent-builder": {
+          "method": "POST",
+          "route": "/api/agent-builder/workflow-copies/{copySlug}/archive",
+          "route_key": "copies.write",
+          "action": "edit",
+          "safety": "draft",
+          "confirm": "never",
+          "uses_model_tokens": false,
+          "query_params": []
+        },
+        "ezofis/mcp": {
+          "toolset": "agents",
+          "safety": "draft",
+          "confirm": "never",
+          "source": "agent-builder",
+          "method": "POST",
+          "route": "/api/agent-builder/workflow-copies/{copySlug}/archive",
+          "uses_model_tokens": false
+        }
+      }
+    },
+    {
+      "name": "agent_copy_clone",
+      "title": "Copy a copy for another workflow",
+      "description": "Makes a copy of a workflow's copy for another workflow (a copied or imported workflow gets its own).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "copySlug": {
+            "type": "string",
+            "description": "The copy's slug (from agent_copy_list or agent_copy_create).",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "workflowId": {
+            "type": "string",
+            "description": "Workflow id.",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "copySlug",
+          "workflowId"
+        ]
+      },
+      "annotations": {
+        "title": "Copy a copy for another workflow",
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "_meta": {
+        "ezofis/agent-builder": {
+          "method": "POST",
+          "route": "/api/agent-builder/workflow-copies/{copySlug}/clone",
+          "route_key": "copies.write",
+          "action": "edit",
+          "safety": "draft",
+          "confirm": "never",
+          "uses_model_tokens": false,
+          "query_params": []
+        },
+        "ezofis/mcp": {
+          "toolset": "agents",
+          "safety": "draft",
+          "confirm": "never",
+          "source": "agent-builder",
+          "method": "POST",
+          "route": "/api/agent-builder/workflow-copies/{copySlug}/clone",
+          "uses_model_tokens": false
+        }
+      }
+    },
+    {
+      "name": "agent_copy_create",
+      "title": "Give a workflow its own copy of an agent",
+      "description": "Makes (or returns) a workflow's own copy of the agent, starting from the live version. Changing the copy changes only that workflow.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "The agent's slug (from agents_overview or agent_create).",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "workflowId": {
+            "type": "string",
+            "description": "Workflow id.",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "slug",
+          "workflowId"
+        ]
+      },
+      "annotations": {
+        "title": "Give a workflow its own copy of an agent",
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "_meta": {
+        "ezofis/agent-builder": {
+          "method": "POST",
+          "route": "/api/agent-builder/agents/{slug}/workflow-copies",
+          "route_key": "copies.write",
+          "action": "edit",
+          "safety": "draft",
+          "confirm": "never",
+          "uses_model_tokens": false,
+          "query_params": []
+        },
+        "ezofis/mcp": {
+          "toolset": "agents",
+          "safety": "draft",
+          "confirm": "never",
+          "source": "agent-builder",
+          "method": "POST",
+          "route": "/api/agent-builder/agents/{slug}/workflow-copies",
+          "uses_model_tokens": false
+        }
+      }
+    },
+    {
+      "name": "agent_copy_list",
+      "title": "Workflow copies of an agent",
+      "description": "The copies of an agent that belong to single workflows (their own rules for one step), optionally for one workflow.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "The agent's slug (from agents_overview or agent_create).",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "workflowId": {
+            "type": "string",
+            "description": "Workflow id.",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "slug"
+        ]
+      },
+      "annotations": {
+        "title": "Workflow copies of an agent",
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "_meta": {
+        "ezofis/agent-builder": {
+          "method": "GET",
+          "route": "/api/agent-builder/agents/{slug}/workflow-copies",
+          "route_key": "copies.read",
+          "action": "edit",
+          "safety": "read",
+          "confirm": "never",
+          "uses_model_tokens": false,
+          "query_params": [
+            "workflowId"
+          ]
+        },
+        "ezofis/mcp": {
+          "toolset": "agents",
+          "safety": "read",
+          "confirm": "never",
+          "source": "agent-builder",
+          "method": "GET",
+          "route": "/api/agent-builder/agents/{slug}/workflow-copies",
+          "uses_model_tokens": false
+        }
+      }
+    },
+    {
+      "name": "agent_copy_promote",
+      "title": "Make a copy the shared agent",
+      "description": "The copy becomes a new live version of the shared agent for every workflow that uses it. Tenant Admin only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "copySlug": {
+            "type": "string",
+            "description": "The copy's slug (from agent_copy_list or agent_copy_create).",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "note": {
+            "type": "string",
+            "description": "Short note kept with the new version.",
+            "maxLength": 300
+          },
+          "confirm": {
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "copySlug"
+        ]
+      },
+      "annotations": {
+        "title": "Make a copy the shared agent",
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "_meta": {
+        "ezofis/agent-builder": {
+          "method": "POST",
+          "route": "/api/agent-builder/workflow-copies/{copySlug}/promote",
+          "route_key": "copies.promote",
+          "action": "edit + Tenant Admin",
+          "safety": "live",
+          "confirm": "always",
+          "uses_model_tokens": false,
+          "query_params": [],
+          "confirm_summary": "Make the copy {copy.copyName} the new live version of the shared agent {copy.baseName}. Every workflow that uses the shared agent runs it at once.",
+          "confirm_facts": [
+            {
+              "as": "copy",
+              "route": "GET /api/agent-builder/workflow-copies/{copySlug}",
+              "fields": [
+                "copyName",
+                "baseName",
+                "sharedLiveVersion",
+                "copyLiveVersion"
+              ]
+            }
+          ]
+        },
+        "ezofis/mcp": {
+          "toolset": "agents",
+          "safety": "live",
+          "confirm": "always",
+          "source": "agent-builder",
+          "method": "POST",
+          "route": "/api/agent-builder/workflow-copies/{copySlug}/promote",
+          "uses_model_tokens": false,
+          "confirm_summary": "Make the copy {copy.copyName} the new live version of the shared agent {copy.baseName}. Every workflow that uses the shared agent runs it at once.",
+          "confirm_facts": [
+            {
+              "as": "copy",
+              "route": "GET /api/agent-builder/workflow-copies/{copySlug}",
+              "fields": [
+                "copyName",
+                "baseName",
+                "sharedLiveVersion",
+                "copyLiveVersion"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "agent_copy_update_from_shared",
+      "title": "Bring a copy up to the shared agent",
+      "description": "Writes the shared agent's live version onto the copy as a draft to review. Edits made only in the copy are replaced in that draft.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "copySlug": {
+            "type": "string",
+            "description": "The copy's slug (from agent_copy_list or agent_copy_create).",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "copySlug"
+        ]
+      },
+      "annotations": {
+        "title": "Bring a copy up to the shared agent",
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "_meta": {
+        "ezofis/agent-builder": {
+          "method": "POST",
+          "route": "/api/agent-builder/workflow-copies/{copySlug}/update-from-shared",
+          "route_key": "copies.write",
+          "action": "edit",
+          "safety": "draft",
+          "confirm": "never",
+          "uses_model_tokens": false,
+          "query_params": []
+        },
+        "ezofis/mcp": {
+          "toolset": "agents",
+          "safety": "draft",
+          "confirm": "never",
+          "source": "agent-builder",
+          "method": "POST",
+          "route": "/api/agent-builder/workflow-copies/{copySlug}/update-from-shared",
           "uses_model_tokens": false
         }
       }
@@ -2936,6 +3278,110 @@
           "source": "agent-builder",
           "method": "POST",
           "route": "/api/agent-builder/agents/import?check=true",
+          "uses_model_tokens": false
+        }
+      }
+    },
+    {
+      "name": "agent_mapping_suggest",
+      "title": "Suggest how an agent fills a form",
+      "description": "Suggests which output of the agent goes to which field of a form. Saves nothing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "formId": {
+            "type": "string",
+            "description": "Form id."
+          },
+          "agentSlug": {
+            "type": "string",
+            "description": "The agent's slug (from agents_overview or agent_create).",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "versionId": {
+            "type": "string",
+            "description": "A version other than the live one."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "formId",
+          "agentSlug"
+        ]
+      },
+      "annotations": {
+        "title": "Suggest how an agent fills a form",
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "_meta": {
+        "ezofis/agent-builder": {
+          "method": "POST",
+          "route": "/api/agent-builder/mapping/suggest",
+          "route_key": "mapping.suggest",
+          "action": "edit",
+          "safety": "read",
+          "confirm": "never",
+          "uses_model_tokens": false,
+          "query_params": []
+        },
+        "ezofis/mcp": {
+          "toolset": "agents",
+          "safety": "read",
+          "confirm": "never",
+          "source": "agent-builder",
+          "method": "POST",
+          "route": "/api/agent-builder/mapping/suggest",
+          "uses_model_tokens": false
+        }
+      }
+    },
+    {
+      "name": "agent_mapping_validate",
+      "title": "Check an agent step mapping",
+      "description": "Checks an agent step's settings (inputs, form mapping, outcomes) against the agent's output. Saves nothing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "agentNode": {
+            "type": "object",
+            "description": "The agent step's settings (agentNode).",
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "agentNode"
+        ]
+      },
+      "annotations": {
+        "title": "Check an agent step mapping",
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "_meta": {
+        "ezofis/agent-builder": {
+          "method": "POST",
+          "route": "/api/agent-builder/mapping/validate",
+          "route_key": "mapping.validate",
+          "action": "edit",
+          "safety": "read",
+          "confirm": "never",
+          "uses_model_tokens": false,
+          "query_params": []
+        },
+        "ezofis/mcp": {
+          "toolset": "agents",
+          "safety": "read",
+          "confirm": "never",
+          "source": "agent-builder",
+          "method": "POST",
+          "route": "/api/agent-builder/mapping/validate",
           "uses_model_tokens": false
         }
       }
@@ -5018,7 +5464,7 @@
     {
       "name": "agent_use_attach",
       "title": "Add the agent to an existing workflow",
-      "description": "Puts an agent step on the way out of `afterStepId`; nothing that was there changes. A published workflow changes live (new requests run the step at once): the API needs `confirmLive`, which the MCP server sets only from `confirm`.",
+      "description": "Puts an agent step on the way out of `afterStepId`; nothing that was there changes. A published workflow changes live (new requests run the step at once): the API needs `confirmLive`, which the MCP server sets only from `confirm`. Answers the workflow's new `etag`.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5046,6 +5492,11 @@
             "type": "string",
             "description": "",
             "maxLength": 120
+          },
+          "etag": {
+            "type": "string",
+            "description": "The workflow's etag from workflow_design_get or the last change. When given and no longer current, nothing is saved (`stale_etag`).",
+            "minLength": 1
           },
           "confirm": {
             "type": "string",
@@ -17746,6 +18197,1099 @@
           "body": null,
           "uses_model_tokens": false,
           "idempotency": "none"
+        }
+      }
+    },
+    {
+      "name": "design_field_mapping_suggest",
+      "title": "Suggest field mappings",
+      "description": "Suggest which field of one list matches which field of another. Uses AI credits and saves nothing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "excelSheets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "sheetName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "columns": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "headerFields": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "dataType": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "lineItemFields": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "dataType": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Suggest field mappings",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "workflow_design",
+          "safety": "test",
+          "confirm": "never",
+          "source": "openapi",
+          "method": "POST",
+          "route": "/api/field-mapping",
+          "params": [],
+          "body": {
+            "content_type": "application/json",
+            "mode": "fields",
+            "fields": [
+              "excelSheets",
+              "headerFields",
+              "lineItemFields"
+            ]
+          },
+          "uses_model_tokens": true,
+          "idempotency": "none"
+        }
+      }
+    },
+    {
+      "name": "sla_form_usage",
+      "title": "Where a form's dates drive SLAs",
+      "description": "Which workflows use fields of a form in their SLA rules.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Where a form's dates drive SLAs",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "workflow_design",
+          "safety": "read",
+          "confirm": "never",
+          "source": "openapi",
+          "method": "GET",
+          "route": "/api/workflow-sla/form-usage",
+          "params": [],
+          "body": null,
+          "uses_model_tokens": false,
+          "idempotency": "none"
+        }
+      }
+    },
+    {
+      "name": "sla_preview",
+      "title": "Preview SLA dates",
+      "description": "Work out when a deadline would fall for given SLA settings. Saves nothing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "slaSettings": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "rules": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "duration": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "format": "double"
+                    },
+                    "durationUnit": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "notifyUserIds": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "escalateTo": {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "userId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "stageId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "groupId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "initiator": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "channels": {
+                      "type": "object",
+                      "properties": {
+                        "email": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        },
+                        "sms": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "slaMasterId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "notifications": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "sms": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              "fieldMapping": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "responseDuration": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "responseUnit": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "resolutionDuration": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "resolutionUnit": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "notifyUsers": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "escalationUsers": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              "advancedRules": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "enabled": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "priority": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int32"
+                    },
+                    "stopAfterMatch": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "matchAll": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "conditions": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "fieldId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "logic": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "value": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "entryIds": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "entryStrategy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "reminderMinutes": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int32"
+                    },
+                    "notifyUserIds": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "initiator": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "breachAction": {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "stageId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "on": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "responseStageId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "fallbackEntryId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "masterFieldId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "masterValue": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "entryId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "masterEntries": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "entryId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "notify": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "escalate": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "selection": {
+                "type": "object",
+                "properties": {
+                  "fieldId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "method": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "recordFormId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "recordValueColumn": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "ruleColumn": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "valueRules": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "entryId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "defaultEntryId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              "afterLastLevel": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "wait": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "format": "double"
+                  },
+                  "waitUnit": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "groupId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "userId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          },
+          "businessHours": {
+            "type": "object",
+            "properties": {
+              "workDays": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                }
+              },
+              "workHours": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "to": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              "timeZone": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "formValues": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "createdAtUtc": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Preview SLA dates",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "workflow_design",
+          "safety": "read",
+          "confirm": "never",
+          "source": "openapi",
+          "method": "POST",
+          "route": "/api/workflow-sla/preview",
+          "params": [],
+          "body": {
+            "content_type": "application/json",
+            "mode": "fields",
+            "fields": [
+              "slaSettings",
+              "businessHours",
+              "formValues",
+              "createdAtUtc"
+            ]
+          },
+          "uses_model_tokens": false,
+          "idempotency": "none"
+        }
+      }
+    },
+    {
+      "name": "workflow_create",
+      "title": "Create a workflow from a full definition",
+      "description": "Create a workflow from a complete editor definition. To build step by step use workflow_new instead.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "description": "The request body (JSON)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Create a workflow from a full definition",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "workflow_design",
+          "safety": "draft",
+          "confirm": "never",
+          "source": "openapi",
+          "method": "POST",
+          "route": "/api/Workflows",
+          "params": [],
+          "body": {
+            "content_type": "application/json",
+            "mode": "whole",
+            "name": "body"
+          },
+          "uses_model_tokens": false,
+          "idempotency": "none"
+        }
+      }
+    },
+    {
+      "name": "workflow_delete",
+      "title": "Delete a workflow",
+      "description": "Delete a workflow. No new requests can be started from it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Delete a workflow",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "workflow_design",
+          "safety": "destructive",
+          "confirm": "always",
+          "source": "openapi",
+          "method": "DELETE",
+          "route": "/api/Workflows/{id}",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            }
+          ],
+          "body": null,
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "confirm_summary": "Delete the workflow {workflow.name}. No new requests can be started from it.",
+          "confirm_facts": [
+            {
+              "as": "workflow",
+              "route": "GET /api/Workflows/{id}",
+              "fields": [
+                "name",
+                "status"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "workflow_publish",
+      "title": "Publish a workflow",
+      "description": "Publish a workflow so people can start requests. Refused while workflow_validate reports errors.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "etag": {
+            "type": "string",
+            "description": "The etag you read. The change is refused when it is no longer current."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Publish a workflow",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "workflow_design",
+          "safety": "live",
+          "confirm": "always",
+          "source": "openapi",
+          "method": "POST",
+          "route": "/api/Workflows/{id}/publish",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            }
+          ],
+          "body": null,
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "confirm_summary": "Publish the workflow {workflow.name} (already published before this change - {workflow.live}, open requests - {workflow.open_requests|unknown}). People can start requests with it at once.",
+          "confirm_facts": [
+            {
+              "as": "workflow",
+              "route": "POST /api/workflows/{id}/design/validate",
+              "fields": [
+                "name",
+                "live",
+                "open_requests",
+                "refusal"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "workflow_sla_set",
+      "title": "Set a workflow's SLA",
+      "description": "Set the deadlines and escalations of a workflow.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "priority": {
+            "enum": [
+              0,
+              1,
+              2,
+              3,
+              4
+            ],
+            "type": "integer",
+            "format": "int32"
+          },
+          "responseTimeMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "resolutionTimeMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "escalationTimeMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "escalateToUserId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "escalateToRole": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sendNotificationOnBreach": {
+            "type": "boolean"
+          },
+          "notificationEmails": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Set a workflow's SLA",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "workflow_design",
+          "safety": "live_if",
+          "confirm": "when_target_is_live",
+          "source": "openapi",
+          "method": "POST",
+          "route": "/api/Workflows/{id}/sla",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            }
+          ],
+          "body": {
+            "content_type": "application/json",
+            "mode": "fields",
+            "fields": [
+              "priority",
+              "responseTimeMinutes",
+              "resolutionTimeMinutes",
+              "escalationTimeMinutes",
+              "escalateToUserId",
+              "escalateToRole",
+              "sendNotificationOnBreach",
+              "notificationEmails"
+            ]
+          },
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "confirm_summary": "Change the SLA of the published workflow {workflow.name} ({workflow.open_requests|unknown} open requests).",
+          "confirm_facts": [
+            {
+              "as": "workflow",
+              "route": "GET /api/workflows/{id}/design",
+              "fields": [
+                "name",
+                "open_requests"
+              ]
+            }
+          ],
+          "live_check": {
+            "route": "GET /api/workflows/{id}/design",
+            "field": "live",
+            "live_values": [
+              true
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "workflow_update",
+      "title": "Replace a workflow definition",
+      "description": "Replace a workflow's whole definition, name or description. To change one step use the workflow_step tools instead.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "body": {
+            "description": "The request body (JSON)."
+          },
+          "etag": {
+            "type": "string",
+            "description": "The etag you read. The change is refused when it is no longer current."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Replace a workflow definition",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "workflow_design",
+          "safety": "live_if",
+          "confirm": "when_target_is_live",
+          "source": "openapi",
+          "method": "PUT",
+          "route": "/api/Workflows/{id}",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            }
+          ],
+          "body": {
+            "content_type": "application/json",
+            "mode": "whole",
+            "name": "body"
+          },
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "confirm_summary": "Save changes to the published workflow {workflow.name} ({workflow.open_requests|unknown} open requests). New requests follow it at once.",
+          "confirm_facts": [
+            {
+              "as": "workflow",
+              "route": "GET /api/workflows/{id}/design",
+              "fields": [
+                "name",
+                "open_requests"
+              ]
+            }
+          ],
+          "untrusted_paths": [
+            "name"
+          ],
+          "live_check": {
+            "route": "GET /api/workflows/{id}/design",
+            "field": "live",
+            "live_values": [
+              true
+            ]
+          }
         }
       }
     },
