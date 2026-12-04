@@ -1,0 +1,116 @@
+"""A newer version of a shipped (starter) agent, offered to the tenant as a draft.
+
+Three-way merge: ``base`` is what was shipped when the tenant got (or last took) it, ``shipped`` is what this release ships, ``yours`` is the
+agent's head. What only EZOFIS changed is taken; what only the tenant changed is kept; what both changed is a conflict, where the tenant's
+value stays unless the person picks EZOFIS's. Applying only ever writes a draft: publishing goes through the normal gate.
+"""
+from __future__ import annotations
+
+import json
+from typing import Any
+
+SETTING_PREFIX = "starter:"  # tenant setting: the shipped definitions taken as updates, with the version number each was saved as
+INSTALL_NOTE = "Starter agent"
+_MISSING = object()
+PREVIEW_CHARS = 200
+
+
+def _named(v: Any) -> bool:
+    return isinstance(v, list) and all(isinstance(x, dict) and isinstance(x.get("name"), str) for x in v)
+
+
+def _preview(v: Any) -> str:
+    if v is _MISSING:
+        return "(not there)"
+    text = v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
+    return text if len(text) <= PREVIEW_CHARS else text[: PREVIEW_CHARS - 1] + "…"
+
+
+def merge(base: Any, yours: Any, shipped: Any, take: frozenset[str] = frozenset(), path: str = "") -> tuple[Any, list[str], list[dict[str, str]]]:
+    """(merged, paths EZOFIS changed that merge cleanly, conflicts)."""
+    if shipped == base or shipped == yours:
+        return yours, [], []
+    trio = (base, yours, shipped)
+    changes: list[str] = []
+    conflicts: list[dict[str, str]] = []
+    if all(isinstance(v, dict) for v in trio):
+        out: dict[str, Any] = {}
+        for k in list(yours) + [k for k in shipped if k not in yours]:
+            value, c, x = merge(base.get(k, _MISSING), yours.get(k, _MISSING), shipped.get(k, _MISSING), take, f"{path}.{k}" if path else k)
+            changes, conflicts = changes + c, conflicts + x
+            if value is not _MISSING:
+                out[k] = value
+        return out, changes, conflicts
+    if all(_named(v) for v in trio):
+        maps = [{x["name"]: x for x in v} for v in trio]
+        items = []
+        for name in list(maps[1]) + [n for n in maps[2] if n not in maps[1]]:
+            value, c, x = merge(*[m.get(name, _MISSING) for m in maps], take, f"{path}[{name}]")
+            changes, conflicts = changes + c, conflicts + x
+            if value is not _MISSING:
+                items.append(value)
+        return items, changes, conflicts
+    if yours == base:  # only EZOFIS changed this value
+        return shipped, [path], []
+    conflict = {"path": path, "yours": _preview(yours), "shipped": _preview(shipped)}
+    return (shipped if path in take else yours), [], [conflict]
+
+
+def _canonical(definition: dict[str, Any]) -> dict[str, Any]:
+    from app.agent_builder.definition import definition_from_dict
+
+    d = definition_from_dict(definition).to_dict()
+    d.pop("version", None)
+    return d
+
+
+def shipped_definition(slug: str) -> dict[str, Any] | None:
+    from app.agent_builder.builtin import builtin_path
+    from app.agent_builder.catalog_api import STARTER_SLUGS
+    from app.agent_builder.definition import load_definition
+
+    if slug not in STARTER_SLUGS:
+        return None
+    d = load_definition(builtin_path(slug).read_text(encoding="utf-8"), "yaml").to_dict()
+    d.pop("version", None)
+    return d
+
+
+async def _taken(repo: Any, agent_id: str) -> list[dict[str, Any]]:
+    from app.agent_builder.store.draft_repo import DraftRepository
+
+    value = await DraftRepository(repo).get_setting(SETTING_PREFIX + agent_id)
+    return value if isinstance(value, list) else []
+
+
+async def _base(repo: Any, agent_id: str) -> dict[str, Any] | None:
+    """The newest taken update that has since gone live, else the newest installed starter version."""
+    versions = await repo.list_versions(agent_id)
+    published = [v["number"] for v in versions if v["state"] in ("published", "retired")]
+    for entry in reversed(await _taken(repo, agent_id)):
+        if any(n >= entry["version"] for n in published):
+            return entry["definition"]
+    for v in sorted(versions, key=lambda x: x["number"], reverse=True):
+        if v.get("note") == INSTALL_NOTE:
+            return (await repo.get_version(str(v["id"])))["definition"]
+    return None
+
+
+async def compare(repo: Any, agent: dict[str, Any], head_definition: dict[str, Any], take: frozenset[str] = frozenset()) -> tuple[Any, dict[str, Any]]:
+    """(merged definition or None, the view of the section)."""
+    view: dict[str, Any] = {"available": False, "changes": [], "conflicts": []}
+    shipped = shipped_definition(agent["slug"])
+    base = await _base(repo, str(agent["id"])) if shipped is not None else None
+    if shipped is None or base is None:
+        return None, view
+    merged, changes, conflicts = merge(_canonical(base), _canonical(head_definition), shipped, take)
+    view.update(available=bool(changes or conflicts), changes=changes, conflicts=conflicts)
+    return merged, view
+
+
+async def record_taken(repo: Any, agent_id: str, version_number: int, *, actor: str, actor_role: str, shipped: dict[str, Any]) -> None:
+    from app.agent_builder.store.draft_repo import DraftRepository
+
+    entries = [e for e in await _taken(repo, agent_id) if e["version"] != version_number][-4:]
+    await DraftRepository(repo).set_setting(agent_id, SETTING_PREFIX + agent_id, entries + [{"version": version_number, "definition": shipped}],
+                                            actor=actor, actor_role=actor_role)

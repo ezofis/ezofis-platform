@@ -2,6 +2,10 @@
 
 What the node panel (and later the Agents area) uses to read an agent's definition and to save its **instructions, skills and rules**. The rest of the definition is readable only in this slice. All bodies are JSON, **snake_case** (the .NET API passes the agents answers through unchanged, like publish and rollback). Fixtures: `contracts/agent-builder/fixtures/draft/*.json` (real answers of the agents service; `draft.get.web.json` is `draft.get.json` plus the `used_by` block the .NET API adds). A test (`services/agents/tests/agent_builder/test_p4_draft_pg.py`) pins the shape of the editor view and the audit entries to them.
 
+## Starter update (section `starter_update`)
+
+`GET .../draft/sections/starter_update` answers `{available, changes: [path], conflicts: [{path, yours, shipped}]}` for an agent installed from a starter whose shipped definition has changed. `PUT` takes `value: {take: [conflict paths]}` and saves the merge as a DRAFT (never published by this call): EZOFIS-only changes are taken, tenant-only changes kept, and in a conflict the tenant's value stays unless its path is in `take`.
+
 ## Reading limit (section `limits`)
 
 `GET .../draft/sections/limits` answers `{level, token_budget, levels: [{level, token_budget, allowed}]}`; `level` is `standard`, `large`, `very_large`, `custom` or `none`. `PUT` takes `value: {level}` and writes `model.params.token_budget`. A level above the server's `agent_builder_max_reading_level` (default `large`) is refused (422 `invalid`).

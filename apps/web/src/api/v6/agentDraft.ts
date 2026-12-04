@@ -13,6 +13,8 @@ const BASE = '/agent-builder'
 export interface AgentDraft extends AgentDraftContent {
   /** Null when the server does not offer the setting. */
   readingLimit: AgentReadingLimit | null
+  /** Null when there is no newer starter version. */
+  starterUpdate: AgentStarterUpdate | null
   /** Concurrency token to send back with every write. */
   etag: string
   /** Tenant has the optional evaluation gate: saves wait as drafts. */
@@ -70,6 +72,11 @@ export interface AgentReadingLimit {
   level: string
   levels: Array<{ allowed: boolean; level: string; tokens: number }>
   tokens: number | null
+}
+
+export interface AgentStarterUpdate {
+  changes: string[]
+  conflicts: Array<{ path: string; shipped: string; yours: string }>
 }
 
 export interface AgentSaveIssue {
@@ -217,6 +224,18 @@ const readingLimit = (raw: unknown): AgentReadingLimit | null => {
     : null
 }
 
+const starterUpdate = (raw: unknown): AgentStarterUpdate | null => {
+  const r = asRecord(raw)
+  if (r.available !== true) return null
+  return {
+    changes: asList(r.changes).map((entry) => str(entry)),
+    conflicts: asList(r.conflicts).map((entry) => {
+      const e = asRecord(entry)
+      return { path: str(e.path), shipped: str(e.shipped), yours: str(e.yours) }
+    }),
+  }
+}
+
 /** The editor view (`GET .../draft`). */
 export const normalizeDraft = (raw: unknown, slug: string): AgentDraft => {
   const r = asRecord(raw)
@@ -243,6 +262,7 @@ export const normalizeDraft = (raw: unknown, slug: string): AgentDraft => {
     liveVersion: num(live.number),
     pendingDraft: Boolean(r.pending_draft),
     readingLimit: readingLimit(sections.limits),
+    starterUpdate: starterUpdate(sections.starter_update),
     rules: normalizeTextItems(sections.rules),
     skills: normalizeTextItems(sections.skills),
     slug: str(asRecord(r.agent).slug, slug),
@@ -388,7 +408,7 @@ export const agentDraftApi = {
   /** Saves one section. `unchanged` means the server found nothing to write. */
   async saveSection(
     slug: string,
-    section: AgentSection | 'limits',
+    section: AgentSection | 'limits' | 'starter_update',
     value: unknown,
     etag: string,
   ): Promise<AgentSaveResult & { unchanged: boolean }> {

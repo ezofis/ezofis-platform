@@ -102,7 +102,7 @@ async def test_editor_view_has_every_section_and_an_etag(c, pool):
     assert v["etag"].startswith("v1-") and v["pending_draft"] is False and v["head"]["state"] == "published" and v["head"]["live"] is True
     assert v["save"] == {"evaluation_gate": False, "source": "server", "mode": "live", "tenant_value": None, "server_default": False,
                          "gate_off_for_agent": True, "gate_scope": "default"}
-    assert v["writable_sections"] == ["instructions", "skills", "rules", "checks", "formula_tools", "limits"]
+    assert v["writable_sections"] == ["instructions", "skills", "rules", "checks", "formula_tools", "limits", "starter_update"]
     s = v["sections"]
     assert s["instructions"]["text"] == "You qualify requests.\nBe brief."
     assert [x["name"] for x in s["skills"]] == ["tone", "edge-cases"] and s["skills"][1]["mode"] == "on_demand"
@@ -480,3 +480,25 @@ async def test_write_contract_fixtures_when_asked(c, pool):
     d = await put(c, "instructions", "Draft until evaluated.", nxt["etag"], note="Needs the gate")
     out("section.put.response.draft.json", d.json())
     out("audit.get.json", (await c.get(base() + "/audit", headers=hdr())).json())
+
+
+async def test_a_starter_update_is_saved_as_a_draft_only(c, pool, monkeypatch):
+    from app.agent_builder import starter_updates
+
+    await make_live(pool)
+    before = await view(c)
+    live_id = before["live"]["id"]
+    note = await pool.fetchval("SELECT note FROM agents.agent_version WHERE id = $1::uuid", live_id)
+    monkeypatch.setattr(starter_updates, "INSTALL_NOTE", note)  # the seeded version stands for the installed starter
+    definition = await pool.fetchval("SELECT definition FROM agents.agent_version WHERE id = $1::uuid", live_id)
+    shipped = starter_updates._canonical(json.loads(definition) if isinstance(definition, str) else definition)
+    shipped["instructions"] = "Newer instructions."
+    monkeypatch.setattr(starter_updates, "shipped_definition", lambda slug: shipped)
+    v = await view(c)
+    assert v["sections"]["starter_update"] == {"available": True, "changes": ["instructions"], "conflicts": []}
+    r = await put(c, "starter_update", {"take": []}, v["etag"])
+    assert r.status_code == 200, r.text
+    assert r.json()["outcome"] == "draft" and r.json()["live"] is False
+    after = await view(c)
+    assert after["live"]["id"] == live_id and after["pending_draft"] is True
+    assert after["sections"]["instructions"]["text"] == "Newer instructions." and after["sections"]["starter_update"]["available"] is False

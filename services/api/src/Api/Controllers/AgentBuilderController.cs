@@ -324,8 +324,8 @@ public sealed partial class AgentBuilderController : ControllerBase
     // this controller checks the flag, tenant and action, builds the body from what the browser sent, adds "used_by" to the editor view and
     // passes the answers through unchanged (snake_case, like publish and rollback).
 
-    private static readonly string[] DraftReadSections = { "instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records", "limits" };
-    private static readonly string[] DraftWriteSections = { "instructions", "skills", "rules", "checks", "formula_tools", "limits" };
+    private static readonly string[] DraftReadSections = { "instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records", "limits", "starter_update" };
+    private static readonly string[] DraftWriteSections = { "instructions", "skills", "rules", "checks", "formula_tools", "limits", "starter_update" };
     private const int UsedByMaxItems = 50;
     private const int UsedByMaxWorkflows = 1000;
 
