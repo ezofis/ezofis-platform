@@ -292,7 +292,9 @@ public static class McpStore
             $"""
             SELECT u."RequestedAtUtc", u."Email", u."ApiKey", u."Tool", u."Client", u."HttpMethod", u."Endpoint", u."StatusCode", u."DurationMs"
               FROM dbo."playgroundApiUsageLog" u
-              JOIN dbo."playgroundApiKeys" k ON k."Id" = u."ApiKeyId" AND k."Scope" IN {McpScopes}
+              LEFT JOIN dbo."playgroundApiKeys" k ON k."Id" = u."ApiKeyId" AND k."Scope" IN {McpScopes}
+             -- Connected apps (OAuth) have no key row; their log hint starts with "app-".
+             WHERE k."Id" IS NOT NULL OR u."ApiKey" LIKE 'app-%'
              ORDER BY u."RequestedAtUtc" DESC
              LIMIT @limit
             """, conn);

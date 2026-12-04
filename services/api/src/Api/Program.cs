@@ -12,6 +12,7 @@ using SaaSApp.Api.Services;
 using SaaSApp.Api.Services.Jira;
 using SaaSApp.Api.Services.Files;
 using SaaSApp.Api.Services.Mcp;
+using SaaSApp.Api.Services.OAuth;
 using SaaSApp.Api.Services.MobilePush;
 using SaaSApp.Api.Swagger;
 using SaaSApp.Billing.Application;
@@ -76,6 +77,8 @@ builder.Services.AddScoped<SaaSApp.Api.Services.Playground.IPlaygroundKeyGate, S
 builder.Services.AddSingleton(sp => new SaaSApp.Api.Services.Playground.PlaygroundRateLimiter(sp.GetRequiredService<IConfiguration>()));
 // MCP keys (ezm_…): the MCP branch of the key middleware, MCP settings and session routes (docs/architecture/mcp-server-design.md).
 builder.Services.AddMcpAccess(builder.Configuration);
+// Browser sign-in (OAuth) for MCP, off unless Mcp:OAuth:Enabled (design 4.6).
+builder.Services.AddMcpOAuth(builder.Configuration);
 // Request rules for key calls and MCP confirmations: what happens next (N-10), the password rule (N-07), field
 // corrections (N-09) and the "via" history writer (N-06). Services/Requests.
 builder.Services.AddScoped<SaaSApp.Api.Services.Requests.RequestActService>();

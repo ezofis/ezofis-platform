@@ -17,6 +17,8 @@ export interface EzofisSession {
   toolsets_chosen: string[] | null;
   permissions: { is_admin: boolean; agent_builder_actions: string[]; categories: string[] };
   features: Record<string, boolean>;
+  /** OAuth connections only: stays the same when the access token is refreshed. */
+  connection_id?: string | null;
 }
 
 type Json = Record<string, unknown>;
@@ -45,6 +47,7 @@ export function normalizeSession(body: unknown): EzofisSession {
   const features = pick(body, 'features', 'feature_flags', 'featureFlags');
   const scope = pick(key, 'read_only', 'readOnly') === true ? 'mcp-read' : str(pick(key, 'scope') ?? pick(body, 'scope'), 'mcp-read');
   return {
+    connection_id: str(pick(body, 'connection_id', 'connectionId')) || null,
     person: { name: str(pick(person, 'name', 'displayName', 'display_name')), email: str(pick(person, 'email')) },
     organization: {
       name: str(pick(org, 'name')),
