@@ -1,16 +1,19 @@
+import { useLingui } from '@lingui/react/macro'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from '@tanstack/react-router'
-import { useReactFlow } from '@xyflow/react'
+import { useEdges, useNodes, useReactFlow } from '@xyflow/react'
 import { useEffect, useState } from 'react'
 import connectorApi from '@/api/connector'
 import { getConnectionQueryOptions } from '@/api/connectorQueries'
 import emailIngestApi from '@/api/emailIngest'
 import { listEmailIntakeMailboxes } from '@/api/v6/emailIntake'
 import workflowsApiV6 from '@/api/v6/workflows'
+import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import showToast from '@/components/base/toast/showToast'
 import { getSettingsReturnPath } from '@/pages/settings/helpers/settingsNavigation'
+import cn from '@/utils/cn'
 import useWorkflowStore from '../../stores/useWorkflowStore'
 import { validateBusinessHours } from '../../utils/businessHours'
 import { validateDataSync } from '../../utils/dataIntegrationMapping'
@@ -41,6 +44,8 @@ const BuilderHeader = () => {
     useWorkflowStore((state) => state)
   const [isSaving, setIsSaving] = useState(false)
   const [leaveOpen, setLeaveOpen] = useState(false)
+  const { t } = useLingui()
+  const hasChanges = useHasUnsavedChanges()
 
   // Where the back arrow goes (the settings page the builder was opened from, else the workflow list).
   const goBack = () =>
@@ -184,6 +189,8 @@ const BuilderHeader = () => {
       }
     }
 
+    // Put back if the save fails, so the header doesn't show a status that wasn't saved.
+    const previousStatus = state.workflowStatus
     state.setWorkflowStatus(isPublished ? 'published' : 'draft')
 
     setIsSaving(true)
@@ -231,6 +238,7 @@ const BuilderHeader = () => {
           typeof error === 'object' && error !== null
             ? String((error as any).error ?? JSON.stringify(error))
             : error
+        useWorkflowStore.getState().setWorkflowStatus(previousStatus)
         showToast({
           message: `Failed to ${isPublished ? 'publish' : 'save'} workflow: ${errorText}`,
           variant: 'error',
@@ -349,6 +357,7 @@ const BuilderHeader = () => {
       }
     } catch (error: any) {
       console.error('Save failed:', error)
+      useWorkflowStore.getState().setWorkflowStatus(previousStatus)
       showToast({
         message: `Failed to save workflow: ${error.message || error}`,
         variant: 'error',
@@ -360,60 +369,97 @@ const BuilderHeader = () => {
   }
 
   const isPublished = String(workflowStatus).toLowerCase() === 'published'
+  const saveState = isNewWorkflow
+    ? t`Not saved yet`
+    : hasChanges
+      ? t`Unsaved changes`
+      : t`All changes saved`
 
   return (
-    <header className='flex h-16 items-center justify-between border-b border-gray-3 bg-surface px-4'>
-      <div className='flex items-center gap-4'>
-        <IconButton
-          color='gray'
-          icon='lucide:chevron-left'
-          variant='ghost'
-          onClick={handleBack}
-        />
-        <div className='flex flex-col'>
-          <div className='flex items-center gap-2'>
-            <h1 className='text-15/5 font-semibold text-gray-13'>
-              {workflowName}
-            </h1>
-            <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase ${
-                workflowStatus === 'draft'
-                  ? 'bg-gray-3 text-gray-11'
-                  : 'bg-success-subtle text-success-main'
-              }`}
-            >
-              {workflowStatus}
-            </span>
-          </div>
-          <span className='text-xs text-gray-10'>
-            {workflowDescription || 'No description'}
-          </span>
+    <header className='flex h-16 shrink-0 items-center gap-3 border-b border-gray-3 bg-surface px-5'>
+      <IconButton
+        ariaLabel={t`Back to workflows`}
+        color='gray'
+        icon='lucide:chevron-left'
+        size='lg'
+        tooltip={t`Back to workflows`}
+        variant='ghost'
+        onClick={handleBack}
+      />
+      <span className='h-7 w-px shrink-0 bg-gray-3' aria-hidden />
+      <div className='flex min-w-0 flex-1 flex-col gap-0.5'>
+        <div className='flex min-w-0 items-center gap-2.5'>
+          <h1
+            className='truncate font-poppins text-16 font-semibold text-gray-13'
+            title={workflowName}
+          >
+            {workflowName}
+          </h1>
+          <Badge
+            className='h-5 shrink-0 rounded-full px-2 text-11 font-semibold'
+            color={isPublished ? 'green' : 'gray'}
+            label={isPublished ? t`Published` : t`Draft`}
+          />
         </div>
+        <span className='flex min-w-0 items-center gap-1.5 text-12 text-gray-10'>
+          <span className='truncate'>
+            {workflowDescription || t`No description`}
+          </span>
+          <span aria-hidden>·</span>
+          <span
+            className={cn(
+              'flex shrink-0 items-center gap-1',
+              hasChanges && !isNewWorkflow && 'text-orange-11',
+            )}
+          >
+            <span
+              className={cn(
+                'size-1.5 rounded-full',
+                isNewWorkflow || hasChanges ? 'bg-orange-9' : 'bg-green-9',
+              )}
+            />
+            {saveState}
+          </span>
+        </span>
       </div>
 
-      <div className='flex items-center gap-2'>
+      <div className='flex shrink-0 items-center gap-2'>
         <IconButton
+          ariaLabel={t`Workflow settings`}
           color='gray'
           icon='lucide:settings'
-          variant='ghost'
+          size='lg'
+          tooltip={t`Workflow settings`}
+          variant='outline'
           onClick={() => useWorkflowStore.getState().openSettings()}
         />
         <Button
           color='gray'
           disabled={isPublished}
           icon='lucide:play'
-          label='Test Run'
+          label={t`Test run`}
           variant='outline'
           onClick={() => useWorkflowStore.getState().startTestRun()}
         />
         <Button
           className='cursor-pointer font-medium'
+          color={isPublished ? 'primary' : 'gray'}
           disabled={isSaving}
           icon='lucide:save'
-          label='Save'
+          label={isPublished ? t`Save` : t`Save draft`}
           loading={isSaving}
+          variant={isPublished ? 'solid' : 'outline'}
           onClick={() => handleSave()}
         />
+        {!isPublished && (
+          <Button
+            className='cursor-pointer font-medium'
+            disabled={isSaving}
+            icon='lucide:rocket'
+            label={t`Publish workflow`}
+            onClick={() => handleSave('published')}
+          />
+        )}
       </div>
       <LeaveWorkflowDialog
         isNew={isNewWorkflow}
@@ -433,6 +479,26 @@ const BuilderHeader = () => {
       />
     </header>
   )
+}
+
+/** Whether the canvas differs from the last save, rechecked shortly after edits stop. */
+function useHasUnsavedChanges() {
+  const nodes = useNodes()
+  const edges = useEdges()
+  const savedSnapshot = useWorkflowStore((state) => state.savedSnapshot)
+  const workflowName = useWorkflowStore((state) => state.workflowName)
+  const workflowDescription = useWorkflowStore(
+    (state) => state.workflowDescription,
+  )
+  const [hasChanges, setHasChanges] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setHasChanges(hasUnsavedWorkflowChanges(nodes, edges)),
+      400,
+    )
+    return () => clearTimeout(timer)
+  }, [nodes, edges, savedSnapshot, workflowName, workflowDescription])
+  return hasChanges
 }
 
 BuilderHeader.displayName = 'BuilderHeader'

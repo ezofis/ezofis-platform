@@ -1,0 +1,121 @@
+import type { Edge, Node } from '@xyflow/react'
+import { isSubWorkflowIdSet } from '@/features/sub-workflow/utils/blockSettings'
+import { getHumanTaskIssues } from '../components/settings/manual-user/humanTaskIssues'
+import { readAgentNode, validateAgentNode } from './agentNode'
+import { getNodeToolType, NODE_TOOL_TYPE } from './nodeToolTypes'
+import { getReprocessStageOptions, type ReprocessSettings } from './reprocess'
+
+/** What kind of step a node is, as the canvas names it under the step's name. */
+export type StepKind =
+  | 'agent'
+  | 'condition'
+  | 'connector'
+  | 'email'
+  | 'end'
+  | 'files'
+  | 'human'
+  | 'message'
+  | 'start'
+
+/**
+ * How many things on a step still need setting, for the "to fix" badge on the
+ * canvas. Uses the same checks as the step's panel where one exists; steps
+ * without a check count none.
+ */
+export function countStepIssues(
+  node: Pick<Node, 'data' | 'id'>,
+  nodes: Pick<Node, 'data' | 'id'>[],
+  edges: Pick<Edge, 'id' | 'source'>[],
+): number {
+  const data = (node.data || {}) as Record<string, unknown>
+  const toolType = getNodeToolType(data)
+  const outgoing = edges.filter((e) => e.source === node.id)
+
+  if (
+    toolType === NODE_TOOL_TYPE.MANUAL_USER ||
+    toolType === NODE_TOOL_TYPE.FORM_SUBMISSION
+  ) {
+    return getHumanTaskIssues({
+      data,
+      outgoingRouteCount: outgoing.length,
+      slaError: null,
+      usesPdfTemplate: toolType === NODE_TOOL_TYPE.MANUAL_USER,
+    }).length
+  }
+
+  if (toolType === NODE_TOOL_TYPE.END) {
+    const reprocess = data.reprocess as ReprocessSettings | undefined
+    if (!reprocess?.enabled) return 0
+    const stageIds = getReprocessStageOptions(nodes).map((o) => String(o.id))
+    let count = 0
+    if (
+      reprocess.audience === 'stages' &&
+      !(reprocess.audienceStageIds || []).some((id) => stageIds.includes(id))
+    )
+      count += 1
+    if (
+      reprocess.targetBlockId &&
+      !stageIds.includes(String(reprocess.targetBlockId))
+    )
+      count += 1
+    return count
+  }
+
+  if (
+    toolType === NODE_TOOL_TYPE.GMAIL ||
+    toolType === NODE_TOOL_TYPE.OUTLOOK
+  ) {
+    return outgoing.length === 0 ? 1 : 0
+  }
+
+  if (toolType === NODE_TOOL_TYPE.AGENT) {
+    return validateAgentNode(readAgentNode(data), {
+      ruleIds: outgoing.map((e) => e.id),
+      summary: null,
+    }).filter((i) => i.severity === 'error').length
+  }
+
+  if (toolType === NODE_TOOL_TYPE.WORKFLOW_CONNECTOR) {
+    return isSubWorkflowIdSet(data.subWorkflowId) ? 0 : 1
+  }
+
+  return 0
+}
+
+export function getStepKind(data: Record<string, unknown>): null | StepKind {
+  const toolType = getNodeToolType(data)
+  switch (toolType) {
+    case NODE_TOOL_TYPE.MANUAL_USER:
+      return 'human'
+    case NODE_TOOL_TYPE.FORM_SUBMISSION:
+      return 'start'
+    case NODE_TOOL_TYPE.END:
+      return 'end'
+    case NODE_TOOL_TYPE.GMAIL:
+    case NODE_TOOL_TYPE.OUTLOOK:
+      return 'email'
+    case NODE_TOOL_TYPE.SLACK:
+    case NODE_TOOL_TYPE.TEAMS:
+      return 'message'
+    case NODE_TOOL_TYPE.GOOGLE_DRIVE:
+    case NODE_TOOL_TYPE.ONEDRIVE:
+      return 'files'
+    case NODE_TOOL_TYPE.CONDITION:
+      return 'condition'
+    case NODE_TOOL_TYPE.WORKFLOW_CONNECTOR:
+      return 'connector'
+    case NODE_TOOL_TYPE.AGENT:
+    case NODE_TOOL_TYPE.AP_AGENT:
+    case NODE_TOOL_TYPE.CLASSIFICATION_AGENT:
+    case NODE_TOOL_TYPE.DOCUMENT_GENERATE_AGENT:
+    case NODE_TOOL_TYPE.FTP_AGENT:
+    case NODE_TOOL_TYPE.KYC_AGENT:
+    case NODE_TOOL_TYPE.OCR_AGENT:
+    case NODE_TOOL_TYPE.PROCUREMENT_AGENT:
+    case NODE_TOOL_TYPE.QUALIFY_AGENT:
+    case NODE_TOOL_TYPE.QUOTE_AGENT:
+      return 'agent'
+    default:
+      return null
+  }
+}

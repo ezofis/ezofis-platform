@@ -2,11 +2,11 @@ import { useReactFlow } from '@xyflow/react'
 import { useEffect, useRef, useState } from 'react'
 import Icon from '@/components/base/icon/Icon'
 import Input from '@/components/base/inputs/InputText'
-import useWorkflowStore from '../stores/useWorkflowStore'
 import {
   useAgentNodeAvailable,
   usePublishedAgents,
 } from '../hooks/useAgentBuilder'
+import useWorkflowStore from '../stores/useWorkflowStore'
 import { createAgentNode } from '../utils/agentNode'
 import { generateId } from '../utils/generateId'
 import { NODE_TOOL_TYPE, type NodeToolType } from '../utils/nodeToolTypes'
@@ -534,7 +534,7 @@ const AddNodeMenu = () => {
             ) : null}
             {(publishedAgents.data || []).map((agent) => (
               <button
-                className='flex w-full flex-col items-start gap-0.5 rounded-xl p-2.5 text-left transition-all duration-200 hover:bg-[var(--primary-1)] active:scale-[0.98]'
+                className='flex w-full flex-col items-start gap-0.5 rounded-xl p-2.5 text-left transition-all duration-200 hover:bg-primary-1 active:scale-[0.98]'
                 key={agent.slug}
                 type='button'
                 onClick={() =>
@@ -605,8 +605,8 @@ const AddNodeMenu = () => {
                 key={tab.id}
                 className={`group flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium transition-all duration-200 ${
                   activeTab === tab.id
-                    ? 'bg-[var(--primary-3)] text-[var(--primary-9)]'
-                    : 'text-gray-10 hover:bg-[var(--primary-1)] hover:text-[var(--primary-9)]'
+                    ? 'bg-primary-3 text-primary-9'
+                    : 'text-gray-10 hover:bg-primary-1 hover:text-primary-9'
                 }`}
                 onClick={() => setActiveTab(tab.id as TabType)}
               >
@@ -615,8 +615,8 @@ const AddNodeMenu = () => {
                   name={tab.icon}
                   className={`h-4 w-4 transition-colors ${
                     activeTab === tab.id
-                      ? 'text-[var(--primary-9)]'
-                      : 'text-gray-9 group-hover:text-[var(--primary-9)]'
+                      ? 'text-primary-9'
+                      : 'text-gray-9 group-hover:text-primary-9'
                   }`}
                 />
                 <span>{tab.label}</span>
@@ -641,12 +641,12 @@ const AddNodeMenu = () => {
                   </h3>
                   {appsAndAgents.map((item, i) => (
                     <button
-                      className='group flex items-center gap-3 rounded-xl p-2.5 text-left transition-all duration-200 hover:scale-[1.02] hover:bg-[var(--primary-1)] active:scale-[0.98]'
+                      className='group flex items-center gap-3 rounded-xl p-2.5 text-left transition-all duration-200 hover:bg-primary-1 active:scale-[0.98]'
                       key={i}
                       onClick={() => handleItemSelect(item)}
                     >
                       <div
-                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${item.bgColor === 'bg-transparent' ? '' : item.bgColor}`}
+                        className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${item.bgColor === 'bg-transparent' ? '' : item.bgColor}`}
                       >
                         <Icon
                           name={item.icon}
@@ -658,7 +658,7 @@ const AddNodeMenu = () => {
                           }
                         />
                       </div>
-                      <span className='text-sm font-medium break-words whitespace-normal text-gray-11 group-hover:text-[var(--primary-9)]'>
+                      <span className='text-sm font-medium break-words whitespace-normal text-gray-11 group-hover:text-primary-9'>
                         {item.label}
                       </span>
                     </button>
@@ -678,12 +678,12 @@ const AddNodeMenu = () => {
                   </h3>
                   {triggerItems.map((item, i) => (
                     <button
-                      className='group flex items-center gap-3 rounded-xl p-2.5 text-left transition-all duration-200 hover:scale-[1.02] hover:bg-[var(--primary-1)] active:scale-[0.98]'
+                      className='group flex items-center gap-3 rounded-xl p-2.5 text-left transition-all duration-200 hover:bg-primary-1 active:scale-[0.98]'
                       key={i}
                       onClick={() => handleItemSelect(item)}
                     >
                       <div
-                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${item.bgColor}`}
+                        className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${item.bgColor}`}
                       >
                         <Icon
                           className='h-4 w-4'
@@ -691,7 +691,7 @@ const AddNodeMenu = () => {
                           style={{ color: item.iconColor }}
                         />
                       </div>
-                      <span className='text-sm font-medium break-words whitespace-normal text-gray-11 group-hover:text-[var(--primary-9)]'>
+                      <span className='text-sm font-medium break-words whitespace-normal text-gray-11 group-hover:text-primary-9'>
                         {item.label}
                       </span>
                     </button>
@@ -703,12 +703,12 @@ const AddNodeMenu = () => {
               <div className='grid grid-cols-2 gap-x-6 gap-y-2'>
                 {filteredIntegrations.map((item, i) => (
                   <button
-                    className='group flex items-center gap-3 rounded-xl p-2.5 text-left transition-all duration-200 hover:scale-[1.02] hover:bg-[var(--primary-1)] active:scale-[0.98]'
+                    className='group flex items-center gap-3 rounded-xl p-2.5 text-left transition-all duration-200 hover:bg-primary-1 active:scale-[0.98]'
                     key={i}
                     onClick={() => handleItemSelect(item)}
                   >
                     <div
-                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${item.bgColor === 'bg-transparent' ? '' : item.bgColor}`}
+                      className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${item.bgColor === 'bg-transparent' ? '' : item.bgColor}`}
                     >
                       <Icon
                         name={item.icon}
@@ -720,7 +720,7 @@ const AddNodeMenu = () => {
                         }
                       />
                     </div>
-                    <span className='text-sm font-medium break-words whitespace-normal text-gray-11 group-hover:text-[var(--primary-9)]'>
+                    <span className='text-sm font-medium break-words whitespace-normal text-gray-11 group-hover:text-primary-9'>
                       {item.label}
                     </span>
                   </button>

@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest'
+import { countStepIssues, getStepKind } from './stepIssues'
+
+const node = (id: string, data: Record<string, unknown>) => ({ data, id })
+
+describe('getStepKind', () => {
+  it('names the step types the canvas shows', () => {
+    expect(getStepKind({ toolType: 'manual_user' })).toBe('human')
+    expect(getStepKind({ toolType: 'form_submission' })).toBe('start')
+    expect(getStepKind({ toolType: 'gmail' })).toBe('email')
+    expect(getStepKind({ toolType: 'ap_agent' })).toBe('agent')
+    expect(getStepKind({ toolType: 'end' })).toBe('end')
+    expect(getStepKind({ toolType: 'something_new' })).toBeNull()
+  })
+})
+
+describe('countStepIssues', () => {
+  it('counts a human task with nobody and no route', () => {
+    const task = node('a', { toolType: 'manual_user' })
+    expect(countStepIssues(task, [task], [])).toBe(2)
+  })
+
+  it('is zero for a set-up human task', () => {
+    const task = node('a', { isManagerEnabled: true, toolType: 'manual_user' })
+    expect(countStepIssues(task, [task], [{ id: 'e', source: 'a' }])).toBe(0)
+  })
+
+  it('flags an email step with nothing after it', () => {
+    const mail = node('m', { toolType: 'gmail' })
+    expect(countStepIssues(mail, [mail], [])).toBe(1)
+    expect(countStepIssues(mail, [mail], [{ id: 'e', source: 'm' }])).toBe(0)
+  })
+
+  it('flags an End step whose restart has no stage or a removed step', () => {
+    const task = node('t', { label: 'Review', toolType: 'manual_user' })
+    const end = node('x', {
+      reprocess: {
+        audience: 'stages',
+        audienceStageIds: [],
+        enabled: true,
+        targetBlockId: 'gone',
+      },
+      toolType: 'end',
+      type: 'end',
+    })
+    expect(countStepIssues(end, [task, end], [])).toBe(2)
+  })
+
+  it('ignores restart settings while restart is off', () => {
+    const end = node('x', {
+      reprocess: { enabled: false, targetBlockId: 'gone' },
+      toolType: 'end',
+    })
+    expect(countStepIssues(end, [end], [])).toBe(0)
+  })
+
+  it('flags a workflow connector with no workflow', () => {
+    const c = node('c', { toolType: 'workflow_connector' })
+    expect(countStepIssues(c, [c], [])).toBe(1)
+  })
+})

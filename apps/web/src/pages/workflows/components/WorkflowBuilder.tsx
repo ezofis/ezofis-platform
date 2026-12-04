@@ -1,3 +1,4 @@
+import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { useParams } from '@tanstack/react-router'
 import {
@@ -434,6 +435,7 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
       <BuilderHeader />
       <div className='flex flex-1 overflow-hidden'>
         <div className='relative h-full min-w-0 flex-1'>
+          {!isPanelOpen && <CanvasHint />}
           <ReactFlow
             className='bg-transparent'
             deleteKeyCode={['Backspace', 'Delete']}
@@ -461,15 +463,14 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
             onPaneClick={onPaneClick}
           >
             <Background
-              color='var(--color-primary-2)'
-              gap={40}
-              size={1}
-              style={{ opacity: 0.5 }}
-              variant={BackgroundVariant.Lines}
+              color='var(--color-gray-7)'
+              gap={20}
+              size={1.6}
+              variant={BackgroundVariant.Dots}
             />
             <Controls
-              className='overflow-hidden !rounded-xl !border-2 !border-gray-2 !bg-surface !shadow-xl'
-              position='bottom-right'
+              className='overflow-hidden !rounded-xl !border !border-gray-3 !bg-surface !shadow-xs'
+              position='bottom-left'
             />
             <AddNodeMenu />
             {contextMenu && (
@@ -534,3 +535,14 @@ const WorkflowBuilder = () => {
 
 WorkflowBuilder.displayName = 'WorkflowBuilder'
 export default WorkflowBuilder
+
+/** A one-line hint in the canvas corner while no step is open. */
+function CanvasHint() {
+  const { t } = useLingui()
+  return (
+    <div className='animate-in fade-in pointer-events-none absolute top-5 left-5 z-10 flex items-center gap-2 rounded-full border border-gray-3 bg-surface py-1.5 pr-3 pl-2 text-12 text-gray-11 shadow-xs duration-300'>
+      <span className='size-2 rounded-full bg-primary-9' />
+      {t`Click any step to open its settings on the right`}
+    </div>
+  )
+}
