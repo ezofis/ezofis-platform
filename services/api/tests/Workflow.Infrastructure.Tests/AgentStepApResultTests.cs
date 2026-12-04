@@ -41,9 +41,12 @@ public sealed class AgentStepApResultTests
         }
     }
 
-    private static (FakeEnv Env, FakeApResult Ap, AgentStepService Service) Build(AgentNodeApResult? apResult, AgentRunEnvelope envelope)
+    private static (FakeEnv Env, FakeApResult Ap, AgentStepService Service) Build(AgentNodeApResult? apResult, AgentRunEnvelope envelope, bool noCommentTemplate = false)
     {
-        var env = new FakeEnv { Context = Context(Activity, Node(Activity) with { ApResult = apResult }) };
+        var node = Node(Activity) with { ApResult = apResult };
+        if (noCommentTemplate)
+            node = node with { Display = (node.Display ?? new AgentNodeDisplay()) with { CommentTemplate = null } };
+        var env = new FakeEnv { Context = Context(Activity, node) };
         var ap = new FakeApResult();
         var runs = new FakeRuns(new[] { envelope });
         var summary = new FakeSummary();
@@ -250,5 +253,50 @@ public sealed class AgentStepApResultTests
         using var doc = JsonDocument.Parse("""{"a":{"b":1}}""");
         Assert.Null(AgentStepService.SelectPath(doc.RootElement, "a.c"));
         Assert.Null(AgentStepService.SelectPath(doc.RootElement, "a.b.c"));
+    }
+
+    // ------------------------------------------------------------------ the ticket comment (Comments tab)
+
+    private const string ApOutput = """{"decision":"QUALIFY","ap_result":{"decision":"MATCHED","reason":"The overall matching score is 100%. 3/3 lines matched the PO."}}""";
+
+    [Fact]
+    public async Task Enabled_comments_with_the_AP_reason_and_keeps_it_in_the_thread()
+    {
+        var (env, _, service) = Build(new AgentNodeApResult { Enabled = true, Path = "ap_result" }, WithOutput(ApOutput), noCommentTemplate: true);
+        await service.ExecuteAsync(Args(), "job-c1");
+
+        var move = Assert.Single(env.Moves);
+        Assert.StartsWith("The overall matching score is 100%. 3/3 lines matched the PO.", move.Comments); // form notes, if any, follow it
+        Assert.True(move.KeepComment);
+    }
+
+    [Fact]
+    public async Task Without_the_setting_the_comment_and_its_filter_are_unchanged()
+    {
+        var (env, _, service) = Build(null, WithOutput(ApOutput), noCommentTemplate: true);
+        await service.ExecuteAsync(Args(), "job-c2");
+
+        var move = Assert.Single(env.Moves);
+        Assert.DoesNotContain("The overall matching score", move.Comments);
+        Assert.False(move.KeepComment);
+    }
+
+    [Fact]
+    public void A_comment_template_of_the_node_wins_over_the_AP_reason()
+    {
+        var settings = Node(Activity) with
+        {
+            ApResult = new AgentNodeApResult { Enabled = true, Path = "ap_result" },
+            Display = new AgentNodeDisplay { CommentTemplate = "Checked: {{outcome}}" },
+        };
+        Assert.Null(AgentStepService.ApResultReason(settings, WithOutput(ApOutput)));
+    }
+
+    [Fact]
+    public void No_reason_in_the_AP_result_falls_back_to_the_template()
+    {
+        var settings = Node(Activity) with { ApResult = new AgentNodeApResult { Enabled = true, Path = "ap_result" }, Display = null };
+        Assert.Null(AgentStepService.ApResultReason(settings, WithOutput("""{"ap_result":{"decision":"MATCHED","reason":"  "}}""")));
+        Assert.Null(AgentStepService.ApResultReason(settings, WithOutput("""{"ap_result":"text"}""")));
     }
 }

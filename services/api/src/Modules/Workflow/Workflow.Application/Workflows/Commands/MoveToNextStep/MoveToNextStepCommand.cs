@@ -32,7 +32,10 @@ public record MoveToNextStepCommand(
     bool IsReinitiate = false,
     /// <summary>Internal: who gets the next step, instead of working it out from the step.
     /// Not bound from the public API.</summary>
-    Guid? NextAssigneeUserId = null
+    Guid? NextAssigneeUserId = null,
+    /// <summary>Internal: always save <see cref="Comments"/> in the comment thread, even when it looks like an automatic
+    /// v5 rule echo (<c>ruleId: Matched</c>). Set by a generic Agent step that writes the AP result. Not bound from the public API.</summary>
+    bool KeepComment = false
 ) : IRequest<MoveToNextStepCommandResult>;
 
 public record MoveToNextStepCommandResult(
