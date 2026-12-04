@@ -207,10 +207,10 @@ routes:
   # AgentBuilderController.MappingEditor
   - route: POST /api/agent-builder/mapping/form-schema
     include: false
-    reason: Workflow node mapping editor (#616 §7.12); proposed `agent_mapping_*` with Workflow design
+    reason: Workflow node mapping editor screen only (#616 §7.12); see `agent_mapping_*`
   - route: POST /api/agent-builder/mapping/preview
     include: false
-    reason: Workflow node mapping editor (#616 §7.12); proposed `agent_mapping_*` with Workflow design
+    reason: Workflow node mapping editor screen only (#616 §7.12); see `agent_mapping_*`
   - route: GET /api/agent-builder/runs
     include: false
     reason: Mapping editor run picker (#616 §7.12)
@@ -277,26 +277,38 @@ routes:
       - agent_where_used
   # AgentBuilderController.WorkflowCopies
   - route: GET /api/agent-builder/agents/{slug}/workflow-copies
-    include: false
-    reason: Workflow-step edit scope; first release has no tool (#616 §7.12), proposed `agent_copy_*` in slice S7
+    include: true
+    source: agent-builder
+    tools:
+      - agent_copy_list
   - route: POST /api/agent-builder/agents/{slug}/workflow-copies
-    include: false
-    reason: Workflow-step edit scope; first release has no tool (#616 §7.12), proposed `agent_copy_*` in slice S7
+    include: true
+    source: agent-builder
+    tools:
+      - agent_copy_create
   - route: GET /api/agent-builder/workflow-copies/{copySlug}
     include: false
-    reason: Workflow-step edit scope; first release has no tool (#616 §7.12), proposed `agent_copy_*` in slice S7
+    reason: Covered by `agent_copy_list` (#616 §7.12)
   - route: POST /api/agent-builder/workflow-copies/{copySlug}/update-from-shared
-    include: false
-    reason: Workflow-step edit scope; first release has no tool (#616 §7.12), proposed `agent_copy_*` in slice S7
+    include: true
+    source: agent-builder
+    tools:
+      - agent_copy_update_from_shared
   - route: POST /api/agent-builder/workflow-copies/{copySlug}/clone
-    include: false
-    reason: Workflow-step edit scope; first release has no tool (#616 §7.12), proposed `agent_copy_*` in slice S7
+    include: true
+    source: agent-builder
+    tools:
+      - agent_copy_clone
   - route: POST /api/agent-builder/workflow-copies/{copySlug}/archive
-    include: false
-    reason: Workflow-step edit scope; first release has no tool (#616 §7.12), proposed `agent_copy_*` in slice S7
+    include: true
+    source: agent-builder
+    tools:
+      - agent_copy_archive
   - route: POST /api/agent-builder/workflow-copies/{copySlug}/promote
-    include: false
-    reason: Workflow-step edit scope; first release has no tool (#616 §7.12), proposed `agent_copy_*` in slice S7
+    include: true
+    source: agent-builder
+    tools:
+      - agent_copy_promote
   # AgentBuilderController
   - route: GET /api/agent-builder/status
     include: true
@@ -462,11 +474,15 @@ routes:
     tools:
       - agent_audit
   - route: POST /api/agent-builder/mapping/suggest
-    include: false
-    reason: Workflow node mapping editor (#616 §7.12); proposed `agent_mapping_*` with Workflow design
+    include: true
+    source: agent-builder
+    tools:
+      - agent_mapping_suggest
   - route: POST /api/agent-builder/mapping/validate
-    include: false
-    reason: Workflow node mapping editor (#616 §7.12); proposed `agent_mapping_*` with Workflow design
+    include: true
+    source: agent-builder
+    tools:
+      - agent_mapping_validate
   # AgentBuilderDataController
   - route: GET /api/agent-builder/agents/{slug}/data/{rest}
     include: true

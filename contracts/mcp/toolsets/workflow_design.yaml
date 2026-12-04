@@ -4,41 +4,135 @@
 toolset: workflow_design
 title: Workflow design
 default: false
-status: seeded
-summary: Create and change workflows, validate, preview and publish them. Reviewed in slice S9 with the step-level design API.
+status: ready
+summary: Create and change workflows step by step, check them, try a sample request and publish.
 routes:
+  # WorkflowDesignController (contracts/workflows/design-api.md). Tools: services/mcp/src/guided/workflow.ts
+  - route: GET /api/workflows/design/step-types
+    include: true
+    source: guided
+    tools: [workflow_step_types]
+    safety: read
+  - route: POST /api/workflows/design
+    include: true
+    source: guided
+    tools: [workflow_new]
+    safety: draft
+  - route: GET /api/workflows/{workflowId}/design
+    include: true
+    source: guided
+    tools: [workflow_design_get]
+    safety: read
+  - route: POST /api/workflows/{workflowId}/design/steps
+    include: true
+    source: guided
+    tools: [workflow_step_add]
+    safety: live_if
+  - route: PATCH /api/workflows/{workflowId}/design/steps/{stepId}
+    include: true
+    source: guided
+    tools: [workflow_step_update]
+    safety: live_if
+  - route: DELETE /api/workflows/{workflowId}/design/steps/{stepId}
+    include: true
+    source: guided
+    tools: [workflow_step_remove]
+    safety: live_if
+  - route: POST /api/workflows/{workflowId}/design/steps/{stepId}/move
+    include: true
+    source: guided
+    tools: [workflow_step_move]
+    safety: live_if
+  - route: POST /api/workflows/{workflowId}/design/connections
+    include: true
+    source: guided
+    tools: [workflow_connect]
+    safety: live_if
+  - route: DELETE /api/workflows/{workflowId}/design/connections/{connectionId}
+    include: true
+    source: guided
+    tools: [workflow_disconnect]
+    safety: live_if
+  - route: PUT /api/workflows/{workflowId}/design/steps/{stepId}/assignees
+    include: true
+    source: guided
+    tools: [workflow_step_assignees_set]
+    safety: live_if
+  - route: POST /api/workflows/{workflowId}/design/validate
+    include: true
+    source: guided
+    tools: [workflow_validate]
+    safety: read
+  - route: POST /api/workflows/{workflowId}/design/preview
+    include: true
+    source: guided
+    tools: [workflow_preview]
+    safety: read
   # FieldMappingController
   - route: POST /api/field-mapping
     include: true
     tool: design_field_mapping_suggest
     safety: test
+    title: Suggest field mappings
+    description: Suggest which field of one list matches which field of another. Uses AI credits and saves nothing.
   # WorkflowSlaController
   - route: POST /api/workflow-sla/preview
     include: true
     tool: sla_preview
     safety: read
+    title: Preview SLA dates
+    description: Work out when a deadline would fall for given SLA settings. Saves nothing.
   - route: GET /api/workflow-sla/form-usage
     include: true
     tool: sla_form_usage
     safety: read
+    title: Where a form's dates drive SLAs
+    description: Which workflows use fields of a form in their SLA rules.
   # WorkflowsController
   - route: POST /api/Workflows
     include: true
     tool: workflow_create
     safety: draft
+    title: Create a workflow from a full definition
+    description: Create a workflow from a complete editor definition. To build step by step use workflow_new instead.
   - route: PUT /api/Workflows/{id}
     include: true
     tool: workflow_update
-    safety: draft_or_live
+    safety: live_if
+    etag_input: true
+    live_check: {route: "GET /api/workflows/{id}/design", field: live, live_values: [true]}
+    confirm_facts:
+      - {as: workflow, route: "GET /api/workflows/{id}/design", fields: [name, open_requests]}
+    title: Replace a workflow definition
+    description: Replace a workflow's whole definition, name or description. To change one step use the workflow_step tools instead.
+    confirm_summary: Save changes to the published workflow {workflow.name} ({workflow.open_requests|unknown} open requests). New requests follow it at once.
+    untrusted_paths: [name]
   - route: DELETE /api/Workflows/{id}
     include: true
     tool: workflow_delete
     safety: destructive
+    confirm_facts:
+      - {as: workflow, route: "GET /api/Workflows/{id}", fields: [name, status]}
+    title: Delete a workflow
+    description: Delete a workflow. No new requests can be started from it.
+    confirm_summary: Delete the workflow {workflow.name}. No new requests can be started from it.
   - route: POST /api/Workflows/{id}/publish
     include: true
     tool: workflow_publish
     safety: live
+    etag_input: true
+    confirm_facts:
+      - {as: workflow, route: "POST /api/workflows/{id}/design/validate", fields: [name, live, open_requests, refusal]}
+    title: Publish a workflow
+    description: Publish a workflow so people can start requests. Refused while workflow_validate reports errors.
+    confirm_summary: Publish the workflow {workflow.name} (already published before this change - {workflow.live}, open requests - {workflow.open_requests|unknown}). People can start requests with it at once.
   - route: POST /api/Workflows/{id}/sla
     include: true
     tool: workflow_sla_set
     safety: live_if
+    live_check: {route: "GET /api/workflows/{id}/design", field: live, live_values: [true]}
+    confirm_facts:
+      - {as: workflow, route: "GET /api/workflows/{id}/design", fields: [name, open_requests]}
+    title: Set a workflow's SLA
+    description: Set the deadlines and escalations of a workflow.
+    confirm_summary: Change the SLA of the published workflow {workflow.name} ({workflow.open_requests|unknown} open requests).

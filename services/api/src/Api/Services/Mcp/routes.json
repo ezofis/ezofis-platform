@@ -583,6 +583,24 @@
       ]
     },
     {
+      "method": "GET",
+      "route": "/api/agent-builder/agents/{slug}/workflow-copies",
+      "safety": "read",
+      "toolset": "agents",
+      "tools": [
+        "agent_copy_list"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/agent-builder/agents/{slug}/workflow-copies",
+      "safety": "draft",
+      "toolset": "agents",
+      "tools": [
+        "agent_copy_create"
+      ]
+    },
+    {
       "method": "POST",
       "route": "/api/agent-builder/agents/import",
       "safety": "draft",
@@ -598,6 +616,24 @@
       "toolset": "agents",
       "tools": [
         "agents_overview"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/agent-builder/mapping/suggest",
+      "safety": "read",
+      "toolset": "agents",
+      "tools": [
+        "agent_mapping_suggest"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/agent-builder/mapping/validate",
+      "safety": "read",
+      "toolset": "agents",
+      "tools": [
+        "agent_mapping_validate"
       ]
     },
     {
@@ -746,6 +782,42 @@
       ]
     },
     {
+      "method": "POST",
+      "route": "/api/agent-builder/workflow-copies/{copySlug}/archive",
+      "safety": "draft",
+      "toolset": "agents",
+      "tools": [
+        "agent_copy_archive"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/agent-builder/workflow-copies/{copySlug}/clone",
+      "safety": "draft",
+      "toolset": "agents",
+      "tools": [
+        "agent_copy_clone"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/agent-builder/workflow-copies/{copySlug}/promote",
+      "safety": "live",
+      "toolset": "agents",
+      "tools": [
+        "agent_copy_promote"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/agent-builder/workflow-copies/{copySlug}/update-from-shared",
+      "safety": "draft",
+      "toolset": "agents",
+      "tools": [
+        "agent_copy_update_from_shared"
+      ]
+    },
+    {
       "method": "GET",
       "route": "/api/Dms/repositories/{repositoryId}/documents",
       "safety": "read",
@@ -761,6 +833,15 @@
       "toolset": "documents",
       "tools": [
         "doc_folder_children"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/field-mapping",
+      "safety": "test",
+      "toolset": "workflow_design",
+      "tools": [
+        "design_field_mapping_suggest"
       ]
     },
     {
@@ -2036,6 +2117,15 @@
       ]
     },
     {
+      "method": "GET",
+      "route": "/api/workflow-sla/form-usage",
+      "safety": "read",
+      "toolset": "workflow_design",
+      "tools": [
+        "sla_form_usage"
+      ]
+    },
+    {
       "method": "POST",
       "route": "/api/workflow-sla/live",
       "safety": "read",
@@ -2051,6 +2141,15 @@
       "toolset": "requests",
       "tools": [
         "sla_overview"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/workflow-sla/preview",
+      "safety": "read",
+      "toolset": "workflow_design",
+      "tools": [
+        "sla_preview"
       ]
     },
     {
@@ -2127,12 +2226,39 @@
       ]
     },
     {
+      "method": "POST",
+      "route": "/api/Workflows",
+      "safety": "draft",
+      "toolset": "workflow_design",
+      "tools": [
+        "workflow_create"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/Workflows/{id}",
+      "safety": "destructive",
+      "toolset": "workflow_design",
+      "tools": [
+        "workflow_delete"
+      ]
+    },
+    {
       "method": "GET",
       "route": "/api/Workflows/{id}",
       "safety": "read",
       "toolset": "requests",
       "tools": [
         "workflow_get"
+      ]
+    },
+    {
+      "method": "PUT",
+      "route": "/api/Workflows/{id}",
+      "safety": "live_if",
+      "toolset": "workflow_design",
+      "tools": [
+        "workflow_update"
       ]
     },
     {
@@ -2146,6 +2272,15 @@
     },
     {
       "method": "POST",
+      "route": "/api/Workflows/{id}/publish",
+      "safety": "live",
+      "toolset": "workflow_design",
+      "tools": [
+        "workflow_publish"
+      ]
+    },
+    {
+      "method": "POST",
       "route": "/api/Workflows/{id}/raise-ticket",
       "safety": "live",
       "toolset": "requests",
@@ -2153,6 +2288,15 @@
         "request_start_from_document"
       ],
       "idempotency": "required"
+    },
+    {
+      "method": "POST",
+      "route": "/api/Workflows/{id}/sla",
+      "safety": "live_if",
+      "toolset": "workflow_design",
+      "tools": [
+        "workflow_sla_set"
+      ]
     },
     {
       "method": "POST",
@@ -2171,6 +2315,96 @@
       "toolset": "requests",
       "tools": [
         "workflow_field_values"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/workflows/{workflowId}/design",
+      "safety": "read",
+      "toolset": "workflow_design",
+      "tools": [
+        "workflow_design_get"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/workflows/{workflowId}/design/connections",
+      "safety": "live_if",
+      "toolset": "workflow_design",
+      "tools": [
+        "workflow_connect"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/workflows/{workflowId}/design/connections/{connectionId}",
+      "safety": "live_if",
+      "toolset": "workflow_design",
+      "tools": [
+        "workflow_disconnect"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/workflows/{workflowId}/design/preview",
+      "safety": "read",
+      "toolset": "workflow_design",
+      "tools": [
+        "workflow_preview"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/workflows/{workflowId}/design/steps",
+      "safety": "live_if",
+      "toolset": "workflow_design",
+      "tools": [
+        "workflow_step_add"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/workflows/{workflowId}/design/steps/{stepId}",
+      "safety": "live_if",
+      "toolset": "workflow_design",
+      "tools": [
+        "workflow_step_remove"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "route": "/api/workflows/{workflowId}/design/steps/{stepId}",
+      "safety": "live_if",
+      "toolset": "workflow_design",
+      "tools": [
+        "workflow_step_update"
+      ]
+    },
+    {
+      "method": "PUT",
+      "route": "/api/workflows/{workflowId}/design/steps/{stepId}/assignees",
+      "safety": "live_if",
+      "toolset": "workflow_design",
+      "tools": [
+        "workflow_step_assignees_set"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/workflows/{workflowId}/design/steps/{stepId}/move",
+      "safety": "live_if",
+      "toolset": "workflow_design",
+      "tools": [
+        "workflow_step_move"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/workflows/{workflowId}/design/validate",
+      "safety": "read",
+      "toolset": "workflow_design",
+      "tools": [
+        "workflow_validate"
       ]
     },
     {
@@ -2405,6 +2639,24 @@
       "toolset": "requests",
       "tools": [
         "requests_completed"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/workflows/design",
+      "safety": "draft",
+      "toolset": "workflow_design",
+      "tools": [
+        "workflow_new"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/workflows/design/step-types",
+      "safety": "read",
+      "toolset": "workflow_design",
+      "tools": [
+        "workflow_step_types"
       ]
     },
     {

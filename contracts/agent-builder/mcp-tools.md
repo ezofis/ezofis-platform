@@ -336,12 +336,22 @@ refuses to publish when `version_id` differs from `agent_publish_readiness.versi
 | `agent_use_new_workflow` | `POST agents/{slug}/use/new-workflow` | view + workflow `Admin` | draft | `slug`, `name?` | `201 {workflowId, workflowName, formId, formName, editorUrl, published, agent, agentStepId, steps, inputs, outputs, notes}` | 403 `workflow_forbidden`, 409 `agent_not_published`, 409 `workflow_name_taken`, 422 `invalid`, 503 `workflows_unavailable` |
 | `agent_use_attach` | `POST agents/{slug}/use/attach` | view + workflow `Admin` | live_if | `slug`, `workflowId`, `afterStepId`, `ruleId?`, `stepName?`, `confirm?` | `{workflowId, workflowName, stepId, stepName, afterStepId, ruleId, editorUrl, live, agent, inputs, outputs, unmappedInputs, notes}` | 403 `workflow_forbidden`, 404 `workflow_not_found` / `step_not_found`, 409 `agent_not_published`, 409 `workflow_is_live`, 422 `invalid` (for example "choose a rule": the ways out are named) |
 | `agent_where_used` | `GET agents/{slug}/use/where-used` | view | read | `slug` | `{count, steps: [...], truncated?}` | - |
+| `agent_copy_list` | `GET agents/{slug}/workflow-copies` | edit | read | `slug`, `workflowId?` | `{copies}` ([`workflow-copy-api.md`](workflow-copy-api.md)) | 400 `workflow_required` |
+| `agent_copy_create` | `POST agents/{slug}/workflow-copies` | edit | draft | `slug`, `workflowId` | the copy | same |
+| `agent_copy_update_from_shared` | `POST workflow-copies/{copySlug}/update-from-shared` | edit | draft | `copySlug` | the copy | 404 |
+| `agent_copy_clone` | `POST workflow-copies/{copySlug}/clone` | edit | draft | `copySlug`, `workflowId` | the copy | 404 |
+| `agent_copy_archive` | `POST workflow-copies/{copySlug}/archive` | edit | draft | `copySlug` | the copy | 404 |
+| `agent_copy_promote` | `POST workflow-copies/{copySlug}/promote` | edit + Tenant Admin | live | `copySlug`, `note?`, `confirm` | the copy | 403 `forbidden` |
+| `agent_mapping_suggest` | `POST mapping/suggest` | edit | read | `formId`, `agentSlug`, `versionId?` | `{mapping, unmappedOutputPaths, unmappedControls}` | 400 `form_and_agent_required` |
+| `agent_mapping_validate` | `POST mapping/validate` | edit | read | `agentNode` | `{issues}` | 400 `agent_node_required` |
+
+`agent_use_attach` also takes `etag?` (the workflow's, sent as `If-Match`; 409 `stale_etag`) and answers the new `etag`.
 
 ### 7.12 Routes with no tool in the first release
 | Routes | Why not yet |
 |---|---|
-| Edit scope: `agents/{slug}/workflow-copies`, `workflow-copies/{copySlug}/...` ([`workflow-copy-api.md`](workflow-copy-api.md)) | Belongs to the workflow step panel. Proposed names when added: `agent_copy_list`, `agent_copy_create`, `agent_copy_update_from_shared`, `agent_copy_clone`, `agent_copy_archive` (edit, draft) and `agent_copy_promote` (live, confirmation; Tenant Admin or staff) |
-| Mapping: `mapping/suggest`, `mapping/validate`, `mapping/form-schema`, `mapping/preview`, `GET runs?agentSlug=` | Workflow node editing; the `use` tools already map inputs and outputs. Proposed: `agent_mapping_suggest`, `agent_mapping_validate` (edit, read) |
+| `GET workflow-copies/{copySlug}` | Covered by `agent_copy_list` |
+| Mapping editor screen: `mapping/form-schema`, `mapping/preview`, `GET runs?agentSlug=` | Only the editor needs them; see `agent_mapping_*` |
 | `POST agents/{slug}/rollback` (no ETag) | Replaced by `agent_rollback` |
 | `GET agents` (picker list) | `agents_overview` gives more |
 | `GET agent-versions/{id}/summary` | Covered by `agent_draft_get` and `agent_export`; can be added as `agent_version_summary` (view) |
