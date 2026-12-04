@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using SaaSApp.Api.Services.Mcp;
+using SaaSApp.Api.Services.OAuth;
 using SaaSApp.Api.Services.Playground;
 using SaaSApp.Api.Swagger;
 using SaaSApp.MultiTenancy;
@@ -22,6 +23,10 @@ namespace SaaSApp.Api.Middleware;
 /// routes of the MCP route catalogue, with read rules, the organization's toolsets and the MCP limits. Allowed MCP calls
 /// carry <see cref="McpCallContext"/> and the <c>Via</c> items for the audit.
 /// </para>
+/// <para>
+/// An MCP connection made by browser sign-in (OAuth) sends its access token in <c>X-Mcp-Access-Token</c> instead. It is
+/// swapped the same way and gets the same MCP rules, attestation included (design 4.6).
+/// </para>
 /// </summary>
 public sealed class PlaygroundApiKeyMiddleware
 {
@@ -41,8 +46,13 @@ public sealed class PlaygroundApiKeyMiddleware
         new("/swagger"),
         new("/api/mcp/settings"),
         new("/api/mcp/keys"),
-        new("/api/mcp/activity")
+        new("/api/mcp/activity"),
+        // OAuth: a key or connected app can never register, consent or manage connections.
+        new("/api/oauth")
     ];
+
+    /// <summary>The header in which the EZOFIS MCP server passes a connected app's access token.</summary>
+    public const string AccessTokenHeader = "X-Mcp-Access-Token";
 
     private readonly RequestDelegate _next;
     private readonly ILogger<PlaygroundApiKeyMiddleware> _logger;
@@ -56,6 +66,12 @@ public sealed class PlaygroundApiKeyMiddleware
     public async Task InvokeAsync(HttpContext context, IPlaygroundKeyGate gate, PlaygroundRateLimiter limiter)
     {
         var headers = context.Request.Headers;
+        if (headers.ContainsKey(AccessTokenHeader))
+        {
+            await InvokeConnectionAsync(context, gate);
+            return;
+        }
+
         if (!headers.TryGetValue(PlaygroundApiKeys.HeaderName, out var values) || string.IsNullOrWhiteSpace(values.ToString()))
         {
             await _next(context);
@@ -90,7 +106,7 @@ public sealed class PlaygroundApiKeyMiddleware
 
         if (PlaygroundKeyScope.IsMcp(pass.Key.Scope))
         {
-            await InvokeMcpAsync(context, gate, pass, method, path);
+            await InvokeMcpAsync(context, gate, pass, method, path, pass.KeyHash);
             return;
         }
 
@@ -136,13 +152,48 @@ public sealed class PlaygroundApiKeyMiddleware
         }
     }
 
-    private async Task InvokeMcpAsync(HttpContext context, IPlaygroundKeyGate gate, PlaygroundKeyPass pass, string method, PathString path)
+    private async Task InvokeConnectionAsync(HttpContext context, IPlaygroundKeyGate gate)
+    {
+        var headers = context.Request.Headers;
+        var token = headers[AccessTokenHeader].ToString().Trim();
+        // The token never travels further than this middleware.
+        headers.Remove(AccessTokenHeader);
+
+        if (!string.IsNullOrEmpty(headers.Authorization.ToString()) || headers.ContainsKey(PlaygroundApiKeys.HeaderName))
+        {
+            headers.Remove(PlaygroundApiKeys.HeaderName);
+            await WriteErrorAsync(context, StatusCodes.Status400BadRequest, "Send one kind of credential, not several.");
+            return;
+        }
+
+        var method = context.Request.Method;
+        var path = context.Request.Path;
+        if (IsBlocked(path, method))
+        {
+            await WriteErrorAsync(context, StatusCodes.Status403Forbidden, "Connected apps can't be used for this endpoint.");
+            return;
+        }
+
+        var tokens = context.RequestServices.GetRequiredService<IOAuthTokenGate>();
+        var check = await tokens.CheckAsync(token, context.RequestAborted);
+        if (check.Pass is not { } pass)
+        {
+            await WriteErrorAsync(context, StatusCodes.Status401Unauthorized, check.Error ?? "Invalid access token.");
+            return;
+        }
+
+        // The MCP server signs with the hash of the token it sends.
+        await InvokeMcpAsync(context, gate, pass, method, path, OAuthRules.Hash(token));
+    }
+
+    private async Task InvokeMcpAsync(
+        HttpContext context, IPlaygroundKeyGate gate, PlaygroundKeyPass pass, string method, PathString path, string attestedHash)
     {
         var watch = Stopwatch.StartNew();
         var headers = context.Request.Headers;
         var tool = McpKeyRules.ToolName(context.Request);
         var rules = context.RequestServices.GetRequiredService<McpKeyRules>();
-        var decision = await rules.CheckAsync(context, pass, context.RequestAborted);
+        var decision = await rules.CheckAsync(context, pass, context.RequestAborted, attestedHash);
         // The attestation is for this API only; it never travels further.
         headers.Remove(McpAttestation.HeaderName);
 

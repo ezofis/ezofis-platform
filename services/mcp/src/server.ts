@@ -18,6 +18,7 @@ import {
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js';
 import { ApiClient, type Caller, type FetchLike } from './api.js';
+import { challenge, isAccessToken, METADATA_PATHS, resourceMetadata } from './auth/oauth.js';
 import type { Catalog } from './catalog.js';
 import type { Config } from './config.js';
 import { GUIDE, PROMPTS, serverInstructions } from './content.js';
@@ -59,17 +60,19 @@ interface Connection {
   transport: StreamableHTTPServerTransport;
   key: string;
   keyHash: string;
+  /** Set for OAuth: the connection the session belongs to, whatever its current access token. */
+  connectionId: string | null;
   clientName: string;
   clientVersion: string;
   pinned: string[] | null;
   lastSeen: number;
 }
 
-function bearerKey(req: Request): string | null {
+function bearerKey(req: Request, oauth: boolean): string | null {
   const auth = req.header('authorization') ?? '';
   const m = /^Bearer\s+(\S+)$/i.exec(auth.trim());
   const key = m?.[1];
-  return key && key.startsWith('ezm_') ? key : null;
+  return key && (key.startsWith('ezm_') || (oauth && isAccessToken(key))) ? key : null;
 }
 
 function rpcError(res: Response, status: number, code: number, message: string, data?: unknown): void {
@@ -183,12 +186,14 @@ export function createApp(deps: AppDeps) {
         return r.result;
       };
 
-      const limit = inFlight.get(conn.keyHash) ?? 0;
+      // Fixed for the whole call: an OAuth session may get a new access token meanwhile.
+      const slot = conn.connectionId ?? conn.keyHash;
+      const limit = inFlight.get(slot) ?? 0;
       if (limit >= config.maxParallelPerKey) {
         const e = toolError(429, 'too_many_parallel_calls', `At most ${config.maxParallelPerKey} calls at the same time per key.`);
         return finish({ result: errorResult(e), outcome: 'error:too_many_parallel_calls', httpStatus: 429 });
       }
-      inFlight.set(conn.keyHash, limit + 1);
+      inFlight.set(slot, limit + 1);
       try {
         const got = await sessions.get(c, name);
         if ('error' in got) return finish({ result: errorResult(got.error), outcome: `error:${got.error.error}`, httpStatus: got.error.status });
@@ -239,9 +244,9 @@ export function createApp(deps: AppDeps) {
         }
         return finish(await executor.execute(tool, args, ctx), catalog.meta(tool).toolset);
       } finally {
-        const n = (inFlight.get(conn.keyHash) ?? 1) - 1;
-        if (n <= 0) inFlight.delete(conn.keyHash);
-        else inFlight.set(conn.keyHash, n);
+        const n = (inFlight.get(slot) ?? 1) - 1;
+        if (n <= 0) inFlight.delete(slot);
+        else inFlight.set(slot, n);
       }
     });
 
@@ -314,6 +319,13 @@ export function createApp(deps: AppDeps) {
   app.get('/health', health);
   app.get('/mcp/health', health);
 
+  const oauth = config.oauth;
+  if (oauth && config.enabled) {
+    app.get(METADATA_PATHS, (_req: Request, res: Response) => {
+      res.json(resourceMetadata(oauth));
+    });
+  }
+
   // DNS-rebinding protection (MCP spec): browser Origins are refused unless listed.
   app.use('/mcp', (req: Request, res: Response, next: NextFunction) => {
     const origin = req.header('origin');
@@ -322,8 +334,11 @@ export function createApp(deps: AppDeps) {
     next();
   });
 
-  /** Finds the connection of a request and checks it is used with the same key. */
-  function existing(req: Request, res: Response, key: string): Connection | null {
+  /**
+   * Finds the connection of a request and checks it is used with the same key. An OAuth session also accepts a newer
+   * access token of the same connection, and answers 401 when its token stops working, so the client refreshes it.
+   */
+  async function existing(req: Request, res: Response, key: string): Promise<Connection | null> {
     const sid = req.header('mcp-session-id');
     if (!sid) {
       rpcError(res, 400, -32000, 'Mcp-Session-Id header is required.');
@@ -335,10 +350,30 @@ export function createApp(deps: AppDeps) {
       rpcError(res, 404, -32001, 'Session not found. Initialize again.');
       return null;
     }
-    if (conn.keyHash !== keyHash(key)) {
-      rpcError(res, 403, -32000, 'This session belongs to another key.');
+    const hash = keyHash(key);
+    const otherSession = () => rpcError(res, 403, -32000, 'This session belongs to another key.');
+    if (conn.connectionId && isAccessToken(key)) {
+      const got = await sessions.get({ key, clientName: conn.clientName, correlationId: randomUUID() });
+      if ('error' in got) {
+        if (got.error.status === 401) unauthorized(res, true);
+        else if (conn.keyHash !== hash) otherSession();
+        else return touch(conn); // The tool call reports the refusal, as it does for a key.
+        return null;
+      }
+      if (got.session.connection_id !== conn.connectionId) {
+        otherSession();
+        return null;
+      }
+      conn.key = key;
+      conn.keyHash = hash;
+    } else if (conn.keyHash !== hash) {
+      otherSession();
       return null;
     }
+    return touch(conn);
+  }
+
+  function touch(conn: Connection): Connection {
     conn.lastSeen = Date.now();
     return conn;
   }
@@ -366,17 +401,17 @@ export function createApp(deps: AppDeps) {
     return String(type ?? '').includes('text/event-stream');
   }
 
-  function unauthorized(res: Response): void {
-    res.setHeader('WWW-Authenticate', 'Bearer realm="ezofis-mcp"');
+  function unauthorized(res: Response, invalidToken = false): void {
+    res.setHeader('WWW-Authenticate', challenge(oauth, invalidToken));
     rpcError(res, 401, -32000, 'Send an EZOFIS MCP key: Authorization: Bearer ezm_…');
   }
 
   app.post('/mcp', express.json({ limit: '4mb' }), async (req: Request, res: Response) => {
-    const key = bearerKey(req);
+    const key = bearerKey(req, oauth !== null);
     if (!key) return unauthorized(res);
 
     if (req.header('mcp-session-id')) {
-      const conn = existing(req, res, key);
+      const conn = await existing(req, res, key);
       if (conn) await conn.transport.handleRequest(req, res, req.body);
       return;
     }
@@ -386,6 +421,7 @@ export function createApp(deps: AppDeps) {
     const base = {
       key,
       keyHash: keyHash(key),
+      connectionId: null as string | null,
       clientName: cleanClientName(info?.name),
       clientVersion: String(info?.version ?? '').slice(0, 32),
       pinned: parsePinned(req.query['toolsets']),
@@ -396,10 +432,13 @@ export function createApp(deps: AppDeps) {
     if ('error' in got) {
       const e = sessionError(got.error);
       logger.warn('connect_refused', { key_hint: keyHint(key), client: base.clientName, outcome: `error:${got.error.error}`, http_status: got.error.status });
-      if (e.status === 401) res.setHeader('WWW-Authenticate', 'Bearer realm="ezofis-mcp", error="invalid_token"');
+      if (e.status === 401) res.setHeader('WWW-Authenticate', challenge(oauth, true));
       return rpcError(res, e.status, -32000, e.message, { error: got.error.error });
     }
 
+    if (isAccessToken(key)) base.connectionId = got.session.connection_id ?? null;
+    // One object: the handlers read the key from it, and an OAuth refresh replaces it.
+    const conn = base as Connection;
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => randomUUID(),
       onsessioninitialized: (sid) => {
@@ -407,8 +446,8 @@ export function createApp(deps: AppDeps) {
         connections.set(sid, conn);
       },
     });
-    const server = buildServer(base, got.session);
-    const conn: Connection = { ...base, server, transport };
+    const server = buildServer(conn, got.session);
+    Object.assign(conn, { server, transport });
     transport.onclose = () => {
       if (conn.id) connections.delete(conn.id);
     };
@@ -418,9 +457,9 @@ export function createApp(deps: AppDeps) {
   });
 
   const streamOrEnd = async (req: Request, res: Response) => {
-    const key = bearerKey(req);
+    const key = bearerKey(req, oauth !== null);
     if (!key) return unauthorized(res);
-    const conn = existing(req, res, key);
+    const conn = await existing(req, res, key);
     if (!conn) return;
     if (req.method === 'GET') {
       if (!config.standaloneStream) {

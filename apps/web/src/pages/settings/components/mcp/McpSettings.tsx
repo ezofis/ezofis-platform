@@ -1,4 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
+import ConnectedApps from '@/pages/oauth/ConnectedApps'
 import SettingsPageHeader from '../SettingsPageHeader'
 import McpActivity from './McpActivity'
 import McpMyKeys from './McpMyKeys'
@@ -45,6 +46,7 @@ export default function McpSettings({
             </div>
           ) : null}
           <McpMyKeys />
+          <ConnectedApps />
         </div>
       </main>
     </div>

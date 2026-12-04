@@ -478,3 +478,29 @@ routes:
   - route: POST /api/viewer/upload
     include: false
     reason: Uploads a file for the in-browser office viewer (Collabora); a viewer session is a browser thing
+  # OAuthController
+  - route: GET /.well-known/oauth-authorization-server
+    include: false
+    reason: OAuth sign-in protocol between the client app and the API; never a tool
+  - route: POST /api/oauth/register
+    include: false
+    reason: OAuth sign-in protocol between the client app and the API; never a tool
+  - route: POST /api/oauth/token
+    include: false
+    reason: OAuth sign-in protocol between the client app and the API; never a tool
+  - route: POST /api/oauth/revoke
+    include: false
+    reason: OAuth sign-in protocol between the client app and the API; never a tool
+  # OAuthConsentController
+  - route: POST /api/oauth/consent/details
+    include: false
+    reason: A person approves or removes connected apps in the web app; an agent must not
+  - route: POST /api/oauth/consent
+    include: false
+    reason: A person approves or removes connected apps in the web app; an agent must not
+  - route: GET /api/oauth/connections
+    include: false
+    reason: A person approves or removes connected apps in the web app; an agent must not
+  - route: DELETE /api/oauth/connections/{id}
+    include: false
+    reason: A person approves or removes connected apps in the web app; an agent must not
