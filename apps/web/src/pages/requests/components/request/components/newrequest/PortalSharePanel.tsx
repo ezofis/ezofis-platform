@@ -1,7 +1,7 @@
 import { useLingui } from '@lingui/react/macro'
 import { type KeyboardEvent, useEffect, useState } from 'react'
 import type { PortalShareLink } from '@/pages/portal/helpers/portalLinks'
-import { sharePortalLink } from '@/api/v6/portalJson'
+import { sharePortalLink } from '@/api/v6/portals'
 import { getUsersUncancelled } from '@/api/v6/user'
 import Button from '@/components/base/button/Button'
 import CloseButton from '@/components/base/button/CloseButton'

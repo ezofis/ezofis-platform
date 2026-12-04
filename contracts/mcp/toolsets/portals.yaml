@@ -4,6 +4,81 @@
 toolset: portals
 title: Portals
 default: false
-status: seeded
-summary: Build and publish portals. All tools are hand-built over the new portal API (slice S12); no generated routes yet.
-routes: []
+status: ready
+summary: Build and publish portals (Tenant Admins).
+routes:
+  # PortalsController
+  - route: GET /api/portals
+    include: true
+    source: guided
+    tools: [portals_list]
+    safety: read
+  - route: GET /api/portals/page-kinds
+    include: true
+    source: guided
+    tools: [portal_page_kinds]
+    safety: read
+  - route: GET /api/portals/{id}
+    include: true
+    source: guided
+    tools: [portal_get]
+    safety: read
+  - route: POST /api/portals
+    include: true
+    source: guided
+    tools: [portal_create]
+    safety: draft
+  - route: PATCH /api/portals/{id}
+    include: true
+    source: guided
+    tools: [portal_update]
+    safety: live_if
+  - route: POST /api/portals/{id}/pages
+    include: true
+    source: guided
+    tools: [portal_page_add]
+    safety: live_if
+  - route: PATCH /api/portals/{id}/pages/{pageId}
+    include: true
+    source: guided
+    tools: [portal_page_update]
+    safety: live_if
+  - route: DELETE /api/portals/{id}/pages/{pageId}
+    include: true
+    source: guided
+    tools: [portal_page_remove]
+    safety: live_if
+  - route: POST /api/portals/{id}/pages/{pageId}/move
+    include: true
+    source: guided
+    tools: [portal_page_move]
+    safety: live_if
+  - route: POST /api/portals/{id}/validate
+    include: true
+    source: guided
+    tools: [portal_validate]
+    safety: read
+  - route: POST /api/portals/{id}/preview-link
+    include: true
+    source: guided
+    tools: [portal_preview_link]
+    safety: read
+  - route: POST /api/portals/{id}/publish
+    include: true
+    source: guided
+    tools: [portal_publish]
+    safety: live
+  - route: POST /api/portals/{id}/unpublish
+    include: true
+    source: guided
+    tools: [portal_unpublish]
+    safety: live
+  - route: DELETE /api/portals/{id}
+    include: false
+    reason: Deleting a portal breaks the links people hold; done in Settings > Portals
+  - route: GET /api/portals/links
+    include: false
+    reason: The web app uses it to share a portal link from a request; portals_list gives the links
+  - route: GET /api/portals/public
+    include: false
+    reason: Anonymous read for the public portal page

@@ -94,7 +94,7 @@ public sealed class BrandingController : ControllerBase
     public async Task<IActionResult> Save([FromBody] SaveBrandingApiRequest request, CancellationToken cancellationToken)
     {
         var tenantId = _tenant.GetTenantId();
-        var userId = CallerUserId(User);
+        var userId = User.CallerUserId();
         if (tenantId is null || tenantId == Guid.Empty || userId is null)
             return Unauthorized(new { error = "Sign in to save branding." });
         // Tenant, user and email in the body are ignored: branding is always saved for the signed-in user's organization.
@@ -117,10 +117,6 @@ public sealed class BrandingController : ControllerBase
             return BadRequest(new { error = ex.Message });
         }
     }
-
-    private static Guid? CallerUserId(ClaimsPrincipal user) =>
-        Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub") ?? user.FindFirstValue("userId"), out var id)
-            ? id : null;
 }
 
 public sealed record EncryptBrandingRequest(string BrandingName);

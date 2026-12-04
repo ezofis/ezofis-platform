@@ -1836,6 +1836,123 @@
     },
     {
       "method": "GET",
+      "route": "/api/portals",
+      "safety": "read",
+      "toolset": "portals",
+      "tools": [
+        "portals_list"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/portals",
+      "safety": "draft",
+      "toolset": "portals",
+      "tools": [
+        "portal_create"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/portals/{id}",
+      "safety": "read",
+      "toolset": "portals",
+      "tools": [
+        "portal_get"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "route": "/api/portals/{id}",
+      "safety": "live_if",
+      "toolset": "portals",
+      "tools": [
+        "portal_update"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/portals/{id}/pages",
+      "safety": "live_if",
+      "toolset": "portals",
+      "tools": [
+        "portal_page_add"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/portals/{id}/pages/{pageId}",
+      "safety": "live_if",
+      "toolset": "portals",
+      "tools": [
+        "portal_page_remove"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "route": "/api/portals/{id}/pages/{pageId}",
+      "safety": "live_if",
+      "toolset": "portals",
+      "tools": [
+        "portal_page_update"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/portals/{id}/pages/{pageId}/move",
+      "safety": "live_if",
+      "toolset": "portals",
+      "tools": [
+        "portal_page_move"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/portals/{id}/preview-link",
+      "safety": "read",
+      "toolset": "portals",
+      "tools": [
+        "portal_preview_link"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/portals/{id}/publish",
+      "safety": "live",
+      "toolset": "portals",
+      "tools": [
+        "portal_publish"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/portals/{id}/unpublish",
+      "safety": "live",
+      "toolset": "portals",
+      "tools": [
+        "portal_unpublish"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/portals/{id}/validate",
+      "safety": "read",
+      "toolset": "portals",
+      "tools": [
+        "portal_validate"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/portals/page-kinds",
+      "safety": "read",
+      "toolset": "portals",
+      "tools": [
+        "portal_page_kinds"
+      ]
+    },
+    {
+      "method": "GET",
       "route": "/api/report-ai-builder",
       "safety": "read",
       "toolset": "reports",

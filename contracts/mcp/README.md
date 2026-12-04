@@ -132,7 +132,7 @@ The hand-built tool must match the entry (method, route, class); a test in `serv
 | account, agents, requests, documents | ready | S2 (descriptions); S7 and S8 refine confirmation facts, idempotency and lookups |
 | forms | ready | S10 (field tools: [`contracts/forms/design-api.md`](../forms/design-api.md)) |
 | workflow_design | ready | S9 (step tools: [`contracts/workflows/design-api.md`](../workflows/design-api.md)) |
-| portals | seeded, no routes | S12 (all tools hand-built over the new portal API) |
+| portals | ready | S12 (guided tools over the portal API) |
 | sign, connectors, reports, admin | ready | S13 |
 
 To make a seeded toolset ready: add title, description and confirmation summaries, set `status: ready`, run `npm run generate`.

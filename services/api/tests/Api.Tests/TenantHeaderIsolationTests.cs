@@ -1,6 +1,9 @@
+using System.Reflection;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.Routing;
+using SaaSApp.Api.Controllers;
 using SaaSApp.Api.Middleware;
 using SaaSApp.Catalog;
 using SaaSApp.MultiTenancy;
@@ -123,5 +126,36 @@ public sealed class TenantHeaderIsolationTests
         Assert.True(outcome.ReachedNext);
         Assert.Equal("org_b", outcome.Database);
         Assert.False(outcome.SignedIn);
+    }
+
+    [Theory]
+    [InlineData(typeof(PortalsController))]
+    [InlineData(typeof(PortalLinksController))]
+    [InlineData(typeof(PortalLinkShareController))]
+    [InlineData(typeof(PortalAuthController))]
+    public async Task Portal_routes_never_act_for_a_token_in_another_organization(Type controller)
+    {
+        var actions = controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(m => m.GetCustomAttributes<HttpMethodAttribute>().Any())
+            .ToList();
+        Assert.NotEmpty(actions);
+
+        foreach (var action in actions)
+        {
+            var metadata = controller.GetCustomAttributes(true).Concat(action.GetCustomAttributes(true)).ToArray();
+            var outcome = await Run(UserOfA, OrgB.ToString(), Make(metadata));
+
+            // The public portal read and visitor sign-in stay open, as a signed-out caller. Everything else is refused.
+            if (metadata.OfType<IAllowAnonymous>().Any())
+            {
+                Assert.True(controller == typeof(PortalAuthController) || action.Name == nameof(PortalsController.Public));
+                Assert.True(outcome.ReachedNext);
+                Assert.False(outcome.SignedIn);
+            }
+            else
+            {
+                AssertRefused(outcome);
+            }
+        }
     }
 }

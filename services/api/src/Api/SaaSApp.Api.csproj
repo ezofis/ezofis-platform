@@ -23,6 +23,7 @@
     <EmbeddedResource Include="..\..\scripts\postgres\CreateMcpOAuthCatalog.sql" Link="CreateMcpOAuthCatalog.sql" LogicalName="CreateMcpOAuthCatalog.sql" />
     <EmbeddedResource Include="..\..\scripts\postgres\CreateRequestApiTables.sql" Link="CreateRequestApiTables.sql" LogicalName="CreateRequestApiTables.sql" />
     <EmbeddedResource Include="..\..\scripts\postgres\CreateUploadSessions.sql" Link="CreateUploadSessions.sql" LogicalName="CreateUploadSessions.sql" />
+    <EmbeddedResource Include="..\..\scripts\postgres\CreatePortals.sql" Link="CreatePortals.sql" LogicalName="CreatePortals.sql" />
     <EmbeddedResource Include="Assets\ezofis-logo.png" LogicalName="ezofis-logo.png" />
     <EmbeddedResource Include="Assets\Fonts\*.ttf" LogicalName="fonts.%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="SaaSApp.Api.Tests" />

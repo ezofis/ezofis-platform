@@ -122,7 +122,11 @@ builder.Services.AddScoped<SaaSApp.SharedKernel.Billing.ICreditGate, CreditGate>
 builder.Services.Configure<BrandingOptions>(builder.Configuration.GetSection(BrandingOptions.SectionName));
 builder.Services.AddSingleton<IBrandingCryptoService, BrandingCryptoService>();
 builder.Services.AddScoped<IBrandingService, BrandingService>();
-builder.Services.AddScoped<IPortalJsonService, PortalJsonService>();
+builder.Services.AddScoped<SaaSApp.Api.Services.Portals.IPortalStore, SaaSApp.Api.Services.Portals.PortalStore>();
+builder.Services.AddScoped(sp => new SaaSApp.Api.Services.Portals.PortalService(
+    sp.GetRequiredService<SaaSApp.Api.Services.Portals.IPortalStore>(), sp.GetRequiredService<IConfiguration>()));
+builder.Services.AddScoped<SaaSApp.Api.Services.Portals.IPortalRecords>(sp => sp.GetRequiredService<SaaSApp.Api.Services.Portals.PortalService>());
+builder.Services.AddScoped<SaaSApp.Api.Services.Portals.IPortalWorkflowLookup, SaaSApp.Api.Services.Portals.PortalWorkflowLookup>();
 builder.Services.AddScoped<IPortalLinkMailer, PortalLinkSmtpMailer>();
 builder.Services.AddScoped<IPortalLinkShareService, PortalLinkShareService>();
 builder.Services.AddScoped<IFolderCreationDraftService, FolderCreationDraftService>();
