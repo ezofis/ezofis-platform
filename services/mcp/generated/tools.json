@@ -2982,8 +2982,8 @@
     },
     {
       "name": "agent_gate_set",
-      "title": "Switch the evaluation gate",
-      "description": "Switches the evaluation gate (`true` on, `false` off = every save is live at once, `null` = back to the default). Turning it off changes how every later edit behaves. Needs confirmation.",
+      "title": "Switch the evaluation gate (all agents)",
+      "description": "Switches the evaluation gate for the whole organization (every agent, not only the one in `slug`): `true` on, `false` off = every save is live at once, `null` = back to the default. Turning it off changes how every later edit behaves. Tell the person it applies to all agents. Needs confirmation.",
       "inputSchema": {
         "type": "object",
         "properties": {
