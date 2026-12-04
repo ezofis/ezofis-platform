@@ -27,6 +27,7 @@ import { errorResult, toolError, type ToolError } from './errors.js';
 import { Executor, type CallContext, type ElicitAnswer, type ExecResult } from './executor.js';
 import { ToolFinder } from './finder.js';
 import { callFileTool, FILE_BY_NAME, FILE_TOOLS, listedFileTools } from './guided/files.js';
+import { withGuidedTools } from './guided/index.js';
 import { Logger } from './log.js';
 import { activeToolsets, whyNotCallable, SessionCache, type EzofisSession } from './session.js';
 
@@ -95,7 +96,8 @@ function listed(tool: Tool & { _meta?: Record<string, unknown> }, catalog: Catal
 }
 
 export function createApp(deps: AppDeps) {
-  const { config, catalog } = deps;
+  const { config } = deps;
+  const catalog = withGuidedTools(deps.catalog);
   const logger = deps.logger ?? new Logger();
   const api = new ApiClient({ base: config.apiBase, secret: config.serverSecret, timeoutMs: config.apiTimeoutMs, fetch: deps.fetch });
   const sessions = new SessionCache(api, config.sessionCacheMs);

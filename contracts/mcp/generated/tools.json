@@ -45,10 +45,10 @@
     {
       "name": "forms",
       "title": "Forms",
-      "summary": "Use forms (entries, lookups) and build them. Reviewed in slice S10 with the field-level design API.",
+      "summary": "Use forms (entries, lookups) and build them field by field.",
       "default": false,
-      "status": "seeded",
-      "tools": 0
+      "status": "ready",
+      "tools": 19
     },
     {
       "name": "portals",
@@ -17741,6 +17741,1350 @@
               "name": "limit",
               "in": "query",
               "api_name": "limit"
+            }
+          ],
+          "body": null,
+          "uses_model_tokens": false,
+          "idempotency": "none"
+        }
+      }
+    },
+    {
+      "name": "form_access",
+      "title": "My access to a form",
+      "description": "What you may do with a form.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "My access to a form",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "read",
+          "confirm": "never",
+          "source": "openapi",
+          "method": "GET",
+          "route": "/api/form/{id}/access",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            }
+          ],
+          "body": null,
+          "uses_model_tokens": false,
+          "idempotency": "none"
+        }
+      }
+    },
+    {
+      "name": "form_create_from_json",
+      "title": "Create a form from JSON",
+      "description": "Create a form from the app's whole form definition (JSON). To build one field by field use form_new and form_field_add.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "description": "The request body (JSON)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Create a form from JSON",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "draft",
+          "confirm": "never",
+          "source": "openapi",
+          "method": "POST",
+          "route": "/api/form",
+          "params": [],
+          "body": {
+            "content_type": "application/json",
+            "mode": "whole",
+            "name": "body"
+          },
+          "uses_model_tokens": false,
+          "idempotency": "none"
+        }
+      }
+    },
+    {
+      "name": "form_delete",
+      "title": "Delete a form",
+      "description": "Delete a form. It cannot be brought back from here; workflows that use it stop working properly.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Delete a form",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "destructive",
+          "confirm": "always",
+          "source": "openapi",
+          "method": "DELETE",
+          "route": "/api/form/{id}",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            }
+          ],
+          "body": null,
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "confirm_summary": "Delete form {form.name}. Published workflows using it: {form.published_workflows}.",
+          "confirm_facts": [
+            {
+              "as": "form",
+              "route": "GET /api/forms/{id}/design"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "form_entries",
+      "title": "List form entries",
+      "description": "Entries of a form, with filters and pages. Their text was entered by people.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "sortBy": {
+            "type": "object",
+            "properties": {
+              "criteria": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "order": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "filterBy": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "groupCondition": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "filters": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "criteria": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "condition": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "value": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "currentPage": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "itemsPerPage": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "mode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "includeFormJson": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List form entries",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "read",
+          "confirm": "never",
+          "source": "openapi",
+          "method": "POST",
+          "route": "/api/form/{id}/entry/all",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            }
+          ],
+          "body": {
+            "content_type": "application/json",
+            "mode": "fields",
+            "fields": [
+              "sortBy",
+              "filterBy",
+              "currentPage",
+              "itemsPerPage",
+              "mode",
+              "includeFormJson"
+            ]
+          },
+          "uses_model_tokens": false,
+          "idempotency": "none"
+        }
+      }
+    },
+    {
+      "name": "form_entries_by_column",
+      "title": "Find entries by a column",
+      "description": "Distinct values of a column, or the entries with one value.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "columnName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "columnValue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "columnId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filters": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "columnName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "columnId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "columnValue": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "fields": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Find entries by a column",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "read",
+          "confirm": "never",
+          "source": "openapi",
+          "method": "POST",
+          "route": "/api/form/{id}/entry/by-column",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            }
+          ],
+          "body": {
+            "content_type": "application/json",
+            "mode": "fields",
+            "fields": [
+              "columnName",
+              "columnValue",
+              "columnId",
+              "filters",
+              "fields"
+            ]
+          },
+          "uses_model_tokens": false,
+          "idempotency": "none"
+        }
+      }
+    },
+    {
+      "name": "form_entries_update_by_column",
+      "title": "Change many form entries",
+      "description": "Change every entry that has a given value in a column. Preview them first with form_entries_by_column.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "columnName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "columnValue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "columnId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filters": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "columnName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "columnId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "columnValue": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "fields": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Change many form entries",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "live",
+          "confirm": "always",
+          "source": "openapi",
+          "method": "PUT",
+          "route": "/api/form/{id}/entry/by-column",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            }
+          ],
+          "body": {
+            "content_type": "application/json",
+            "mode": "fields",
+            "fields": [
+              "columnName",
+              "columnValue",
+              "columnId",
+              "filters",
+              "fields"
+            ]
+          },
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "confirm_summary": "Change all entries of form {id} that match column {columnName|columnId} = {columnValue|(not given)}."
+        }
+      }
+    },
+    {
+      "name": "form_entry_delete",
+      "title": "Delete a form entry",
+      "description": "Move an entry to the trash; it can be restored.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "entryId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id",
+          "entryId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Delete a form entry",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "live",
+          "confirm": "always",
+          "source": "openapi",
+          "method": "DELETE",
+          "route": "/api/form/{id}/entry/{entryId}",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            },
+            {
+              "name": "entryId",
+              "in": "path",
+              "api_name": "entryId"
+            }
+          ],
+          "body": null,
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "confirm_summary": "Move entry {entryId} of form {id} to the trash."
+        }
+      }
+    },
+    {
+      "name": "form_entry_delete_permanently",
+      "title": "Delete an entry for good",
+      "description": "Permanently delete an entry that is in the trash. Administrators only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "entryId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id",
+          "entryId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Delete an entry for good",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "destructive",
+          "confirm": "always",
+          "source": "openapi",
+          "method": "DELETE",
+          "route": "/api/form/{id}/entry/{entryId}/permanent",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            },
+            {
+              "name": "entryId",
+              "in": "path",
+              "api_name": "entryId"
+            }
+          ],
+          "body": null,
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "confirm_summary": "Permanently delete entry {entryId} of form {id}."
+        }
+      }
+    },
+    {
+      "name": "form_entry_fields",
+      "title": "Entry fields of a form",
+      "description": "The fields entries are stored under, with their ids and column names.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Entry fields of a form",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "read",
+          "confirm": "never",
+          "source": "openapi",
+          "method": "GET",
+          "route": "/api/form/{id}/entry/controls",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            }
+          ],
+          "body": null,
+          "uses_model_tokens": false,
+          "idempotency": "none"
+        }
+      }
+    },
+    {
+      "name": "form_entry_get",
+      "title": "Read a form entry",
+      "description": "One entry. Its text was entered by people.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "entryId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id",
+          "entryId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read a form entry",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "read",
+          "confirm": "never",
+          "source": "openapi",
+          "method": "GET",
+          "route": "/api/form/{id}/entry/{entryId}",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            },
+            {
+              "name": "entryId",
+              "in": "path",
+              "api_name": "entryId"
+            }
+          ],
+          "body": null,
+          "uses_model_tokens": false,
+          "idempotency": "none"
+        }
+      }
+    },
+    {
+      "name": "form_entry_restore",
+      "title": "Restore a form entry",
+      "description": "Bring an entry back from the trash.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "entryId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id",
+          "entryId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Restore a form entry",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "live",
+          "confirm": "always",
+          "source": "openapi",
+          "method": "POST",
+          "route": "/api/form/{id}/entry/{entryId}/restore",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            },
+            {
+              "name": "entryId",
+              "in": "path",
+              "api_name": "entryId"
+            }
+          ],
+          "body": null,
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "confirm_summary": "Restore entry {entryId} of form {id}."
+        }
+      }
+    },
+    {
+      "name": "form_entry_save",
+      "title": "Save a form entry",
+      "description": "Add or change one entry of a form. Use the all-zero id as entryId to add one. Others see it at once.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "entryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "body": {
+            "description": "The request body (JSON)."
+          }
+        },
+        "required": [
+          "id",
+          "entryId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Save a form entry",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "live",
+          "confirm": "always",
+          "source": "openapi",
+          "method": "POST",
+          "route": "/api/form/{id}/entry/{entryId}",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            },
+            {
+              "name": "entryId",
+              "in": "path",
+              "api_name": "entryId"
+            }
+          ],
+          "body": {
+            "content_type": "application/json",
+            "mode": "whole",
+            "name": "body"
+          },
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "confirm_summary": "Save entry {entryId} in form {id}. Others see it at once."
+        }
+      }
+    },
+    {
+      "name": "form_entry_upsert",
+      "title": "Add or update an entry",
+      "description": "Update the entry that matches, or add one. Others see it at once.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "fields": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {}
+          },
+          "matchColumn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "matchColumnId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "matchValue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "matchFilters": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "columnName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "columnId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "columnValue": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Add or update an entry",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "live",
+          "confirm": "always",
+          "source": "openapi",
+          "method": "POST",
+          "route": "/api/form/{id}/entry/upsert",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            }
+          ],
+          "body": {
+            "content_type": "application/json",
+            "mode": "fields",
+            "fields": [
+              "fields",
+              "matchColumn",
+              "matchColumnId",
+              "matchValue",
+              "matchFilters"
+            ]
+          },
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "confirm_summary": "Add or update an entry in form {id}."
+        }
+      }
+    },
+    {
+      "name": "form_fields",
+      "title": "Form fields",
+      "description": "The fields of a published form with ids, types and column names.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Form fields",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "read",
+          "confirm": "never",
+          "source": "openapi",
+          "method": "GET",
+          "route": "/api/form/{id}/controls",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            }
+          ],
+          "body": null,
+          "uses_model_tokens": false,
+          "idempotency": "none"
+        }
+      }
+    },
+    {
+      "name": "form_get",
+      "title": "Read a form (JSON)",
+      "description": "A form with its whole definition (JSON) and etag. For a plain field-by-field view use form_design_get.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read a form (JSON)",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "read",
+          "confirm": "never",
+          "source": "openapi",
+          "method": "GET",
+          "route": "/api/form/{id}",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            }
+          ],
+          "body": null,
+          "uses_model_tokens": false,
+          "idempotency": "none"
+        }
+      }
+    },
+    {
+      "name": "form_replace_json",
+      "title": "Replace a form definition",
+      "description": "Replace a form's whole definition (JSON, from form_get), for example to publish it. Send etag from form_get so a newer change is not overwritten. Prefer the field tools for single changes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "body": {
+            "description": "The request body (JSON)."
+          },
+          "etag": {
+            "type": "string",
+            "description": "The etag you read. The change is refused when it is no longer current."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Replace a form definition",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "live_if",
+          "confirm": "when_target_is_live",
+          "source": "openapi",
+          "method": "PUT",
+          "route": "/api/form/{id}",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            }
+          ],
+          "body": {
+            "content_type": "application/json",
+            "mode": "whole",
+            "name": "body"
+          },
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "confirm_summary": "Replace the whole definition of form {form.name}. Published workflows using it ({form.published_workflows}) see the change at once.",
+          "confirm_facts": [
+            {
+              "as": "form",
+              "route": "GET /api/forms/{id}/design"
+            }
+          ],
+          "live_check": {
+            "route": "GET /api/forms/{id}/design",
+            "field": "live",
+            "live_values": [
+              true
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "forms_list",
+      "title": "List forms",
+      "description": "The organization's forms (id and name).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List forms",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "read",
+          "confirm": "never",
+          "source": "openapi",
+          "method": "GET",
+          "route": "/api/form/all",
+          "params": [],
+          "body": null,
+          "uses_model_tokens": false,
+          "idempotency": "none"
+        }
+      }
+    },
+    {
+      "name": "forms_search",
+      "title": "Search forms",
+      "description": "Forms with filters, sorting and pages.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sortBy": {
+            "type": "object",
+            "properties": {
+              "criteria": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "order": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "groupBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filterBy": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "groupCondition": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "filters": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "criteria": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "condition": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "value": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "currentPage": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "itemsPerPage": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "mode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hasSecurity": {
+            "type": "boolean"
+          },
+          "hasReport": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Search forms",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "read",
+          "confirm": "never",
+          "source": "openapi",
+          "method": "POST",
+          "route": "/api/form/all",
+          "params": [],
+          "body": {
+            "content_type": "application/json",
+            "mode": "fields",
+            "fields": [
+              "sortBy",
+              "groupBy",
+              "filterBy",
+              "currentPage",
+              "itemsPerPage",
+              "mode",
+              "hasSecurity",
+              "hasReport"
+            ]
+          },
+          "uses_model_tokens": false,
+          "idempotency": "none"
+        }
+      }
+    },
+    {
+      "name": "master_resolve",
+      "title": "Look up a master value",
+      "description": "Find matching entries of a master form for a lookup.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "q": {
+            "type": "string"
+          },
+          "maxResults": {
+            "type": "integer",
+            "format": "int32",
+            "default": 50
+          },
+          "source": {
+            "type": "string"
+          },
+          "formId": {
+            "type": "string"
+          },
+          "connectorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mailboxId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Look up a master value",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "read",
+          "confirm": "never",
+          "source": "openapi",
+          "method": "GET",
+          "route": "/api/master/resolve",
+          "params": [
+            {
+              "name": "type",
+              "in": "query",
+              "api_name": "type"
+            },
+            {
+              "name": "q",
+              "in": "query",
+              "api_name": "q"
+            },
+            {
+              "name": "maxResults",
+              "in": "query",
+              "api_name": "maxResults"
+            },
+            {
+              "name": "source",
+              "in": "query",
+              "api_name": "source"
+            },
+            {
+              "name": "formId",
+              "in": "query",
+              "api_name": "formId"
+            },
+            {
+              "name": "connectorId",
+              "in": "query",
+              "api_name": "connectorId"
+            },
+            {
+              "name": "mailboxId",
+              "in": "query",
+              "api_name": "mailboxId"
             }
           ],
           "body": null,

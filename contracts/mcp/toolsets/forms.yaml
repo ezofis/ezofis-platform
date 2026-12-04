@@ -4,8 +4,8 @@
 toolset: forms
 title: Forms
 default: false
-status: seeded
-summary: Use forms (entries, lookups) and build them. Reviewed in slice S10 with the field-level design API.
+status: ready
+summary: Use forms (entries, lookups) and build them field by field.
 routes:
   # FormController
   - route: POST /api/form/uploadMasterFile
@@ -15,26 +15,47 @@ routes:
     include: true
     tool: form_create_from_json
     safety: draft
+    title: "Create a form from JSON"
+    description: "Create a form from the app's whole form definition (JSON). To build one field by field use form_new and form_field_add."
   - route: GET /api/form/all
     include: true
     tool: forms_list
     safety: read
+    title: "List forms"
+    description: "The organization's forms (id and name)."
   - route: POST /api/form/all
     include: true
     tool: forms_search
     safety: read
+    title: "Search forms"
+    description: "Forms with filters, sorting and pages."
   - route: PUT /api/form/{id}
     include: true
     tool: form_replace_json
     safety: live_if
+    title: "Replace a form definition"
+    description: "Replace a form's whole definition (JSON, from form_get), for example to publish it. Send etag from form_get so a newer change is not overwritten. Prefer the field tools for single changes."
+    confirm_summary: "Replace the whole definition of form {form.name}. Published workflows using it ({form.published_workflows}) see the change at once."
+    etag_input: true
+    live_check: {route: "GET /api/forms/{id}/design", field: live, live_values: [true]}
+    confirm_facts:
+      - {as: form, route: "GET /api/forms/{id}/design"}
   - route: DELETE /api/form/{id}
     include: true
     tool: form_delete
     safety: destructive
+    title: "Delete a form"
+    description: "Delete a form. It cannot be brought back from here; workflows that use it stop working properly."
+    confirm_summary: "Delete form {form.name}. Published workflows using it: {form.published_workflows}."
+    confirm_facts:
+      - {as: form, route: "GET /api/forms/{id}/design"}
   - route: POST /api/form/{id}/entry/{entryId}
     include: true
     tool: form_entry_save
     safety: live
+    title: "Save a form entry"
+    description: "Add or change one entry of a form. Use the all-zero id as entryId to add one. Others see it at once."
+    confirm_summary: "Save entry {entryId} in form {id}. Others see it at once."
   - route: PUT /api/form/{id}/entry/{entryId}
     include: false
     reason: Same action as POST /api/form/{id}/entry/{entryId}; one tool
@@ -42,26 +63,41 @@ routes:
     include: true
     tool: form_entry_delete
     safety: live
+    title: "Delete a form entry"
+    description: "Move an entry to the trash; it can be restored."
+    confirm_summary: "Move entry {entryId} of form {id} to the trash."
   - route: DELETE /api/form/{id}/entry/{entryId}/permanent
     include: true
     tool: form_entry_delete_permanently
     safety: destructive
+    title: "Delete an entry for good"
+    description: "Permanently delete an entry that is in the trash. Administrators only."
+    confirm_summary: "Permanently delete entry {entryId} of form {id}."
   - route: POST /api/form/{id}/entry/{entryId}/restore
     include: true
     tool: form_entry_restore
     safety: live
+    title: "Restore a form entry"
+    description: "Bring an entry back from the trash."
+    confirm_summary: "Restore entry {entryId} of form {id}."
   - route: GET /api/form/{id}/entry/controls
     include: true
     tool: form_entry_fields
     safety: read
+    title: "Entry fields of a form"
+    description: "The fields entries are stored under, with their ids and column names."
   - route: GET /api/form/{id}/controls
     include: true
     tool: form_fields
     safety: read
+    title: "Form fields"
+    description: "The fields of a published form with ids, types and column names."
   - route: POST /api/form/{id}/entry/all
     include: true
     tool: form_entries
     safety: read
+    title: "List form entries"
+    description: "Entries of a form, with filters and pages. Their text was entered by people."
   - route: GET /api/form/{id}/entry/all
     include: false
     reason: Same as the POST list with fewer filters; one tool (`form_entries`)
@@ -69,28 +105,100 @@ routes:
     include: true
     tool: form_entries_by_column
     safety: read
+    title: "Find entries by a column"
+    description: "Distinct values of a column, or the entries with one value."
   - route: PUT /api/form/{id}/entry/by-column
     include: true
     tool: form_entries_update_by_column
     safety: live
+    title: "Change many form entries"
+    description: "Change every entry that has a given value in a column. Preview them first with form_entries_by_column."
+    confirm_summary: "Change all entries of form {id} that match column {columnName|columnId} = {columnValue|(not given)}."
   - route: POST /api/form/{id}/entry/upsert
     include: true
     tool: form_entry_upsert
     safety: live
+    title: "Add or update an entry"
+    description: "Update the entry that matches, or add one. Others see it at once."
+    confirm_summary: "Add or update an entry in form {id}."
   - route: GET /api/form/{id}/entry/{entryId}
     include: true
     tool: form_entry_get
     safety: read
+    title: "Read a form entry"
+    description: "One entry. Its text was entered by people."
   - route: GET /api/form/{id}/access
     include: true
     tool: form_access
     safety: read
+    title: "My access to a form"
+    description: "What you may do with a form."
   - route: GET /api/form/{id}
     include: true
     tool: form_get
     safety: read
+    title: "Read a form (JSON)"
+    description: "A form with its whole definition (JSON) and etag. For a plain field-by-field view use form_design_get."
   # MasterResolveController
   - route: GET /api/master/resolve
     include: true
     tool: master_resolve
+    safety: read
+    title: "Look up a master value"
+    description: "Find matching entries of a master form for a lookup."
+  # FormDesignController (hand-built tools: services/mcp/src/guided/forms.ts, design 7.2)
+  - route: GET /api/forms/design/field-types
+    include: true
+    source: guided
+    tools: [form_field_types]
+    safety: read
+  - route: POST /api/forms/design
+    include: true
+    source: guided
+    tools: [form_new]
+    safety: draft
+  - route: GET /api/forms/{id}/design
+    include: true
+    source: guided
+    tools: [form_design_get]
+    safety: read
+  - route: POST /api/forms/{id}/design/panels
+    include: true
+    source: guided
+    tools: [form_panel_add]
+    safety: live_if
+  - route: POST /api/forms/{id}/design/fields
+    include: true
+    source: guided
+    tools: [form_field_add]
+    safety: live_if
+  - route: PATCH /api/forms/{id}/design/fields/{fieldId}
+    include: true
+    source: guided
+    tools: [form_field_update]
+    safety: live_if
+  - route: DELETE /api/forms/{id}/design/fields/{fieldId}
+    include: true
+    source: guided
+    tools: [form_field_remove]
+    safety: live_if
+  - route: POST /api/forms/{id}/design/fields/{fieldId}/move
+    include: true
+    source: guided
+    tools: [form_field_move]
+    safety: live_if
+  - route: PUT /api/forms/{id}/design/rules
+    include: true
+    source: guided
+    tools: [form_rules_set]
+    safety: live_if
+  - route: POST /api/forms/{id}/design/validate
+    include: true
+    source: guided
+    tools: [form_validate]
+    safety: read
+  - route: POST /api/forms/{id}/design/preview
+    include: true
+    source: guided
+    tools: [form_preview]
     safety: read
