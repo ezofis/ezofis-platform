@@ -38,8 +38,8 @@ logger = logging.getLogger("orchestrator.agent_builder")
 
 router = APIRouter(prefix="/internal/agent-builder", tags=["agent-builder-drafts"], dependencies=[Depends(require_key)])
 
-READ_SECTIONS = ("instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records", "limits")
-WRITE_SECTIONS = ("instructions", "skills", "rules", "checks", "formula_tools", "limits")
+READ_SECTIONS = ("instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records", "limits", "starter_update")
+WRITE_SECTIONS = ("instructions", "skills", "rules", "checks", "formula_tools", "limits", "starter_update")
 # "Reading limit": the token budget of one run, offered as named levels (smallest first). The highest a save may pick is the server's
 # ``agent_builder_max_reading_level``.
 READING_LEVELS = {"standard": 120_000, "large": 300_000, "very_large": 600_000}
@@ -204,6 +204,11 @@ async def section_value(repo: Any, version: dict[str, Any], section: str) -> Any
 
     d = definition_from_dict(version["definition"])
     raw = d.to_dict()
+    if section == "starter_update":
+        from app.agent_builder import starter_updates
+
+        agent = await repo.get_agent(str(version["agent_id"]))
+        return (await starter_updates.compare(repo, agent, version["definition"]))[1]
     if section == "limits":
         return limits_view(d.model.params.token_budget)
     if section == "instructions":
@@ -486,7 +491,7 @@ async def draft_put_section(tenant_id: str, slug: str, section: str, request: Re
 
     _section_or_404(section)
     if section not in WRITE_SECTIONS:
-        raise _refuse(422, "section_read_only", section=section, detail="Only instructions, skills, rules, checks, formula tools and limits can be saved here.")
+        raise _refuse(422, "section_read_only", section=section, detail="Only instructions, skills, rules, checks, formula tools, limits and starter updates can be saved here.")
     body = await _body(request, SectionBody)
     expected = _etag_from(request, body.etag)
     note = _note(body.note)
@@ -498,8 +503,43 @@ async def draft_put_section(tenant_id: str, slug: str, section: str, request: Re
         raise HTTPException(status_code=404, detail="Agent has no version.") from None
     if etag_of(head) != expected:
         raise _refuse(409, "stale_etag", current_etag=etag_of(head), detail="The agent was changed by someone else since you opened it. Reload to see their change.")
+    if section == "starter_update":
+        return await apply_starter_update(repo, agent, head, body.value, expected=expected, actor=actor, tenant_id=tenant_id, slug=slug)
     candidate = build_candidate(head["definition"], section, body.value)
     return await commit_candidate(repo, agent, candidate, section=section, expected=expected, note=note, actor=actor, tenant_id=tenant_id, slug=slug)
+
+
+async def apply_starter_update(repo: Any, agent: dict[str, Any], head: dict[str, Any], value: Any, *, expected: str, actor: Actor,
+                               tenant_id: str, slug: str) -> dict[str, Any]:
+    """Take EZOFIS's newer starter agent into a DRAFT (never published here). ``value.take`` names the conflicts where EZOFIS's value wins."""
+    from app.agent_builder import starter_updates
+    from app.agent_builder.definition import DefinitionError, definition_from_dict
+    from app.agent_builder.store.draft_repo import DraftRepository, StaleEtagError, etag_of
+
+    take = value.get("take", []) if isinstance(value, dict) and set(value) <= {"take"} else None
+    if not isinstance(take, list) or not all(isinstance(t, str) for t in take):
+        raise _refuse(422, "invalid", issues=[_issue("starter_update", "the value must be {take: [conflict paths]}")])
+    merged, view = await starter_updates.compare(repo, agent, head["definition"], frozenset(take))
+    if not view["available"]:
+        raise _refuse(422, "invalid", issues=[_issue("starter_update", "there is no update for this agent")])
+    try:
+        candidate = definition_from_dict(merged).to_dict()
+    except DefinitionError as exc:
+        raise _refuse(422, "invalid", issues=[_issue(i.path, observability.clip(i.message, 300)) for i in exc.issues][:30]) from None
+    candidate.pop("version", None)
+    try:
+        result = await DraftRepository(repo).save(str(agent["id"]), candidate, expected_etag=expected, actor=actor.id, actor_role=actor.role,
+                                                  section="starter_update", note="Starter update", publish=False)
+    except StaleEtagError as exc:
+        raise _refuse(409, "stale_etag", current_etag=exc.current, detail="The agent was changed by someone else since you opened it. Reload to see their change.") from None
+    version = result["version"]
+    if result["outcome"] != "unchanged":
+        await starter_updates.record_taken(repo, str(agent["id"]), version["number"], actor=actor.id, actor_role=actor.role,
+                                           shipped=starter_updates.shipped_definition(agent["slug"]))
+    logger.info("agent_starter_update_taken", extra={"tenant_id": tenant_id, "agent": slug, "agent_version": version["number"], "actor": actor.id})
+    agent = await repo.get_agent(str(agent["id"]))
+    return {"etag": etag_of(version), "outcome": result["outcome"], "version": _version_view(version, agent.get("current_version_id")),
+            "live": False, "save": await save_mode(repo, agent), "needs": "evaluation"}
 
 
 async def commit_candidate(repo: Any, agent: dict[str, Any], candidate: dict[str, Any], *, section: str, expected: str, note: Optional[str], actor: Actor,

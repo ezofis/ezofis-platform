@@ -49,7 +49,8 @@
     "rules",
     "checks",
     "formula_tools",
-    "limits"
+    "limits",
+    "starter_update"
   ],
   "sections": {
     "instructions": {
@@ -155,6 +156,11 @@
           "allowed": false
         }
       ]
+    },
+    "starter_update": {
+      "available": false,
+      "changes": [],
+      "conflicts": []
     }
   }
 }
