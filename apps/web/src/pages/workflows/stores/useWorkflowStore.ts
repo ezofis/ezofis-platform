@@ -9,6 +9,14 @@ import {
   type KanbanCardSetting,
   parseKanbanSettings,
 } from '../utils/kanbanSettings'
+import {
+  EMPTY_MULTI_FORM,
+  type MultiFormSettings,
+  parseMultiFormSettings,
+  requestTitleFieldsOf,
+  type RequestTitleMode,
+  requestTitleModeOf,
+} from '../utils/multiForm'
 import { isShowFormOnInitiate } from '../utils/showFormOnInitiate'
 import { normalizeSlaSettings, type SlaSettings } from '../utils/slaSettings'
 import {
@@ -94,10 +102,15 @@ type Store = {
   kanbanSettings: KanbanCardSetting[]
   loadedEdges: Edge[] | null
   loadedNodes: Node[] | null
+  /** `settings.general.multiForm`: the workflow uses more than one form. Disabled = the one-form flow. */
+  multiForm: MultiFormSettings
   prefixSegments: PrefixSegment[]
   previewValues: string[]
   requestTabs: RequestTabConfig[]
   requestTitleField: string | null
+  /** Request title fields in order; the first one with a value is used. `requestTitleField` is the first. */
+  requestTitleFields: string[]
+  requestTitleMode: RequestTitleMode
   /** Set when a save is blocked by SLA validation, so SLA editors show errors. */
   /** The workflow as last opened or saved (workflowSnapshot); null until it has loaded. Back asks to save when it differs. */
   savedSnapshot: null | string
@@ -136,10 +149,14 @@ type Store = {
   setForm: (value: number | null) => void
   setInitiateUsing: (value: string) => void
   setKanbanSettings: (cards: KanbanCardSetting[]) => void
+  /** Also keeps `form` on the first connected form, so code that reads the workflow's form still finds one. */
+  setMultiForm: (value: MultiFormSettings) => void
   setPrefixSegments: (segments: PrefixSegment[]) => void
   setPreviewValues: (values: string[]) => void
   setRequestTabs: (tabs: RequestTabConfig[]) => void
   setRequestTitleField: (field: string | null) => void
+  setRequestTitleFields: (fields: string[]) => void
+  setRequestTitleMode: (mode: RequestTitleMode) => void
   setSavedSnapshot: (snapshot: null | string) => void
   setSettingsValidationErrors: (errors: WorkflowValidationErrors | null) => void
   setShowFormOnInitiate: (show: boolean) => void
@@ -176,10 +193,13 @@ const useWorkflowStore = create<Store>()((set) => ({
   kanbanSettings: [],
   loadedEdges: null,
   loadedNodes: null,
+  multiForm: EMPTY_MULTI_FORM,
   prefixSegments: defaultPrefixSegments,
   previewValues: [],
   requestTabs: [],
   requestTitleField: null,
+  requestTitleFields: [],
+  requestTitleMode: 'FIRST',
   savedSnapshot: null,
   selectedEdge: null,
   selectedNode: null,
@@ -312,11 +332,16 @@ const useWorkflowStore = create<Store>()((set) => ({
       ),
       loadedEdges: edges,
       loadedNodes: nodes,
+      multiForm: parseMultiFormSettings(
+        legacyJson.settings?.general?.multiForm,
+      ),
       prefixSegments,
       previewValues,
       requestTabs,
       requestTitleField:
-        legacyJson.settings?.general?.requestTitleField || null,
+        requestTitleFieldsOf(legacyJson.settings?.general)[0] ?? null,
+      requestTitleFields: requestTitleFieldsOf(legacyJson.settings?.general),
+      requestTitleMode: requestTitleModeOf(legacyJson.settings?.general),
       showFormOnInitiate: isShowFormOnInitiate(
         legacyJson.settings?.general?.showFormOnInitiate,
       ),
@@ -356,10 +381,13 @@ const useWorkflowStore = create<Store>()((set) => ({
       kanbanSettings: [],
       loadedEdges: null,
       loadedNodes: null,
+      multiForm: EMPTY_MULTI_FORM,
       prefixSegments: defaultPrefixSegments,
       previewValues: [],
       requestTabs: [],
       requestTitleField: null,
+      requestTitleFields: [],
+      requestTitleMode: 'FIRST',
       savedSnapshot: null,
       selectedEdge: null,
       selectedNode: null,
@@ -409,10 +437,26 @@ const useWorkflowStore = create<Store>()((set) => ({
   setForm: (value) => set({ form: value }),
   setInitiateUsing: (value) => set({ initiateUsing: value }),
   setKanbanSettings: (cards) => set({ kanbanSettings: cards }),
+  setMultiForm: (value) =>
+    set(() => {
+      const first = value.enabled ? value.forms[0]?.formId : undefined
+      if (!first) return { multiForm: value }
+      // Legacy numeric ids stay numbers, like the Form picker sets them.
+      const asNumber = Number(first)
+      const form =
+        Number.isFinite(asNumber) && String(asNumber) === first
+          ? asNumber
+          : (first as unknown as number)
+      return { form, multiForm: value }
+    }),
   setPrefixSegments: (segments) => set({ prefixSegments: segments }),
   setPreviewValues: (values) => set({ previewValues: values }),
   setRequestTabs: (tabs) => set({ requestTabs: tabs }),
-  setRequestTitleField: (field) => set({ requestTitleField: field }),
+  setRequestTitleField: (field) =>
+    set({ requestTitleField: field, requestTitleFields: field ? [field] : [] }),
+  setRequestTitleFields: (fields) =>
+    set({ requestTitleField: fields[0] ?? null, requestTitleFields: fields }),
+  setRequestTitleMode: (mode) => set({ requestTitleMode: mode }),
   setSavedSnapshot: (snapshot) => set({ savedSnapshot: snapshot }),
   setSettingsValidationErrors: (errors) =>
     set({ settingsValidationErrors: errors }),

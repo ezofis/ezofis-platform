@@ -48,8 +48,10 @@ import InitiateSubWorkflowButton from '../sub-workflow/InitiateSubWorkflowButton
 import SubWorkflowRequest from '../sub-workflow/SubWorkflowRequest'
 import AttachmentsPanel from './components/AttachmentsPanel'
 import CommentsPanel from './components/CommentsPanel'
+import MultiFormStartPanel from './components/MultiFormStartPanel'
 import RepoFieldsPanel from './components/RepoFieldsPanel'
 import UploadedFilePreview from './components/UploadedFilePreview'
+import { useConnectedForms } from './hooks/useConnectedForms'
 import { useWorkflowForm } from './hooks/useWorkflowForm'
 import {
   buildRepoFieldDescriptors,
@@ -517,6 +519,11 @@ const WorkflowRequest = ({
     setFieldValue,
   } = useWorkflowForm(workflow)
 
+  // Multi-form workflows: the optional forms the requester picks and the other forms' tabs.
+  const connectedForms = useConnectedForms(workflow)
+  const [activeFormId, setActiveFormId] = useState('')
+  const [extraSubmitAttempt, setExtraSubmitAttempt] = useState(0)
+
   // Sub-workflow pre-fill: once the form has loaded, copy parent values into
   // fields with the same label, leaving anything already filled alone.
   const prefillAppliedRef = useRef(false)
@@ -681,8 +688,50 @@ const WorkflowRequest = ({
       return
     }
 
-    const result = await submit()
+    if (connectedForms.enabled) {
+      const check = connectedForms.check()
+      if (check.kind === 'pick') {
+        showToast({
+          message: check.none
+            ? check.single
+              ? t`Pick one form before you submit.`
+              : t`Pick at least one form before you submit.`
+            : check.max === 1
+              ? t`You can pick only one form.`
+              : t`You can pick up to ${check.max} forms.`,
+          variant: 'error',
+        })
+        return
+      }
+      if (check.kind === 'missing') {
+        const formName = connectedForms.names[check.formId] || t`a form`
+        setActiveFormId(check.formId)
+        setExtraSubmitAttempt((n) => n + 1)
+        showToast({
+          autoClose: 8000,
+          id: 'mandatory-validation',
+          message: (
+            <div className='flex flex-col gap-1'>
+              <span>{t`Please fill these mandatory fields in ${formName}:`}</span>
+              <span>{check.missing.map((m) => m.label).join(', ')}</span>
+            </div>
+          ),
+          variant: 'info',
+        })
+        return
+      }
+    }
+
+    const result = await submit(
+      connectedForms.enabled
+        ? {
+            forms: connectedForms.startForms(),
+            skipFormChecks: !connectedForms.firstFormFilled,
+          }
+        : undefined,
+    )
     if (!result.success) {
+      if (connectedForms.enabled) setActiveFormId(connectedForms.firstFormId)
       const missingLabels =
         ('missingFieldLabels' in result && result.missingFieldLabels) || []
       const missingIds =
@@ -1287,22 +1336,41 @@ const WorkflowRequest = ({
                     // repository-fields screen is reserved solely for the case
                     // below, where the user still has to supply missing data.
                     <div className='flex min-w-0 flex-1 flex-col overflow-hidden'>
-                      <WorkflowFormRenderer
-                        currentActivityId={currentActivityId}
-                        formModel={formModel}
-                        hasAttemptedSubmit={hasAttemptedSubmit}
-                        hiddenFieldIds={stageHiddenFieldIds}
-                        layout={formLayout}
-                        missingMandatoryFieldIds={missingMandatoryFieldIds}
-                        panels={panels}
-                        readOnlyFieldIds={stageReadOnlyFieldIds}
-                        repoFieldHints={repoFieldHints}
-                        repositoryId={workflowRepositoryId}
-                        submitAttempt={submitAttempt}
-                        onAddAttachments={addAttachment}
-                        onFieldChange={setFieldValue}
-                        onOcrFieldList={applyOcrFieldList}
-                      />
+                      {(() => {
+                        const firstForm = (
+                          <WorkflowFormRenderer
+                            currentActivityId={currentActivityId}
+                            formModel={formModel}
+                            hasAttemptedSubmit={hasAttemptedSubmit}
+                            hiddenFieldIds={stageHiddenFieldIds}
+                            layout={formLayout}
+                            missingMandatoryFieldIds={missingMandatoryFieldIds}
+                            panels={panels}
+                            readOnlyFieldIds={stageReadOnlyFieldIds}
+                            repoFieldHints={repoFieldHints}
+                            repositoryId={workflowRepositoryId}
+                            submitAttempt={submitAttempt}
+                            onAddAttachments={addAttachment}
+                            onFieldChange={setFieldValue}
+                            onOcrFieldList={applyOcrFieldList}
+                          />
+                        )
+                        return connectedForms.enabled ? (
+                          <MultiFormStartPanel
+                            activeFormId={activeFormId}
+                            connected={connectedForms}
+                            currentActivityId={currentActivityId}
+                            firstForm={firstForm}
+                            submitAttempt={submitAttempt + extraSubmitAttempt}
+                            hasAttemptedSubmit={
+                              hasAttemptedSubmit || extraSubmitAttempt > 0
+                            }
+                            onActiveFormChange={setActiveFormId}
+                          />
+                        ) : (
+                          firstForm
+                        )
+                      })()}
                     </div>
                   ) : (
                     <div className='flex min-w-0 flex-1 flex-col overflow-hidden'>

@@ -1692,7 +1692,8 @@ public sealed partial class WorkflowsController : ControllerBase
                 parsedForm.Fields,
                 parsedForm.LineItemsJson,
                 stagedFiles,
-                ExtraAttachments: uploads.Extra),
+                ExtraAttachments: uploads.Extra,
+                Forms: ToFormWrites(request?.Forms)),
             cancellationToken,
             request?.DraftId);
         if (started is ObjectResult { StatusCode: >= 200 and < 300 })
@@ -1917,7 +1918,20 @@ public sealed partial class WorkflowsController : ControllerBase
             // Plain text: the start callers show the response body as the error.
             return BadRequest(ex.Message);
         }
+        catch (WorkflowMultiFormSelectionException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
     }
+
+    private static IReadOnlyList<WorkflowInstanceFormWrite>? ToFormWrites(IReadOnlyList<RequestFormInput>? forms) =>
+        forms?
+            .Where(f => !string.IsNullOrWhiteSpace(f.FormId))
+            .Select(f => new WorkflowInstanceFormWrite(
+                f.FormId.Trim(),
+                f.Filled,
+                f.Filled && f.FormData is { ValueKind: JsonValueKind.Object } data ? data.GetRawText() : "{}"))
+            .ToList();
 
     /// <summary>List workflow instances for a workflow.</summary>
     [HttpGet("{id:guid}/instances")]
@@ -3329,7 +3343,12 @@ public record StartWorkflowRequest(
     /// N-05: ids of your finished staged uploads (file_upload_start purpose request_start, then file_upload_finish
     /// {kind: "staged"}). The first is the request's document, the rest are attached next to it. Each id is used once.
     /// </summary>
-    IReadOnlyList<Guid>? UploadIds = null);
+    IReadOnlyList<Guid>? UploadIds = null,
+    /// <summary>
+    /// Workflows with more than one form: every connected form, with <c>filled</c> and its values. Forms not sent are
+    /// stored as not filled. <c>formData</c> above still carries the values of the workflow's first form.
+    /// </summary>
+    IReadOnlyList<RequestFormInput>? Forms = null);
 
 /// <summary>
 /// Raise ticket from a repository archive file. Repository comes from the body — not workflow form config.

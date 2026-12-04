@@ -3,17 +3,19 @@ import type { RepositoryFieldDto } from '@/api/v6/folder/folder'
 import formApi from '@/api/form/form'
 import { uploadForOcr } from '@/api/v6/folder/folder'
 import uploadAndIndexApi from '@/api/v6/uploadAndIndex'
-import workflowsApiV6 from '@/api/v6/workflows'
+import workflowsApiV6, {
+  type StartWorkflowJsonPayload,
+} from '@/api/v6/workflows'
 import folderApi from '@/pages/folders/api/folderApi'
 import { applyCalculatedFields } from '@/pages/form-builder/helpers/formula'
-import {
-  isFileColumnType,
-  toFileList,
-} from '@/pages/form-builder/helpers/tableColumnFiles'
 import {
   getTableFieldErrors,
   validateFormModel,
 } from '@/pages/form-builder/helpers/runtimeValidation'
+import {
+  isFileColumnType,
+  toFileList,
+} from '@/pages/form-builder/helpers/tableColumnFiles'
 import { uploadInstanceAttachment } from '@/pages/requests/utils/instanceAttachmentUpload'
 import {
   getStartStageHiddenFieldIds,
@@ -23,13 +25,11 @@ import authUserStore from '@/stores/authUserStore'
 import type { AttachmentEntry } from '../components/AttachmentsPanel'
 import type { LocalComment } from '../components/CommentsPanel'
 import { buildStartWorkflowPayload } from '../utils/buildStartWorkflowPayload'
-import { resolveFormLayout } from '../utils/formLayout'
 import {
   applyDateFieldDefaultsToFormModel,
   applyFilenamePreFillToFormModel,
   buildInitialFormModel,
   buildRepoFieldDescriptors,
-  withoutRequestNumberMandatory,
   buildRepoFieldHints,
   buildRepoMetadata,
   ensureNormalizedRuntimeFormJson,
@@ -41,7 +41,9 @@ import {
   hydrateFormModel,
   mapOcrFieldsToModel,
   resolveRuntimeFieldType,
+  withoutRequestNumberMandatory,
 } from '../utils/fieldRendering'
+import { resolveFormLayout } from '../utils/formLayout'
 
 export const readStartedInstanceId = (data: unknown): string | null => {
   if (data == null) return null
@@ -842,7 +844,16 @@ export const useWorkflowForm = (
     decidedForCurrentBatchRef.current = false
   }
 
-  const submit = async () => {
+  /**
+   * `forms`: multi-form workflows send every connected form with the start. `skipFormChecks`: the
+   * workflow's first form (the one this hook renders) wasn't picked, so its fields don't block the
+   * submit and its values aren't sent.
+   */
+  const submit = async (multi?: {
+    forms: NonNullable<StartWorkflowJsonPayload['forms']>
+    skipFormChecks: boolean
+  }) => {
+    const skipFormChecks = Boolean(multi?.skipFormChecks)
     setHasAttemptedSubmit(true)
     setSubmitAttempt((n) => n + 1)
 
@@ -886,7 +897,10 @@ export const useWorkflowForm = (
       { formRules, hasUploadedFile },
     ).filter(
       (m) =>
-        !stageHidden.has(String(m.id)) && !stageHiddenRepoIds.has(String(m.id)),
+        !stageHidden.has(String(m.id)) &&
+        !stageHiddenRepoIds.has(String(m.id)) &&
+        // An unpicked form's own fields never block; repository fields still do.
+        (!skipFormChecks || String(m.id).startsWith('__repo__')),
     )
     if (missingList.length > 0) {
       // A repo field and the form field it maps to share one label — count
@@ -912,9 +926,11 @@ export const useWorkflowForm = (
         (f: any) => !stageHidden.has(String(f.id)),
       ),
     }))
-    const tableErrors = getTableFieldErrors(visiblePanels, formModel, {
-      formRules,
-    })
+    const tableErrors = skipFormChecks
+      ? []
+      : getTableFieldErrors(visiblePanels, formModel, {
+          formRules,
+        })
     if (tableErrors.length > 0) {
       const errorMsg = `Please correct: ${tableErrors.join(' | ')}`
       setSubmitError(errorMsg)
@@ -923,11 +939,9 @@ export const useWorkflowForm = (
 
     // Field formats (email, phone, number range, length, pattern, ...) shown
     // inline under each field also stop the submit, before anything is sent.
-    const invalidFields = getInvalidFormatFields(
-      visiblePanels,
-      formModel,
-      formRules,
-    )
+    const invalidFields = skipFormChecks
+      ? []
+      : getInvalidFormatFields(visiblePanels, formModel, formRules)
     if (invalidFields.length > 0) {
       const errorMsg = `Please correct: ${invalidFields
         .map((f) => `${f.label} (${f.error})`)
@@ -1002,7 +1016,23 @@ export const useWorkflowForm = (
       } else {
         const { data, error } = await workflowsApiV6.startWorkflowJson(
           String(workflow.id),
-          payload,
+          multi
+            ? {
+                ...payload,
+                // First form not picked: send none of its values or field files, only
+                // the sidebar attachments (no fieldId), even if something was typed in it.
+                formData: skipFormChecks ? {} : payload.formData,
+                // A filled form sent without values is this hook's form: use its payload.
+                forms: multi.forms.map((f) =>
+                  f.filled && f.formData === undefined
+                    ? { ...f, formData: payload.formData }
+                    : f,
+                ),
+                stagedFiles: skipFormChecks
+                  ? (payload.stagedFiles ?? []).filter((f) => !f.fieldId)
+                  : payload.stagedFiles,
+              }
+            : payload,
         )
         resData = data
         resError = error
@@ -1129,9 +1159,9 @@ export const useWorkflowForm = (
     comments,
     confirmUpload,
     form,
+    formLayout,
     formModel,
     formRules,
-    formLayout,
     hasAttemptedSubmit,
     hasUploadedFile,
     isExtractingOcr,

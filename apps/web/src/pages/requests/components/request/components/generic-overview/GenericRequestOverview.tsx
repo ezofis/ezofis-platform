@@ -157,6 +157,8 @@ interface Props {
   userSignatureRequired?: boolean
   // Sent/Closed (or not assigned) — the form is display-only.
   viewOnly?: boolean
+  /** Multi-form requests: wraps the request's form in one tab per connected form. */
+  renderConnectedForms?: (firstForm: ReactNode) => ReactNode
   setRightView: (
     view: 'overview' | 'history' | 'attachments' | 'comments' | 'subProcess',
   ) => void
@@ -1190,6 +1192,7 @@ const GenericRequestOverview = ({
   documentRequired = false,
   formModel,
   rawWorkflowData,
+  renderConnectedForms,
   rightView,
   selectedItem,
   signatureConfirmed = false,
@@ -1206,6 +1209,8 @@ const GenericRequestOverview = ({
   onUploadingChange,
 }: Props) => {
   const { t } = useLingui()
+  const wrapForm = (node: ReactNode) =>
+    renderConnectedForms ? renderConnectedForms(node) : node
   const kanbanMissingFieldIds = requestStore(
     (state) => state.kanbanMissingFieldIds,
   )
@@ -1849,32 +1854,34 @@ const GenericRequestOverview = ({
                   onChecklistToggle={onChecklistToggle}
                   onSignatureToggle={onSignatureToggle}
                 />
-                <WorkflowFormRenderer
-                  attachments={attachments}
-                  currentActivityId={currentActivityId}
-                  disableOwnScroll={true}
-                  formModel={formModel}
-                  hasAttemptedSubmit={missingMandatoryFieldIds.size > 0}
-                  hiddenFieldIds={hiddenFieldIds}
-                  instanceId={instanceId}
-                  layout={formLayout}
-                  panels={panels}
-                  preparePhase={preparePhase}
-                  preparingFieldId={preparingFieldId}
-                  readOnlyFieldIds={readOnlyFieldIds}
-                  repositoryId={repositoryId}
-                  stageEditableFieldIds={stageEditableFieldIds}
-                  viewOnly={viewOnly}
-                  workflowId={workflowId}
-                  missingMandatoryFieldIds={
-                    missingMandatoryFieldIds.size > 0
-                      ? missingMandatoryFieldIds
-                      : undefined
-                  }
-                  onFieldChange={onFieldChange}
-                  onOpenAttachment={openAttachmentFromForm}
-                  onRequestUpload={viewOnly ? undefined : handleRequestUpload}
-                />
+                {wrapForm(
+                  <WorkflowFormRenderer
+                    attachments={attachments}
+                    currentActivityId={currentActivityId}
+                    disableOwnScroll={true}
+                    formModel={formModel}
+                    hasAttemptedSubmit={missingMandatoryFieldIds.size > 0}
+                    hiddenFieldIds={hiddenFieldIds}
+                    instanceId={instanceId}
+                    layout={formLayout}
+                    panels={panels}
+                    preparePhase={preparePhase}
+                    preparingFieldId={preparingFieldId}
+                    readOnlyFieldIds={readOnlyFieldIds}
+                    repositoryId={repositoryId}
+                    stageEditableFieldIds={stageEditableFieldIds}
+                    viewOnly={viewOnly}
+                    workflowId={workflowId}
+                    missingMandatoryFieldIds={
+                      missingMandatoryFieldIds.size > 0
+                        ? missingMandatoryFieldIds
+                        : undefined
+                    }
+                    onFieldChange={onFieldChange}
+                    onOpenAttachment={openAttachmentFromForm}
+                    onRequestUpload={viewOnly ? undefined : handleRequestUpload}
+                  />,
+                )}
               </div>
             </ScrollArea>
           ) : rawWorkflowData?.name === 'Document Approval' ? (
@@ -1883,7 +1890,7 @@ const GenericRequestOverview = ({
               formModel={formModel}
               repositoryId={repositoryId}
               selectedItem={selectedItem || storeSelectedItem}
-              formNode={
+              formNode={wrapForm(
                 <WorkflowFormRenderer
                   attachments={attachments}
                   currentActivityId={currentActivityId}
@@ -1910,8 +1917,8 @@ const GenericRequestOverview = ({
                   onFieldChange={onFieldChange}
                   onOpenAttachment={openAttachmentFromForm}
                   onRequestUpload={viewOnly ? undefined : handleRequestUpload}
-                />
-              }
+                />,
+              )}
               taskNode={
                 <TaskRequirements
                   attachmentCount={attachments.length}
@@ -1968,39 +1975,43 @@ const GenericRequestOverview = ({
                 />
               }
               formDataNode={
-                showFormDataTab ? (
-                  // The form as filled in, laid out like the form view: its
-                  // panels and layout, the form's own settings/rules first,
-                  // then this stage's hidden/read-only fields on top.
-                  <WorkflowFormRenderer
-                    attachments={attachments}
-                    currentActivityId={currentActivityId}
-                    disableOwnScroll={true}
-                    formModel={formModel}
-                    hasAttemptedSubmit={missingMandatoryFieldIds.size > 0}
-                    hiddenFieldIds={hiddenFieldIds}
-                    instanceId={instanceId}
-                    layout={formLayout}
-                    panels={panels}
-                    preparePhase={preparePhase}
-                    preparingFieldId={preparingFieldId}
-                    readOnlyFieldIds={readOnlyFieldIds}
-                    repositoryId={repositoryId}
-                    stageEditableFieldIds={stageEditableFieldIds}
-                    viewOnly={viewOnly}
-                    workflowId={workflowId}
-                    missingMandatoryFieldIds={
-                      missingMandatoryFieldIds.size > 0
-                        ? missingMandatoryFieldIds
-                        : undefined
-                    }
-                    onFieldChange={onFieldChange}
-                    onOpenAttachment={openAttachmentFromForm}
-                    onRequestUpload={viewOnly ? undefined : handleRequestUpload}
-                  />
-                ) : undefined
+                showFormDataTab
+                  ? // The form as filled in, laid out like the form view: its
+                    // panels and layout, the form's own settings/rules first,
+                    // then this stage's hidden/read-only fields on top.
+                    wrapForm(
+                      <WorkflowFormRenderer
+                        attachments={attachments}
+                        currentActivityId={currentActivityId}
+                        disableOwnScroll={true}
+                        formModel={formModel}
+                        hasAttemptedSubmit={missingMandatoryFieldIds.size > 0}
+                        hiddenFieldIds={hiddenFieldIds}
+                        instanceId={instanceId}
+                        layout={formLayout}
+                        panels={panels}
+                        preparePhase={preparePhase}
+                        preparingFieldId={preparingFieldId}
+                        readOnlyFieldIds={readOnlyFieldIds}
+                        repositoryId={repositoryId}
+                        stageEditableFieldIds={stageEditableFieldIds}
+                        viewOnly={viewOnly}
+                        workflowId={workflowId}
+                        missingMandatoryFieldIds={
+                          missingMandatoryFieldIds.size > 0
+                            ? missingMandatoryFieldIds
+                            : undefined
+                        }
+                        onFieldChange={onFieldChange}
+                        onOpenAttachment={openAttachmentFromForm}
+                        onRequestUpload={
+                          viewOnly ? undefined : handleRequestUpload
+                        }
+                      />,
+                    )
+                  : undefined
               }
-              formNode={
+              formNode={wrapForm(
                 <WorkflowFormRenderer
                   attachments={attachments}
                   currentActivityId={currentActivityId}
@@ -2027,8 +2038,8 @@ const GenericRequestOverview = ({
                   onFieldChange={onFieldChange}
                   onOpenAttachment={openAttachmentFromForm}
                   onRequestUpload={viewOnly ? undefined : handleRequestUpload}
-                />
-              }
+                />,
+              )}
               historyNode={
                 <History
                   instanceId={instanceId}
@@ -2172,42 +2183,44 @@ const GenericRequestOverview = ({
                       {t`Please fill required field(s): ${missingRequiredLabels.join(', ')}`}
                     </div>
                   ) : null} */}
-                    <WorkflowFormRenderer
-                      attachments={attachments}
-                      currentActivityId={currentActivityId}
-                      disableOwnScroll={true}
-                      formModel={formModel}
-                      hasAttemptedSubmit={missingMandatoryFieldIds.size > 0}
-                      hidePanels={agentBlocks.length > 0}
-                      instanceId={instanceId}
-                      layout={formLayout}
-                      panels={panels}
-                      preparePhase={preparePhase}
-                      preparingFieldId={preparingFieldId}
-                      readOnlyFieldIds={readOnlyFieldIds}
-                      repositoryId={repositoryId}
-                      stageEditableFieldIds={stageEditableFieldIds}
-                      viewOnly={viewOnly}
-                      workflowId={workflowId}
-                      // Table controls are only held back when agent steps show
-                      // them in their own detail view; a plain workflow has no
-                      // other place to render them.
-                      hiddenFieldIds={
-                        agentBlocks.length > 0
-                          ? summaryHiddenFieldIds
-                          : hiddenFieldIds
-                      }
-                      missingMandatoryFieldIds={
-                        missingMandatoryFieldIds.size > 0
-                          ? missingMandatoryFieldIds
-                          : undefined
-                      }
-                      onFieldChange={onFieldChange}
-                      onOpenAttachment={openAttachmentFromForm}
-                      onRequestUpload={
-                        viewOnly ? undefined : handleRequestUpload
-                      }
-                    />
+                    {wrapForm(
+                      <WorkflowFormRenderer
+                        attachments={attachments}
+                        currentActivityId={currentActivityId}
+                        disableOwnScroll={true}
+                        formModel={formModel}
+                        hasAttemptedSubmit={missingMandatoryFieldIds.size > 0}
+                        hidePanels={agentBlocks.length > 0}
+                        instanceId={instanceId}
+                        layout={formLayout}
+                        panels={panels}
+                        preparePhase={preparePhase}
+                        preparingFieldId={preparingFieldId}
+                        readOnlyFieldIds={readOnlyFieldIds}
+                        repositoryId={repositoryId}
+                        stageEditableFieldIds={stageEditableFieldIds}
+                        viewOnly={viewOnly}
+                        workflowId={workflowId}
+                        // Table controls are only held back when agent steps show
+                        // them in their own detail view; a plain workflow has no
+                        // other place to render them.
+                        hiddenFieldIds={
+                          agentBlocks.length > 0
+                            ? summaryHiddenFieldIds
+                            : hiddenFieldIds
+                        }
+                        missingMandatoryFieldIds={
+                          missingMandatoryFieldIds.size > 0
+                            ? missingMandatoryFieldIds
+                            : undefined
+                        }
+                        onFieldChange={onFieldChange}
+                        onOpenAttachment={openAttachmentFromForm}
+                        onRequestUpload={
+                          viewOnly ? undefined : handleRequestUpload
+                        }
+                      />,
+                    )}
                   </div>
                 )}
               </ScrollArea>

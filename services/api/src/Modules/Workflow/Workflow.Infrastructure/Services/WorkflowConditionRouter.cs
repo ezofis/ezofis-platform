@@ -32,6 +32,8 @@ public sealed class WorkflowConditionRouter : IWorkflowConditionRouter
     private readonly ICurrentUserProvider _currentUserProvider;
     private readonly IMediator _mediator;
     private readonly ILogger<WorkflowConditionRouter> _logger;
+    private readonly IWorkflowInstanceFormStore? _instanceForms;
+    private readonly IFormService? _forms;
 
     public WorkflowConditionRouter(
         IWorkflowRepository repository,
@@ -42,8 +44,12 @@ public sealed class WorkflowConditionRouter : IWorkflowConditionRouter
         IDynamicTableRepository dynamicTableRepository,
         ICurrentUserProvider currentUserProvider,
         IMediator mediator,
-        ILogger<WorkflowConditionRouter> logger)
+        ILogger<WorkflowConditionRouter> logger,
+        IWorkflowInstanceFormStore? instanceForms = null,
+        IFormService? forms = null)
     {
+        _instanceForms = instanceForms;
+        _forms = forms;
         _repository = repository;
         _workflowJsonStorage = workflowJsonStorage;
         _mailboxSync = mailboxSync;
@@ -95,6 +101,15 @@ public sealed class WorkflowConditionRouter : IWorkflowConditionRouter
                 : step.Id.ToString("D");
 
             var workflowJson = await _workflowJsonStorage.GetWorkflowJsonAsync(instance.WorkflowId, cancellationToken);
+
+            // "By forms filled" (multi-form workflows): decided by which connected forms the request has filled.
+            if (WorkflowMultiForm.TryReadFormsCondition(workflowJson, activityId, out var formsCondition, step.Name)
+                && formsCondition != null)
+            {
+                var formsOutcome = await EvaluateFormsConditionAsync(instance.Id, formsCondition, cancellationToken);
+                return await MoveOnAsync(instance, step, activityId, formsOutcome, null, null, depth, cancellationToken);
+            }
+
             if (!WorkflowConditionJson.TryRead(workflowJson, activityId, out var config, step.Name) || config == null)
                 throw new WorkflowConditionConfigException("its settings were not found in the saved workflow.");
 
@@ -118,31 +133,8 @@ public sealed class WorkflowConditionRouter : IWorkflowConditionRouter
                 ? WorkflowConditionEvaluator.Evaluate(config, ValuesOf)
                 : await EvaluateMasterAsync(config, ValuesOf, cancellationToken);
 
-            if (!WorkflowStepActionsHelper.HasMatchingAction(step, outcome.Review))
-            {
-                throw new WorkflowConditionConfigException(
-                    $"the result is {outcome.Review} but the block has no {outcome.Review} connection.");
-            }
-
-            _logger.LogInformation(
-                "Condition {StepName} ({ActivityId}) on instance {InstanceId}: {Review}. {Reason}",
-                step.Name,
-                activityId,
-                instance.Id,
-                outcome.Review,
-                outcome.Reason);
-
-            return await _mediator.Send(
-                new MoveToNextStepCommand(
-                    instance.Id,
-                    activityId,
-                    Review: outcome.Review,
-                    Comments: $"Condition '{step.Name}': {(outcome.Satisfied ? "Satisfied" : "Not satisfied")}. {outcome.Reason}",
-                    CommentAuthorName: CommentAuthorName,
-                    FormId: formId,
-                    FormEntryId: formEntryId == Guid.Empty ? null : formEntryId,
-                    ConditionDepth: depth + 1),
-                cancellationToken);
+            return await MoveOnAsync(
+                instance, step, activityId, outcome, formId, formEntryId == Guid.Empty ? null : formEntryId, depth, cancellationToken);
         }
         catch (WorkflowConditionConfigException ex)
         {
@@ -164,6 +156,78 @@ public sealed class WorkflowConditionRouter : IWorkflowConditionRouter
                 await LeaveOnConditionAsync(instance, step, stepInstance, "an unexpected error occurred.", cancellationToken);
             return null;
         }
+    }
+
+    private async Task<MoveToNextStepCommandResult> MoveOnAsync(
+        WorkflowInstance instance,
+        WorkflowStep step,
+        string activityId,
+        WorkflowConditionOutcome outcome,
+        string? formId,
+        Guid? formEntryId,
+        int depth,
+        CancellationToken cancellationToken)
+    {
+        if (!WorkflowStepActionsHelper.HasMatchingAction(step, outcome.Review))
+        {
+            throw new WorkflowConditionConfigException(
+                $"the result is {outcome.Review} but the block has no {outcome.Review} connection.");
+        }
+
+        _logger.LogInformation(
+            "Condition {StepName} ({ActivityId}) on instance {InstanceId}: {Review}. {Reason}",
+            step.Name,
+            activityId,
+            instance.Id,
+            outcome.Review,
+            outcome.Reason);
+
+        return await _mediator.Send(
+            new MoveToNextStepCommand(
+                instance.Id,
+                activityId,
+                Review: outcome.Review,
+                Comments: $"Condition '{step.Name}': {(outcome.Satisfied ? "Satisfied" : "Not satisfied")}. {outcome.Reason}",
+                CommentAuthorName: CommentAuthorName,
+                FormId: formId,
+                FormEntryId: formEntryId,
+                ConditionDepth: depth + 1),
+            cancellationToken);
+    }
+
+    /// <summary>"By forms filled": reads which connected forms the request filled, then checks the rule.</summary>
+    private async Task<WorkflowConditionOutcome> EvaluateFormsConditionAsync(
+        Guid instanceId,
+        WorkflowFormsCondition condition,
+        CancellationToken cancellationToken)
+    {
+        if (_instanceForms == null)
+            throw new WorkflowConditionConfigException("the request's forms could not be read.");
+
+        var rows = await _instanceForms.ListAsync(instanceId, cancellationToken);
+        var filled = rows.Where(r => r.Filled).Select(r => r.FormId).ToList();
+
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (_forms != null)
+        {
+            foreach (var id in condition.FormIds)
+            {
+                try
+                {
+                    if (await _forms.GetByIdAsync(id, cancellationToken) is { Name: { Length: > 0 } name })
+                        names[id.Trim()] = name;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug(ex, "Form name lookup failed for {FormId}; the condition comment shows a plain label.", id);
+                }
+            }
+        }
+
+        return WorkflowMultiForm.EvaluateFormsCondition(
+            condition,
+            filled,
+            id => names.TryGetValue(id.Trim(), out var n) ? n : "A form");
     }
 
     /// <summary>

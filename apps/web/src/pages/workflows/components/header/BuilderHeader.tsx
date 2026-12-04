@@ -85,6 +85,7 @@ const BuilderHeader = () => {
       folder: state.folder,
       form: state.form,
       initiateUsing: state.initiateUsing,
+      multiForm: state.multiForm,
       status: currentStatus,
       workflowName: state.workflowName,
     })
