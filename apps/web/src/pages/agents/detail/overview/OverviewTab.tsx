@@ -3,6 +3,7 @@ import { formatDatetime } from '@/utils/dayjs'
 import { formatReviewRate } from '../../list/agentListModel'
 import { useAgentDetail } from '../AgentDetailContext'
 import ManageAgent from './ManageAgent'
+import ReadingLimit from './ReadingLimit'
 import SeeHowItWorks from './SeeHowItWorks'
 
 /** First tab: the "See how it works" panel, then what the agent uses and where it is used. */
@@ -90,6 +91,8 @@ export default function OverviewTab() {
             ) : null}
           </ul>
         </section>
+
+        {can('edit') ? <ReadingLimit /> : null}
 
         <ManageAgent
           can={can}

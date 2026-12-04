@@ -38,8 +38,11 @@ logger = logging.getLogger("orchestrator.agent_builder")
 
 router = APIRouter(prefix="/internal/agent-builder", tags=["agent-builder-drafts"], dependencies=[Depends(require_key)])
 
-READ_SECTIONS = ("instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records")
-WRITE_SECTIONS = ("instructions", "skills", "rules", "checks", "formula_tools")
+READ_SECTIONS = ("instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records", "limits")
+WRITE_SECTIONS = ("instructions", "skills", "rules", "checks", "formula_tools", "limits")
+# "Reading limit": the token budget of one run, offered as named levels (smallest first). The highest a save may pick is the server's
+# ``agent_builder_max_reading_level``.
+READING_LEVELS = {"standard": 120_000, "large": 300_000, "very_large": 600_000}
 # Sections written only by the per-tool routes of ``connector_tools_api.py`` (not in the draft view's section list): section -> definition key.
 CONNECTOR_SECTIONS = {"http_tools": "http_tools", "agent_tools": "agent_tools"}
 INSTRUCTIONS_MAX = 100_000        # characters
@@ -180,12 +183,29 @@ async def _resolved(repo: Any, version: dict[str, Any]) -> dict[str, Any]:
         return {"rulebooks": {}, "resources": {}}
 
 
+def _max_level() -> str:
+    from app.config import get_settings
+
+    level = str(getattr(get_settings(), "agent_builder_max_reading_level", "large") or "large")
+    return level if level in READING_LEVELS else "large"
+
+
+def limits_view(budget: Optional[int]) -> dict[str, Any]:
+    """The agent's reading limit: the level it matches, ``custom`` for another number, ``none`` when it has no budget."""
+    level = "none" if budget is None else next((n for n, t in READING_LEVELS.items() if t == budget), "custom")
+    names = list(READING_LEVELS)
+    allowed = names[: names.index(_max_level()) + 1]
+    return {"level": level, "token_budget": budget, "levels": [{"level": n, "token_budget": READING_LEVELS[n], "allowed": n in allowed} for n in names]}
+
+
 async def section_value(repo: Any, version: dict[str, Any], section: str) -> Any:
     """The value of one section of the version's definition, in the shape the editor reads and (for the writable ones) writes."""
     from app.agent_builder.definition import definition_from_dict
 
     d = definition_from_dict(version["definition"])
     raw = d.to_dict()
+    if section == "limits":
+        return limits_view(d.model.params.token_budget)
     if section == "instructions":
         return {"text": d.instructions, "chars": len(d.instructions), "tokens_estimate": _tokens(d.instructions)}
     if section == "skills":
@@ -269,6 +289,16 @@ def build_candidate(head_definition: dict[str, Any], section: str, value: Any) -
     elif section in ("skills", "rules"):
         issues = _validate_item_list(section, value)
         raw[section] = value
+    elif section == "limits":
+        level = value.get("level") if isinstance(value, dict) and set(value) == {"level"} else None
+        allowed = [x["level"] for x in limits_view(None)["levels"] if x["allowed"]]
+        if level not in allowed:
+            raise _refuse(422, "invalid", issues=[_issue("limits.level", f"the reading limit must be one of: {', '.join(allowed)}")])
+        model = dict(raw.get("model") or {})
+        params = {k: v for k, v in (model.get("params") or {}).items() if k != "token_ceiling"}  # the ceiling follows the budget
+        params["token_budget"] = READING_LEVELS[level]
+        model["params"] = params
+        raw["model"] = model
     elif section == "checks":  # the Checks editor (P4-4): checks_model.prepare_save recompiles builder checks and runs the import's static checks
         from app.agent_builder.checks_model import prepare_save
 
@@ -456,7 +486,7 @@ async def draft_put_section(tenant_id: str, slug: str, section: str, request: Re
 
     _section_or_404(section)
     if section not in WRITE_SECTIONS:
-        raise _refuse(422, "section_read_only", section=section, detail="Only instructions, skills, rules, checks and formula tools can be saved here.")
+        raise _refuse(422, "section_read_only", section=section, detail="Only instructions, skills, rules, checks, formula tools and limits can be saved here.")
     body = await _body(request, SectionBody)
     expected = _etag_from(request, body.etag)
     note = _note(body.note)

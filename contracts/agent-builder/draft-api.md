@@ -2,6 +2,10 @@
 
 What the node panel (and later the Agents area) uses to read an agent's definition and to save its **instructions, skills and rules**. The rest of the definition is readable only in this slice. All bodies are JSON, **snake_case** (the .NET API passes the agents answers through unchanged, like publish and rollback). Fixtures: `contracts/agent-builder/fixtures/draft/*.json` (real answers of the agents service; `draft.get.web.json` is `draft.get.json` plus the `used_by` block the .NET API adds). A test (`services/agents/tests/agent_builder/test_p4_draft_pg.py`) pins the shape of the editor view and the audit entries to them.
 
+## Reading limit (section `limits`)
+
+`GET .../draft/sections/limits` answers `{level, token_budget, levels: [{level, token_budget, allowed}]}`; `level` is `standard`, `large`, `very_large`, `custom` or `none`. `PUT` takes `value: {level}` and writes `model.params.token_budget`. A level above the server's `agent_builder_max_reading_level` (default `large`) is refused (422 `invalid`).
+
 ## 1. Decisions this implements (Seth, 2026-11-16)
 * **Edits are agent-wide for the tenant** (one definition per tenant). The panel shows `used_by` (how many workflows have an Agent node on this agent) before Save. A **node-only** note stays the node setting `inputs.nodeNote` / `overrides.node_note` (1000 characters, appended to the instructions, recorded in the run); it is **not** part of this API.
 * **Instructions, skills and rules are typed data**: there is no "publish data" step. Price books and rule books are document uploads (resource revisions); not here.
