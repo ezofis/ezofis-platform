@@ -28,6 +28,9 @@ tools:
 - find_record
 - search_tickets
 - submit_output
+# The answer is refused until the earlier tickets were searched: a duplicate invoice must never be missed because the model skipped it.
+required_tools:
+- search_tickets
 # The PO master the agent may read (find_record). "PO Master" is the AP agent's standard form; a workflow with another master
 # (for example "Invoice Process_MF") sets its form name here when the agent is installed for it. Read only.
 records:
