@@ -33,9 +33,9 @@ const ClassificationAgentNodeSettings = lazy<
 const OCRAgentNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
   () => import('./settings/OCRAgentNodeSettings'),
 )
-const ManualUserNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
-  () => import('./settings/ManualUserNodeSettings'),
-)
+const ManualUserNodeSettings = lazy<
+  React.ComponentType<{ chrome?: PanelChrome; node: Node }>
+>(() => import('./settings/ManualUserNodeSettings'))
 const EndNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
   () => import('./settings/EndNodeSettings'),
 )
@@ -59,6 +59,7 @@ import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
 import { parseOAuthConnectionSuccess } from '@/pages/workflows/utils/oauthAuthorize'
 import cn from '@/utils/cn'
+import type { PanelChrome } from './panel-shell/types'
 import useWorkflowStore from '../stores/useWorkflowStore'
 import { getNodeToolType, NODE_TOOL_TYPE } from '../utils/nodeToolTypes'
 import {
@@ -285,6 +286,33 @@ function PropertiesPanel({
   // --- NODE VIEW ---
   if (!node) return null // Should be unreachable given first check, but safe
 
+  const hasIncoming = edges.some((e) => e.target === node.id)
+  const isRootTrigger = !hasIncoming && node.data.type === 'trigger'
+  const isSuccessNode = node.data.label === 'Workflow Success'
+  const canDelete = !isRootTrigger && !isSuccessNode
+
+  const handleDelete = () => {
+    setNodes((nodes) => nodes.filter((n) => n.id !== node.id))
+    onClose()
+  }
+
+  const deselectAndClose = () => {
+    setNodes((nodes) =>
+      nodes.map((n) => (n.id === node.id ? { ...n, selected: false } : n)),
+    )
+    onClose()
+  }
+
+  const handleCancel = () => {
+    restoreBlockSla()
+    deselectAndClose()
+  }
+
+  const handleSave = () => {
+    if (!validateBlockSla()) return
+    deselectAndClose()
+  }
+
   // Common header for all nodes
   const NodeHeader = (
     <div className='flex items-center justify-between gap-2 border-b border-gray-2 px-4 py-3'>
@@ -380,24 +408,15 @@ function PropertiesPanel({
               </button>
             </div>
             {/* Delete Node Button */}
-            {(() => {
-              const hasIncoming = edges.some((e) => e.target === node.id)
-              const isRootTrigger = !hasIncoming && node.data.type === 'trigger'
-              const isSuccessNode = node.data.label === 'Workflow Success'
-              if (isRootTrigger || isSuccessNode) return null
-              return (
-                <button
-                  className='flex h-7 w-7 items-center justify-center rounded-md text-gray-8 transition-colors hover:bg-red-1 hover:text-red-9'
-                  title='Delete Step'
-                  onClick={() => {
-                    setNodes((nodes) => nodes.filter((n) => n.id !== node.id))
-                    onClose()
-                  }}
-                >
-                  <Icon className='h-4 w-4' name='lucide:trash-2' />
-                </button>
-              )
-            })()}
+            {canDelete && (
+              <button
+                className='flex h-7 w-7 items-center justify-center rounded-md text-gray-8 transition-colors hover:bg-red-1 hover:text-red-9'
+                title='Delete Step'
+                onClick={handleDelete}
+              >
+                <Icon className='h-4 w-4' name='lucide:trash-2' />
+              </button>
+            )}
           </>
         )}
         <button
@@ -415,30 +434,14 @@ function PropertiesPanel({
       <Button
         className='text-gray-10 hover:bg-gray-2 hover:text-gray-13'
         variant='ghost'
-        onClick={() => {
-          restoreBlockSla()
-          setNodes((nodes) =>
-            nodes.map((n) =>
-              n.id === node.id ? { ...n, selected: false } : n,
-            ),
-          )
-          onClose()
-        }}
+        onClick={handleCancel}
       >
         Cancel
       </Button>
       <Button
         className='px-6 shadow-sm transition-all active:scale-95'
         color='primary'
-        onClick={() => {
-          if (!validateBlockSla()) return
-          setNodes((nodes) =>
-            nodes.map((n) =>
-              n.id === node.id ? { ...n, selected: false } : n,
-            ),
-          )
-          onClose()
-        }}
+        onClick={handleSave}
       >
         Save
       </Button>
@@ -741,11 +744,44 @@ function PropertiesPanel({
     )
   }
 
-  // Render Manual User node settings panel
-  if (
-    toolType === NODE_TOOL_TYPE.MANUAL_USER ||
-    toolType === NODE_TOOL_TYPE.FORM_SUBMISSION
-  ) {
+  // Human task: drawn in the tabbed panel shell, which owns its own header and footer.
+  if (toolType === NODE_TOOL_TYPE.MANUAL_USER) {
+    const chrome: PanelChrome = {
+      icon: (node.data.icon as string) || 'lucide:user',
+      iconColor: node.data.iconColor as string | undefined,
+      title: (node.data.label as string) || '',
+      onCancel: handleCancel,
+      onClose,
+      onDelete: canDelete ? handleDelete : undefined,
+      onNext: hasNext ? handleNext : undefined,
+      onPrev: hasPrev ? handlePrev : undefined,
+      onRename: (label) =>
+        setNodes((nodes) =>
+          nodes.map((n) =>
+            n.id === node.id ? { ...n, data: { ...n.data, label } } : n,
+          ),
+        ),
+      onSave: handleSave,
+    }
+    return (
+      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
+        <PanelResizeHandle />
+        <div className='min-h-0 flex-1'>
+          <Suspense
+            key={node.id}
+            fallback={
+              <div className='p-6 text-gray-10'>Loading settings...</div>
+            }
+          >
+            <ManualUserNodeSettings chrome={chrome} node={node} />
+          </Suspense>
+        </div>
+      </div>
+    )
+  }
+
+  // Render Form Submission (start) node settings panel
+  if (toolType === NODE_TOOL_TYPE.FORM_SUBMISSION) {
     return (
       <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
         <PanelResizeHandle />
