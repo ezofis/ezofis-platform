@@ -16,6 +16,8 @@ export interface AgentReleaseRunBody {
   apply: boolean
   sourceSlug: string
   targetSlug: string
+  /** The description clients read (empty = the source agent's own). */
+  description?: string
   name?: string
   overwriteTenantEdits?: boolean
   version?: number
@@ -49,6 +51,7 @@ export interface CurrentRelease {
   source_slug: string
   target_slug: string
   version: number
+  description?: string
   released_at?: string
   released_by?: string
 }

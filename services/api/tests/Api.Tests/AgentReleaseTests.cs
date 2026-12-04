@@ -132,15 +132,30 @@ public class AgentReleaseTests
     }
 
     [Fact]
+    public async Task TheDescriptionClientsRead_GoesToTheReleaseRecordAndEveryClient()
+    {
+        var client = new Client
+        {
+            Answer = (method, _) => method == HttpMethod.Put
+                ? new AiGatewayReply(200, """{"version":1}""")
+                : Installed("updated"),
+        };
+        var request = Request(apply: true) with { Description = "Reads supplier invoices." };
+        await Service(client).RunAsync(request, "s", default);
+        Assert.All(client.Sent, s => Assert.Equal("Reads supplier invoices.", s.Body!["description"]!.GetValue<string>()));
+    }
+
+    [Fact]
     public async Task ANewTenant_GetsTheCurrentReleases()
     {
         var client = new Client
         {
             Answer = (method, path) => path.EndsWith("/releases/current")
-                ? new AiGatewayReply(200, """{"releases":[{"source_slug":"ap-invoice-2","target_slug":"ap-invoice","name":"AP Invoice","version":2}]}""")
+                ? new AiGatewayReply(200, """{"releases":[{"source_slug":"ap-invoice-2","target_slug":"ap-invoice","name":"AP Invoice","version":2,"description":"Reads supplier invoices."}]}""")
                 : Installed("created"),
         };
         await Service(client).InstallCurrentAsync(ClientA, default);
+        Assert.Equal("Reads supplier invoices.", client.Sent.Single(s => s.Method == HttpMethod.Post).Body!["description"]!.GetValue<string>());
         var install = client.Sent.Single(s => s.Method == HttpMethod.Post);
         Assert.Equal($"tenants/{ClientA}/agent-builder/releases/install", install.Path);
         Assert.True(install.Body!["apply"]!.GetValue<bool>());
