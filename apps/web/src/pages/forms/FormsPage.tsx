@@ -26,7 +26,10 @@ import CustomFilter from '@/components/common/CustomFilter'
 import FormStatusBadge from '@/components/common/FormStatusBadge'
 import FormTypeBadge from '@/components/common/FormTypeBadge'
 import PushToAppMenuItem from '@/features/sandbox/PushToAppMenuItem'
-import { useFormStore } from '@/pages/form-builder/store/formStore'
+import {
+  type FormType,
+  useFormStore,
+} from '@/pages/form-builder/store/formStore'
 import useSettingsOriginBreadcrumbs from '@/pages/settings/hooks/useSettingsOriginBreadcrumbs'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
@@ -589,8 +592,10 @@ const FormsPage = () => {
     setExpandState(true)
   }, [setExpandState])
 
-  const openFormBuilder = () => {
+  const openFormBuilder = (formType?: FormType | null) => {
     useFormStore.getState().resetForm()
+    // Keep the type chosen before entering the builder (reset gives WORKFLOW)
+    if (formType) useFormStore.getState().setFormType(formType)
     navigate({ to: '/form-builder' })
   }
 
@@ -744,7 +749,7 @@ const FormsPage = () => {
             pageSize={pageSize}
             table={table}
             totalItems={totalItems}
-            onCreate={openFormBuilder}
+            onCreate={() => openFormBuilder()}
             onPageChange={setPage}
             onPageSizeChange={setPageSize}
             onReload={refetch}
