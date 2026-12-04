@@ -65,6 +65,8 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<IWorkflowJsonStorageService, WorkflowJsonStorageService>();
         services.AddScoped<IFormJsonStorageService, FormJsonStorageService>();
         services.AddScoped<IFormService, FormService>();
+        services.AddScoped<IFormDesignStore, FormDesignStore>();
+        services.AddScoped<IFormDesignService, FormDesignService>();
         services.AddScoped<IFormEntryService, FormEntryService>();
         services.AddScoped<IEzfbEntryIdMigrationService, EzfbEntryIdMigrationService>();
         services.AddScoped<IWorkflowTicketSearchService, WorkflowTicketSearchService>();

@@ -9,6 +9,8 @@ using SaaSApp.Api.Services;
 using SaaSApp.Security;
 using SaaSApp.Workflow.Application.Contracts;
 using SaaSApp.Workflow.Application.Forms;
+using SaaSApp.Workflow.Application.Forms.Design;
+using SaaSApp.Workflow.Infrastructure.Services;
 
 namespace SaaSApp.Api.Controllers;
 
@@ -22,17 +24,23 @@ public sealed class FormController : ControllerBase
     private readonly IFormEntryService _formEntryService;
     private readonly IFormMasterFileUploadService _formMasterFileUpload;
     private readonly IPortalMasterLookupAccess _portalMasterLookup;
+    private readonly IFormJsonStorageService _formJsonStorage;
+    private readonly IFormDesignStore _designStore;
 
     public FormController(
         IFormService formService,
         IFormEntryService formEntryService,
         IFormMasterFileUploadService formMasterFileUpload,
-        IPortalMasterLookupAccess portalMasterLookup)
+        IPortalMasterLookupAccess portalMasterLookup,
+        IFormJsonStorageService formJsonStorage,
+        IFormDesignStore designStore)
     {
         _formService = formService;
         _formEntryService = formEntryService;
         _formMasterFileUpload = formMasterFileUpload;
         _portalMasterLookup = portalMasterLookup;
+        _formJsonStorage = formJsonStorage;
+        _designStore = designStore;
     }
 
     /// <summary>
@@ -176,7 +184,10 @@ public sealed class FormController : ControllerBase
         }
     }
 
-    /// <summary>Update an existing form from designer JSON (v5 PUT /api/form/{id}).</summary>
+    /// <summary>
+    /// Update an existing form from designer JSON (v5 PUT /api/form/{id}). Optional <c>If-Match</c> with the <c>etag</c> of
+    /// <c>GET /api/form/{id}</c>: 409 <c>stale_etag</c> when the form changed since.
+    /// </summary>
     [HttpPut("{id}")]
     [Consumes("application/json")]
     [ProducesResponseType(typeof(string), StatusCodes.Status200OK)]
@@ -210,6 +221,17 @@ public sealed class FormController : ControllerBase
         {
             if (await DenyUnlessAsync(id, a => a.CanEditForm, CannotEditFormMessage, cancellationToken) is { } denied)
                 return denied;
+
+            // Held until the save is done, so the field-level design routes cannot write in between.
+            var ifMatch = Request.Headers.IfMatch.FirstOrDefault();
+            await using var gate = await _designStore.LockAsync(id, cancellationToken);
+            if (!string.IsNullOrWhiteSpace(ifMatch) && await _formService.GetByIdAsync(id, cancellationToken) is { } current)
+            {
+                var etag = FormDesignDocument.Etag(await _formJsonStorage.GetFormJsonAsync(current.Id, cancellationToken) ?? "");
+                if (!FormDesignDocument.Matches(ifMatch, etag))
+                    return Conflict(FormDesignController.Error(FormDesignService.Stale(etag)));
+            }
+
             var result = await _formService.UpdateFormAsync(id, formJson, designerRaw, cancellationToken);
 
             return result.Status switch
@@ -718,6 +740,12 @@ public sealed class FormController : ControllerBase
             var result = await _formService.GetByIdAsync(id, cancellationToken);
             if (result == null)
                 return NotFound();
+            if (await _formJsonStorage.GetFormJsonAsync(result.Id, cancellationToken) is { } stored)
+            {
+                result = result with { Etag = FormDesignDocument.Etag(stored) };
+                Response.Headers.ETag = $"\"{result.Etag}\"";
+            }
+
             return Ok(result);
         }
         catch (InvalidOperationException ex)
