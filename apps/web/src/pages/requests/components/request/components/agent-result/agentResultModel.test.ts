@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  apResultAgentData,
   buildCompareRows,
   buildSections,
   chipForRun,
@@ -327,5 +328,43 @@ describe('ticket header result chip', () => {
     }
     expect(genericHeaderFacts([chipped]).decision).toBe('Qualified')
     expect(genericHeaderFacts([]).decision).toBe('')
+  })
+})
+
+describe('apResultAgentData (generic step with apResult on)', () => {
+  const header = {
+    amount: 911.25,
+    currency: 'USD',
+    decision: 'Matched',
+    insight: 'Run insight',
+    score: 100,
+  }
+
+  it('keeps the whole AP result row so the AP cards can read it', () => {
+    const row = {
+      back_order: [],
+      debug: { 'Side-by-side Line Item matching': [{ line: 1 }] },
+      decision: 'MATCHED',
+      invoice_errors: [],
+      po_row: { source: 'EZOFIS DB' },
+      reason: 'The overall matching score is 100%.',
+      score: 98,
+    }
+    expect(apResultAgentData(row, header)).toEqual(row)
+  })
+
+  it('fills only missing decision, reason and score from the run', () => {
+    const data = apResultAgentData({ invoice_errors: [], reason: '' }, header)
+    expect(data).toMatchObject({
+      decision: 'Matched',
+      invoice_errors: [],
+      reason: 'Run insight',
+      score: 100,
+    })
+  })
+
+  it('is null without an AP result row (header-only data stays)', () => {
+    expect(apResultAgentData(undefined, header)).toBeNull()
+    expect(apResultAgentData({}, header)).toBeNull()
   })
 })
