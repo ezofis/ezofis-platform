@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { oauthSettings, type OAuthSettings } from './auth/oauth.js';
 
 /** Settings of the MCP server (design section 3.4). All come from the environment; nothing is read from files. */
 export interface Config {
@@ -35,6 +36,8 @@ export interface Config {
   /** Confirmation tokens are valid this long. */
   confirmTtlMs: number;
   version: string;
+  /** OAuth browser sign-in (design 4.6). Null: keys only. */
+  oauth: OAuthSettings | null;
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -73,5 +76,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     sessionCacheMs: int(env['MCP_SESSION_CACHE_MS'], 30_000),
     confirmTtlMs: int(env['MCP_CONFIRM_TTL_MS'], 10 * 60_000),
     version: env['MCP_VERSION'] ?? '0.1.0',
+    oauth: oauthSettings(env),
   };
 }

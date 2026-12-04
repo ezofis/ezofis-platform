@@ -31,10 +31,17 @@ claude mcp add --transport http ezofis http://localhost:8100/mcp --header "Autho
 | `EZOFIS_PUBLIC_BASE` | empty | App address used in links |
 | `Mcp__Enabled` | `true` | Platform kill switch: `false` answers 503 on `/mcp` |
 | `Mcp__AllowedOrigins` | empty | Comma-separated browser origins allowed; empty refuses every `Origin` header |
+| `Mcp__OAuth__Enabled` | `false` | OAuth browser sign-in (design 4.6). Set the three `Mcp__OAuth__*` values the same on the API |
+| `Mcp__OAuth__Issuer` | empty | The web app's origin (https, no path). The API publishes the authorization server metadata there |
+| `Mcp__OAuth__Resource` | empty | This server's endpoint, e.g. `https://mcp.ezofis.com/mcp` |
 | `PORT` | `8100` | |
 | `MCP_TOOLS_PATH` | `generated/tools.json` | Tool catalogue, baked into the image |
 | `MCP_STANDALONE_STREAM` | `false` | Offer the optional GET event stream. Off, `GET /mcp` answers 405 (the spec allows it) and everything the server sends rides on the POST that caused it. Keep it off behind an HTTP/2 front end such as Azure: Node's `fetch` leaves a POST stuck behind the open stream (found on nonprod, #788) |
 | `LOG_LEVEL` | `info` | |
+
+With OAuth on, `/mcp` also accepts `ezo_` access tokens (passed to the API as `X-Mcp-Access-Token`), serves
+`/.well-known/oauth-protected-resource` (and `.../mcp`) and names it in `WWW-Authenticate`. A session stays open when its
+token is refreshed; a confirmation token or idempotency key issued before the refresh no longer matches. MCP keys work as before.
 
 ## Layout
 
