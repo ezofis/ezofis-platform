@@ -1,0 +1,50 @@
+# Mobile code map (moved from apps/mobile/CLAUDE.md)
+
+Read when you need detail; the rules are in `apps/mobile/CLAUDE.md`.
+
+## Code map
+- `src/api.js`: `API_BASE` (`https://dev.ezofis.com/api` for every build, store releases included, since 6.2.1, unless `VITE_API_BASE` is set; local dev uses `/api` through the Vite proxy; `WEB_HOST` is the matching web address shown in messages), sign-in (`loggedFrom: "MOBILE"`, 2FA, tenants), session storage, `authed()` (Bearer + `X-Tenant-Id`). Refresh tokens (API `EzofisAuth:RefreshTokens`): a mobile sign-in may return one; `refreshSession()` swaps it for a new pair shortly before the access token ends or on a 401 (one at a time; the request is retried once), and Sign out revokes it. Without one the session ends with the 1-day access token. A refused refresh or a 401 that can't be refreshed dispatches `SESSION_EXPIRED` (→ Welcome back).
+- `src/wf.js`: Workflow API client `wfApi`. Also:
+  - meta and form cache (`getMeta`, `getForm`);
+  - `toCard`, `formView`, `actionsFor` (rules: `proceedAction`, `buttonColor`);
+  - `tabsFor` (`settings.general.requestTabs`), line items, hidden technical fields, `canStart`.
+- `src/controls.jsx`: shared field controls (type → kind, value shapes as the web stores them, display, empty / format checks). Used by New request, the approver's Edit form and MetaForm; add new field types here first. Also the settings rules (`ruleError`, `limits`: content rule, length, number range / decimals, date and time limits), prefix / suffix, help text and tooltip, and the shared `SignaturePad` (also used for signing PDFs).
+- `src/scan.js`: QR / barcode from a camera photo (BarcodeDetector, else `@zxing/library` loaded on demand) and `forKind` to fit the scanned text to the field. `tests/e2e/fixtures/make_qr.cjs` writes test QR images.
+- `src/formRules.js`: show / read-only / mandatory conditions from the field settings (`enableSettings`, `readonlySettings`, `mandatorySettings`, `settings.logic`, form `settings.rules`), ported from the web `ruleEngine.ts`, for fields and sections (panels); rules may name fields by id, `jsonId` or `name`.
+- `src/formEngine.js`: New-request form with web-form parity: defaults, master-data options, cascades, formulas, conditional required, OCR fill, payload.
+- `src/i18n.js` + `src/locales/{ar,hi,fr}.js`: app languages (English, Arabic right to left, Hindi, French). `t('English text', vars)` with the English text as key; Settings → Language; `<html lang dir>`. Server content (workflow / form / folder names, action labels) is never translated. How to add or review texts: `docs/translations.md`.
+- `src/store.jsx`: app state. `live` = signed in, otherwise sample data from `src/data.js`. `bumpLive()` refreshes live screens.
+- `src/repo.js`: repository (Folders) client `repoApi`: browse tree, items query, metadata/delete, staged files (index list, save, export, delete), bulk upload jobs (tracked on the device per tenant). `docApi` (MOBILE_APP_REPOSITORY_API): intelligent upload (classify → OCR → stage → archive), AI summary + `parseSummary`, share / revoke / shared with me, sign requests and signing.
+- `src/notifications.js`: server notifications (MOBILE_APP_NOTIFICATIONS_API: GET /api/notifications, PATCH …/read, DELETE …), `relTime` for the `minutesAgo(N)` codes, `toItem`. The store's `notifs` is the server list when signed in (`refreshNotifs`, `markRead`, `removeNotif`).
+- `src/background.js` + `public/runners/inbox.js`: background inbox check with `@capacitor/background-runner` (Android WorkManager, about every 15 minutes, also while the app is closed). The app passes the session and the requests already shown; the runner posts a phone notification for new ones. No-op on the web and in the SDK-free test APK.
+- `src/LiveWatcher.jsx`: auto-refresh poller (45 s while open, 2 min in the background). Adds new requests to in-app notifications and sends a phone notification.
+- `src/notify.js`: phone notifications. Capacitor LocalNotifications, or the test-APK `prompt('ezofis:…')` bridge, or the Web Notification API.
+- `src/screens/`:
+  - `Assistant.jsx`: the landing screen at `/app/home` (assistant first: greeting, what's waiting, first actions under +, message box → `/app/ask`, sample answers when not signed in). Opened with ✨ from another page (`?from=folders|requests|dashboard`, see `assistantFrom` in `ui.jsx`), the + menu suggests things for that page and is open on arrival;
+  - `Home.jsx`: the Dashboard page at `/app/dashboard` (LiveHome / SampleHome: only Updates for you, Quick actions and the Dashboard figures; the assistant lives on `/app/home`);
+  - `LiveWorkflow.jsx`: inbox list, ticket detail, actions;
+  - `NewRequest.jsx`: new request;
+  - `FileViewer.jsx` + `OfficeViewers.jsx`: in-app viewers for pdf, image, eml, msg, docx, xlsx, pptx;
+  - `LiveFolders.jsx`: Folders on the repository API (repositories, tree, files, upload with OCR progress, review & export); `Folders.jsx` keeps the sample screens;
+  - `MetaForm.jsx`: repository metadata form from the field definitions (GET /repositories/{id}): typed controls, predefined / unique / master options with cascades, required, read-only, tables. Used by Review & export and Intelligent upload (Edit details is web-only);
+  - `DocActions.jsx`: Share sheet and Request signatures sheet (not used in the app now: the file menu keeps only Delete, sharing is the share icon at the top), signature status, To sign list (`/app/sign`), signing screen with signature pad (`/app/sign/:id`), intelligent upload, Shared with me;
+  - `AskAiChat.jsx`: Ask EZOFIS AI chat (Repository Assistant API, `src/assistant.js`); `AskAi.jsx`: the sample-data ask sheet used by the Assistant page;
+  - `More.jsx`: Notifications, Settings;
+  - `Onboarding.jsx`: splash, signed-out screens (Welcome for a new phone; Welcome back when `lastLogin` in `api.js` remembers the last account: email, organization, name and sign-in method, never a token or password), login (starts from `?via=google|microsoft` or `?continue=1`), 2FA. A session that ends goes to Welcome back.
+- `apk-shell/`: hand-written DEX/manifest/arsc builder plus APK v2 signer, for test APKs without the Android SDK.
+  - Classes: `MainActivity` (WebView) and `FileChooserClient`, which handles file upload (`onShowFileChooser`) and the notification bridge (`onJsPrompt`).
+  - It is not the release path: release builds come from `android/` (Capacitor + Gradle).
+
+## UI conventions
+- **Theme:** purple `#643094` / `#8300E6`, teal `#0A7C89`. Fonts: Poppins for body text, `var(--head)` for headings. Tokens are in `src/styles.css`.
+- **Layout:**
+  - Phones: side menu (`SideMenu` in `ui.jsx`): ☰ on the top-level pages (`MENU_ROOTS`) or swipe right; detail pages keep Back. No bottom tabs. Menu: Assistant, Dashboard, Inbox, New request, Folders; bell and Settings in the header; Sign out (confirmed, `useSignOut` in `signOut.js`) at the bottom.
+  - Every signed-in page except the assistant shows ✨ (`AssistantBtn`) in its top bar to go back to the assistant.
+  - 768 px and up: navigation rail.
+  - 960 px and up: split view.
+  - Test at 320, 390 and 1024 px wide.
+- **File page:** the AI summary sits inside the page, between the file and its metadata; the floating AI Summary button scrolls to it. Overlays are only for the assistant chat. The file menu keeps only Delete (by permission).
+- **Text:** user-facing app text goes through `t()` (`src/i18n.js`) with an entry in all three locale files. Arabic is right to left: prefer layouts that mirror on their own (flex, gap); fixed left/right positions need a `[dir="rtl"]` rule (end of `styles.css`); arrows that point forward/back are flipped by `Icon`.
+- **Platform styles:** iOS and Android differ via `document.documentElement.dataset.platform`.
+- **Refresh buttons:** use `RefreshBtn` (`ui.jsx`). It spins from the tap until the API calls it started have answered (`apiBusy()` in `api.js`).
+- **Long text:** workflow action labels wrap (long ones get a wider column and up to three lines), then end with "…". Search text echoed on screen goes through `clip()` (50 characters, then "…").
