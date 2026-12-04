@@ -87,47 +87,38 @@ const missingCellMessage = (rowIndex: number, col: any) =>
 
 /**
  * The required cells of a TABLE / DYNAMIC_TABLE as it is shown: how many there
- * are, a message for each one still empty, and the empty column names of each
- * incomplete row (to show the user what is left). An untouched table shows one
+ * are and a message for each one still empty. An untouched table shows one
  * blank row; a "From a field" table shows none while that number is empty or 0.
  */
 export function getRequiredTableCells(
   field: any,
   value: any,
   formModel: Record<string, any> = {},
-): {
-  missing: string[]
-  missingRows: Array<{ columns: string[]; rowIndex: number }>
-  requiredCount: number
-} {
+): { missing: string[]; requiredCount: number } {
   const specific = field?.settings?.specific || {}
   const missing: string[] = []
-  const missingRows: Array<{ columns: string[]; rowIndex: number }> = []
   let requiredCount = 0
   if (
     specific.rowsType === 'FROM_FIELD' &&
     getRowCountFromField(specific, formModel) === 0
   ) {
-    return { missing, missingRows, requiredCount }
+    return { missing, requiredCount }
   }
 
   const cols = specific.tableColumns || []
   const rows = Array.isArray(value) && value.length > 0 ? value : [{}]
   rows.forEach((row: any, rowIndex: number) => {
     const ruleStates = getRowCellRuleStates(cols, row || {})
-    const columns: string[] = []
     for (const col of cols) {
       if (!isCellRequired(col, ruleStates)) continue
       requiredCount += 1
       const cell = row?.[col.id] ?? (col.name ? row?.[col.name] : undefined)
       if (isRuntimeValueEmpty(cell, col)) {
         missing.push(missingCellMessage(rowIndex, col))
-        columns.push(getEffectiveColumnLabel(col))
       }
     }
-    if (columns.length > 0) missingRows.push({ columns, rowIndex })
   })
-  return { missing, missingRows, requiredCount }
+  return { missing, requiredCount }
 }
 
 /**

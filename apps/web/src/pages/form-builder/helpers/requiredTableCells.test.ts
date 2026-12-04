@@ -31,7 +31,6 @@ describe('getRequiredTableCells', () => {
     const rows = [{ size: '36' }, { note: 'left' }]
     expect(getRequiredTableCells(openings, rows, { count: 2 })).toEqual({
       missing: ['Row 2: size is required and cannot be empty'],
-      missingRows: [{ columns: ['size'], rowIndex: 1 }],
       requiredCount: 2,
     })
   })
@@ -46,7 +45,6 @@ describe('getRequiredTableCells', () => {
     for (const count of [undefined, '', 0]) {
       expect(getRequiredTableCells(openings, [], { count })).toEqual({
         missing: [],
-        missingRows: [],
         requiredCount: 0,
       })
     }

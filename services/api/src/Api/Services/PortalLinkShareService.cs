@@ -196,30 +196,45 @@ public sealed class PortalLinkShareService : IPortalLinkShareService
         }
     }
 
+    /// <summary>The same layout as the other EZOFIS emails: centred logo and heading, one bordered box, grey note.</summary>
     private static string BuildBody(string portalName, string link, string message, string? senderName)
     {
         var sender = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(senderName) ? "Someone" : senderName.Trim());
         var portal = WebUtility.HtmlEncode(portalName);
         var url = WebUtility.HtmlEncode(link);
+        const string text = "font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1f2328;text-align:left;";
         var note = message.Length == 0
             ? ""
-            : $"""<p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#333;white-space:pre-wrap;">{WebUtility.HtmlEncode(message)}</p>""";
+            : $"""
+                <tr><td style="padding:8px 24px;{text}">
+                  <p style="margin:0;padding:2px 0 2px 12px;border-left:3px solid #d0d7de;white-space:pre-wrap;word-break:break-word;">{WebUtility.HtmlEncode(message)}</p>
+                </td></tr>
+                """;
 
         return $"""
             <!DOCTYPE html>
             <html>
-            <body style="margin:0;padding:0;background:#ffffff;font-family:Arial,Helvetica,sans-serif;color:#222222;">
-              <div style="max-width:560px;margin:0 auto;padding:28px 20px;">
-                <div style="margin-bottom:28px;">
-                  <img src="{EzofisOtpMail.LogoUrl}" alt="EZOFIS" width="160" style="display:block;border:0;height:auto;" />
-                </div>
-                <p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#333;">{sender} shared the <strong>{portal}</strong> portal with you. Use it to submit your request.</p>
-                {note}
-                <p style="margin:0 0 24px;">
-                  <a href="{url}" style="display:inline-block;padding:12px 22px;background:#111111;color:#ffffff;text-decoration:none;border-radius:4px;font-size:14px;font-weight:600;">Open the portal</a>
-                </p>
-                <p style="margin:0;font-size:13px;line-height:1.5;color:#555;word-break:break-all;">{url}</p>
-              </div>
+            <body style="margin:0;padding:0;background:#ffffff;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;">
+                <tr>
+                  <td align="center" style="padding:48px 16px 32px;">
+                    <img src="{EzofisOtpMail.LogoUrl}" alt="EZOFIS" width="160" style="display:block;border:0;height:auto;margin:0 auto 28px;" />
+                    <p style="margin:0 0 28px;font-family:Arial,Helvetica,sans-serif;font-size:22px;line-height:1.35;color:#1f2328;">You're invited to submit a request</p>
+                    <table role="presentation" width="520" cellpadding="0" cellspacing="0" style="max-width:520px;width:100%;border:1px solid #d0d7de;border-radius:6px;">
+                      <tr><td style="padding:22px 24px 8px;{text}">
+                        <p style="margin:0 0 12px;">Hello,</p>
+                        <p style="margin:0;">{sender} has invited you to submit a request through the <strong>{portal}</strong> portal.</p>
+                      </td></tr>
+                      {note}
+                      <tr><td align="left" style="padding:16px 24px 8px;text-align:left;">
+                        <a href="{url}" style="display:inline-block;padding:10px 20px;background:#1f2328;color:#ffffff;text-decoration:none;border-radius:6px;font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:bold;">Open portal</a>
+                      </td></tr>
+                      <tr><td style="padding:16px 24px 22px;{text}">Thanks,<br/>The EZOFIS Team</td></tr>
+                    </table>
+                    <p style="margin:28px 0 0;max-width:520px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#656d76;">You're receiving this email because {sender} shared this portal with you through EZOFIS. If you weren't expecting it, you can ignore this email.</p>
+                  </td>
+                </tr>
+              </table>
             </body>
             </html>
             """;

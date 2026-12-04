@@ -22,7 +22,6 @@ import ApprovalSignatures from './components/ApprovalSignatures'
 import ExtractedFieldCell from './components/ExtractedFieldCell'
 import FieldRenderer from './components/FieldRenderer'
 import MasterFillSync from './components/MasterFillSync'
-import MissingTableCells from './components/MissingTableCells'
 import {
   fillsFromElsewhere,
   getColumnSizeClass,
@@ -32,6 +31,7 @@ import {
   isFieldHidden,
   isFieldReadOnly,
   isFieldRequired,
+  PRESENTATIONAL_TYPES,
   resolveRuntimeFieldType,
 } from './utils/fieldRendering'
 import { getFirstReceivedAttachment } from './utils/gmailFormAttachment'
@@ -612,16 +612,6 @@ const WorkflowFormRenderer = ({
   // section while the user is on it.
   const [step, setStep] = useState(0)
   const currentStep = Math.min(step, Math.max(visiblePanels.length - 1, 0))
-  // Sections the user has opened. A section with only optional fields gets
-  // its tick once the user moved past it with something filled in.
-  const [visitedPanels, setVisitedPanels] = useState<string[]>([])
-  const currentPanelValue = visiblePanels[currentStep]?.value
-  useEffect(() => {
-    if (!currentPanelValue) return
-    setVisitedPanels((prev) =>
-      prev.includes(currentPanelValue) ? prev : [...prev, currentPanelValue],
-    )
-  }, [currentPanelValue])
   const stepTopRef = useRef<HTMLDivElement>(null)
   const goToStep = (next: number) => {
     setStep(next)
@@ -871,20 +861,6 @@ const WorkflowFormRenderer = ({
                     : undefined
                 }
               />
-              {/* Columns can be off screen, so say which cells are empty.
-                  A submit error under the table already lists them. */}
-              {['DYNAMIC_TABLE', 'TABLE'].includes(
-                resolveRuntimeFieldType(field),
-              ) &&
-                !viewOnly &&
-                !isFieldEffectiveReadOnly &&
-                !(hasAttemptedSubmit && fieldHasError(field)) && (
-                  <MissingTableCells
-                    field={field}
-                    formModel={formModel}
-                    value={formModel[field.id]}
-                  />
-                )}
             </div>
           )
         })}
@@ -925,7 +901,8 @@ const WorkflowFormRenderer = ({
         : 0,
       hasFilledField: visibleFields.some(
         (field: any) =>
-          !resolveEffectiveReadOnly(field) &&
+          // Headings and labels hold no answer
+          !PRESENTATIONAL_TYPES.has(resolveRuntimeFieldType(field)) &&
           isFieldFilled(field, formModel[field.id]),
       ),
       requiredCount: requiredFields.length,
@@ -1147,14 +1124,13 @@ const WorkflowFormRenderer = ({
                   const meta = getPanelMeta(visibleFields)
                   const isActive = idx === currentStep
                   // Required fields: ticked when all are filled. Optional-only
-                  // section: ticked once visited and at least one field is
-                  // filled (an empty optional section stays a plain number).
+                  // section: ticked when at least one field is filled (an
+                  // empty optional section stays a plain number).
                   const isComplete =
                     !isActive &&
                     (meta.requiredCount > 0
                       ? meta.completedCount === meta.requiredCount
-                      : meta.hasFilledField &&
-                        visitedPanels.includes(visiblePanels[idx].value))
+                      : meta.hasFilledField)
                   const sectionNumber = panelIndex + 1
                   const title =
                     panel.settings?.title || t`Section ${sectionNumber}`

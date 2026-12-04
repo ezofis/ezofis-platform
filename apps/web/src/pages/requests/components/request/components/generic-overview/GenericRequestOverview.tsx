@@ -1155,7 +1155,8 @@ const DocumentFormSplitLayout = ({
               {commentsNode}
             </div>
           ) : activeTab === 'history' && historyNode ? (
-            <div className='flex min-h-0 flex-1 flex-col px-4 pt-4'>
+            // History has no scroll of its own: this tab scrolls the list.
+            <div className='flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-4 pb-4'>
               {historyNode}
             </div>
           ) : activeTab === 'line_items' && lineItemsNode ? (
