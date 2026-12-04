@@ -1,6 +1,9 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SaaSApp.Api.Services;
+using SaaSApp.Api.Services.Files;
+using SaaSApp.Api.Services.Mcp;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Security;
 using SaaSApp.Workflow.Application.Contracts;
@@ -36,7 +39,10 @@ public sealed class PdfTemplatesController : ControllerBase
     public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken)
     {
         var result = await _templates.GetAsync(RequireTenantId(), id, cancellationToken);
-        return result is null ? NotFound() : Ok(result);
+        if (result is null)
+            return NotFound();
+        ContentEtag.Set(this, ContentEtagViews.Of(result));
+        return Ok(result);
     }
 
     [HttpPost]
@@ -61,19 +67,53 @@ public sealed class PdfTemplatesController : ControllerBase
     [ProducesResponseType(typeof(PdfTemplateDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Update(Guid id, [FromBody] PdfTemplateRequest? body, CancellationToken cancellationToken)
     {
         if (body is null)
             return BadRequest(new { error = "Request body is required." });
         try
         {
+            // Optional If-Match with the ETag of GET: 409 stale_etag when the template changed since.
+            var ifMatch = ContentEtag.IfMatch(this);
+            using var gate = ifMatch is null ? null : await ContentEtag.LockAsync($"pdf-template:{RequireTenantId()}:{id}", cancellationToken);
+            if (ifMatch is not null && await _templates.GetAsync(RequireTenantId(), id, cancellationToken) is { } current
+                && ContentEtag.Stale(ifMatch, ContentEtagViews.Of(current)) is { } stale)
+                return stale;
+
             var result = await _templates.UpdateAsync(RequireTenantId(), id, UserName(), body.ToDto(), cancellationToken);
-            return result is null ? NotFound() : Ok(result);
+            if (result is null)
+                return NotFound();
+            ContentEtag.Set(this, ContentEtagViews.Of(result));
+            return Ok(result);
         }
         catch (ArgumentException ex)
         {
             return BadRequest(new { error = ex.Message });
         }
+    }
+
+    /// <summary>
+    /// Make a PDF from a template and your values. The answer carries a signed download link (15 minutes), never the file.
+    /// </summary>
+    [HttpPost("{id:guid}/generate")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Generate(
+        Guid id, [FromBody] GeneratePdfRequest? body, [FromServices] PdfGenerationService generator, CancellationToken cancellationToken)
+    {
+        var tenantId = RequireTenantId();
+        var raw = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub") ?? User.FindFirstValue("oid");
+        if (!Guid.TryParse(raw, out var userId) || userId == Guid.Empty)
+            return Unauthorized(new { error = "unauthorized", message = "Sign in first." });
+        var template = await _templates.GetAsync(tenantId, id, cancellationToken);
+        if (template is null)
+            return NotFound(new { error = "not_found", message = "No such PDF template." });
+
+        var outcome = await generator.GenerateAsync(
+            tenantId, userId, McpCallContext.From(HttpContext) is not null, template, body ?? new GeneratePdfRequest(null, null),
+            $"{Request.Scheme}://{Request.Host}", cancellationToken);
+        return StatusCode(outcome.Status, outcome.Body);
     }
 
     [HttpDelete("{id:guid}")]

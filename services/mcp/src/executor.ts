@@ -455,13 +455,17 @@ export class Executor {
     }
     if (!res.ok) return err(this.apiError(res));
 
-    const marked = markUntrusted(res.body, m.untrusted_paths ?? [], `${tool.name} answer`);
+    const resEtag = res.headers.get('etag');
+    let marked = markUntrusted(res.body, m.untrusted_paths ?? [], `${tool.name} answer`);
+    // Clients show the model the answer, not `_meta`: put the ETag of a read where the update tool's `etag` input can use it (N-12).
+    if (resEtag && method === 'GET' && marked && typeof marked === 'object' && !Array.isArray(marked) && !('etag' in marked)) {
+      marked = { ...marked, etag: resEtag.replace(/^W\//, '').replace(/^"|"$/g, '') };
+    }
     const extra: string[] = [];
     if (m.poll) extra.push(`This runs in the background: wait for it with job_wait {kind: "${m.poll}", id: <the id in this answer>}.`);
     if (m.uses_model_tokens) extra.push('This used AI credits of the organization.');
     const meta: Record<string, unknown> = {};
     if (m.untrusted_paths?.length) meta['ezofis/untrusted_paths'] = m.untrusted_paths;
-    const resEtag = res.headers.get('etag');
     if (resEtag) meta['ezofis/etag'] = resEtag;
     return { result: successResult(marked, extra, Object.keys(meta).length ? meta : undefined), outcome: 'ok', httpStatus: res.status };
   }

@@ -747,6 +747,321 @@
     },
     {
       "method": "GET",
+      "route": "/api/billing/credits/master",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "credits_balance"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/billing/credits/master/monthly",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "credits_monthly"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/billing/credits/usage",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "credits_usage"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/connector",
+      "safety": "draft",
+      "toolset": "connectors",
+      "tools": [
+        "connector_create"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/connector/{id}",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "connector_get"
+      ]
+    },
+    {
+      "method": "PUT",
+      "route": "/api/connector/{id}",
+      "safety": "live",
+      "toolset": "connectors",
+      "tools": [
+        "connector_update"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/connector/{id}/disconnect",
+      "safety": "live",
+      "toolset": "connectors",
+      "tools": [
+        "connector_disconnect"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/connector/{id}/files",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "connector_files"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/connector/{id}/gmail-push/enable",
+      "safety": "live",
+      "toolset": "connectors",
+      "tools": [
+        "connector_gmail_push_enable"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/connector/{id}/hana/purchase-orders",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "connector_hana_purchase_orders"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/connector/{id}/hana/purchase-orders/match",
+      "safety": "live",
+      "toolset": "connectors",
+      "tools": [
+        "connector_hana_po_match"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/connector/{id}/mail/messages",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "connector_mail_messages"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/connector/{id}/mail/messages/{messageId}",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "connector_mail_message"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/connector/{id}/mail/messages/{messageId}/read",
+      "safety": "live",
+      "toolset": "connectors",
+      "tools": [
+        "connector_mail_mark_read"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/connector/{id}/mail/messages/top",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "connector_mail_top"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/connector/{id}/mail/summary",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "connector_mail_summary"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/connector/{id}/oauth/refresh",
+      "safety": "live",
+      "toolset": "connectors",
+      "tools": [
+        "connector_refresh"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/connector/{id}/quickbooks/documents",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "connector_quickbooks_documents"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/connector/{id}/quickbooks/masters",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "connector_quickbooks_masters"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/connector/{id}/quickbooks/purchase-orders/lookup",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "connector_quickbooks_po_lookup"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/connector/{id}/sap/purchase-orders/live-lookup",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "connector_sap_po_live_lookup"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/connector/{id}/sap/purchase-orders/lookup",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "connector_sap_po_lookup"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/connector/{id}/sap/purchase-orders/sample",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "connector_sap_po_sample"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/connector/{id}/status",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "connector_status"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/connector/all",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "connectors_list"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/connector/oauth/authorize",
+      "safety": "draft",
+      "toolset": "connectors",
+      "tools": [
+        "connector_connect_start"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/connector/providers",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "connector_providers"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/dashboard/data",
+      "safety": "test",
+      "toolset": "reports",
+      "tools": [
+        "dashboard_data"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/dashboard/data/save",
+      "safety": "live",
+      "toolset": "reports",
+      "tools": [
+        "dashboard_data_save"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/dashboard/data/saved",
+      "safety": "read",
+      "toolset": "reports",
+      "tools": [
+        "dashboard_data_get"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/dashboard/prompts",
+      "safety": "test",
+      "toolset": "reports",
+      "tools": [
+        "dashboard_prompts"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/dashboard/schema",
+      "safety": "test",
+      "toolset": "reports",
+      "tools": [
+        "dashboard_design_generate"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/dashboard/schema/save",
+      "safety": "live",
+      "toolset": "reports",
+      "tools": [
+        "dashboard_design_save"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/dashboard/schema/saved",
+      "safety": "read",
+      "toolset": "reports",
+      "tools": [
+        "dashboard_design_get"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/dashboard/share",
+      "safety": "live",
+      "toolset": "reports",
+      "tools": [
+        "dashboard_share"
+      ]
+    },
+    {
+      "method": "GET",
       "route": "/api/Dms/repositories/{repositoryId}/documents",
       "safety": "read",
       "toolset": "documents",
@@ -761,6 +1076,240 @@
       "toolset": "documents",
       "tools": [
         "doc_folder_children"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/email-ingest/activity",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "email_activity_all"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/email-ingest/intake/mailboxes",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "email_intake_mailboxes"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/email-ingest/intake/mailboxes",
+      "safety": "live",
+      "toolset": "connectors",
+      "tools": [
+        "email_intake_connect"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/email-ingest/mailboxes",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "mailboxes_list"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/email-ingest/mailboxes",
+      "safety": "live",
+      "toolset": "connectors",
+      "tools": [
+        "mailbox_create"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/email-ingest/mailboxes/{id}",
+      "safety": "destructive",
+      "toolset": "connectors",
+      "tools": [
+        "mailbox_delete"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/email-ingest/mailboxes/{id}",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "mailbox_get"
+      ]
+    },
+    {
+      "method": "PUT",
+      "route": "/api/email-ingest/mailboxes/{id}",
+      "safety": "live",
+      "toolset": "connectors",
+      "tools": [
+        "mailbox_update"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/email-ingest/mailboxes/{id}/poll",
+      "safety": "live",
+      "toolset": "connectors",
+      "tools": [
+        "mailbox_poll"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/email-ingest/watchfox/connect",
+      "safety": "draft",
+      "toolset": "connectors",
+      "tools": [
+        "email_watch_connect_start"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/email-ingest/watchfox/types",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "email_watch_types"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/email-ingest/watchfox/watches",
+      "safety": "live",
+      "toolset": "connectors",
+      "tools": [
+        "email_watch_create"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/email-ingest/watchfox/watches/{id}",
+      "safety": "destructive",
+      "toolset": "connectors",
+      "tools": [
+        "email_watch_delete"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "route": "/api/email-ingest/watchfox/watches/{id}",
+      "safety": "live",
+      "toolset": "connectors",
+      "tools": [
+        "email_watch_update"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/email-ingest/watchfox/watches/{id}/pause",
+      "safety": "live",
+      "toolset": "connectors",
+      "tools": [
+        "email_watch_pause"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/email-ingest/watchfox/watches/{id}/reconnect",
+      "safety": "live",
+      "toolset": "connectors",
+      "tools": [
+        "email_watch_reconnect"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/email-ingest/watchfox/watches/{id}/resume",
+      "safety": "live",
+      "toolset": "connectors",
+      "tools": [
+        "email_watch_resume"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/email-ingest/watchfox/workflows/{workflowId}/watches",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "email_watches"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/email-ingest/webhook/workflows/{workflowId}",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "email_webhook_info"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/email-ingest/webhook/workflows/{workflowId}/key",
+      "safety": "live",
+      "toolset": "connectors",
+      "tools": [
+        "email_webhook_disable"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/email-ingest/workflows/{workflowId}/activity",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "email_activity"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/email-ingest/workflows/{workflowId}/activity/detail",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "email_activity_detail"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/email-ingest/workflows/{workflowId}/activity/reprocess",
+      "safety": "live",
+      "toolset": "connectors",
+      "tools": [
+        "email_reprocess"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/email-ingest/workflows/{workflowId}/email-settings",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "email_settings_get"
+      ]
+    },
+    {
+      "method": "PUT",
+      "route": "/api/email-ingest/workflows/{workflowId}/email-settings",
+      "safety": "live",
+      "toolset": "connectors",
+      "tools": [
+        "email_settings_set"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/event-logs",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "event_logs"
       ]
     },
     {
@@ -1026,6 +1575,42 @@
     },
     {
       "method": "GET",
+      "route": "/api/license/current",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "licence_current"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/license/plans",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "licence_plans"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/license/preview",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "licence_preview"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/license/request",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "licence_request_latest"
+      ]
+    },
+    {
+      "method": "GET",
       "route": "/api/master/resolve",
       "safety": "read",
       "toolset": "forms",
@@ -1089,6 +1674,60 @@
     },
     {
       "method": "GET",
+      "route": "/api/pdf-templates",
+      "safety": "read",
+      "toolset": "reports",
+      "tools": [
+        "pdf_templates_list"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/pdf-templates",
+      "safety": "draft",
+      "toolset": "reports",
+      "tools": [
+        "pdf_template_create"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/pdf-templates/{id}",
+      "safety": "destructive",
+      "toolset": "reports",
+      "tools": [
+        "pdf_template_delete"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/pdf-templates/{id}",
+      "safety": "read",
+      "toolset": "reports",
+      "tools": [
+        "pdf_template_get"
+      ]
+    },
+    {
+      "method": "PUT",
+      "route": "/api/pdf-templates/{id}",
+      "safety": "live_if",
+      "toolset": "reports",
+      "tools": [
+        "pdf_template_update"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/pdf-templates/{id}/generate",
+      "safety": "draft",
+      "toolset": "reports",
+      "tools": [
+        "pdf_template_generate"
+      ]
+    },
+    {
+      "method": "GET",
       "route": "/api/playground/keys",
       "safety": "read",
       "toolset": "account",
@@ -1112,6 +1751,204 @@
       "toolset": "account",
       "tools": [
         "api_usage"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/report-ai-builder",
+      "safety": "read",
+      "toolset": "reports",
+      "tools": [
+        "ai_reports_list"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/report-ai-builder/{id}",
+      "safety": "destructive",
+      "toolset": "reports",
+      "tools": [
+        "ai_report_delete"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/report-ai-builder/{id}",
+      "safety": "read",
+      "toolset": "reports",
+      "tools": [
+        "ai_report_get"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "route": "/api/report-ai-builder/{id}",
+      "safety": "draft",
+      "toolset": "reports",
+      "tools": [
+        "ai_report_update"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/report-ai-builder/{id}/run",
+      "safety": "test",
+      "toolset": "reports",
+      "tools": [
+        "ai_report_run"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/report-ai-builder/prompt",
+      "safety": "test",
+      "toolset": "reports",
+      "tools": [
+        "ai_report_create_from_prompt"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/report-ai-builder/scope-options",
+      "safety": "read",
+      "toolset": "reports",
+      "tools": [
+        "ai_report_scopes"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/report-ai-builder/types",
+      "safety": "read",
+      "toolset": "reports",
+      "tools": [
+        "ai_report_types"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/report-builder",
+      "safety": "read",
+      "toolset": "reports",
+      "tools": [
+        "reports_list"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/report-builder",
+      "safety": "draft",
+      "toolset": "reports",
+      "tools": [
+        "report_create"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/report-builder/{id}",
+      "safety": "destructive",
+      "toolset": "reports",
+      "tools": [
+        "report_delete"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/report-builder/{id}",
+      "safety": "read",
+      "toolset": "reports",
+      "tools": [
+        "report_get"
+      ]
+    },
+    {
+      "method": "PUT",
+      "route": "/api/report-builder/{id}",
+      "safety": "live",
+      "toolset": "reports",
+      "tools": [
+        "report_update"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/report-builder/{id}/data",
+      "safety": "read",
+      "toolset": "reports",
+      "tools": [
+        "report_data"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/report-builder/{id}/publish",
+      "safety": "live",
+      "toolset": "reports",
+      "tools": [
+        "report_publish"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/report-builder/{id}/run",
+      "safety": "read",
+      "toolset": "reports",
+      "tools": [
+        "report_run"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/report-builder/domains",
+      "safety": "read",
+      "toolset": "reports",
+      "tools": [
+        "report_domains"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/report-builder/fields",
+      "safety": "read",
+      "toolset": "reports",
+      "tools": [
+        "report_fields"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/report-builder/forms",
+      "safety": "read",
+      "toolset": "reports",
+      "tools": [
+        "report_forms"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/report-builder/preview",
+      "safety": "read",
+      "toolset": "reports",
+      "tools": [
+        "report_preview"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/reports/ap-dashboard",
+      "safety": "read",
+      "toolset": "reports",
+      "tools": [
+        "ap_dashboard"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/reports/ap-dashboard/insights",
+      "safety": "test",
+      "toolset": "reports",
+      "tools": [
+        "ap_dashboard_insights"
       ]
     },
     {
@@ -1683,6 +2520,25 @@
       ]
     },
     {
+      "method": "GET",
+      "route": "/api/repositories/{repositoryId}/items/{itemId}/sign-requests",
+      "safety": "read",
+      "toolset": "sign",
+      "tools": [
+        "sign_requests_for_doc"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/repositories/{repositoryId}/items/{itemId}/sign-requests",
+      "safety": "live",
+      "toolset": "sign",
+      "tools": [
+        "sign_request_create"
+      ],
+      "idempotency": "required"
+    },
+    {
       "method": "POST",
       "route": "/api/repositories/assistant/chatbot",
       "safety": "test",
@@ -1819,6 +2675,133 @@
     },
     {
       "method": "POST",
+      "route": "/api/sandbox/create",
+      "safety": "live",
+      "toolset": "admin",
+      "tools": [
+        "sandbox_create"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/sandbox/extend",
+      "safety": "live",
+      "toolset": "admin",
+      "tools": [
+        "sandbox_trial_extend"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/sandbox/go-live",
+      "safety": "destructive",
+      "toolset": "admin",
+      "tools": [
+        "sandbox_go_live"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/sandbox/item-states",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "sandbox_item_states"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/sandbox/job",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "sandbox_job"
+      ],
+      "poll": true
+    },
+    {
+      "method": "POST",
+      "route": "/api/sandbox/push",
+      "safety": "live",
+      "toolset": "admin",
+      "tools": [
+        "sandbox_push"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/sandbox/push-all",
+      "safety": "live",
+      "toolset": "admin",
+      "tools": [
+        "sandbox_push_all"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/sandbox/push-all-preview",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "sandbox_push_all_preview"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/sandbox/push-preview",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "sandbox_push_preview"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/sandbox/status",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "sandbox_status"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/sign-requests/{signRequestId}",
+      "safety": "read",
+      "toolset": "sign",
+      "tools": [
+        "sign_request_get"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/sign-requests/{signRequestId}/cancel",
+      "safety": "live",
+      "toolset": "sign",
+      "tools": [
+        "sign_request_cancel"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/sign-requests/{signRequestId}/decline",
+      "safety": "live",
+      "toolset": "sign",
+      "tools": [
+        "sign_request_decline"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/sign-requests/pending-for-me",
+      "safety": "read",
+      "toolset": "sign",
+      "tools": [
+        "sign_requests_pending_for_me"
+      ]
+    },
+    {
+      "method": "POST",
       "route": "/api/support-tickets",
       "safety": "live",
       "toolset": "account",
@@ -1906,6 +2889,241 @@
       "toolset": "documents",
       "tools": [
         "doc_upload_files_delete"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/Users",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "users_list"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/Users",
+      "safety": "live",
+      "toolset": "admin",
+      "tools": [
+        "user_create"
+      ],
+      "idempotency": "required"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/Users/{id}",
+      "safety": "destructive",
+      "toolset": "admin",
+      "tools": [
+        "user_delete"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/Users/{id}",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "user_get"
+      ]
+    },
+    {
+      "method": "PUT",
+      "route": "/api/Users/{id}",
+      "safety": "live",
+      "toolset": "admin",
+      "tools": [
+        "user_update"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/Users/groups",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "groups_list"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/Users/groups",
+      "safety": "live",
+      "toolset": "admin",
+      "tools": [
+        "group_create"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/Users/groups/{groupId}",
+      "safety": "destructive",
+      "toolset": "admin",
+      "tools": [
+        "group_delete"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/Users/groups/{groupId}",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "group_get"
+      ]
+    },
+    {
+      "method": "PUT",
+      "route": "/api/Users/groups/{groupId}",
+      "safety": "live",
+      "toolset": "admin",
+      "tools": [
+        "group_update"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/Users/groups/{groupId}/members",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "group_members"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/Users/menus",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "menus_list"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/Users/menus",
+      "safety": "live",
+      "toolset": "admin",
+      "tools": [
+        "menu_create"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/Users/menus/{menuId}",
+      "safety": "destructive",
+      "toolset": "admin",
+      "tools": [
+        "menu_delete"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/Users/menus/{menuId}",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "menu_get"
+      ]
+    },
+    {
+      "method": "PUT",
+      "route": "/api/Users/menus/{menuId}",
+      "safety": "live",
+      "toolset": "admin",
+      "tools": [
+        "menu_update"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/Users/roles",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "roles_list"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/Users/roles",
+      "safety": "live",
+      "toolset": "admin",
+      "tools": [
+        "role_create"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/Users/roles/{roleId}",
+      "safety": "destructive",
+      "toolset": "admin",
+      "tools": [
+        "role_delete"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/Users/roles/{roleId}",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "role_get"
+      ]
+    },
+    {
+      "method": "PUT",
+      "route": "/api/Users/roles/{roleId}",
+      "safety": "live",
+      "toolset": "admin",
+      "tools": [
+        "role_update"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/Users/roles/{roleId}/agent-actions",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "role_agent_actions_get"
+      ]
+    },
+    {
+      "method": "PUT",
+      "route": "/api/Users/roles/{roleId}/agent-actions",
+      "safety": "live",
+      "toolset": "admin",
+      "tools": [
+        "role_agent_actions_set"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/Users/roles/{roleId}/menus",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "role_menus_get"
+      ]
+    },
+    {
+      "method": "PUT",
+      "route": "/api/Users/roles/{roleId}/menus",
+      "safety": "live",
+      "toolset": "admin",
+      "tools": [
+        "role_menus_set"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/Users/roles/permissions",
+      "safety": "read",
+      "toolset": "admin",
+      "tools": [
+        "role_permission_catalog"
       ]
     },
     {

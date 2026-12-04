@@ -23,7 +23,7 @@ const CONFIRM_RULE = {
   destructive: 'always',
 };
 // Never shown to the model: the organization comes from the key (D2), share tokens are for guest links.
-const ALWAYS_HIDDEN = new Set(['tenantid', 'sharetoken', 'sharedtoken']);
+const ALWAYS_HIDDEN = new Set(['tenantid', 'tenant_id', 'sharetoken', 'sharedtoken']);
 // Words that must not appear in text shown to MCP users and their AI provider (design 5.1).
 export const DENY_WORDS = ['blob', 'schema', 'hangfire', 'tenantid', 'connection string', 'staff'];
 // Routes the middleware blocks for every key (design 4.2); the manifest must never include them.
@@ -33,8 +33,10 @@ const NAME = /^[a-z][a-z0-9_]*$/;
 const ENTRY_KEYS = new Set([
   'route', 'include', 'reason', 'tool', 'tools', 'source', 'safety', 'title', 'description', 'confirm_summary',
   'confirm_facts', 'idempotency', 'hide_params', 'rename_params', 'lookup', 'poll', 'open_world', 'tags', 'uses_model_tokens',
-  'untrusted_paths', 'live_check', 'etag_input',
+  'untrusted_paths', 'live_check', 'etag_input', 'secret_params',
 ]);
+// What MCP clients accept as an input name.
+const INPUT_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
 // A response path the MCP server wraps as untrusted text (design 11.1): dotted, `[]` walks arrays (`items[].comment`, `[].text`).
 const UNTRUSTED_PATH = /^(?:[A-Za-z_][A-Za-z0-9_]*)?(?:\[\])?(?:\.[A-Za-z_][A-Za-z0-9_]*(?:\[\])?)*$/;
 // A read the MCP server makes before asking (design 5.4): GET, a read-only POST, or a destructive route's dry run (N-16).
@@ -360,6 +362,19 @@ export function run(root = findRoot()) {
     if (CONFIRM_REQUIRED.has(e.safety) && !e.confirm_summary) errors.push(`${where}: ${e.safety} tools need a "confirm_summary" (what the person is asked to agree to)`);
     if (!built) continue;
     if (JSON.stringify(built.inputSchema).includes('"format":"byte"')) errors.push(`${where}: an input carries file bytes (format: byte); files go through upload sessions (decision 7). Hide it with hide_params`);
+    for (const name of Object.keys(built.inputSchema.properties)) {
+      if (!INPUT_NAME.test(name)) errors.push(`${where}: input "${name}" is not a valid input name; hide it with hide_params`);
+    }
+    // Secrets are write-only inputs (design 6.9): marked for the client, never named in a confirmation.
+    for (const name of e.secret_params ?? []) {
+      const prop = built.inputSchema.properties[name];
+      if (!prop) {
+        errors.push(`${where}: secret_params name "${name}" is not an input of the tool`);
+        continue;
+      }
+      built.inputSchema.properties[name] = { ...prop, writeOnly: true, 'x-ezofis-secret': true };
+      if (String(e.confirm_summary ?? '').includes(`{${name}`)) errors.push(`${where}: confirm_summary must not show the secret input "${name}"`);
+    }
     // {input}, or {fact.path} for a fact of confirm_facts (filled by the MCP server from its own reads, design 5.4).
     const facts = new Set((e.confirm_facts ?? []).map(factName));
     for (const m of String(e.confirm_summary ?? '').matchAll(/\{([^}]+)\}/g)) {
@@ -383,6 +398,7 @@ export function run(root = findRoot()) {
       uses_model_tokens: e.uses_model_tokens ?? e.safety === 'test',
       idempotency: e.idempotency ?? 'none',
     };
+    if (file.meta.admin_only) meta.admin_only = true;
     if (e.confirm_summary) meta.confirm_summary = e.confirm_summary;
     if (e.confirm_facts) meta.confirm_facts = e.confirm_facts;
     if (e.lookup) meta.lookup = e.lookup;

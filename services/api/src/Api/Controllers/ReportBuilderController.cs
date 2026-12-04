@@ -1,3 +1,4 @@
+using SaaSApp.Api.Services;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -143,6 +144,7 @@ public sealed class ReportBuilderController : ControllerBase
         var config = await _definitions.GetAsync(RequireTenantId(), RequireUserId(), IsAdmin(), id, cancellationToken);
         if (config is null)
             return NotFound(new { error = "Report not found." });
+        ContentEtag.Set(this, ContentEtagViews.Of(config));
         return Ok(config);
     }
 
@@ -185,6 +187,14 @@ public sealed class ReportBuilderController : ControllerBase
         try
         {
             config.Id = id;
+            // Optional If-Match with the ETag of GET: 409 stale_etag when the report changed since.
+            var ifMatch = ContentEtag.IfMatch(this);
+            using var gate = ifMatch is null ? null : await ContentEtag.LockAsync($"report:{RequireTenantId()}:{id}", cancellationToken);
+            if (ifMatch is not null
+                && await _definitions.GetAsync(RequireTenantId(), RequireUserId(), IsAdmin(), id, cancellationToken) is { } current
+                && ContentEtag.Stale(ifMatch, ContentEtagViews.Of(current)) is { } stale)
+                return stale;
+
             var saved = await _definitions.SaveAsync(RequireTenantId(), RequireUserId(), IsAdmin(), config, cancellationToken);
             return Ok(saved);
         }

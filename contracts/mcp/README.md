@@ -119,6 +119,6 @@ The hand-built tool must match the entry (method, route, class); a test in `serv
 | forms | ready | S10 (field tools: [`contracts/forms/design-api.md`](../forms/design-api.md)) |
 | workflow_design | seeded | S9 (with the new design API) |
 | portals | seeded, no routes | S12 (all tools hand-built over the new portal API) |
-| sign, connectors, reports, admin | seeded | S13 |
+| sign, connectors, reports, admin | ready | S13 |
 
 To make a seeded toolset ready: add title, description and confirmation summaries, set `status: ready`, run `npm run generate`.
