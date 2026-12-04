@@ -75,12 +75,14 @@ import {
   getStageReadOnlyFieldIds,
 } from '../../utils/stageFormAccess'
 import {
+  extractBlocks,
   extractWorkflowGeneral,
   extractWorkflowGraph,
   getActionsForActivity,
   getStageNameFromWorkflow,
   getStageTrail,
   isAccountsPayableWorkflow,
+  isApResultAgentBlock,
   type WorkflowStageStep,
 } from '../../utils/workflow.utils'
 import InitiateSubWorkflowButton from '../sub-workflow/InitiateSubWorkflowButton'
@@ -109,7 +111,10 @@ import ActionPrompts, {
   getActionPromptNeeds,
   hasActionPrompts,
 } from './components/ActionPrompts'
-import { genericHeaderFacts } from './components/agent-result/agentResultModel'
+import {
+  apResultAgentData,
+  genericHeaderFacts,
+} from './components/agent-result/agentResultModel'
 import {
   collectFormFields,
   collectFormTableFields,
@@ -1566,6 +1571,12 @@ const Request = ({
     () => genericHeaderFacts(genericAgentRuns.runs),
     [genericAgentRuns.runs],
   )
+  // A generic Agent node that writes the AP result (apResult on): the ticket
+  // shows the saved AP result row like an old AP Agent ticket.
+  const hasApResultAgentNode = useMemo(
+    () => extractBlocks(rawWorkflowData).some(isApResultAgentBlock),
+    [rawWorkflowData],
+  )
   // Workflow AI insight (summary + next action) generated for the step this request is on.
   const workflowAiInsight = selectedItem?.aiInsight || request?.aiInsight
   const hasWorkflowAiInsight = Boolean(
@@ -1575,6 +1586,16 @@ const Request = ({
   const [isFormUploading, setIsFormUploading] = useState(false)
 
   const currentAgentData = useMemo(() => {
+    // Generic Agent node with apResult on: the saved AP result row (duplicate
+    // card, field scores, line matching, back order), header facts fill gaps.
+    if (hasApResultAgentNode && !qualifyResponse?.qualifier_result) {
+      const apRow = apResultAgentData(
+        agentDataList.find((a: { id?: unknown }) => a.id === selectedAgentId) ||
+          agentDataList[0],
+        genericHeader,
+      )
+      if (apRow) return apRow
+    }
     // Generic Agent node run: insight text and 0..100 score for the header.
     if (!qualifyResponse?.qualifier_result && genericHeader.insight) {
       return {
@@ -1622,6 +1643,7 @@ const Request = ({
   }, [
     agentDataList,
     genericHeader,
+    hasApResultAgentNode,
     selectedAgentId,
     request,
     selectedItem,

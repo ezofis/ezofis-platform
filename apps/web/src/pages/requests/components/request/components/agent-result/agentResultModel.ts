@@ -561,3 +561,28 @@ export const rerunToast = (data: AgentRerunResponse): RerunToast => {
     return { detail: error || undefined, kind: 'review', variant: 'warning' }
   return { kind: 'started', variant: 'success' }
 }
+
+/**
+ * The agent data a ticket's Overview gets when a generic Agent step writes the
+ * AP result (node setting `apResult.enabled`): the saved AP result row, the
+ * same object the old AP Agent's tickets show (duplicate card, field scores,
+ * line matching, back order, PO source). The run's header facts only fill
+ * what the row does not have. Null when there is no AP result row, so the
+ * caller keeps its usual header-only data (other agents are unchanged).
+ */
+export const apResultAgentData = (
+  apRow: Record<string, unknown> | null | undefined,
+  header: GenericHeaderFacts,
+): Record<string, unknown> | null => {
+  if (!apRow || typeof apRow !== 'object' || Object.keys(apRow).length === 0)
+    return null
+  const isBlank = (v: unknown) => v === null || v === undefined || v === ''
+  return {
+    ...apRow,
+    decision: isBlank(apRow.decision)
+      ? header.decision || undefined
+      : apRow.decision,
+    reason: isBlank(apRow.reason) ? header.insight || undefined : apRow.reason,
+    score: isBlank(apRow.score) ? header.score : apRow.score,
+  }
+}
