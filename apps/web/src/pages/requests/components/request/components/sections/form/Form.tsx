@@ -4,8 +4,10 @@ import InputDate from '@/components/base/inputs/InputDate'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
+import { richTextListClasses } from '@/components/base/inputs/richTextExtensions'
 import ScrollArea from '@/components/base/scroll-area/ScrollArea'
 import requestStore from '@/pages/requests/stores/useRequestStore'
+import cn from '@/utils/cn'
 import { formatTableCellValue } from '@/utils/formatTableCellValue'
 
 const Form = (props: any) => {
@@ -333,7 +335,10 @@ const Form = (props: any) => {
     if (control.type === 'PARAGRAPH') {
       return (
         <div
-          className='w-full pr-4 pb-4 text-[13px] text-[var(--gray-13)]'
+          className={cn(
+            'w-full pr-4 pb-4 text-[13px] text-[var(--gray-13)]',
+            richTextListClasses,
+          )}
           dangerouslySetInnerHTML={{
             __html: control.settings?.specific?.textContent,
           }}
@@ -369,7 +374,8 @@ const Form = (props: any) => {
             control:
               'rounded-[12px] px-4 !py-1.5 transition-colors hover:bg-[var(--gray-1)]',
             item: '!mt-0 !mb-2.5 rounded-[12px] border border-[var(--gray-3)] bg-[var(--gray-0)] shadow-sm',
-            label: '!py-0 !my-0 text-[14px] font-bold tracking-tight text-[var(--gray-13)]',
+            label:
+              '!my-0 !py-0 text-[14px] font-bold tracking-tight text-[var(--gray-13)]',
             panel: 'px-6 pt-2 pb-6',
           }}
         >

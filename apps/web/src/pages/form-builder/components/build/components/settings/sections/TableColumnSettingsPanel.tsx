@@ -69,7 +69,7 @@ const DEFAULT_VALUE_TYPE_OPTIONS = [
   { id: 'AUTO_SEQUENCE', name: 'Auto-generated sequence (1, 2, 3...)' },
 ]
 
-// NUMBER / DATE / DATE_TIME columns can also take their value from another
+// SHORT_TEXT / NUMBER / DATE / DATE_TIME / TIME columns can also take their value from another
 // column of the row, or from a master table (as the top-level fields can).
 const FILL_SYNC_VALUE_TYPE_OPTIONS = [
   ...DEFAULT_VALUE_TYPE_OPTIONS,
@@ -265,6 +265,9 @@ const TableColumnSettingsPanel = ({
       .filter((c) => {
         if (c.id === column.id) return false
         if (!isFillCopy) return true
+        // A text column can copy any column; the others only a matching kind.
+        if (column.type === 'SHORT_TEXT') return true
+        if (column.type === 'TIME') return String(c.type) === 'TIME'
         return (
           isDateColumn ? DATE_SOURCE_TYPES : NUMBER_SOURCE_TYPES
         ).includes(String(c.type))
@@ -276,7 +279,14 @@ const TableColumnSettingsPanel = ({
       .map((f) => ({ id: f.id, name: `Form Field: ${f.label || 'Field'}` }))
 
     return [...tableOpts, ...formOpts]
-  }, [siblingColumns, formFields, column.id, isFillCopy, isDateColumn])
+  }, [
+    siblingColumns,
+    formFields,
+    column.id,
+    column.type,
+    isFillCopy,
+    isDateColumn,
+  ])
 
   const fillSourceSelect = (label: string) => (
     <InputSelect

@@ -185,6 +185,11 @@ export const getField = (fieldType: string) => {
       v.dateLimitType = 'NONE'
       v.timeFormat = '12'
       break
+    case 'PARAGRAPH':
+      // Static text shown on the form; it holds no value.
+      baseField.settings.general.size = 'col-12'
+      s.textContent = ''
+      break
     case 'CALCULATED':
       s.formulaTokens = []
       baseField.settings.general.readOnly = true
