@@ -507,6 +507,8 @@ export const getKanbanMissingRequiredFields = (
   item: Record<string, unknown>,
   workflow: WorkflowOption | null,
   activityId: string,
+  // Only the stage's mandatory fields, not the form's own (email requests).
+  options?: { stageOnly?: boolean },
 ): KanbanMissingField[] => {
   const form = resolveFormJson(workflow)
   const panels = getFormPanels(form)
@@ -530,7 +532,8 @@ export const getKanbanMissingRequiredFields = (
     if (field) required.push(field)
   })
 
-  const skipFormRequired = isStartType(blockTypeOf(block || {}))
+  const skipFormRequired =
+    options?.stageOnly || isStartType(blockTypeOf(block || {}))
   if (!skipFormRequired) {
     allFields.forEach((field: any) => {
       if (isFieldHidden(field) || !isFieldRequired(field)) return

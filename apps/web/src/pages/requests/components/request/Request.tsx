@@ -53,6 +53,7 @@ import {
   isMatrixFieldType,
   isTableType,
 } from '../../utils/dynamicTable.utils'
+import { isRaisedByEmail } from '../../utils/emailRequest'
 import { setFieldForAttachment } from '../../utils/fieldAttachmentMap'
 import {
   finalizeApAgentJobIfSucceeded,
@@ -2693,7 +2694,13 @@ const Request = ({
       return false
     }
 
-    if (isGenericWorkflow && genericFormPanels.length > 0) {
+    // A request raised by email never had the e-form (no Form Data tab), so the
+    // form's own checks are skipped. The stage settings below still apply.
+    const raisedByEmail =
+      genericAttachmentsFetched &&
+      isRaisedByEmail(overviewWorkflowData, genericAttachments)
+
+    if (isGenericWorkflow && genericFormPanels.length > 0 && !raisedByEmail) {
       const allFieldIds: string[] = []
       genericFormPanels.forEach((panel: any) =>
         (panel.fields || []).forEach((f: any) =>
