@@ -54,6 +54,11 @@ describe('api client', () => {
     await expect(client.get('/x')).rejects.toEqual(new ApiError('repositoryId is required.', 400))
   })
 
+  it('prefers the message over the code in /api/files errors', async () => {
+    const { client } = clientWith((c) => httpError(c, 404, { error: 'not_found', message: 'No such file.' }), session)
+    await expect(client.post('/files/download-links')).rejects.toThrow('No such file.')
+  })
+
   it('ends the session on a 401 for a signed-in call only', async () => {
     const signedIn = clientWith((c) => httpError(c, 401, {}), session)
     await expect(signedIn.client.get('/x')).rejects.toBeInstanceOf(ApiError)

@@ -1,40 +1,28 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-import { ApiError } from '../../shared/api/client'
-import { listRepositories, type RepositorySummary } from '../../shared/api/repositories'
 import { displayName, type Session } from '../../shared/auth/session'
 import { currentMessage, onSelectedMessageChanged, type CurrentMessage } from '../../shared/office/mailbox'
+import { Find } from './Find'
 
 interface Props {
   session: Session
   onSignOut: () => void
 }
 
-type Load<T> = { state: 'loading' } | { state: 'ready'; data: T } | { state: 'error'; message: string }
+type Tab = 'find' | 'email'
 
-/**
- * First milestone: proves sign-in, the organisation and a real API call work inside Outlook.
- * Ask AI, Find and Save email replace this screen in the next steps.
- */
+/** The signed-in task pane: header with tabs, the active tab, and a short confirmation (toast) at the bottom. */
 export function Home({ session, onSignOut }: Props) {
-  const [message, setMessage] = useState<CurrentMessage | null>(() => currentMessage())
-  const [repos, setRepos] = useState<Load<RepositorySummary[]>>({ state: 'loading' })
+  const [tab, setTab] = useState<Tab>('find')
+  const [toast, setToast] = useState<string | null>(null)
+  const timer = useRef<number | undefined>(undefined)
 
-  useEffect(() => onSelectedMessageChanged(() => setMessage(currentMessage())), [])
-
-  useEffect(() => {
-    let alive = true
-    listRepositories()
-      .then((data) => alive && setRepos({ state: 'ready', data }))
-      .catch((e: unknown) =>
-        alive && setRepos({ state: 'error', message: e instanceof ApiError ? e.message : 'Could not load repositories.' }),
-      )
-    return () => {
-      alive = false
-    }
-  }, [session.tenantId])
-
-  const name = displayName(session.accessToken) ?? session.email
+  function showToast(text: string) {
+    setToast(text)
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setToast(null), 3000)
+  }
+  useEffect(() => () => window.clearTimeout(timer.current), [])
 
   return (
     <main className="home">
@@ -50,17 +38,35 @@ export function Home({ session, onSignOut }: Props) {
         </button>
       </header>
 
-      <section className="card">
-        <div className="kv">
-          <span>Signed in as</span>
-          <span>{name}</span>
-        </div>
-        <div className="kv">
-          <span>Organisation</span>
-          <span>{session.tenantName}</span>
-        </div>
-      </section>
+      <nav className="tabs" role="tablist" aria-label="EZOFIS">
+        <button role="tab" aria-selected={tab === 'find'} className="tab" onClick={() => setTab('find')}>
+          Find
+        </button>
+        <button role="tab" aria-selected={tab === 'email'} className="tab" onClick={() => setTab('email')}>
+          This email
+        </button>
+      </nav>
 
+      <div className="tabpanel" role="tabpanel">
+        {tab === 'find' ? <Find session={session} onToast={showToast} /> : <EmailTab session={session} />}
+      </div>
+
+      {toast && (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      )}
+    </main>
+  )
+}
+
+/** The email open in Outlook and who is signed in. "Save email to EZOFIS" will start here. */
+function EmailTab({ session }: { session: Session }) {
+  const [message, setMessage] = useState<CurrentMessage | null>(() => currentMessage())
+  useEffect(() => onSelectedMessageChanged(() => setMessage(currentMessage())), [])
+
+  return (
+    <>
       <section className="card">
         <h2>This email</h2>
         {message ? (
@@ -76,29 +82,16 @@ export function Home({ session, onSignOut }: Props) {
           <p className="muted">Open an email to save it to EZOFIS.</p>
         )}
       </section>
-
       <section className="card">
-        <h2>Your repositories</h2>
-        {repos.state === 'loading' && <p className="muted">Loading…</p>}
-        {repos.state === 'error' && (
-          <p className="banner" role="alert">
-            {repos.message}
-          </p>
-        )}
-        {repos.state === 'ready' &&
-          (repos.data.length === 0 ? (
-            <p className="muted">You don't have access to any repositories yet.</p>
-          ) : (
-            <ul className="list">
-              {repos.data.map((repo) => (
-                <li key={repo.id}>
-                  <span>{repo.name}</span>
-                  <span className="muted">{repo.fileCount} files</span>
-                </li>
-              ))}
-            </ul>
-          ))}
+        <div className="kv">
+          <span>Signed in as</span>
+          <span>{displayName(session.accessToken) ?? session.email}</span>
+        </div>
+        <div className="kv">
+          <span>Organisation</span>
+          <span>{session.tenantName}</span>
+        </div>
       </section>
-    </main>
+    </>
   )
 }

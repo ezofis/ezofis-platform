@@ -18,8 +18,16 @@ export function toApiError(error: unknown): ApiError {
   if (error instanceof ApiError) return error
   if (error instanceof AxiosError) {
     const status = error.response?.status ?? null
-    const data = error.response?.data as { error?: unknown } | string | undefined
-    const serverMessage = typeof data === 'object' && typeof data?.error === 'string' ? data.error : null
+    const data = error.response?.data as { error?: unknown; message?: unknown } | string | undefined
+    // Most routes answer { error: "<message>" }; /api/files answers { error: "<code>", message: "<message>" }.
+    const serverMessage =
+      typeof data === 'object' && data
+        ? typeof data.message === 'string' && data.message
+          ? data.message
+          : typeof data.error === 'string' && data.error
+            ? data.error
+            : null
+        : null
     if (serverMessage) return new ApiError(serverMessage, status)
     if (status === null) return new ApiError('EZOFIS could not be reached. Check your connection and try again.', null)
     if (status === 401) return new ApiError('Your EZOFIS sign-in has expired. Please sign in again.', status)

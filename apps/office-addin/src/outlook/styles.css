@@ -235,21 +235,125 @@ p {
   text-align: right;
 }
 
-.list {
+.home {
+  position: relative;
+  min-height: 100vh;
+  padding-bottom: 64px;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tab {
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--mut);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tab[aria-selected='true'] {
+  border-bottom-color: var(--v);
+  color: var(--v);
+}
+
+.pad {
+  padding: 12px 14px;
+}
+
+.empty {
+  padding: 32px 20px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--mut);
+}
+
+.sr {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+select.inp {
+  background: #fff;
+}
+
+.inp.search {
+  border: 1.5px solid var(--v);
+  border-radius: 10px;
+  height: 44px;
+  font-size: 14px;
+}
+
+.results {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.list li {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 0;
   border-top: 1px solid var(--line);
-  font-size: 13px;
 }
 
-.list li:first-child {
-  border-top: 0;
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.result-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.result-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--v);
+  word-break: break-all;
+}
+
+.ver {
+  font-weight: 500;
+  color: var(--mut);
+}
+
+.result-acts {
+  display: flex;
+  gap: 8px;
+}
+
+.pill {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid #a9d6f5;
+  border-radius: 999px;
+  background: #e4f3fd;
+  color: #1b6fa8;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.toast {
+  position: fixed;
+  left: 14px;
+  right: 14px;
+  bottom: 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
 }

@@ -33,6 +33,22 @@ export function currentMessage(): CurrentMessage | null {
   }
 }
 
+/** Opens a link in the user's browser (outside Outlook). */
+export function openInBrowser(url: string): void {
+  const ui = Office.context?.ui as (Office.UI & { openBrowserWindow?: (url: string) => void }) | undefined
+  if (ui?.openBrowserWindow) ui.openBrowserWindow(url)
+  else window.open(url, '_blank', 'noopener')
+}
+
+/** Opens a new Outlook email with the file attached. Outlook downloads the file from `url` itself. */
+export function newEmailWithAttachment(fileName: string, url: string): void {
+  const mb = mailbox()
+  if (!mb || !Office.context.requirements.isSetSupported('Mailbox', '1.6')) {
+    throw new Error('This version of Outlook cannot attach files from EZOFIS. Use Open, then attach the file yourself.')
+  }
+  mb.displayNewMessageForm({ attachments: [{ type: 'file', name: fileName, url }] })
+}
+
 /** With a pinned task pane, Outlook keeps it open while the user selects another email. Returns the unsubscribe function. */
 export function onSelectedMessageChanged(handler: () => void): () => void {
   const mb = mailbox()
