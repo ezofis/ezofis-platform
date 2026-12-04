@@ -123,6 +123,18 @@ export const clientOptions = (
     words,
   )
 
+/** What clients read about AP Invoice when the release record has no description yet. */
+export const DEFAULT_AP_INVOICE_DESCRIPTION =
+  'Reads incoming supplier invoices, matches each one to its purchase order, checks for duplicates and fills the AP screens (Decision Details, AP Dashboard, Matched Status).'
+
+/** The description to start the form with: the one already released for this agent, else the AP Invoice default for ap-invoice. */
+export const startingDescription = (
+  releases: { description?: string; target_slug: string }[],
+  targetSlug: string,
+): string =>
+  releases.find((r) => r.target_slug === targetSlug)?.description ||
+  (targetSlug === 'ap-invoice' ? DEFAULT_AP_INVOICE_DESCRIPTION : '')
+
 /** The comma separated ids the API takes, from the chosen options (and back). */
 export const idsText = (chosen: { id: number | string }[]): string =>
   chosen.map((o) => String(o.id)).join(',')

@@ -84,6 +84,7 @@ class ReleaseInstallBody(BaseModel):
     source_slug: str
     target_slug: str  # one fixed slug per released agent in every client (``ap-invoice``)
     name: Optional[str] = None  # the name clients see ("AP Invoice"); default = the source agent's name
+    description: Optional[str] = None  # the description clients read; default = the source agent's own description
     version: Optional[int] = None  # None = the source's published version; a number = that version (a roll-back)
     apply: bool = False  # false = dry run: read-only, says what would happen
     overwrite_tenant_edits: bool = False
@@ -104,13 +105,16 @@ async def install_agent_release(tenant_id: str, body: ReleaseInstallBody, reques
         raise HTTPException(status_code=422, detail="source_slug and target_slug must be agent slugs.")
     if body.name is not None and not (1 <= len(body.name.strip()) <= 80):
         raise HTTPException(status_code=422, detail="name must be 1 to 80 characters.")
+    if body.description is not None and len(body.description.strip()) > 1000:
+        raise HTTPException(status_code=422, detail="description must be at most 1000 characters.")
     src_pool, src_tid = await _pool(request, body.source_tenant_id)
     pool, tid = await _pool(request, tenant_id)
     try:
         out = await install_release(
             AgentBuilderRepository(src_pool, src_tid), AgentBuilderRepository(pool, tid), source_slug=body.source_slug,
             target_slug=body.target_slug, name=(body.name or "").strip() or None, version=body.version, apply=body.apply,
-            overwrite_tenant_edits=body.overwrite_tenant_edits, released_by=(body.released_by or "staff-console")[:120])
+            overwrite_tenant_edits=body.overwrite_tenant_edits, released_by=(body.released_by or "staff-console")[:120],
+            description=(body.description or "").strip() or None)
     except ReleaseError as exc:
         return JSONResponse({"error": exc.code, "detail": str(exc)}, status_code=exc.status)
     logger.info("staff_agent_release", extra={"tenant_id": tid, "source_tenant_id": src_tid, "agent": body.target_slug, "apply": body.apply,
@@ -132,6 +136,7 @@ class CurrentReleaseBody(BaseModel):
     source_slug: str
     target_slug: str
     name: Optional[str] = None
+    description: Optional[str] = None
     version: Optional[int] = None  # None = the source's published version (stored as its number)
     released_by: str = "staff-console"
 
@@ -159,11 +164,14 @@ async def put_current_release(tenant_id: str, body: CurrentReleaseBody, request:
         raise HTTPException(status_code=422, detail="source_slug and target_slug must be agent slugs.")
     if body.name is not None and not (1 <= len(body.name.strip()) <= 80):
         raise HTTPException(status_code=422, detail="name must be 1 to 80 characters.")
+    if body.description is not None and len(body.description.strip()) > 1000:
+        raise HTTPException(status_code=422, detail="description must be at most 1000 characters.")
     pool, tid = await _pool(request, tenant_id)
     try:
         entry = await set_current_release(AgentBuilderRepository(pool, tid), source_slug=body.source_slug, target_slug=body.target_slug,
                                           name=(body.name or "").strip() or None, version=body.version,
-                                          released_by=(body.released_by or "staff-console")[:120])
+                                          released_by=(body.released_by or "staff-console")[:120],
+                                          description=(body.description or "").strip() or None)
     except ReleaseError as exc:
         return JSONResponse({"error": exc.code, "detail": str(exc)}, status_code=exc.status)
     logger.info("staff_agent_release_current", extra={"tenant_id": tid, "agent": body.target_slug, "version": entry["version"]})

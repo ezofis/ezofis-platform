@@ -40,6 +40,10 @@ class FakeRepo:
                             "current_version_id": None, "status": "draft"}
         return self.agents[aid]
 
+    async def update_agent(self, agent_id, *, updated_by=None, **fields):
+        self.agents[agent_id].update(fields)
+        return self.agents[agent_id]
+
     async def list_versions(self, agent_id):
         return sorted((v for v in self.versions.values() if v["agent_id"] == agent_id), key=lambda v: -v["number"])
 
@@ -266,3 +270,34 @@ async def test_the_current_release_records_the_version_number_and_replaces_the_s
     with pytest.raises(releases.ReleaseError) as e:
         await releases.set_current_release(src, source_slug="nope", target_slug="x", name=None, version=None, released_by="s")
     assert e.value.code == "source_agent_not_found"
+
+
+async def test_the_description_clients_read_replaces_the_source_notes_and_updates_existing_clients():
+    src, dst = FakeRepo(SOURCE), FakeRepo(CLIENT)
+    await src.make_live(ap(description="Installed for Invoice Process: Matched at 90."))
+    first = await release(src, dst)
+    agent = await dst.find_agent_by_slug("ap-invoice")
+    assert agent["description"] == "Installed for Invoice Process: Matched at 90."  # no description given: the source's own
+    clean = "Reads supplier invoices and matches them to the PO."
+    dry = await release(src, dst, apply=False, description=clean)
+    assert dry["state"] == "update_available"  # a new description is a new release for clients that have it
+    done = await release(src, dst, description=clean)
+    assert done["action"] == "updated" and done["published_version"] == first["published_version"] + 1
+    agent = await dst.find_agent_by_slug("ap-invoice")
+    assert agent["description"] == clean and agent["name"] == "AP Invoice"
+    assert (await dst.get_version(agent["current_version_id"]))["definition"]["description"] == clean
+    source = await src.get_version((await src.find_agent_by_slug("ap-invoice-2"))["current_version_id"])
+    assert source["definition"]["description"] == "Installed for Invoice Process: Matched at 90."  # the source is not changed
+
+
+async def test_the_current_release_keeps_the_description_for_signups(monkeypatch):
+    from app.agent_builder.store import draft_repo
+
+    monkeypatch.setattr(draft_repo, "DraftRepository", _FakeDrafts)
+    src = FakeRepo(SOURCE)
+    await src.make_live(ap())
+    entry = await releases.set_current_release(src, source_slug="ap-invoice-2", target_slug="ap-invoice", name="AP Invoice", version=None,
+                                               released_by="s", description="Reads supplier invoices.")
+    assert entry["description"] == "Reads supplier invoices."
+    plain = await releases.set_current_release(src, source_slug="ap-invoice-2", target_slug="ap-invoice", name=None, version=None, released_by="s")
+    assert "description" not in plain

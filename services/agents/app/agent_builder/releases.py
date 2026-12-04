@@ -72,19 +72,23 @@ async def source_version(repo: Any, slug: str, version: Optional[int] = None) ->
     return agent, v
 
 
-def released_definition(definition: dict[str, Any], *, target_slug: str, name: Optional[str]) -> dict[str, Any]:
-    """The source definition under the client's slug and name (``version`` is assigned by the client's database)."""
+def released_definition(definition: dict[str, Any], *, target_slug: str, name: Optional[str],
+                        description: Optional[str] = None) -> dict[str, Any]:
+    """The source definition under the client's slug, name and description (the text clients read; the source keeps its own notes).
+    ``version`` is assigned by the client's database."""
     d = copy.deepcopy(definition)
     d.pop("version", None)
     d["agent"] = target_slug
     if name:
         d["name"] = name
+    if description:
+        d["description"] = description
     return d
 
 
 async def install_release(
     source_repo: Any, target_repo: Any, *, source_slug: str, target_slug: str, name: Optional[str] = None, version: Optional[int] = None,
-    apply: bool, overwrite_tenant_edits: bool = False, released_by: str = "staff-console",
+    apply: bool, overwrite_tenant_edits: bool = False, released_by: str = "staff-console", description: Optional[str] = None,
 ) -> dict[str, Any]:
     from app.agent_builder.definition import load_definition
     from app.agent_builder.validators.adapter import publish_check
@@ -92,7 +96,8 @@ async def install_release(
     if source_repo.tenant_id == target_repo.tenant_id:
         raise ReleaseError("same_tenant", "The release source and the client are the same tenant.")
     src_agent, src_version = await source_version(source_repo, source_slug, version)
-    d = load_definition(released_definition(src_version["definition"], target_slug=target_slug, name=name or src_agent["name"]))
+    d = load_definition(released_definition(src_version["definition"], target_slug=target_slug, name=name or src_agent["name"],
+                                            description=description))
     shipped_hash = d.content_hash()
     release = {"source_tenant": source_repo.tenant_id, "source_slug": source_slug, "source_version": src_version["number"],
                "content_hash": shipped_hash}
@@ -148,6 +153,8 @@ async def install_release(
                           "publish_evidence": {"gate": "release"}, "release": release})
                 out.update(action="created" if state == "missing" else "updated", published_version=v["number"],
                            released_version=src_version["number"], state="up_to_date")
+                # The agent list shows the agent row: keep its name and description the released ones.
+                await target_repo.update_agent(str(agent["id"]), updated_by=RELEASE_AUTHOR, name=d.name or target_slug, description=d.description)
                 await _mark(target_repo, agent, release, released_by)
             except ValueError as exc:  # DefinitionError: the static check refused it here (e.g. a check needs a table)
                 out["issues"] += [line.strip(" -")[:300] for line in str(exc).splitlines() if line.strip()][:20]
@@ -195,7 +202,7 @@ async def current_releases(repo: Any) -> list[dict[str, Any]]:
 
 
 async def set_current_release(repo: Any, *, source_slug: str, target_slug: str, name: Optional[str], version: Optional[int],
-                              released_by: str) -> dict[str, Any]:
+                              released_by: str, description: Optional[str] = None) -> dict[str, Any]:
     """Record (in the source tenant) that ``target_slug`` is now released from ``source_slug`` version ``version`` (None = the published one,
     stored as its number). A release, a roll-back and a new client's signup all read this. Checks the version exists and is not a draft."""
     from app.agent_builder.store.draft_repo import DraftRepository
@@ -203,6 +210,8 @@ async def set_current_release(repo: Any, *, source_slug: str, target_slug: str, 
     agent, v = await source_version(repo, source_slug, version)
     entry = {"source_slug": source_slug, "target_slug": target_slug, "name": name or agent["name"], "version": v["number"],
              "released_at": datetime.now(timezone.utc).isoformat(), "released_by": released_by}
+    if description:
+        entry["description"] = description
     entries = [e for e in await current_releases(repo) if e.get("target_slug") != target_slug]
     if len(entries) >= MAX_CURRENT:
         raise ReleaseError("too_many_releases", f"At most {MAX_CURRENT} agents can be released.")
