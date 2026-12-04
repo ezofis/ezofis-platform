@@ -7,6 +7,8 @@ using Microsoft.Extensions.Caching.Memory;
 using SaaSApp.Catalog;
 using SaaSApp.Catalog.Persistence;
 
+using SaaSApp.Api.Services.Portals;
+
 namespace SaaSApp.Api.Services;
 
 /// <summary>
@@ -56,14 +58,14 @@ public sealed class PortalLinkShareService : IPortalLinkShareService
 
     private static readonly Regex EmailPattern = new(@"^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$", RegexOptions.Compiled);
 
-    private readonly IPortalJsonService _portalJson;
+    private readonly IPortalRecords _portalJson;
     private readonly IPortalLinkMailer _mailer;
     private readonly IConfiguration _configuration;
     private readonly IMemoryCache _cache;
     private readonly ILogger<PortalLinkShareService> _logger;
 
     public PortalLinkShareService(
-        IPortalJsonService portalJson,
+        IPortalRecords portalJson,
         IPortalLinkMailer mailer,
         IConfiguration configuration,
         IMemoryCache cache,
@@ -96,8 +98,8 @@ public sealed class PortalLinkShareService : IPortalLinkShareService
         if (message.Length > MaxMessageLength)
             throw new ArgumentException($"The message can be up to {MaxMessageLength} characters.");
 
-        var snapshot = await _portalJson.GetForUserAsync(request.TenantId, request.UserId, cancellationToken);
-        var portalName = FindPortalName(snapshot?.PortalJson, request.PortalId)
+        var portalJson = await _portalJson.GetOwnerJsonAsync(request.TenantId, request.UserId, cancellationToken);
+        var portalName = FindPortalName(portalJson, request.PortalId)
             ?? throw new KeyNotFoundException("Portal not found.");
 
         Reserve(request.TenantId, request.UserId, recipients.Count);

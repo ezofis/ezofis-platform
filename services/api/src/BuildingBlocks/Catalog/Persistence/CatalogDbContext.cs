@@ -35,7 +35,6 @@ public sealed class CatalogDbContext : DbContext
     public DbSet<LicAuditEntry> LicAuditLog => Set<LicAuditEntry>();
     public DbSet<ConnectorProvider> ConnectorProviders => Set<ConnectorProvider>();
     public DbSet<Branding> Brandings => Set<Branding>();
-    public DbSet<PortalJsonSnapshot> PortalJsonSnapshots => Set<PortalJsonSnapshot>();
     public DbSet<FolderCreationDraft> FolderCreationDrafts => Set<FolderCreationDraft>();
     public DbSet<UserCreationDraft> UserCreationDrafts => Set<UserCreationDraft>();
     public DbSet<ReportBuilderDraft> ReportBuilderDrafts => Set<ReportBuilderDraft>();
@@ -235,20 +234,6 @@ public sealed class CatalogDbContext : DbContext
             entity.Property(e => e.IsDeleted);
             entity.HasIndex(e => e.BrandingName);
             entity.HasIndex(e => new { e.TenantId, e.BrandingName });
-        });
-
-        modelBuilder.Entity<PortalJsonSnapshot>(entity =>
-        {
-            // Created at runtime by PortalJsonService.EnsureSchemaAsync (Postgres IF NOT EXISTS).
-            entity.ToTable("PortalJsonSnapshots", t => t.ExcludeFromMigrations());
-            entity.HasKey(e => e.Id);
-            entity.Property(e => e.Token).HasMaxLength(64).IsRequired();
-            entity.Property(e => e.PortalJson).IsRequired();
-            entity.Property(e => e.CreatedAtUtc);
-            entity.Property(e => e.ModifiedAtUtc);
-            entity.Property(e => e.IsDeleted);
-            entity.HasIndex(e => e.Token).IsUnique();
-            entity.HasIndex(e => new { e.TenantId, e.UserId, e.IsDeleted });
         });
 
         modelBuilder.Entity<FolderCreationDraft>(entity =>

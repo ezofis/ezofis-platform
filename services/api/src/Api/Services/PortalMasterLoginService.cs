@@ -7,6 +7,8 @@ using SaaSApp.Catalog.Persistence;
 using SaaSApp.Workflow.Application.Contracts;
 using SaaSApp.Workflow.Application.Forms;
 
+using SaaSApp.Api.Services.Portals;
+
 namespace SaaSApp.Api.Services;
 
 /// <summary>
@@ -74,7 +76,7 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
         "email", "emailaddress", "email_address", "email address", "e-mail", "e_mail", "mail", "emailid", "email_id"
     };
 
-    private readonly IPortalJsonService _portalJson;
+    private readonly IPortalRecords _portalJson;
     private readonly IFormEntryService _formEntries;
     private readonly IEzofisAuthService _authService;
     private readonly ILoginEmailOtpService _loginEmailOtp;
@@ -83,7 +85,7 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
     private readonly ILogger<PortalMasterLoginService> _logger;
 
     public PortalMasterLoginService(
-        IPortalJsonService portalJson,
+        IPortalRecords portalJson,
         IFormEntryService formEntries,
         IEzofisAuthService authService,
         ILoginEmailOtpService loginEmailOtp,
@@ -234,11 +236,11 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
         if (tenantId == Guid.Empty || portalOwnerId == Guid.Empty)
             throw new ArgumentException("Tenant and portal owner are required.");
 
-        var snapshot = await _portalJson.GetForUserAsync(tenantId, portalOwnerId, cancellationToken)
+        var snapshot = await _portalJson.GetOwnerJsonAsync(tenantId, portalOwnerId, cancellationToken)
             ?? throw new ArgumentException("Portal not found.");
         try
         {
-            using var doc = JsonDocument.Parse(snapshot.PortalJson);
+            using var doc = JsonDocument.Parse(snapshot);
             foreach (var record in EnumerateRecords(doc.RootElement))
             {
                 if (!TryGetInt(record, "id", out var id) || id != portalId)
@@ -280,12 +282,12 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
         if (tenantId == Guid.Empty || portalOwnerId == Guid.Empty)
             throw new ArgumentException("Tenant and portal owner are required.");
 
-        var snapshot = await _portalJson.GetForUserAsync(tenantId, portalOwnerId, cancellationToken)
+        var snapshot = await _portalJson.GetOwnerJsonAsync(tenantId, portalOwnerId, cancellationToken)
             ?? throw new ArgumentException("Portal not found.");
 
         try
         {
-            using var doc = JsonDocument.Parse(snapshot.PortalJson);
+            using var doc = JsonDocument.Parse(snapshot);
             foreach (var record in EnumerateRecords(doc.RootElement))
             {
                 if (!TryGetInt(record, "id", out var id) || id != portalId)

@@ -92,10 +92,10 @@ public sealed class BrandingController : ControllerBase
     public async Task<IActionResult> Save([FromBody] SaveBrandingApiRequest request, CancellationToken cancellationToken)
     {
         var tenantId = _tenant.GetTenantId();
-        var userId = PortalJsonController.CallerUserId(User);
+        var userId = User.CallerUserId();
         if (tenantId is null || tenantId == Guid.Empty || userId is null)
             return Unauthorized(new { error = "Sign in to save branding." });
-        if (PortalJsonController.IsExternalUser(User))
+        if (User.IsPortalGuest())
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "Portal guests cannot change branding." });
         // Tenant, user and email in the body are ignored: branding is always saved for the signed-in user's organization.
         var email = User.FindFirstValue(ClaimTypes.Email) ?? User.FindFirstValue("email") ?? string.Empty;
