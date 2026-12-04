@@ -741,9 +741,10 @@ const QuestionSettings = ({
     { id: 'TIME', name: 'Time' },
   ]
 
-  // NUMBER / DATE / DATE_TIME share V5's "Fill Value" choice: take the value
-  // from a master table, from another field, or a custom default.
-  const hasFillSource = activeQuestion.type === 'NUMBER' || isDate || isDateTime
+  // NUMBER / DATE / DATE_TIME / TIME share V5's "Fill Value" choice: take the
+  // value from a master table, from another field, or a custom default.
+  const hasFillSource =
+    activeQuestion.type === 'NUMBER' || isDate || isDateTime || isTime
   const fillSourceType =
     activeQuestion.settings.specific.fillValueType || 'CUSTOM'
   const isFillCustom = !hasFillSource || fillSourceType === 'CUSTOM'
@@ -1957,7 +1958,8 @@ const QuestionSettings = ({
                     )}
 
                     {/* Cascading Parent Field (shown ONLY when Same Master is ON / YES) */}
-                    {Boolean(activeQuestion.settings.specific.isSameMaster) && (
+                    {/* The parent field filters the choices whether or not Same Master is on. */}
+                    {
                       <div className='space-y-3 border-t border-gray-2 pt-3'>
                         <SettingRow
                           help="Choose a field. The choices here change based on that field's answer."
@@ -2008,7 +2010,7 @@ const QuestionSettings = ({
                           />
                         </div>
                       </div>
-                    )}
+                    }
 
                     <div className='space-y-3 border-t border-gray-2 pt-3'>
                       <SettingRow
@@ -3387,44 +3389,55 @@ const QuestionSettings = ({
 
             {isTime && (
               <div className='space-y-4'>
-                <SettingRow
-                  help='Choose how the starting value is set: empty, a fixed value, today, or copied from another field.'
-                  label='Start with'
-                >
-                  <InputSelect
-                    options={timeDefaultOptions}
-                    placeholder='Select mode'
-                    value={
-                      timeDefaultOptions.find(
-                        (o) =>
-                          o.id ===
-                          activeQuestion.settings.specific.timeDefaultValueType,
-                      ) || timeDefaultOptions[0]
-                    }
-                    onChange={(val) =>
-                      val &&
-                      updateNested('specific', { timeDefaultValueType: val.id })
-                    }
-                  />
-                </SettingRow>
+                {renderFillSourceSelector(['TIME'])}
 
-                {activeQuestion.settings.specific.timeDefaultValueType ===
-                  'CUSTOM' && (
-                  <div className='rounded-lg border border-gray-3 bg-surface p-3'>
-                    <label className={settingLabelClass}>Pick Fixed Time</label>
-                    <input
-                      className='w-full rounded border border-gray-3 bg-surface px-2 py-1 text-sm outline-none focus:border-primary-8'
-                      type='time'
-                      value={
-                        activeQuestion.settings.specific.defaultValue || ''
-                      }
-                      onChange={(e) =>
-                        updateNested('specific', {
-                          defaultValue: e.target.value,
-                        })
-                      }
-                    />
-                  </div>
+                {isFillCustom && (
+                  <>
+                    <SettingRow
+                      help='Choose how the starting value is set: empty, a fixed value, today, or copied from another field.'
+                      label='Start with'
+                    >
+                      <InputSelect
+                        options={timeDefaultOptions}
+                        placeholder='Select mode'
+                        value={
+                          timeDefaultOptions.find(
+                            (o) =>
+                              o.id ===
+                              activeQuestion.settings.specific
+                                .timeDefaultValueType,
+                          ) || timeDefaultOptions[0]
+                        }
+                        onChange={(val) =>
+                          val &&
+                          updateNested('specific', {
+                            timeDefaultValueType: val.id,
+                          })
+                        }
+                      />
+                    </SettingRow>
+
+                    {activeQuestion.settings.specific.timeDefaultValueType ===
+                      'CUSTOM' && (
+                      <div className='rounded-lg border border-gray-3 bg-surface p-3'>
+                        <label className={settingLabelClass}>
+                          Pick Fixed Time
+                        </label>
+                        <input
+                          className='w-full rounded border border-gray-3 bg-surface px-2 py-1 text-sm outline-none focus:border-primary-8'
+                          type='time'
+                          value={
+                            activeQuestion.settings.specific.defaultValue || ''
+                          }
+                          onChange={(e) =>
+                            updateNested('specific', {
+                              defaultValue: e.target.value,
+                            })
+                          }
+                        />
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             )}
