@@ -41,11 +41,13 @@ export default function NodePanelShell<TabId extends string>({
 }: Props<TabId>) {
   const { t } = useLingui()
   const firstIssue = issues[0]
+  const firstMessage = firstIssue?.message ?? ''
+  const issueCount = issues.length
   const issueText = !firstIssue
     ? ''
-    : issues.length === 1
-      ? t`1 thing to finish: ${firstIssue.message}`
-      : t`${issues.length} things to finish. First: ${firstIssue.message}`
+    : issueCount === 1
+      ? t`1 thing to finish: ${firstMessage}`
+      : t`${issueCount} things to finish. First: ${firstMessage}`
 
   return (
     <div className='flex h-full min-h-0 flex-col font-inter text-gray-12'>
@@ -145,6 +147,17 @@ export default function NodePanelShell<TabId extends string>({
                       <Badge
                         className='h-5 rounded-full px-1.5 text-11 font-semibold'
                         label={tab.count}
+                      />
+                    ) : tab.state === 'done' ? (
+                      <Badge
+                        className='h-5 rounded-full px-1.5 text-11 font-semibold'
+                        color='green'
+                        label={t`Done`}
+                      />
+                    ) : tab.state === 'off' ? (
+                      <Badge
+                        className='h-5 rounded-full px-1.5 text-11 font-medium'
+                        label={t`Off`}
                       />
                     ) : null}
                   </span>

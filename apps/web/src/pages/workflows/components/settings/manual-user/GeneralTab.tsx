@@ -6,10 +6,7 @@ import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
 import InputText from '@/components/base/inputs/InputText'
 import SettingsSection from '../common/SettingsSection'
-import {
-  type DynamicUserFieldProblem,
-  getDynamicUserFieldProblem,
-} from './humanTaskIssues'
+import useAssigneeMethods from './useAssigneeMethods'
 
 /** What every Human task settings group below needs. */
 export interface HumanTaskSectionProps {
@@ -39,205 +36,23 @@ interface RowProps {
 }
 
 /** Who gets the task: users, groups, manager, requester, form field, ... */
-export function AssigneeRows({
-  actorNodeOptions,
-  emailFieldOptions,
-  fieldOptions,
-  groupOptions,
-  nodeData,
-  noEmailOptionFieldIds,
-  updateNodeData,
-  userOptions,
-}: HumanTaskSectionProps) {
-  const { t } = useLingui()
-  const selectedUsers: Option[] = Array.isArray(nodeData.selectedUsers)
-    ? nodeData.selectedUsers
-    : []
-  const selectedGroups: Option[] = Array.isArray(nodeData.selectedGroups)
-    ? nodeData.selectedGroups
-    : []
-  const dynamicUserFieldId = nodeData.dynamicUserField
-    ? String(nodeData.dynamicUserField)
-    : ''
-  const dynamicUserField: Option | null =
-    emailFieldOptions.find((o) => String(o.id) === dynamicUserFieldId) || null
-
-  const dynamicUserFieldErrors: Record<DynamicUserFieldProblem, string> = {
-    gone: t`The selected field is no longer available on the form.`,
-    missing: t`Select a field to assign this stage.`,
-    noEmails: t`The selected field has no email addresses in its options.`,
-    unsupported: t`The selected field type is not supported. Choose a select, choice or email field.`,
-  }
-  const dynamicUserFieldProblem = getDynamicUserFieldProblem({
-    emailFieldOptions,
-    fieldOptions,
-    nodeData,
-    noEmailOptionFieldIds,
-  })
-
+export function AssigneeRows(props: HumanTaskSectionProps) {
+  const methods = useAssigneeMethods(props)
   return (
     <div className='flex flex-col gap-2.5 py-1'>
-      <AssigneeRow
-        checked={!!nodeData.isUserEnabled}
-        description='Assign specific users manually'
-        icon='lucide:user'
-        iconClassName='text-purple-10 h-4 w-4 stroke-[2]'
-        title='Users'
-        onChange={(checked) => updateNodeData('isUserEnabled', checked)}
-      >
-        <InputSelectMultiple
-          className='bg-surface'
-          options={userOptions}
-          placeholder='Select users...'
-          value={selectedUsers}
-          clearable
-          searchable
-          onChange={(val) => updateNodeData('selectedUsers', val)}
-        />
-      </AssigneeRow>
-
-      {['START', 'TRIGGER'].includes(
-        String(nodeData.type || '').toUpperCase(),
-      ) && (
+      {methods.map((method) => (
         <AssigneeRow
-          checked={!!nodeData.allowPortalUsers}
-          description='Any signed-in portal user can start this workflow'
-          icon='lucide:globe'
-          iconClassName='text-teal-10 h-4 w-4 stroke-[2]'
-          title='Portal Users'
-          onChange={(checked) => updateNodeData('allowPortalUsers', checked)}
-        />
-      )}
-
-      <AssigneeRow
-        checked={!!nodeData.isGroupEnabled}
-        description='Assign specific user groups'
-        icon='lucide:users-2'
-        iconClassName='text-blue-10 h-4 w-4 stroke-[2]'
-        title='Groups'
-        onChange={(checked) => updateNodeData('isGroupEnabled', checked)}
-      >
-        <InputSelectMultiple
-          className='bg-surface'
-          options={groupOptions}
-          placeholder='Select groups...'
-          value={selectedGroups}
-          clearable
-          searchable
-          onChange={(val) => updateNodeData('selectedGroups', val)}
-        />
-      </AssigneeRow>
-
-      <AssigneeRow
-        checked={!!nodeData.isManagerEnabled}
-        description="Route to the requester's direct manager"
-        icon='lucide:user-check'
-        iconClassName='text-green-10 h-4 w-4 stroke-[2]'
-        title='Manager'
-        onChange={(checked) => updateNodeData('isManagerEnabled', checked)}
-      />
-
-      <AssigneeRow
-        checked={!!nodeData.isToRequesterEnabled}
-        description='Route back to the workflow initiator'
-        icon='lucide:corner-up-left'
-        iconClassName='text-orange-10 h-4 w-4 stroke-[2]'
-        title='To Requester'
-        onChange={(checked) => updateNodeData('isToRequesterEnabled', checked)}
-      />
-
-      <AssigneeRow
-        checked={!!nodeData.isDynamicUserEnabled}
-        description='Assignee is read from a form field at runtime'
-        icon='lucide:zap'
-        iconClassName='text-yellow-10 h-4 w-4 stroke-[2]'
-        title='Dynamic User (Form Input)'
-        onChange={(checked) => updateNodeData('isDynamicUserEnabled', checked)}
-      >
-        <div className='space-y-3'>
-          <div className='space-y-1'>
-            <div className='text-12 font-medium text-gray-12'>
-              {t`Assign User Based on Form Field`}
-            </div>
-            <div className='text-11 leading-tight text-gray-9'>
-              {t`The request will go to the email address selected in this field.`}
-            </div>
-          </div>
-          <div className='space-y-1.5'>
-            <InputSelect
-              className='bg-surface'
-              label={t`Select Email Field`}
-              options={emailFieldOptions}
-              placeholder={t`Choose a field from the form...`}
-              value={dynamicUserField}
-              searchable
-              error={
-                dynamicUserFieldProblem
-                  ? dynamicUserFieldErrors[dynamicUserFieldProblem]
-                  : undefined
-              }
-              onChange={(val) =>
-                updateNodeData('dynamicUserField', val ? String(val.id) : null)
-              }
-            />
-            <div className='text-11 leading-tight text-gray-9'>
-              {t`The selected field can contain one or more email addresses.`}
-            </div>
-          </div>
-        </div>
-      </AssigneeRow>
-
-      <AssigneeRow
-        checked={!!nodeData.isMasterUserEnabled}
-        description='Look up the assignee from a master table column'
-        icon='lucide:table'
-        iconClassName='text-cyan-600 h-4 w-4 stroke-[2]'
-        title='User from Master Table'
-        onChange={(checked) => updateNodeData('isMasterUserEnabled', checked)}
-      >
-        <div className='space-y-2'>
-          <InputText
-            placeholder='Master table column name'
-            value={nodeData.masterUserColumn || ''}
-            onChange={(val) => updateNodeData('masterUserColumn', val)}
-          />
-        </div>
-      </AssigneeRow>
-
-      <AssigneeRow
-        checked={!!nodeData.isActedActivityEnabled}
-        description='Route to whoever acted on a prior step'
-        icon='lucide:history'
-        iconClassName='text-pink-10 h-4 w-4 stroke-[2]'
-        title='Acted Activity'
-        onChange={(checked) =>
-          updateNodeData('isActedActivityEnabled', checked)
-        }
-      >
-        <InputSelect
-          className='bg-surface'
-          options={actorNodeOptions}
-          placeholder='Select a prior step...'
-          searchable
-          value={
-            actorNodeOptions.find(
-              (o) => String(o.id) === String(nodeData.actedActivityBlockId),
-            ) || null
-          }
-          onChange={(val) =>
-            updateNodeData('actedActivityBlockId', val?.id ?? null)
-          }
-        />
-      </AssigneeRow>
-
-      <AssigneeRow
-        checked={!!nodeData.isCoordinatorEnabled}
-        description='Assign to designated workflow coordinators'
-        icon='lucide:shield'
-        iconClassName='text-indigo-10 h-4 w-4 stroke-[2]'
-        title='Coordinator'
-        onChange={(checked) => updateNodeData('isCoordinatorEnabled', checked)}
-      />
+          checked={method.enabled}
+          description={method.description}
+          icon={method.icon}
+          iconClassName={method.iconClassName}
+          key={method.key}
+          title={method.title}
+          onChange={method.setEnabled}
+        >
+          {method.content}
+        </AssigneeRow>
+      ))}
     </div>
   )
 }

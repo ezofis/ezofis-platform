@@ -29,4 +29,6 @@ export interface PanelTab<TabId extends string = string> {
   label: string
   /** A neutral count shown next to the label (for example, the number of routes). */
   count?: number
+  /** Whether anything on the tab is set up; ignored while the tab has something to fix. */
+  state?: 'done' | 'off'
 }

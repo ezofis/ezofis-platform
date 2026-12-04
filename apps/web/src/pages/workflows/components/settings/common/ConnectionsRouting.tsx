@@ -81,6 +81,23 @@ const BUTTON_COLOR_OPTIONS: Array<{
   { id: 'secondary', label: 'Secondary', swatchClass: 'bg-secondary-9' },
 ]
 
+/** What a Manual User action button can ask for when pressed (edge.data flags). */
+type RouteFlag = 'confirm' | 'passwordAccess' | 'remarks' | 'signature'
+
+const NO_ROUTE_FLAGS: Record<RouteFlag, boolean> = {
+  confirm: false,
+  passwordAccess: false,
+  remarks: false,
+  signature: false,
+}
+
+const ROUTE_FLAG_LABELS: Array<{ id: RouteFlag; label: string }> = [
+  { id: 'remarks', label: 'Remarks required' },
+  { id: 'confirm', label: 'Confirmation dialog' },
+  { id: 'passwordAccess', label: 'Password verification' },
+  { id: 'signature', label: 'Signature required' },
+]
+
 const isConnectionButtonColor = (
   value: unknown,
 ): value is ConnectionButtonColor =>
@@ -120,6 +137,9 @@ export default function ConnectionsRouting({
   const [isAddingRoute, setIsAddingRoute] = useState(false)
   const [newAction, setNewAction] = useState('Submit')
   const [newTargetId, setNewTargetId] = useState('')
+  const [newColor, setNewColor] = useState<ConnectionButtonColor>('primary')
+  const [newFlags, setNewFlags] =
+    useState<Record<RouteFlag, boolean>>(NO_ROUTE_FLAGS)
 
   const edges = useEdges()
   const nodes = useNodes()
@@ -641,8 +661,8 @@ export default function ConnectionsRouting({
           </Button>
         ) : (
           <div className='animate-in fade-in space-y-3 rounded-xl border border-gray-4 bg-surface p-4 shadow-sm duration-200'>
-            <div className='flex items-center justify-between text-13 font-medium text-gray-12'>
-              <span>New Action Route</span>
+            <div className='flex items-center justify-between text-14 font-semibold text-gray-13'>
+              <span>New action button</span>
               <IconButton
                 ariaLabel='Cancel'
                 color='gray'
@@ -656,7 +676,7 @@ export default function ConnectionsRouting({
 
             <div className='space-y-1.5'>
               <div className='text-12 font-medium text-gray-12'>
-                Action Button Label
+                1. Button text
               </div>
               <InputSelect
                 className='bg-surface'
@@ -677,7 +697,18 @@ export default function ConnectionsRouting({
 
             <div className='space-y-1.5'>
               <div className='text-12 font-medium text-gray-12'>
-                Target Step
+                2. Button style
+              </div>
+              <ButtonColorPicker
+                action={newAction}
+                value={newColor}
+                onChange={setNewColor}
+              />
+            </div>
+
+            <div className='space-y-1.5'>
+              <div className='text-12 font-medium text-gray-12'>
+                3. Send the request to
               </div>
               <InputSelect
                 className='bg-surface'
@@ -695,6 +726,43 @@ export default function ConnectionsRouting({
                 }}
               />
             </div>
+
+            {isManualUser && (
+              <div className='space-y-1.5'>
+                <div className='text-12 font-medium text-gray-12'>
+                  4. When they press it, ask for
+                </div>
+                <div className='grid grid-cols-2 gap-x-3 gap-y-2'>
+                  {ROUTE_FLAG_LABELS.map((flag) => (
+                    <div
+                      className='flex items-center justify-between'
+                      key={flag.id}
+                    >
+                      <span className='text-12 text-gray-11'>{flag.label}</span>
+                      <InputSwitch
+                        checked={newFlags[flag.id]}
+                        onChange={(checked) =>
+                          setNewFlags((prev) => ({
+                            ...prev,
+                            [flag.id]: checked,
+                          }))
+                        }
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {newAction && newTargetId ? (
+              <p className='animate-in fade-in rounded-lg bg-surface-muted px-3 py-2 text-12 text-gray-11 duration-200'>
+                <span className='font-semibold'>Preview: </span>
+                {`"${newAction}" sends the request to ${
+                  targetNodeOptions.find((o) => String(o.id) === newTargetId)
+                    ?.name ?? ''
+                }.`}
+              </p>
+            ) : null}
 
             <div className='flex items-center justify-end gap-2 pt-1'>
               <Button
@@ -718,7 +786,18 @@ export default function ConnectionsRouting({
                   updateEdges((eds) => [
                     ...eds,
                     {
-                      data: { action: newAction, proceedAction: newAction },
+                      data: {
+                        action: newAction,
+                        proceedAction: newAction,
+                        // Same keys the route card edits; unset color means Primary.
+                        ...(newColor !== 'primary' && {
+                          buttonColor: newColor,
+                        }),
+                        ...(isManualUser &&
+                          Object.fromEntries(
+                            Object.entries(newFlags).filter(([, on]) => on),
+                          )),
+                      },
                       id: edgeId,
                       source: node.id,
                       sourceHandle: handles.sourceHandle,
@@ -730,9 +809,11 @@ export default function ConnectionsRouting({
                   setIsAddingRoute(false)
                   setNewAction('Submit')
                   setNewTargetId('')
+                  setNewColor('primary')
+                  setNewFlags(NO_ROUTE_FLAGS)
                 }}
               >
-                Create Action Route
+                Add button
               </Button>
             </div>
           </div>

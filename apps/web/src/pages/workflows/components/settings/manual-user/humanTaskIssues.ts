@@ -128,3 +128,26 @@ export function getHumanTaskIssues({
 
   return issues
 }
+
+const isOn = (value: unknown) => Boolean(value)
+const hasItems = (value: unknown) => Array.isArray(value) && value.length > 0
+const isCustomAccess = (value: unknown) =>
+  value !== undefined && value !== null && String(value).toUpperCase() !== 'ALL'
+
+/** Something on the Actions tab is set: a requirement, checklist or field access. */
+export const hasActionsSetUp = (data: Record<string, unknown>) =>
+  isOn(data.documentRequired) ||
+  isOn(data.userSignature) ||
+  isOn(data.documentSign) ||
+  isOn(data.formView) ||
+  hasItems(data.checklistItems) ||
+  hasItems(data.mandatoryFields) ||
+  isCustomAccess(data.formEditAccess) ||
+  isCustomAccess(data.formVisibilityAccess)
+
+/** Something on the After tab is set: a file to create or a workflow to start. */
+export const hasAfterSetUp = (data: Record<string, unknown>) =>
+  isOn(data.generatePDF) ||
+  isOn(data.convertAttachmentsToPdf) ||
+  isOn(data.generateCSV) ||
+  isOn(data.workflowInitiator)

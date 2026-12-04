@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { getHumanTaskIssues } from './humanTaskIssues'
+import {
+  getHumanTaskIssues,
+  hasActionsSetUp,
+  hasAfterSetUp,
+} from './humanTaskIssues'
 
 const base = {
   dynamicUserFieldError: undefined,
@@ -75,5 +79,23 @@ describe('getHumanTaskIssues', () => {
       codes({ ...data, pdfTemplateJson: '{' }, { usesPdfTemplate: false }),
     ).toEqual([])
     expect(codes({ ...data, pdfTemplateJson: '  ' })).toEqual([])
+  })
+})
+
+describe('tab Done / Off states', () => {
+  it('Actions is Off until a requirement, checklist or field rule is set', () => {
+    expect(hasActionsSetUp({})).toBe(false)
+    expect(hasActionsSetUp({ checklistItems: [], formEditAccess: 'ALL' })).toBe(
+      false,
+    )
+    expect(hasActionsSetUp({ documentRequired: true })).toBe(true)
+    expect(hasActionsSetUp({ checklistItems: [{ id: '1' }] })).toBe(true)
+    expect(hasActionsSetUp({ formVisibilityAccess: 'CUSTOM' })).toBe(true)
+  })
+
+  it('After is Off until a file or a linked workflow is set', () => {
+    expect(hasAfterSetUp({ generatePDF: false })).toBe(false)
+    expect(hasAfterSetUp({ generateCSV: true })).toBe(true)
+    expect(hasAfterSetUp({ workflowInitiator: true })).toBe(true)
   })
 })

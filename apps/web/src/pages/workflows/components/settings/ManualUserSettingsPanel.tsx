@@ -9,8 +9,6 @@ import { getGroups, getUsers } from '@/api/v6/user'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import InputCheckbox from '@/components/base/inputs/InputCheckbox'
-import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
-import InputSwitch from '@/components/base/inputs/InputSwitch'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
 import {
   hasNoEmailOptions,
@@ -40,17 +38,19 @@ import PanelCard from '../panel-shell/PanelCard'
 import ConnectionsRouting from './common/ConnectionsRouting'
 import SettingsSection from './common/SettingsSection'
 import SLAConfiguration from './common/SLAConfiguration'
+import ApprovalRuleCards from './manual-user/ApprovalRuleCards'
+import AssigneePicker from './manual-user/AssigneePicker'
 import ChecklistTab from './manual-user/ChecklistTab'
 import GeneralTab, {
-  AssigneeRows,
   ForwardingRows,
-  MultiApproverFields,
   OutputRows,
   RequirementRows,
 } from './manual-user/GeneralTab'
 import {
   getDynamicUserFieldProblem,
   getHumanTaskIssues,
+  hasActionsSetUp,
+  hasAfterSetUp,
 } from './manual-user/humanTaskIssues'
 import SecurityTab from './manual-user/SecurityTab'
 import WorkflowInitiatorTab from './manual-user/WorkflowInitiatorTab'
@@ -540,10 +540,22 @@ export default function ManualUserSettingsPanel({
   }).map((issue) => ({ message: issueMessages[issue.code], tab: issue.tab }))
 
   const tabs: PanelTab<HumanTaskTab>[] = [
-    { id: 'people', label: t`People` },
-    { id: 'actions', label: t`Actions` },
-    { id: 'deadline', label: t`Deadline` },
-    { id: 'after', label: t`After` },
+    { id: 'people', label: t`People`, state: 'done' },
+    {
+      id: 'actions',
+      label: t`Actions`,
+      state: hasActionsSetUp(nodeData) ? 'done' : 'off',
+    },
+    {
+      id: 'deadline',
+      label: t`Deadline`,
+      state: nodeData.SlaSettings ? 'done' : 'off',
+    },
+    {
+      id: 'after',
+      label: t`After`,
+      state: hasAfterSetUp(nodeData) ? 'done' : 'off',
+    },
     { count: outgoingRouteCount, id: 'routes', label: t`Routes` },
   ]
 
@@ -561,18 +573,18 @@ export default function ManualUserSettingsPanel({
         {activeTab === 'people' && (
           <>
             <PanelCard
-              description={t`Turn on one or more ways to pick the person. Everyone found gets the task.`}
+              description={t`Add one or more ways to pick the person. Everyone found gets the task.`}
               icon='lucide:users'
               title={t`Who should get this task?`}
             >
-              <AssigneeRows {...sectionProps} />
+              <AssigneePicker {...sectionProps} />
             </PanelCard>
             <PanelCard
               description={t`Decide how many of them must act before the request moves on.`}
               icon='lucide:git-merge'
               title={t`When more than one person gets it`}
             >
-              <MultiApproverFields {...sectionProps} />
+              <ApprovalRuleCards {...sectionProps} />
             </PanelCard>
             <PanelCard
               description={t`Let the person forward this task, for example when they're away.`}
