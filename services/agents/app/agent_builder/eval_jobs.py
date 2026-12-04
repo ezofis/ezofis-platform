@@ -11,7 +11,9 @@ as they are (``StoredCasesRunner``), so results point at the cases the person se
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
+import re
 from typing import Any, Optional
 
 from app.agent_builder.evaluation.cases import EvalCase
@@ -20,10 +22,12 @@ from app.agent_builder.evaluation.runner import EvalRunner, EvalSettings
 logger = logging.getLogger("orchestrator.agent_builder")
 
 EVAL_KIND = "qualifier"  # generic decision cases are scored by comparing the decision (scoring.evaluate_qualifier)
-RUN_INPUT_KEYS = ("message", "fields")  # what a case may hand to the agent in this release; files and tickets are not evaluated yet
+RUN_INPUT_KEYS = ("message", "fields", "files")  # what a case may hand to the agent; tickets are not evaluated yet
+# Only files uploaded as sample files (the shape the API issues): a case can never make an evaluation read another document of the tenant.
+TEST_FILE_PATH_RE = re.compile(r"^agent-test/\d{4}/\d{2}/\d{2}/[0-9a-f]{32}_[A-Za-z0-9._\- ]{1,120}$")
 STALE_AFTER_S = 3 * 3600  # a "running" evaluation older than this is shown as stopped (its process most likely went away)
 DEFAULT_CONCURRENCY = 2
-RUN_TIMEOUT_S = 300.0
+RUN_TIMEOUT_S = 900.0     # one run of one case; large documents take minutes
 
 
 def case_to_eval_case(row: dict[str, Any], set_name: str) -> EvalCase:
@@ -32,8 +36,50 @@ def case_to_eval_case(row: dict[str, Any], set_name: str) -> EvalCase:
 
 
 def needs_files(row: dict[str, Any]) -> bool:
+    """The case cannot be run: it needs a ticket, or a file of it is not a stored sample file."""
     inputs = row.get("inputs") or {}
-    return bool(inputs.get("files") or inputs.get("ticket"))
+    return bool(inputs.get("ticket")) or any(not TEST_FILE_PATH_RE.match(str(f.get("blob_path") or "")) for f in inputs.get("files") or [])
+
+
+class FileCaseRunner:
+    """The agent runner, preparing a case's sample files first the way a test run does (document preparation, OCR, file access)."""
+
+    def __init__(self, inner: Any, tenant_id: str, app_state: Any):
+        self.inner, self.tenant_id, self.app_state = inner, tenant_id, app_state
+
+    @property
+    def repo(self) -> Any:
+        return self.inner.repo
+
+    @repo.setter
+    def repo(self, value: Any) -> None:
+        self.inner.repo = value
+
+    def __copy__(self) -> "FileCaseRunner":
+        return FileCaseRunner(copy.copy(self.inner), self.tenant_id, self.app_state)
+
+    async def run_version(self, version_id: str, inputs: dict[str, Any], **kw: Any) -> dict[str, Any]:
+        if not inputs.get("files"):
+            return await self.inner.run_version(version_id, inputs, **kw)
+        from app.agent_builder.api_common import canon
+        from app.agent_builder.definition import definition_from_dict
+        from app.agent_builder.docprep.ocr import current_ocr, reader_for_mode
+        from app.agent_builder.files import RunFiles, blob_reader_for, current_run_files, prepare_inputs, validate_files
+        from app.config import get_settings
+
+        st = get_settings()
+        version = await self.inner.repo.get_version(version_id)
+        files = validate_files(inputs["files"], allow_local_paths=False, prefix=getattr(st, "azure_blob_container_prefix", "ezts") or "ezts")
+        run_files = RunFiles(canon(self.tenant_id), blob_reader_for(self.app_state), int(getattr(st, "agent_builder_max_file_bytes", 100_000_000)))
+        await run_files.warm(files)
+        ocr_token = current_ocr.set(reader_for_mode(None, st))
+        files_token = current_run_files.set(run_files)
+        try:
+            prepared = await prepare_inputs(definition_from_dict(version["definition"]), {**inputs, "files": files}, run_files)
+            return await self.inner.run_version(version_id, prepared, extra_refs={"blob_files": [f["blob_path"] for f in files]}, **kw)
+        finally:
+            current_run_files.reset(files_token)
+            current_ocr.reset(ocr_token)
 
 
 def has_expected_decision(row: dict[str, Any]) -> bool:

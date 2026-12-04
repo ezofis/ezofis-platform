@@ -496,7 +496,7 @@ async def _plan(store: Any, agent: dict[str, Any], body_sets: Optional[list[str]
     elif not any(eval_jobs.has_expected_decision(c) for _s, c in runnable):
         problems.append("None of the cases says what the right decision is. Give each case an expected decision.")
     if need_files:
-        problems.append("These cases use sample files, which cannot be evaluated yet: " + ", ".join(need_files[:10]) + ".")
+        problems.append("These cases cannot be evaluated: they use a ticket, or a file that was not saved with the case: " + ", ".join(need_files[:10]) + ".")
     return {"version": version, "sets": sets, "runnable": runnable, "need_files": need_files, "problems": problems, "repeats": repeats,
             "partial": body_cases is not None}
 
@@ -632,7 +632,7 @@ async def evalapi_start(tenant_id: str, slug: str, request: Request, actor: Acto
     cases = [eval_jobs.case_to_eval_case(c, s["name"]) for s, c in plan["runnable"]]
     used_sets = [s for s in plan["sets"] if any(str(c["test_set_id"]) == str(s["id"]) for _s, c in plan["runnable"])] or plan["sets"][:1]
     try:
-        rec = await eval_jobs.start_evaluation(repo=repo, runner=build_runner(request, repo), jobs=jobs, version=plan["version"], sets=used_sets, cases=cases,
+        rec = await eval_jobs.start_evaluation(repo=repo, runner=eval_jobs.FileCaseRunner(build_runner(request, repo), tenant_id, request.app.state), jobs=jobs, version=plan["version"], sets=used_sets, cases=cases,
                                                repeats=repeats, max_tokens_total=rules.max_evaluation_tokens, actor=actor.id, tenant_id=tenant_id, slug=slug,
                                                partial=plan["partial"], idempotency_key=idem)
     except RuntimeError as exc:
