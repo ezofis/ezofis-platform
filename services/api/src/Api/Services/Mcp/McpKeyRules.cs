@@ -46,13 +46,20 @@ public sealed partial class McpKeyRules
         _options = options;
     }
 
-    public async Task<McpDecision> CheckAsync(HttpContext context, PlaygroundKeyPass pass, CancellationToken ct)
+    /// <param name="context">The request.</param>
+    /// <param name="pass">The checked key or connection.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <param name="attestedHash">
+    /// Hash of the credential the MCP server signed, when it is not <see cref="PlaygroundKeyPass.KeyHash"/> (OAuth).
+    /// </param>
+    public async Task<McpDecision> CheckAsync(
+        HttpContext context, PlaygroundKeyPass pass, CancellationToken ct, string? attestedHash = null)
     {
         var request = context.Request;
         var method = request.Method;
 
         var client = _attestation.Verify(
-            request.Headers[McpAttestation.HeaderName].ToString(), method, SignedPaths(context), pass.KeyHash);
+            request.Headers[McpAttestation.HeaderName].ToString(), method, SignedPaths(context), attestedHash ?? pass.KeyHash);
         if (client is null)
             return McpDecision.Refuse(StatusCodes.Status403Forbidden, "mcp_server_only",
                 "MCP keys work only through the EZOFIS MCP server.");
