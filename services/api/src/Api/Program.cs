@@ -439,6 +439,7 @@ else
 builder.Services.AddControllers(options =>
 {
     options.Filters.Add<SaaSApp.Api.Filters.ServiceTokenScopeFilter>();
+    options.Filters.Add<SaaSApp.Api.Filters.TenantArgumentFilter>();
     options.Filters.Add<SaaSApp.Api.Filters.CreditGateFilter>();
 });
 builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(Assembly.GetExecutingAssembly()));

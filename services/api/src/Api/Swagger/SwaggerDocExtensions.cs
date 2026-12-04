@@ -25,7 +25,7 @@ public static class SwaggerDocExtensions
 
 ## Multi-tenancy
 
-Each tenant has a dedicated database. Send **X-Tenant-Id** header to select organization, or use JWT `tid` claim.
+Each tenant has a dedicated database. Before sign-in, send **X-Tenant-Id** to select the organization. A token works only for the organization it was issued for (`tid`): a different X-Tenant-Id (or `tenantId` field) is refused with 403.
 
 **Login page flow (how to get X-Tenant-Id before login):**
 1. User enters email
@@ -36,11 +36,11 @@ Each tenant has a dedicated database. Send **X-Tenant-Id** header to select orga
 
 **Other ways to get X-Tenant-Id:**
 - **After signup:** The signup response includes `tenantId` — use that.
-- **After login:** `GET /api/me/tenants` (with JWT) — for switching orgs.
+- **After login:** `GET /api/me/tenants` (with JWT) — lists your organizations. To switch, sign in to the other organization.
 
 **When is X-Tenant-Id required?**
 - **Login and 2FA complete:** Always required (no JWT yet, so API needs to know which org DB to use).
-- **Other endpoints (Users, 2FA setup, etc.):** Optional. If omitted, uses JWT `tid` claim. Send it when switching orgs or if your JWT doesn't have `tid`.
+- **Other endpoints (Users, 2FA setup, etc.):** Optional. If omitted, uses JWT `tid` claim. If sent with a JWT it must match that claim.
 ".Trim()
         });
 
@@ -105,7 +105,7 @@ public class TenantHeaderOperationFilter : IOperationFilter
             In = ParameterLocation.Header,
             Description = isLoginOrTwoFactorComplete
                 ? "Required. Tenant GUID to select organization. Get from GET /api/auth/tenants?email=... (login page)."
-                : "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. Send when switching orgs or in multi-tenant context.",
+                : "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
             Required = isLoginOrTwoFactorComplete,
             Schema = new OpenApiSchema { Type = "string", Format = "uuid" }
         });
