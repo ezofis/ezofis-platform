@@ -72,6 +72,20 @@ Confirmation and content keys (slice S8a):
     tools: [agent_tool_set]       # safety and confirmation come from mcp-tools.json
 ```
 
+**Guided routes** (`source: guided`) are served by tools built by hand in `services/mcp/src/guided/<toolset>.ts` over a design API (design 7.2), so the generator makes no tool for them. The entry names the tools and their class; it still goes into `routes.json`, which is what the API enforces for MCP keys:
+
+```yaml
+  - route: POST /api/forms/{id}/design/fields
+    include: true
+    source: guided
+    tools: [form_field_add]
+    safety: live_if
+```
+
+The hand-built tool must match the entry (method, route, class); a test in `services/mcp` compares them. Add the toolset to `GUIDED` in `services/mcp/src/guided/index.ts`.
+
+`etag_input: true` on an ordinary route adds an `etag` input to the generated tool; the MCP server sends it as `If-Match`.
+
 ### Text rules
 `title`, `description` and `confirm_summary` are public text: they go to the person's AI provider. Plain words, the person's view ("your inbox"), no internal details. The check rejects: blob, schema, hangfire, tenantId, connection string, staff. Placeholders in `confirm_summary` (`{id}`) must be inputs of the tool; the MCP server adds the "outside your organization" warning for `open_world` tools itself (design 5.4).
 
@@ -102,7 +116,8 @@ Confirmation and content keys (slice S8a):
 | Toolset | Status | Reviewed in |
 |---|---|---|
 | account, agents, requests, documents | ready | S2 (descriptions); S7 and S8 refine confirmation facts, idempotency and lookups |
-| workflow_design, forms | seeded | S9, S10 (with the new design APIs) |
+| forms | ready | S10 (field tools: [`contracts/forms/design-api.md`](../forms/design-api.md)) |
+| workflow_design | seeded | S9 (with the new design API) |
 | portals | seeded, no routes | S12 (all tools hand-built over the new portal API) |
 | sign, connectors, reports, admin | seeded | S13 |
 

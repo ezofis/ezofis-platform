@@ -764,6 +764,276 @@
       ]
     },
     {
+      "method": "POST",
+      "route": "/api/form",
+      "safety": "draft",
+      "toolset": "forms",
+      "tools": [
+        "form_create_from_json"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/form/{id}",
+      "safety": "destructive",
+      "toolset": "forms",
+      "tools": [
+        "form_delete"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/form/{id}",
+      "safety": "read",
+      "toolset": "forms",
+      "tools": [
+        "form_get"
+      ]
+    },
+    {
+      "method": "PUT",
+      "route": "/api/form/{id}",
+      "safety": "live_if",
+      "toolset": "forms",
+      "tools": [
+        "form_replace_json"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/form/{id}/access",
+      "safety": "read",
+      "toolset": "forms",
+      "tools": [
+        "form_access"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/form/{id}/controls",
+      "safety": "read",
+      "toolset": "forms",
+      "tools": [
+        "form_fields"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/form/{id}/entry/{entryId}",
+      "safety": "live",
+      "toolset": "forms",
+      "tools": [
+        "form_entry_delete"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/form/{id}/entry/{entryId}",
+      "safety": "read",
+      "toolset": "forms",
+      "tools": [
+        "form_entry_get"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/form/{id}/entry/{entryId}",
+      "safety": "live",
+      "toolset": "forms",
+      "tools": [
+        "form_entry_save"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/form/{id}/entry/{entryId}/permanent",
+      "safety": "destructive",
+      "toolset": "forms",
+      "tools": [
+        "form_entry_delete_permanently"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/form/{id}/entry/{entryId}/restore",
+      "safety": "live",
+      "toolset": "forms",
+      "tools": [
+        "form_entry_restore"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/form/{id}/entry/all",
+      "safety": "read",
+      "toolset": "forms",
+      "tools": [
+        "form_entries"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/form/{id}/entry/by-column",
+      "safety": "read",
+      "toolset": "forms",
+      "tools": [
+        "form_entries_by_column"
+      ]
+    },
+    {
+      "method": "PUT",
+      "route": "/api/form/{id}/entry/by-column",
+      "safety": "live",
+      "toolset": "forms",
+      "tools": [
+        "form_entries_update_by_column"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/form/{id}/entry/controls",
+      "safety": "read",
+      "toolset": "forms",
+      "tools": [
+        "form_entry_fields"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/form/{id}/entry/upsert",
+      "safety": "live",
+      "toolset": "forms",
+      "tools": [
+        "form_entry_upsert"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/form/all",
+      "safety": "read",
+      "toolset": "forms",
+      "tools": [
+        "forms_list"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/form/all",
+      "safety": "read",
+      "toolset": "forms",
+      "tools": [
+        "forms_search"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/forms/{id}/design",
+      "safety": "read",
+      "toolset": "forms",
+      "tools": [
+        "form_design_get"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/forms/{id}/design/fields",
+      "safety": "live_if",
+      "toolset": "forms",
+      "tools": [
+        "form_field_add"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/forms/{id}/design/fields/{fieldId}",
+      "safety": "live_if",
+      "toolset": "forms",
+      "tools": [
+        "form_field_remove"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "route": "/api/forms/{id}/design/fields/{fieldId}",
+      "safety": "live_if",
+      "toolset": "forms",
+      "tools": [
+        "form_field_update"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/forms/{id}/design/fields/{fieldId}/move",
+      "safety": "live_if",
+      "toolset": "forms",
+      "tools": [
+        "form_field_move"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/forms/{id}/design/panels",
+      "safety": "live_if",
+      "toolset": "forms",
+      "tools": [
+        "form_panel_add"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/forms/{id}/design/preview",
+      "safety": "read",
+      "toolset": "forms",
+      "tools": [
+        "form_preview"
+      ]
+    },
+    {
+      "method": "PUT",
+      "route": "/api/forms/{id}/design/rules",
+      "safety": "live_if",
+      "toolset": "forms",
+      "tools": [
+        "form_rules_set"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/forms/{id}/design/validate",
+      "safety": "read",
+      "toolset": "forms",
+      "tools": [
+        "form_validate"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/forms/design",
+      "safety": "draft",
+      "toolset": "forms",
+      "tools": [
+        "form_new"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/forms/design/field-types",
+      "safety": "read",
+      "toolset": "forms",
+      "tools": [
+        "form_field_types"
+      ]
+    },
+    {
+      "method": "GET",
+      "route": "/api/master/resolve",
+      "safety": "read",
+      "toolset": "forms",
+      "tools": [
+        "master_resolve"
+      ]
+    },
+    {
       "method": "GET",
       "route": "/api/Me/share-guest",
       "safety": "read",
