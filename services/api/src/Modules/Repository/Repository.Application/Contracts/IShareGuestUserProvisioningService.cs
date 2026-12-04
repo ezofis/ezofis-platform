@@ -20,6 +20,15 @@ public interface IShareGuestUserProvisioningService
         bool externalOnly = false,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The id of the real tenant user (any role other than ExternalUser) who owns this email, or null.
+    /// Read-only. A guest auto-created by a share or sign invite does not count: invites may still turn it external.
+    /// </summary>
+    Task<Guid?> FindInternalUserIdAsync(
+        Guid tenantId,
+        string email,
+        CancellationToken cancellationToken = default);
+
     /// <summary>True when the user exists in the tenant but has no password hash yet (EZOFIS only).</summary>
     Task<bool> RequiresPasswordSetupAsync(
         Guid tenantId,

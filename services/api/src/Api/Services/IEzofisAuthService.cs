@@ -85,7 +85,8 @@ public interface IEzofisAuthService
     /// <summary>
     /// Issues an API access token for a portal visitor who was already verified against the portal's master form.
     /// The visitor becomes (or stays) an ExternalUser of the tenant. An email that belongs to a real tenant user
-    /// (any role other than ExternalUser) is refused, so a master record can never sign in as staff or an admin.
+    /// signs in with that user's id, but the token always carries the ExternalUser role, so a master record can
+    /// never sign in as staff or an admin. The real user's row is not changed.
     /// </summary>
     Task<LoginResult> IssuePortalAccessTokenAsync(
         Guid tenantId,
