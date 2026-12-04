@@ -10,7 +10,9 @@ using SaaSApp.Security;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Security.Claims;
+using SaaSApp.Workflow.Application.Design;
 using SaaSApp.Workflow.Application.Workflows;
+using SaaSApp.Workflow.Application.Workflows.AgentUse;
 using SaaSApp.Workflow.Infrastructure.Services;
 using SaaSApp.Workflow.Application.Workflows.Commands.AddWorkflowStep;
 using SaaSApp.Workflow.Application.Workflows.Commands.CreateWorkflow;
@@ -1437,6 +1439,10 @@ public sealed partial class WorkflowsController : ControllerBase
         var result = await _mediator.Send(new GetWorkflowByIdQuery(id), cancellationToken);
         if (result == null)
             return NotFound();
+        // The entity tag of the stored definition (design N-12): send it back as If-Match on update or publish.
+        if (HttpContext?.RequestServices.GetService<IAgentUseWorkflowStore>() is { } store
+            && await store.GetWorkflowAsync(id, cancellationToken) is { } stored)
+            Response.Headers.ETag = $"\"{WorkflowDesignETag.Of(stored.Json)}\"";
         return Ok(result);
     }
 
@@ -1520,6 +1526,11 @@ public sealed partial class WorkflowsController : ControllerBase
                 emailOpts);
         }
 
+        var ifMatch = HttpContext?.Request.Headers.IfMatch.ToString();
+        if (!string.IsNullOrWhiteSpace(ifMatch)
+            && await HttpContext!.RequestServices.GetRequiredService<IWorkflowDesignService>().CheckETagAsync(id, ifMatch, cancellationToken) is { } stale)
+            return DesignAnswer(stale);
+
         try
         {
             var result = await _mediator.Send(command, cancellationToken);
@@ -1583,13 +1594,22 @@ public sealed partial class WorkflowsController : ControllerBase
         return CreatedAtAction(nameof(GetById), new { id }, result);
     }
 
-    /// <summary>Publish a workflow (make it active). Admin only.</summary>
+    /// <summary>
+    /// Publish a workflow (make it active). Admin only. The design checks run first: errors are 422 <c>has_issues</c> and nothing changes. An
+    /// optional <c>If-Match</c> that is not current is 409 <c>stale_etag</c>.
+    /// </summary>
     [HttpPost("{id:guid}/publish")]
     [Authorize(Policy = AuthorizationPolicies.Admin)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> Publish(Guid id, CancellationToken cancellationToken)
     {
+        if (HttpContext?.RequestServices.GetService<IWorkflowDesignService>() is { } design
+            && await design.CheckPublishAsync(id, HttpContext.Request.Headers.IfMatch.ToString(), cancellationToken) is { } refused)
+            return DesignAnswer(refused);
+
         var result = await _mediator.Send(new PublishWorkflowCommand(id), cancellationToken);
         if (!result.Found)
             return NotFound();
@@ -3255,6 +3275,9 @@ public sealed partial class WorkflowsController : ControllerBase
         };
         return groups.Select(x => new WorkflowInboxGroup(x.Key, x.ToList())).ToList();
     }
+
+    private static ContentResult DesignAnswer(DesignResult result) =>
+        new() { StatusCode = result.Status, ContentType = "application/json; charset=utf-8", Content = result.Body.ToJsonString() };
 
     private Guid? GetCurrentUserId()
     {

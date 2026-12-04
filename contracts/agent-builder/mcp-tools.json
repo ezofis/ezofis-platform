@@ -1,6 +1,6 @@
 {
   "$comment": "MCP tools of the Agent Builder (contract M0). Shape of an MCP tools/list result plus `_meta[\"ezofis/agent-builder\"]` with the HTTP route, route key, Agent Builder action and confirmation rule each tool maps to. The prose contract is mcp-tools.md in this folder; this file and that one change together.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "tools": [
     {
       "name": "agent_builder_status",
@@ -4873,7 +4873,7 @@
     {
       "name": "agent_use_attach",
       "title": "Add the agent to an existing workflow",
-      "description": "Puts an agent step on the way out of `afterStepId`; nothing that was there changes. A published workflow changes live (new requests run the step at once): the API needs `confirmLive`, which the MCP server sets only from `confirm`.",
+      "description": "Puts an agent step on the way out of `afterStepId`; nothing that was there changes. A published workflow changes live (new requests run the step at once): the API needs `confirmLive`, which the MCP server sets only from `confirm`. Answers the workflow's new `etag`.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4901,6 +4901,11 @@
             "type": "string",
             "description": "",
             "maxLength": 120
+          },
+          "etag": {
+            "type": "string",
+            "description": "The workflow's etag from workflow_design_get or the last change. When given and no longer current, nothing is saved (`stale_etag`).",
+            "minLength": 1
           },
           "confirm": {
             "type": "string",
@@ -4967,6 +4972,367 @@
           "route": "/api/agent-builder/agents/{slug}/use/where-used",
           "route_key": "use.where-used",
           "action": "view",
+          "safety": "read",
+          "confirm": "never",
+          "uses_model_tokens": false,
+          "query_params": []
+        }
+      }
+    },
+    {
+      "name": "agent_copy_list",
+      "title": "Workflow copies of an agent",
+      "description": "The copies of an agent that belong to single workflows (their own rules for one step), optionally for one workflow.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "The agent's slug (from agents_overview or agent_create).",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "workflowId": {
+            "type": "string",
+            "description": "Workflow id.",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "slug"
+        ]
+      },
+      "annotations": {
+        "title": "Workflow copies of an agent",
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "_meta": {
+        "ezofis/agent-builder": {
+          "method": "GET",
+          "route": "/api/agent-builder/agents/{slug}/workflow-copies",
+          "route_key": "copies.read",
+          "action": "edit",
+          "safety": "read",
+          "confirm": "never",
+          "uses_model_tokens": false,
+          "query_params": [
+            "workflowId"
+          ]
+        }
+      }
+    },
+    {
+      "name": "agent_copy_create",
+      "title": "Give a workflow its own copy of an agent",
+      "description": "Makes (or returns) a workflow's own copy of the agent, starting from the live version. Changing the copy changes only that workflow.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "The agent's slug (from agents_overview or agent_create).",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "workflowId": {
+            "type": "string",
+            "description": "Workflow id.",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "slug",
+          "workflowId"
+        ]
+      },
+      "annotations": {
+        "title": "Give a workflow its own copy of an agent",
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "_meta": {
+        "ezofis/agent-builder": {
+          "method": "POST",
+          "route": "/api/agent-builder/agents/{slug}/workflow-copies",
+          "route_key": "copies.write",
+          "action": "edit",
+          "safety": "draft",
+          "confirm": "never",
+          "uses_model_tokens": false,
+          "query_params": []
+        }
+      }
+    },
+    {
+      "name": "agent_copy_update_from_shared",
+      "title": "Bring a copy up to the shared agent",
+      "description": "Writes the shared agent's live version onto the copy as a draft to review. Edits made only in the copy are replaced in that draft.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "copySlug": {
+            "type": "string",
+            "description": "The copy's slug (from agent_copy_list or agent_copy_create).",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "copySlug"
+        ]
+      },
+      "annotations": {
+        "title": "Bring a copy up to the shared agent",
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "_meta": {
+        "ezofis/agent-builder": {
+          "method": "POST",
+          "route": "/api/agent-builder/workflow-copies/{copySlug}/update-from-shared",
+          "route_key": "copies.write",
+          "action": "edit",
+          "safety": "draft",
+          "confirm": "never",
+          "uses_model_tokens": false,
+          "query_params": []
+        }
+      }
+    },
+    {
+      "name": "agent_copy_clone",
+      "title": "Copy a copy for another workflow",
+      "description": "Makes a copy of a workflow's copy for another workflow (a copied or imported workflow gets its own).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "copySlug": {
+            "type": "string",
+            "description": "The copy's slug (from agent_copy_list or agent_copy_create).",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "workflowId": {
+            "type": "string",
+            "description": "Workflow id.",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "copySlug",
+          "workflowId"
+        ]
+      },
+      "annotations": {
+        "title": "Copy a copy for another workflow",
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "_meta": {
+        "ezofis/agent-builder": {
+          "method": "POST",
+          "route": "/api/agent-builder/workflow-copies/{copySlug}/clone",
+          "route_key": "copies.write",
+          "action": "edit",
+          "safety": "draft",
+          "confirm": "never",
+          "uses_model_tokens": false,
+          "query_params": []
+        }
+      }
+    },
+    {
+      "name": "agent_copy_archive",
+      "title": "Retire a workflow copy",
+      "description": "Retires the copy, for a deleted workflow or a step that goes back to the shared agent. Archived, never deleted.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "copySlug": {
+            "type": "string",
+            "description": "The copy's slug (from agent_copy_list or agent_copy_create).",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "copySlug"
+        ]
+      },
+      "annotations": {
+        "title": "Retire a workflow copy",
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "_meta": {
+        "ezofis/agent-builder": {
+          "method": "POST",
+          "route": "/api/agent-builder/workflow-copies/{copySlug}/archive",
+          "route_key": "copies.write",
+          "action": "edit",
+          "safety": "draft",
+          "confirm": "never",
+          "uses_model_tokens": false,
+          "query_params": []
+        }
+      }
+    },
+    {
+      "name": "agent_copy_promote",
+      "title": "Make a copy the shared agent",
+      "description": "The copy becomes a new live version of the shared agent for every workflow that uses it. Tenant Admin only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "copySlug": {
+            "type": "string",
+            "description": "The copy's slug (from agent_copy_list or agent_copy_create).",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "note": {
+            "type": "string",
+            "description": "Short note kept with the new version.",
+            "maxLength": 300
+          },
+          "confirm": {
+            "type": "string",
+            "description": "The confirm_token from this tool's needs_confirmation answer. Send it only after the person agreed to that summary; any change to the input needs a new summary."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "copySlug"
+        ]
+      },
+      "annotations": {
+        "title": "Make a copy the shared agent",
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "_meta": {
+        "ezofis/agent-builder": {
+          "method": "POST",
+          "route": "/api/agent-builder/workflow-copies/{copySlug}/promote",
+          "route_key": "copies.promote",
+          "action": "edit + Tenant Admin",
+          "safety": "live",
+          "confirm": "always",
+          "uses_model_tokens": false,
+          "query_params": [],
+          "confirm_summary": "Make the copy {copy.copyName} the new live version of the shared agent {copy.baseName}. Every workflow that uses the shared agent runs it at once.",
+          "confirm_facts": [
+            {
+              "as": "copy",
+              "route": "GET /api/agent-builder/workflow-copies/{copySlug}",
+              "fields": [
+                "copyName",
+                "baseName",
+                "sharedLiveVersion",
+                "copyLiveVersion"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "agent_mapping_suggest",
+      "title": "Suggest how an agent fills a form",
+      "description": "Suggests which output of the agent goes to which field of a form. Saves nothing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "formId": {
+            "type": "string",
+            "description": "Form id."
+          },
+          "agentSlug": {
+            "type": "string",
+            "description": "The agent's slug (from agents_overview or agent_create).",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "versionId": {
+            "type": "string",
+            "description": "A version other than the live one."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "formId",
+          "agentSlug"
+        ]
+      },
+      "annotations": {
+        "title": "Suggest how an agent fills a form",
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "_meta": {
+        "ezofis/agent-builder": {
+          "method": "POST",
+          "route": "/api/agent-builder/mapping/suggest",
+          "route_key": "mapping.suggest",
+          "action": "edit",
+          "safety": "read",
+          "confirm": "never",
+          "uses_model_tokens": false,
+          "query_params": []
+        }
+      }
+    },
+    {
+      "name": "agent_mapping_validate",
+      "title": "Check an agent step mapping",
+      "description": "Checks an agent step's settings (inputs, form mapping, outcomes) against the agent's output. Saves nothing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "agentNode": {
+            "type": "object",
+            "description": "The agent step's settings (agentNode).",
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "agentNode"
+        ]
+      },
+      "annotations": {
+        "title": "Check an agent step mapping",
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "_meta": {
+        "ezofis/agent-builder": {
+          "method": "POST",
+          "route": "/api/agent-builder/mapping/validate",
+          "route_key": "mapping.validate",
+          "action": "edit",
           "safety": "read",
           "confirm": "never",
           "uses_model_tokens": false,
