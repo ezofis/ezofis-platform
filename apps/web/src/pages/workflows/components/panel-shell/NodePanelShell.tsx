@@ -21,6 +21,8 @@ interface Props<TabId extends string> {
   /** One line under the step name, such as the step type. */
   subtitle: string
   tabs: PanelTab<TabId>[]
+  /** Extra footer buttons, before Cancel (for example, Test). */
+  footerActions?: ReactNode
   onTabChange: (tab: TabId) => void
 }
 
@@ -34,6 +36,7 @@ export default function NodePanelShell<TabId extends string>({
   children,
   chrome,
   edited,
+  footerActions,
   issues,
   subtitle,
   tabs,
@@ -186,6 +189,7 @@ export default function NodePanelShell<TabId extends string>({
           />
           {edited ? t`Edited` : t`No changes`}
         </span>
+        {footerActions}
         <Button color='gray' variant='outline' onClick={chrome.onCancel}>
           {t`Cancel`}
         </Button>

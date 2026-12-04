@@ -21,9 +21,9 @@ const DocumentGenerateAgentNodeSettings = lazy<
 const QualifyAgentNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
   () => import('./settings/QualifyAgentNodeSettings'),
 )
-const AgentNodeNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
-  () => import('./settings/AgentNodeNodeSettings'),
-)
+const AgentNodeNodeSettings = lazy<
+  React.ComponentType<{ chrome?: PanelChrome; node: Node }>
+>(() => import('./settings/AgentNodeNodeSettings'))
 const QuoteAgentNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
   () => import('./settings/QuoteAgentNodeSettings'),
 )
@@ -640,25 +640,6 @@ function PropertiesPanel({
   }
 
   // Render generic Agent node settings panel
-  if (toolType === NODE_TOOL_TYPE.AGENT) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <AgentNodeNodeSettings node={node} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
-  }
 
   // Render Quote Agent node settings panel
   if (toolType === NODE_TOOL_TYPE.QUOTE_AGENT) {
@@ -793,6 +774,10 @@ function PropertiesPanel({
     toolType === NODE_TOOL_TYPE.OUTLOOK
   ) {
     return shellPanel(<EmailNodeSettings chrome={chrome} node={node} />)
+  }
+
+  if (toolType === NODE_TOOL_TYPE.AGENT) {
+    return shellPanel(<AgentNodeNodeSettings chrome={chrome} node={node} />)
   }
 
   return (

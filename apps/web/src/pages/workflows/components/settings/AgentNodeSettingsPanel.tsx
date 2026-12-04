@@ -1,7 +1,7 @@
 import type { Node } from '@xyflow/react'
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { requestApi } from '@/api/requests/requests'
 import { agentDraftApi } from '@/api/v6/agentDraft'
 import Button from '@/components/base/button/Button'
@@ -11,6 +11,7 @@ import InputNumber from '@/components/base/inputs/InputNumber'
 import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
+import type { PanelChrome, PanelIssue, PanelTab } from '../panel-shell/types'
 import { usePublishedAgents } from '../../hooks/useAgentBuilder'
 import useAgentDraftEditor from '../../hooks/useAgentDraftEditor'
 import useAgentWorkflowCopy from '../../hooks/useAgentWorkflowCopy'
@@ -23,6 +24,8 @@ import {
   validateAgentNode,
 } from '../../utils/agentNode'
 import useAgentNode from '../agent/useAgentNode'
+import NodePanelShell from '../panel-shell/NodePanelShell'
+import PanelCard from '../panel-shell/PanelCard'
 import AgentChecksSection from './common/AgentChecksSection'
 import AgentInputsMappingSection from './common/AgentInputsMappingSection'
 import AgentInstructionSection from './common/AgentInstructionSection'
@@ -40,8 +43,28 @@ import AgentRunPanel from './common/run-panel/AgentRunPanel'
 import SettingCard from './common/SettingCard'
 import SettingsSection from './common/SettingsSection'
 
-export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
+type AgentTab = 'agent' | 'page' | 'results' | 'setup' | 'test' | 'tools'
+
+// Problems about which agent runs and what it reads show on Setup; the rest (routes, thresholds) on Results.
+const SETUP_ISSUE_CODES = new Set<string>([
+  'invalid_input',
+  'missing_agent',
+  'pinned_version_missing',
+  'unknown_control',
+  'unknown_output_path',
+  'unmapped_required_field',
+])
+
+export default function AgentNodeSettingsPanel({
+  chrome,
+  node,
+}: {
+  /** Draw the step in the tabbed panel shell. */
+  chrome?: PanelChrome
+  node: Node
+}) {
   const { t } = useLingui()
+  const [activeTab, setActiveTab] = useState<AgentTab>('setup')
   const ctx = useAgentNode(node)
   const { agent, outgoing, repoint, summary, update, versions } = ctx
   const agents = usePublishedAgents()
@@ -93,6 +116,10 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
     summary,
   })
   const errors = issues.filter((i) => i.severity === 'error')
+  // The step as it was when the panel opened, for the footer's "Edited" note.
+  const openedAgentRef = useRef(JSON.stringify(agent))
+  const edited =
+    JSON.stringify(agent) !== openedAgentRef.current || editor.dirty
 
   const agentOptions = (agents.data || []).map((a) => ({
     description: a.description,
@@ -131,35 +158,591 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
     )
   }
 
+  const bannersBlock = (
+    <>
+      {managed ? (
+        <div
+          className='mb-2 rounded-xl border border-blue-6 bg-blue-2 p-3 text-12 text-blue-11'
+          data-testid='agent-managed'
+        >
+          {t`Managed by EZOFIS. This agent is provided and updated by EZOFIS for every customer. Change how it works for this workflow here: a note for this step, master forms, check severity and outcome routes.`}
+        </div>
+      ) : null}
+      {agent.agentSlug && !managed && editor.isError ? (
+        <div
+          className='mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-6 bg-red-2 p-3 text-12 text-red-11'
+          data-testid='agent-load-error'
+          role='alert'
+        >
+          <span>
+            {t`Could not load this agent's instruction, skills, rules, documents and tables. They are not empty, they just could not be read.`}
+          </span>
+          <Button
+            color='red'
+            label={t`Try again`}
+            size='sm'
+            variant='outline'
+            onClick={editor.retry}
+          />
+        </div>
+      ) : null}
+    </>
+  )
+  const basicCards = (
+    <div className='flex flex-col gap-2.5 py-1'>
+      <SettingCard
+        description={t`The published agent this step runs`}
+        icon='lucide:bot'
+        iconClassName='text-purple-10'
+        title={t`Agent`}
+      >
+        <InputSelect
+          options={agentOptions}
+          rightSectionIcon='lucide:chevrons-up-down'
+          searchable
+          placeholder={
+            agents.isLoading ? t`Loading agents...` : t`Select an agent...`
+          }
+          value={
+            agent.agentSlug
+              ? (agentOptions.find((o) => o.id === agent.agentSlug) ?? {
+                  id: agent.agentSlug,
+                  name: workflowCopy?.copyName || agent.agentSlug,
+                })
+              : null
+          }
+          onChange={(val) => val && chooseAgent(String(val.id))}
+        />
+        {agents.isError ? (
+          <p className='text-11 text-red-10'>
+            {t`Could not load the published agents.`}
+          </p>
+        ) : null}
+      </SettingCard>
+
+      {agent.agentSlug && !managed ? (
+        <AgentScopeSection
+          agentSlug={agent.agentSlug}
+          agentName={
+            agentOptions.find((o) => o.id === agent.agentSlug)?.name ||
+            agent.agentSlug
+          }
+          onRepoint={repoint}
+        />
+      ) : null}
+
+      <SettingCard
+        description={t`Which published version of the agent runs`}
+        icon='lucide:git-branch'
+        iconClassName='text-blue-10'
+        title={t`Version`}
+      >
+        <InputSegmentedControl
+          options={[
+            { id: 'latest', name: t`Latest published` },
+            { id: 'pinned', name: t`Pinned` },
+          ]}
+          value={{
+            id: agent.versionPolicy,
+            name: agent.versionPolicy,
+          }}
+          onChange={(opt) =>
+            update((prev) => ({
+              ...prev,
+              pinnedVersion:
+                opt.id === 'pinned'
+                  ? (prev.pinnedVersion ?? (latest || undefined))
+                  : undefined,
+              versionPolicy: opt.id as 'latest' | 'pinned',
+            }))
+          }
+        />
+        {agent.versionPolicy === 'pinned' ? (
+          <InputSelect
+            options={numberOptions}
+            placeholder={t`Select version...`}
+            rightSectionIcon='lucide:chevrons-up-down'
+            value={
+              agent.pinnedVersion
+                ? {
+                    id: String(agent.pinnedVersion),
+                    name: `v${agent.pinnedVersion}`,
+                  }
+                : null
+            }
+            onChange={(val) =>
+              update((prev) => ({
+                ...prev,
+                pinnedVersion: val ? Number(val.id) : undefined,
+              }))
+            }
+          />
+        ) : null}
+        {newerExists ? (
+          <div
+            className='flex items-center justify-between gap-2 rounded-lg bg-orange-2 px-3 py-2 text-12 text-orange-11'
+            data-testid='agent-newer-version'
+          >
+            <span>{t`A newer version (v${latest}) is published.`}</span>
+            <button
+              className='font-medium underline'
+              type='button'
+              onClick={() =>
+                update((prev) => ({ ...prev, pinnedVersion: latest }))
+              }
+            >
+              {t`Use v${latest}`}
+            </button>
+          </div>
+        ) : null}
+      </SettingCard>
+
+      <SettingCard
+        description={t`Whole run, 10 to 3600 seconds.`}
+        icon='lucide:timer'
+        iconClassName='text-orange-10'
+        title={t`Timeout (seconds)`}
+      >
+        <InputNumber
+          allowDecimal={false}
+          aria-label={t`Timeout (seconds)`}
+          max={3600}
+          min={10}
+          value={agent.timeoutSec ?? 300}
+          onChange={(v) =>
+            update((prev) => ({
+              ...prev,
+              timeoutSec: v === '' ? undefined : Number(v),
+            }))
+          }
+        />
+      </SettingCard>
+
+      <SettingCard
+        description={t`Runs as soon as the request reaches this step`}
+        icon='lucide:play'
+        iconClassName='text-green-10'
+        title={t`Start automatically`}
+        action={
+          <InputSwitch
+            checked={agent.runMode !== 'on_request'}
+            onChange={(checked) =>
+              update((prev) => ({
+                ...prev,
+                runMode: checked ? 'auto' : 'on_request',
+              }))
+            }
+          />
+        }
+      />
+
+      {summary?.apResultPath ? (
+        <SettingCard
+          description={t`Saves the agent's answer for the Accounts Payable screens: Decision Details, the AP list columns and the upload page with sample invoices.`}
+          icon='lucide:receipt-text'
+          iconClassName='text-primary-10'
+          title={t`Accounts Payable screens`}
+          action={
+            <InputSwitch
+              aria-label={t`Accounts Payable screens`}
+              checked={agent.apResult?.enabled === true}
+              data-testid='agent-ap-result-switch'
+              onChange={(checked) =>
+                update((prev) => ({
+                  ...prev,
+                  apResult: {
+                    ...prev.apResult,
+                    enabled: checked,
+                    path: prev.apResult?.path || summary.apResultPath,
+                  },
+                }))
+              }
+            />
+          }
+        >
+          {agent.apResult?.enabled ? (
+            <InputCheckbox
+              checked={agent.apResult.fileDocument === true}
+              label={t`File the document in the repository with the answer (metadata and folder), as the AP agent does`}
+              onChange={(checked) =>
+                update((prev) => ({
+                  ...prev,
+                  apResult: {
+                    enabled: true,
+                    path: prev.apResult?.path || summary.apResultPath,
+                    ...prev.apResult,
+                    fileDocument: checked,
+                  },
+                }))
+              }
+            />
+          ) : null}
+        </SettingCard>
+      ) : null}
+
+      <SettingCard
+        description={t`Reads the text in image files and scanned PDF pages (OCR) before the agent runs. Turn off to read only files that already contain text.`}
+        icon='lucide:scan-text'
+        iconClassName='text-teal-10'
+        title={t`Read images and scanned PDFs (OCR)`}
+        action={
+          <InputSwitch
+            aria-label={t`Read images and scanned PDFs (OCR)`}
+            checked={isOcrOn(agent)}
+            data-testid='agent-ocr-switch'
+            onChange={(checked) =>
+              update((prev) => ({
+                ...prev,
+                inputs: { ...prev.inputs, ocr: checked ? 'auto' : 'off' },
+              }))
+            }
+          />
+        }
+      />
+
+      <SettingCard
+        description={t`When a request comes in through the form (no email), the agent also reads the answers typed into the form. Fields that agents fill in are left out.`}
+        icon='lucide:clipboard-list'
+        iconClassName='text-teal-10'
+        title={t`Read the form answers`}
+        action={
+          <InputSwitch
+            aria-label={t`Read the form answers`}
+            checked={isFormNoteOn(agent)}
+            data-testid='agent-form-note-switch'
+            onChange={(checked) =>
+              update((prev) => ({
+                ...prev,
+                inputs: {
+                  ...prev.inputs,
+                  formNote: checked ? 'on' : 'off',
+                },
+              }))
+            }
+          />
+        }
+      />
+
+      <div className='flex justify-end'>
+        <Button color='gray' size='sm' variant='outline' disabled>
+          {t`Open agent in builder`}
+        </Button>
+      </div>
+    </div>
+  )
+  const instructionSection = (
+    <AgentInstructionSection
+      disabledReason={editReason}
+      failed={!managed && editor.isError}
+      instructions={content?.instructions ?? ''}
+      note={agent.inputs?.nodeNote || ''}
+      onInstructions={(value) =>
+        editor.edit((prev) => ({ ...prev, instructions: value }))
+      }
+      onNote={(value) =>
+        update((prev) => ({
+          ...prev,
+          inputs: { ...prev.inputs, nodeNote: value },
+        }))
+      }
+    />
+  )
+  const skillsSection = (
+    <AgentSkillsSection
+      disabledReason={editReason}
+      failed={editor.isError}
+      rules={content?.rules ?? []}
+      skills={content?.skills ?? []}
+      onRules={(rules) => editor.edit((prev) => ({ ...prev, rules }))}
+      onSkills={(skills) => editor.edit((prev) => ({ ...prev, skills }))}
+    />
+  )
+  const knowledgeSections = (
+    <>
+      <AgentKnowledgeEditor
+        disabledReason={editReason}
+        slug={agent.agentSlug}
+        status={loadStatus}
+        onRetry={editor.retry}
+      />
+      <AgentTablesEditor
+        disabledReason={editReason}
+        slug={agent.agentSlug}
+        status={loadStatus}
+        onRetry={editor.retry}
+      />
+    </>
+  )
+  const masterFormsSection = (
+    <AgentMasterFormsSection
+      agent={agent}
+      slug={agent.agentSlug}
+      update={update}
+    />
+  )
+  const checksSection = (
+    <AgentChecksSection
+      agent={agent}
+      slug={managed ? '' : agent.agentSlug}
+      summary={summary}
+      update={update}
+    />
+  )
+  const scoringCards = (
+    <div className='flex flex-col gap-2.5 py-1'>
+      <SettingCard
+        description={t`The number output that holds the agent's confidence`}
+        icon='lucide:target'
+        iconClassName='text-purple-10'
+        title={t`Confidence field`}
+      >
+        <InputSelect
+          placeholder={t`Select a number output...`}
+          rightSectionIcon='lucide:chevrons-up-down'
+          clearable
+          options={scalarProps.map((p) => ({
+            id: p.path,
+            name: p.label,
+          }))}
+          value={
+            agent.scoring?.confidencePath
+              ? {
+                  id: agent.scoring.confidencePath,
+                  name:
+                    scalarProps.find(
+                      (p) => p.path === agent.scoring?.confidencePath,
+                    )?.label || agent.scoring.confidencePath,
+                }
+              : null
+          }
+          onChange={(val) =>
+            update((prev) => ({
+              ...prev,
+              scoring: {
+                ...prev.scoring,
+                confidencePath: val ? String(val.id) : undefined,
+              },
+            }))
+          }
+        />
+      </SettingCard>
+
+      <SettingCard
+        description={t`Values from 0 to 1`}
+        icon='lucide:sliders-horizontal'
+        iconClassName='text-blue-10'
+        title={t`Thresholds`}
+      >
+        <div className='grid grid-cols-2 gap-3'>
+          <InputNumber
+            decimalScale={2}
+            description={t`0 to 1`}
+            label={t`Auto-proceed at or above`}
+            max={1}
+            min={0}
+            step={0.05}
+            value={agent.scoring?.autoProceedAt ?? ''}
+            allowDecimal
+            onChange={(v) =>
+              update((prev) => ({
+                ...prev,
+                scoring: {
+                  ...prev.scoring,
+                  autoProceedAt: v === '' ? undefined : Number(v),
+                },
+              }))
+            }
+          />
+          <InputNumber
+            decimalScale={2}
+            description={t`0 to 1`}
+            label={t`Send to review below`}
+            max={1}
+            min={0}
+            step={0.05}
+            value={agent.scoring?.reviewBelow ?? ''}
+            allowDecimal
+            onChange={(v) =>
+              update((prev) => ({
+                ...prev,
+                scoring: {
+                  ...prev.scoring,
+                  reviewBelow: v === '' ? undefined : Number(v),
+                },
+              }))
+            }
+          />
+        </div>
+      </SettingCard>
+    </div>
+  )
+  const saveBar = (
+    <>
+      {server && content ? (
+        <AgentSaveBar
+          dirty={editor.dirty}
+          gated={server.gated}
+          problems={editor.problems}
+          save={editor.save}
+          usedBy={server.usedBy}
+          versions={
+            <AgentVersionsPanel
+              loadDiff={(from) => agentDraftApi.getDiff(agent.agentSlug, from)}
+              pendingDraft={server.pendingDraft}
+              versions={editor.history}
+              onRollback={(n) => void editor.rollbackTo(n)}
+            />
+          }
+          onReload={() => void editor.reload()}
+          onSave={() => void editor.saveNow()}
+        />
+      ) : null}
+    </>
+  )
+
+  if (chrome) {
+    const issuesForShell: PanelIssue<AgentTab>[] = errors.map((i) => ({
+      message: i.message,
+      tab: SETUP_ISSUE_CODES.has(i.code) ? 'setup' : 'results',
+    }))
+    const tabs: PanelTab<AgentTab>[] = [
+      {
+        id: 'setup',
+        label: t`Setup`,
+        state: agent.agentSlug ? 'done' : undefined,
+      },
+      { id: 'agent', label: t`Agent` },
+      { id: 'tools', label: t`Tools` },
+      { count: outgoing.length, id: 'results', label: t`Results` },
+      { id: 'page', label: t`Page` },
+    ]
+    const isTest = activeTab === 'test'
+    return (
+      <NodePanelShell
+        activeTab={activeTab}
+        chrome={chrome}
+        edited={edited}
+        issues={issuesForShell}
+        subtitle={t`AI agent`}
+        tabs={tabs}
+        footerActions={
+          <Button
+            color='gray'
+            disabled={!agent.agentSlug}
+            icon='lucide:flask-conical'
+            variant='outline'
+            onClick={() => setActiveTab(isTest ? 'setup' : 'test')}
+          >
+            {isTest ? t`Back to settings` : t`Test`}
+          </Button>
+        }
+        onTabChange={setActiveTab}
+      >
+        {bannersBlock}
+
+        {activeTab === 'setup' && (
+          <>
+            <PanelCard
+              description={t`The published agent this step runs, and how it runs.`}
+              icon='lucide:bot'
+              title={t`Which agent runs here?`}
+            >
+              {basicCards}
+            </PanelCard>
+            <AgentInputsMappingSection node={node} />
+            <ConnectionsRouting
+              node={node}
+              parts={{
+                dataIntegration: true,
+                requestPage: false,
+                routing: false,
+              }}
+            />
+          </>
+        )}
+
+        {(activeTab === 'agent' || activeTab === 'tools') &&
+        agent.agentSlug &&
+        !managed ? (
+          <div className='flex items-start gap-2 rounded-lg border border-blue-6 bg-blue-2 p-3 text-12 text-blue-11'>
+            <Icon className='mt-px size-4 shrink-0' name='lucide:info' />
+            {t`Changes on this tab change the agent itself, not only this step. Save them with the bar below.`}
+          </div>
+        ) : null}
+
+        {activeTab === 'agent' && (
+          <>
+            {instructionSection}
+            {managed ? null : skillsSection}
+            {saveBar}
+          </>
+        )}
+
+        {activeTab === 'tools' && (
+          <>
+            {managed ? null : knowledgeSections}
+            {masterFormsSection}
+            {managed ? null : <AgentToolsSection slug={agent.agentSlug} />}
+            {saveBar}
+          </>
+        )}
+
+        {activeTab === 'results' && (
+          <>
+            {checksSection}
+            <PanelCard
+              description={t`How sure the agent must be before the request moves on without a person.`}
+              icon='lucide:gauge'
+              title={t`Confidence threshold`}
+            >
+              {scoringCards}
+            </PanelCard>
+            <PanelCard
+              description={t`Where the request goes for each result the agent gives.`}
+              icon='lucide:git-branch'
+              title={t`Outcome routing`}
+            >
+              <ConnectionsRouting
+                node={node}
+                bare
+                parts={{
+                  dataIntegration: false,
+                  requestPage: false,
+                  routing: true,
+                }}
+              />
+            </PanelCard>
+          </>
+        )}
+
+        {activeTab === 'page' && (
+          <ConnectionsRouting
+            node={node}
+            parts={{
+              dataIntegration: false,
+              requestPage: true,
+              routing: false,
+            }}
+          />
+        )}
+
+        {isTest && (
+          <PanelCard
+            description={t`Uses your unsaved changes. Nothing is saved or sent.`}
+            icon='lucide:flask-conical'
+            title={t`Try it on a document`}
+          >
+            <AgentRunPanel node={node} />
+          </PanelCard>
+        )}
+      </NodePanelShell>
+    )
+  }
+
   return (
     <div className='h-full overflow-y-auto p-4' data-testid='agent-node-panel'>
       <div className='flex flex-col gap-1'>
-        {managed ? (
-          <div
-            className='mb-2 rounded-xl border border-blue-6 bg-blue-2 p-3 text-12 text-blue-11'
-            data-testid='agent-managed'
-          >
-            {t`Managed by EZOFIS. This agent is provided and updated by EZOFIS for every customer. Change how it works for this workflow here: a note for this step, master forms, check severity and outcome routes.`}
-          </div>
-        ) : null}
-        {agent.agentSlug && !managed && editor.isError ? (
-          <div
-            className='mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-6 bg-red-2 p-3 text-12 text-red-11'
-            data-testid='agent-load-error'
-            role='alert'
-          >
-            <span>
-              {t`Could not load this agent's instruction, skills, rules, documents and tables. They are not empty, they just could not be read.`}
-            </span>
-            <Button
-              color='red'
-              label={t`Try again`}
-              size='sm'
-              variant='outline'
-              onClick={editor.retry}
-            />
-          </div>
-        ) : null}
+        {bannersBlock}
         {errors.length > 0 ? (
           <div
             className='mb-2 rounded-xl border border-red-6 bg-red-2 p-3 text-12 text-red-11'
@@ -185,304 +768,20 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
           variant='premium'
           onToggle={() => setOpen((o) => ({ ...o, basic: !o.basic }))}
         >
-          <div className='flex flex-col gap-2.5 py-1'>
-            <SettingCard
-              description={t`The published agent this step runs`}
-              icon='lucide:bot'
-              iconClassName='text-purple-10'
-              title={t`Agent`}
-            >
-              <InputSelect
-                options={agentOptions}
-                rightSectionIcon='lucide:chevrons-up-down'
-                searchable
-                placeholder={
-                  agents.isLoading
-                    ? t`Loading agents...`
-                    : t`Select an agent...`
-                }
-                value={
-                  agent.agentSlug
-                    ? (agentOptions.find((o) => o.id === agent.agentSlug) ?? {
-                        id: agent.agentSlug,
-                        name: workflowCopy?.copyName || agent.agentSlug,
-                      })
-                    : null
-                }
-                onChange={(val) => val && chooseAgent(String(val.id))}
-              />
-              {agents.isError ? (
-                <p className='text-11 text-red-10'>
-                  {t`Could not load the published agents.`}
-                </p>
-              ) : null}
-            </SettingCard>
-
-            {agent.agentSlug && !managed ? (
-              <AgentScopeSection
-                agentSlug={agent.agentSlug}
-                agentName={
-                  agentOptions.find((o) => o.id === agent.agentSlug)?.name ||
-                  agent.agentSlug
-                }
-                onRepoint={repoint}
-              />
-            ) : null}
-
-            <SettingCard
-              description={t`Which published version of the agent runs`}
-              icon='lucide:git-branch'
-              iconClassName='text-blue-10'
-              title={t`Version`}
-            >
-              <InputSegmentedControl
-                options={[
-                  { id: 'latest', name: t`Latest published` },
-                  { id: 'pinned', name: t`Pinned` },
-                ]}
-                value={{
-                  id: agent.versionPolicy,
-                  name: agent.versionPolicy,
-                }}
-                onChange={(opt) =>
-                  update((prev) => ({
-                    ...prev,
-                    pinnedVersion:
-                      opt.id === 'pinned'
-                        ? (prev.pinnedVersion ?? (latest || undefined))
-                        : undefined,
-                    versionPolicy: opt.id as 'latest' | 'pinned',
-                  }))
-                }
-              />
-              {agent.versionPolicy === 'pinned' ? (
-                <InputSelect
-                  options={numberOptions}
-                  placeholder={t`Select version...`}
-                  rightSectionIcon='lucide:chevrons-up-down'
-                  value={
-                    agent.pinnedVersion
-                      ? {
-                          id: String(agent.pinnedVersion),
-                          name: `v${agent.pinnedVersion}`,
-                        }
-                      : null
-                  }
-                  onChange={(val) =>
-                    update((prev) => ({
-                      ...prev,
-                      pinnedVersion: val ? Number(val.id) : undefined,
-                    }))
-                  }
-                />
-              ) : null}
-              {newerExists ? (
-                <div
-                  className='flex items-center justify-between gap-2 rounded-lg bg-orange-2 px-3 py-2 text-12 text-orange-11'
-                  data-testid='agent-newer-version'
-                >
-                  <span>{t`A newer version (v${latest}) is published.`}</span>
-                  <button
-                    className='font-medium underline'
-                    type='button'
-                    onClick={() =>
-                      update((prev) => ({ ...prev, pinnedVersion: latest }))
-                    }
-                  >
-                    {t`Use v${latest}`}
-                  </button>
-                </div>
-              ) : null}
-            </SettingCard>
-
-            <SettingCard
-              description={t`Whole run, 10 to 3600 seconds.`}
-              icon='lucide:timer'
-              iconClassName='text-orange-10'
-              title={t`Timeout (seconds)`}
-            >
-              <InputNumber
-                allowDecimal={false}
-                aria-label={t`Timeout (seconds)`}
-                max={3600}
-                min={10}
-                value={agent.timeoutSec ?? 300}
-                onChange={(v) =>
-                  update((prev) => ({
-                    ...prev,
-                    timeoutSec: v === '' ? undefined : Number(v),
-                  }))
-                }
-              />
-            </SettingCard>
-
-            <SettingCard
-              description={t`Runs as soon as the request reaches this step`}
-              icon='lucide:play'
-              iconClassName='text-green-10'
-              title={t`Start automatically`}
-              action={
-                <InputSwitch
-                  checked={agent.runMode !== 'on_request'}
-                  onChange={(checked) =>
-                    update((prev) => ({
-                      ...prev,
-                      runMode: checked ? 'auto' : 'on_request',
-                    }))
-                  }
-                />
-              }
-            />
-
-            {summary?.apResultPath ? (
-              <SettingCard
-                description={t`Saves the agent's answer for the Accounts Payable screens: Decision Details, the AP list columns and the upload page with sample invoices.`}
-                icon='lucide:receipt-text'
-                iconClassName='text-primary-10'
-                title={t`Accounts Payable screens`}
-                action={
-                  <InputSwitch
-                    aria-label={t`Accounts Payable screens`}
-                    checked={agent.apResult?.enabled === true}
-                    data-testid='agent-ap-result-switch'
-                    onChange={(checked) =>
-                      update((prev) => ({
-                        ...prev,
-                        apResult: {
-                          ...prev.apResult,
-                          enabled: checked,
-                          path: prev.apResult?.path || summary.apResultPath,
-                        },
-                      }))
-                    }
-                  />
-                }
-              >
-                {agent.apResult?.enabled ? (
-                  <InputCheckbox
-                    checked={agent.apResult.fileDocument === true}
-                    label={t`File the document in the repository with the answer (metadata and folder), as the AP agent does`}
-                    onChange={(checked) =>
-                      update((prev) => ({
-                        ...prev,
-                        apResult: {
-                          enabled: true,
-                          path: prev.apResult?.path || summary.apResultPath,
-                          ...prev.apResult,
-                          fileDocument: checked,
-                        },
-                      }))
-                    }
-                  />
-                ) : null}
-              </SettingCard>
-            ) : null}
-
-            <SettingCard
-              description={t`Reads the text in image files and scanned PDF pages (OCR) before the agent runs. Turn off to read only files that already contain text.`}
-              icon='lucide:scan-text'
-              iconClassName='text-teal-10'
-              title={t`Read images and scanned PDFs (OCR)`}
-              action={
-                <InputSwitch
-                  aria-label={t`Read images and scanned PDFs (OCR)`}
-                  checked={isOcrOn(agent)}
-                  data-testid='agent-ocr-switch'
-                  onChange={(checked) =>
-                    update((prev) => ({
-                      ...prev,
-                      inputs: { ...prev.inputs, ocr: checked ? 'auto' : 'off' },
-                    }))
-                  }
-                />
-              }
-            />
-
-            <SettingCard
-              description={t`When a request comes in through the form (no email), the agent also reads the answers typed into the form. Fields that agents fill in are left out.`}
-              icon='lucide:clipboard-list'
-              iconClassName='text-teal-10'
-              title={t`Read the form answers`}
-              action={
-                <InputSwitch
-                  aria-label={t`Read the form answers`}
-                  checked={isFormNoteOn(agent)}
-                  data-testid='agent-form-note-switch'
-                  onChange={(checked) =>
-                    update((prev) => ({
-                      ...prev,
-                      inputs: {
-                        ...prev.inputs,
-                        formNote: checked ? 'on' : 'off',
-                      },
-                    }))
-                  }
-                />
-              }
-            />
-
-            <div className='flex justify-end'>
-              <Button color='gray' size='sm' variant='outline' disabled>
-                {t`Open agent in builder`}
-              </Button>
-            </div>
-          </div>
+          {basicCards}
         </SettingsSection>
 
-        <AgentInstructionSection
-          disabledReason={editReason}
-          failed={!managed && editor.isError}
-          instructions={content?.instructions ?? ''}
-          note={agent.inputs?.nodeNote || ''}
-          onInstructions={(value) =>
-            editor.edit((prev) => ({ ...prev, instructions: value }))
-          }
-          onNote={(value) =>
-            update((prev) => ({
-              ...prev,
-              inputs: { ...prev.inputs, nodeNote: value },
-            }))
-          }
-        />
+        {instructionSection}
 
         {managed ? null : (
           <>
-            <AgentSkillsSection
-              disabledReason={editReason}
-              failed={editor.isError}
-              rules={content?.rules ?? []}
-              skills={content?.skills ?? []}
-              onRules={(rules) => editor.edit((prev) => ({ ...prev, rules }))}
-              onSkills={(skills) =>
-                editor.edit((prev) => ({ ...prev, skills }))
-              }
-            />
+            {skillsSection}
 
-            <AgentKnowledgeEditor
-              disabledReason={editReason}
-              slug={agent.agentSlug}
-              status={loadStatus}
-              onRetry={editor.retry}
-            />
-            <AgentTablesEditor
-              disabledReason={editReason}
-              slug={agent.agentSlug}
-              status={loadStatus}
-              onRetry={editor.retry}
-            />
+            {knowledgeSections}
           </>
         )}
-        <AgentMasterFormsSection
-          agent={agent}
-          slug={agent.agentSlug}
-          update={update}
-        />
-        <AgentChecksSection
-          agent={agent}
-          slug={managed ? '' : agent.agentSlug}
-          summary={summary}
-          update={update}
-        />
+        {masterFormsSection}
+        {checksSection}
         {managed ? null : <AgentToolsSection slug={agent.agentSlug} />}
 
         <ConnectionsRouting
@@ -504,92 +803,7 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
           variant='premium'
           onToggle={() => setOpen((o) => ({ ...o, scoring: !o.scoring }))}
         >
-          <div className='flex flex-col gap-2.5 py-1'>
-            <SettingCard
-              description={t`The number output that holds the agent's confidence`}
-              icon='lucide:target'
-              iconClassName='text-purple-10'
-              title={t`Confidence field`}
-            >
-              <InputSelect
-                placeholder={t`Select a number output...`}
-                rightSectionIcon='lucide:chevrons-up-down'
-                clearable
-                options={scalarProps.map((p) => ({
-                  id: p.path,
-                  name: p.label,
-                }))}
-                value={
-                  agent.scoring?.confidencePath
-                    ? {
-                        id: agent.scoring.confidencePath,
-                        name:
-                          scalarProps.find(
-                            (p) => p.path === agent.scoring?.confidencePath,
-                          )?.label || agent.scoring.confidencePath,
-                      }
-                    : null
-                }
-                onChange={(val) =>
-                  update((prev) => ({
-                    ...prev,
-                    scoring: {
-                      ...prev.scoring,
-                      confidencePath: val ? String(val.id) : undefined,
-                    },
-                  }))
-                }
-              />
-            </SettingCard>
-
-            <SettingCard
-              description={t`Values from 0 to 1`}
-              icon='lucide:sliders-horizontal'
-              iconClassName='text-blue-10'
-              title={t`Thresholds`}
-            >
-              <div className='grid grid-cols-2 gap-3'>
-                <InputNumber
-                  decimalScale={2}
-                  description={t`0 to 1`}
-                  label={t`Auto-proceed at or above`}
-                  max={1}
-                  min={0}
-                  step={0.05}
-                  value={agent.scoring?.autoProceedAt ?? ''}
-                  allowDecimal
-                  onChange={(v) =>
-                    update((prev) => ({
-                      ...prev,
-                      scoring: {
-                        ...prev.scoring,
-                        autoProceedAt: v === '' ? undefined : Number(v),
-                      },
-                    }))
-                  }
-                />
-                <InputNumber
-                  decimalScale={2}
-                  description={t`0 to 1`}
-                  label={t`Send to review below`}
-                  max={1}
-                  min={0}
-                  step={0.05}
-                  value={agent.scoring?.reviewBelow ?? ''}
-                  allowDecimal
-                  onChange={(v) =>
-                    update((prev) => ({
-                      ...prev,
-                      scoring: {
-                        ...prev.scoring,
-                        reviewBelow: v === '' ? undefined : Number(v),
-                      },
-                    }))
-                  }
-                />
-              </div>
-            </SettingCard>
-          </div>
+          {scoringCards}
         </SettingsSection>
 
         <ConnectionsRouting
@@ -601,25 +815,7 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
           <AgentRunPanel node={node} />
         </div>
       </div>
-      {server && content ? (
-        <AgentSaveBar
-          dirty={editor.dirty}
-          gated={server.gated}
-          problems={editor.problems}
-          save={editor.save}
-          usedBy={server.usedBy}
-          versions={
-            <AgentVersionsPanel
-              loadDiff={(from) => agentDraftApi.getDiff(agent.agentSlug, from)}
-              pendingDraft={server.pendingDraft}
-              versions={editor.history}
-              onRollback={(n) => void editor.rollbackTo(n)}
-            />
-          }
-          onReload={() => void editor.reload()}
-          onSave={() => void editor.saveNow()}
-        />
-      ) : null}
+      {saveBar}
     </div>
   )
 }
