@@ -1,6 +1,6 @@
 # Agent Builder: change, test and publish without the staff page
 
-Status: step 1 merged (PR 873); step 2 in review; step 3 in progress; step 4 not started. Step 2 uses one server-wide maximum (`agent_builder_max_reading_level`), not a per-tenant cap. Written 2026-12-03 from `main` at 44e9079.
+Status: steps 1 and 2 merged (PR 873, PR 874); step 3 in PR 875; step 4 not started. Step 2 uses one server-wide maximum (`agent_builder_max_reading_level`), not a per-tenant cap. Written 2026-12-03 from `main` at 44e9079.
 
 ## Goal
 
