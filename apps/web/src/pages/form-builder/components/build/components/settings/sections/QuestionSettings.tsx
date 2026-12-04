@@ -184,7 +184,6 @@ const getMasterFieldOptions = (details: any) => {
           description: panelName,
           id: String(f.id || f.label || ''),
           name: String(f.label || f.name || f.displayLabel || f.id || ''),
-          panelId: String(p.id || `panel-${index}`),
         }))
     })
     .filter((col) => Boolean(col.id))
@@ -206,6 +205,7 @@ const QuestionSettings = ({
   }
   const updateQuestion = useFormStore((state) => state.updateQuestion)
   const panels = useFormStore((state) => state.panels)
+  const updatePanel = useFormStore((state) => state.updatePanel)
   const allQuestions = (panels ?? []).flatMap((p) => p.fields ?? [])
 
   // The other date fields on the form: what a date field can copy its date from.
@@ -324,30 +324,11 @@ const QuestionSettings = ({
 
   const masterColumns = getMasterFieldOptions(masterFormDetails)
 
-  // Panel picked to narrow "Master column to show". Not saved: when none is
-  // picked it follows the panel of the column already chosen.
-  const [masterPanelId, setMasterPanelId] = useState<null | string>(null)
-  useEffect(() => {
-    setMasterPanelId(null)
-  }, [activeQuestion.id, currentMasterFormId])
-  const masterPanelOptions = [
-    { id: '', name: 'All panels' },
-    ...masterColumns
-      .filter(
-        (col, i, all) => all.findIndex((c) => c.panelId === col.panelId) === i,
-      )
-      .map((col) => ({ id: col.panelId, name: col.description })),
-  ]
   const selectedMasterColumn = masterColumns.find(
     (col) =>
       col.id === String(activeQuestion.settings.specific.masterFormColumn) ||
       col.name === activeQuestion.settings.specific.masterFormColumn,
   )
-  const effectiveMasterPanelId =
-    masterPanelId ?? selectedMasterColumn?.panelId ?? ''
-  const masterColumnsInPanel = effectiveMasterPanelId
-    ? masterColumns.filter((col) => col.panelId === effectiveMasterPanelId)
-    : masterColumns
 
   const { data: connectors = [] } = useQuery({
     queryKey: ['connectors'],
@@ -550,6 +531,79 @@ const QuestionSettings = ({
     { id: 'EMPTY', name: 'is empty' },
     { id: 'NOT_EMPTY', name: 'is not empty' },
   ]
+
+  // Panel rules that this field drives ("when this field is Yes, show the
+  // Stoppage panel"). They live in each panel's own logic, the same place the
+  // panel's Logic button saves to, so requests already apply them.
+  const ownPanelId = panels.find((p) =>
+    (p.fields || []).some((f) => f.id === activeQuestion.id),
+  )?.id
+  const panelTargetOptions = panels
+    .filter((p) => p.id !== ownPanelId)
+    .map((p, i) => ({
+      id: p.id,
+      name: p.settings?.title || `Section ${i + 1}`,
+    }))
+  const panelRules = panels.flatMap((p) =>
+    (p.settings?.logic || [])
+      .filter((r) => r.fieldId === activeQuestion.id)
+      .map((rule) => ({ panelId: p.id, rule })),
+  )
+  const panelActionOptions = [
+    { id: 'SHOW', name: 'Show' },
+    { id: 'HIDE', name: 'Hide' },
+    { id: 'ENABLE', name: 'Enable' },
+    { id: 'DISABLE', name: 'Disable' },
+  ]
+  const ownValueOptions: Option[] = [
+    'SINGLE_CHOICE',
+    'MULTIPLE_CHOICE',
+    'SINGLE_SELECT',
+    'MULTI_SELECT',
+    'YES_NO_TOGGLE',
+  ].includes(activeQuestion.type)
+    ? getFieldOptions(activeQuestion).map((o) => ({
+        id: String(o.id ?? o.name),
+        name: String(o.name ?? o.id),
+      }))
+    : []
+  const panelLogicOf = (panelId: string) =>
+    panels.find((p) => p.id === panelId)?.settings?.logic || []
+  const addPanelRule = () => {
+    const target = panelTargetOptions[0]
+    if (!target) return
+    updatePanel(target.id, {
+      logic: [
+        ...panelLogicOf(target.id),
+        {
+          action: 'SHOW',
+          condition: 'IS',
+          fieldId: activeQuestion.id,
+          id: generateId(),
+          value: '',
+        },
+      ],
+    })
+  }
+  const updatePanelRule = (
+    panelId: string,
+    ruleId: string,
+    updates: Partial<LogicRule>,
+  ) =>
+    updatePanel(panelId, {
+      logic: panelLogicOf(panelId).map((r) =>
+        r.id === ruleId ? { ...r, ...updates } : r,
+      ),
+    })
+  const removePanelRule = (panelId: string, ruleId: string) =>
+    updatePanel(panelId, {
+      logic: panelLogicOf(panelId).filter((r) => r.id !== ruleId),
+    })
+  const movePanelRule = (fromId: string, toId: string, rule: LogicRule) => {
+    if (fromId === toId) return
+    removePanelRule(fromId, rule.id)
+    updatePanel(toId, { logic: [...panelLogicOf(toId), rule] })
+  }
 
   const logicActionOptions = [
     { id: 'SHOW', name: 'Show' },
@@ -1778,38 +1832,11 @@ const QuestionSettings = ({
                     </SettingRow>
 
                     <SettingRow
-                      help='The master form panel to pick the column from.'
-                      label='Master panel'
-                    >
-                      <InputSelect
-                        options={masterPanelOptions}
-                        placeholder='All panels'
-                        value={
-                          masterPanelOptions.find(
-                            (o) => o.id === effectiveMasterPanelId,
-                          ) || null
-                        }
-                        onChange={(val) => {
-                          const panelId = val?.id ? String(val.id) : ''
-                          setMasterPanelId(panelId)
-                          // A column from another panel no longer fits.
-                          if (
-                            panelId &&
-                            selectedMasterColumn &&
-                            selectedMasterColumn.panelId !== panelId
-                          ) {
-                            updateNested('specific', { masterFormColumn: '' })
-                          }
-                        }}
-                      />
-                    </SettingRow>
-
-                    <SettingRow
                       help='The master form column shown as the choices.'
                       label='Master column to show'
                     >
                       <InputSelect
-                        options={masterColumnsInPanel}
+                        options={masterColumns}
                         placeholder='Select a master column'
                         value={selectedMasterColumn || null}
                         onChange={(val) => {
@@ -6699,7 +6726,7 @@ const QuestionSettings = ({
         <SettingsSection
           icon='lucide:split'
           isOpen={openLogic}
-          title='Show or hide this field'
+          title='Show or hide this field or panels'
           variant='premium'
           onToggle={() => setOpenLogic(!openLogic)}
         >
@@ -6879,6 +6906,146 @@ const QuestionSettings = ({
                 >
                   Add Another Rule
                 </Button>
+              </div>
+            )}
+
+            {!MASTER_NON_VALUE_TYPES.includes(activeQuestion.type) && (
+              <div className='space-y-2.5 border-t border-gray-2 pt-3'>
+                <div>
+                  <div className='text-13 font-medium text-gray-11'>
+                    Show or hide panels
+                  </div>
+                  <div className='text-11 text-gray-9'>
+                    Show, hide, enable or disable a whole panel based on this
+                    field&apos;s answer.
+                  </div>
+                </div>
+
+                {panelRules.map(({ panelId, rule }) => {
+                  const needsValue = !['EMPTY', 'NOT_EMPTY'].includes(
+                    rule.condition,
+                  )
+                  return (
+                    <div
+                      className='space-y-2 rounded-xl border border-gray-3 bg-surface p-3 shadow-sm'
+                      key={rule.id}
+                    >
+                      <div className='flex items-center justify-between'>
+                        <span className='text-[10px] font-bold tracking-wider text-gray-9 uppercase'>
+                          When this field
+                        </span>
+                        <button
+                          className='text-gray-8 transition-colors hover:text-red-9'
+                          title='Remove rule'
+                          onClick={() => removePanelRule(panelId, rule.id)}
+                        >
+                          <Icon height={13} name='lucide:x' width={13} />
+                        </button>
+                      </div>
+
+                      <div
+                        className={cn(
+                          'grid gap-2',
+                          needsValue ? 'grid-cols-2' : 'grid-cols-1',
+                        )}
+                      >
+                        <InputSelect
+                          options={logicConditionOptions}
+                          value={
+                            logicConditionOptions.find(
+                              (o) => o.id === rule.condition,
+                            ) || logicConditionOptions[0]
+                          }
+                          onChange={(val) =>
+                            val &&
+                            updatePanelRule(panelId, rule.id, {
+                              condition: val.id as LogicRule['condition'],
+                            })
+                          }
+                        />
+                        {needsValue &&
+                          (ownValueOptions.length > 0 ? (
+                            <InputSelect
+                              options={ownValueOptions}
+                              placeholder='Select option'
+                              value={
+                                ownValueOptions.find(
+                                  (o) => o.name === rule.value,
+                                ) || null
+                              }
+                              onChange={(val) =>
+                                val &&
+                                updatePanelRule(panelId, rule.id, {
+                                  value: String(val.name),
+                                })
+                              }
+                            />
+                          ) : (
+                            <InputText
+                              placeholder='Value'
+                              value={rule.value ?? ''}
+                              onChange={(val: string) =>
+                                updatePanelRule(panelId, rule.id, {
+                                  value: val,
+                                })
+                              }
+                            />
+                          ))}
+                      </div>
+
+                      <div className='grid grid-cols-[auto_1fr_1fr] items-center gap-2 border-t border-dashed border-gray-3 pt-2'>
+                        <span className='text-13 font-medium text-gray-11'>
+                          Then
+                        </span>
+                        <InputSelect
+                          options={panelActionOptions}
+                          value={
+                            panelActionOptions.find(
+                              (o) => o.id === rule.action,
+                            ) || panelActionOptions[0]
+                          }
+                          onChange={(val) =>
+                            val &&
+                            updatePanelRule(panelId, rule.id, {
+                              action: val.id as LogicRule['action'],
+                            })
+                          }
+                        />
+                        <InputSelect
+                          options={panelTargetOptions}
+                          placeholder='Select a panel'
+                          value={
+                            panelTargetOptions.find((o) => o.id === panelId) ||
+                            null
+                          }
+                          onChange={(val) =>
+                            val && movePanelRule(panelId, String(val.id), rule)
+                          }
+                        />
+                      </div>
+                    </div>
+                  )
+                })}
+
+                {panelTargetOptions.length === 0 ? (
+                  <div className='text-[11px] text-gray-9 italic'>
+                    Add another panel to this form to create a panel rule.
+                  </div>
+                ) : (
+                  <Button
+                    className='w-full border border-dashed border-gray-2 bg-surface'
+                    color='gray'
+                    size='xs'
+                    variant='subtle'
+                    fullWidth
+                    leftSection={
+                      <Icon height={12} name='lucide:plus' width={12} />
+                    }
+                    onClick={addPanelRule}
+                  >
+                    Add Panel Rule
+                  </Button>
+                )}
               </div>
             )}
           </div>
