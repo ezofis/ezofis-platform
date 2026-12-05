@@ -112,6 +112,10 @@ describe('McpSettings', () => {
     await waitFor(() =>
       expect(screen.getByTestId('mcp-snippet').textContent).toContain(url),
     )
+    // Keys are folded away, not removed.
+    const advanced = screen.getByTestId('mcp-keys-advanced')
+    expect((advanced as HTMLDetailsElement).open).toBe(false)
+    expect(advanced.contains(screen.getByTestId('mcp-snippet'))).toBe(true)
   })
 
   it('hides the connect steps when sign-in is off', async () => {
@@ -121,6 +125,7 @@ describe('McpSettings', () => {
     expect(await screen.findByTestId('mcp-my-keys')).toBeTruthy()
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     expect(screen.queryByTestId('mcp-connect-steps')).toBeNull()
+    expect(screen.queryByTestId('mcp-keys-advanced')).toBeNull()
   })
 
   it('shows only "My MCP keys" to people who are not Tenant Admins', async () => {
