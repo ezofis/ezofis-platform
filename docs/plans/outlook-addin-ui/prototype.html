@@ -1,0 +1,760 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EZOFIS for Outlook – Add-in Prototype</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --v:#6B47EE;--v-d:#5634D6;--v-t:#EFEBFE;--v-b:#C8BBFA;--v-s:#F8F6FF;
+  --ink:#1F2433;--ink2:#3A4052;--mut:#5F6577;--line:#E3E6EC;--line2:#EEF0F4;--bg:#F4F5F8;--field:#DDE1E8;
+  --teal:#0E8C98;--teal-t:#DDF6F8;--grn:#23A26D;--grn-d:#1D7A52;--grn-t:#E3F6EC;
+  --or:#E07B1A;--or-t:#FFF4E6;--or-b:#F6C189;--red:#D93B3B;--blu:#1B6FA8;--blu-t:#E4F3FD;--blu-b:#A9D6F5;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);font-family:Poppins,system-ui,sans-serif;color:var(--ink)}
+button,input,select,textarea{font-family:inherit}
+svg{flex-shrink:0}
+.sr{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+
+.topbar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 16px;background:#fff;border-bottom:1px solid var(--line)}
+.topbar h1{margin:0;flex:1;min-width:220px;font-size:16px;font-weight:600}
+.topbar label{font-size:12px;color:var(--mut)}
+.topbar select,.topbar button{height:36px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:13px;background:#fff;color:var(--ink);cursor:pointer}
+.stage{padding:24px 16px;overflow-x:auto}
+
+/* outlook frame */
+.ol{width:1360px;height:960px;margin:0 auto;display:flex;flex-direction:column;background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 8px 30px rgba(31,36,51,.15)}
+.wtitle{height:36px;flex-shrink:0;display:flex;align-items:center;gap:12px;padding:0 16px;background:#2B2F3A;color:#E8E8EE;font-size:12px}
+.wtitle .dots{display:flex;gap:6px}.wtitle .dots i{width:10px;height:10px;border-radius:50%;background:#6B7080}
+.wtabs{height:36px;flex-shrink:0;display:flex;align-items:flex-end;gap:4px;padding:0 16px;background:#fff;border-bottom:1px solid #E2DEE8;font-size:13px;color:#4A4658}
+.wtabs span{padding:8px 12px}.wtabs .on{color:var(--v);font-weight:600;border-bottom:3px solid var(--v)}
+.ribbon{height:96px;flex-shrink:0;display:flex;align-items:center;gap:4px;padding:0 16px;background:#fff;border-bottom:1px solid #E2DEE8}
+.rb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:100px;height:76px;border:0;border-radius:8px;background:transparent;color:var(--ink);font-size:12px;font-weight:500;cursor:pointer;text-align:center}
+.rb:hover{background:var(--v-t)}.rb[aria-pressed=true]{background:var(--v-t);outline:1px solid var(--v-b)}
+.rsep{width:1px;height:56px;background:#E2DEE8;margin:0 8px}
+.work{flex:1;display:flex;min-height:0}
+.fpane{width:190px;flex-shrink:0;background:#F7F7FA;border-right:1px solid #E2DEE8;padding:12px 8px;font-size:13px;overflow:auto}
+.fpane .acc{font-size:12px;font-weight:600;color:var(--mut);padding:4px 10px 8px}
+.fpane .f{display:flex;justify-content:space-between;padding:8px 10px;border-radius:6px;color:var(--ink2)}
+.fpane .f.on{background:#E8E4FB;font-weight:600;color:var(--ink)}
+.fpane .f b{font-weight:600;color:var(--v)}
+.mlist{width:290px;flex-shrink:0;background:#fff;border-right:1px solid #E2DEE8;overflow:auto}
+.mhead{display:flex;gap:16px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:13px}
+.mhead span{padding-bottom:4px}.mhead .on{font-weight:600;border-bottom:2px solid var(--v)}
+.mitem{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line2);border-left:3px solid transparent;background:#fff;padding:10px 12px;cursor:pointer;font-family:inherit}
+.mitem:hover{background:#FAFAFC}
+.mitem.on{background:#F3F0FE;border-left-color:var(--v)}
+.mitem .r1{display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:600;color:var(--ink)}
+.mitem .r1 span:last-child{font-size:11px;font-weight:400;color:var(--mut)}
+.mitem .r2{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink);margin-top:2px}
+.mitem .r3{font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.mitem .tagz{display:inline-flex;align-items:center;gap:4px;margin-top:6px;font-size:10.5px;font-weight:600;color:var(--grn-d);background:var(--grn-t);padding:1px 8px;border-radius:999px}
+.read{flex:1;min-width:0;background:#fff;overflow:auto;padding:22px 26px}
+.read h2{margin:0 0 14px;font-size:19px;font-weight:600;line-height:1.3}
+.from{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.from .av{width:38px;height:38px;border-radius:50%;background:#E4F3FD;color:var(--blu);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600}
+.atts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.att{display:inline-flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:12px;max-width:100%}
+.att span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mbody{font-size:13px;line-height:1.7;color:#2A2E3B}
+.mbody p{margin:0 0 12px}
+.reply{margin-top:18px;border:1px solid var(--v-b);border-radius:10px;background:var(--v-s);padding:12px 14px;font-size:13px;line-height:1.6}
+.reply .rh{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--v-d);margin-bottom:6px}
+.saved-flag{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:var(--grn-d);background:var(--grn-t);padding:4px 10px;border-radius:999px;margin-bottom:12px}
+
+/* panel */
+.panel{width:360px;flex-shrink:0;border-left:1px solid #E2DEE8;background:#fff;display:flex;flex-direction:column;position:relative;overflow:hidden}
+.panel.hidden{display:none}
+.ph{height:56px;flex-shrink:0;display:flex;align-items:center;gap:6px;padding:0 8px 0 14px;border-bottom:1px solid var(--line)}
+.logo{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,var(--v),#19C1D4);display:flex;align-items:center;justify-content:center}
+.ptitle{flex:1;font-size:15px;font-weight:600;white-space:nowrap}
+.ptab{width:40px;height:40px;border:0;border-radius:10px;background:transparent;color:var(--mut);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.ptab:hover{background:#F2F3F7;color:var(--ink)}
+.ptab[aria-pressed=true]{background:var(--v-t);color:var(--v)}
+.avatar{width:40px;height:40px;border:0;border-radius:50%;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.avatar span{width:30px;height:30px;border-radius:50%;background:var(--v-t);color:var(--v-d);font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center}
+.pbody{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
+.pfoot{flex-shrink:0;border-top:1px solid var(--line);padding:10px 14px;display:flex;gap:10px;background:#fff}
+
+.btn{height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--field);background:#fff;color:var(--ink2);font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn:hover{border-color:var(--v);color:var(--v)}
+.btn.pri{background:var(--v);border-color:var(--v);color:#fff}.btn.pri:hover{background:var(--v-d)}
+.btn.full{flex:1}
+.ibtn{width:36px;height:36px;border:0;border-radius:8px;background:transparent;color:var(--mut);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.ibtn:hover{background:#ECEEF3;color:var(--ink)}
+.pill{display:inline-block;font-size:11px;font-weight:500;padding:1px 8px;border-radius:999px;color:var(--blu);background:var(--blu-t);border:1px solid var(--blu-b);white-space:nowrap}
+.pill.ok{color:var(--grn-d);background:var(--grn-t);border-color:#9FDDBE}
+.pill.dr{color:#6B5A00;background:#FFF7D6;border-color:#EAD48A}
+.lbl{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:12px;font-weight:500;color:var(--ink2)}
+label.lbl{display:block}
+.req{color:var(--red)}
+.inp{width:100%;height:40px;padding:0 12px;border:1px solid var(--field);border-radius:8px;font-size:13px;color:var(--ink);background:#fff}
+.inp:focus{outline:2px solid var(--v-b);border-color:var(--v)}
+.inp.warn{border-color:#F0A05A;background:#FFFCF8}
+.fld{margin-bottom:14px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.banner{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--or-b);border-left:4px solid var(--or);border-radius:10px;background:var(--or-t);font-size:12px;font-weight:500;margin-bottom:14px}
+.banner.ok{border-color:#9FDDBE;border-left-color:var(--grn);background:var(--grn-t)}
+.pickf{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:6px 8px 6px 12px;border:1px solid var(--field);border-radius:8px;background:#fff;font-size:13px;color:var(--ink);cursor:pointer;text-align:left}
+.pickf:hover{border-color:var(--v)}
+.pickf .chg{font-size:12px;font-weight:600;color:var(--v)}
+.items{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line2);font-size:12.5px;cursor:pointer}
+.item:last-child{border-bottom:0}
+.item input{width:18px;height:18px;margin:0;accent-color:var(--v)}
+.item .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .sz{font-size:11px;color:var(--mut)}
+
+/* AI */
+.scope{display:flex;gap:4px;padding:4px;margin:12px 14px 0;border-radius:10px;background:#F1EEF6}
+.scope button{flex:1;height:34px;border:0;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;background:transparent;color:var(--mut)}
+.scope button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(27,21,48,.12)}
+.ctx{display:flex;align-items:center;gap:6px;margin:8px 14px 0;font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hero{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;text-align:center}
+.hero .big{width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,var(--v),#19C1D4);display:flex;align-items:center;justify-content:center;color:#fff}
+.hero h2{margin:0;font-size:18px;font-weight:600}
+.sugg{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.sg{min-height:36px;padding:6px 12px;border:1px solid var(--v-b);border-radius:999px;background:var(--v-s);color:var(--v-d);font-size:12px;font-weight:500;cursor:pointer}
+.sg:hover{background:var(--v-t)}
+.msgs{flex:1;padding:14px;display:flex;flex-direction:column;gap:14px}
+.mu{align-self:flex-end;max-width:85%;padding:10px 14px;border-radius:14px 14px 4px 14px;background:var(--v);color:#fff;font-size:13px;line-height:1.45}
+.ma{display:flex;gap:8px}
+.ma .av{width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,var(--v),#19C1D4);color:#fff;display:flex;align-items:center;justify-content:center}
+.ma .bb{padding:10px 14px;border-radius:4px 14px 14px 14px;background:#F7F5FB;font-size:13px;line-height:1.55}
+.ma .bb ul{margin:4px 0 0;padding-left:18px}
+.srcs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;font-size:11px;color:var(--mut)}
+.src{font-size:11px;font-weight:500;color:var(--v-d);background:var(--v-t);padding:3px 8px;border-radius:6px;border:0;cursor:pointer}
+.acts{display:flex;gap:2px;margin-top:4px}
+.typing{display:flex;gap:4px;padding:12px 14px;background:#F7F5FB;border-radius:4px 14px 14px 14px;width:max-content}
+.typing i{width:6px;height:6px;border-radius:50%;background:#A9A3C2;animation:bl 1s infinite}
+.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
+@keyframes bl{0%,100%{opacity:.3}50%{opacity:1}}
+.composer{flex-shrink:0;padding:10px 14px 12px;border-top:1px solid var(--line)}
+.cbox{display:flex;align-items:center;gap:8px;min-height:48px;padding:4px 4px 4px 14px;border:1px solid var(--field);border-radius:12px}
+.cbox:focus-within{border-color:var(--v);outline:2px solid var(--v-b)}
+.cbox input{flex:1;min-width:0;border:0;outline:0;font-size:13px;background:transparent}
+.send{width:40px;height:40px;border:0;border-radius:10px;background:var(--v);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.fine{margin:6px 0 0;font-size:10.5px;color:var(--mut);display:flex;align-items:center;gap:4px}
+
+/* find */
+.sbox{display:flex;align-items:center;gap:8px;height:44px;padding:0 12px;border:1.5px solid var(--v);border-radius:10px;margin:14px 14px 10px}
+.sbox input{flex:1;min-width:0;border:0;outline:0;font-size:14px;background:transparent}
+.frow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:0 14px 12px}
+.chip{display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 4px 0 10px;border-radius:999px;border:1px solid var(--v-b);background:var(--v-t);color:var(--v-d);font-size:12px;font-weight:500;max-width:100%}
+.chip .t{border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px;padding:0}
+.chip .x{width:24px;height:24px;border:0;border-radius:50%;background:transparent;color:inherit;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.chip .x:hover{background:#E2DBFD}
+.addf{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:999px;border:1px dashed var(--v-b);background:#fff;color:var(--v);font-size:12px;font-weight:600;cursor:pointer}
+.clr{border:0;background:transparent;color:var(--mut);font-size:12px;text-decoration:underline;cursor:pointer;padding:6px}
+.rhead{display:flex;justify-content:space-between;padding:8px 14px;background:#F7F8FA;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:12px;font-weight:500;color:var(--mut)}
+.row{position:relative;display:flex;align-items:flex-start;gap:10px;padding:12px 6px 12px 14px;border-bottom:1px solid var(--line2)}
+.row:hover{background:#FAFAFC}
+.row .nm{border:0;background:transparent;padding:0;text-align:left;font-size:13px;font-weight:500;color:var(--v);cursor:pointer;line-height:1.35;word-break:break-all}
+.row .nm:hover{text-decoration:underline}
+.row .meta{font-size:11px;color:var(--mut)}
+.menu{position:absolute;right:8px;top:44px;width:220px;padding:6px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(31,36,51,.16);z-index:5}
+.mi{display:flex;align-items:center;gap:10px;width:100%;height:38px;padding:0 10px;border:0;background:transparent;font-size:13px;color:var(--ink);cursor:pointer;text-align:left;border-radius:8px}
+.mi:hover{background:#F2F3F7}
+.msep{height:1px;background:var(--line2);margin:4px 0}
+.empty{padding:40px 24px;text-align:center;font-size:13px;color:var(--mut)}
+
+/* steps */
+.steps{margin:12px 14px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;display:flex;align-items:center;gap:6px}
+.sd{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;background:#EEF0F4;color:var(--mut)}
+.sd.done{background:var(--grn);color:#fff}.sd.act{background:var(--v);color:#fff}
+.sl{flex:1;min-width:4px;height:2px;background:var(--line)}.sl.done{background:var(--grn)}
+.sname{display:flex;flex-direction:column;line-height:1.25;white-space:nowrap}
+.sname b{font-size:13px;font-weight:600}.sname span{font-size:11px;color:var(--mut)}
+.filec{display:flex;align-items:center;gap:10px;padding:0 14px 12px;border-bottom:1px solid var(--line)}
+.ch{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.ch .ic{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);color:var(--v);display:flex;align-items:center;justify-content:center}
+.sk{height:10px;border-radius:4px;background:#ECEEF3;margin-bottom:8px}.skf{height:40px;border-radius:8px;background:#F4F5F8;margin-bottom:16px}
+.spin{width:30px;height:30px;border-radius:50%;border:3px solid #E2DBFD;border-top-color:var(--v);animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;height:84px;border:1px solid var(--line);border-radius:12px;background:#fff;font-size:12px;font-weight:500;color:var(--ink);cursor:pointer}
+.tile:hover{border-color:var(--v-b);background:var(--v-s)}
+.tile .tic{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center}
+.kv{display:flex;justify-content:space-between;gap:12px;font-size:13px}.kv span:first-child{color:var(--mut)}.kv span:last-child{font-weight:500;text-align:right}
+
+/* sheet */
+.scrim{position:absolute;inset:0;background:rgba(31,36,51,.45);z-index:10}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:90%;background:#fff;border-radius:18px 18px 0 0;display:flex;flex-direction:column;z-index:11;box-shadow:0 -8px 24px rgba(31,36,51,.18)}
+.sheet .grab{display:flex;justify-content:center;padding-top:8px}.sheet .grab i{width:40px;height:4px;border-radius:2px;background:#D5D9E1}
+.shead{display:flex;align-items:center;gap:4px;padding:4px 8px 6px 14px}
+.shead h2{margin:0;flex:1;font-size:16px;font-weight:600}
+.sbody{flex:1;min-height:0;overflow:auto;padding:4px 14px 12px}
+.sfoot{display:flex;gap:10px;padding:12px 14px 14px;border-top:1px solid var(--line)}
+.fitem{display:flex;align-items:center;gap:10px;width:100%;height:44px;padding:0 10px;border:0;border-radius:8px;background:transparent;font-size:13px;color:var(--ink);cursor:pointer;text-align:left}
+.fitem:hover{background:#F2F3F7}
+.fitem .ty{width:26px;height:26px;border-radius:6px;background:#F2F3F7;color:var(--mut);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700}
+.fitem .set{font-size:11px;color:var(--v);font-weight:600}
+.opt{display:flex;align-items:center;gap:10px;min-height:42px;padding:6px 10px;border-radius:8px;font-size:13px;cursor:pointer}
+.opt:hover{background:#F7F8FA}
+.opt input{width:18px;height:18px;margin:0;accent-color:var(--v)}
+.opt.wf{align-items:flex-start;border:1px solid var(--line);margin-bottom:8px}
+.opt.wf:has(input:checked){border-color:var(--v);background:var(--v-s)}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.pre{height:30px;padding:0 10px;border:1px solid var(--field);border-radius:999px;background:#fff;font-size:12px;cursor:pointer}
+.pre:hover{border-color:var(--v);color:var(--v)}
+.docchip{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;background:#F7F8FA;font-size:12px;font-weight:500;margin-bottom:14px}
+.docchip .n{flex:1;min-width:0;word-break:break-word}
+.toast{position:absolute;left:14px;right:14px;bottom:16px;z-index:30;display:flex;align-items:center;gap:8px;padding:12px 14px;border-radius:12px;background:#1F2433;color:#fff;font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.signin{flex:1;display:flex;flex-direction:column;padding:48px 24px 24px;gap:16px}
+.signin h2{margin:24px 0 0;font-size:22px;line-height:1.25}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>EZOFIS for Microsoft Outlook – Add-in Prototype</h1>
+  <label for="jump">Go to screen</label>
+  <select id="jump">
+    <option value="ai">Ask AI (landing)</option>
+    <option value="find">Find a document</option>
+    <option value="filter">Find – add a filter</option>
+    <option value="save-analysis">Save email – AI reads email</option>
+    <option value="save-fields">Save email – check details</option>
+    <option value="saved">Save email – done</option>
+    <option value="folder">Choose a folder</option>
+    <option value="wf-start">Start a workflow request</option>
+    <option value="wf-link">Link to existing workflow</option>
+    <option value="signin">Sign in (first time)</option>
+  </select>
+  <button id="reset" type="button">Reset demo</button>
+</div>
+
+<div class="stage">
+  <div class="ol">
+    <div class="wtitle"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span style="flex:1;text-align:center">Inbox – priya.shah@contoso.example · Outlook</span><span style="opacity:.8">Priya Shah</span></div>
+    <div class="wtabs"><span>File</span><span>Home</span><span>Send / Receive</span><span>View</span><span>Help</span><span class="on">EZOFIS</span></div>
+    <div class="ribbon" id="ribbon"></div>
+    <div class="work">
+      <nav class="fpane" aria-label="Mail folders">
+        <div class="acc">priya.shah@contoso.example</div>
+        <div class="f on"><span>Inbox</span><b>4</b></div>
+        <div class="f"><span>Drafts</span><span></span></div>
+        <div class="f"><span>Sent Items</span><span></span></div>
+        <div class="f"><span>Archive</span><span></span></div>
+        <div class="f"><span>Suppliers</span><span></span></div>
+        <div class="f"><span>Deleted Items</span><span></span></div>
+      </nav>
+      <div class="mlist">
+        <div class="mhead"><span class="on">Focused</span><span>Other</span></div>
+        <div id="mlist"></div>
+      </div>
+      <article class="read" id="read" aria-label="Reading pane"></article>
+      <aside class="panel" id="panel" aria-label="EZOFIS panel"></aside>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ---------- icons ---------- */
+var P = {
+  spark:'<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+  upload:'<path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
+  back:'<path d="M15 6l-6 6 6 6"/>', chev:'<path d="M9 6l6 6-6 6"/>',
+  x:'<path d="M6 6l12 12M18 6L6 18"/>', plus:'<path d="M12 5v14M5 12h14"/>',
+  open:'<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  check:'<path d="M5 12l5 5 9-10"/>', copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/>',
+  refresh:'<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/>',
+  scan:'<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/>',
+  file:'<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/>',
+  mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  clip:'<path d="M20 11.5l-8.3 8.3a5 5 0 0 1-7-7L13 4.5a3.3 3.3 0 0 1 4.7 4.7l-8.3 8.3a1.7 1.7 0 0 1-2.4-2.4L14.5 7.6"/>',
+  folder:'<path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
+  flow:'<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M6 8.5v1.5a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V8.5M12 13v2.5"/>',
+  flowlink:'<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M6 8.5v7"/><path d="M13 9h3a3 3 0 0 1 0 6h-3"/><path d="M14 12h5"/>',
+  more:'<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>',
+  send:'<path d="M4 12l16-8-6 16-2-7z"/>', shield:'<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/>',
+  info:'<circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16h.01"/>',
+  panel:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
+  cal:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  thumb:'<path d="M7 11v9H4v-9z"/><path d="M7 11l4-7a2 2 0 0 1 2 2v4h5a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 16.8 20H7"/>',
+  reply:'<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 5 5v6"/>',
+  chevR:'<path d="M8 5l8 7-8 7"/>'
+};
+function ic(n,s,sw){s=s||18;sw=sw||2;return '<svg width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+sw+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+P[n]+'</svg>';}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function fmt(d){if(!d)return '';var p=d.split('-');return p[2]+'-'+p[1]+'-'+p[0];}
+function iso(dt){return dt.toISOString().slice(0,10);}
+function initials(n){return n.split(/[\s–-]+/).filter(Boolean).slice(0,2).map(function(w){return w[0];}).join('').toUpperCase();}
+
+/* ---------- emails in the inbox ---------- */
+var MAILS = [
+ {from:'Velotics Accounts',addr:'ap@velotics.example',subject:'Invoice 5105663929 – December delivery',time:'09:14',date:'2026-12-02',
+  body:['Hi Priya,','Please find attached invoice 5105663929 for the December delivery against PO-71422, together with the signed delivery note.','The amount due is USD 408.60, payable within 45 days of receipt.','Regards,<br>Velotics Accounts Team'],
+  atts:[{name:'Invoice_5105663929.pdf',size:'3 KB'},{name:'Delivery_Note_DN-8812.pdf',size:'48 KB'}],
+  meta:{type:'Invoice',supplier:'Velotics Inc.',ref:'5105663929',folder:'Accounts Payable › Invoices 2026'},wf:'Invoice Approval (P2P)',
+  ai:{summary:['Invoice 5105663929 from Velotics Inc.','For the December delivery against PO-71422','Amount: USD 408.60','Payment terms: 45 days','Signed delivery note attached'],amount:'<b>USD 408.60</b> for invoice 5105663929 (PO-71422).',due:'Payable within <b>45 days</b> of receipt – by about <b>16-Jan-2027</b>.',reply:'Hi Velotics team,\nThank you for the invoice 5105663929. We have received it and passed it for approval against PO-71422. We will confirm payment once it is approved.\nRegards,\nPriya'}},
+ {from:'Northwind Logistics – Legal',addr:'legal@northwind.example',subject:'Signed supplier agreement – Northwind',time:'Yesterday',date:'2026-12-01',
+  body:['Dear Priya,','Attached is the supplier agreement signed on our side. Please countersign and return a copy by 05-Dec-2026.','The agreement runs for three years with 90 days’ notice for termination.','Best regards,<br>Northwind Legal'],
+  atts:[{name:'Northwind_Supplier_Agreement_signed.pdf',size:'212 KB'}],
+  meta:{type:'Contract',supplier:'Northwind Logistics Inc.',ref:'NW-SA-2026',folder:'Legal › Contracts › Suppliers'},wf:'Contract Approval',
+  ai:{summary:['Signed supplier agreement from Northwind Logistics','Needs countersigning and returning by 05-Dec-2026','Term: 3 years','Termination: 90 days’ notice'],amount:'The email doesn’t state a value. The agreement sets payment at <b>45 days</b> from a matched invoice.',due:'Countersigned copy is due back by <b>05-Dec-2026</b>.',reply:'Dear Northwind Legal,\nThank you for the signed agreement. It is now with our approvers and we will return the countersigned copy by 05-Dec-2026.\nBest regards,\nPriya'}},
+ {from:'APC-T001 Billing',addr:'billing@apc-t001.example',subject:'Revised invoice INV-2026-6001 (v6)',time:'Mon',date:'2026-11-30',
+  body:['Hello,','Please use the attached revised invoice INV-2026-6001 (version 6). It replaces version 5 sent in October.','Amount: 5,203.65. Due date: 20-Dec-2026.','Thanks,<br>APC Billing'],
+  atts:[{name:'INV-2026-6001_v6.pdf',size:'96 KB'}],
+  meta:{type:'Invoice',supplier:'APC-T001',ref:'INV-2026-6001',folder:'Accounts Payable › Invoices 2026'},wf:'Invoice Approval (P2P)',
+  ai:{summary:['Revised invoice INV-2026-6001, version 6','Replaces version 5 from October','Amount: 5,203.65','Due: 20-Dec-2026'],amount:'<b>5,203.65</b> on revised invoice INV-2026-6001 v6.',due:'Due on <b>20-Dec-2026</b>.',reply:'Hello,\nThanks for the revised invoice INV-2026-6001 v6. We have replaced version 5 in our system and sent it for approval.\nThanks,\nPriya'}},
+ {from:'Arun S',addr:'arun.s@contoso.example',subject:'Board pack – November',time:'Fri',date:'2026-11-27',
+  body:['Hi Priya,','Sharing the November board pack notes for filing. No attachments – the minutes are in the email below.','Key decisions: approve Q1 budget, renew Northwind agreement, start vendor audit.','Thanks,<br>Arun'],
+  atts:[],
+  meta:{type:'Correspondence',supplier:'',ref:'',folder:'Management › Board'},wf:'Legal Review',
+  ai:{summary:['November board pack notes','Decisions: Q1 budget approved','Northwind agreement to be renewed','Vendor audit to start'],amount:'No amount is mentioned in this email.',due:'No due date is mentioned in this email.',reply:'Hi Arun,\nThanks – I have filed the November board pack notes in EZOFIS.\nPriya'}}
+];
+
+/* ---------- EZOFIS data ---------- */
+var DOCS = [
+ {id:1,name:'Northwind_Supplier_Agreement_v3.pdf',type:'Contract',status:'Approved',supplier:'Northwind Logistics',folder:'Legal › Contracts',po:'',date:'2026-03-14'},
+ {id:2,name:'RE_Northwind_rate_card_2026.msg',type:'Email',status:'Approved',supplier:'Northwind Logistics',folder:'Procurement › Vendors',po:'',date:'2026-10-02'},
+ {id:3,name:'Northwind_Rate_Card_2026.docx',type:'Contract',status:'Verifier',supplier:'Northwind Logistics',folder:'Procurement › Vendors',po:'',date:'2026-10-02'},
+ {id:4,name:'INV-2026-6001_v5.pdf',type:'Invoice',status:'Verifier',supplier:'APC-T001',folder:'Accounts Payable',po:'PO-60001',date:'2026-10-16'},
+ {id:5,name:'FW_INV-2026-6001_query.msg',type:'Email',status:'Verifier',supplier:'APC-T001',folder:'Accounts Payable',po:'PO-60001',date:'2026-10-18'},
+ {id:6,name:'PO-71422_Velotics.pdf',type:'Purchase Order',status:'Approved',supplier:'Velotics Inc.',folder:'Procurement › Orders',po:'PO-71422',date:'2026-11-04'},
+ {id:7,name:'Velotics_onboarding_pack.msg',type:'Email',status:'Approved',supplier:'Velotics Inc.',folder:'Procurement › Vendors',po:'',date:'2026-04-11'},
+ {id:8,name:'Board_Minutes_Oct_2026.docx',type:'Minutes',status:'Approved',supplier:'',folder:'Management › Board',po:'',date:'2026-10-30'},
+ {id:9,name:'Master_Services_Agreement_2026.docx',type:'Contract',status:'Draft',supplier:'Contoso Services',folder:'Legal › Contracts',po:'',date:'2026-12-01'}
+];
+function uniq(k){var o=[];DOCS.forEach(function(d){if(d[k]&&o.indexOf(d[k])<0)o.push(d[k]);});return o.sort();}
+var FIELDS = [
+ {key:'name',label:'File name',type:'text'},
+ {key:'po',label:'PO number',type:'text'},
+ {key:'type',label:'Document type',type:'select',options:uniq('type')},
+ {key:'status',label:'Status',type:'select',options:uniq('status')},
+ {key:'supplier',label:'Supplier',type:'select',options:uniq('supplier')},
+ {key:'folder',label:'Folder',type:'select',options:uniq('folder')},
+ {key:'date',label:'Document date',type:'daterange'}
+];
+function fieldBy(k){for(var i=0;i<FIELDS.length;i++)if(FIELDS[i].key===k)return FIELDS[i];}
+var FOLDERS = ['Accounts Payable','Accounts Payable › Invoices 2026','Accounts Payable › Credit notes','Accounts Receivable','Procurement › Orders','Procurement › Vendors','Legal › Contracts','Legal › Contracts › Suppliers','Legal › Correspondence','HR › Employee files','Management › Board','Admin › Correspondence','Admin › Policies'];
+var DOC_TYPES = ['Invoice','Contract','Purchase Order','Delivery note','Correspondence','Minutes'];
+var WORKFLOWS = ['Contract Approval','Invoice Approval (P2P)','Legal Review','Vendor Onboarding','Payment Release'];
+var REQUESTS = [
+ {id:'REQ-2026-0412',title:'Northwind contract renewal',wf:'Contract Approval',status:'In review'},
+ {id:'REQ-2026-0428',title:'Contoso MSA 2026 sign-off',wf:'Contract Approval',status:'Open'},
+ {id:'REQ-2026-0391',title:'APC-T001 framework agreement',wf:'Contract Approval',status:'Waiting'},
+ {id:'REQ-2026-0419',title:'INV-2026-6001 approval',wf:'Invoice Approval (P2P)',status:'In review'},
+ {id:'REQ-2026-0377',title:'Velotics invoice dispute',wf:'Invoice Approval (P2P)',status:'Waiting'},
+ {id:'REQ-2026-0398',title:'Q4 supplier audit',wf:'Legal Review',status:'Open'},
+ {id:'REQ-2026-0402',title:'NDA review – Velotics',wf:'Legal Review',status:'In review'},
+ {id:'REQ-2026-0351',title:'Vendor onboarding – Northwind',wf:'Vendor Onboarding',status:'Open'},
+ {id:'REQ-2026-0333',title:'November payment run',wf:'Payment Release',status:'Approved'},
+ {id:'REQ-2026-0344',title:'December payment run',wf:'Payment Release',status:'Open'}
+];
+var WF_FORMS = {
+ 'Contract Approval':{title:'Contract approval form',fields:[
+   {key:'ctitle',label:'Contract title',type:'text',req:true,ai:function(m){return m.subject;}},
+   {key:'party',label:'Counterparty',type:'text',req:true,ai:function(m){return m.meta.supplier;}},
+   {key:'value',label:'Contract value (USD)',type:'text',req:true},
+   {key:'dept',label:'Department',type:'select',req:true,options:['Procurement','Legal','Finance','Operations'],ai:function(){return 'Procurement';}},
+   {key:'eff',label:'Effective date',type:'date',req:true,ai:function(m){return m.date;}}]},
+ 'Invoice Approval (P2P)':{title:'Invoice approval form',fields:[
+   {key:'invno',label:'Invoice number',type:'text',req:true,ai:function(m){return m.meta.ref;}},
+   {key:'po',label:'PO number',type:'text',req:true,ai:function(m){var x=m.body.join(' ').match(/PO-\d+/);return x?x[0]:'';}},
+   {key:'amt',label:'Invoice amount',type:'text',req:true,ai:function(m){var x=m.body.join(' ').match(/[\d,]+\.\d{2}/);return x?x[0]:'';}},
+   {key:'cur',label:'Currency',type:'select',req:true,options:['USD','CAD','EUR','INR'],ai:function(){return 'USD';}},
+   {key:'invdate',label:'Invoice date',type:'date',req:true,ai:function(m){return m.date;}}]},
+ 'Vendor Onboarding':{title:'Vendor onboarding form',fields:[
+   {key:'vname',label:'Vendor name',type:'text',req:true,ai:function(m){return m.meta.supplier;}},
+   {key:'tax',label:'Tax / GST number',type:'text',req:true},
+   {key:'cat',label:'Category',type:'select',req:true,options:['Logistics','IT services','Raw materials','Facilities']}]}
+};
+
+/* ---------- state ---------- */
+var S, timers={};
+function freshSave(m){
+  var items=[{key:'email',name:m.subject+'.msg',kind:'mail',on:true}].concat(m.atts.map(function(a,i){return {key:'a'+i,name:a.name,size:a.size,kind:'att',on:true};}));
+  return {items:items,folder:m.meta.folder,type:m.meta.type,supplier:m.meta.supplier,ref:m.meta.ref,received:m.date,after:'none',showErr:false,saved:false,workflow:null};
+}
+function fresh(){S={screen:'ai',mail:0,scope:'mail',msgs:[],typing:false,query:'',filters:{},menuFor:null,sheet:null,saves:{},wfSeq:148,panelOpen:true,toast:null,reply:{}};}
+fresh();
+function M(){return MAILS[S.mail];}
+function SV(){if(!S.saves[S.mail])S.saves[S.mail]=freshSave(M());return S.saves[S.mail];}
+function mailLabel(){var m=M(),n=m.atts.length;return m.subject+(n?' (+'+n+' attachment'+(n>1?'s':'')+')':'');}
+
+/* ---------- helpers ---------- */
+function toast(msg){S.toast=msg;renderToast();clearTimeout(timers.t);timers.t=setTimeout(function(){S.toast=null;renderToast();},2800);}
+function go(screen){S.screen=screen;S.menuFor=null;S.sheet=null;render();if(screen==='save-analysis'){clearTimeout(timers.an);timers.an=setTimeout(function(){if(S.screen==='save-analysis')go('save-fields');},2000);}}
+function pill(st){var c=st==='Approved'?'ok':(st==='Draft'?'dr':'');return '<span class="pill '+c+'">'+esc(st)+'</span>';}
+
+/* ---------- outlook chrome ---------- */
+function renderRibbon(){
+  var r=document.getElementById('ribbon'),s=S.screen;
+  function b(id,icon,label,on){return '<button class="rb" data-a="ribbon" data-v="'+id+'" aria-pressed="'+(on?'true':'false')+'"><span style="color:var(--v)">'+ic(icon,26,1.8)+'</span>'+label+'</button>';}
+  r.innerHTML=b('ai','spark','Ask EZOFIS AI',S.panelOpen&&s==='ai')+b('find','search','Find a document',S.panelOpen&&s==='find')+b('save-analysis','upload','Save email to EZOFIS',S.panelOpen&&s.indexOf('save')===0)
+    +'<span class="rsep"></span>'+b('panel','panel',S.panelOpen?'Hide panel':'Show panel',false)
+    +'<span style="flex:1"></span><span style="font-size:11px;color:var(--mut);align-self:flex-end;padding-bottom:8px">EZOFIS</span>';
+}
+function renderMailList(){
+  document.getElementById('mlist').innerHTML=MAILS.map(function(m,i){
+    var sv=S.saves[i];
+    return '<button class="mitem'+(i===S.mail?' on':'')+'" data-a="pickmail" data-v="'+i+'" aria-current="'+(i===S.mail)+'">'
+      +'<div class="r1"><span>'+esc(m.from)+'</span><span>'+esc(m.time)+'</span></div>'
+      +'<div class="r2">'+(m.atts.length?'<span style="color:var(--mut)">'+ic('clip',13)+'</span>':'')+esc(m.subject)+'</div>'
+      +'<div class="r3">'+esc(m.body[1].replace(/<[^>]+>/g,''))+'</div>'
+      +(sv&&sv.saved?'<span class="tagz">'+ic('check',11,3)+'In EZOFIS</span>':'')+'</button>';
+  }).join('');
+}
+function renderRead(){
+  var m=M(),sv=S.saves[S.mail],rp=S.reply[S.mail];
+  var h=(sv&&sv.saved?'<div class="saved-flag">'+ic('check',13,3)+'Saved in EZOFIS · '+esc(sv.folder)+(sv.workflow?' · '+esc(sv.workflow):'')+'</div>':'')
+   +'<h2>'+esc(m.subject)+'</h2><div class="from"><span class="av">'+initials(m.from)+'</span><div><div style="font-size:13px;font-weight:600">'+esc(m.from)+' <span style="font-weight:400;color:var(--mut)">&lt;'+esc(m.addr)+'&gt;</span></div><div style="font-size:12px;color:var(--mut)">To: Priya Shah · '+fmt(m.date)+' '+esc(m.time.indexOf(':')>0?m.time:'')+'</div></div></div>';
+  if(m.atts.length) h+='<div class="atts">'+m.atts.map(function(a){return '<span class="att"><span style="color:var(--red)">'+ic('file',16,1.8)+'</span><span>'+esc(a.name)+'</span><span style="color:var(--mut)">'+esc(a.size)+'</span></span>';}).join('')+'</div>';
+  h+='<div class="mbody">'+m.body.map(function(p){return '<p>'+p+'</p>';}).join('')+'</div>';
+  if(rp) h+='<div class="reply" id="replyBox"><div class="rh">'+ic('reply',14)+'Reply draft – inserted by EZOFIS AI</div>'+esc(rp).replace(/\n/g,'<br>')+'</div>';
+  document.getElementById('read').innerHTML=h;
+}
+
+/* ---------- panel ---------- */
+function header(title){
+  var s=S.screen,tab=s==='ai'?'ai':(s==='find'?'find':'save');
+  function t(id,v,icon,label){return '<button class="ptab" data-a="tab" data-v="'+v+'" aria-label="'+label+'" title="'+label+'" aria-pressed="'+(tab===id)+'">'+ic(icon,20,1.9)+'</button>';}
+  return '<header class="ph"><span class="logo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+P.chevR+'</svg></span>'
+    +'<span class="ptitle">'+title+'</span>'+t('ai','ai','spark','Ask AI')+t('find','find','search','Find a document')+t('save','save-analysis','upload','Save this email')
+    +'<button class="avatar" data-a="account" aria-label="Account: Priya Shah"><span>PS</span></button></header>';
+}
+function render(){
+  renderRibbon();renderMailList();renderRead();
+  var p=document.getElementById('panel');p.classList.toggle('hidden',!S.panelOpen);
+  var s=S.screen,h='';
+  if(s==='signin')h=vSignIn();
+  else if(s==='ai')h=header('Ask AI')+vAI();
+  else if(s==='find')h=header('Find')+vFind();
+  else if(s==='save-analysis')h=header('Save email')+vAnalysis();
+  else if(s==='save-fields')h=header('Save email')+vFields();
+  else if(s==='saved')h=header('Save email')+vSaved();
+  h+=vSheet()+'<div id="toastHost"></div>';
+  p.innerHTML=h;
+  if(s==='find')renderResults();
+  if(s==='save-fields')updateSaveStatus();
+  renderToast();
+  var k=S.sheet&&S.sheet.kind;
+  document.getElementById('jump').value=k==='filter'?'filter':k==='wfStart'?'wf-start':k==='wfLink'?'wf-link':k==='folder'?'folder':s;
+  var b=p.querySelector('.msgs');if(b){var pb=p.querySelector('.pbody');pb.scrollTop=pb.scrollHeight;}
+}
+function renderToast(){var t=document.getElementById('toastHost');if(!t)return;t.innerHTML=S.toast?'<div class="toast" role="status">'+ic('check',16,2.4)+'<span>'+esc(S.toast)+'</span></div>':'';}
+
+function vSignIn(){
+  return '<div class="signin"><div style="display:flex;align-items:center;gap:10px"><span class="logo" style="width:40px;height:40px;border-radius:11px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+P.chevR+'</svg></span><span style="font-size:24px;font-weight:700">ezofis</span></div>'
+   +'<h2>Your documents, right inside Outlook</h2><button class="btn pri" style="height:48px;font-size:14px" data-a="signin">Sign in with your work account</button><span style="flex:1"></span>'
+   +'<div><label class="lbl" for="ws">EZOFIS workspace</label><input id="ws" class="inp" value="dev.ezofis.com"></div></div>';
+}
+
+/* ----- AI ----- */
+var SUGG={mail:['Summarise this email','What is the amount?','When is it due?','Draft a reply'],
+          all:['Find other Northwind documents','Which invoices are waiting for approval?','Show emails from Velotics','Contracts expiring in 2026']};
+function vAI(){
+  var h='<div class="scope" role="group" aria-label="What should AI look at"><button data-a="scope" data-v="mail" aria-pressed="'+(S.scope==='mail')+'">This email</button><button data-a="scope" data-v="all" aria-pressed="'+(S.scope==='all')+'">All my EZOFIS files</button></div>';
+  h+='<div class="ctx">'+ic(S.scope==='mail'?'mail':'search',14)+'<span style="overflow:hidden;text-overflow:ellipsis">'+esc(S.scope==='mail'?mailLabel():'Searching every file you can access')+'</span></div><div class="pbody">';
+  if(!S.msgs.length){
+    h+='<div class="hero"><span class="big">'+ic('spark',26)+'</span><h2>Hi Priya, how can I help?</h2><div class="sugg">'+SUGG[S.scope].map(function(q){return '<button class="sg" data-a="ask" data-v="'+esc(q)+'">'+esc(q)+'</button>';}).join('')+'</div></div>';
+  } else {
+    h+='<div class="msgs">';
+    S.msgs.forEach(function(m,i){
+      if(m.role==='u'){h+='<div class="mu">'+esc(m.text)+'</div>';return;}
+      h+='<div class="ma"><span class="av">'+ic('spark',14)+'</span><div style="flex:1;min-width:0"><div class="bb">'+m.html+'</div>';
+      if(m.sources&&m.sources.length)h+='<div class="srcs">Sources:'+m.sources.map(function(s){return '<button class="src" data-a="src" data-v="'+esc(s.q||'')+'">'+esc(s.label)+'</button>';}).join('')+'</div>';
+      h+='<div class="acts"><button class="ibtn" data-a="ai-insert" data-v="'+i+'" aria-label="Insert into reply" title="Insert into reply">'+ic('reply',16)+'</button><button class="ibtn" data-a="ai-copy" data-v="'+i+'" aria-label="Copy" title="Copy">'+ic('copy',16)+'</button><button class="ibtn" data-a="ai-like" aria-label="Helpful" title="Helpful">'+ic('thumb',16)+'</button></div></div></div>';
+    });
+    if(S.typing)h+='<div class="ma"><span class="av">'+ic('spark',14)+'</span><div class="typing" aria-label="EZOFIS AI is typing"><i></i><i></i><i></i></div></div>';
+    h+='</div>';
+  }
+  h+='</div><div class="composer"><form class="cbox" data-f="ask"><label for="askIn" class="sr">Ask EZOFIS AI</label><input id="askIn" autocomplete="off" placeholder="Ask about this email or your files…"><button class="send" type="submit" aria-label="Send">'+ic('send',18)+'</button></form>'
+    +'<p class="fine">'+ic('shield',12)+'Only uses files you can access. Check sources before acting.</p></div>';
+  return h;
+}
+function answer(q){
+  var t=q.toLowerCase(),m=M(),src=[{label:'This email'}].concat(m.atts.slice(0,1).map(function(a){return {label:a.name};}));
+  if(/summar/.test(t))return {html:'<ul>'+m.ai.summary.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul>',sources:src};
+  if(/amount|how much|total|value/.test(t))return {html:m.ai.amount,sources:src};
+  if(/due|when|deadline|by when/.test(t))return {html:m.ai.due,sources:src};
+  if(/reply|respond|draft/.test(t))return {html:esc(m.ai.reply).replace(/\n/g,'<br>'),sources:[{label:'This email'}],reply:m.ai.reply};
+  if(/attach/.test(t))return {html:m.atts.length?'This email has <b>'+m.atts.length+'</b> attachment(s): '+m.atts.map(function(a){return esc(a.name);}).join(', ')+'.':'This email has no attachments.',sources:[{label:'This email'}]};
+  if(/invoice|approval|waiting/.test(t))return {html:'<b>3 items</b> are waiting at the Verifier step: INV-2026-6001 v5, its query email, and the Northwind rate card.',sources:[{label:'Accounts Payable',q:'INV'}]};
+  if(/velotics/.test(t))return {html:'I found <b>2 Velotics items</b> in EZOFIS: the onboarding pack email and PO-71422.',sources:[{label:'Open in Find',q:'Velotics'}]};
+  if(/northwind|other|similar|find|show|contract/.test(t))return {html:'I found <b>4 Northwind documents</b>, including the signed agreement v3, the 2026 rate card and a related email.',sources:[{label:'Open in Find',q:'Northwind'}]};
+  return {html:S.scope==='mail'?'I couldn’t find that in this email. Try <b>All my EZOFIS files</b>, or ask in a different way.':'I couldn’t find a clear answer. Try naming the supplier, document type or date.',sources:[]};
+}
+function ask(q){q=(q||'').trim();if(!q)return;S.msgs.push({role:'u',text:q});S.typing=true;render();
+  setTimeout(function(){var a=answer(q);S.typing=false;S.msgs.push({role:'a',html:a.html,sources:a.sources,reply:a.reply});if(S.screen==='ai')render();},900);}
+
+/* ----- Find ----- */
+function chipText(k,v){var f=fieldBy(k);if(f.type==='text')return f.label+': “'+v+'”';if(f.type==='select')return f.label+': '+v;
+  if(v.from&&v.to)return 'Date: '+fmt(v.from)+' – '+fmt(v.to);if(v.from)return 'Date: from '+fmt(v.from);return 'Date: until '+fmt(v.to);}
+function vFind(){
+  var h='<div class="pbody"><form class="sbox" data-f="search" role="search"><span style="color:var(--v)">'+ic('search',18)+'</span><label for="q" class="sr">Search EZOFIS</label><input id="q" autocomplete="off" placeholder="Search by name, supplier, PO…" value="'+esc(S.query)+'"></form><div class="frow">';
+  Object.keys(S.filters).forEach(function(k){h+='<span class="chip"><button class="t" data-a="editf" data-v="'+k+'" title="Edit filter">'+esc(chipText(k,S.filters[k]))+'</button><button class="x" data-a="rmf" data-v="'+k+'" aria-label="Remove filter">'+ic('x',14)+'</button></span>';});
+  h+='<button class="addf" data-a="addf">'+ic('plus',14)+'Filter</button>';
+  if(Object.keys(S.filters).length||S.query)h+='<button class="clr" data-a="clearall">Clear all</button>';
+  return h+'</div><div class="rhead"><span>Name</span><span id="count"></span></div><div id="results"></div></div>';
+}
+function matches(d){var q=S.query.trim().toLowerCase();
+  if(q&&(d.name+' '+d.supplier+' '+d.po+' '+d.type).toLowerCase().indexOf(q)<0)return false;
+  for(var k in S.filters){var v=S.filters[k],f=fieldBy(k);
+    if(f.type==='text'&&String(d[k]).toLowerCase().indexOf(v.toLowerCase())<0)return false;
+    if(f.type==='select'&&d[k]!==v)return false;
+    if(f.type==='daterange'){if(v.from&&d.date<v.from)return false;if(v.to&&d.date>v.to)return false;}}
+  return true;}
+function renderResults(){
+  var el=document.getElementById('results');if(!el)return;
+  var list=DOCS.filter(matches).sort(function(a,b){return a.date<b.date?1:-1;});
+  document.getElementById('count').textContent=list.length+(list.length===1?' document':' documents');
+  if(!list.length){el.innerHTML='<div class="empty">No documents match.<br><button class="clr" data-a="clearall">Clear search and filters</button></div>';return;}
+  el.innerHTML=list.map(function(d){
+    var isMail=/\.msg$/.test(d.name),color=isMail?'var(--blu)':(/\.pdf$/.test(d.name)?'var(--red)':'#1F5FBF');
+    var meta=[d.type,d.supplier||d.folder,d.po,fmt(d.date)].filter(Boolean).join(' · ');
+    var h='<div class="row"><span style="color:'+color+';margin-top:1px">'+ic(isMail?'mail':'file',18,1.8)+'</span><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px"><button class="nm" data-a="open" data-v="'+d.id+'">'+esc(d.name)+'</button><span>'+pill(d.status)+'</span><span class="meta">'+esc(meta)+'</span></div>'
+      +'<button class="ibtn" data-a="menu" data-v="'+d.id+'" aria-label="More actions" aria-expanded="'+(S.menuFor===d.id)+'" style="color:var(--ink)'+(S.menuFor===d.id?';background:#ECEEF3':'')+'">'+ic('more',18)+'</button>';
+    if(S.menuFor===d.id)h+='<div class="menu" role="menu">'+mi('m-open',d.id,'open','Open in EZOFIS')+mi('m-attach',d.id,'clip','Attach to new email')+mi('m-ask',d.id,'spark','Ask AI about it')+'<div class="msep"></div>'+mi('m-wfstart',d.id,'flow','Start workflow request')+mi('m-wflink',d.id,'flowlink','Link to existing workflow')+'</div>';
+    return h+'</div>';}).join('');
+}
+function mi(a,id,icon,label){return '<button class="mi" role="menuitem" data-a="'+a+'" data-v="'+id+'"><span style="color:var(--v)">'+ic(icon,16)+'</span>'+label+'</button>';}
+function docById(id){for(var i=0;i<DOCS.length;i++)if(DOCS[i].id==id)return DOCS[i];}
+
+/* ----- Save email ----- */
+function steps(n,label,sub){var h='<div class="steps" aria-label="Step '+n+' of 4: '+label+'">';
+  for(var i=1;i<=4;i++){var cls=i<n||n===4?'done':(i===n?'act':'');
+    h+='<span class="sd '+cls+'" title="'+['Received','Analysis','Fields','Done'][i-1]+'">'+(cls==='done'?ic('check',14,3):i)+'</span>';
+    if(i===n)h+='<span class="sname"><b>'+label+'</b><span>'+sub+'</span></span>';
+    if(i<4)h+='<span class="sl '+(i<n||n===4?'done':'')+'"></span>';}
+  return h+'</div>';}
+function vAnalysis(){
+  var m=M(),h='<div class="pbody">'+steps(2,'Analysis','Reading email…');
+  h+='<div class="filec"><span style="color:var(--blu)">'+ic('mail',20,1.8)+'</span><div style="min-width:0"><div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(m.subject)+'</div><div style="font-size:11px;color:var(--mut)">'+esc(m.from)+' · '+m.atts.length+' attachment'+(m.atts.length===1?'':'s')+'</div></div></div>';
+  h+='<div class="ch"><span class="ic">'+ic('spark',18)+'</span><div><div style="font-size:14px;font-weight:600">Email details</div><div style="font-size:11px;color:var(--mut)">Reading email and attachments…</div></div></div>';
+  h+='<div style="position:relative;flex:1;padding:14px"><div style="opacity:.7">';
+  [90,120,70,110,80].forEach(function(w){h+='<div class="sk" style="width:'+w+'px"></div><div class="skf"></div>';});
+  return h+'</div><div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px"><span class="spin" aria-hidden="true"></span><span style="font-size:13px;font-weight:500">EZOFIS AI is reading your email…</span></div></div></div>';
+}
+function aiMark(v){return v?'<span style="color:var(--v)" title="Filled by EZOFIS AI">'+ic('scan',15)+'<span class="sr">Filled by EZOFIS AI</span></span>':'';}
+function vFields(){
+  var sv=SV(),h='<div class="pbody">'+steps(3,'Fields','Review before saving');
+  h+='<div class="ch"><span class="ic">'+ic('spark',18)+'</span><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600">Email details</div><div style="font-size:11px;color:var(--mut)" id="readyCount"></div></div>'
+    +'<button class="ibtn" style="width:40px;height:40px;background:var(--teal-t);color:var(--teal)" data-a="reread" aria-label="Read the email again" title="Read again">'+ic('refresh',18)+'</button>'
+    +'<button class="btn pri" data-a="dosave">'+ic('upload',16)+'Save</button></div>';
+  h+='<form id="saveForm" style="padding:14px 14px 4px" novalidate><div id="saveBanner"></div>';
+  h+='<div class="fld"><div class="lbl"><span>What to save <span class="req">*</span></span><span style="font-weight:400;color:var(--mut)" id="itemCount"></span></div><div class="items">'
+    +sv.items.map(function(it,i){return '<label class="item"><input type="checkbox" data-item="'+i+'"'+(it.on?' checked':'')+'><span style="color:'+(it.kind==='mail'?'var(--blu)':'var(--red)')+'">'+ic(it.kind==='mail'?'mail':'file',16,1.8)+'</span><span class="nm">'+esc(it.kind==='mail'?'Email message (.msg)':it.name)+'</span>'+(it.size?'<span class="sz">'+esc(it.size)+'</span>':'')+'</label>';}).join('')+'</div></div>';
+  h+='<div class="fld"><div class="lbl"><span>Folder <span class="req">*</span></span>'+aiMark(sv.folder)+'</div><button type="button" class="pickf" data-a="pickfolder" id="sf-folder"><span style="color:var(--v)">'+ic('folder',16,1.8)+'</span><span style="flex:1">'+(sv.folder?esc(sv.folder):'<span style="color:var(--mut)">Choose a folder</span>')+'</span><span class="chg">Change</span></button></div>';
+  h+='<div class="fld"><div class="lbl"><label for="sf-type">Document type <span class="req">*</span></label>'+aiMark(sv.type)+'</div><select id="sf-type" class="inp" data-k="type" data-req="1"><option value="">Select…</option>'+DOC_TYPES.map(function(o){return '<option'+(o===sv.type?' selected':'')+'>'+o+'</option>';}).join('')+'</select></div>';
+  h+='<div class="fld"><div class="lbl"><label for="sf-supplier">Supplier / sender company <span class="req">*</span></label>'+aiMark(sv.supplier)+'</div><input id="sf-supplier" class="inp" data-k="supplier" data-req="1" value="'+esc(sv.supplier)+'" placeholder="Enter supplier"></div>';
+  h+='<div class="grid2"><div class="fld"><div class="lbl"><label for="sf-ref">Reference no.</label>'+aiMark(sv.ref)+'</div><input id="sf-ref" class="inp" data-k="ref" value="'+esc(sv.ref)+'" placeholder="e.g. invoice no."></div>'
+    +'<div class="fld"><div class="lbl"><label for="sf-received">Received date <span class="req">*</span></label>'+aiMark(sv.received)+'</div><input id="sf-received" class="inp" type="date" data-k="received" data-req="1" value="'+esc(sv.received)+'"></div></div>';
+  h+='<div class="fld"><label class="lbl" for="sf-after">After saving <span style="font-weight:400;color:var(--mut)">(optional)</span></label><select id="sf-after" class="inp" data-k="after">'
+    +[['none','Just save'],['start','Start a workflow request'],['link','Link to an existing workflow']].map(function(o){return '<option value="'+o[0]+'"'+(sv.after===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select></div>';
+  h+='</form></div><div class="pfoot"><button class="btn full" data-a="cancelsave">Cancel</button><button class="btn pri full" data-a="dosave">'+ic('upload',16)+'Save to EZOFIS</button></div>';
+  return h;
+}
+var REQ_KEYS=['folder','type','supplier','received'];
+function missingList(){var sv=SV(),m=REQ_KEYS.filter(function(k){return !sv[k];});if(!sv.items.some(function(i){return i.on;}))m.unshift('items');return m;}
+function updateSaveStatus(){
+  var form=document.getElementById('saveForm');if(!form)return;var sv=SV(),miss=missingList();
+  form.querySelectorAll('[data-req]').forEach(function(el){el.classList.toggle('warn',!sv[el.getAttribute('data-k')]);});
+  var fb=document.getElementById('sf-folder');if(fb)fb.classList.toggle('warn',!sv.folder);
+  var on=sv.items.filter(function(i){return i.on;}).length;
+  document.getElementById('itemCount').textContent=on+' of '+sv.items.length+' selected';
+  var filled=['folder','type','supplier','ref','received'].filter(function(k){return sv[k];}).length;
+  document.getElementById('readyCount').textContent=filled+' of 5 fields ready · '+on+' item'+(on===1?'':'s');
+  document.getElementById('saveBanner').innerHTML=miss.length
+    ?'<div class="banner" role="'+(sv.showErr?'alert':'status')+'"><span style="color:#C2610E">'+ic('info',16)+'</span>'+(miss[0]==='items'&&miss.length===1?'Select at least one item to save.':miss.length+' required field'+(miss.length>1?'s need':' needs')+' to be filled.')+'</div>'
+    :'<div class="banner ok" role="status"><span style="color:var(--grn-d)">'+ic('check',16)+'</span>All required fields are filled. Ready to save.</div>';
+}
+var LABELS={items:'What to save',folder:'Folder',type:'Document type',supplier:'Supplier',received:'Received date'};
+function doSave(){
+  var sv=SV(),miss=missingList();
+  if(miss.length){sv.showErr=true;updateSaveStatus();var el=document.getElementById('sf-'+miss[0])||document.querySelector('[data-item]');if(el){el.focus();el.scrollIntoView({block:'center'});}toast('Please fill: '+miss.map(function(k){return LABELS[k];}).join(', '));return;}
+  sv.saved=true;sv.workflow=null;var after=sv.after;go('saved');
+  if(after==='start')openSheet({kind:'wfStart',doc:mailLabel(),mail:true});
+  if(after==='link')openSheet({kind:'wfLink',doc:mailLabel(),mail:true});
+}
+function vSaved(){
+  var sv=SV(),items=sv.items.filter(function(i){return i.on;});
+  var h='<div class="pbody" style="padding-bottom:16px">'+steps(4,'Done','Saved to EZOFIS');
+  h+='<div style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 0 16px"><span style="width:52px;height:52px;border-radius:50%;background:var(--grn-t);color:var(--grn-d);display:flex;align-items:center;justify-content:center">'+ic('check',26,2.6)+'</span><div style="font-size:17px;font-weight:600">Saved to EZOFIS</div></div>';
+  h+='<div style="margin:0 14px 16px;border:1px solid var(--line);border-radius:12px;overflow:hidden"><div style="padding:8px 14px;background:#F7F8FA;border-bottom:1px solid var(--line)">'
+    +items.map(function(it){return '<div style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12.5px;font-weight:500;color:var(--v)"><span style="color:'+(it.kind==='mail'?'var(--blu)':'var(--red)')+'">'+ic(it.kind==='mail'?'mail':'file',15,1.8)+'</span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(it.name)+'</span></div>';}).join('')+'</div>'
+    +'<div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px"><div class="kv"><span>Folder</span><span>'+esc(sv.folder)+'</span></div><div class="kv"><span>Type</span><span>'+esc(sv.type)+'</span></div><div class="kv"><span>Status</span><span>'+pill('Verifier')+'</span></div>'
+    +(sv.workflow?'<div class="kv"><span>Workflow</span><span style="color:var(--v-d)">'+esc(sv.workflow)+'</span></div>':'')+'</div></div>';
+  h+='<div class="tiles" style="padding:0 14px">'+tile('ai','spark','Ask AI','var(--v)','#fff')+tile('saved-open','open','Open','var(--v-t)','var(--v)')+tile('saved-wfstart','flow','Start workflow','var(--v-t)','var(--v)')+tile('saved-wflink','flowlink','Link to workflow','var(--v-t)','var(--v)')+'</div></div>';
+  return h;
+}
+function tile(a,icon,label,bg,fg){return '<button class="tile" data-a="'+a+'"><span class="tic" style="background:'+bg+';color:'+fg+'">'+ic(icon,20)+'</span>'+label+'</button>';}
+
+/* ----- sheets ----- */
+function setWf(w){S.sheet.wfs=w;S.sheet.form={};S.sheet.err=false;var f=w&&WF_FORMS[w];if(f)f.fields.forEach(function(x){S.sheet.form[x.key]=x.ai?x.ai(S.sheet.mailObj||M())||'':'';});}
+function openSheet(sh){S.sheet=sh;S.menuFor=null;
+  if(sh.kind==='wfStart'){sh.mailObj=sh.mail?M():null;var d=sh.doc;setWf(sh.mail?M().wf:(/INV|Invoice/.test(d)?'Invoice Approval (P2P)':(/Agreement|Contract|Rate/.test(d)?'Contract Approval':(/onboarding/i.test(d)?'Vendor Onboarding':null))));}
+  render();var f=document.querySelector('.sheet input,.sheet select');if(f)f.focus();}
+function closeSheet(){S.sheet=null;render();}
+function chipDoc(sh){return '<div class="docchip"><span style="color:'+(sh.mail?'var(--blu)':'var(--v)')+'">'+ic(sh.mail?'mail':'file',16,1.8)+'</span><span class="n">'+esc(sh.doc)+'</span></div>';}
+function vSheet(){
+  var sh=S.sheet;if(!sh)return '';var title,body='',foot='';
+  if(sh.kind==='filter'&&!sh.field){
+    title='Add a filter';
+    body='<div class="sbox" style="margin:0 0 8px;border-width:1px;border-color:var(--field);height:40px"><span style="color:var(--v)">'+ic('search',16)+'</span><label for="fs" class="sr">Search fields</label><input id="fs" data-live="fitem" placeholder="Search fields…"></div>';
+    body+=FIELDS.map(function(f){var t=f.type==='text'?'Aa':(f.type==='select'?'▾':'');return '<button class="fitem" data-a="pickf" data-v="'+f.key+'" data-label="'+esc(f.label.toLowerCase())+'"><span class="ty">'+(f.type==='daterange'?ic('cal',14):t)+'</span><span style="flex:1">'+f.label+'</span>'+(S.filters[f.key]!==undefined?'<span class="set">Set</span>':'')+ic('chev',16)+'</button>';}).join('');
+  } else if(sh.kind==='filter'){
+    var f=fieldBy(sh.field),cur=S.filters[f.key];
+    title='<span style="display:flex;align-items:center;gap:4px"><button class="ibtn" data-a="fback" aria-label="Back to fields">'+ic('back',18)+'</button>'+f.label+'</span>';
+    if(f.type==='text')body='<label class="lbl" for="fv">Contains</label><input id="fv" class="inp" placeholder="Type text…" value="'+esc(cur||'')+'">';
+    else if(f.type==='select'){
+      body='<div class="sbox" style="margin:0 0 6px;border-width:1px;border-color:var(--v-b);height:38px"><label for="fo" class="sr">Search options</label><input id="fo" data-live="opt" placeholder="Search"></div><p style="font-size:11px;color:var(--mut);margin:0 0 4px">Choose one</p>';
+      body+=f.options.map(function(o){var n=DOCS.filter(function(d){return d[f.key]===o;}).length;return '<label class="opt" data-label="'+esc(o.toLowerCase())+'"><input type="radio" name="fv" value="'+esc(o)+'"'+(cur===o?' checked':'')+'><span style="flex:1">'+esc(o)+'</span><span style="font-size:12px;color:var(--mut)">('+n+')</span></label>';}).join('');
+    } else {
+      body='<div class="grid2"><div><label class="lbl" for="fFrom">From</label><input id="fFrom" class="inp" type="date" value="'+(cur&&cur.from||'')+'"></div><div><label class="lbl" for="fTo">To</label><input id="fTo" class="inp" type="date" value="'+(cur&&cur.to||'')+'"></div></div>'
+        +'<p style="font-size:12px;color:var(--mut);margin:14px 0 6px">Quick pick</p><div class="presets"><button class="pre" data-a="preset" data-v="7">Last 7 days</button><button class="pre" data-a="preset" data-v="30">Last 30 days</button><button class="pre" data-a="preset" data-v="month">This month</button><button class="pre" data-a="preset" data-v="year">This year</button></div>';
+    }
+    foot='<button class="btn full" data-a="fclear">Clear</button><button class="btn pri full" data-a="fapply">Apply</button>';
+  } else if(sh.kind==='folder'){
+    var curF=SV().folder;title='Choose a folder';
+    body='<div class="sbox" style="margin:0 0 8px;border-width:1px;border-color:var(--field);height:40px"><span style="color:var(--v)">'+ic('search',16)+'</span><label for="fsrch" class="sr">Search folders</label><input id="fsrch" data-live="opt" placeholder="Search any folder…"></div>';
+    body+=FOLDERS.map(function(f){var depth=(f.match(/›/g)||[]).length;return '<label class="opt" data-label="'+esc(f.toLowerCase())+'" style="padding-left:'+(10+depth*14)+'px"><input type="radio" name="fold" value="'+esc(f)+'"'+(f===curF?' checked':'')+'><span style="color:var(--v)">'+ic('folder',16,1.8)+'</span><span style="flex:1">'+esc(f.split(' › ').pop())+'<span style="display:block;font-size:11px;color:var(--mut)">'+esc(f)+'</span></span></label>';}).join('');
+    body+='<p id="noreq" class="empty" style="display:none;padding:16px">No folder matches.</p>';
+    foot='<button class="btn full" data-a="close">Cancel</button><button class="btn pri full" data-a="setfolder">Select folder</button>';
+  } else if(sh.kind==='wfStart'){
+    title='Start a workflow request';
+    body=chipDoc(sh)+'<div class="fld"><label class="lbl" for="wf">Workflow <span class="req">*</span></label><select id="wf" class="inp"><option value="">Select a workflow…</option>'
+      +WORKFLOWS.map(function(w){return '<option value="'+esc(w)+'"'+(sh.wfs===w?' selected':'')+'>'+esc(w)+(WF_FORMS[w]?' · has form':'')+'</option>';}).join('')+'</select></div>';
+    var form=sh.wfs&&WF_FORMS[sh.wfs];
+    if(sh.wfs&&!form)body+='<div class="banner ok" style="margin-top:4px"><span style="color:var(--grn-d)">'+ic('check',16)+'</span>No form needed – the email'+(sh.mail?' and attachments are':' is')+' submitted as is.</div>';
+    else if(form){
+      var miss=form.fields.filter(function(f){return f.req&&!sh.form[f.key];}).length;
+      body+='<div style="border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:4px"><div style="display:flex;align-items:center;gap:10px;padding:10px 12px;background:#F7F8FA;border-bottom:1px solid var(--line)"><span style="width:32px;height:32px;border-radius:8px;background:var(--v-t);color:var(--v);display:flex;align-items:center;justify-content:center">'+ic('flow',16)+'</span>'
+        +'<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600">'+esc(form.title)+'</div><div style="font-size:11px;color:var(--mut)">Filled by EZOFIS AI from the '+(sh.mail?'email':'document')+' – please check</div></div></div><div class="wfform" style="padding:12px">'
+        +(miss?'<div class="banner" id="wfBanner"><span style="color:#C2610E">'+ic('info',16)+'</span>'+miss+' required field'+(miss>1?'s need':' needs')+' to be filled.</div>':'<div class="banner ok" id="wfBanner"><span style="color:var(--grn-d)">'+ic('check',16)+'</span>Form complete – ready to submit.</div>');
+      form.fields.forEach(function(f){var v=sh.form[f.key]||'',id='wff-'+f.key,warn=f.req&&!v&&sh.err?' warn':'';
+        var lab='<div class="lbl"><label for="'+id+'">'+esc(f.label)+(f.req?' <span class="req">*</span>':'')+'</label>'+(f.ai&&v?aiMark(v):'')+'</div>';
+        var ctl=f.type==='select'?'<select id="'+id+'" class="inp'+warn+'" data-wk="'+f.key+'"><option value="">Select…</option>'+f.options.map(function(o){return '<option'+(o===v?' selected':'')+'>'+esc(o)+'</option>';}).join('')+'</select>'
+          :'<input id="'+id+'" class="inp'+warn+'" type="'+(f.type==='date'?'date':'text')+'" data-wk="'+f.key+'" value="'+esc(v)+'" placeholder="Enter '+esc(f.label)+'">';
+        body+='<div class="fld">'+lab+ctl+'</div>';});
+      body+='</div></div>';
+    }
+    foot='<button class="btn full" data-a="close">Cancel</button><button class="btn pri full" data-a="wfsubmit">'+ic('flow',16)+'Submit request</button>';
+  } else if(sh.kind==='wfLink'){
+    title='Link to a workflow';
+    body=chipDoc(sh)+'<div class="fld"><label class="lbl" for="lwf">1. Workflow <span class="req">*</span></label><select id="lwf" class="inp"><option value="">Select a workflow…</option>'
+      +WORKFLOWS.map(function(w){var n=REQUESTS.filter(function(r){return r.wf===w;}).length;return '<option value="'+esc(w)+'"'+(sh.wf===w?' selected':'')+'>'+esc(w)+' ('+n+')</option>';}).join('')+'</select></div>';
+    if(!sh.wf)body+='<div class="empty" style="padding:24px 12px">'+ic('flowlink',28,1.6)+'<br>Choose a workflow to see its requests.</div>';
+    else{
+      body+='<label class="lbl" for="rq">2. Request <span class="req">*</span></label><div class="sbox" style="margin:0 0 8px;border-width:1px;border-color:var(--field);height:40px"><span style="color:var(--v)">'+ic('search',16)+'</span><input id="rq" data-live="opt" autocomplete="off" placeholder="Search request number, e.g. REQ-2026-0412"></div>';
+      body+=REQUESTS.filter(function(r){return r.wf===sh.wf;}).map(function(r){return '<label class="opt wf" data-label="'+esc((r.id+' '+r.title).toLowerCase())+'"><input type="radio" name="req" value="'+r.id+'" style="margin-top:2px"><span style="flex:1;min-width:0"><span style="display:block;font-weight:600">'+r.id+'</span><span style="display:block;font-size:12px;color:var(--mut)">'+esc(r.title)+'</span></span>'+pill(r.status)+'</label>';}).join('');
+      body+='<p id="noreq" class="empty" style="display:none;padding:16px">No request matches that number in '+esc(sh.wf)+'.</p>';
+    }
+    foot='<button class="btn full" data-a="close">Cancel</button><button class="btn pri full" data-a="wflink">'+ic('flowlink',16)+'Link '+(sh.mail?'email':'document')+'</button>';
+  } else if(sh.kind==='account'){
+    title='Account';
+    body='<div class="kv" style="margin-bottom:10px"><span>Signed in as</span><span>Priya Shah</span></div><div class="kv" style="margin-bottom:16px"><span>Workspace</span><span>dev.ezofis.com</span></div><button class="btn full" style="width:100%" data-a="signout">Sign out</button>';
+  }
+  return '<div class="scrim" data-a="close"></div><div class="sheet" role="dialog" aria-modal="true"><div class="grab" aria-hidden="true"><i></i></div><div class="shead"><h2>'+title+'</h2><button class="ibtn" data-a="close" aria-label="Close">'+ic('x',20)+'</button></div><div class="sbody">'+body+'</div>'+(foot?'<div class="sfoot">'+foot+'</div>':'')+'</div>';
+}
+function wfStatus(){var b=document.getElementById('wfBanner');if(!b||!S.sheet)return;var f=WF_FORMS[S.sheet.wfs];if(!f)return;
+  var m=f.fields.filter(function(x){return x.req&&!S.sheet.form[x.key];}).length;
+  b.outerHTML=m?'<div class="banner" id="wfBanner"><span style="color:#C2610E">'+ic('info',16)+'</span>'+m+' required field'+(m>1?'s need':' needs')+' to be filled.</div>':'<div class="banner ok" id="wfBanner"><span style="color:var(--grn-d)">'+ic('check',16)+'</span>Form complete – ready to submit.</div>';}
+function markWorkflow(text){if(S.sheet&&S.sheet.mail){var sv=SV();sv.workflow=text;}}
+
+/* ---------- events ---------- */
+document.addEventListener('click',function(e){
+  var t=e.target.closest('[data-a]');
+  if(!t){if(S.menuFor!==null&&!e.target.closest('.menu')){S.menuFor=null;renderResults();}return;}
+  var a=t.getAttribute('data-a'),v=t.getAttribute('data-v');
+  switch(a){
+    case 'ribbon':if(v==='panel'){S.panelOpen=!S.panelOpen;render();}else{S.panelOpen=true;go(v);}break;
+    case 'tab':go(v);break;
+    case 'pickmail':
+      S.mail=+v;S.msgs=[];S.typing=false;
+      if(S.screen.indexOf('save')===0){var sv0=S.saves[S.mail];go(sv0&&sv0.saved?'saved':'save-analysis');}else render();
+      break;
+    case 'account':openSheet({kind:'account'});break;
+    case 'signin':go('ai');break;
+    case 'signout':S.sheet=null;go('signin');break;
+    case 'scope':S.scope=v;S.msgs=[];render();break;
+    case 'ask':ask(v);break;
+    case 'src':if(v){S.query=v;S.filters={};go('find');}else toast('Highlighted in the email');break;
+    case 'ai-insert':var m=S.msgs[+v],tmp=document.createElement('div');tmp.innerHTML=m.html.replace(/<br>/g,'\n').replace(/<\/li>/g,'\n');S.reply[S.mail]=m.reply||tmp.textContent.trim();renderRead();var rb=document.getElementById('replyBox');if(rb)rb.scrollIntoView({behavior:'smooth',block:'center'});toast('Inserted into a reply draft');break;
+    case 'ai-copy':var m2=S.msgs[+v],d2=document.createElement('div');d2.innerHTML=m2.html;try{navigator.clipboard.writeText(d2.innerText);}catch(_){}toast('Copied');break;
+    case 'ai-like':toast('Thanks for the feedback');break;
+    case 'addf':openSheet({kind:'filter',field:null});break;
+    case 'editf':openSheet({kind:'filter',field:v});break;
+    case 'rmf':delete S.filters[v];render();break;
+    case 'clearall':S.filters={};S.query='';render();break;
+    case 'pickf':S.sheet.field=v;render();var fi=document.querySelector('.sheet input');if(fi)fi.focus();break;
+    case 'fback':S.sheet.field=null;render();break;
+    case 'preset':var now=new Date(),from=new Date(now);
+      if(v==='7')from.setDate(now.getDate()-7);else if(v==='30')from.setDate(now.getDate()-30);else if(v==='month')from=new Date(now.getFullYear(),now.getMonth(),1);else from=new Date(now.getFullYear(),0,1);
+      document.getElementById('fFrom').value=iso(from);document.getElementById('fTo').value=iso(now);break;
+    case 'fclear':delete S.filters[S.sheet.field];closeSheet();break;
+    case 'fapply':var f=fieldBy(S.sheet.field),val=null;
+      if(f.type==='text')val=document.getElementById('fv').value.trim()||null;
+      else if(f.type==='select'){var r=document.querySelector('.sheet input[name=fv]:checked');val=r?r.value:null;}
+      else{var a1=document.getElementById('fFrom').value,b1=document.getElementById('fTo').value;if(a1&&b1&&a1>b1){var x=a1;a1=b1;b1=x;}val=(a1||b1)?{from:a1,to:b1}:null;}
+      if(val===null)delete S.filters[f.key];else S.filters[f.key]=val;closeSheet();break;
+    case 'close':closeSheet();break;
+    case 'menu':S.menuFor=S.menuFor==v?null:+v;renderResults();break;
+    case 'open':case 'm-open':S.menuFor=null;renderResults();toast('Opening '+docById(v).name+' in EZOFIS');break;
+    case 'm-attach':var dd=docById(v);S.menuFor=null;renderResults();toast('New email opened with '+dd.name+' attached');break;
+    case 'm-ask':var da=docById(v);S.scope='all';S.msgs=[];go('ai');ask('Summarise '+da.name);break;
+    case 'm-wfstart':openSheet({kind:'wfStart',doc:docById(v).name});break;
+    case 'm-wflink':openSheet({kind:'wfLink',doc:docById(v).name});break;
+    case 'pickfolder':openSheet({kind:'folder'});break;
+    case 'setfolder':var fr=document.querySelector('.sheet input[name=fold]:checked');if(!fr){toast('Please choose a folder');break;}SV().folder=fr.value;closeSheet();toast('Folder set to '+fr.value);break;
+    case 'reread':S.saves[S.mail]=freshSave(M());go('save-analysis');break;
+    case 'dosave':doSave();break;
+    case 'cancelsave':go('ai');break;
+    case 'ai':go('ai');break;
+    case 'saved-open':toast('Opening the saved email in EZOFIS');break;
+    case 'saved-wfstart':openSheet({kind:'wfStart',doc:mailLabel(),mail:true});break;
+    case 'saved-wflink':openSheet({kind:'wfLink',doc:mailLabel(),mail:true});break;
+    case 'wfsubmit':
+      var w=document.getElementById('wf');if(!w.value){w.classList.add('warn');w.focus();toast('Please choose a workflow');break;}
+      var wform=WF_FORMS[w.value];
+      if(wform){var missF=wform.fields.filter(function(f){return f.req&&!S.sheet.form[f.key];});
+        if(missF.length){S.sheet.err=true;render();var fe=document.getElementById('wff-'+missF[0].key);fe.focus();fe.scrollIntoView({block:'center'});toast('Please fill: '+missF.map(function(f){return f.label;}).join(', '));break;}}
+      var id='WF-2026-0'+(S.wfSeq++),isMail=S.sheet.mail;markWorkflow(w.value+' · '+id+' submitted');
+      closeSheet();toast('Request '+id+' submitted to '+w.value+(wform?' with form + ':' with ')+(isMail?'email & attachments':'document'));break;
+    case 'wflink':
+      if(!S.sheet.wf){var lw=document.getElementById('lwf');lw.classList.add('warn');lw.focus();toast('Please choose a workflow first');break;}
+      var rr=document.querySelector('.sheet input[name=req]:checked');if(!rr){toast('Please choose a request');break;}
+      var wfn=S.sheet.wf;markWorkflow(wfn+' · linked to '+rr.value);closeSheet();toast('Linked to '+rr.value+' ('+wfn+')');break;
+  }
+});
+document.addEventListener('submit',function(e){var f=e.target.getAttribute('data-f');if(!f)return;e.preventDefault();
+  if(f==='ask'){var i=document.getElementById('askIn');var q=i.value;i.value='';ask(q);}});
+document.addEventListener('input',function(e){
+  var el=e.target;
+  if(el.id==='q'){S.query=el.value;S.menuFor=null;renderResults();return;}
+  var live=el.getAttribute('data-live');
+  if(live){var q=el.value.toLowerCase(),shown=0;document.querySelectorAll('.sheet .'+live).forEach(function(n){var ok=n.getAttribute('data-label').indexOf(q)>=0;n.style.display=ok?'':'none';if(ok)shown++;});
+    var nr=document.getElementById('noreq');if(nr)nr.style.display=shown?'none':'';return;}
+  if(el.getAttribute('data-wk')){S.sheet.form[el.getAttribute('data-wk')]=el.value;el.classList.remove('warn');wfStatus();return;}
+  if(el.closest('#saveForm')){var k=el.getAttribute('data-k');if(k){SV()[k]=el.value;updateSaveStatus();}}
+});
+document.addEventListener('change',function(e){var el=e.target;
+  if(el.id==='wf'){setWf(el.value||null);render();var f1=document.querySelector('.wfform .inp');if(f1)f1.focus();return;}
+  if(el.id==='lwf'){S.sheet.wf=el.value||null;render();var rq=document.getElementById('rq');if(rq)rq.focus();return;}
+  if(el.getAttribute&&el.getAttribute('data-wk')){S.sheet.form[el.getAttribute('data-wk')]=el.value;wfStatus();return;}
+  if(el.getAttribute&&el.getAttribute('data-item')!==null&&el.closest('#saveForm')){SV().items[+el.getAttribute('data-item')].on=el.checked;updateSaveStatus();return;}
+  if(el.closest&&el.closest('#saveForm')){var k=el.getAttribute('data-k');if(k){SV()[k]=el.value;updateSaveStatus();}}
+});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'){if(S.sheet)closeSheet();else if(S.menuFor!==null){S.menuFor=null;renderResults();}}});
+document.getElementById('jump').addEventListener('change',function(e){
+  var v=e.target.value;S.panelOpen=true;
+  if(v==='filter'){go('find');openSheet({kind:'filter',field:null});}
+  else if(v==='folder'){go('save-fields');openSheet({kind:'folder'});}
+  else if(v==='wf-start'){SV().saved=true;go('saved');openSheet({kind:'wfStart',doc:mailLabel(),mail:true});}
+  else if(v==='wf-link'){SV().saved=true;go('saved');openSheet({kind:'wfLink',doc:mailLabel(),mail:true});}
+  else go(v);
+});
+document.getElementById('reset').addEventListener('click',function(){fresh();render();});
+render();
+})();
+</script>
+</body>
+</html>
