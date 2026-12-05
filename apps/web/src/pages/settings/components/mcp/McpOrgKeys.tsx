@@ -11,7 +11,7 @@ import showToast from '@/components/base/toast/showToast'
 import McpRevokeButton from './McpRevokeButton'
 import useMcpLabels from './useMcpLabels'
 
-/** Every MCP key in the organization, with revoke and "Revoke all" (design 4.4). Tenant Admins only. */
+/** Every MCP key and connected app in the organization, with revoke and "Revoke all" (design 4.4). Tenant Admins only. */
 export default function McpOrgKeys() {
   const { t } = useLingui()
   const labels = useMcpLabels()
@@ -27,7 +27,7 @@ export default function McpOrgKeys() {
     showToast({
       message: labels.error(
         err.code,
-        err.serverMessage || t`The key could not be revoked. Try again.`,
+        err.serverMessage || t`It could not be revoked. Try again.`,
       ),
       variant: 'error',
     })
@@ -41,26 +41,31 @@ export default function McpOrgKeys() {
   const revoke = useMutation({
     mutationFn: (id: string) => mcpApi.revokeOrgKey(id),
     onError: failed,
-    onSuccess: () => done(t`Key revoked. It stops working within a minute.`),
+    onSuccess: () => done(t`Revoked. It stops working within a minute.`),
   })
   const revokeAll = useMutation({
     mutationFn: () => mcpApi.revokeAllOrgKeys(),
     onError: failed,
     onSuccess: () =>
-      done(t`All MCP keys revoked. They stop working within a minute.`),
+      done(
+        t`All MCP keys and connected apps revoked. They stop working within a minute.`,
+      ),
   })
   const busy = revoke.isPending || revokeAll.isPending
   const rows = keys.data ?? []
 
   return (
-    <section aria-label={t`All MCP keys`} className='space-y-2'>
+    <section
+      aria-label={t`All MCP keys and connected apps`}
+      className='space-y-2'
+    >
       <div className='flex flex-wrap items-center justify-between gap-2'>
-        <h2 className='text-14 font-semibold text-gray-12'>{t`All MCP keys`}</h2>
+        <h2 className='text-14 font-semibold text-gray-12'>{t`All MCP keys and connected apps`}</h2>
         {rows.length ? (
           <McpRevokeButton
             busy={busy}
             label={t`Revoke all`}
-            question={t`Revoke every MCP key in your organization? This cannot be undone.`}
+            question={t`Revoke every MCP key and disconnect every connected app in your organization? This cannot be undone.`}
             testId='mcp-revoke-all'
             onConfirm={() => revokeAll.mutate()}
           />
@@ -70,7 +75,7 @@ export default function McpOrgKeys() {
         <Skeleton className='h-24' />
       ) : keys.isError ? (
         <div className='flex items-center gap-2 text-13 text-gray-11'>
-          <span>{t`Could not load the keys.`}</span>
+          <span>{t`Could not load the keys and connected apps.`}</span>
           <Button
             color='gray'
             label={t`Try again`}
@@ -80,7 +85,7 @@ export default function McpOrgKeys() {
           />
         </div>
       ) : rows.length === 0 ? (
-        <p className='text-13 text-gray-10'>{t`Nobody in your organization has an MCP key.`}</p>
+        <p className='text-13 text-gray-10'>{t`Nobody in your organization has an MCP key or a connected app.`}</p>
       ) : (
         <div className='overflow-x-auto rounded-xl border border-gray-4'>
           <Table data-testid='mcp-org-keys'>
@@ -121,7 +126,7 @@ export default function McpOrgKeys() {
                   <Td className='text-right'>
                     <McpRevokeButton
                       busy={busy}
-                      question={t`Revoke this key?`}
+                      question={t`Revoke this access?`}
                       testId={`mcp-org-revoke-${k.id}`}
                       onConfirm={() => revoke.mutate(k.id)}
                     />
