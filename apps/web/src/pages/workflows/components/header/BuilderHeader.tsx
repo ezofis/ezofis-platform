@@ -16,8 +16,10 @@ import AiBrandIcon from '@/components/common/AiBrandIcon'
 import { getSettingsReturnPath } from '@/pages/settings/helpers/settingsNavigation'
 import cn from '@/utils/cn'
 import useAskAiStore from '../../stores/useAskAiStore'
+import useBuildWithCodeStore from '../../stores/useBuildWithCodeStore'
 import useWorkflowStore from '../../stores/useWorkflowStore'
 import { ASK_AI_ENABLED } from '../../utils/askAi'
+import { BUILD_WITH_CODE_ENABLED } from '../../utils/buildWithCode'
 import { validateBusinessHours } from '../../utils/businessHours'
 import { validateDataSync } from '../../utils/dataIntegrationMapping'
 import { exportWorkflow } from '../../utils/exportWorkflow'
@@ -428,6 +430,7 @@ const BuilderHeader = () => {
 
       <div className='flex shrink-0 items-center gap-2'>
         {ASK_AI_ENABLED && <AskAiButton />}
+        {BUILD_WITH_CODE_ENABLED && <BuildWithCodeButton />}
         <IconButton
           ariaLabel={t`Workflow settings`}
           color='gray'
@@ -530,5 +533,24 @@ function AskAiButton() {
       <AiBrandIcon className='size-4' />
       {t`Ask AI`}
     </button>
+  )
+}
+
+/** Opens the "Build with code" (MCP) guide on the right. */
+function BuildWithCodeButton() {
+  const { t } = useLingui()
+  const isOpen = useBuildWithCodeStore((s) => s.isOpen)
+  const toggle = useBuildWithCodeStore((s) => s.toggle)
+  return (
+    <IconButton
+      aria-pressed={isOpen}
+      ariaLabel={t`Build with code`}
+      color={isOpen ? 'primary' : 'gray'}
+      icon='lucide:code-xml'
+      size='lg'
+      tooltip={t`Build with code`}
+      variant={isOpen ? 'subtle' : 'outline'}
+      onClick={toggle}
+    />
   )
 }

@@ -24,13 +24,16 @@ import {
   type MailIntakeDone,
   peekAnyMailIntakeDone,
 } from '@/lib/mailIntakeReturn'
+import useBuildWithCodeStore from '../stores/useBuildWithCodeStore'
 import useWorkflowStore from '../stores/useWorkflowStore'
 import { ASK_AI_ENABLED } from '../utils/askAi'
+import { BUILD_WITH_CODE_ENABLED } from '../utils/buildWithCode'
 import { generateId } from '../utils/generateId'
 import { getNodeToolType, NODE_TOOL_TYPE } from '../utils/nodeToolTypes'
 import { workflowSnapshot } from '../utils/workflowSnapshot'
 import AddNodeMenu from './AddNodeMenu'
 import AskAiBar from './ask-ai/AskAiBar'
+import BuildWithCodePanel from './build-with-code/BuildWithCodePanel'
 import CustomEdge from './edges/CustomEdge'
 import BuilderHeader from './header/BuilderHeader'
 import CustomNode from './nodes/CustomNode'
@@ -167,6 +170,8 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
     selectedNode,
     selectNode,
   } = useWorkflowStore((state) => state)
+  const isBuildWithCodeOpen = useBuildWithCodeStore((s) => s.isOpen)
+  const isSettingsOpen = useWorkflowStore((s) => s.isSettingsOpen)
 
   // Existing workflows reset then load from the API. New workflows keep
   // whatever the AI / manual create flow already put in the store — resetting
@@ -432,6 +437,11 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
     }
   }, [contextMenu, setEdges, setNodes, selectedNode, selectNode, nodes])
 
+  // Opening a step (or workflow settings) takes the right-hand panel back.
+  useEffect(() => {
+    if (isPanelOpen || isSettingsOpen) useBuildWithCodeStore.getState().close()
+  }, [isPanelOpen, isSettingsOpen])
+
   return (
     <div className='flex h-screen w-full flex-col overflow-hidden bg-gray-1'>
       <BuilderHeader />
@@ -511,6 +521,10 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
               onClose={closePanel}
             />
           </div>
+        )}
+
+        {BUILD_WITH_CODE_ENABLED && isBuildWithCodeOpen && !isPanelOpen && (
+          <BuildWithCodePanel />
         )}
 
         <WorkflowSettings nodes={nodes} />
