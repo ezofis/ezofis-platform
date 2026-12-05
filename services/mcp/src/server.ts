@@ -131,6 +131,8 @@ export function createApp(deps: AppDeps) {
       api,
       sessions,
       publicBase: config.publicBase,
+      secret: config.serverSecret,
+      confirmTtlMs: config.confirmTtlMs,
       pollIntervalMs: config.pollIntervalMs,
       get pinned() {
         return state.pinned;

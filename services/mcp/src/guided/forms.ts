@@ -163,8 +163,16 @@ function tool(s: Spec): CatalogTool {
   };
 }
 
-const change = (name: string, title: string, description: string, method: string, route: string, inputs: Props, required: string[], summary: string, example?: Record<string, unknown>) =>
-  tool({ name, title, description, method, route, safety: 'live_if', inputs: { form_id: formId, etag, ...inputs }, required: ['form_id', 'etag', ...required], summary, example });
+/** The changes that may be approved together; removing a field is left to its own question. */
+const BATCHABLE = new Set(['form_panel_add', 'form_field_add', 'form_field_update', 'form_field_move', 'form_rules_set']);
+const BATCH_HINT = ' For two or more changes to one form, use ezofis_batch so the person approves them once.';
+
+const change = (name: string, title: string, description: string, method: string, route: string, inputs: Props, required: string[], summary: string, example?: Record<string, unknown>) => {
+  const batch = BATCHABLE.has(name);
+  const made = tool({ name, title, description: batch ? description + BATCH_HINT : description, method, route, safety: 'live_if', inputs: { form_id: formId, etag, ...inputs }, required: ['form_id', 'etag', ...required], summary, example });
+  if (batch) made._meta['ezofis/mcp'].batch = true;
+  return made;
+};
 
 export const FORM_TOOLS: CatalogTool[] = [
   tool({

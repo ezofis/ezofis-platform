@@ -1,5 +1,6 @@
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { ApiClient } from './api.js';
+import { BATCH_TOOL, MAX_BATCH_CALLS, runBatch } from './batch.js';
 import type { Catalog, CatalogTool, Safety } from './catalog.js';
 import { errorResult, mapApiError, toolError } from './errors.js';
 import { successResult, type CallContext, type ExecResult, type Executor } from './executor.js';
@@ -16,6 +17,9 @@ export interface Host {
   api: ApiClient;
   sessions: SessionCache;
   publicBase: string;
+  /** Signs the confirmation tokens of ezofis_batch. */
+  secret: string;
+  confirmTtlMs: number;
   pollIntervalMs: number;
   /** Toolsets pinned by the connection URL (`?toolsets=`), or null. */
   pinned: string[] | null;
@@ -25,7 +29,7 @@ export interface Host {
 
 const ro = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
-/** The six core tools (design 5.6). Always listed, whatever toolsets are on. */
+/** The core tools (design 5.6). Always listed, whatever toolsets are on. */
 export const CORE_TOOLS: Tool[] = [
   {
     name: 'ezofis_session',
@@ -96,6 +100,35 @@ export const CORE_TOOLS: Tool[] = [
     },
     // It may call anything, so it carries the most careful hints.
     annotations: { title: 'Call any tool', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  },
+  {
+    name: BATCH_TOOL,
+    title: 'Change several things, approve once',
+    description:
+      `Makes up to ${MAX_BATCH_CALLS} changes to one form and asks the person once, with one list of all of them. Use it instead of single calls whenever you have two or more changes. ` +
+      'Allowed: form_panel_add, form_field_add, form_field_update, form_field_move, form_rules_set. Each call takes the inputs of that tool; give the etag in the first call only. ' +
+      'A later call may use the id an earlier one creates: {"from_call": 1, "field": "field_id"} (or "panel_id"). Changes run in order and stop at the first failure; earlier ones stay.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', maxLength: 120, description: 'What the changes are for, in a few words.' },
+        calls: {
+          type: 'array',
+          minItems: 1,
+          maxItems: MAX_BATCH_CALLS,
+          items: {
+            type: 'object',
+            properties: { name: { type: 'string' }, arguments: { type: 'object', additionalProperties: true } },
+            required: ['name', 'arguments'],
+            additionalProperties: false,
+          },
+        },
+        confirm: { type: 'string', description: 'The confirm_token of the summary the person agreed to.' },
+      },
+      required: ['calls'],
+      additionalProperties: false,
+    },
+    annotations: { title: 'Change several things, approve once', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   },
   {
     name: 'job_wait',
@@ -259,6 +292,9 @@ export async function callCoreTool(host: Host, name: string, args: Record<string
         example: m.example ?? null,
       });
     }
+
+    case BATCH_TOOL:
+      return runBatch({ api: host.api, catalog: host.catalog, secret: host.secret, confirmTtlMs: host.confirmTtlMs }, args, ctx);
 
     case 'job_wait':
       return jobWait({ api: host.api, catalog: host.catalog, pollIntervalMs: host.pollIntervalMs }, args, ctx);
