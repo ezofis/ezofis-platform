@@ -60,6 +60,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('mcpModel', () => {
@@ -97,6 +98,31 @@ describe('mcpModel', () => {
 })
 
 describe('McpSettings', () => {
+  it("shows the connect steps with this site's address when sign-in is on", async () => {
+    const url = 'https://mcp-test.example.com/mcp'
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ protected_resources: [url] }),
+      }),
+    )
+    renderPage(false)
+    expect((await screen.findByTestId('mcp-connect-url')).textContent).toBe(url)
+    await waitFor(() =>
+      expect(screen.getByTestId('mcp-snippet').textContent).toContain(url),
+    )
+  })
+
+  it('hides the connect steps when sign-in is off', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false })
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage(false)
+    expect(await screen.findByTestId('mcp-my-keys')).toBeTruthy()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(screen.queryByTestId('mcp-connect-steps')).toBeNull()
+  })
+
   it('shows only "My MCP keys" to people who are not Tenant Admins', async () => {
     renderPage(false)
     expect(await screen.findByTestId('mcp-my-keys')).toBeTruthy()

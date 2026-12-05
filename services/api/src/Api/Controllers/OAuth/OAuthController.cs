@@ -44,7 +44,9 @@ public sealed class OAuthController : ControllerBase
             ["token_endpoint_auth_methods_supported"] = new[] { "none" },
             ["revocation_endpoint_auth_methods_supported"] = new[] { "none" },
             ["scopes_supported"] = new[] { PlaygroundKeyScope.McpRead, PlaygroundKeyScope.Mcp },
-            ["authorization_response_iss_parameter_supported"] = true
+            ["authorization_response_iss_parameter_supported"] = true,
+            // RFC 9728: the MCP server address. Settings > MCP shows it to people who connect.
+            ["protected_resources"] = new[] { _options.CurrentValue.ResourceUri! }
         });
     }
 

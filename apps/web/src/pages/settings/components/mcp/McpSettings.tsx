@@ -2,9 +2,11 @@ import { useLingui } from '@lingui/react/macro'
 import ConnectedApps from '@/pages/oauth/ConnectedApps'
 import SettingsPageHeader from '../SettingsPageHeader'
 import McpActivity from './McpActivity'
+import McpConnectSteps from './McpConnectSteps'
 import McpMyKeys from './McpMyKeys'
 import McpOrganizationSettings from './McpOrganizationSettings'
 import McpOrgKeys from './McpOrgKeys'
+import useMcpSignInUrl from './useMcpSignInUrl'
 
 interface Props {
   /** Tenant Admins also see the organization settings, all keys and activity. */
@@ -23,6 +25,7 @@ export default function McpSettings({
   onOpenAudit,
 }: Props) {
   const { t } = useLingui()
+  const signInUrl = useMcpSignInUrl()
 
   return (
     <div className='flex h-full min-h-0 flex-col overflow-hidden'>
@@ -38,6 +41,7 @@ export default function McpSettings({
               {t`Let coding assistants such as Claude Code, Codex and GitHub Copilot use EZOFIS for you, with your permissions.`}
             </p>
           </div>
+          {signInUrl ? <McpConnectSteps url={signInUrl} /> : null}
           {isTenantAdmin ? (
             <div className='space-y-8' data-testid='mcp-admin'>
               <McpOrganizationSettings />
