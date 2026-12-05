@@ -124,8 +124,16 @@ function tool(s: Spec): CatalogTool {
   };
 }
 
-const change = (s: Omit<Spec, 'safety' | 'inputs' | 'required'> & { inputs: Props; required: string[] }) =>
-  tool({ ...s, safety: 'live_if', inputs: { workflow_id: workflowId, etag, ...s.inputs }, required: ['workflow_id', 'etag', ...s.required] });
+/** The changes that may be approved together; removing a step is left to its own question. */
+const BATCHABLE = new Set(['workflow_step_add', 'workflow_step_update', 'workflow_step_move', 'workflow_connect', 'workflow_disconnect', 'workflow_step_assignees_set']);
+const BATCH_HINT = ' For two or more changes to one workflow, use ezofis_batch so the person approves them once.';
+
+const change = (s: Omit<Spec, 'safety' | 'inputs' | 'required'> & { inputs: Props; required: string[] }) => {
+  const batch = BATCHABLE.has(s.name);
+  const made = tool({ ...s, description: batch ? s.description + BATCH_HINT : s.description, safety: 'live_if', inputs: { workflow_id: workflowId, etag, ...s.inputs }, required: ['workflow_id', 'etag', ...s.required] });
+  if (batch) made._meta['ezofis/mcp'].batch = true;
+  return made;
+};
 
 export const WORKFLOW_TOOLS: CatalogTool[] = [
   tool({

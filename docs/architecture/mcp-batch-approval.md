@@ -1,6 +1,6 @@
 # MCP: approve several changes once (batch)
 
-Status: **approved; step 1 (forms) built**, with the readable batch summaries of step 2. Single calls still show ids. Not yet tried with a real assistant. It amends section 5.4 of [mcp-server-design.md](mcp-server-design.md).
+Status: **approved; forms and workflow design built**, with readable batch summaries. Single calls still show ids. Not yet tried with a real assistant. It amends section 5.4 of [mcp-server-design.md](mcp-server-design.md).
 
 ## 1. Problem
 
@@ -38,7 +38,7 @@ First release:
 | Area | Allowed |
 |---|---|
 | Forms | `form_panel_add`, `form_field_add`, `form_field_update`, `form_field_move`, `form_rules_set` |
-| Workflow design | step add, update, move, connect, disconnect, assignees |
+| Workflow design | step add, update, move, connect, disconnect, assignees (users by e-mail and groups by name, so the prompt can be read) |
 | Portals | `portal_page_add`, `portal_page_update`, `portal_page_move`; `portal_update` for name and look only |
 | Agent building | the saves that are `draft_or_live` (definition, section, tool, data) |
 
