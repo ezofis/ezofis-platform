@@ -58,6 +58,8 @@ export interface ToolMeta {
   /** Never shown to the model and never sent (e.g. tenantId). */
   hidden_params?: string[];
   confirm_summary?: string;
+  /** May be one change of an `ezofis_batch` list. Off unless the definition says so. */
+  batch?: boolean;
   confirm_facts?: (string | FactSpec)[];
   /** Dotted path into the confirm facts whose value is sent as `If-Match` (#616 G-13: publish exactly the head the person was shown). */
   if_match_fact?: string;
