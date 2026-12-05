@@ -94,6 +94,10 @@ const wrapped = (prefix: string) => UNTRUSTED.map((p) => (p.startsWith('issues')
 
 const LIVE = 'Portal {portal.name} is published at {portal.url}, so visitors see the change at once. {portal.reach}';
 
+/** May be sent in `ezofis_batch`. Removing a page is not; portal_update is refused there with audience or slug. */
+const BATCHABLE = new Set(['portal_update', 'portal_page_add', 'portal_page_update', 'portal_page_move']);
+const BATCH_HINT = ' For two or more changes to one portal, use ezofis_batch so the person approves them once.';
+
 const change = (
   toolName: string,
   title: string,
@@ -103,11 +107,12 @@ const change = (
   inputs: Record<string, object>,
   required: string[],
   summary: string,
-) =>
-  tool({
+) => {
+  const batch = BATCHABLE.has(toolName);
+  const made = tool({
     name: toolName,
     title,
-    description,
+    description: batch ? description + BATCH_HINT : description,
     method,
     route,
     safety: 'live_if',
@@ -116,6 +121,9 @@ const change = (
     summary: `${summary} ${LIVE}`,
     untrusted: [...wrapped('portal'), 'page.title', 'page.settings.markdown', 'page.settings.url'],
   });
+  if (batch) made._meta['ezofis/mcp'].batch = true;
+  return made;
+};
 
 export const PORTAL_TOOLS: CatalogTool[] = [
   tool({
