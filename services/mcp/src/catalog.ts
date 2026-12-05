@@ -123,6 +123,9 @@ export const DEFAULT_TOOLSETS: ToolsetInfo[] = [
 ];
 
 const NAME = /^[a-z][a-z0-9_]*$/;
+/** Agent saves that may go in `ezofis_batch`: they share the agent's ETag. Data tables each have their own. */
+const BATCHABLE_AGENT_SAVES = new Set(['agent_section_set', 'agent_tool_set']);
+
 const SAFETIES: Safety[] = ['read', 'test', 'draft', 'draft_or_live', 'live_if', 'live', 'destructive'];
 const CONFIRMS: ConfirmRule[] = ['never', 'always', 'if_live'];
 
@@ -319,6 +322,10 @@ export function normalizeCatalog(file: CatalogFile): CatalogFile {
       m.query_params = m.query_params ?? ab?.query_params ?? [];
       const action = ab?.action?.split(/\s/)[0];
       if (action && AB_ACTIONS.has(action)) m.required_action = m.required_action ?? action;
+      if (BATCHABLE_AGENT_SAVES.has(t.name)) {
+        m.batch = true;
+        t.description = `${t.description ?? ''} For two or more saves to one agent, use ezofis_batch so the person approves them once.`;
+      }
       // #616: `{id}` comes from `id`; where the tool names it otherwise (agent_publish: version_id), from the one required `*_id` input.
       const props = (t.inputSchema as { properties?: Record<string, unknown> }).properties ?? {};
       const required = (t.inputSchema as { required?: string[] }).required ?? [];

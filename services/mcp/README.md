@@ -51,7 +51,7 @@ token is refreshed; a confirmation token or idempotency key issued before the re
 | `src/api.ts` | The only HTTP client to the API: `X-API-Key`, `X-Ezofis-Mcp` attestation, `X-Ezofis-Tool`, `X-Correlation-ID` |
 | `src/session.ts` | `GET /api/mcp/session` (cached 30 s per key), toolset and visibility rules |
 | `src/core.ts` | The core tools: `ezofis_session`, `ezofis_toolsets`, `ezofis_find_tools`, `ezofis_describe_tool`, `ezofis_call_tool`, `ezofis_batch`, `job_wait` (+ alias `evaluation_wait`) |
-| `src/batch.ts` | `ezofis_batch`: several changes to one form, workflow or portal, approved once (docs/architecture/mcp-batch-approval.md) |
+| `src/batch.ts` | `ezofis_batch`: several changes to one form, workflow, portal or agent, approved once (docs/architecture/mcp-batch-approval.md) |
 | `src/executor.ts` | Generated-tool executor: request mapping, confirmation (token + elicitation), idempotency key, untrusted marking |
 | `src/jobs.ts`, `src/finder.ts`, `src/errors.ts`, `src/crypto.ts`, `src/log.ts` | `job_wait`, BM25 finder, error mapping, HMACs, redacting logger |
 | `src/guided/files.ts` | The guided file tools (design 7.4): `file_upload_start/status/finish/cancel`, `file_download_link`. Run through the executor, answers carry ready `curl` commands; listed once when any toolset that moves files is on (toolset `files`, never off for an organization; the API serves them as core routes). `job_wait` kind `upload` |

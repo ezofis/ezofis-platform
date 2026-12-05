@@ -1,6 +1,6 @@
 # MCP: approve several changes once (batch)
 
-Status: **approved; forms, workflow design and portals built**, with readable batch summaries. Single calls still show ids. Not yet tried with a real assistant. It amends section 5.4 of [mcp-server-design.md](mcp-server-design.md).
+Status: **approved; forms, workflow design, portals and agent saves (sections and tools) built**, with readable batch summaries. Single calls still show ids. Not yet tried with a real assistant. It amends section 5.4 of [mcp-server-design.md](mcp-server-design.md).
 
 ## 1. Problem
 
@@ -40,7 +40,7 @@ First release:
 | Forms | `form_panel_add`, `form_field_add`, `form_field_update`, `form_field_move`, `form_rules_set` |
 | Workflow design | step add, update, move, connect, disconnect, assignees (users by e-mail and groups by name, so the prompt can be read) |
 | Portals | `portal_page_add`, `portal_page_update`, `portal_page_move`; `portal_update` for name and look only |
-| Agent building | the saves that are `draft_or_live` (definition, section, tool, data) |
+| Agent building | `agent_section_set` (not `starter_update`), `agent_tool_set`. The whole-definition save and the data saves are left out: see below |
 
 **Never allowed, always asked one at a time:**
 - changing who can reach a portal or its address (`portal_update` with `audience` or `slug`): the same tool, refused inside a batch
@@ -98,6 +98,8 @@ Tests to include: a changed or reordered list is refused; an excluded tool refus
 Confirmed in the code for forms: creates answer `field.field_id` or `panel.panel_id`, and every write answers the new `etag`. The in-memory check covers the changes before the first one that refers to a new id, and does not repeat the rename check, so a risky rename fails when it runs. Agent saves are not checked yet.
 
 Portals have no in-memory check: the server checks page ids, page settings and the workflows named by new pages before asking, and the API checks each change again when it runs. New pages answer `page.page_id`.
+
+Agents: section and tool saves share the agent's ETag, so they chain. A save nobody was asked about sends `X-Expect-Save-Mode: draft`, so the API refuses it if the gate was switched off meanwhile. Left out: `agent_definition_put` (one call already replaces everything) and the data saves (each table or rulebook has its own ETag; `agent_data_rows` already takes many changes at once).
 
 ## 8. Open questions (recommendation first)
 
