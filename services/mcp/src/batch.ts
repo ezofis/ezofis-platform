@@ -6,7 +6,7 @@ import { buildRequest, successResult, type CallContext, type ExecResult } from '
 import { whyNotCallable } from './session.js';
 
 /**
- * `ezofis_batch` (docs/architecture/mcp-batch-approval.md): several changes to one form or one workflow, approved once.
+ * `ezofis_batch` (docs/architecture/mcp-batch-approval.md): several changes to one form, workflow or portal, approved once.
  * Only tools whose definition says `batch` may be in a list; each call still goes to its own route with the same checks.
  */
 
@@ -37,6 +37,11 @@ interface Design {
   open_requests?: number | null;
   panels?: { panel_id?: string; title?: string; fields?: { field_id?: string; label?: string }[] }[];
   steps?: Step[];
+  url?: string;
+  reach?: string;
+  pages?: { page_id?: string; kind?: string; title?: string; settings?: { workflow_id?: string; markdown?: string; url?: string } }[];
+  /** Names of the workflows the calls point to, read from the server for the summary. */
+  workflow_names?: Map<string, string>;
 }
 
 interface Step {
@@ -50,12 +55,16 @@ type Change = { tool: { name: string }; args: Record<string, unknown> };
 
 /** What differs between the objects a batch can change. */
 interface Subject {
-  noun: 'form' | 'workflow';
+  noun: 'form' | 'workflow' | 'portal';
   idInput: string;
   base: (id: string) => string;
   readTool: string;
-  validateTool: string;
-  op: (tool: string) => string;
+  /** The API route that tries changes in memory, where there is one. */
+  dryRun?: { tool: string; op: (tool: string) => string };
+  /** Why a call of a batchable tool must still be made on its own. */
+  refuse?: (tool: string, args: Record<string, unknown>) => string | undefined;
+  /** Checks against what was read, before anyone is asked. */
+  check?: (deps: BatchDeps, ctx: CallContext, design: Design, items: Change[]) => Promise<ToolError | undefined>;
   /** What the person is told when the object is live; the facts a token is bound to. */
   facts: (design: Design, id: string) => Record<string, unknown>;
   liveSentence: (facts: Record<string, unknown>) => string;
@@ -67,6 +76,7 @@ const CREATES: Record<string, { field: string; answer: string }> = {
   form_panel_add: { field: 'panel_id', answer: 'panel' },
   form_field_add: { field: 'field_id', answer: 'field' },
   workflow_step_add: { field: 'step_id', answer: 'step' },
+  portal_page_add: { field: 'page_id', answer: 'page' },
 };
 
 interface Ref {
@@ -110,13 +120,15 @@ function parse(deps: BatchDeps, ctx: CallContext, input: Record<string, unknown>
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { error: invalid(`${at}: arguments are missing.`) };
     const mine = SUBJECTS[deps.catalog.meta(tool).toolset];
     if (!mine) return { error: toolError(422, 'not_batchable', `${at}: "${tool.name}" cannot be part of a batch. Call it on its own.`) };
-    if (subject && mine !== subject) return { error: invalid(`${at}: one batch changes one form or one workflow, not both.`) };
+    if (subject && mine !== subject) return { error: invalid(`${at}: one batch changes one kind of thing: a form, a workflow or a portal.`) };
     subject = mine;
     const { [mine.idInput]: target, etag: own, confirm: _confirm, ...args } = raw as Record<string, unknown>;
 
     if (typeof target !== 'string' || !target) return { error: invalid(`${at}: ${mine.idInput} is required.`) };
     if (id && target !== id) return { error: invalid(`${at}: one batch changes one ${mine.noun}.`) };
     id = target;
+    const alone = mine.refuse?.(tool.name, args);
+    if (alone) return { error: toolError(422, 'not_batchable', `${at}: ${alone}`) };
     if (i === 0) {
       if (typeof own !== 'string' || !own) return { error: invalid(`Change 1: etag is required (from ${mine.readTool}).`) };
       etag = own;
@@ -266,6 +278,95 @@ export function describeWorkflowChanges(design: Design, items: Change[]): string
   });
 }
 
+const settingsOf = (args: Record<string, unknown>) => (args['settings'] ?? {}) as { workflow_id?: unknown; markdown?: unknown; url?: unknown };
+
+/**
+ * There is no in-memory check for portals, so the obvious mistakes are found here, and the workflows named by new pages are
+ * read so that the person sees their names. The API checks everything again when the change is made.
+ */
+async function checkPortal(deps: BatchDeps, ctx: CallContext, design: Design, items: Change[]): Promise<ToolError | undefined> {
+  const pages = new Map((design.pages ?? []).map((p) => [p.page_id, p]));
+  design.workflow_names = new Map();
+  for (const [i, { tool, args }] of items.entries()) {
+    const at = `Change ${i + 1}`;
+    for (const key of ['page_id', 'after_page_id']) {
+      const value = args[key];
+      if (value && !isRef(value) && !pages.has(String(value))) return invalid(`${at}: there is no page ${plain(value)} in the portal. Nothing was changed.`);
+    }
+    if (tool.name !== 'portal_page_add' && tool.name !== 'portal_page_update') continue;
+
+    const settings = args['settings'] ? settingsOf(args) : undefined;
+    let kind: unknown = args['kind'];
+    if (tool.name === 'portal_page_update') {
+      const ref = args['page_id'];
+      kind = isRef(ref) ? items[ref.from_call - 1]?.args['kind'] : pages.get(String(ref))?.kind;
+    } else if (kind !== 'start_request' && !args['title']) {
+      return invalid(`${at}: give the page a title.`);
+    }
+    if (!settings) continue;
+    if (kind === 'content' && !settings.markdown) return invalid(`${at}: settings.markdown is needed.`);
+    if (kind === 'link' && !/^https:\/\/\S+$/i.test(String(settings.url ?? ''))) return invalid(`${at}: the link must be an https address.`);
+    if (kind !== 'start_request') continue;
+    const workflow = settings.workflow_id;
+    if (typeof workflow !== 'string' || !workflow) return invalid(`${at}: settings.workflow_id is needed.`);
+    const read = await deps.api.call(ctx.caller, { method: 'GET', path: `/api/workflows/${encodeURIComponent(workflow)}/design`, tool: 'workflow_design_get', retryRead: true, signal: ctx.signal });
+    if (!read.ok) return apiError(read);
+    const name = (read.body as Design | undefined)?.name;
+    if (!name) return invalid(`${at}: the workflow ${plain(workflow)} has no name to show. Add this page on its own.`);
+    design.workflow_names.set(workflow, name);
+  }
+  return undefined;
+}
+
+/** One numbered line per portal change, with page titles and workflow names in place of ids. Links and text are shown. */
+export function describePortalChanges(design: Design, items: Change[]): string[] {
+  const titles = new Map((design.pages ?? []).map((p) => [p.page_id, p.title]));
+  const page = (value: unknown): string => {
+    if (!isRef(value)) return `"${plain(titles.get(String(value)))}"`;
+    const made = items[value.from_call - 1]?.args ?? {};
+    const title = made['title'] ?? design.workflow_names?.get(String(settingsOf(made).workflow_id));
+    return `"${plain(title)}" (new in change ${value.from_call})`;
+  };
+  const content = (args: Record<string, unknown>): string => {
+    if (!args['settings']) return '';
+    const { markdown, url, workflow_id } = settingsOf(args);
+    const parts: string[] = [];
+    if (workflow_id) {
+      const name = design.workflow_names?.get(String(workflow_id));
+      if (name) parts.push(`starts the workflow "${plain(name)}"`);
+    }
+    if (url) parts.push(`link: ${plain(url, 2000)}`);
+    if (markdown) {
+      const length = String(markdown).length;
+      parts.push(`text${length > 1000 ? ` (first 1000 of ${length} characters)` : ''}: "${plain(markdown, 1000)}"`);
+    }
+    return parts.join(', ');
+  };
+
+  return items.map(({ tool, args }, i) => {
+    let line: string;
+    if (tool.name === 'portal_page_add') {
+      const kind = args['kind'] === 'start_request' ? 'start-a-request' : plain(args['kind']);
+      line = `Add a ${kind} page${args['title'] ? ` "${plain(args['title'])}"` : ''}`;
+      line += args['after_page_id'] ? ` after ${page(args['after_page_id'])}` : ' at the end';
+      line += `: ${content(args)}`;
+    } else if (tool.name === 'portal_page_update') {
+      const what = [args['title'] !== undefined ? `new title: "${plain(args['title'])}"` : '', content(args)].filter(Boolean);
+      line = `Change the page ${page(args['page_id'])}: ${what.join(', ') || 'nothing'}`;
+    } else if (tool.name === 'portal_page_move') {
+      line = `Move the page ${page(args['page_id'])} ${args['after_page_id'] ? `after ${page(args['after_page_id'])}` : 'to the top'}`;
+    } else if (tool.name === 'portal_update') {
+      const what: string[] = [];
+      if (args['name'] !== undefined) what.push(`new name: "${plain(args['name'])}"`);
+      for (const [k, v] of Object.entries((args['theme'] ?? {}) as Record<string, unknown>)) what.push(`${plain(k)}: ${plain(v, 200)}`);
+      line = `Change the portal: ${what.join(', ') || 'nothing'}`;
+    } else {
+      line = `${tool.name}: ${plain(args, 200)}`;
+    }
+    return `${i + 1}. ${line}`;
+  });
+}
+
 /** By toolset. */
 const SUBJECTS: Record<string, Subject> = {
   forms: {
@@ -273,8 +374,7 @@ const SUBJECTS: Record<string, Subject> = {
     idInput: 'form_id',
     base: (id) => `/api/forms/${encodeURIComponent(id)}/design`,
     readTool: 'form_design_get',
-    validateTool: 'form_validate',
-    op: (tool) => tool.replace(/^form_/, ''),
+    dryRun: { tool: 'form_validate', op: (tool) => tool.replace(/^form_/, '') },
     facts: (d, id) => ({ name: d.name ?? id, published_workflows: d.published_workflows ?? '' }),
     liveSentence: (f) => `the form "${plain(f['name'])}", used by published workflows (${plain(f['published_workflows'], 200)}), so people see each change at once.`,
     describe: describeChanges,
@@ -284,11 +384,24 @@ const SUBJECTS: Record<string, Subject> = {
     idInput: 'workflow_id',
     base: (id) => `/api/workflows/${encodeURIComponent(id)}/design`,
     readTool: 'workflow_design_get',
-    validateTool: 'workflow_validate',
-    op: (tool) => (tool === 'workflow_step_assignees_set' ? 'assignees_set' : tool.replace(/^workflow_/, '')),
+    dryRun: { tool: 'workflow_validate', op: (tool) => (tool === 'workflow_step_assignees_set' ? 'assignees_set' : tool.replace(/^workflow_/, '')) },
     facts: (d, id) => ({ name: d.name ?? id, open_requests: d.open_requests ?? null }),
     liveSentence: (f) => `the published workflow "${plain(f['name'])}" (${f['open_requests'] ?? 'unknown'} open requests), so new requests follow each change at once.`,
     describe: describeWorkflowChanges,
+  },
+  portals: {
+    noun: 'portal',
+    idInput: 'portal_id',
+    base: (id) => `/api/portals/${encodeURIComponent(id)}`,
+    readTool: 'portal_get',
+    refuse: (tool, args) =>
+      tool === 'portal_update' && ('audience' in args || 'slug' in args)
+        ? 'changing who can reach the portal (audience) or its short name (slug) is done on its own, not in a batch.'
+        : undefined,
+    check: checkPortal,
+    facts: (d, id) => ({ name: d.name ?? id, url: d.url ?? '', reach: d.reach ?? '' }),
+    liveSentence: (f) => `the published portal "${plain(f['name'])}" at ${plain(f['url'], 300)}, so visitors see each change at once. ${plain(f['reach'], 200)}`,
+    describe: describePortalChanges,
   },
 };
 
@@ -308,14 +421,18 @@ export async function runBatch(deps: BatchDeps, input: Record<string, unknown>, 
     return fail(toolError(409, 'stale_etag', `The ${noun} changed since you read it. Read it again and rebuild the batch. Nothing was changed.`));
   }
 
+  const wrong = await subject.check?.(deps, ctx, design, items);
+  if (wrong) return fail(wrong);
+
   // Try the changes in memory, up to the first one that needs an id which does not exist yet.
+  const { dryRun } = subject;
   const dry: Record<string, unknown>[] = [];
   for (const { tool, args } of items) {
-    if (Object.values(args).some(isRef)) break;
-    dry.push({ op: subject.op(tool.name), ...args });
+    if (!dryRun || Object.values(args).some(isRef)) break;
+    dry.push({ op: dryRun.op(tool.name), ...args });
   }
-  if (dry.length) {
-    const checked = await deps.api.call(ctx.caller, { method: 'POST', path: `${base}/validate`, body: { changes: dry }, tool: subject.validateTool, signal: ctx.signal });
+  if (dryRun && dry.length) {
+    const checked = await deps.api.call(ctx.caller, { method: 'POST', path: `${base}/validate`, body: { changes: dry }, tool: dryRun.tool, signal: ctx.signal });
     if (!checked.ok) return fail(apiError(checked));
     const issues = (checked.body as { issues?: { text?: string; severity?: string }[] } | undefined)?.issues ?? [];
     // A workflow change that cannot be applied is refused above. A form answers its issues: only what these changes break counts.

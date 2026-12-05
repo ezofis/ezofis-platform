@@ -1,6 +1,6 @@
 # MCP: approve several changes once (batch)
 
-Status: **approved; forms and workflow design built**, with readable batch summaries. Single calls still show ids. Not yet tried with a real assistant. It amends section 5.4 of [mcp-server-design.md](mcp-server-design.md).
+Status: **approved; forms, workflow design and portals built**, with readable batch summaries. Single calls still show ids. Not yet tried with a real assistant. It amends section 5.4 of [mcp-server-design.md](mcp-server-design.md).
 
 ## 1. Problem
 
@@ -96,6 +96,8 @@ This is guidance. A weaker model may still send single calls.
 Tests to include: a changed or reordered list is refused; an excluded tool refuses the whole batch; failure at call 3 of 5 reports correctly; someone else's edit gives `stale_etag`; the object turning live mid-batch asks; a read-only key is refused.
 
 Confirmed in the code for forms: creates answer `field.field_id` or `panel.panel_id`, and every write answers the new `etag`. The in-memory check covers the changes before the first one that refers to a new id, and does not repeat the rename check, so a risky rename fails when it runs. Agent saves are not checked yet.
+
+Portals have no in-memory check: the server checks page ids, page settings and the workflows named by new pages before asking, and the API checks each change again when it runs. New pages answer `page.page_id`.
 
 ## 8. Open questions (recommendation first)
 
