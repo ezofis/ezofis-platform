@@ -17,7 +17,8 @@ interface Props {
 
 /**
  * Settings > MCP (coding assistants), design 4.4: the organization switch and
- * its limits (Tenant Admins only), then "My MCP keys" for everyone who opens it.
+ * its limits (Tenant Admins only) and "My MCP keys" for everyone who opens it.
+ * Where browser sign-in is on, it comes first and keys are folded away.
  */
 export default function McpSettings({
   isTenantAdmin,
@@ -25,6 +26,7 @@ export default function McpSettings({
   onOpenAudit,
 }: Props) {
   const { t } = useLingui()
+  // undefined while loading, null when browser sign-in is off.
   const signInUrl = useMcpSignInUrl()
 
   return (
@@ -49,8 +51,25 @@ export default function McpSettings({
               <McpActivity onOpenAudit={onOpenAudit} />
             </div>
           ) : null}
-          <McpMyKeys />
-          <ConnectedApps />
+          {signInUrl ? (
+            <>
+              <ConnectedApps />
+              <details data-testid='mcp-keys-advanced'>
+                <summary className='cursor-pointer text-13 font-semibold text-gray-12'>
+                  {t`Keys for other assistants, scripts and automation`}
+                </summary>
+                <p className='mt-1 mb-3 text-12 text-gray-10'>
+                  {t`You only need a key where nobody can sign in, or your assistant cannot connect by signing in.`}
+                </p>
+                <McpMyKeys />
+              </details>
+            </>
+          ) : signInUrl === null ? (
+            <>
+              <McpMyKeys />
+              <ConnectedApps />
+            </>
+          ) : null}
         </div>
       </main>
     </div>
