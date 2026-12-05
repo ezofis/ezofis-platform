@@ -416,7 +416,7 @@ async def evalapi_import(tenant_id: str, set_id: str, request: Request, actor: A
                                       source="import", notes=r["notes"])
         created.append(case_view(c))
     result.update(created=len(created), cases=created)
-    _log("agent_eval_cases_imported", tenant_id, actor, test_set=str(s["id"]), created=len(created), skipped=len(problems), format=body.format)
+    _log("agent_eval_cases_imported", tenant_id, actor, test_set=str(s["id"]), cases_created=len(created), skipped=len(problems), format=body.format)
     return result
 
 
