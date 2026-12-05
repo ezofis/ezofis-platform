@@ -6,7 +6,7 @@ import { buildRequest, successResult, type CallContext, type ExecResult } from '
 import { whyNotCallable } from './session.js';
 
 /**
- * `ezofis_batch` (docs/architecture/mcp-batch-approval.md): several changes to one form, approved once.
+ * `ezofis_batch` (docs/architecture/mcp-batch-approval.md): several changes to one form or one workflow, approved once.
  * Only tools whose definition says `batch` may be in a list; each call still goes to its own route with the same checks.
  */
 
@@ -34,13 +34,39 @@ interface Design {
   etag?: string;
   live?: boolean;
   published_workflows?: string;
+  open_requests?: number | null;
   panels?: { panel_id?: string; title?: string; fields?: { field_id?: string; label?: string }[] }[];
+  steps?: Step[];
+}
+
+interface Step {
+  step_id?: string;
+  name?: string;
+  assignees?: { name?: string | null; id?: string; field?: string }[];
+  ways_out?: { way_out?: string; to_step_id?: string; connection_id?: string }[];
+}
+
+type Change = { tool: { name: string }; args: Record<string, unknown> };
+
+/** What differs between the objects a batch can change. */
+interface Subject {
+  noun: 'form' | 'workflow';
+  idInput: string;
+  base: (id: string) => string;
+  readTool: string;
+  validateTool: string;
+  op: (tool: string) => string;
+  /** What the person is told when the object is live; the facts a token is bound to. */
+  facts: (design: Design, id: string) => Record<string, unknown>;
+  liveSentence: (facts: Record<string, unknown>) => string;
+  describe: (design: Design, items: Change[]) => string[];
 }
 
 /** Which answer field a later call may take from an earlier one: `{from_call: 1, field: "field_id"}`. */
 const CREATES: Record<string, { field: string; answer: string }> = {
   form_panel_add: { field: 'panel_id', answer: 'panel' },
   form_field_add: { field: 'field_id', answer: 'field' },
+  workflow_step_add: { field: 'step_id', answer: 'step' },
 };
 
 interface Ref {
@@ -63,12 +89,13 @@ function apiError(res: ApiResponse): ToolError {
 }
 
 /** Everything wrong with the list that can be told without calling the API. */
-function parse(deps: BatchDeps, ctx: CallContext, input: Record<string, unknown>): { formId: string; etag: string; items: Item[] } | { error: ToolError } {
+function parse(deps: BatchDeps, ctx: CallContext, input: Record<string, unknown>): { subject: Subject; id: string; etag: string; items: Item[] } | { error: ToolError } {
   const calls = input['calls'];
   if (!Array.isArray(calls) || !calls.length) return { error: invalid('calls must list at least one change.') };
   if (calls.length > MAX_BATCH_CALLS) return { error: toolError(422, 'batch_too_large', `At most ${MAX_BATCH_CALLS} changes in one batch. Send them as smaller batches.`) };
 
-  let formId = '';
+  let subject: Subject | undefined;
+  let id = '';
   let etag = '';
   const items: Item[] = [];
   for (const [i, call] of calls.entries()) {
@@ -81,20 +108,24 @@ function parse(deps: BatchDeps, ctx: CallContext, input: Record<string, unknown>
     const blocked = whyNotCallable(deps.catalog, ctx.session, tool);
     if (blocked) return { error: toolError(403, blocked.error, blocked.message) };
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { error: invalid(`${at}: arguments are missing.`) };
-    const { form_id: form, etag: own, confirm: _confirm, ...args } = raw as Record<string, unknown>;
+    const mine = SUBJECTS[deps.catalog.meta(tool).toolset];
+    if (!mine) return { error: toolError(422, 'not_batchable', `${at}: "${tool.name}" cannot be part of a batch. Call it on its own.`) };
+    if (subject && mine !== subject) return { error: invalid(`${at}: one batch changes one form or one workflow, not both.`) };
+    subject = mine;
+    const { [mine.idInput]: target, etag: own, confirm: _confirm, ...args } = raw as Record<string, unknown>;
 
-    if (typeof form !== 'string' || !form) return { error: invalid(`${at}: form_id is required.`) };
-    if (formId && form !== formId) return { error: invalid(`${at}: one batch changes one form.`) };
-    formId = form;
+    if (typeof target !== 'string' || !target) return { error: invalid(`${at}: ${mine.idInput} is required.`) };
+    if (id && target !== id) return { error: invalid(`${at}: one batch changes one ${mine.noun}.`) };
+    id = target;
     if (i === 0) {
-      if (typeof own !== 'string' || !own) return { error: invalid('Change 1: etag is required (from form_design_get).') };
+      if (typeof own !== 'string' || !own) return { error: invalid(`Change 1: etag is required (from ${mine.readTool}).`) };
       etag = own;
     }
 
     const schema = tool.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
     const unknown = Object.keys(args).filter((k) => !schema.properties?.[k]);
     if (unknown.length) return { error: invalid(`${at}: unknown input ${unknown.join(', ')}.`) };
-    const missing = (schema.required ?? []).filter((k) => k !== 'form_id' && k !== 'etag' && (args[k] === undefined || args[k] === null || args[k] === ''));
+    const missing = (schema.required ?? []).filter((k) => k !== mine.idInput && k !== 'etag' && (args[k] === undefined || args[k] === null || args[k] === ''));
     if (missing.length) return { error: invalid(`${at}: missing ${missing.join(', ')}.`) };
 
     for (const value of Object.values(args)) {
@@ -106,7 +137,14 @@ function parse(deps: BatchDeps, ctx: CallContext, input: Record<string, unknown>
     }
     items.push({ tool, args });
   }
-  return { formId, etag, items };
+  // People are named in the prompt, so a new assignee must be something a person can read.
+  for (const [i, item] of items.entries()) {
+    const list = item.args['assignees'];
+    if (Array.isArray(list) && list.some((a) => /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(String((a as { id?: unknown })?.id ?? '')))) {
+      return { error: invalid(`Change ${i + 1}: in a batch give users by e-mail address and groups by name, not by id.`) };
+    }
+  }
+  return { subject: subject!, id, etag, items };
 }
 
 /** Text written by people or the assistant, kept on one line and short, so it cannot pass for another line of the list. */
@@ -169,32 +207,118 @@ export function describeChanges(design: Design, items: { tool: { name: string };
   });
 }
 
+/** One numbered line per workflow change, with step names in place of ids. */
+export function describeWorkflowChanges(design: Design, items: Change[]): string[] {
+  const steps = design.steps ?? [];
+  const byId = new Map(steps.map((x) => [x.step_id, x]));
+
+  const step = (value: unknown): string => {
+    if (isRef(value)) return `"${plain(items[value.from_call - 1]?.args['name'])}" (new in change ${value.from_call})`;
+    const name = byId.get(String(value))?.name;
+    return name !== undefined ? `"${plain(name)}"` : `the step with id ${plain(value)} (not in the workflow now)`;
+  };
+  const people = (list: unknown): string =>
+    Array.isArray(list) && list.length
+      ? list
+          .map((a: { kind?: string; id?: string; field?: string }) => (a.kind === 'form_field' ? `the person in field ${plain(a.field)}` : `${plain(a.kind)} ${plain(a.id)}`))
+          .join(', ')
+      : 'nobody';
+  const now = (value: unknown): string =>
+    (byId.get(String(value))?.assignees ?? []).map((a) => plain(a.name ?? a.field ?? a.id)).join(', ');
+  const settings = (v: unknown): string =>
+    v && typeof v === 'object'
+      ? Object.entries(v)
+          .map(([k, x]) => `${k}: ${plain(x, 300)}`)
+          .join(', ')
+      : '';
+  const wayOut = (args: Record<string, unknown>): string => (args['way_out'] ? ` on "${plain(args['way_out'])}"` : '');
+
+  return items.map(({ tool, args }, i) => {
+    let line: string;
+    if (tool.name === 'workflow_step_add') {
+      line = `Add the ${plain(args['type'])} step "${plain(args['name'])}" after ${step(args['after_step_id'])}${wayOut(args)}`;
+      if (args['assignees']) line += `, handled by ${people(args['assignees'])}`;
+      if (args['settings']) line += ` [${settings(args['settings'])}]`;
+    } else if (tool.name === 'workflow_step_update') {
+      const what: string[] = [];
+      if (args['name'] !== undefined) what.push(`new name: "${plain(args['name'])}"`);
+      if (args['settings']) what.push(settings(args['settings']));
+      line = `Change ${step(args['step_id'])}: ${what.join(', ') || 'nothing'}`;
+    } else if (tool.name === 'workflow_step_move') {
+      line = `Move ${step(args['step_id'])} after ${step(args['after_step_id'])}${wayOut(args)}`;
+    } else if (tool.name === 'workflow_connect') {
+      line = `Send "${plain(args['way_out'])}" of ${step(args['from_step_id'])} to ${step(args['to_step_id'])}`;
+      const old = byId.get(String(args['from_step_id']))?.ways_out?.find((w) => w.way_out?.toLowerCase() === String(args['way_out']).toLowerCase());
+      if (old?.to_step_id) line += ` (instead of ${step(old.to_step_id)})`;
+    } else if (tool.name === 'workflow_disconnect') {
+      const from = steps.find((x) => x.ways_out?.some((w) => w.connection_id === args['connection_id']));
+      const way = from?.ways_out?.find((w) => w.connection_id === args['connection_id']);
+      line = way
+        ? `Remove the "${plain(way.way_out)}" connection from ${step(from!.step_id)} to ${step(way.to_step_id)}`
+        : `Remove the connection with id ${plain(args['connection_id'])} (not in the workflow now)`;
+    } else if (tool.name === 'workflow_step_assignees_set') {
+      const before = now(args['step_id']);
+      line = `Set who acts on ${step(args['step_id'])}: ${people(args['assignees'])}${before ? ` (replaces ${before})` : ''}`;
+    } else {
+      line = `${tool.name}: ${plain(args, 200)}`;
+    }
+    return `${i + 1}. ${line}`;
+  });
+}
+
+/** By toolset. */
+const SUBJECTS: Record<string, Subject> = {
+  forms: {
+    noun: 'form',
+    idInput: 'form_id',
+    base: (id) => `/api/forms/${encodeURIComponent(id)}/design`,
+    readTool: 'form_design_get',
+    validateTool: 'form_validate',
+    op: (tool) => tool.replace(/^form_/, ''),
+    facts: (d, id) => ({ name: d.name ?? id, published_workflows: d.published_workflows ?? '' }),
+    liveSentence: (f) => `the form "${plain(f['name'])}", used by published workflows (${plain(f['published_workflows'], 200)}), so people see each change at once.`,
+    describe: describeChanges,
+  },
+  workflow_design: {
+    noun: 'workflow',
+    idInput: 'workflow_id',
+    base: (id) => `/api/workflows/${encodeURIComponent(id)}/design`,
+    readTool: 'workflow_design_get',
+    validateTool: 'workflow_validate',
+    op: (tool) => (tool === 'workflow_step_assignees_set' ? 'assignees_set' : tool.replace(/^workflow_/, '')),
+    facts: (d, id) => ({ name: d.name ?? id, open_requests: d.open_requests ?? null }),
+    liveSentence: (f) => `the published workflow "${plain(f['name'])}" (${f['open_requests'] ?? 'unknown'} open requests), so new requests follow each change at once.`,
+    describe: describeWorkflowChanges,
+  },
+};
+
 export async function runBatch(deps: BatchDeps, input: Record<string, unknown>, ctx: CallContext): Promise<ExecResult> {
   const now = deps.now ?? Date.now;
   const parsed = parse(deps, ctx, input);
   if ('error' in parsed) return fail(parsed.error);
-  const { formId, items } = parsed;
-  const base = `/api/forms/${encodeURIComponent(formId)}/design`;
+  const { subject, id: targetId, items } = parsed;
+  const { noun } = subject;
+  const base = subject.base(targetId);
 
-  const readDesign = () => deps.api.call(ctx.caller, { method: 'GET', path: base, tool: 'form_design_get', retryRead: true, signal: ctx.signal });
+  const readDesign = () => deps.api.call(ctx.caller, { method: 'GET', path: base, tool: subject.readTool, retryRead: true, signal: ctx.signal });
   const read = await readDesign();
   if (!read.ok) return fail(apiError(read));
   const design = (read.body ?? {}) as Design;
   if (design.etag && design.etag !== parsed.etag) {
-    return fail(toolError(409, 'stale_etag', 'The form changed since you read it. Read it again and rebuild the batch. Nothing was changed.'));
+    return fail(toolError(409, 'stale_etag', `The ${noun} changed since you read it. Read it again and rebuild the batch. Nothing was changed.`));
   }
 
   // Try the changes in memory, up to the first one that needs an id which does not exist yet.
   const dry: Record<string, unknown>[] = [];
   for (const { tool, args } of items) {
     if (Object.values(args).some(isRef)) break;
-    dry.push({ op: tool.name.replace(/^form_/, ''), ...args });
+    dry.push({ op: subject.op(tool.name), ...args });
   }
   if (dry.length) {
-    const checked = await deps.api.call(ctx.caller, { method: 'POST', path: `${base}/validate`, body: { changes: dry }, tool: 'form_validate', signal: ctx.signal });
+    const checked = await deps.api.call(ctx.caller, { method: 'POST', path: `${base}/validate`, body: { changes: dry }, tool: subject.validateTool, signal: ctx.signal });
     if (!checked.ok) return fail(apiError(checked));
     const issues = (checked.body as { issues?: { text?: string; severity?: string }[] } | undefined)?.issues ?? [];
-    // Only what these changes break: older problems of the form do not block the batch.
+    // A workflow change that cannot be applied is refused above. A form answers its issues: only what these changes break counts.
     const broken = issues.find((x) => x.severity !== 'warning' && /^Change \d+ /.test(x.text ?? ''));
     if (broken) return fail(invalid(`${broken.text} Nothing was changed.`));
   }
@@ -202,13 +326,13 @@ export async function runBatch(deps: BatchDeps, input: Record<string, unknown>, 
   const signed = input['calls'];
   let approval: string | undefined;
   if (design.live) {
-    const facts = { form: design.name ?? formId, published_workflows: design.published_workflows ?? '' };
+    const facts = subject.facts(design, targetId);
     const factsHash = sha256Hex(canonicalJson(facts));
     const token = { secret: deps.secret, key: ctx.caller.key, tool: BATCH_TOOL, args: signed, factsHash };
     const title = typeof input['title'] === 'string' && input['title'] ? `The assistant calls this "${plain(input['title'])}". ` : '';
     const summary = [
-      `${title}${items.length} change(s) to the form "${plain(facts.form)}", used by published workflows (${plain(facts.published_workflows, 200)}), so people see each change at once.`,
-      ...describeChanges(design, items),
+      `${title}${items.length} change(s) to ${subject.liveSentence(facts)}`,
+      ...subject.describe(design, items),
       'If a change fails, the ones before it stay.',
     ].join('\n');
 
@@ -260,21 +384,21 @@ export async function runBatch(deps: BatchDeps, input: Record<string, unknown>, 
       stopped = 'time_limit';
       break;
     }
-    // Nobody approved a live change: look again before each later write, so a form published meanwhile is not changed silently.
+    // Nobody approved a live change: look again before each later write, so something published meanwhile is not changed silently.
     if (!approval && i > 0) {
       const again = await readDesign();
       if (!again.ok || (again.body as Design | undefined)?.live) {
-        stopped = again.ok ? 'form_became_live' : 'could_not_check_form';
+        stopped = again.ok ? `${noun}_became_live` : `could_not_check_${noun}`;
         break;
       }
     }
     const failure = (e: ToolError) => ({ change: i + 1, tool: tool.name, error: e.error, message: e.message, status: e.status });
     const resolved = Object.fromEntries(Object.entries(args).map(([k, v]) => [k, isRef(v) ? created[v.from_call - 1] : v]));
     if (Object.values(resolved).some((v) => v === undefined)) {
-      failed = failure(toolError(409, 'missing_new_id', 'An earlier change did not answer with the new id. Read the form again.'));
+      failed = failure(toolError(409, 'missing_new_id', `An earlier change did not answer with the new id. Read the ${noun} again.`));
       break;
     }
-    const built = buildRequest(deps.catalog.meta(tool), { form_id: formId, ...resolved });
+    const built = buildRequest(deps.catalog.meta(tool), { [subject.idInput]: targetId, ...resolved });
     if ('error' in built) {
       failed = failure(built.error);
       break;
@@ -285,7 +409,7 @@ export async function runBatch(deps: BatchDeps, input: Record<string, unknown>, 
       query: built.request.query,
       body: built.request.body,
       tool: tool.name,
-      headers: { 'if-match': etag, 'idempotency-key': idempotencyKey(ctx.caller.key, tool.name, { form_id: formId, etag, ...resolved }, approval) },
+      headers: { 'if-match': etag, 'idempotency-key': idempotencyKey(ctx.caller.key, tool.name, { [subject.idInput]: targetId, etag, ...resolved }, approval) },
       signal: ctx.signal,
     });
     if (!res.ok) {
