@@ -105,8 +105,8 @@ export const CORE_TOOLS: Tool[] = [
     name: BATCH_TOOL,
     title: 'Change several things, approve once',
     description:
-      `Makes up to ${MAX_BATCH_CALLS} changes to one form, workflow or portal and asks the person once, with one list of all of them. Use it instead of single calls whenever you have two or more changes. ` +
-      'Allowed: form_panel_add, form_field_add, form_field_update, form_field_move, form_rules_set; workflow_step_add, workflow_step_update, workflow_step_move, workflow_connect, workflow_disconnect, workflow_step_assignees_set (users by e-mail, groups by name); portal_page_add, portal_page_update, portal_page_move, portal_update (name and theme only, never audience or slug). Each call takes the inputs of that tool; give the etag in the first call only. ' +
+      `Makes up to ${MAX_BATCH_CALLS} changes to one form, workflow, portal or agent and asks the person once, with one list of all of them. Use it instead of single calls whenever you have two or more changes. ` +
+      'Allowed: form_panel_add, form_field_add, form_field_update, form_field_move, form_rules_set; workflow_step_add, workflow_step_update, workflow_step_move, workflow_connect, workflow_disconnect, workflow_step_assignees_set (users by e-mail, groups by name); portal_page_add, portal_page_update, portal_page_move, portal_update (name and theme only, never audience or slug); agent_section_set (not starter_update), agent_tool_set. Each call takes the inputs of that tool; give the etag in the first call only. ' +
       'A later call may use the id an earlier one creates: {"from_call": 1, "field": "field_id"} (or "panel_id", "step_id", "page_id"). Changes run in order and stop at the first failure; earlier ones stay.',
     inputSchema: {
       type: 'object',

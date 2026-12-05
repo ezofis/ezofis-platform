@@ -6,7 +6,7 @@ import { buildRequest, successResult, type CallContext, type ExecResult } from '
 import { whyNotCallable } from './session.js';
 
 /**
- * `ezofis_batch` (docs/architecture/mcp-batch-approval.md): several changes to one form, workflow or portal, approved once.
+ * `ezofis_batch` (docs/architecture/mcp-batch-approval.md): several changes to one form, workflow, portal or agent, approved once.
  * Only tools whose definition says `batch` may be in a list; each call still goes to its own route with the same checks.
  */
 
@@ -42,6 +42,8 @@ interface Design {
   pages?: { page_id?: string; kind?: string; title?: string; settings?: { workflow_id?: string; markdown?: string; url?: string } }[];
   /** Names of the workflows the calls point to, read from the server for the summary. */
   workflow_names?: Map<string, string>;
+  save?: { mode?: string };
+  used_by?: { count?: number };
 }
 
 interface Step {
@@ -55,10 +57,14 @@ type Change = { tool: { name: string }; args: Record<string, unknown> };
 
 /** What differs between the objects a batch can change. */
 interface Subject {
-  noun: 'form' | 'workflow' | 'portal';
+  noun: 'form' | 'workflow' | 'portal' | 'agent';
   idInput: string;
   base: (id: string) => string;
   readTool: string;
+  /** Whether a change is seen at once; by default the read's `live`. */
+  isLive?: (design: Design) => boolean;
+  /** Sent with every write nobody was asked about, so the API refuses it if it would go live. */
+  unaskedHeaders?: Record<string, string>;
   /** The API route that tries changes in memory, where there is one. */
   dryRun?: { tool: string; op: (tool: string) => string };
   /** Why a call of a batchable tool must still be made on its own. */
@@ -120,7 +126,7 @@ function parse(deps: BatchDeps, ctx: CallContext, input: Record<string, unknown>
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { error: invalid(`${at}: arguments are missing.`) };
     const mine = SUBJECTS[deps.catalog.meta(tool).toolset];
     if (!mine) return { error: toolError(422, 'not_batchable', `${at}: "${tool.name}" cannot be part of a batch. Call it on its own.`) };
-    if (subject && mine !== subject) return { error: invalid(`${at}: one batch changes one kind of thing: a form, a workflow or a portal.`) };
+    if (subject && mine !== subject) return { error: invalid(`${at}: one batch changes one kind of thing: a form, a workflow, a portal or an agent.`) };
     subject = mine;
     const { [mine.idInput]: target, etag: own, confirm: _confirm, ...args } = raw as Record<string, unknown>;
 
@@ -367,6 +373,30 @@ export function describePortalChanges(design: Design, items: Change[]): string[]
   });
 }
 
+/** One numbered line per agent save. A section save replaces the whole section, so the line says so and shows what goes in. */
+export function describeAgentChanges(_design: Design, items: Change[]): string[] {
+  const shown = (v: unknown, max: number): string => {
+    const text = typeof v === 'string' ? v : JSON.stringify(v);
+    return `${text.length > max ? ` (first ${max} of ${text.length} characters)` : ''}: ${plain(text, max)}`;
+  };
+  const value = (v: unknown): string => {
+    const names = Array.isArray(v) ? v.map((x) => (x as { name?: unknown })?.name) : [];
+    if (names.length && names.every((n) => typeof n === 'string')) return `, now ${names.length} item(s): ${plain(names.join(', '), 400)}. Content${shown(v, 600)}`;
+    return shown(v, 1000);
+  };
+  return items.map(({ tool, args }, i) => {
+    let line: string;
+    if (tool.name === 'agent_section_set') {
+      line = `Replace the whole ${plain(args['section'])} section${value(args['value'])}`;
+    } else if (tool.name === 'agent_tool_set') {
+      line = `Save the ${plain(args['kind'])} tool "${plain(args['name'])}"${args['required'] ? ' (required)' : ''}${shown(args['tool'], 600)}`;
+    } else {
+      line = `${tool.name}: ${plain(args, 200)}`;
+    }
+    return `${i + 1}. ${line}`;
+  });
+}
+
 /** By toolset. */
 const SUBJECTS: Record<string, Subject> = {
   forms: {
@@ -402,6 +432,19 @@ const SUBJECTS: Record<string, Subject> = {
     facts: (d, id) => ({ name: d.name ?? id, url: d.url ?? '', reach: d.reach ?? '' }),
     liveSentence: (f) => `the published portal "${plain(f['name'])}" at ${plain(f['url'], 300)}, so visitors see each change at once. ${plain(f['reach'], 200)}`,
     describe: describePortalChanges,
+  },
+  agents: {
+    noun: 'agent',
+    idInput: 'slug',
+    base: (slug) => `/api/agent-builder/agents/${encodeURIComponent(slug)}`,
+    readTool: 'agent_get',
+    isLive: (d) => d.save?.mode === 'live',
+    unaskedHeaders: { 'x-expect-save-mode': 'draft' },
+    refuse: (_tool, args) => (args['section'] === 'starter_update' ? 'taking a starter agent update is done on its own, not in a batch.' : undefined),
+    facts: (d, slug) => ({ name: d.name ?? slug, used_by: d.used_by?.count ?? null }),
+    liveSentence: (f) =>
+      `the agent "${plain(f['name'])}" straight to live: the evaluation gate is off, so the ${f['used_by'] ?? 'unknown number of'} workflows that use it run each change at once.`,
+    describe: describeAgentChanges,
   },
 };
 
@@ -442,7 +485,8 @@ export async function runBatch(deps: BatchDeps, input: Record<string, unknown>, 
 
   const signed = input['calls'];
   let approval: string | undefined;
-  if (design.live) {
+  const isLive = (d: Design | undefined): boolean => (subject.isLive ? !!d && subject.isLive(d) : !!d?.live);
+  if (isLive(design)) {
     const facts = subject.facts(design, targetId);
     const factsHash = sha256Hex(canonicalJson(facts));
     const token = { secret: deps.secret, key: ctx.caller.key, tool: BATCH_TOOL, args: signed, factsHash };
@@ -504,7 +548,7 @@ export async function runBatch(deps: BatchDeps, input: Record<string, unknown>, 
     // Nobody approved a live change: look again before each later write, so something published meanwhile is not changed silently.
     if (!approval && i > 0) {
       const again = await readDesign();
-      if (!again.ok || (again.body as Design | undefined)?.live) {
+      if (!again.ok || isLive(again.body as Design | undefined)) {
         stopped = again.ok ? `${noun}_became_live` : `could_not_check_${noun}`;
         break;
       }
@@ -526,7 +570,7 @@ export async function runBatch(deps: BatchDeps, input: Record<string, unknown>, 
       query: built.request.query,
       body: built.request.body,
       tool: tool.name,
-      headers: { 'if-match': etag, 'idempotency-key': idempotencyKey(ctx.caller.key, tool.name, { [subject.idInput]: targetId, etag, ...resolved }, approval) },
+      headers: { ...(approval ? {} : subject.unaskedHeaders), 'if-match': etag, 'idempotency-key': idempotencyKey(ctx.caller.key, tool.name, { [subject.idInput]: targetId, etag, ...resolved }, approval) },
       signal: ctx.signal,
     });
     if (!res.ok) {
