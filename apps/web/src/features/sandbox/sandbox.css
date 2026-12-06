@@ -663,9 +663,22 @@ header.sbx-tint {
   line-height: 1.65;
 }
 .sbx-prompt > p.sbx-prompt-note {
-  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 16px;
   font-size: 13px;
   color: var(--gray-10);
+}
+/* Soft tinted icon with a halo instead of a solid block. */
+.sbx-prompt .sbx-confirm-ic {
+  width: 68px;
+  height: 68px;
+  border-radius: 20px;
+  color: var(--primary-10);
+  background: var(--primary-2);
+  box-shadow: 0 0 0 8px var(--primary-1);
 }
 .sbx-prompt .sbx-confirm-acts {
   margin-top: 28px;

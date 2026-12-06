@@ -76,6 +76,7 @@ const AppSetupPrompt = () => {
       <div className='sbx-fcard sbx-confirm sbx-prompt'>
         <div className='sbx-confirm-ic'>
           <Icon
+            className='size-8'
             name={
               choice === 'dms' ? 'lucide:folder-cog' : 'tabler:file-invoice'
             }
@@ -91,7 +92,6 @@ const AppSetupPrompt = () => {
             ? t`Start using EZOFIS right away, or set up your first folder now.`
             : t`Start using EZOFIS right away, or set up Accounts Payable now with your own invoices and PO data.`}
         </p>
-        <p className='sbx-prompt-note'>{t`You can always do it later.`}</p>
         <div className='sbx-confirm-acts'>
           <Button
             className='justify-center'
@@ -113,6 +113,10 @@ const AppSetupPrompt = () => {
             onClick={() => void now()}
           />
         </div>
+        <p className='sbx-prompt-note'>
+          <Icon className='size-3.5' name='lucide:clock' />
+          {t`You can always do it later.`}
+        </p>
       </div>
     </Modal>
   )
