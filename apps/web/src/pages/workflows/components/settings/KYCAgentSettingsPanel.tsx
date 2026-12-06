@@ -1,6 +1,6 @@
 import type { Node } from '@xyflow/react'
 import { useNodes, useReactFlow } from '@xyflow/react'
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import type { Option } from '@/types/option'
 import Icon from '@/components/base/icon/Icon'
 import InputLabel from '@/components/base/inputs/InputLabel'
@@ -10,6 +10,7 @@ import InputSwitch from '@/components/base/inputs/InputSwitch'
 import InputText from '@/components/base/inputs/InputText'
 import useDefaultSectionOpen from '@/pages/workflows/utils/useDefaultSectionOpen'
 import ConnectionsRouting from './common/ConnectionsRouting'
+import { SectionTabsContext } from './common/SectionTabsContext'
 import SettingsSection from './common/SettingsSection'
 
 const verificationMethodOptions: Option[] = [
@@ -86,20 +87,25 @@ export default function KYCAgentSettingsPanel({
     )
   }
 
+  const inTabs = useContext(SectionTabsContext) !== null
+
   return (
     <div className='flex h-full flex-col space-y-3.5 overflow-y-auto p-4 font-sans'>
       {/* Header Banner */}
-      <div className='border-yellow-4 bg-yellow-2/70 text-yellow-12 flex items-center gap-3 rounded-xl border p-3.5 shadow-xs'>
-        <div className='bg-yellow-9 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white shadow-xs'>
-          <Icon className='h-5 w-5' name='lucide:shield-check' />
+      {/* The tabbed panel's header already names the step. */}
+      {inTabs ? null : (
+        <div className='flex items-center gap-3 rounded-xl border border-yellow-4 bg-yellow-2/70 p-3.5 text-yellow-12 shadow-xs'>
+          <div className='flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-yellow-9 text-white shadow-xs'>
+            <Icon className='h-5 w-5' name='lucide:shield-check' />
+          </div>
+          <div>
+            <h3 className='text-sm font-bold text-yellow-12'>KYC Agent</h3>
+            <p className='text-xs leading-relaxed font-medium text-yellow-11'>
+              Identity verification, document authentication & risk analysis.
+            </p>
+          </div>
         </div>
-        <div>
-          <h3 className='text-yellow-12 text-sm font-bold'>KYC Agent</h3>
-          <p className='text-yellow-11 text-xs leading-relaxed font-medium'>
-            Identity verification, document authentication & risk analysis.
-          </p>
-        </div>
-      </div>
+      )}
 
       {/* Basic Configuration */}
       <SettingsSection
@@ -202,7 +208,7 @@ export default function KYCAgentSettingsPanel({
                 updateNodeData('riskThreshold', val)
               }}
             />
-            <p className='text-gray-9 mt-1 text-[11px]'>
+            <p className='mt-1 text-[11px] text-gray-9'>
               Requests scoring below this threshold will be flagged for manual
               review.
             </p>

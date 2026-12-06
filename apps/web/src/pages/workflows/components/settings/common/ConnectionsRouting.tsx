@@ -28,7 +28,7 @@ import {
   useReactFlow,
   useStoreApi,
 } from '@xyflow/react'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useContext, useEffect, useState } from 'react'
 import type { ButtonColor } from '@/components/base/button/types'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
@@ -45,6 +45,7 @@ import AgentOutcomeRouting from './AgentOutcomeRouting'
 import AgentRequestPageFields from './AgentRequestPageFields'
 import DataIntegrationSection from './DataIntegrationSection'
 import RequestPageVisibilitySetting from './RequestPageVisibilitySetting'
+import { ROUTING_TABS, SectionTabsContext } from './SectionTabsContext'
 import SettingsSection from './SettingsSection'
 
 /** Colors an action button can use on the request page (edge.data.buttonColor). */
@@ -127,7 +128,93 @@ const routingActionOptions = [
 const getRoutingAction = (data: Record<string, unknown> | undefined) =>
   String(data?.action || data?.proceedAction || '')
 
-export default function ConnectionsRouting({
+/**
+ * In a tabbed panel (LegacyAgentTabsPanel) the request page, data sync and
+ * routes each sit on their own tab; elsewhere this draws them all as before.
+ */
+export default function ConnectionsRouting(props: ConnectionsRoutingProps) {
+  const activeTab = useContext(SectionTabsContext)
+  if (activeTab === null) return <ConnectionsRoutingParts {...props} />
+
+  const parts =
+    activeTab === ROUTING_TABS.page
+      ? { dataIntegration: false, requestPage: true, routing: false }
+      : activeTab === ROUTING_TABS.data
+        ? { dataIntegration: true, requestPage: false, routing: false }
+        : activeTab === ROUTING_TABS.routes
+          ? { dataIntegration: false, requestPage: false, routing: true }
+          : null
+  if (!parts) return null
+  // Sections inside routing (data sync, request page) are not tabs themselves.
+  return (
+    <SectionTabsContext.Provider value={null}>
+      <ConnectionsRoutingParts {...props} parts={parts} bare />
+    </SectionTabsContext.Provider>
+  )
+}
+
+/** Swatch picker for the request-page action button color, with a preview. */
+function ButtonColorPicker({
+  action,
+  value,
+  onChange,
+}: {
+  action: string
+  value: ConnectionButtonColor
+  onChange: (color: ConnectionButtonColor) => void
+}) {
+  return (
+    <div className='flex items-center justify-between gap-3 border-t border-gray-3 pt-3'>
+      <div className='flex flex-col gap-1.5'>
+        <div
+          aria-label='Button color'
+          className='flex items-center gap-2'
+          role='radiogroup'
+        >
+          {BUTTON_COLOR_OPTIONS.map((option) => {
+            const selected = option.id === value
+            return (
+              <Tooltip content={option.label} key={option.id} position='top'>
+                <button
+                  aria-checked={selected}
+                  aria-label={option.label}
+                  role='radio'
+                  type='button'
+                  className={cn(
+                    'inline-flex size-6 cursor-pointer items-center justify-center rounded-full text-white transition-all hover:scale-110 active:scale-95',
+                    option.swatchClass,
+                    selected
+                      ? 'ring-2 ring-gray-12 ring-offset-2 ring-offset-surface'
+                      : 'opacity-80 hover:opacity-100',
+                  )}
+                  onClick={() => onChange(option.id)}
+                >
+                  {selected ? (
+                    <Icon className='size-3.5 stroke-[3]' name='lucide:check' />
+                  ) : null}
+                </button>
+              </Tooltip>
+            )
+          })}
+        </div>
+      </div>
+      {/* Live preview of the button as it appears on the request page. */}
+      <Button
+        className='pointer-events-none h-8 max-w-[45%] rounded-lg px-3.5 text-[13px] font-semibold'
+        color={value}
+        icon='lucide:arrow-right'
+        iconClass='size-4 shrink-0'
+        label={action || 'Action'}
+        labelClass='truncate'
+        size='md'
+        tabIndex={-1}
+        variant='subtle'
+      />
+    </div>
+  )
+}
+
+function ConnectionsRoutingParts({
   bare = false,
   defaultOpen = false,
   node,
@@ -839,67 +926,6 @@ export default function ConnectionsRouting({
         </SettingsSection>
       )}
     </>
-  )
-}
-
-/** Swatch picker for the request-page action button color, with a preview. */
-function ButtonColorPicker({
-  action,
-  value,
-  onChange,
-}: {
-  action: string
-  value: ConnectionButtonColor
-  onChange: (color: ConnectionButtonColor) => void
-}) {
-  return (
-    <div className='flex items-center justify-between gap-3 border-t border-gray-3 pt-3'>
-      <div className='flex flex-col gap-1.5'>
-        <div
-          aria-label='Button color'
-          className='flex items-center gap-2'
-          role='radiogroup'
-        >
-          {BUTTON_COLOR_OPTIONS.map((option) => {
-            const selected = option.id === value
-            return (
-              <Tooltip content={option.label} key={option.id} position='top'>
-                <button
-                  aria-checked={selected}
-                  aria-label={option.label}
-                  role='radio'
-                  type='button'
-                  className={cn(
-                    'inline-flex size-6 cursor-pointer items-center justify-center rounded-full text-white transition-all hover:scale-110 active:scale-95',
-                    option.swatchClass,
-                    selected
-                      ? 'ring-2 ring-gray-12 ring-offset-2 ring-offset-surface'
-                      : 'opacity-80 hover:opacity-100',
-                  )}
-                  onClick={() => onChange(option.id)}
-                >
-                  {selected ? (
-                    <Icon className='size-3.5 stroke-[3]' name='lucide:check' />
-                  ) : null}
-                </button>
-              </Tooltip>
-            )
-          })}
-        </div>
-      </div>
-      {/* Live preview of the button as it appears on the request page. */}
-      <Button
-        className='pointer-events-none h-8 max-w-[45%] rounded-lg px-3.5 text-[13px] font-semibold'
-        color={value}
-        icon='lucide:arrow-right'
-        iconClass='size-4 shrink-0'
-        label={action || 'Action'}
-        labelClass='truncate'
-        size='md'
-        tabIndex={-1}
-        variant='subtle'
-      />
-    </div>
   )
 }
 

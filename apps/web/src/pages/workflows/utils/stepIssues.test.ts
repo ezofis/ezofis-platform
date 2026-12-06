@@ -68,6 +68,12 @@ describe('countStepIssues', () => {
     expect(countStepIssues(ok, [ok], [{ id: 'e', source: 'q' }])).toBe(0)
   })
 
+  it('flags an OCR agent with nothing after it', () => {
+    const ocr = node('o', { toolType: 'ocr_agent' })
+    expect(countStepIssues(ocr, [ocr], [])).toBe(1)
+    expect(countStepIssues(ocr, [ocr], [{ id: 'e', source: 'o' }])).toBe(0)
+  })
+
   it('flags a workflow connector with no workflow', () => {
     const c = node('c', { toolType: 'workflow_connector' })
     expect(countStepIssues(c, [c], [])).toBe(1)

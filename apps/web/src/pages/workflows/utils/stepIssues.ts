@@ -104,6 +104,20 @@ export function countStepIssues(
     return countApAgentIssues(data, outgoing.length)
   }
 
+  // Agent steps in the section-tabs panel: the panel flags a missing route.
+  if (
+    toolType === NODE_TOOL_TYPE.CLASSIFICATION_AGENT ||
+    toolType === NODE_TOOL_TYPE.DOCUMENT_GENERATE_AGENT ||
+    toolType === NODE_TOOL_TYPE.FTP_AGENT ||
+    toolType === NODE_TOOL_TYPE.KYC_AGENT ||
+    toolType === NODE_TOOL_TYPE.OCR_AGENT ||
+    toolType === NODE_TOOL_TYPE.PROCUREMENT_AGENT ||
+    toolType === NODE_TOOL_TYPE.QUALIFY_AGENT ||
+    toolType === NODE_TOOL_TYPE.QUOTE_AGENT
+  ) {
+    return outgoing.length === 0 ? 1 : 0
+  }
+
   if (toolType === NODE_TOOL_TYPE.WORKFLOW_CONNECTOR) {
     return isSubWorkflowIdSet(data.subWorkflowId) ? 0 : 1
   }

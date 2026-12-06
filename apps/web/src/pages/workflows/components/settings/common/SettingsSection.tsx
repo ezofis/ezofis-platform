@@ -1,6 +1,7 @@
 import { createContext, useContext, useState } from 'react'
 import Icon from '@/components/base/icon/Icon'
 import cn from '@/utils/cn'
+import { SectionTabsContext } from './SectionTabsContext'
 
 /**
  * Sections start open inside this provider (the Agents module's tabs, where each
@@ -29,7 +30,13 @@ export default function SettingsSection({
   onToggle,
 }: SectionProps) {
   const openByDefault = useContext(SectionsOpenByDefault)
+  const activeTab = useContext(SectionTabsContext)
   const [touched, setTouched] = useState(false)
+  // In a tabbed panel each section is its own tab: no header, shown only there.
+  if (activeTab !== null)
+    return activeTab === title ? (
+      <div className={cn('flex flex-col gap-3', className)}>{children}</div>
+    ) : null
   // Open by default until the person first clicks it; from then on the section's own state decides.
   const open = isOpen || (openByDefault && !touched)
   const toggle = () => {
