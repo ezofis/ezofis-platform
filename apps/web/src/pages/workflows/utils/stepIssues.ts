@@ -104,6 +104,17 @@ export function countStepIssues(
     return countApAgentIssues(data, outgoing.length)
   }
 
+  if (
+    toolType === NODE_TOOL_TYPE.GOOGLE_DRIVE ||
+    toolType === NODE_TOOL_TYPE.ONEDRIVE
+  ) {
+    return (
+      (hasFileConnection(data) ? 0 : 1) +
+      (String(data.path || '').trim() ? 0 : 1) +
+      (outgoing.length === 0 ? 1 : 0)
+    )
+  }
+
   // Steps in the section-tabs panel: the panel flags a missing route.
   if (
     toolType === NODE_TOOL_TYPE.CONDITION ||
@@ -166,4 +177,9 @@ export function getStepKind(data: Record<string, unknown>): null | StepKind {
     default:
       return null
   }
+}
+
+/** Whether a Google Drive / OneDrive step has its (required) connection. */
+export function hasFileConnection(data: Record<string, unknown>): boolean {
+  return Boolean(data.connection || data.connectorId)
 }

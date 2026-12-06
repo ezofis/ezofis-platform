@@ -74,6 +74,17 @@ describe('countStepIssues', () => {
     expect(countStepIssues(ocr, [ocr], [{ id: 'e', source: 'o' }])).toBe(0)
   })
 
+  it('flags a drive step with no connection, folder or route', () => {
+    const drive = node('d', { toolType: 'google_drive' })
+    expect(countStepIssues(drive, [drive], [])).toBe(3)
+    const set = node('s', {
+      connectorId: 'c1',
+      path: '/Invoices',
+      toolType: 'onedrive',
+    })
+    expect(countStepIssues(set, [set], [{ id: 'e', source: 's' }])).toBe(0)
+  })
+
   it('flags a condition with no path out', () => {
     const cond = node('c', { toolType: 'condition' })
     expect(countStepIssues(cond, [cond], [])).toBe(1)

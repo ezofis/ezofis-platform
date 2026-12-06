@@ -71,6 +71,7 @@ import {
   type SlaSettings,
   validateSlaSettings,
 } from '../utils/slaSettings'
+import { hasFileConnection } from '../utils/stepIssues'
 import PanelResizeHandle from './PanelResizeHandle'
 import ConnectionsRouting from './settings/common/ConnectionsRouting'
 import SectionTabsPanel from './settings/SectionTabsPanel'
@@ -538,48 +539,6 @@ function PropertiesPanel({
   const toolType = getNodeToolType(node.data)
 
   // Render AP Agent node settings panel
-  // Render Google Drive settings panel
-  if (toolType === NODE_TOOL_TYPE.GOOGLE_DRIVE) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <GoogleDriveNodeSettings node={node!} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
-  }
-
-  // Render OneDrive settings panel
-  if (toolType === NODE_TOOL_TYPE.ONEDRIVE) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <OneDriveNodeSettings node={node!} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
-  }
-
   // Render generic Agent node settings panel
 
   // Human task, Start, End and Email steps are drawn in the tabbed panel
@@ -643,6 +602,38 @@ function PropertiesPanel({
         node={node}
         sections={legacyAgent.sections}
         subtitle={legacyAgent.subtitle}
+      >
+        <Settings node={node} />
+      </SectionTabsPanel>,
+    )
+  }
+
+  if (
+    toolType === NODE_TOOL_TYPE.GOOGLE_DRIVE ||
+    toolType === NODE_TOOL_TYPE.ONEDRIVE
+  ) {
+    const isGoogle = toolType === NODE_TOOL_TYPE.GOOGLE_DRIVE
+    const Settings = isGoogle ? GoogleDriveNodeSettings : OneDriveNodeSettings
+    const section = isGoogle ? 'Google Drive Setup' : 'OneDrive Setup'
+    return shellPanel(
+      <SectionTabsPanel
+        chrome={chrome}
+        node={node}
+        sections={[{ label: t`Files`, title: section }]}
+        withPage={false}
+        extraIssues={[
+          ...(hasFileConnection(node.data)
+            ? []
+            : [{ message: t`choose the connection to use`, tab: section }]),
+          ...(String(node.data.path || '').trim()
+            ? []
+            : [{ message: t`set the target folder`, tab: section }]),
+        ]}
+        subtitle={
+          isGoogle
+            ? t`Google Drive · saves the request's files`
+            : t`OneDrive · saves the request's files`
+        }
       >
         <Settings node={node} />
       </SectionTabsPanel>,
