@@ -115,6 +115,8 @@ type Store = {
     options?: { isAutoOpened?: boolean },
   ) => void
   removeProcessingProcess: (id: string | number) => void
+  /** Sign-out: forget the open request and everything else read as that user. */
+  resetSession: () => void
   setJobMapping: (jobId: string | number, instanceId: string) => void
   setJobStatus: (id: string, status: any) => void
   setListWorkflowName: (name: string | null) => void
@@ -220,6 +222,29 @@ const requestStore = create<Store>()(
                 .some((pid) => String(pid) === String(id)),
           ),
         })),
+      resetSession: () =>
+        set({
+          activeQuickFilters: [],
+          activeTabValue: null,
+          isAutoOpenedRequest: false,
+          isRequestOpen: false,
+          kanbanMissingFieldIds: [],
+          listWorkflowName: null,
+          newRequest: false,
+          newRequestMeta: null,
+          pendingDeepLink: null,
+          pendingNav: null,
+          pendingOpenNewRequest: false,
+          processingProcesses: [],
+          quoteRegenerationPending: false,
+          rawWorkflowData: null,
+          repoData: null,
+          requestListTab: 'Inbox',
+          selectedItem: null,
+          selectedWorkflow: null,
+          selectedWorkflowId: null,
+          summaryCache: {},
+        }),
       showAllWorkflows: () => {
         // Remembered for when the Requests page mounts after navigation.
         try {

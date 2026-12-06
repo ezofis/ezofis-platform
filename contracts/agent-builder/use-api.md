@@ -68,7 +68,9 @@ What it makes (decision 8; nothing is published):
    opens it), the steps, the agent step's id and the input and output mapping in plain words, and `notes` for anything the user should check.
 
 ## `POST agents/{slug}/use/attach`
-Body (`fixtures/use/attach.request.json`): `{ "workflowId": guid, "afterStepId": string, "ruleId"?: string, "stepName"?: string, "confirmLive"?: bool }`.
+Body (`fixtures/use/attach.request.json`): `{ "workflowId": guid, "afterStepId": string, "ruleId"?: string, "stepName"?: string, "confirmLive"?: bool, "etag"?: string }`.
+  `etag` (or an `If-Match` header) is the workflow's entity tag ([`../workflows/design-api.md`](../workflows/design-api.md)): when given and no
+  longer current the answer is `409 stale_etag` with `current_etag` and nothing is saved. The answer carries the new `etag`.
 * The agent step is put **on the way out of `afterStepId`**: the rule `ruleId` (or the step's only way out when it has one) now ends at the new
   agent step, and a new rule "Continue" goes from the agent step to where that rule went. When the step has several ways out and no `ruleId` is
   given the answer is `422 invalid` naming them (`fixtures/use/attach.error.choose_rule.json`). An end step has no way out: `422 invalid`.

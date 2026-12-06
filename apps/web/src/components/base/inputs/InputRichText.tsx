@@ -4,7 +4,11 @@ import { useEffect, useRef } from 'react'
 import cn from '@/utils/cn'
 import type { InputProps } from './shared/types'
 import InputLabel from './InputLabel'
-import { emptyToBlank, richTextExtensions } from './richTextExtensions'
+import {
+  emptyToBlank,
+  richTextExtensions,
+  richTextListClasses,
+} from './richTextExtensions'
 
 interface Props extends InputProps {
   /** HTML string. An empty editor gives ''. */
@@ -87,8 +91,9 @@ const InputRichText = ({
         />
       )}
       <RichTextEditor
+        editor={editor}
         classNames={{
-          content: 'text-13 text-gray-12',
+          content: cn('text-13 text-gray-12', richTextListClasses),
           root: cn(
             'border-gray-4 bg-transparent',
             'focus-within:border-primary-8 focus-within:ring-2 focus-within:ring-primary-6',
@@ -97,7 +102,6 @@ const InputRichText = ({
           ),
           toolbar: 'bg-gray-2',
         }}
-        editor={editor}
       >
         {!disabled && (
           <RichTextEditor.Toolbar sticky>

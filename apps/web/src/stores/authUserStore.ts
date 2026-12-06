@@ -9,6 +9,7 @@ import {
 import { clearClassicRuntimeCookie, isV6Identity } from '@/lib/classic-gateway'
 import { identifyUser } from '@/lib/posthog'
 import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
+import requestStore from '@/pages/requests/stores/useRequestStore'
 import { getFromLocalStorage, setToLocalStorage } from '@/utils/local-storage'
 
 export type DefaultView = Record<string, unknown>
@@ -202,6 +203,14 @@ const authUserStore = create<Store>()((set) => {
         useSetupStore.getState().resetSetupState()
       } catch (err) {
         console.error('Failed to reset setup store state:', err)
+      }
+
+      // The open request is kept in sessionStorage: left there, it reopens after the next sign-in in this tab,
+      // possibly for another user.
+      try {
+        requestStore.getState().resetSession()
+      } catch (err) {
+        console.error('Failed to reset request store state:', err)
       }
     },
 

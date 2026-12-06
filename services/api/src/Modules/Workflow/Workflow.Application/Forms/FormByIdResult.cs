@@ -13,4 +13,6 @@ public sealed record FormByIdResult(
     string? ModifiedBy,
     DateTime? CreatedAt,
     DateTime? ModifiedAt,
-    JsonElement? FormJson = null);
+    JsonElement? FormJson = null,
+    /// <summary>Content hash of the stored designer JSON; send as <c>If-Match</c> when saving.</summary>
+    string? Etag = null);

@@ -8,6 +8,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using SaaSApp.Api.Controllers;
 using SaaSApp.Api.Services;
+using SaaSApp.Api.Services.Portals;
 using SaaSApp.MultiTenancy;
 using Xunit;
 
@@ -139,15 +140,12 @@ public sealed class PortalLinkShareTests
         }
     }
 
-    private sealed class FakePortalJson : IPortalJsonService
+    private sealed class FakePortalJson : IPortalRecords
     {
-        public Task<PortalJsonSnapshotDto> SaveAsync(SavePortalJsonRequest request, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+        public Task<string?> GetOwnerJsonAsync(Guid tenantId, Guid ownerUserId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(tenantId == Tenant && ownerUserId == Me ? Portals : null);
 
-        public Task<PortalJsonSnapshotDto?> GetForUserAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken = default) =>
-            Task.FromResult<PortalJsonSnapshotDto?>(
-                tenantId == Tenant && userId == Me
-                    ? new PortalJsonSnapshotDto(tenantId, userId, Portals, DateTime.UtcNow, null)
-                    : null);
+        public Task<IReadOnlyList<string>> GetTenantJsonAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
     }
 }

@@ -7,6 +7,7 @@ import { AnimatePresence } from 'motion/react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Option } from '@/types/option'
 import formApi from '@/api/form/form'
+import { publishPortal, unpublishPortal } from '@/api/v6/portals'
 import workflowsApiV6, {
   createPublishedWorkflowBrowsePayload,
   mapPublishedBrowseResponseToOptions,
@@ -316,13 +317,13 @@ export default function PortalConfiguration({
 
   const reloadPortals = useCallback(async () => {
     setIsLoadingPortals(true)
-    const result = await listPortalConfigs(portalJsonIds)
+    const result = await listPortalConfigs()
     setPortals(result.data)
     setIsLoadingPortals(false)
     if (result.error) {
       showToast({ message: result.error, variant: 'error' })
     }
-  }, [portalJsonIds])
+  }, [])
 
   useEffect(() => {
     void reloadPortals()
@@ -410,7 +411,7 @@ export default function PortalConfiguration({
         workflowId: draftPortal.workflows[0]?.id || '',
       }
 
-      const result = await savePortalConfig(next, portalJsonIds)
+      const result = await savePortalConfig(next)
       if (result.error) {
         showToast({ message: result.error, variant: 'error' })
         return
@@ -428,9 +429,35 @@ export default function PortalConfiguration({
     }
   }
 
+  const deletingPortal = portals.find(
+    (portal) => portal.id === deletingPortalId,
+  )
+
+  const togglePublished = useCallback(
+    async (portal: PortalConfig) => {
+      if (!portal.portalId || !portal.etag) return
+      const publish = portal.state === 'draft'
+      const result = await (publish ? publishPortal : unpublishPortal)(
+        portal.portalId,
+        portal.etag,
+      )
+      if (result.error) {
+        showToast({ message: result.error, variant: 'error' })
+      } else {
+        showToast({
+          message: publish ? t`Portal published` : t`Portal unpublished`,
+          variant: 'success',
+        })
+      }
+      await reloadPortals()
+    },
+    [reloadPortals, t],
+  )
+
   const confirmDeletePortal = async () => {
     if (deletingPortalId == null) return
-    const result = await deletePortalConfig(deletingPortalId, portalJsonIds)
+    if (!deletingPortal) return
+    const result = await deletePortalConfig(deletingPortal)
     if (result.error) {
       showToast({ message: result.error, variant: 'error' })
       return
@@ -453,10 +480,6 @@ export default function PortalConfiguration({
     [portalJsonIds, t],
   )
 
-  const deletingPortal = portals.find(
-    (portal) => portal.id === deletingPortalId,
-  )
-
   const portalColumns = useMemo(
     () => [
       portalColumnHelper.accessor('name', {
@@ -472,6 +495,11 @@ export default function PortalConfiguration({
             onClick={() => openEditPortal(row.original)}
           >
             {getValue()}
+            {row.original.state === 'draft' && (
+              <span className='ml-2 text-12 font-normal text-gray-10'>
+                {t`Draft`}
+              </span>
+            )}
           </span>
         ),
       }),
@@ -587,6 +615,15 @@ export default function PortalConfiguration({
                   }
                 /> */}
                 <MenuItem
+                  label={portal.state === 'draft' ? t`Publish` : t`Unpublish`}
+                  icon={
+                    portal.state === 'draft'
+                      ? 'lucide:upload'
+                      : 'lucide:eye-off'
+                  }
+                  onClick={() => void togglePublished(portal)}
+                />
+                <MenuItem
                   className='text-red-11'
                   icon='lucide:trash-2'
                   iconClass='text-red-11'
@@ -599,7 +636,7 @@ export default function PortalConfiguration({
         },
       }),
     ],
-    [copyPortalUrl, openEditPortal, t],
+    [copyPortalUrl, openEditPortal, togglePublished, t],
   )
 
   const {
@@ -847,7 +884,10 @@ function PortalSetup({
     [draftPortal.workflows, workflowNameById],
   )
 
-  const portalPublicUrl = getPortalPublicUrl(previewPortalId, publicUrlIds)
+  // The server numbers a new portal, so its link exists once it is saved
+  const portalPublicUrl = editingPortalId
+    ? getPortalPublicUrl(previewPortalId, publicUrlIds)
+    : ''
 
   const workflowOptions = useMemo(() => {
     const byId = new Map<string, SettingsOption>()
@@ -1654,6 +1694,7 @@ function PortalSetup({
                   <div className='mt-6'>
                     <InputText
                       label={t`Portal URL`}
+                      placeholder={t`Available after you save`}
                       rightSectionPointerEvents='auto'
                       value={portalPublicUrl}
                       readOnly
@@ -1661,6 +1702,7 @@ function PortalSetup({
                         <IconButton
                           ariaLabel={t`Copy URL`}
                           color='gray'
+                          disabled={!portalPublicUrl}
                           icon='lucide:copy'
                           size='sm'
                           variant='ghost'

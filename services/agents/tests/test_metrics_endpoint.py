@@ -147,17 +147,27 @@ def test_permission_denied_increments_guardrail_counter(client, monkeypatch):
     assert after == before + 1
 
 
-def test_rate_limited_increments_guardrail_counter(client):
+def test_rate_limited_increments_guardrail_counter(client, monkeypatch):
     import app.main as main_module
     from app.control.rate_limiter import RateLimiter
 
-    main_module.app.state.rate_limiter = RateLimiter(
-        main_module.app.state.rate_limiter._redis, max_requests=1, window_seconds=60
+    _install_fake_llm(monkeypatch)
+    # Frozen clock: both calls must land in the same fixed window.
+    monkeypatch.setattr(
+        main_module.app.state,
+        "rate_limiter",
+        RateLimiter(
+            main_module.app.state.rate_limiter._redis,
+            max_requests=1,
+            window_seconds=60,
+            clock=lambda: 1_000_000.0,
+        ),
     )
 
     before = _sample("orchestrator_guardrail_rejections_total", {"reason": "rate_limited"})
 
-    client.post("/chat", json={"session_id": "s-metrics-rl", "message": "hi"})
+    first = client.post("/chat", json={"session_id": "s-metrics-rl", "message": "hi"})
+    assert first.status_code == 200
     response = client.post("/chat", json={"session_id": "s-metrics-rl", "message": "hi again"})
     assert response.status_code == 429
 

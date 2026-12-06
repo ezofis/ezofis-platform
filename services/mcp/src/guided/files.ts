@@ -106,7 +106,8 @@ export const FILE_TOOLS: CatalogTool[] = [
     title: 'File an uploaded file',
     description:
       'Step 3 of uploading: file the received bytes into their target with the same checks as the app. Targets: ' +
-      '{kind: "repository", repository_id, metadata?: {field: value}} (the folders come from the folder fields in metadata); ' +
+      '{kind: "repository", repository_id, metadata?: {field: value}, ocr?} (the folders come from the folder fields in metadata; ' +
+      'ocr: true reads the file first and fills the repository fields you did not send, answers them in ocr.fields_filled, and uses credits); ' +
       '{kind: "request_attachment", workflow_id, request_id, repository_id, metadata?}; ' +
       '{kind: "request_attachment_version", workflow_id, request_id, attachment_id, expected_item_id?}; ' +
       '{kind: "form_master_file", form_id}; {kind: "connector_drive", connector_id, path}; {kind: "agent_test_file"} (answers test_file.path for agent test runs); ' +
@@ -122,6 +123,7 @@ export const FILE_TOOLS: CatalogTool[] = [
           properties: {
             kind: { type: 'string', enum: TARGET_KINDS },
             repository_id: { type: 'string', format: 'uuid' },
+            ocr: { type: 'boolean', description: 'repository only: fill the fields not sent in metadata with OCR (PDF, image, Word, Excel; uses credits).' },
             metadata: { type: 'object', description: 'Field values of the document, e.g. {"Invoice Number": "INV-1001"}.', additionalProperties: true },
             workflow_id: { type: 'string', format: 'uuid' },
             request_id: { type: 'string', format: 'uuid' },

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isAccessToken } from './auth/oauth.js';
 import { attestationHeader } from './crypto.js';
 
 /** Who is calling: the person's key and the MCP client, for the headers of design section 3.1. */
@@ -64,7 +65,8 @@ export class ApiClient {
     const method = req.method.toUpperCase();
     const headers: Record<string, string> = {
       accept: 'application/json',
-      'x-api-key': caller.key,
+      // A connected app's access token has its own header; it is never sent on as Authorization.
+      [isAccessToken(caller.key) ? 'x-mcp-access-token' : 'x-api-key']: caller.key,
       'x-ezofis-mcp': attestationHeader({
         secret: this.opts.secret,
         key: caller.key,

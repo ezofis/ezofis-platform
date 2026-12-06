@@ -15,6 +15,8 @@ V6 proxies dashboard **schema** and **data** calls to the Python service and per
 
 Both **snake_case** (`tenant_id`) and **camelCase** (`tenantId`) are accepted on request bodies.
 
+**Organization:** every route works on the organization in the JWT (`tid`) only. `tenant_id` / `tenantId` and `X-Tenant-Id` may be omitted; if either names another organization, or the token has no `tid`, the answer is `403 {"error":"tenant_mismatch"}`. The one exception is `POST /data?shareToken=…`: the share link decides the organization, repository and workflow, the saved schema is used, and `dashboard_json` and `message` from the guest are ignored.
+
 ---
 
 ## Recommended flow

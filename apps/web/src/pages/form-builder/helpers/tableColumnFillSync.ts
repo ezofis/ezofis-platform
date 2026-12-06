@@ -1,11 +1,17 @@
-// "Fill Value" for NUMBER / DATE / DATE_TIME table columns: a column can take
+// "Fill Value" for SHORT_TEXT / NUMBER / DATE / DATE_TIME / TIME table columns: a column can take
 // its value from another column of the same row, or from a master-table row
 // matched on another column's value. Stored on the column as
 // specific.defaultValueType = 'ASSIGN_PARENT_FIELD' | 'MASTER' with
 // specific.parentFieldId (the source column id) and, for MASTER,
 // specific.masterFormId / masterFormColumn.
 
-export const FILL_SYNC_COLUMN_TYPES = ['NUMBER', 'DATE', 'DATE_TIME']
+export const FILL_SYNC_COLUMN_TYPES = [
+  'SHORT_TEXT',
+  'NUMBER',
+  'DATE',
+  'DATE_TIME',
+  'TIME',
+]
 
 type AnyColumn = {
   id: string

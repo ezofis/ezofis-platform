@@ -19,6 +19,7 @@ public static class FilesServiceCollectionExtensions
         services.AddScoped<IStagedUploads>(sp => sp.GetRequiredService<UploadSessionService>());
         services.AddScoped<IDownloadTargets, DownloadTargets>();
         services.AddScoped<DownloadLinkService>();
+        services.AddHttpClient<PdfGenerationService>(c => c.Timeout = TimeSpan.FromSeconds(90));
         services.AddScoped<UploadSessionCleanupJob>();
         return services;
     }

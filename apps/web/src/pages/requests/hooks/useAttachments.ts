@@ -41,6 +41,13 @@ const normalizeList = (list: any[]) =>
       x.uploadedBy ?? x.createdByName ?? x.createdByEmail ?? x.createdBy ?? '',
   }))
 
+// The attachments API's list, whichever shape the response takes.
+export const readAttachmentList = (data: unknown) => {
+  const body = data as { attachments?: unknown; items?: unknown } | null
+  const list = [data, body?.attachments, body?.items].find(Array.isArray)
+  return (list || []) as AttachmentItem[]
+}
+
 export function useAttachments(
   workflowId?: number | string,
   instanceId?: number | string,
@@ -98,15 +105,7 @@ export function useAttachments(
         throw new Error(res.error)
       }
 
-      const list = Array.isArray(res.data)
-        ? res.data
-        : Array.isArray(res.data?.attachments)
-          ? res.data.attachments
-          : Array.isArray(res.data?.items)
-            ? res.data.items
-            : []
-
-      setData(normalizeList(list))
+      setData(normalizeList(readAttachmentList(res.data)))
     } catch (e) {
       console.error('Error fetching V6 instance attachments:', e)
       setError(e)

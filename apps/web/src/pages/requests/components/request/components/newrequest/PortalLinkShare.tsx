@@ -7,28 +7,30 @@ import Popover from '@/components/base/Popover'
 import copyText from '@/pages/settings/components/mcp/copyText'
 import PortalSharePanel from './PortalSharePanel'
 
-const PortalLinkPill = ({ link }: { link: PortalShareLink }) => {
+const PortalLinkRow = ({ link }: { link: PortalShareLink }) => {
   const { t } = useLingui()
   const [isSharing, setIsSharing] = useState(false)
+  const portalName = link.name
 
   return (
-    <li className='flex h-7 max-w-full shrink-0 items-center gap-1.5 rounded-lg border border-[var(--gray-4)] bg-surface pr-0.5 pl-2 transition-colors hover:border-[var(--primary-7)]'>
-      <Icon
-        className='size-3.5 shrink-0 text-[var(--primary-9)]'
-        name='lucide:globe'
-      />
-      <span
-        className='min-w-0 truncate text-12 font-medium text-[var(--gray-13)]'
-        title={link.url}
-      >
-        {link.name}
+    <li className='flex items-center gap-1 rounded-xl border border-[var(--gray-4)] bg-surface py-1 pr-1 pl-2.5 transition-colors hover:border-[var(--primary-7)]'>
+      <span className='flex min-w-0 flex-1 items-center gap-1.5'>
+        <Icon
+          className='size-3.5 shrink-0 text-[var(--primary-9)]'
+          name='lucide:globe'
+        />
+        <span
+          className='min-w-0 truncate text-12 font-medium text-[var(--gray-13)]'
+          title={link.url}
+        >
+          {t`Portal: ${portalName}`}
+        </span>
       </span>
-      <span className='h-3.5 w-px shrink-0 bg-[var(--gray-4)]' aria-hidden />
       <IconButton
         ariaLabel={t`Copy link`}
         className='shrink-0'
         icon='lucide:copy'
-        size='xs'
+        size='sm'
         tooltip={t`Copy link`}
         type='button'
         variant='ghost'
@@ -38,15 +40,17 @@ const PortalLinkPill = ({ link }: { link: PortalShareLink }) => {
       />
       <Popover
         opened={isSharing}
-        position='bottom'
-        width={340}
+        // Beside the card: below or above it the box does not fit
+        position='left'
+        width={460}
         target={
           <IconButton
             aria-expanded={isSharing}
-            ariaLabel={t`Share`}
+            ariaLabel={t`Invite by email`}
             className='shrink-0'
             icon='tabler:user-share'
-            size='xs'
+            size='sm'
+            tooltip={t`Invite by email`}
             type='button'
             variant={isSharing ? 'subtle' : 'ghost'}
             onClick={() => setIsSharing((opened) => !opened)}
@@ -59,19 +63,32 @@ const PortalLinkPill = ({ link }: { link: PortalShareLink }) => {
   )
 }
 
-// Copy or share the link of each portal connected to this workflow
+// For someone else to fill: copy or email the link of each portal connected to
+// this workflow
 const PortalLinkShare = ({ links }: { links: PortalShareLink[] }) => {
   const { t } = useLingui()
 
   return (
-    <ul
-      aria-label={t`Share the portal link`}
-      className='animate-in fade-in relative z-10 flex max-h-[62px] w-full flex-col items-center gap-1.5 overflow-y-auto duration-300'
-    >
-      {links.map((link) => (
-        <PortalLinkPill key={link.id} link={link} />
-      ))}
-    </ul>
+    <section className='animate-in fade-in flex w-full flex-col gap-2.5 rounded-2xl border border-[var(--gray-3)] bg-surface p-3 shadow-sm duration-300'>
+      <div className='flex items-center gap-2.5'>
+        <span className='flex size-8 shrink-0 items-center justify-center rounded-lg bg-[var(--primary-3)] text-[var(--primary-9)]'>
+          <Icon className='size-4' name='lucide:send' />
+        </span>
+        <span className='min-w-0'>
+          <h3 className='text-13/5 font-semibold text-[var(--gray-13)]'>
+            {t`Send to someone else to fill`}
+          </h3>
+          <p className='text-11/4 text-[var(--gray-10)]'>
+            {t`For people outside your organisation. They fill it in a portal.`}
+          </p>
+        </span>
+      </div>
+      <ul className='ez-scrollbar flex max-h-[132px] flex-col gap-1.5 overflow-y-auto'>
+        {links.map((link) => (
+          <PortalLinkRow key={link.id} link={link} />
+        ))}
+      </ul>
+    </section>
   )
 }
 

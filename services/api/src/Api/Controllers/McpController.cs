@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SaaSApp.Api.Middleware;
 using SaaSApp.Api.Services.Mcp;
+using SaaSApp.Api.Services.OAuth;
 using SaaSApp.Api.Services.Playground;
 using SaaSApp.Catalog.Entities;
 using SaaSApp.MultiTenancy;
@@ -77,7 +78,15 @@ public sealed class McpController : ControllerBase
         var (tenant, denied) = await TenantAsync(ct);
         if (denied is not null)
             return denied;
-        var keys = await _settings.ListKeysAsync(tenant!.Connection, ct);
+        var keys = (await _settings.ListKeysAsync(tenant!.Connection, ct)).ToList();
+        var oauth = HttpContext.RequestServices.GetRequiredService<OAuthService>();
+        if (oauth.Enabled)
+        {
+            keys.AddRange((await oauth.ConnectionsAsync(tenant.Id, null, ct)).Select(g => new McpKeyRow(
+                g.Id, g.Email, g.Hint, g.ClientName + " (connected app)", g.Scope, g.CreatedAtUtc, g.ExpiresAtUtc,
+                g.LastUsedAtUtc, g.ClientName)));
+        }
+
         return Ok(new
         {
             keys = keys.Select(k => new
@@ -103,7 +112,8 @@ public sealed class McpController : ControllerBase
         var (tenant, denied) = await TenantAsync(ct);
         if (denied is not null)
             return denied;
-        var revoked = await _settings.RevokeAsync(tenant!.Id, tenant.Connection, id, ct);
+        var revoked = await _settings.RevokeAsync(tenant!.Id, tenant.Connection, id, ct)
+                      + await RevokeConnectionsAsync(tenant.Id, id, ct);
         return revoked > 0
             ? Ok(new { revoked, message = "Key revoked. It stops working within a minute." })
             : NotFound(new { error = "not_found", message = "MCP key not found." });
@@ -117,7 +127,8 @@ public sealed class McpController : ControllerBase
         var (tenant, denied) = await TenantAsync(ct);
         if (denied is not null)
             return denied;
-        var revoked = await _settings.RevokeAsync(tenant!.Id, tenant.Connection, null, ct);
+        var revoked = await _settings.RevokeAsync(tenant!.Id, tenant.Connection, null, ct)
+                      + await RevokeConnectionsAsync(tenant.Id, null, ct);
         return Ok(new { revoked, message = "MCP keys revoked. They stop working within a minute." });
     }
 
@@ -183,6 +194,8 @@ public sealed class McpController : ControllerBase
                 expires_at = pass.Key.ExpiresAtUtc
             },
             client = call.Client,
+            // Set for browser sign-in (OAuth) only: stays the same when the access token is refreshed.
+            connection_id = OAuthTokenGate.IsConnection(pass) ? pass.Key.Id : (Guid?)null,
             toolsets = new
             {
                 all = McpToolsets.All,
@@ -231,6 +244,23 @@ public sealed class McpController : ControllerBase
         if (problem is not null)
             return Problem(problem);
         return Ok(new { toolsets = await _settings.GetMyToolsetsAsync(tenant.Id, tenant.Connection, tenant.Email, ct) });
+    }
+
+    /// <summary>
+    /// Connected apps go with the keys. Tried even while OAuth is off, so they do not come back when it is switched on;
+    /// then a failure (no tables yet) changes nothing.
+    /// </summary>
+    private async Task<int> RevokeConnectionsAsync(Guid tenantId, Guid? id, CancellationToken ct)
+    {
+        var oauth = HttpContext.RequestServices.GetRequiredService<OAuthService>();
+        try
+        {
+            return await oauth.RevokeConnectionsAsync(tenantId, null, id, "admin", ct);
+        }
+        catch (Exception ex) when (!oauth.Enabled && ex is not OperationCanceledException)
+        {
+            return 0;
+        }
     }
 
     private async Task<object> SettingsViewAsync(McpTenant tenant, CancellationToken ct)

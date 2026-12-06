@@ -327,7 +327,7 @@ const attachmentExtension = (file: {
   return name.slice(dot + 1).toLowerCase()
 }
 
-const isEmailAttachment = (file: {
+export const isEmailAttachment = (file: {
   contentType?: unknown
   fileExtension?: unknown
   fileName?: unknown

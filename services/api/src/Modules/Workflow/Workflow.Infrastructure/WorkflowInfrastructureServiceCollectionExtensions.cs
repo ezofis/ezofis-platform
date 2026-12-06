@@ -65,6 +65,8 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<IWorkflowJsonStorageService, WorkflowJsonStorageService>();
         services.AddScoped<IFormJsonStorageService, FormJsonStorageService>();
         services.AddScoped<IFormService, FormService>();
+        services.AddScoped<IFormDesignStore, FormDesignStore>();
+        services.AddScoped<IFormDesignService, FormDesignService>();
         services.AddScoped<IFormEntryService, FormEntryService>();
         services.AddScoped<IEzfbEntryIdMigrationService, EzfbEntryIdMigrationService>();
         services.AddScoped<IWorkflowTicketSearchService, WorkflowTicketSearchService>();
@@ -110,6 +112,7 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<IWorkflowLegacyMailboxSyncService>(sp => sp.GetRequiredService<WorkflowLegacyMailboxSyncService>());
         services.AddScoped<IWorkflowStageActorService, WorkflowStageActorService>();
         services.AddScoped<IUserEmailLookup, UserEmailLookup>();
+        services.AddScoped<SaaSApp.Workflow.Application.Design.IWorkflowDesignDirectory, SaaSApp.Workflow.Infrastructure.Services.WorkflowDesignDirectory>();
         services.AddScoped<IWorkflowLegacyMailboxQueryService, WorkflowLegacyMailboxQueryService>();
         services.AddScoped<IWorkflowInstanceHistoryService, WorkflowInstanceHistoryService>();
         services.AddSingleton<WorkflowInsightQueue>();

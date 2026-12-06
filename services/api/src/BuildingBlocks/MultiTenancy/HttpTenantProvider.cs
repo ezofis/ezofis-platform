@@ -4,7 +4,8 @@ namespace SaaSApp.MultiTenancy;
 
 /// <summary>
 /// Extracts TenantId from X-Tenant-Id header (when user selects organization) or JWT claim (e.g. "tid").
-/// Client: after login, call GET /api/me/tenants; if multiple, send selected tenant in X-Tenant-Id header.
+/// For a signed-in caller the header must match the token's organization: <c>TenantConnectionMiddleware</c> refuses
+/// anything else, so choose the organization at sign-in.
 /// </summary>
 public sealed class HttpTenantProvider : ITenantProvider
 {

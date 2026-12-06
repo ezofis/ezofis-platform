@@ -158,9 +158,11 @@ async def test_a_named_workflow_of_this_tenant_only():
     assert not bad.ok and "was not found" in bad.content["error"]
 
 
-async def test_current_workflow_needs_a_ticket():
+async def test_current_workflow_without_a_ticket_finds_nothing():
+    # A test or evaluation run has no ticket: an empty answer, not an error, so required_tools: [search_tickets] can still be met.
     res = await call(make_ctx(workflow_id=None, instance_id=None), source="same_workflow", match={"Invoice Number": "INV-77"})
-    assert not res.ok and "not part of a ticket" in res.content["error"]
+    assert res.ok and res.content["tickets"] == [] and res.content["count"] == 0
+    assert "not part of a ticket" in res.content["note"]
 
 
 async def test_key_fields_and_returned_fields_are_limited():

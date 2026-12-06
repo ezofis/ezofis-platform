@@ -12,6 +12,7 @@ using SaaSApp.Api.Services;
 using SaaSApp.Api.Services.Jira;
 using SaaSApp.Api.Services.Files;
 using SaaSApp.Api.Services.Mcp;
+using SaaSApp.Api.Services.OAuth;
 using SaaSApp.Api.Services.MobilePush;
 using SaaSApp.Api.Swagger;
 using SaaSApp.Billing.Application;
@@ -76,6 +77,8 @@ builder.Services.AddScoped<SaaSApp.Api.Services.Playground.IPlaygroundKeyGate, S
 builder.Services.AddSingleton(sp => new SaaSApp.Api.Services.Playground.PlaygroundRateLimiter(sp.GetRequiredService<IConfiguration>()));
 // MCP keys (ezm_…): the MCP branch of the key middleware, MCP settings and session routes (docs/architecture/mcp-server-design.md).
 builder.Services.AddMcpAccess(builder.Configuration);
+// Browser sign-in (OAuth) for MCP, off unless Mcp:OAuth:Enabled (design 4.6).
+builder.Services.AddMcpOAuth(builder.Configuration);
 // Request rules for key calls and MCP confirmations: what happens next (N-10), the password rule (N-07), field
 // corrections (N-09) and the "via" history writer (N-06). Services/Requests.
 builder.Services.AddScoped<SaaSApp.Api.Services.Requests.RequestActService>();
@@ -119,7 +122,11 @@ builder.Services.AddScoped<SaaSApp.SharedKernel.Billing.ICreditGate, CreditGate>
 builder.Services.Configure<BrandingOptions>(builder.Configuration.GetSection(BrandingOptions.SectionName));
 builder.Services.AddSingleton<IBrandingCryptoService, BrandingCryptoService>();
 builder.Services.AddScoped<IBrandingService, BrandingService>();
-builder.Services.AddScoped<IPortalJsonService, PortalJsonService>();
+builder.Services.AddScoped<SaaSApp.Api.Services.Portals.IPortalStore, SaaSApp.Api.Services.Portals.PortalStore>();
+builder.Services.AddScoped(sp => new SaaSApp.Api.Services.Portals.PortalService(
+    sp.GetRequiredService<SaaSApp.Api.Services.Portals.IPortalStore>(), sp.GetRequiredService<IConfiguration>()));
+builder.Services.AddScoped<SaaSApp.Api.Services.Portals.IPortalRecords>(sp => sp.GetRequiredService<SaaSApp.Api.Services.Portals.PortalService>());
+builder.Services.AddScoped<SaaSApp.Api.Services.Portals.IPortalWorkflowLookup, SaaSApp.Api.Services.Portals.PortalWorkflowLookup>();
 builder.Services.AddScoped<IPortalLinkMailer, PortalLinkSmtpMailer>();
 builder.Services.AddScoped<IPortalLinkShareService, PortalLinkShareService>();
 builder.Services.AddScoped<IFolderCreationDraftService, FolderCreationDraftService>();
@@ -436,6 +443,7 @@ else
 builder.Services.AddControllers(options =>
 {
     options.Filters.Add<SaaSApp.Api.Filters.ServiceTokenScopeFilter>();
+    options.Filters.Add<SaaSApp.Api.Filters.TenantArgumentFilter>();
     options.Filters.Add<SaaSApp.Api.Filters.CreditGateFilter>();
 });
 builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(Assembly.GetExecutingAssembly()));
@@ -461,7 +469,7 @@ builder.Services.AddCors(options =>
             // The viewer skips its own masking when the file was redacted on the server.
             // Accept-Ranges / Content-Range let pdf.js load large PDFs page by page (HTTP Range)
             // when the app and API are on different origins.
-            .WithExposedHeaders("X-Pii-Redacted", "Accept-Ranges", "Content-Range", "Content-Length")
+            .WithExposedHeaders("X-Pii-Redacted", "Accept-Ranges", "Content-Range", "Content-Length", "ETag")
             // Let browsers reuse the preflight: the PDF viewer and chunked uploads make many
             // cross-origin requests, and each uncached preflight costs a full round trip.
             .SetPreflightMaxAge(TimeSpan.FromMinutes(10));

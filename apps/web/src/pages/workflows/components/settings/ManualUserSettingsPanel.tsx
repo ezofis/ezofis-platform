@@ -10,10 +10,7 @@ import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import InputCheckbox from '@/components/base/inputs/InputCheckbox'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
-import {
-  hasNoEmailOptions,
-  isDynamicUserField,
-} from '@/pages/workflows/utils/dynamicUserFields'
+import { hasNoEmailOptions } from '@/pages/workflows/utils/dynamicUserFields'
 import {
   getNodeToolType,
   NODE_TOOL_TYPE,
@@ -56,6 +53,9 @@ import {
 import SecurityTab from './manual-user/SecurityTab'
 import StartSourceCard from './manual-user/StartSourceCard'
 import WorkflowInitiatorTab from './manual-user/WorkflowInitiatorTab'
+
+// Layout-only fields hold no value, so they can never name an assignee.
+const DISPLAY_ONLY_TYPES = new Set(['DIVIDER', 'HEADING', 'LABEL', 'PARAGRAPH'])
 
 const PDF_TEMPLATE_PLACEHOLDER = `{
   "name": "",
@@ -180,7 +180,11 @@ export default function ManualUserSettingsPanel({
               name: field.label || field.type,
             }
             options.push(option)
-            if (isDynamicUserField(field)) {
+            // Dynamic User lists every field that holds a value, hidden ones
+            // included: a hidden or plain text field can carry the email too.
+            if (
+              !DISPLAY_ONLY_TYPES.has(String(field.type || '').toUpperCase())
+            ) {
               emailOptions.push(option)
               if (hasNoEmailOptions(field)) noEmailOptionIds.push(option.id)
             }

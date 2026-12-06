@@ -6,6 +6,7 @@ ignored) on one to three form fields; the answer is the matching tickets, newest
 form values. The ticket the run works on is never in the answer. Same data, same answer; nothing is written.
 
 Limits: at most 20 tickets per call (``more`` when there were more), 12,000 characters per answer (``truncated``), the tool's timeout.
+A run that is not part of a ticket (a test or evaluation) searching the current workflow gets an empty answer with a ``note``.
 Problems (unknown source or field, a workflow that cannot be found) are a ``ToolError``: the model gets the message and the run goes on.
 """
 from __future__ import annotations
@@ -46,7 +47,10 @@ async def search_tickets(args: dict[str, Any], ctx: ToolContext) -> dict[str, An
     if not workflow and not workflow_id:
         workflow_id = ctx.workflow_id
         if not workflow_id:
-            raise ToolError(f"source {name!r} searches the workflow of the current ticket, and this run is not part of a ticket")
+            # A test, "Try it" or evaluation run has no ticket, so there are no earlier tickets to compare: an empty answer (not an error),
+            # so an agent with ``required_tools: [search_tickets]`` can still finish (an error never satisfies that gate).
+            return {"source": name, "found": False, "count": 0, "more": False, "tickets": [],
+                    "note": "This run is not part of a ticket (a test or evaluation run), so there are no earlier tickets to compare."}
 
     repo = _tickets_repo(ctx)
     try:

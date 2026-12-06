@@ -23,7 +23,7 @@ const CONFIRM_RULE = {
   destructive: 'always',
 };
 // Never shown to the model: the organization comes from the key (D2), share tokens are for guest links.
-const ALWAYS_HIDDEN = new Set(['tenantid', 'sharetoken', 'sharedtoken']);
+const ALWAYS_HIDDEN = new Set(['tenantid', 'tenant_id', 'sharetoken', 'sharedtoken']);
 // Words that must not appear in text shown to MCP users and their AI provider (design 5.1).
 export const DENY_WORDS = ['blob', 'schema', 'hangfire', 'tenantid', 'connection string', 'staff'];
 // Routes the middleware blocks for every key (design 4.2); the manifest must never include them.
@@ -33,8 +33,10 @@ const NAME = /^[a-z][a-z0-9_]*$/;
 const ENTRY_KEYS = new Set([
   'route', 'include', 'reason', 'tool', 'tools', 'source', 'safety', 'title', 'description', 'confirm_summary',
   'confirm_facts', 'idempotency', 'hide_params', 'rename_params', 'lookup', 'poll', 'open_world', 'tags', 'uses_model_tokens',
-  'untrusted_paths', 'live_check',
+  'untrusted_paths', 'live_check', 'etag_input', 'secret_params',
 ]);
+// What MCP clients accept as an input name.
+const INPUT_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
 // A response path the MCP server wraps as untrusted text (design 11.1): dotted, `[]` walks arrays (`items[].comment`, `[].text`).
 const UNTRUSTED_PATH = /^(?:[A-Za-z_][A-Za-z0-9_]*)?(?:\[\])?(?:\.[A-Za-z_][A-Za-z0-9_]*(?:\[\])?)*$/;
 // A read the MCP server makes before asking (design 5.4): GET, a read-only POST, or a destructive route's dry run (N-16).
@@ -305,7 +307,20 @@ export function run(root = findRoot()) {
       if (ready && worst >= 0) routes.push({ method: route.method, route: found.path, safety: SAFETY[worst], toolset: ts, tools: [...names].sort(), ...(e.poll ? { poll: true } : {}) });
       continue;
     }
-    if (e.source !== undefined) errors.push(`${where}: unknown source "${e.source}" (only agent-builder)`);
+    // Hand-built tools (services/mcp/src/guided/): the route is allowed to keys, the tool itself is not generated.
+    if (e.source === 'guided') {
+      const names = e.tools ?? [];
+      if (!Array.isArray(names) || !names.length || !names.every((n) => typeof n === 'string' && NAME.test(n) && n.length <= 64)) errors.push(`${where}: source guided needs "tools" (the hand-built tools that call this route)`);
+      if (e.tool) errors.push(`${where}: use "tools" (a list), not "tool", with source guided`);
+      if (!SAFETY.includes(e.safety)) errors.push(`${where}: "safety" must be one of ${SAFETY.join(', ')}`);
+      for (const n of Array.isArray(names) ? names : []) {
+        if (toolNames.has(n)) errors.push(`${where}: tool name "${n}" is also used by ${toolNames.get(n)}`);
+        toolNames.set(n, where);
+      }
+      if (ready && SAFETY.includes(e.safety) && Array.isArray(names)) routes.push({ method: found.method, route: found.path, safety: e.safety, toolset: ts, tools: [...names].sort() });
+      continue;
+    }
+    if (e.source !== undefined) errors.push(`${where}: unknown source "${e.source}" (agent-builder or guided)`);
     if (!e.tool) {
       errors.push(`${where}: include: true needs a "tool" name`);
       continue;
@@ -347,14 +362,30 @@ export function run(root = findRoot()) {
     if (CONFIRM_REQUIRED.has(e.safety) && !e.confirm_summary) errors.push(`${where}: ${e.safety} tools need a "confirm_summary" (what the person is asked to agree to)`);
     if (!built) continue;
     if (JSON.stringify(built.inputSchema).includes('"format":"byte"')) errors.push(`${where}: an input carries file bytes (format: byte); files go through upload sessions (decision 7). Hide it with hide_params`);
+    for (const name of Object.keys(built.inputSchema.properties)) {
+      if (!INPUT_NAME.test(name)) errors.push(`${where}: input "${name}" is not a valid input name; hide it with hide_params`);
+    }
+    // Secrets are write-only inputs (design 6.9): marked for the client, never named in a confirmation.
+    for (const name of e.secret_params ?? []) {
+      const prop = built.inputSchema.properties[name];
+      if (!prop) {
+        errors.push(`${where}: secret_params name "${name}" is not an input of the tool`);
+        continue;
+      }
+      built.inputSchema.properties[name] = { ...prop, writeOnly: true, 'x-ezofis-secret': true };
+      if (String(e.confirm_summary ?? '').includes(`{${name}`)) errors.push(`${where}: confirm_summary must not show the secret input "${name}"`);
+    }
     // {input}, or {fact.path} for a fact of confirm_facts (filled by the MCP server from its own reads, design 5.4).
     const facts = new Set((e.confirm_facts ?? []).map(factName));
     for (const m of String(e.confirm_summary ?? '').matchAll(/\{([^}]+)\}/g)) {
-      const head = m[1].split('.')[0];
+      const name = m[1].split('|')[0]; // `{x|none}`: what to say when x is absent
+      const head = name.split('.')[0];
       // Dotted inputs (`{body.review}`) are inputs too (S8b).
-      const ok = m[1].includes('.') ? facts.has(head) || (head === 'facts' && facts.has(m[1].split('.')[1])) || head in built.inputSchema.properties : head in built.inputSchema.properties;
+      const ok = name.includes('.') ? facts.has(head) || (head === 'facts' && facts.has(name.split('.')[1])) || head in built.inputSchema.properties : head in built.inputSchema.properties;
       if (!ok) errors.push(`${where}: confirm_summary placeholder {${m[1]}} is not an input of the tool or a fact (inputs: ${Object.keys(built.inputSchema.properties).join(', ') || 'none'}; facts: ${[...facts].join(', ') || 'none'})`);
     }
+    // The ETag a read answered, sent as If-Match (design 10.4).
+    if (e.etag_input) built.inputSchema.properties.etag = { type: 'string', description: 'The etag you read. The change is refused when it is no longer current.' };
     const meta = {
       toolset: ts,
       safety: e.safety,
@@ -367,6 +398,7 @@ export function run(root = findRoot()) {
       uses_model_tokens: e.uses_model_tokens ?? e.safety === 'test',
       idempotency: e.idempotency ?? 'none',
     };
+    if (file.meta.admin_only) meta.admin_only = true;
     if (e.confirm_summary) meta.confirm_summary = e.confirm_summary;
     if (e.confirm_facts) meta.confirm_facts = e.confirm_facts;
     if (e.lookup) meta.lookup = e.lookup;

@@ -45,6 +45,7 @@ import { useHistory } from '@/pages/requests/hooks/useHistory'
 import useRefreshOnStepChange from '@/pages/requests/hooks/useRefreshOnStepChange'
 import { useStableRequestKey } from '@/pages/requests/hooks/useStableRequestKey'
 import requestStore from '@/pages/requests/stores/useRequestStore'
+import { showsFormDataTab } from '@/pages/requests/utils/emailRequest'
 import { setFieldForAttachment } from '@/pages/requests/utils/fieldAttachmentMap'
 import {
   planRepositoryFolderMetadata,
@@ -66,7 +67,6 @@ import { isStageFormView } from '@/pages/requests/utils/stageFormView'
 import {
   computeWorkflowStages,
   listWorkflowStages,
-  offersFormOnInitiate,
   type WorkflowStageStep,
 } from '@/pages/requests/utils/workflow.utils'
 import authUserStore from '@/stores/authUserStore'
@@ -1269,11 +1269,12 @@ const GenericRequestOverview = ({
     attachments.length === 0 &&
     !(selectedItem || storeSelectedItem)?._localFileUrl &&
     !(selectedItem || storeSelectedItem)?.itemId
-  // Workflow set to Document & Form with "Show form on initiate": the request
-  // also gets a Form Data tab (before Attachments) with the form's values.
+  // Workflow set to Document & Form with "Show form on initiate": a request
+  // raised with the e-form also gets a Form Data tab (before Attachments) with
+  // the form's values. One raised by email does not.
   const showFormDataTab = useMemo(
-    () => offersFormOnInitiate(rawWorkflowData),
-    [rawWorkflowData],
+    () => showsFormDataTab(rawWorkflowData, attachments, attachmentsLoading),
+    [rawWorkflowData, attachments, attachmentsLoading],
   )
 
   // Form Settings → Form Layout (Classic / Single page), as on New Request.

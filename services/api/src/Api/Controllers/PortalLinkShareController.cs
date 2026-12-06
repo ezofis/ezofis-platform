@@ -32,10 +32,10 @@ public sealed class PortalLinkShareController : ControllerBase
         CancellationToken cancellationToken)
     {
         var tenantId = _tenant.GetTenantId();
-        var userId = PortalJsonController.CallerUserId(User);
+        var userId = User.CallerUserId();
         if (tenantId is null || tenantId == Guid.Empty || userId is null)
             return Unauthorized(new { error = "Sign in to share a portal link." });
-        if (PortalJsonController.IsExternalUser(User))
+        if (User.IsPortalGuest())
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "Portal guests cannot share portal links." });
 
         try

@@ -15,6 +15,8 @@ namespace SaaSApp.Api.Controllers;
 /// <summary>
 /// Proxies EZOFIS v6 dashboard schema/data/prompts to the Python API and persists
 /// schema + HTML in catalog DB per tenant + repository/workflow.
+/// Every route works on the signed-in token's organization (<c>tid</c>) only; a <c>tenant_id</c> or
+/// <c>X-Tenant-Id</c> naming another one is refused. The only exception is <c>POST data</c> with a dashboard share link.
 /// </summary>
 [ApiController]
 [Route("api/dashboard")]
@@ -68,6 +70,10 @@ public sealed class DashboardController : ControllerBase
         CancellationToken cancellationToken = default)
     {
         request ??= new DashboardSchemaRequest();
+        if (RefuseOtherTenant(request.TenantId, out var tenantId) is { } refusal)
+            return refusal;
+        request.TenantId = tenantId;
+
         if (!TryValidate(request, requireDashboardJson: false, dashboardJson: default, out var error))
             return BadRequest(new { error });
 
@@ -104,10 +110,9 @@ public sealed class DashboardController : ControllerBase
         CancellationToken cancellationToken = default)
     {
         request ??= new DashboardPromptRequest();
-        request.TenantId ??= _tenantProvider.GetTenantId();
-
-        if (request.TenantId is null || request.TenantId == Guid.Empty)
-            return BadRequest(new { error = "tenant_id is required." });
+        if (RefuseOtherTenant(request.TenantId, out var tenantId) is { } refusal)
+            return refusal;
+        request.TenantId = tenantId;
 
         if (request.RepositoryId is null && request.WorkflowId is null)
             return BadRequest(new { error = "repository_id or workflow_id is required." });
@@ -138,10 +143,9 @@ public sealed class DashboardController : ControllerBase
         CancellationToken cancellationToken = default)
     {
         request ??= new SaveDashboardSchemaApiRequest();
-        request.TenantId ??= _tenantProvider.GetTenantId();
-
-        if (request.TenantId is null || request.TenantId == Guid.Empty)
-            return BadRequest(new { error = "tenant_id is required." });
+        if (RefuseOtherTenant(request.TenantId, out var tenantId) is { } refusal)
+            return refusal;
+        request.TenantId = tenantId;
 
         if (request.RepositoryId is null && request.WorkflowId is null)
             return BadRequest(new { error = "repository_id or workflow_id is required." });
@@ -155,6 +159,16 @@ public sealed class DashboardController : ControllerBase
             using var doc = JsonDocument.Parse(schemaJson);
             var (repoFromJson, workflowFromJson) = DashboardSchemaJsonResolver.ExtractScopeIds(doc.RootElement);
 
+            // Optional If-Match with the ETag of GET schema/saved: 409 stale_etag when it changed since.
+            var ifMatch = ContentEtag.IfMatch(this);
+            var repositoryId = request.RepositoryId ?? repoFromJson;
+            var workflowId = request.WorkflowId ?? workflowFromJson;
+            using var gate = ifMatch is null ? null : await ContentEtag.LockAsync($"dashboard-schema:{request.TenantId}:{repositoryId}:{workflowId}", cancellationToken);
+            if (ifMatch is not null
+                && await _schemaService.GetAsync(request.TenantId.Value, repositoryId, workflowId, cancellationToken) is { } current
+                && ContentEtag.Stale(ifMatch, ContentEtag.Of(current.SchemaJson)) is { } stale)
+                return stale;
+
             var saved = await _schemaService.SaveAsync(
                 new SaveDashboardSchemaRequest(
                     request.TenantId.Value,
@@ -163,6 +177,7 @@ public sealed class DashboardController : ControllerBase
                     schemaJson),
                 cancellationToken);
 
+            ContentEtag.Set(this, ContentEtag.Of(saved.SchemaJson));
             return Ok(saved);
         }
         catch (ArgumentException ex)
@@ -182,16 +197,17 @@ public sealed class DashboardController : ControllerBase
         [FromQuery] Guid? workflowId,
         CancellationToken cancellationToken = default)
     {
-        tenantId ??= _tenantProvider.GetTenantId();
-        if (tenantId is null || tenantId == Guid.Empty)
-            return BadRequest(new { error = "tenant_id is required." });
+        if (RefuseOtherTenant(tenantId, out var callerTenantId) is { } refusal)
+            return refusal;
 
         if (repositoryId is null && workflowId is null)
             return BadRequest(new { error = "repository_id or workflow_id is required." });
 
-        var snapshot = await _schemaService.GetAsync(tenantId.Value, repositoryId, workflowId, cancellationToken);
+        var snapshot = await _schemaService.GetAsync(callerTenantId, repositoryId, workflowId, cancellationToken);
         if (snapshot == null)
             return NotFound(new { error = "No saved dashboard schema found for this tenant and scope." });
+
+        ContentEtag.Set(this, ContentEtag.Of(snapshot.SchemaJson));
 
         return Ok(snapshot);
     }
@@ -214,13 +230,18 @@ public sealed class DashboardController : ControllerBase
         CancellationToken cancellationToken = default)
     {
         request ??= new DashboardDataRequest();
-        if (await TryApplyDashboardShareScopeAsync(request, cancellationToken) is { } shareError)
-            return shareError;
-
-        request.TenantId ??= _tenantProvider.GetTenantId();
-
-        if (request.TenantId is null || request.TenantId == Guid.Empty)
-            return BadRequest(new { error = "tenant_id is required." });
+        if (!string.IsNullOrWhiteSpace(RepositoryShareTokenReader.Read(HttpContext)))
+        {
+            // The share link, checked against the signed-in email, decides the organization and scope.
+            if (await TryApplyDashboardShareScopeAsync(request, cancellationToken) is { } shareError)
+                return shareError;
+        }
+        else
+        {
+            if (RefuseOtherTenant(request.TenantId, out var tenantId) is { } refusal)
+                return refusal;
+            request.TenantId = tenantId;
+        }
 
         if (request.RepositoryId is null && request.WorkflowId is null)
             return BadRequest(new { error = "repository_id or workflow_id is required." });
@@ -228,7 +249,7 @@ public sealed class DashboardController : ControllerBase
         if (request.DashboardJson.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
         {
             var saved = await _schemaService.GetAsync(
-                request.TenantId.Value,
+                request.TenantId!.Value,
                 request.RepositoryId,
                 request.WorkflowId,
                 cancellationToken);
@@ -269,10 +290,9 @@ public sealed class DashboardController : ControllerBase
         CancellationToken cancellationToken = default)
     {
         request ??= new SaveDashboardHtmlApiRequest();
-        request.TenantId ??= _tenantProvider.GetTenantId();
-
-        if (request.TenantId is null || request.TenantId == Guid.Empty)
-            return BadRequest(new { error = "tenant_id is required." });
+        if (RefuseOtherTenant(request.TenantId, out var tenantId) is { } refusal)
+            return refusal;
+        request.TenantId = tenantId;
 
         if (request.RepositoryId is null && request.WorkflowId is null)
             return BadRequest(new { error = "repository_id or workflow_id is required." });
@@ -282,6 +302,14 @@ public sealed class DashboardController : ControllerBase
 
         try
         {
+            // Optional If-Match with the ETag of GET data/saved: 409 stale_etag when it changed since.
+            var ifMatch = ContentEtag.IfMatch(this);
+            using var gate = ifMatch is null ? null : await ContentEtag.LockAsync($"dashboard-html:{request.TenantId}:{request.RepositoryId}:{request.WorkflowId}", cancellationToken);
+            if (ifMatch is not null
+                && await _schemaService.GetHtmlAsync(request.TenantId.Value, request.RepositoryId, request.WorkflowId, cancellationToken) is { } current
+                && ContentEtag.Stale(ifMatch, ContentEtag.Of(current.DashboardHtml)) is { } stale)
+                return stale;
+
             await _schemaService.SaveHtmlAsync(
                 new SaveDashboardHtmlRequest(
                     request.TenantId.Value,
@@ -296,6 +324,8 @@ public sealed class DashboardController : ControllerBase
                 request.WorkflowId,
                 cancellationToken);
 
+            if (saved is not null)
+                ContentEtag.Set(this, ContentEtag.Of(saved.DashboardHtml));
             return Ok(saved);
         }
         catch (ArgumentException ex)
@@ -317,15 +347,14 @@ public sealed class DashboardController : ControllerBase
         [FromQuery] bool raw = false,
         CancellationToken cancellationToken = default)
     {
-        tenantId ??= _tenantProvider.GetTenantId();
-        if (tenantId is null || tenantId == Guid.Empty)
-            return BadRequest(new { error = "tenant_id is required." });
+        if (RefuseOtherTenant(tenantId, out var callerTenantId) is { } refusal)
+            return refusal;
 
         if (repositoryId is null && workflowId is null)
             return BadRequest(new { error = "repository_id or workflow_id is required." });
 
         var snapshot = await _schemaService.GetHtmlAsync(
-            tenantId.Value,
+            callerTenantId,
             repositoryId,
             workflowId,
             cancellationToken);
@@ -356,9 +385,8 @@ public sealed class DashboardController : ControllerBase
         CancellationToken cancellationToken = default)
     {
         request ??= new CreateDashboardShareApiRequest();
-        var tenantId = request.TenantId ?? _tenantProvider.GetTenantId();
-        if (tenantId is null || tenantId == Guid.Empty)
-            return BadRequest(new { error = "tenant_id is required." });
+        if (RefuseOtherTenant(request.TenantId, out var tenantId) is { } refusal)
+            return refusal;
 
         var userId = GetUserId();
         if (userId is null || userId == Guid.Empty)
@@ -370,7 +398,7 @@ public sealed class DashboardController : ControllerBase
         DashboardSchemaSnapshotDto? snapshot;
         if (request.DashboardId is Guid dashboardId && dashboardId != Guid.Empty)
         {
-            snapshot = await _schemaService.GetByIdAsync(tenantId.Value, dashboardId, cancellationToken);
+            snapshot = await _schemaService.GetByIdAsync(tenantId, dashboardId, cancellationToken);
         }
         else
         {
@@ -378,7 +406,7 @@ public sealed class DashboardController : ControllerBase
                 return BadRequest(new { error = "repository_id, workflow_id, or dashboard_id is required." });
 
             snapshot = await _schemaService.GetAsync(
-                tenantId.Value, request.RepositoryId, request.WorkflowId, cancellationToken);
+                tenantId, request.RepositoryId, request.WorkflowId, cancellationToken);
         }
 
         if (snapshot == null)
@@ -391,7 +419,7 @@ public sealed class DashboardController : ControllerBase
         try
         {
             var result = await _itemShares.CreateDashboardShareAsync(
-                tenantId.Value,
+                tenantId,
                 userId.Value,
                 new CreateDashboardShareRequest
                 {
@@ -419,6 +447,22 @@ public sealed class DashboardController : ControllerBase
         }
     }
 
+    /// <summary>
+    /// The organization this call works on is the signed-in token's (<c>tid</c>). <c>X-Tenant-Id</c> picks the tenant
+    /// database and <c>tenant_id</c> picks the catalog rows, so either one naming another organization is refused.
+    /// </summary>
+    private IActionResult? RefuseOtherTenant(Guid? requested, out Guid tenantId)
+    {
+        var raw = User.FindFirstValue("tid")
+            ?? User.FindFirstValue("http://schemas.microsoft.com/identity/claims/tenantid");
+        if (Guid.TryParse(raw, out tenantId) && tenantId != Guid.Empty
+            && (_tenantProvider.GetTenantId() ?? tenantId) == tenantId
+            && (requested is null || requested == Guid.Empty || requested == tenantId))
+            return null;
+
+        return StatusCode(StatusCodes.Status403Forbidden, new { error = "tenant_mismatch" });
+    }
+
     private bool TryValidate(
         DashboardSchemaRequest request,
         bool requireDashboardJson,
@@ -426,17 +470,10 @@ public sealed class DashboardController : ControllerBase
         out string error)
     {
         error = string.Empty;
-        request.TenantId ??= _tenantProvider.GetTenantId();
 
         if (string.IsNullOrWhiteSpace(request.SessionId))
         {
             error = "session_id is required.";
-            return false;
-        }
-
-        if (request.TenantId is null || request.TenantId == Guid.Empty)
-        {
-            error = "tenant_id is required.";
             return false;
         }
 
@@ -483,8 +520,10 @@ public sealed class DashboardController : ControllerBase
 
         request.TenantId = access.SourceTenantId;
         request.RepositoryId = access.SourceRepositoryId;
-        if (access.SourceWorkflowId is Guid wf && wf != Guid.Empty)
-            request.WorkflowId = wf;
+        // Nothing else from the guest may widen the share: its own workflow (or none), the saved schema, no free text.
+        request.WorkflowId = access.SourceWorkflowId is Guid wf && wf != Guid.Empty ? wf : null;
+        request.DashboardJson = default;
+        request.Message = null;
 
         return null;
     }

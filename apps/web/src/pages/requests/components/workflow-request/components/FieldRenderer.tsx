@@ -20,6 +20,8 @@ import InputTime from '@/components/base/inputs/InputTime'
 import RichTextView from '@/components/base/inputs/RichTextView'
 import showToast from '@/components/base/toast/showToast'
 import BarcodeScannerPanel from '@/components/common/barcode-scanner/BarcodeScannerPanel'
+import ChoiceCards from '@/components/common/ChoiceCards'
+import { hasChoiceCards } from '@/helpers/choiceDetails'
 import CalculatedFieldInput from '@/pages/form-builder/components/common/CalculatedFieldInput'
 import {
   LegacyInlineFieldRenderer,
@@ -70,8 +72,6 @@ import {
   updatePhoneFieldValue,
   withExtraFieldOptions,
 } from '../utils/fieldRendering'
-import ChoiceCards from '@/components/common/ChoiceCards'
-import { hasChoiceCards } from '@/helpers/choiceDetails'
 import CompactDropzone from './CompactDropzone'
 import MasterFillSync from './MasterFillSync'
 import MasterPreselectSync from './MasterPreselectSync'
@@ -1305,9 +1305,13 @@ const FieldRendererBase = ({
   // and reports fetching so the input shows its loader. Read-only fields are
   // still filled; only a view-only form locks them.
   const isFillLocked = formViewOnly !== undefined ? formViewOnly : readOnly
-  const fillSync = ['SHORT_TEXT', 'NUMBER', 'DATE', 'DATE_TIME'].includes(
-    runtimeType,
-  ) ? (
+  const fillSync = [
+    'SHORT_TEXT',
+    'NUMBER',
+    'DATE',
+    'DATE_TIME',
+    'TIME',
+  ].includes(runtimeType) ? (
     <MasterFillSync
       allFields={allFields}
       field={field}
