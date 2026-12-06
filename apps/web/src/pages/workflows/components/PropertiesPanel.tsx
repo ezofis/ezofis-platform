@@ -58,10 +58,11 @@ import { t } from '@lingui/core/macro'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
+import { isSubWorkflowIdSet } from '@/features/sub-workflow/utils/blockSettings'
 import { parseOAuthConnectionSuccess } from '@/pages/workflows/utils/oauthAuthorize'
 import cn from '@/utils/cn'
 import type { PanelChrome } from './panel-shell/types'
-import type { SectionTab } from './settings/LegacyAgentTabsPanel'
+import type { SectionTab } from './settings/SectionTabsPanel'
 import useWorkflowStore from '../stores/useWorkflowStore'
 import { getNodeToolType, NODE_TOOL_TYPE } from '../utils/nodeToolTypes'
 import {
@@ -72,7 +73,7 @@ import {
 } from '../utils/slaSettings'
 import PanelResizeHandle from './PanelResizeHandle'
 import ConnectionsRouting from './settings/common/ConnectionsRouting'
-import LegacyAgentTabsPanel from './settings/LegacyAgentTabsPanel'
+import SectionTabsPanel from './settings/SectionTabsPanel'
 
 interface PropertiesPanelProps {
   node: Node | null
@@ -81,7 +82,7 @@ interface PropertiesPanelProps {
 }
 
 /**
- * The agent steps drawn by LegacyAgentTabsPanel: their settings component and
+ * The agent steps drawn by SectionTabsPanel: their settings component and
  * which of its sections (by SettingsSection title) becomes which tab.
  */
 function getLegacyAgentTabs(toolType: null | string | undefined): null | {
@@ -581,48 +582,6 @@ function PropertiesPanel({
 
   // Render generic Agent node settings panel
 
-  // Render Condition node settings panel
-  if (toolType === NODE_TOOL_TYPE.CONDITION) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <ConditionNodeSettings node={node} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
-  }
-
-  // Render Workflow Connector node settings panel
-  if (toolType === NODE_TOOL_TYPE.WORKFLOW_CONNECTOR) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <WorkflowConnectorSettings node={node} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
-  }
-
   // Human task, Start, End and Email steps are drawn in the tabbed panel
   // shell, which owns its own header and footer.
   const chrome: PanelChrome = {
@@ -679,14 +638,52 @@ function PropertiesPanel({
   if (legacyAgent) {
     const Settings = legacyAgent.component
     return shellPanel(
-      <LegacyAgentTabsPanel
+      <SectionTabsPanel
         chrome={chrome}
         node={node}
         sections={legacyAgent.sections}
         subtitle={legacyAgent.subtitle}
       >
         <Settings node={node} />
-      </LegacyAgentTabsPanel>,
+      </SectionTabsPanel>,
+    )
+  }
+
+  if (toolType === NODE_TOOL_TYPE.CONDITION) {
+    return shellPanel(
+      <SectionTabsPanel
+        chrome={chrome}
+        node={node}
+        sections={[{ label: t`Rules`, title: 'Basic Setup' }]}
+        subtitle={t`Condition · picks the path for each request`}
+        withPage={false}
+      >
+        <ConditionNodeSettings node={node} />
+      </SectionTabsPanel>,
+    )
+  }
+
+  if (toolType === NODE_TOOL_TYPE.WORKFLOW_CONNECTOR) {
+    return shellPanel(
+      <SectionTabsPanel
+        chrome={chrome}
+        node={node}
+        sections={[{ label: t`Workflow`, title: 'Connected Workflow' }]}
+        subtitle={t`Workflow connector · runs another workflow`}
+        withPage={false}
+        extraIssues={
+          isSubWorkflowIdSet(node.data.subWorkflowId)
+            ? []
+            : [
+                {
+                  message: t`pick the workflow to run`,
+                  tab: 'Connected Workflow',
+                },
+              ]
+        }
+      >
+        <WorkflowConnectorSettings node={node} />
+      </SectionTabsPanel>,
     )
   }
 

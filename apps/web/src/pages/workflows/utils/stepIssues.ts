@@ -104,8 +104,9 @@ export function countStepIssues(
     return countApAgentIssues(data, outgoing.length)
   }
 
-  // Agent steps in the section-tabs panel: the panel flags a missing route.
+  // Steps in the section-tabs panel: the panel flags a missing route.
   if (
+    toolType === NODE_TOOL_TYPE.CONDITION ||
     toolType === NODE_TOOL_TYPE.CLASSIFICATION_AGENT ||
     toolType === NODE_TOOL_TYPE.DOCUMENT_GENERATE_AGENT ||
     toolType === NODE_TOOL_TYPE.FTP_AGENT ||
@@ -119,7 +120,11 @@ export function countStepIssues(
   }
 
   if (toolType === NODE_TOOL_TYPE.WORKFLOW_CONNECTOR) {
-    return isSubWorkflowIdSet(data.subWorkflowId) ? 0 : 1
+    // The request moves on without waiting, so it needs a route too.
+    return (
+      (isSubWorkflowIdSet(data.subWorkflowId) ? 0 : 1) +
+      (outgoing.length === 0 ? 1 : 0)
+    )
   }
 
   return 0

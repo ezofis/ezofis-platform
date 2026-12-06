@@ -8,7 +8,7 @@ export const ROUTING_TABS = {
 } as const
 
 /**
- * Set by LegacyAgentTabsPanel: the title of the section on the open tab (or a
+ * Set by SectionTabsPanel: the title of the section on the open tab (or a
  * ROUTING_TABS id). Inside it, each SettingsSection shows only on its own tab,
  * without its collapsible header, and ConnectionsRouting shows only the part
  * for the open tab. Null everywhere else, so other layouts are unchanged.

@@ -129,7 +129,7 @@ const getRoutingAction = (data: Record<string, unknown> | undefined) =>
   String(data?.action || data?.proceedAction || '')
 
 /**
- * In a tabbed panel (LegacyAgentTabsPanel) the request page, data sync and
+ * In a tabbed panel (SectionTabsPanel) the request page, data sync and
  * routes each sit on their own tab; elsewhere this draws them all as before.
  */
 export default function ConnectionsRouting(props: ConnectionsRoutingProps) {

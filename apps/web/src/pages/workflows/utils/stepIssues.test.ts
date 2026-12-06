@@ -74,8 +74,14 @@ describe('countStepIssues', () => {
     expect(countStepIssues(ocr, [ocr], [{ id: 'e', source: 'o' }])).toBe(0)
   })
 
-  it('flags a workflow connector with no workflow', () => {
+  it('flags a condition with no path out', () => {
+    const cond = node('c', { toolType: 'condition' })
+    expect(countStepIssues(cond, [cond], [])).toBe(1)
+  })
+
+  it('flags a workflow connector with no workflow and no route', () => {
     const c = node('c', { toolType: 'workflow_connector' })
-    expect(countStepIssues(c, [c], [])).toBe(1)
+    expect(countStepIssues(c, [c], [])).toBe(2)
+    expect(countStepIssues(c, [c], [{ id: 'e', source: 'c' }])).toBe(1)
   })
 })
