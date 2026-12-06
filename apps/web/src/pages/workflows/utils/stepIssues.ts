@@ -18,6 +18,31 @@ export type StepKind =
   | 'start'
 
 /**
+ * The AP Agent's checks, the same ones its panel shows: weights that don't
+ * add up to 100%, a Partial match score not below Approved, and no route.
+ */
+export function countApAgentIssues(
+  data: Record<string, unknown>,
+  routeCount: number,
+): number {
+  const weights = Array.isArray(data.weights)
+    ? (data.weights as { value?: unknown }[])
+    : []
+  const total = weights.reduce((sum, w) => sum + (Number(w.value) || 0), 0)
+  const thresholds = (data.thresholds || {}) as {
+    approved?: number
+    partial?: number
+  }
+  const approved = thresholds.approved ?? 90
+  const partial = thresholds.partial ?? 60
+  let count = 0
+  if (weights.length > 0 && total !== 100) count += 1
+  if (partial >= approved) count += 1
+  if (routeCount === 0) count += 1
+  return count
+}
+
+/**
  * How many things on a step still need setting, for the "to fix" badge on the
  * canvas. Uses the same checks as the step's panel where one exists; steps
  * without a check count none.
@@ -73,6 +98,10 @@ export function countStepIssues(
       ruleIds: outgoing.map((e) => e.id),
       summary: null,
     }).filter((i) => i.severity === 'error').length
+  }
+
+  if (toolType === NODE_TOOL_TYPE.AP_AGENT) {
+    return countApAgentIssues(data, outgoing.length)
   }
 
   if (toolType === NODE_TOOL_TYPE.WORKFLOW_CONNECTOR) {

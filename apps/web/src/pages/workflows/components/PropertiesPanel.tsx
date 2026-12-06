@@ -3,9 +3,9 @@ import { useEdges, useNodes, useReactFlow } from '@xyflow/react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 
 // Lazy load APAgentNodeSettings at module scope (must be before PropertiesPanel)
-const APAgentNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
-  () => import('./settings/APAgentNodeSettings'),
-)
+const APAgentNodeSettings = lazy<
+  React.ComponentType<{ chrome?: PanelChrome; node: Node }>
+>(() => import('./settings/APAgentNodeSettings'))
 const FTPAgentNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
   () => import('./settings/FTPAgentNodeSettings'),
 )
@@ -451,26 +451,6 @@ function PropertiesPanel({
   const toolType = getNodeToolType(node.data)
 
   // Render AP Agent node settings panel
-  if (toolType === NODE_TOOL_TYPE.AP_AGENT) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <APAgentNodeSettings node={node} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
-  }
-
   // Render FTP Agent node settings panel
   if (toolType === NODE_TOOL_TYPE.FTP_AGENT) {
     return (
@@ -774,6 +754,10 @@ function PropertiesPanel({
     toolType === NODE_TOOL_TYPE.OUTLOOK
   ) {
     return shellPanel(<EmailNodeSettings chrome={chrome} node={node} />)
+  }
+
+  if (toolType === NODE_TOOL_TYPE.AP_AGENT) {
+    return shellPanel(<APAgentNodeSettings chrome={chrome} node={node} />)
   }
 
   if (toolType === NODE_TOOL_TYPE.AGENT) {

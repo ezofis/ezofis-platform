@@ -54,6 +54,20 @@ describe('countStepIssues', () => {
     expect(countStepIssues(end, [end], [])).toBe(0)
   })
 
+  it('counts an AP agent with bad weights, thresholds and no route', () => {
+    const ap = node('p', {
+      thresholds: { approved: 60, partial: 70 },
+      toolType: 'ap_agent',
+      weights: [{ value: 40 }],
+    })
+    expect(countStepIssues(ap, [ap], [])).toBe(3)
+    const ok = node('q', {
+      toolType: 'ap_agent',
+      weights: [{ value: 60 }, { value: 40 }],
+    })
+    expect(countStepIssues(ok, [ok], [{ id: 'e', source: 'q' }])).toBe(0)
+  })
+
   it('flags a workflow connector with no workflow', () => {
     const c = node('c', { toolType: 'workflow_connector' })
     expect(countStepIssues(c, [c], [])).toBe(1)
