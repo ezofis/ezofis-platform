@@ -8,7 +8,7 @@ import {
   personRuleCount,
   readFieldAccess,
   writeFieldAccess,
-} from './fieldAccessGrid'
+} from './fieldAccessRules'
 
 const fields = ['a', 'b', 'c']
 

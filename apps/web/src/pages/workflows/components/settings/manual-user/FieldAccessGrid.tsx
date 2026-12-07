@@ -11,7 +11,7 @@ import {
   personRuleCount,
   readFieldAccess,
   writeFieldAccess,
-} from './fieldAccessGrid'
+} from './fieldAccessRules'
 
 interface Props {
   fieldOptions: Option[]
