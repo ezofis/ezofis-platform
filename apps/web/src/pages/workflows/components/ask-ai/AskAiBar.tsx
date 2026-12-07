@@ -285,7 +285,7 @@ export default function AskAiBar() {
           </span>
           <input
             aria-label={t`Ask EZOFIS AI`}
-            className='h-9 min-w-0 flex-1 bg-transparent text-14 text-gray-13 outline-none placeholder:text-gray-9'
+            className='h-9 min-w-0 flex-1 bg-transparent text-14 text-gray-13 outline-none placeholder:text-gray-9 focus-visible:outline-none'
             placeholder={t`Ask EZOFIS AI to add a step, connect an app, or explain this workflow…`}
             ref={inputRef}
             value={draft}

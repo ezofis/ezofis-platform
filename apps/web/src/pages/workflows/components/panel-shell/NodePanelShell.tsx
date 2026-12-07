@@ -163,11 +163,6 @@ export default function NodePanelShell<TabId extends string>({
                         className='h-5 rounded-full px-1.5 text-11 font-semibold'
                         label={tab.count}
                       />
-                    ) : tab.state === 'off' ? (
-                      <Badge
-                        className='h-5 rounded-full px-1.5 text-11 font-medium'
-                        label={t`Off`}
-                      />
                     ) : null}
                   </span>
                 }

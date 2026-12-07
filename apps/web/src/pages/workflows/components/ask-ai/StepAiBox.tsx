@@ -114,7 +114,7 @@ export default function StepAiBox<TabId extends string>({
           )}
 
           <form
-            className='flex items-center gap-1.5 rounded-lg border border-gray-4 bg-surface py-1 pr-1 pl-2.5 focus-within:border-wf-ai-text'
+            className='flex items-center gap-1.5 rounded-lg border border-wf-input bg-surface py-1 pr-1 pl-2.5 focus-within:border-wf-label/50'
             onSubmit={(e) => {
               e.preventDefault()
               send()
@@ -122,7 +122,7 @@ export default function StepAiBox<TabId extends string>({
           >
             <input
               aria-label={t`Ask AI to change this step`}
-              className='h-8 min-w-0 flex-1 bg-transparent text-13 text-gray-13 outline-none placeholder:text-gray-9'
+              className='h-8 min-w-0 flex-1 bg-transparent text-13 text-gray-13 outline-none placeholder:text-gray-9 focus-visible:outline-none'
               placeholder={t`Ask AI to change this step, e.g. “make it due in 2 days”`}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}

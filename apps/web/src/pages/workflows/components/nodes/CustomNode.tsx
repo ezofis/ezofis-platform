@@ -197,14 +197,14 @@ const CustomNode = ({ data, id, selected }: NodeProps) => {
           {/* Label and Status */}
           <div className='flex flex-1 flex-col gap-0.5 overflow-hidden'>
             <span
-              className='truncate font-poppins text-16 font-semibold text-gray-13'
+              className='truncate font-inter text-14 font-semibold text-wf-ink'
               title={data.label as string}
             >
               {data.stepNumber ? `${data.stepNumber}. ` : ''}
               {data.label as string}
             </span>
             <span
-              className='flex min-w-0 items-center gap-1.5 text-13 text-gray-10'
+              className='flex min-w-0 items-center gap-1.5 text-12 text-wf-muted'
               title={(data.subLabel as string) || kindLine}
             >
               <span className='truncate'>{kindLine}</span>
