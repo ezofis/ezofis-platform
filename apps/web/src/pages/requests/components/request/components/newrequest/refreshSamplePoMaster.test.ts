@@ -4,10 +4,10 @@ import { refreshSamplePoMasterDate } from './refreshSamplePoMaster'
 
 vi.mock('@/api/form/form', () => ({
   default: {
-    getFormDataById: vi.fn(),
-    getFormEntries: vi.fn(),
     listAllForms: vi.fn(),
     saveFormEntry: vi.fn(),
+    getFormDataById: vi.fn(),
+    getFormEntries: vi.fn(),
   },
 }))
 
@@ -20,19 +20,36 @@ const workflow = (poMaster: unknown, sourceType = 'internal') => ({
   workflowJson: {
     blocks: [
       {
-        settings: { apAgent: { poMaster, poMasterSourceType: sourceType } },
         type: 'AP_AGENT',
+        settings: { apAgent: { poMaster, poMasterSourceType: sourceType } },
+      },
+    ],
+  },
+})
+
+const apInvoiceWorkflow = (poMasterId?: string) => ({
+  workflowJson: {
+    blocks: [
+      {
+        type: 'AGENT',
+        settings: {
+          agentNode: {
+            agentSlug: 'ap-invoice',
+            apResult: { enabled: true },
+            recordSources: poMasterId ? { po_master: poMasterId } : {},
+          },
+        },
       },
     ],
   },
 })
 
 const entry = (over: Record<string, unknown> = {}) => ({
+  'itemId': ENTRY_ID,
   'PO Amount': '5203.65',
   'PO Date': '2026-06-01',
   'PO Number': 'PO-60001',
-  Supplier: 'APEX INDUSTRIAL COMPONENTS LTD',
-  itemId: ENTRY_ID,
+  'Supplier': 'APEX INDUSTRIAL COMPONENTS LTD',
   ...over,
 })
 
@@ -70,10 +87,42 @@ describe('refreshSamplePoMasterDate', () => {
     })
   })
 
+  it('uses the PO master chosen on an AP Invoice agent step', async () => {
+    const OTHER = 'f0000000-0000-0000-0000-000000000002'
+    api.listAllForms.mockResolvedValue({
+      data: {
+        items: [
+          { id: FORM_ID, name: 'PO Master' },
+          { id: OTHER, name: 'Vendor POs' },
+        ],
+      },
+    })
+    setEntries([entry()])
+    expect(
+      await refreshSamplePoMasterDate(apInvoiceWorkflow(OTHER), 'inv-1.pdf'),
+    ).toBe(true)
+    expect(api.saveFormEntry).toHaveBeenCalledWith(OTHER, ENTRY_ID, {
+      fields: { 'PO Date': '2026-10-16' },
+    })
+  })
+
+  it('falls back to the "PO Master" form when the AP Invoice step has none chosen', async () => {
+    setEntries([entry()])
+    expect(
+      await refreshSamplePoMasterDate(apInvoiceWorkflow(), 'inv-1.pdf'),
+    ).toBe(true)
+    expect(api.saveFormEntry).toHaveBeenCalledWith(FORM_ID, ENTRY_ID, {
+      fields: { 'PO Date': '2026-10-16' },
+    })
+  })
+
   it('moves the date with the click day (18 Nov -> 17 Oct)', async () => {
     vi.setSystemTime(new Date(2026, 10, 18, 10, 0, 0))
     setEntries([entry()])
-    await refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), 'inv-1.pdf')
+    await refreshSamplePoMasterDate(
+      workflow({ name: 'PO Master' }),
+      'inv-1.pdf',
+    )
     expect(api.saveFormEntry).toHaveBeenCalledWith(FORM_ID, ENTRY_ID, {
       fields: { 'PO Date': '2026-10-17' },
     })
@@ -81,10 +130,13 @@ describe('refreshSamplePoMasterDate', () => {
 
   it('skips when neither the supplier nor the amount match', async () => {
     setEntries([
-      entry({ 'PO Amount': '999.00', Supplier: 'Some Real Customer Ltd' }),
+      entry({ 'PO Amount': '999.00', 'Supplier': 'Some Real Customer Ltd' }),
     ])
     expect(
-      await refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), 'inv-1.pdf'),
+      await refreshSamplePoMasterDate(
+        workflow({ name: 'PO Master' }),
+        'inv-1.pdf',
+      ),
     ).toBe(false)
     expect(api.saveFormEntry).not.toHaveBeenCalled()
   })
@@ -92,7 +144,10 @@ describe('refreshSamplePoMasterDate', () => {
   it('updates when PO number + supplier match (amount differs)', async () => {
     setEntries([entry({ 'PO Amount': '999.00' })])
     expect(
-      await refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), 'inv-1.pdf'),
+      await refreshSamplePoMasterDate(
+        workflow({ name: 'PO Master' }),
+        'inv-1.pdf',
+      ),
     ).toBe(true)
   })
 
@@ -101,11 +156,14 @@ describe('refreshSamplePoMasterDate', () => {
       entry({
         'PO Amount': '1582.00',
         'PO Number': 'PO-30001',
-        Supplier: 'Some Other Name Ltd',
+        'Supplier': 'Some Other Name Ltd',
       }),
     ])
     expect(
-      await refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), 'inv-6.pdf'),
+      await refreshSamplePoMasterDate(
+        workflow({ name: 'PO Master' }),
+        'inv-6.pdf',
+      ),
     ).toBe(true)
   })
 
@@ -113,7 +171,10 @@ describe('refreshSamplePoMasterDate', () => {
     const { Supplier: _drop, ...noSupplier } = entry({ 'PO Amount': '1.00' })
     setEntries([noSupplier])
     expect(
-      await refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), 'inv-1.pdf'),
+      await refreshSamplePoMasterDate(
+        workflow({ name: 'PO Master' }),
+        'inv-1.pdf',
+      ),
     ).toBe(false)
     expect(api.saveFormEntry).not.toHaveBeenCalled()
   })
@@ -129,9 +190,15 @@ describe('refreshSamplePoMasterDate', () => {
   })
 
   it('skips when more than one entry matches', async () => {
-    setEntries([entry(), entry({ itemId: 'e0000000-0000-0000-0000-000000000002' })])
+    setEntries([
+      entry(),
+      entry({ itemId: 'e0000000-0000-0000-0000-000000000002' }),
+    ])
     expect(
-      await refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), 'inv-1.pdf'),
+      await refreshSamplePoMasterDate(
+        workflow({ name: 'PO Master' }),
+        'inv-1.pdf',
+      ),
     ).toBe(false)
     expect(api.saveFormEntry).not.toHaveBeenCalled()
   })
@@ -151,14 +218,17 @@ describe('refreshSamplePoMasterDate', () => {
     setEntries([
       entry(),
       {
+        'itemId': 'e0000000-0000-0000-0000-000000001045',
         'PO Date': '2026-01-01',
         'PO Number': 'PO-1045',
-        Supplier: 'Quantum Office Essentials',
-        itemId: 'e0000000-0000-0000-0000-000000001045',
+        'Supplier': 'Quantum Office Essentials',
       },
     ])
     expect(
-      await refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), 'inv-4.pdf'),
+      await refreshSamplePoMasterDate(
+        workflow({ name: 'PO Master' }),
+        'inv-4.pdf',
+      ),
     ).toBe(true)
     expect(api.saveFormEntry).toHaveBeenCalledWith(
       FORM_ID,
@@ -212,7 +282,10 @@ describe('refreshSamplePoMasterDate', () => {
       },
     ])
     expect(
-      await refreshSamplePoMasterDate(workflow({ name: 'PO Master' }), 'inv-1.pdf'),
+      await refreshSamplePoMasterDate(
+        workflow({ name: 'PO Master' }),
+        'inv-1.pdf',
+      ),
     ).toBe(true)
     expect(api.saveFormEntry).toHaveBeenCalledWith(FORM_ID, ENTRY_ID, {
       fields: { f4: '2026-10-16' },

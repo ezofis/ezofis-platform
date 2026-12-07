@@ -13,6 +13,10 @@ import {
 } from '@/components/common/animations'
 import ApColumnMapping from '@/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-two/components/ApColumnMapping'
 import requestStore from '@/pages/requests/stores/useRequestStore'
+import {
+  apResultPoMasterFormId,
+  isApResultAgentBlock,
+} from '@/pages/requests/utils/workflow.utils'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
 import { downloadTemplate, PO_ACCEPT } from '../utils'
@@ -80,10 +84,16 @@ export default function PoSetupFlowPage({ onClose }: Props) {
     rawWorkflowData?.wFormId ??
     rawWorkflowData?.settings?.general?.initiateUsing?.formId
 
-  const apAgentBlock = rawWorkflowData?.workflowJson?.blocks?.find(
-    (b: any) => b.type === 'AP_AGENT',
+  const workflowBlocks = rawWorkflowData?.workflowJson?.blocks
+  const apAgentBlock = workflowBlocks?.find(
+    (b: { type?: string }) => b.type === 'AP_AGENT',
   )
-  const masterFormId = apAgentBlock?.settings?.apAgent?.formId ?? wFormId
+  // An AP Invoice agent step keeps its PO master under "Master forms".
+  const agentPoMasterId =
+    apResultPoMasterFormId(workflowBlocks?.find(isApResultAgentBlock)) ||
+    undefined
+  const masterFormId =
+    apAgentBlock?.settings?.apAgent?.formId ?? agentPoMasterId ?? wFormId
 
   console.log('Workflow JSON:', rawWorkflowData?.workflowJson)
 

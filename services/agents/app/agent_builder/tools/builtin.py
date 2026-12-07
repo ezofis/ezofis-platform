@@ -11,7 +11,7 @@ from jsonschema import Draft202012Validator
 from app.agent_builder.contracts import ValidationIssue, rule_is_active
 from app.agent_builder.tools import calculate as calc
 from app.agent_builder.tools.base import Tool, ToolContext, ToolError, ToolRegistry
-from app.agent_builder.validators.schema_info import drop_computed_values, strip_computed_schema
+from app.agent_builder.validators.schema_info import drop_computed_values, from_tool_fields, strip_computed_schema
 
 MAX_DOC_CHARS = 20000
 _WORD = re.compile(r"[a-z0-9]+")
@@ -64,6 +64,9 @@ async def submit_output(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
         ctx.events.append({"kind": "tool_call", "request": {"event": "computed_fields_ignored"},
                            "response": {"ignored": dropped[:50], "count": len(dropped), "note": "platform-computed fields are recomputed; ignored: " + ", ".join(dropped[:10])}})
     issues = schema_issues(strip_computed_schema(ctx.output_schema), output)
+    tool_fields = from_tool_fields(ctx.output_schema)
+    if tool_fields:  # what the run's tools returned, for the computed fields and validators (never the model's to send)
+        output = {**output, **{name: list(ctx.tool_results.get(tool, [])) for name, tool in tool_fields.items()}}
     warns: list[ValidationIssue] = []
     final = output
     fin = getattr(ctx.validator, "finalize", None)

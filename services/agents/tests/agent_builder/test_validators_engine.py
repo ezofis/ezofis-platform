@@ -455,3 +455,14 @@ def test_clip_cuts_display_strings_and_leaves_short_ones(engine):
     ctx = EvalContext(tenant_id="t")
     assert compute_fields(vs.schema, {"s": "short", "note": ""}, engine, ctx).output["note"] == "short"
     assert compute_fields(vs.schema, {"s": "this is far too long", "note": ""}, engine, ctx).output["note"] == "this is..."
+
+
+def test_same_text_ignores_case_and_spaces_but_never_matches_empty(engine):
+    schema = OutputSchema({"type": "object", "properties": {"a": {"type": "string"}, "b": {"type": "string"},
+                                                            "same": {"type": "boolean", "computed": "same_text(a, b)"}}})
+    vs = ValidatorSet.compile([], schema, engine)
+    from app.agent_builder.validators.computed import compute_fields
+
+    ctx = EvalContext(tenant_id="t")
+    for a, b, want in (("INV-1001", " inv-1001 ", True), ("INV  10 01", "inv 10 01", True), ("INV-1001", "INV-1002", False), ("", "", False), (" ", "", False)):
+        assert compute_fields(vs.schema, {"a": a, "b": b, "same": False}, engine, ctx).output["same"] is want, (a, b)

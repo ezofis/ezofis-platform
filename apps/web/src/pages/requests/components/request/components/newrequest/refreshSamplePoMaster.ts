@@ -1,5 +1,9 @@
 import formApi from '@/api/form/form'
-import { extractBlocks } from '@/pages/requests/utils/workflow.utils'
+import {
+  apResultPoMasterFormId,
+  extractBlocks,
+  isApResultAgentBlock,
+} from '@/pages/requests/utils/workflow.utils'
 
 /**
  * Quick Try samples without a printed PO date get their PO date from the
@@ -44,16 +48,6 @@ const SAMPLE_POS: Record<string, SamplePo> = {
     poNumber: 'PO-30005',
     supplier: 'Vertex Industrial Supply',
   },
-  'inv-6.pdf': {
-    amount: 1582,
-    poNumber: 'PO-30001',
-    supplier: 'Pioneer Industrial Technologies',
-  },
-  'inv-10.pdf': {
-    amount: 5203.65,
-    poNumber: 'PO-50003',
-    supplier: 'Northstar Industrial Products',
-  },
   // Handwritten scan: prints the PO number but no PO date.
   'inv-4.pdf': {
     poNumber: 'PO-1045',
@@ -62,6 +56,11 @@ const SAMPLE_POS: Record<string, SamplePo> = {
   'inv-5.pdf': {
     poNumber: 'PO-900001',
     supplier: 'Everest Industrial Supply',
+  },
+  'inv-6.pdf': {
+    amount: 1582,
+    poNumber: 'PO-30001',
+    supplier: 'Pioneer Industrial Technologies',
   },
   'inv-7.pdf': {
     amount: 5203.65,
@@ -76,6 +75,11 @@ const SAMPLE_POS: Record<string, SamplePo> = {
   'inv-9.pdf': {
     poNumber: 'PO-70002',
     supplier: 'BluePeak Technology Distribution',
+  },
+  'inv-10.pdf': {
+    amount: 5203.65,
+    poNumber: 'PO-50003',
+    supplier: 'Northstar Industrial Products',
   },
 }
 
@@ -92,19 +96,8 @@ const PO_NUMBER_LABELS = [
   'purchaseordernumber',
   'purchaseorderno',
 ]
-const SUPPLIER_LABELS = [
-  'supplier',
-  'suppliername',
-  'vendor',
-  'vendorname',
-]
-const AMOUNT_LABELS = [
-  'poamount',
-  'pototal',
-  'totalamount',
-  'amount',
-  'total',
-]
+const SUPPLIER_LABELS = ['supplier', 'suppliername', 'vendor', 'vendorname']
+const AMOUNT_LABELS = ['poamount', 'pototal', 'totalamount', 'amount', 'total']
 const PO_DATE_LABELS = ['podate', 'purchaseorderdate', 'orderdate']
 
 const compact = (value: unknown) =>
@@ -156,7 +149,14 @@ const localIsoDate = (days: number) => {
 
 /** The workflow's internal PO Master form (id or name), or null. */
 const poMasterOf = (workflow: any): { id?: string; name?: string } | null => {
-  const block = extractBlocks(workflow).find(
+  const blocks = extractBlocks(workflow)
+  // An AP Invoice agent step: its PO master is the form chosen under "Master forms".
+  const agentBlock = blocks.find(isApResultAgentBlock)
+  if (agentBlock) {
+    const id = apResultPoMasterFormId(agentBlock)
+    return id ? { id } : { name: 'PO Master' }
+  }
+  const block = blocks.find(
     (b: any) =>
       b?.type === 'AP_AGENT' ||
       b?.type === 'ap_agent' ||

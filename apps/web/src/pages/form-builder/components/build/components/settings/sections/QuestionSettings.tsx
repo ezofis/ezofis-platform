@@ -472,8 +472,14 @@ const QuestionSettings = ({
   }
 
   const logicRules = activeQuestion.settings.logic || []
+  // A rule can only check a field that holds an answer.
   const logicFieldOptions = allQuestions
-    .filter((q) => q?.id && q.id !== activeQuestion.id)
+    .filter(
+      (q) =>
+        q?.id &&
+        q.id !== activeQuestion.id &&
+        !MASTER_NON_VALUE_TYPES.includes(q.type),
+    )
     .map((q) => ({ id: q.id, name: q.label || 'Untitled Field' }))
 
   const nonFillableFieldTypes = [
@@ -549,6 +555,19 @@ const QuestionSettings = ({
       .filter((r) => r.fieldId === activeQuestion.id)
       .map((rule) => ({ panelId: p.id, rule })),
   )
+  // "Show these fields or panels" targets. Panels after the first can be
+  // shown too (the rule engine never hides the first panel).
+  const showRuleTargets: Option[] = [
+    ...panels.slice(1).map((p, i) => ({
+      description: 'Panel',
+      id: p.id,
+      name: p.settings?.title || `Section ${i + 2}`,
+    })),
+    // Dividers are lines, not something worth showing on a rule.
+    ...allQuestions
+      .filter((q) => q.id !== activeQuestion.id && q.type !== 'DIVIDER')
+      .map((q) => ({ id: q.id, name: q.label || q.id })),
+  ]
   const panelActionOptions = [
     { id: 'SHOW', name: 'Show' },
     { id: 'HIDE', name: 'Hide' },
@@ -622,6 +641,11 @@ const QuestionSettings = ({
   const isCalculated = activeQuestion.type === 'CALCULATED'
   const isCountryCode = activeQuestion.type === 'COUNTRY_CODE'
   const isDivider = activeQuestion.type === 'DIVIDER'
+  // Layout-only fields show text but take no input: no placeholder or
+  // starting value.
+  const isLayoutOnly = ['DIVIDER', 'HEADING', 'LABEL', 'PARAGRAPH'].includes(
+    activeQuestion.type,
+  )
   const isPassword = activeQuestion.type === 'PASSWORD'
   const isFileUpload =
     activeQuestion.type === 'FILE_UPLOAD' ||
@@ -1179,7 +1203,7 @@ const QuestionSettings = ({
             </button>
           </Tooltip>
 
-          {!isCalculated && (
+          {!isCalculated && !isLayoutOnly && (
             <InputText
               description='Grey example text shown inside an empty box.'
               label='Placeholder text'
@@ -1207,7 +1231,8 @@ const QuestionSettings = ({
             !isDate &&
             !isDateTime &&
             !isSelect &&
-            !isCalculated && (
+            !isCalculated &&
+            !isLayoutOnly && (
               <InputText
                 description='What this field shows when the form first opens.'
                 label='Starting value'
@@ -4955,8 +4980,8 @@ const QuestionSettings = ({
                     'MIN_DATE' && (
                     <div className='grid grid-cols-2 items-end gap-3'>
                       <SettingRow
-                        help='How many years from the current year. Use a negative number for before now.'
-                        label='Years from now'
+                        help='How many days from today. Use a negative number for before today.'
+                        label='Days from today'
                       >
                         <NumberInput
                           placeholder='0'
@@ -4980,8 +5005,8 @@ const QuestionSettings = ({
                     'MAX_DATE' && (
                     <div className='grid grid-cols-2 items-end gap-3'>
                       <SettingRow
-                        help='How many years from the current year. Use a negative number for before now.'
-                        label='Years from now'
+                        help='How many days from today. Use a negative number for before today.'
+                        label='Days from today'
                       >
                         <NumberInput
                           placeholder='0'
@@ -5945,27 +5970,15 @@ const QuestionSettings = ({
                             />
                           )}
                           <SettingRow
-                            help='These fields appear when the rule matches.'
-                            label='Show these fields:'
+                            help='These fields and panels appear when the rule matches.'
+                            label='Show these fields or panels:'
                           >
                             <InputSelectMultiple
-                              placeholder='Select controls to show'
-                              options={allQuestions
-                                .filter((q) => q.id !== activeQuestion.id)
-                                .map((q) => ({
-                                  id: q.id,
-                                  name: q.label || q.id,
-                                }))}
-                              value={allQuestions
-                                .filter(
-                                  (q) =>
-                                    q.id !== activeQuestion.id &&
-                                    (rule.controls || []).includes(q.id),
-                                )
-                                .map((q) => ({
-                                  id: q.id,
-                                  name: q.label || q.id,
-                                }))}
+                              options={showRuleTargets}
+                              placeholder='Select fields or panels to show'
+                              value={showRuleTargets.filter((o) =>
+                                (rule.controls || []).includes(String(o.id)),
+                              )}
                               onChange={(vals) => {
                                 const current = [
                                   ...(activeQuestion.settings.validation

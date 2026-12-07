@@ -46,6 +46,7 @@ from app.agent_builder.runner.model import (
 from app.agent_builder.runner.openai_client import client_for
 from app.agent_builder.runner.prompt import build_system_prompt, build_user_message, compact_json
 from app.agent_builder.tools import IMPLEMENTED, ToolContext, ToolError, ToolRegistry, ToolResult, registry_for
+from app.agent_builder.tools.base import record_tool_result
 from app.agent_builder.tools.services import Lineage, ToolServices
 
 logger = logging.getLogger("orchestrator.agent_builder")
@@ -472,6 +473,7 @@ class AgentRunner:
                 stats["tool_calls"] += 1
                 if result.ok and tc.name != "submit_output":
                     ctx.called_tools.add(tc.name)
+                    record_tool_result(ctx, tc.name, tc.arguments, result.content)
                 for ev in ctx.events:
                     if ev["kind"] == "validator":
                         for issue in (ev["response"] or {}).get("issues", []):

@@ -5,6 +5,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Option } from '@/types/option'
 import { getRepositoriesQueryOptions } from '@/api/folders/queries'
 import {
+  agentDisplayName,
+  listAgentWorkflows,
+  sortAgents,
+} from '@/api/v6/agentActivity'
+import {
   createReportAgentSessionId,
   generateReportAiPrompt,
   isLegacyReportSpec,
@@ -331,10 +336,38 @@ const SourceStep = ({ onPlanGenerated, onProceedManual }: Props) => {
     }
   }
 
+  // AI agents that ran in this workflow (from the Agent Activity log): one quick idea each.
+  const isWorkflowSource =
+    draft.sourceType !== 'Folder' && Boolean(draft.sourceId)
+  const { data: agentWorkflows } = useQuery({
+    enabled: isWorkflowSource,
+    queryFn: listAgentWorkflows,
+    queryKey: ['agent-activity', 'workflows'],
+    retry: false,
+    staleTime: 5 * 60 * 1000,
+  })
+  const agentExamples = useMemo(() => {
+    if (!isWorkflowSource) return []
+    const summary = agentWorkflows?.find(
+      (item) =>
+        item.workflowId.toLowerCase() === String(draft.sourceId).toLowerCase(),
+    )
+    if (!summary) return []
+    return sortAgents(summary.agents.map((agent) => agent.agentName)).map(
+      (agentName) => {
+        const label = agentDisplayName(agentName)
+        return {
+          query: t`Show the ${label} agent activity for each request: request number, AI agent, AI model, AI status, AI duration, AI tokens, AI cost and AI runs. Only rows where AI Agent is "${agentName}", newest first.`,
+          title: t`${label} agent activity`,
+        }
+      },
+    )
+  }, [agentWorkflows, draft.sourceId, isWorkflowSource, t])
+
   const promptExamples =
     draft.sourceType === 'Folder'
       ? PROMPT_EXAMPLES_FOLDER
-      : PROMPT_EXAMPLES_WORKFLOW
+      : [...PROMPT_EXAMPLES_WORKFLOW, ...agentExamples]
 
   // Same condition the "Build with AI" section renders under.
   const isAiBuilderMounted =

@@ -83,7 +83,7 @@ export interface DateTimeLimits {
 // (dateLimitType/timeLimitType + offsets or fixed bounds, configured in
 // QuestionSettings.tsx's "Date Limits"/"Time Limits" sections) into the
 // minDate/maxDate/minTime/maxTime props InputDate/InputTime/InputDateTime
-// already know how to enforce. MIN_*/MAX_* offsets are years (date) or
+// already know how to enforce. MIN_*/MAX_* offsets are days (date, as in V5) or
 // hours (time) from now; RANGE uses the fixed start/end values as-is.
 export const getDateTimeLimits = (field: any): DateTimeLimits => {
   const validation = field?.settings?.validation || {}
@@ -92,12 +92,12 @@ export const getDateTimeLimits = (field: any): DateTimeLimits => {
   switch (validation.dateLimitType) {
     case 'MIN_DATE':
       limits.minDate = dayjs()
-        .add(validation.minDateOffset || 0, 'year')
+        .add(validation.minDateOffset || 0, 'day')
         .format('YYYY-MM-DD')
       break
     case 'MAX_DATE':
       limits.maxDate = dayjs()
-        .add(validation.maxDateOffset || 0, 'year')
+        .add(validation.maxDateOffset || 0, 'day')
         .format('YYYY-MM-DD')
       break
     case 'RANGE':
