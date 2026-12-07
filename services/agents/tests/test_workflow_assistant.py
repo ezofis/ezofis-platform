@@ -69,6 +69,8 @@ def test_step_window_sees_only_its_step(wa):
     system = seen["messages"][0][0]["content"]
     assert '"name": "Initiate Invoice Process"' in system and '"name": "AP Invoice"' not in system
     assert '"issues_elsewhere": 1' in system
+    assert '"all_step_names": {"start": "Initiate Invoice Process", "ap": "AP Invoice"}' in system
+    assert '"agent_slug"' not in system  # other steps' settings stay out
 
 
 def test_fix_for_unknown_step_is_dropped(wa):

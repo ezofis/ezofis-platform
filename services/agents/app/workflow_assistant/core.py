@@ -70,6 +70,8 @@ def scoped_context(design: dict[str, Any], issues: list[dict[str, Any]], window:
             "workflow": {"id": design.get("workflow_id"), "name": design.get("name"), "state": design.get("state")},
             "step": step,
             "issues": [i for i in issues if i.get("stepId") == step_id],
+            # Names only, so routes like "on failure -> <id>" can be told by name; not their settings.
+            "all_step_names": {step_id_of(s): s.get("name") for s in _steps(design)},
             "issues_elsewhere": sum(1 for i in issues if i.get("stepId") != step_id),
         }
     return {"workflow": design, "issues": issues}
@@ -90,6 +92,7 @@ Answer with JSON only: {{"blocks": [ ... ]}}. Block types:
 - {{"type":"fix","name":"...","why":"...","stepId":"...","setting":"...","from":"...","to":"..."}}
 - {{"type":"ok","text":"..."}}
 Use a fix block only for an issue in CONTEXT, with its real stepId. Keep text short and plain.
+Never show a step id or any other technical id in text, titles or notes: always say the step's name.
 
 CONTEXT:
 {context}"""
