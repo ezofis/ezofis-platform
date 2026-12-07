@@ -22,7 +22,7 @@ public sealed class AuthLookupController : ControllerBase
     }
 
     /// <summary>
-    /// Returns organizations (tenants) for an email or a username. Call this on the login page after user enters email.
+    /// Returns organizations (tenants) for an email. Call this on the login page after user enters email.
     /// </summary>
     [HttpGet("tenants")]
     [ProducesResponseType(typeof(TenantLookupResponse), StatusCodes.Status200OK)]
