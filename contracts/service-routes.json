@@ -232,14 +232,6 @@
     },
     {
       "methods": [
-        "GET"
-      ],
-      "path": "connector/{id}/records",
-      "used_by": "services/agents/app/integrations/ezofis_client.py",
-      "note": "record sources: which standard records (purchase orders, ...) a connection supplies"
-    },
-    {
-      "methods": [
         "POST"
       ],
       "path": "connector/{id}/records/lookup",
