@@ -34,6 +34,9 @@ class ToolContext:
     rule_ids: Optional[frozenset] = None  # rule_keys of the resolved rule books
     # filled by tools
     called_tools: set[str] = field(default_factory=set)  # tools that returned a result (not an error) in this run
+    # What each tool returned in this run (results, not errors; newest last, at most TOOL_RESULTS_KEPT per tool): read by
+    # submit_output to fill output fields marked ``from_tool`` (see schema_info.from_tool_fields).
+    tool_results: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     accepted_output: Optional[dict[str, Any]] = None
     warnings: list[dict[str, Any]] = field(default_factory=list)
     events: list[dict[str, Any]] = field(default_factory=list)  # extra trace steps (e.g. validator results)
@@ -55,6 +58,22 @@ class ToolContext:
             agent=self.definition.agent, inputs=self.inputs, lookup=_lookup,
             tenant_id=getattr(self.repo, "tenant_id", None), rule_ids=self.rule_ids, tables=frozenset(self.tables),
         )
+
+
+TOOL_RESULTS_KEPT = 10
+
+
+def record_tool_result(ctx: "ToolContext", name: str, arguments: Any, content: Any) -> None:
+    """Keep one successful tool call (its arguments and answer) for the output fields marked ``from_tool``. The model's
+    arguments arrive as JSON text; anything that is not a JSON object is kept as ``{}``."""
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments) if arguments.strip() else {}
+        except ValueError:
+            arguments = {}
+    kept = ctx.tool_results.setdefault(name, [])
+    kept.append({"arguments": arguments if isinstance(arguments, dict) else {}, "result": content if isinstance(content, dict) else {}})
+    del kept[:-TOOL_RESULTS_KEPT]
 
 
 Handler = Callable[[dict[str, Any], ToolContext], Awaitable[dict[str, Any]]]

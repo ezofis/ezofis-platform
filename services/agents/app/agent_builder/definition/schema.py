@@ -449,6 +449,15 @@ class AgentDefinition(_Strict):
                     problems.append(f"required_tools: formula tool {rt!r} is switched off")
             elif rt not in self.tools:
                 problems.append(f"required_tools: {rt!r} is not in this agent's tools {self.tools}")
+        props = (self.output.json_schema or {}).get("properties") if isinstance(self.output.json_schema, dict) else None
+        for fname, fspec in (props or {}).items():  # output fields the platform fills from a tool's results
+            ft = fspec.get("from_tool") if isinstance(fspec, dict) else None
+            if ft is None:
+                continue
+            if not isinstance(ft, str) or ft == "submit_output" or (ft not in self.tools and ft not in {**formula, **http, **agents}):
+                problems.append(f"output field {fname!r}: from_tool {ft!r} is not one of this agent's tools")
+            elif "computed" in fspec:
+                problems.append(f"output field {fname!r}: give from_tool or computed, not both")
 
         if self.custom_tools is not None and not self.custom_tools:
             self.custom_tools = None

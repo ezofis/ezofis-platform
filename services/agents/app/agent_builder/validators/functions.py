@@ -17,6 +17,8 @@ arithmetic.
     has_row(table, key)      true when the table has an exact row for the key, false when not (never an error for
                              a missing row; an unknown table is still an error). Use it to guard `lookup`.
     clip(text, n)            text cut to at most n characters, ending in '...' when cut (display strings only)
+    same_text(a, b)          the two texts are equal ignoring case, leading/trailing spaces and repeated inner spaces
+                             ("INV-1001" and " inv-1001 "); false when either is empty
     has_rule(output, id)     does the output cite the rule id: in a `rule_ids` list or a
                              `warnings[].rule` field, at any depth (no other string counts)
 """
@@ -54,6 +56,7 @@ FUNCTION_SPECS: tuple[FunctionSpec, ...] = (
     ),
     FunctionSpec("has_rule", ((("map", "string"), "bool"),)),
     FunctionSpec("clip", ((("string", "int"), "string"),)),
+    FunctionSpec("same_text", ((("string", "string"), "bool"),)),
 )
 FUNCTION_NAMES = frozenset(s.name for s in FUNCTION_SPECS)
 
@@ -171,6 +174,15 @@ def _no_row(table: Any, key: Any) -> str:
     return f"lookup: no row {str(key)[:60]!r} in table '{table}'"
 
 
+def _squash(text: Any) -> str:
+    return " ".join(str(text).split()).casefold()
+
+
+def same_text(a: Any, b: Any) -> bool:
+    x, y = _squash(a), _squash(b)
+    return bool(x) and x == y
+
+
 def build_implementations(ctx: EvalContext, deadline: Deadline) -> dict[str, Callable[..., Any]]:
     """One callable per function name, closed over THIS evaluation's context."""
     tables = ctx.lookup_tables
@@ -225,6 +237,7 @@ def build_implementations(ctx: EvalContext, deadline: Deadline) -> dict[str, Cal
 
     impls = {
         "clip": clip,
+        "same_text": same_text,
         "money": money,
         "round2": round2,
         "round2_div": round2_div,
