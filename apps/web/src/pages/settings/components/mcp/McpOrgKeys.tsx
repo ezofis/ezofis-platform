@@ -9,6 +9,7 @@ import Td from '@/components/base/table/Td'
 import Th from '@/components/base/table/Th'
 import showToast from '@/components/base/toast/showToast'
 import McpRevokeButton from './McpRevokeButton'
+import McpSection from './McpSection'
 import useMcpLabels from './useMcpLabels'
 
 /** Every MCP key and connected app in the organization, with revoke and "Revoke all" (design 4.4). Tenant Admins only. */
@@ -55,13 +56,12 @@ export default function McpOrgKeys() {
   const rows = keys.data ?? []
 
   return (
-    <section
-      aria-label={t`All MCP keys and connected apps`}
-      className='space-y-2'
-    >
-      <div className='flex flex-wrap items-center justify-between gap-2'>
-        <h2 className='text-14 font-semibold text-gray-12'>{t`All MCP keys and connected apps`}</h2>
-        {rows.length ? (
+    <McpSection
+      description={t`Revoke anything you do not use. It stops working straight away.`}
+      title={t`All MCP keys and connected apps`}
+      flush
+      actions={
+        rows.length ? (
           <McpRevokeButton
             busy={busy}
             label={t`Revoke all`}
@@ -69,12 +69,13 @@ export default function McpOrgKeys() {
             testId='mcp-revoke-all'
             onConfirm={() => revokeAll.mutate()}
           />
-        ) : null}
-      </div>
+        ) : undefined
+      }
+    >
       {keys.isLoading ? (
         <Skeleton className='h-24' />
       ) : keys.isError ? (
-        <div className='flex items-center gap-2 text-13 text-gray-11'>
+        <div className='flex items-center gap-2 px-4 py-3 text-13 text-gray-11'>
           <span>{t`Could not load the keys and connected apps.`}</span>
           <Button
             color='gray'
@@ -85,9 +86,9 @@ export default function McpOrgKeys() {
           />
         </div>
       ) : rows.length === 0 ? (
-        <p className='text-13 text-gray-10'>{t`Nobody in your organization has an MCP key or a connected app.`}</p>
+        <p className='px-4 py-3 text-13 text-gray-10'>{t`Nobody in your organization has an MCP key or a connected app.`}</p>
       ) : (
-        <div className='overflow-x-auto rounded-xl border border-gray-4'>
+        <div className='overflow-x-auto'>
           <Table data-testid='mcp-org-keys'>
             <thead>
               <tr>
@@ -137,6 +138,6 @@ export default function McpOrgKeys() {
           </Table>
         </div>
       )}
-    </section>
+    </McpSection>
   )
 }
