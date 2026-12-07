@@ -13,12 +13,28 @@ export const SAMPLE_KEY = 'ezk_test_••••••••••••••�
 
 export type CodingApp = 'claude' | 'copilot' | 'cursor' | 'other' | 'windsurf'
 
-export const CODING_APPS: { id: CodingApp; name: string; short: string }[] = [
-  { id: 'claude', name: 'Claude Code', short: 'C' },
-  { id: 'cursor', name: 'Cursor', short: 'Cu' },
-  { id: 'copilot', name: 'GitHub Copilot', short: 'GH' },
-  { id: 'windsurf', name: 'Windsurf', short: 'W' },
-  { id: 'other', name: 'Other MCP client', short: '+' },
+/** `icon` is the app's own logo (Iconify name); `mono` logos take the text colour. */
+export const CODING_APPS: {
+  icon: string
+  id: CodingApp
+  mono?: boolean
+  name: string
+}[] = [
+  { icon: 'logos:claude-icon', id: 'claude', name: 'Claude Code' },
+  { icon: 'simple-icons:cursor', id: 'cursor', mono: true, name: 'Cursor' },
+  { icon: 'logos:github-copilot', id: 'copilot', name: 'GitHub Copilot' },
+  {
+    icon: 'simple-icons:windsurf',
+    id: 'windsurf',
+    mono: true,
+    name: 'Windsurf',
+  },
+  {
+    icon: 'simple-icons:modelcontextprotocol',
+    id: 'other',
+    mono: true,
+    name: 'Other MCP client',
+  },
 ]
 
 const auth = '"Authorization": "Bearer ${env:EZOFIS_API_KEY}"'

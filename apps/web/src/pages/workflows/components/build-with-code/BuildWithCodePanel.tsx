@@ -305,11 +305,15 @@ function ChooseTool({
           >
             <span
               className={cn(
-                'flex size-9 shrink-0 items-center justify-center rounded-lg text-13 font-bold',
-                selected ? 'bg-primary-9 text-white' : 'bg-gray-3 text-gray-12',
+                'flex size-9 shrink-0 items-center justify-center rounded-lg border bg-surface text-gray-13',
+                selected ? 'border-primary-6' : 'border-gray-4',
               )}
             >
-              {a.short}
+              <Icon
+                className={cn('size-5', a.mono && 'text-gray-13')}
+                name={a.icon}
+                aria-hidden
+              />
             </span>
             <span className='flex min-w-0 flex-1 flex-col'>
               <span className='text-13 font-semibold text-gray-13'>
