@@ -22,19 +22,19 @@ export default function McpConnectFlow() {
     note: string
   }[] = [
     {
-      icon: 'lucide:terminal',
+      icon: 'logos:claude-code',
       id: 'claude',
       name: t`Claude Code`,
       note: t`Key · terminal`,
     },
     {
-      icon: 'lucide:file-cog',
+      icon: 'logos:openai-icon',
       id: 'codex',
       name: t`Codex`,
       note: t`Key · config file`,
     },
     {
-      icon: 'lucide:github',
+      icon: 'logos:github-copilot',
       id: 'copilot',
       name: t`GitHub Copilot`,
       note: t`Key · VS Code`,
@@ -66,13 +66,13 @@ export default function McpConnectFlow() {
               className={cn(
                 'flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-all duration-200 active:scale-[0.99]',
                 client === a.id
-                  ? 'border-primary-6 bg-primary-2'
+                  ? 'border-primary-9 bg-primary-2 shadow-sm ring-1 ring-primary-9/30'
                   : 'border-gray-4 bg-surface hover:border-primary-5',
               )}
               onClick={() => setClient(a.id)}
             >
-              <span className='flex size-8 shrink-0 items-center justify-center rounded-md bg-gray-3 text-gray-11'>
-                <Icon className='size-4' name={a.icon} />
+              <span className='flex size-9 shrink-0 items-center justify-center rounded-md border border-gray-4 bg-white'>
+                <Icon className='size-5' name={a.icon} />
               </span>
               <span className='min-w-0'>
                 <span className='block text-13 font-semibold text-gray-12'>
