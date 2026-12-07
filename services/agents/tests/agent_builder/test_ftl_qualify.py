@@ -48,7 +48,7 @@ def test_prompt_is_short_and_states_the_policy_up_front():
 
     d = F.definition()
     prompt = build_system_prompt(d, {}, {}, d.output.json_schema)
-    assert len(prompt) < 16_700  # was about 38,000 with every step and guide always on (16_000 before the message-is-not-a-request line)
+    assert len(prompt) < 19_500  # raised for the unit-groups fields and paragraph; was about 38,000 with every step and guide always on (16_000 before the message-is-not-a-request line)
     assert sum(len(s.body) for s in d.skills if s.mode == "always") < 3_000
     head = d.instructions
     assert head.index("Default: QUALIFY") < head.index("Decide in this order") < head.index("## How you work")
@@ -269,3 +269,22 @@ async def test_unknown_type_with_missing_content_must_be_needs_review_not_disqua
     assert await V.errors(review) == []
     disq = F.output("disqualify", "unknown", items=[], missing_content=True)
     assert "FTL-UNKNOWN" in await V.errors(disq)
+
+
+# -------------------------------------------------------- several unit groups
+async def test_only_the_groups_with_the_requested_make_can_be_requested():
+    def out(first: str, second: str):
+        groups = [F.group("Lobby cars", requested=first, equipment="Acme operator"), F.group("Tower cars", requested=second, equipment="Dover HD operator")]
+        items = [{**F.item(), "unit_group": "Lobby cars" if first == "yes" else "Tower cars"}]
+        return F.output(items=items, requested_make="Dover", unit_groups=groups)
+
+    assert await V.errors(out("no", "yes")) == []
+    assert await V.errors(out("yes", "no")) == ["FTL-UNITS-MAKE"]
+
+
+async def test_units_must_be_listed_items_tied_to_them_and_unclear_ones_flagged():
+    assert await V.errors(F.output(unit_groups=[])) == ["FTL-UNITS-LISTED"]
+    assert await V.errors(F.output(unit_groups=[F.group(requested="no")])) == ["FTL-UNITS-ITEM"]
+    unclear = [F.group(requested="unclear")]
+    assert await V.errors(F.output(unit_groups=unclear)) == ["FTL-UNITS-UNCLEAR"]
+    assert await V.errors(F.output(unit_groups=unclear, flags=["confirm_units"])) == []

@@ -113,6 +113,7 @@ def valid_output() -> dict[str, Any]:
         "outcome": "QUOTED", "quotes": [q1, quote(2), quote(3)], "quote_1_total": q1["total"], "estimate_number": "", "ship_to_place": "mississauga",
         "header": {"company_name": "Example Elevator Co", "contact": "Pat Example", "email": "pat@example.com", "phone": "416-555-0100", "date": "2026-11-01",
                    "billing_address": "", "shipping_address": "10 Example Street, Toronto", "invoice_type": "", "payment_terms": ""},
+        "unit_groups": [{"name": "all units", "result": "quoted", "door_sides": 1, "page": 1, "reason": "The request covers it."}],
         "hold_items": [{"item": "Car safeties", "reason": "Never auto-quoted", "rule_ids": ["RT-014"], "level": "HOLD", "needed": "Speed, load, rail type, Fmax, linkage"},
                        {"item": "Car doors - default adaptor priced", "reason": "Existing OEM not stated", "rule_ids": ["DOOR-006"], "level": "REVIEW", "needed": "Confirm the existing car-door OEM"}],
         "estimator_alignment": {"aligned": True, "items": [
@@ -368,6 +369,9 @@ CASES = {  # validator id -> (mutation of the valid output, [ids that must fail]
     "Q5-COMPARE-REMOVED": (_after_q2(_set(["compare", 0, "removed"], [])), ["Q5-COMPARE-REMOVED"]),
     "Q6-ADAPTOR-PER-OPERATOR": (_replace_lines([BASE[0], BASE[2], RESTRICTOR, BASE[4]]), ["Q6-ADAPTOR-PER-OPERATOR", "Q5-DEFAULT-ADAPTOR"][:1]),
     "Q6-DECISION-MATCHES-LINES": (_set(["car_door_decision"], "universal_doors"), ["Q6-DECISION-MATCHES-LINES"]),
+    "Q7-UNITS-LISTED": (_set(["unit_groups"], []), ["Q7-UNITS-LISTED"]),
+    "Q7-UNITS-REASON": (_set(["unit_groups", 0, "reason"], ""), ["Q7-UNITS-REASON"]),
+    "Q7-UNITS-DOOR-SIDES": (_set(["unit_groups", 0, "door_sides"], 2), ["Q7-UNITS-DOOR-SIDES"]),
     "Q4-NO-TBD": (_set(["header", "company_name"], "TBD"), ["Q4-NO-TBD"]),
     "Q4-REMARKS-STANDARD": (lambda o: o["quotes"][0].update(remarks=""), []),  # severity warn: checked in its own test
 }
