@@ -26,7 +26,6 @@ export function CardFieldsPreview() {
   const [values, setValues] = useState<Record<string, string>>(
     Object.fromEntries(fields.map((f) => [f.id, f.value])),
   )
-  const [who, setWho] = useState('everyone')
   return (
     <div className='flex flex-col gap-2 rounded-xl border border-dashed border-gold-7 p-1'>
       <div className='flex justify-end px-1 pt-1'>
@@ -52,20 +51,20 @@ export function CardFieldsPreview() {
           ))}
         </div>
       </PanelCard>
-      <PanelCard
-        description={t`Reasons are the checks, what it matched and why. Everyone on the request always sees the outcome.`}
-        icon='lucide:users'
-        title={t`Who sees the reasons?`}
-      >
-        <InputSegmentedControl
-          value={{ id: who, name: who }}
-          options={[
-            { id: 'everyone', name: t`Everyone on the request` },
-            { id: 'reviewers', name: t`Only reviewers` },
-          ]}
-          onChange={(opt) => setWho(String(opt.id))}
-        />
-      </PanelCard>
+      <ReasonsCard />
+    </div>
+  )
+}
+
+/** "Who sees the reasons?" as its own preview (the AI agent step). */
+export function ReasonsPreview() {
+  const { t } = useLingui()
+  return (
+    <div className='flex flex-col gap-2 rounded-xl border border-dashed border-gold-7 p-1'>
+      <div className='flex justify-end px-1 pt-1'>
+        <Badge color='gold' label={t`Preview · sample data`} />
+      </div>
+      <ReasonsCard />
     </div>
   )
 }
@@ -130,6 +129,28 @@ export function RequestPagePicture({
           </div>
         )}
       </div>
+    </PanelCard>
+  )
+}
+
+/** "Who sees the reasons?" card, without the preview frame. */
+function ReasonsCard() {
+  const { t } = useLingui()
+  const [who, setWho] = useState('everyone')
+  return (
+    <PanelCard
+      description={t`Reasons are the checks, what it matched and why. Everyone on the request always sees the outcome.`}
+      icon='lucide:users'
+      title={t`Who sees the reasons?`}
+    >
+      <InputSegmentedControl
+        value={{ id: who, name: who }}
+        options={[
+          { id: 'everyone', name: t`Everyone on the request` },
+          { id: 'reviewers', name: t`Only reviewers` },
+        ]}
+        onChange={(opt) => setWho(String(opt.id))}
+      />
     </PanelCard>
   )
 }

@@ -4,14 +4,17 @@ import { useQuery } from '@tanstack/react-query'
 import { useNodes } from '@xyflow/react'
 import { type ReactNode, useMemo, useState } from 'react'
 import { requestApi } from '@/api/requests/requests'
+import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputText from '@/components/base/inputs/InputText'
+import AiBrandIcon from '@/components/common/AiBrandIcon'
 import useWorkflowStore from '../../../stores/useWorkflowStore'
 import { extractFormControls, type FormControl } from '../../../utils/agentNode'
 import { getNodeToolType, NODE_TOOL_TYPE } from '../../../utils/nodeToolTypes'
 import useDefaultSectionOpen from '../../../utils/useDefaultSectionOpen'
 import useAgentNode from '../../agent/useAgentNode'
+import showNotConnected from '../../ask-ai/showNotConnected'
 import PanelCard from '../../panel-shell/PanelCard'
 import AgentFormMappingEditor from './AgentFormMappingEditor'
 import SettingCard from './SettingCard'
@@ -156,10 +159,19 @@ export default function AgentInputsMappingSection({
           {extraInputs}
         </PanelCard>
         <PanelCard
-          description={t`Fill request fields from the agent's answer. Need to write to a table or another app? Add a Data sync step after this agent.`}
+          description={t`Fill request fields from the agent's answer. Need to write to a table or another app? Use Update data on this or a later step.`}
           icon='lucide:arrow-up-from-line'
           title={t`Output mapping · ${mappedCount} mapped`}
         >
+          <Button
+            className='self-start'
+            leftSection={<AiBrandIcon className='size-3.5' />}
+            size='sm'
+            variant='outline'
+            onClick={showNotConnected}
+          >
+            {t`Auto-match with AI`}
+          </Button>
           <AgentFormMappingEditor node={node} />
         </PanelCard>
       </>

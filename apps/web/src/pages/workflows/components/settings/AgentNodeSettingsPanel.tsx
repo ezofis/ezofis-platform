@@ -26,15 +26,18 @@ import {
   validateAgentNode,
 } from '../../utils/agentNode'
 import {
+  SkillSourcesPreview,
+  ToolPermissionsPreview,
+} from '../agent/AgentExtrasPreviews'
+import {
   ConfidencePreview,
   FailedChecksPreview,
   McpServersPreview,
   SamplePreviewSwitch,
-  SkillSourcesPreview,
 } from '../agent/SamplePreviews'
 import useAgentNode from '../agent/useAgentNode'
 import useAgentStepFacts from '../agent/useAgentStepFacts'
-import { RequestPagePicture } from '../agent/UserViewPreviews'
+import { ReasonsPreview, RequestPagePicture } from '../agent/UserViewPreviews'
 import NodePanelShell from '../panel-shell/NodePanelShell'
 import PanelCard from '../panel-shell/PanelCard'
 import AgentChecksSection from './common/AgentChecksSection'
@@ -814,6 +817,7 @@ export default function AgentNodeSettingsPanel({
             {masterFormsSection}
             {managed ? null : <AgentToolsSection slug={agent.agentSlug} />}
             {previewOn && <McpServersPreview />}
+            {previewOn && <ToolPermissionsPreview />}
             {saveBar}
             <SamplePreviewSwitch />
           </>
@@ -866,6 +870,7 @@ export default function AgentNodeSettingsPanel({
               node={node}
               tabTitle={agent.display?.tabTitle || chrome.title}
             />
+            {previewOn && <ReasonsPreview />}
             <ConnectionsRouting
               node={node}
               parts={{
@@ -874,6 +879,7 @@ export default function AgentNodeSettingsPanel({
                 routing: false,
               }}
             />
+            <SamplePreviewSwitch />
           </>
         )}
 
