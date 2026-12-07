@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  apResultPoMasterFormId,
   isAccountsPayableWorkflow,
   isApResultAgentBlock,
 } from './workflow.utils'
@@ -84,5 +85,30 @@ describe('isAccountsPayableWorkflow', () => {
       isAccountsPayableWorkflow(workflow({ id: 'approve', type: 'APPROVAL' })),
     ).toBe(false)
     expect(isAccountsPayableWorkflow(null)).toBe(false)
+  })
+})
+
+describe('apResultPoMasterFormId', () => {
+  it('reads the PO master chosen under Master forms of an AP result agent step', () => {
+    const node = {
+      agentSlug: 'ap-invoice',
+      apResult: { enabled: true },
+      recordSources: { po_master: 'form-1' },
+    }
+    expect(apResultPoMasterFormId(agentBlock(node))).toBe('form-1')
+    expect(apResultPoMasterFormId(agentBlock(node, 'data'))).toBe('form-1')
+  })
+
+  it('is empty when none is chosen or the step is not an AP result agent', () => {
+    expect(
+      apResultPoMasterFormId(agentBlock({ apResult: { enabled: true } })),
+    ).toBe('')
+    expect(
+      apResultPoMasterFormId(
+        agentBlock({ recordSources: { po_master: 'form-1' } }),
+      ),
+    ).toBe('')
+    expect(apResultPoMasterFormId({ type: 'AP_AGENT' })).toBe('')
+    expect(apResultPoMasterFormId(undefined)).toBe('')
   })
 })
