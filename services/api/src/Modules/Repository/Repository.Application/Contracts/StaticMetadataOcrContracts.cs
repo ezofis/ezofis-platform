@@ -27,7 +27,8 @@ public sealed class StaticMetadataOcrRequest
 }
 
 /// <summary>Result returned to the caller: {"ocrResult":[…]} or {"error":"…"} with its status code.</summary>
-public sealed record StaticMetadataOcrProxyResult(int StatusCode, string? ContentType, string Body);
+/// <param name="Usage">Tokens the OCR agent used (its /chat <c>token_usage</c>), for the credit charge.</param>
+public sealed record StaticMetadataOcrProxyResult(int StatusCode, string? ContentType, string Body, AiTokenUsage? Usage = null);
 
 /// <summary>Calls the existing agents OCR (<c>POST /chat</c>, <c>intent=ocr</c>); saves uploaded files to blob first.</summary>
 public interface IStaticMetadataOcrClient

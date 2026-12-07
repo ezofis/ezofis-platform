@@ -84,12 +84,13 @@ public sealed class ApDashboardQueryService : IApDashboardQueryService
     if (_cache.TryGetValue(key, out IReadOnlyList<string>? cached) && cached is not null)
       return cached;
 
-    var insights = await _insightsClient.GetInsightsAsync(result, cancellationToken);
+    var answer = await _insightsClient.GetInsightsAsync(result, cancellationToken);
+    var insights = answer.Insights;
     // Do not cache failures/empty answers: the next call should try again.
     if (insights.Count > 0)
     {
       _cache.Set(key, insights, InsightsCacheTtl);
-      // 1 credit per fresh AI answer; a cached answer (same content within 10 minutes) and an empty answer are free.
+      // 1 credit per 2,000 tokens of a fresh AI answer; a cached answer (same content within 10 minutes) and an empty answer are free.
       if (_credits is not null)
         await _credits.TryConsumeAsync(
           tenantId,
@@ -97,7 +98,7 @@ public sealed class ApDashboardQueryService : IApDashboardQueryService
           SaaSApp.Repository.Application.Contracts.ActivityCreditTypes.InsightActivity,
           SaaSApp.Repository.Application.Contracts.ActivityCreditTypes.ApDashboardInsightSubActivity,
           "AP dashboard insights",
-          SaaSApp.Repository.Application.Contracts.ActivityCreditTypes.DefaultCredit,
+          SaaSApp.Repository.Application.Contracts.AiTokenUsage.FromAgentJson(answer.AgentBody),
           "reports.ap-dashboard",
           cancellationToken);
     }

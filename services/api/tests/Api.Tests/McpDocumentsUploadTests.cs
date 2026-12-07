@@ -54,7 +54,7 @@ public class McpDocumentsUploadTests
 
     private sealed class NoCredits : IActivityCreditCharger
     {
-        public Task<bool> TryConsumeAsync(Guid tenantId, Guid? userId, string activityType, string subActivity, string remarks, int credit = 1,
+        public Task<bool> TryConsumeAsync(Guid tenantId, Guid? userId, string activityType, string subActivity, string remarks, AiTokenUsage? usage,
             string? identify = null, CancellationToken cancellationToken = default) => Task.FromResult(true);
     }
 

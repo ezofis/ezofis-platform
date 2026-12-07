@@ -83,3 +83,5 @@ class DraftResponse(BaseModel):
     question: Optional[str] = None
     warnings: list[str] = Field(default_factory=list)
     model: Optional[str] = None
+    # Tokens of every model call (repairs included): the API charges 1 credit per 2,000 of them.
+    usage: Optional[dict[str, int]] = None

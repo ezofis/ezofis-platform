@@ -135,7 +135,9 @@ class RetentionDraftService:
             fallbacks = [f for f in fallbacks if f.get("model") != primary.get("model")]
         return [primary, *fallbacks]
 
-    async def _complete(self, messages: list[dict[str, str]], chain: list[dict[str, Any]]) -> tuple[str, Optional[str]]:
+    async def _complete(
+        self, messages: list[dict[str, str]], chain: list[dict[str, Any]], usage: Optional[dict[str, int]] = None
+    ) -> tuple[str, Optional[str]]:
         for i, overrides in enumerate(chain):
             try:
                 result = await self._llm.chat_completion(messages, **overrides)
@@ -143,6 +145,9 @@ class RetentionDraftService:
                 logger.warning("retention_agent_llm_failed", extra={"attempt": i + 1, "error_type": type(exc).__name__})
                 continue
             model = overrides.get("model") or (self._llm.describe().get("model") if hasattr(self._llm, "describe") else None)
+            if usage is not None and isinstance(result.get("usage"), dict):
+                for key in usage:
+                    usage[key] += int(result["usage"].get(key) or 0)
             return str(result.get("content") or ""), model
         raise LLMAdapterError("The retention agent's language model is currently unavailable.")
 
@@ -172,9 +177,10 @@ class RetentionDraftService:
         question: Optional[str] = None
         warnings: list[str] = []
         model: Optional[str] = None
+        usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
 
         for attempt in range(MAX_REPAIRS + 1):
-            text, model = await self._complete(messages, chain)
+            text, model = await self._complete(messages, chain, usage)
             messages.append({"role": "assistant", "content": text})
             payload = _parse_json_object(text) or {}
             if isinstance(payload.get("question"), str) and payload["question"].strip():
@@ -210,4 +216,4 @@ class RetentionDraftService:
                 "content": "Fix these problems and return the complete JSON object again:\n- " + "\n- ".join(feedback[:20]),
             })
 
-        return DraftResponse(drafts=good[: req.max_drafts], question=question, warnings=warnings, model=model)
+        return DraftResponse(drafts=good[: req.max_drafts], question=question, warnings=warnings, model=model, usage=usage)

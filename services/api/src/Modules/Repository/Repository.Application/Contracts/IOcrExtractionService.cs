@@ -14,7 +14,9 @@ public interface IOcrExtractionService
         CancellationToken cancellationToken = default);
 }
 
+/// <param name="Usage">Tokens the OCR agent used (all calls, a tesseract retry included), for the credit charge.</param>
 public sealed record OcrExtractionResult(
     string RawJson,
     IReadOnlyList<UploadIndexFieldDto>? OcrFieldList,
-    string? OcrText = null);
+    string? OcrText = null,
+    AiTokenUsage? Usage = null);

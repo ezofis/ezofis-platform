@@ -218,7 +218,7 @@ public sealed class RepositoryAiSummaryService : IRepositoryAiSummaryService
                     throw new KeyNotFoundException("Repository item not found.");
             }
 
-            return new AiSummaryResult(output, WasGenerated: true);
+            return new AiSummaryResult(output, WasGenerated: true, AiTokenUsage.FromAgentJson(responseBody));
         }
     }
 
