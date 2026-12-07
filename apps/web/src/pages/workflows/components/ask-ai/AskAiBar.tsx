@@ -177,9 +177,17 @@ export default function AskAiBar() {
 
   const answer = question ? buildAnswer(question) : null
 
+  // One step with issues: name it, as in the design ("Fix 1 issue in 'AP Invoice'").
+  const onlyIssueStep =
+    issueSteps.length === 1 ? String(issueSteps[0].node.data?.label || '') : ''
+  const fixChip = onlyIssueStep
+    ? totalIssues === 1
+      ? t`Fix 1 issue in “${onlyIssueStep}”`
+      : t`Fix ${totalIssues} issues in “${onlyIssueStep}”`
+    : t`What should I fix?`
   const chips: { label: string; warn?: boolean }[] = [
     { label: t`Explain this workflow` },
-    ...(totalIssues ? [{ label: t`What should I fix?`, warn: true }] : []),
+    ...(totalIssues ? [{ label: fixChip, warn: true }] : []),
     { label: t`Add a Slack alert when rejected` },
     { label: t`Post approved requests to SAP` },
   ]

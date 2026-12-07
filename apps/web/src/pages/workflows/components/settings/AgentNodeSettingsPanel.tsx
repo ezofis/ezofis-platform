@@ -16,6 +16,7 @@ import type { PanelChrome, PanelIssue, PanelTab } from '../panel-shell/types'
 import { usePublishedAgents } from '../../hooks/useAgentBuilder'
 import useAgentDraftEditor from '../../hooks/useAgentDraftEditor'
 import useAgentWorkflowCopy from '../../hooks/useAgentWorkflowCopy'
+import { useSamplePreviewOn } from '../../stores/useSamplePreviewStore'
 import useWorkflowStore from '../../stores/useWorkflowStore'
 import {
   defaultApResult,
@@ -24,6 +25,13 @@ import {
   isOcrOn,
   validateAgentNode,
 } from '../../utils/agentNode'
+import {
+  ConfidencePreview,
+  FailedChecksPreview,
+  McpServersPreview,
+  SamplePreviewSwitch,
+  SkillSourcesPreview,
+} from '../agent/SamplePreviews'
 import useAgentNode from '../agent/useAgentNode'
 import useAgentStepFacts from '../agent/useAgentStepFacts'
 import NodePanelShell from '../panel-shell/NodePanelShell'
@@ -82,6 +90,7 @@ export default function AgentNodeSettingsPanel({
   })
   const [open, setOpen] = useState({ basic: true, scoring: false })
   const [moreOpen, setMoreOpen] = useState(false)
+  const previewOn = useSamplePreviewOn()
   const facts = useAgentStepFacts(node.id, agent.agentSlug)
   // Released by EZOFIS (releases-api.md): the client uses it but its instructions, skills, documents and tables are not readable here,
   // so they are not loaded; the step's own settings (note, master forms, check severity, routes) still apply.
@@ -792,7 +801,9 @@ export default function AgentNodeSettingsPanel({
           <>
             {instructionSection}
             {managed ? null : skillsSection}
+            {previewOn && <SkillSourcesPreview />}
             {saveBar}
+            <SamplePreviewSwitch />
           </>
         )}
 
@@ -801,12 +812,15 @@ export default function AgentNodeSettingsPanel({
             {managed ? null : knowledgeSections}
             {masterFormsSection}
             {managed ? null : <AgentToolsSection slug={agent.agentSlug} />}
+            {previewOn && <McpServersPreview />}
             {saveBar}
+            <SamplePreviewSwitch />
           </>
         )}
 
         {activeTab === 'results' && (
           <>
+            {previewOn && <FailedChecksPreview />}
             {checksSection}
             <PanelCard
               description={t`How sure the agent must be before the request moves on without a person.`}
@@ -815,6 +829,17 @@ export default function AgentNodeSettingsPanel({
             >
               {scoringCards}
             </PanelCard>
+            {previewOn && (
+              <ConfidencePreview
+                current={agent.scoring?.autoProceedAt}
+                onUse={(value) =>
+                  update((prev) => ({
+                    ...prev,
+                    scoring: { ...prev.scoring, autoProceedAt: value },
+                  }))
+                }
+              />
+            )}
             <PanelCard
               description={t`Where the request goes for each result the agent gives.`}
               icon='lucide:git-branch'
@@ -830,6 +855,7 @@ export default function AgentNodeSettingsPanel({
                 }}
               />
             </PanelCard>
+            <SamplePreviewSwitch />
           </>
         )}
 
