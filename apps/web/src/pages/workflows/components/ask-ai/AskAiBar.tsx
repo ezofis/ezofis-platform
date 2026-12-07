@@ -427,27 +427,32 @@ function AnswerView({
         {question}
       </span>
 
-      <ul aria-live='polite' className='flex flex-col gap-1 pl-9'>
-        {answer.ops.slice(0, phase + 1).map((op, i) => {
-          const isDone = i < phase
-          return (
-            <li
-              className='animate-in fade-in slide-in-from-left-1 flex items-center gap-2 text-12 text-gray-10 duration-200'
-              key={op}
-            >
-              {isDone ? (
-                <Icon className='size-3.5 text-green-10' name='lucide:check' />
-              ) : (
-                <Icon
-                  className='size-3.5 animate-spin text-wf-ai-text'
-                  name='lucide:loader-circle'
-                />
-              )}
-              <span className={cn(!isDone && 'text-gray-12')}>{op}</span>
-            </li>
-          )
-        })}
-      </ul>
+      {working && (
+        <ul aria-live='polite' className='flex flex-col gap-1 pl-9'>
+          {answer.ops.slice(0, phase + 1).map((op, i) => {
+            const isDone = i < phase
+            return (
+              <li
+                className='animate-in fade-in slide-in-from-left-1 flex items-center gap-2 text-12 text-gray-10 duration-200'
+                key={op}
+              >
+                {isDone ? (
+                  <Icon
+                    className='size-3.5 text-green-10'
+                    name='lucide:check'
+                  />
+                ) : (
+                  <Icon
+                    className='size-3.5 animate-spin text-wf-ai-text'
+                    name='lucide:loader-circle'
+                  />
+                )}
+                <span className={cn(!isDone && 'text-gray-12')}>{op}</span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
 
       {!working && (
         <div className='animate-in fade-in slide-in-from-bottom-1 flex flex-col gap-3 duration-300'>
