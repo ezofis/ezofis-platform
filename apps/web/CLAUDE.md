@@ -18,6 +18,7 @@ pnpm format           # prettier . --write
 pnpm pre-commit       # type-check + lint + format, in order
 pnpm extract           # lingui extract — pull new translatable strings from source
 pnpm compile           # lingui compile --typescript — build message catalogs from locales
+pnpm playground:css    # rebuild public/playground/css/playground-tailwind.css (API Playground; Tailwind 3, not the Play CDN)
 pnpm scan             # npx react-scan against localhost:3000 (must be already running)
 ```
 

@@ -14,7 +14,8 @@
     "start": "npm run dev",
     "pre-commit": "npm-run-all type-check lint format",
     "extract": "lingui extract",
-    "compile": "lingui compile --typescript"
+    "compile": "lingui compile --typescript",
+    "playground:css": "npx --yes tailwindcss@3.4.17 -c scripts/playground-tailwind/tailwind.config.cjs -i scripts/playground-tailwind/input.css -o public/playground/css/playground-tailwind.css --minify"
   },
   "dependencies": {
     "@azure/msal-browser": "^4.30.0",
