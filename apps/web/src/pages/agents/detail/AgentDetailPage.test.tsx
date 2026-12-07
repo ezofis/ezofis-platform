@@ -104,18 +104,15 @@ describe('AgentDetailPage', () => {
     expect(mocks.draft).not.toHaveBeenCalled()
   })
 
-  it('an agent released by EZOFIS is read-only: badge, no draft read, a panel instead of its text', async () => {
+  it('an agent released by EZOFIS opens like any other: its text shows, no Managed badge', async () => {
     mocks.overview.mockResolvedValue([
       { ...row, managed: true, status: 'live' },
     ])
     renderWithProviders(<AgentDetailPage slug='triage' tab='instructions' />)
-    expect(await screen.findAllByText('Managed by EZOFIS')).toHaveLength(2)
-    expect(
-      screen.getByText(/EZOFIS provides and updates this agent/),
-    ).toBeTruthy()
-    expect(screen.queryByText('instructions body')).toBeNull()
+    expect(await screen.findByText('instructions body')).toBeTruthy()
+    expect(screen.queryByText('Managed by EZOFIS')).toBeNull()
     expect(screen.queryByText('View only')).toBeNull()
-    expect(mocks.draft).not.toHaveBeenCalled()
+    await waitFor(() => expect(mocks.draft).toHaveBeenCalled())
   })
 
   it('an unknown tab goes to the overview', async () => {

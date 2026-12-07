@@ -52,7 +52,7 @@ Needs `view`. One row per agent for the list page. `filter`: `all` (everything e
 | `review_rate` | share (0 to 1) of those runs that ended with a person's review step; null when there were none. Computed on the server from the run store; `review_rate_basis` names the rule (`review_step`: the run ended in the review state or its outcome sends it to a person) |
 | `needs_attention` | `review_rate` above `attention_threshold` (0.3) |
 | `owner` | user id as stored; the web resolves the name from its user directory |
-| `managed` | the agent was released into this tenant by EZOFIS (`releases-api.md`): read-only here, its instructions are not shown |
+| `managed` | the agent was released into this tenant by EZOFIS (`releases-api.md`); it can be read and changed like any other agent, and a later release keeps those changes (`tenant_edited`) |
 
 No cost, token or model figure is ever in this answer. `counts` feeds the filter chips (every filter's size for the current `q`). Fixture: `overview.get.json`.
 
