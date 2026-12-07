@@ -41,6 +41,12 @@ duplicate check searches it with `search_tickets` by the form's invoice number f
   number of days (`terms`). It writes the dates exactly as printed. It does not send the decision.
 - **The platform** (computed fields, the same rules as the old `po_match`) works out every score and the decision:
   - number score (`_field_score`): both missing 100, one missing 0, within 1 % 100, within 5 % 80, else 0;
+  - line quantity (`quantity_used`): the quantity read, or amount / price when no quantity was read, or when quantity x price
+    does not give the amount and amount / price is a whole number (a misread quantity). The scores, the back order and the
+    extracted invoice use it, so a lost quantity is not a back order;
+  - supplier similarity (`ap_vendor_similarity`): the model's `vendor_similarity`, unless the platform's name check
+    (`name_similarity`: letter pairs, ignoring case, spaces, punctuation and Ltd/Inc; a different first word caps it at 0.5) is
+    under 0.6: then that lower value. "Vertex Industrial Supply" vs "Vertex Logistics Services" is a mismatch whatever the model says;
   - line score: the average of description, quantity, price and amount (0 without a PO line);
   - match score: PO found 30 + 30 x supplier similarity + 30 when the totals agree within 2 % + 10 x the average line score;
     no PO or PO not found = 0;

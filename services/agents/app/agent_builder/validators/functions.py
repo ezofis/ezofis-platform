@@ -25,6 +25,8 @@ arithmetic.
     date_order(texts, dflt)  'DMY' or 'MDY': the order the numeric dates in `texts` show where a part is over 12
                              (20/05/26 -> DMY, 05/20/26 -> MDY; most such dates win), else `dflt`
     add_days(date, n)        a YYYY-MM-DD date plus n days, as YYYY-MM-DD ('' when the date is not YYYY-MM-DD)
+    name_similarity(a, b)    0..1, how alike two company names are, ignoring case, punctuation, spaces and
+                             Ltd/Inc/LLC/The (letter pairs); a different first word caps it at 0.5; 0 when one is empty
     has_rule(output, id)     does the output cite the rule id: in a `rule_ids` list or a
                              `warnings[].rule` field, at any depth (no other string counts)
 """
@@ -68,6 +70,7 @@ FUNCTION_SPECS: tuple[FunctionSpec, ...] = (
     FunctionSpec("iso_date", ((("string", "string"), "string"),)),
     FunctionSpec("date_order", ((("list", "string"), "string"),)),
     FunctionSpec("add_days", ((("string", "int"), "string"),)),
+    FunctionSpec("name_similarity", ((("string", "string"), "double"),)),
 )
 FUNCTION_NAMES = frozenset(s.name for s in FUNCTION_SPECS)
 
@@ -284,6 +287,60 @@ def add_days(text: Any, days: Any) -> str:
         return ""
 
 
+# ----------------------------------------------------------------------------------------------------- company names
+_LEGAL_WORDS = frozenset(("the", "limited", "ltd", "incorporated", "inc", "llc", "llp", "plc", "corporation", "corp",
+                          "company", "co", "gmbh", "pvt", "private", "pte"))
+# OCR can join a legal word to the last name word ("COMPONENTSLTD"); longest first so "limited" wins over "ltd"
+_JOINED_SUFFIXES = sorted((w for w in _LEGAL_WORDS if len(w) >= 3 and w != "the"), key=len, reverse=True)
+
+
+def _name_words(text: Any) -> list[str]:
+    words = re.findall(r"[a-z0-9]+", str(_plain(text) or "").casefold().replace("&", " and "))
+    return [w for w in words if w not in _LEGAL_WORDS]
+
+
+def _name_key(words: list[str]) -> str:
+    key = "".join(words)  # spaces ignored: OCR drops or adds them ("APEXINDUSTRIAL")
+    for suffix in _JOINED_SUFFIXES:
+        if key.endswith(suffix) and len(key) > len(suffix) + 3:
+            return key[: -len(suffix)]
+    return key
+
+
+def _dice(a: str, b: str) -> float:
+    if a == b:
+        return 1.0 if a else 0.0
+    if len(a) < 2 or len(b) < 2:
+        return 0.0
+    pairs_a = [a[i : i + 2] for i in range(len(a) - 1)]
+    pairs_b = [b[i : i + 2] for i in range(len(b) - 1)]
+    left = list(pairs_b)
+    shared = 0
+    for p in pairs_a:
+        if p in left:
+            left.remove(p)
+            shared += 1
+    return 2.0 * shared / (len(pairs_a) + len(pairs_b))
+
+
+def name_similarity(a: Any, b: Any) -> float:
+    """0..1: how alike two company names are, ignoring case, punctuation, spaces and Ltd/Inc/LLC/The.
+
+    Letter pairs (Dice) over the joined name, so OCR spacing does not matter. A different first word
+    ("Vertex" vs "Apex") caps it at 0.5: the rest of a name ("Industrial Supply") is often shared.
+    """
+    words_a, words_b = _name_words(a), _name_words(b)
+    key_a, key_b = _name_key(words_a), _name_key(words_b)
+    if not key_a or not key_b:
+        return 0.0
+    score = _dice(key_a, key_b)
+    first_a, first_b = words_a[0], words_b[0]
+    same_start = key_a.startswith(first_b) or key_b.startswith(first_a) or _dice(first_a, first_b) >= 0.6
+    if not same_start:
+        score = min(score, 0.5)
+    return round(score, 2)
+
+
 def build_implementations(ctx: EvalContext, deadline: Deadline) -> dict[str, Callable[..., Any]]:
     """One callable per function name, closed over THIS evaluation's context."""
     tables = ctx.lookup_tables
@@ -342,6 +399,7 @@ def build_implementations(ctx: EvalContext, deadline: Deadline) -> dict[str, Cal
         "iso_date": iso_date,
         "date_order": date_order,
         "add_days": add_days,
+        "name_similarity": name_similarity,
         "money": money,
         "round2": round2,
         "round2_div": round2_div,

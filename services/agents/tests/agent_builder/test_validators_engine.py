@@ -514,3 +514,26 @@ def test_date_order_and_add_days(engine):
     assert run(["12/05/26", "", "2026-12-05"])["order"] == "DMY"  # nothing shows the order: the default
     out = run([])
     assert (out["due"], out["bad"]) == ("2027-01-05", "")
+
+
+@pytest.mark.parametrize(
+    "a, b, low, high",
+    [
+        ("VERTEX INDUSTRIAL SUPPLY LTD", "Vertex Logistics Services Ltd.", 0.0, 0.59),
+        ("Vertex Industrial Supply", "Apex Industrial Supply", 0.0, 0.5),       # different first word: capped
+        ("APEXINDUSTRIAL COMPONENTSLTD", "Apex Industrial Components Ltd.", 1.0, 1.0),
+        ("Acme Corp", "The Acme Corporation", 1.0, 1.0),
+        ("Smith & Sons", "Smith and Sons Inc", 1.0, 1.0),
+        ("VERTEX INDUSTRIAL SUPPLY LTDE", "Vertex Industrial Supply Ltd", 0.85, 0.99),  # OCR noise
+        ("", "Acme", 0.0, 0.0),
+        ("Ltd", "Acme", 0.0, 0.0),
+    ],
+)
+def test_name_similarity(engine, a, b, low, high):
+    schema = OutputSchema({"type": "object", "properties": {"a": {"type": "string"}, "b": {"type": "string"},
+                                                            "s": {"type": "number", "computed": "name_similarity(a, b)"}}})
+    vs = ValidatorSet.compile([], schema, engine)
+    from app.agent_builder.validators.computed import compute_fields
+
+    s = compute_fields(vs.schema, {"a": a, "b": b, "s": 0.0}, engine, EvalContext(tenant_id="t")).output["s"]
+    assert low <= s <= high, s

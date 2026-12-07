@@ -29,7 +29,7 @@ AGENT = "ap-invoice"
 DECISIONS = ["MATCHED", "PARTIALLY_MATCHED", "NOT_MATCHED", "DUPLICATE", "NON_INVOICE"]
 MODEL_KEYS = {"doc_type", "reason", "ai_insight", "confidence", "invoice", "po", "vendor_similarity", "terms", "duplicate", "vendor_check"}
 COMPUTED_KEYS = {"decision", "ap_label", "ap_payment_terms", "ap_extracted", "ap_result", "ap_inv_amount", "ap_total_delta", "ap_total_score",
-                 "ap_vendor_score", "ap_has_line_rows", "ap_line_average", "ap_score_raw", "ap_score", "po_decision", "ap_field_matching",
+                 "ap_name_similarity", "ap_vendor_similarity", "ap_vendor_score", "ap_has_line_rows", "ap_line_average", "ap_score_raw", "ap_score", "po_decision", "ap_field_matching",
                  "ap_line_matching", "ap_po_row", "ap_terms_raw", "ap_date_order", "ap_due_from_terms", "ap_due_date", "ap_po_date", "ap_supplier_status",
                  "ap_vendor_master_status", "ap_supplier_validation", "ap_invoice_errors", "ap_missing_lines", "ap_back_order", "ap_checked_decision",
                  "ap_duplicate_of"}
@@ -300,7 +300,8 @@ async def test_line_scores_follow_the_old_number_rules():
 @pytest.mark.parametrize("a, b", [(100, 100), (100, 100.9), (100, 101.5), (100, 104), (100, 106), (0, 0), (5, 0), (None, 3), (None, None), (2, 2.0)])
 async def test_number_score_equals_the_old_field_score(a, b):
     out = invoice_output()
-    out["invoice"]["lines"][0].update(quantity=a)
+    # no unit price on the invoice line, so the read quantity is used as it is (see test_quantity_used_by_the_checks)
+    out["invoice"]["lines"][0].update(quantity=a, rate=None)
     out["po"]["lines"][0].update(quantity=b)
     done = await V.finalized(out)
     assert done["invoice"]["lines"][0]["quantity_score"] == _field_score(a, b, kind="number")
@@ -850,3 +851,59 @@ async def test_terms_of_31_days_give_a_due_date():
     out["terms"] = {"basis": "NET", "net_days": 31}
     assert await V.issues(out) == []
     assert (await V.finalized(out))["ap_due_date"] == "2027-01-05"
+
+
+# ------------------------------------------------------------------ quantity read from amount / price (issues 2 and 3)
+async def test_a_line_without_quantity_uses_amount_over_price_and_is_no_back_order():
+    out = invoice_output()
+    out["invoice"]["lines"][0]["quantity"] = None  # OCR lost the quantity; price 500 and amount 1000 are printed
+    done = await V.finalized(out)
+    line = done["invoice"]["lines"][0]
+    assert line["quantity"] is None and line["quantity_used"] == 2.0 and line["quantity_score"] == 100.0
+    assert done["ap_result"]["back_order"]["detected"] is False
+    assert done["ap_extracted"]["Line Item"][0]["quantity"] == 2.0  # Document Details show it too
+    assert done["decision"] == "MATCHED"
+
+
+@pytest.mark.parametrize(
+    "quantity, rate, amount, used",
+    [
+        (6, 145.0, 1305.0, 9.0),     # misread 6: 6 x 145 is not 1305, 1305 / 145 = 9 -> 9
+        (2, 500.0, 1000.0, 2.0),     # agrees: kept
+        (3, 100.0, 270.0, 3),        # 10% discount: 270 / 100 is not whole -> the read quantity stays
+        (None, 37.5, 75.0, 2.0),     # no quantity
+        (None, None, 75.0, None),    # no price: nothing to work it out from
+        (2, 0.0, 0.0, 2),            # free line: no division
+    ],
+)
+async def test_quantity_used_by_the_checks(quantity, rate, amount, used):
+    out = invoice_output()
+    out["invoice"]["lines"][0].update(quantity=quantity, rate=rate, line_amount=amount)
+    done = await V.finalized(out)
+    assert done["invoice"]["lines"][0]["quantity_used"] == used
+
+
+# ------------------------------------------------------------------ supplier names checked by the platform (issue 4)
+async def test_a_different_supplier_is_a_mismatch_even_when_the_model_says_similar():
+    out = invoice_output()
+    out["invoice"]["vendor"] = "VERTEX INDUSTRIAL SUPPLY LTD"
+    out["po"]["vendor"] = "Vertex Logistics Services Ltd."
+    out["vendor_similarity"] = 0.9  # what the model sent in the live run
+    done = await V.finalized(out)
+    assert done["ap_name_similarity"] < 0.6 and done["ap_vendor_similarity"] == done["ap_name_similarity"]
+    assert done["ap_supplier_status"] == "MISMATCH" and done["decision"] == "NOT_MATCHED"
+
+
+@pytest.mark.parametrize(
+    "invoice_vendor, po_vendor",
+    [
+        ("APEXINDUSTRIAL COMPONENTSLTD", "Apex Industrial Components Ltd."),  # OCR lost the spaces
+        ("EVEREST AUTOMATION SUPPLY LTD.", "Everest Automation Supply Ltd."),
+        ("Nexus Industrial Solutions Ltd", "Nexus Industrial Solutions Ltd."),
+    ],
+)
+async def test_the_same_supplier_written_differently_still_matches(invoice_vendor, po_vendor):
+    out = invoice_output()
+    out["invoice"]["vendor"], out["po"]["vendor"] = invoice_vendor, po_vendor
+    done = await V.finalized(out)
+    assert done["ap_vendor_similarity"] == 1.0 and done["ap_supplier_status"] == "ACTIVE" and done["decision"] == "MATCHED"
