@@ -217,7 +217,7 @@ export default function AskAiBar() {
 
   return (
     <div className='pointer-events-none absolute inset-x-0 bottom-5 z-20 flex justify-center px-20'>
-      <div className='pointer-events-auto flex w-full max-w-[660px] flex-col overflow-hidden rounded-2xl border border-gray-3 bg-surface shadow-lg'>
+      <div className='pointer-events-auto flex w-full max-w-[660px] flex-col overflow-hidden rounded-2xl border border-wf-ai/30 bg-surface shadow-lg'>
         {isOpen && (
           <div className='animate-in fade-in slide-in-from-bottom-2 flex max-h-[min(460px,55vh)] flex-col gap-3 overflow-y-auto border-b border-gray-3 p-4 duration-200'>
             {answer ? (
@@ -259,8 +259,8 @@ export default function AskAiBar() {
                       className={cn(
                         'rounded-full border px-3 py-1.5 text-12 font-medium transition-colors duration-150 active:scale-[0.98]',
                         chip.warn
-                          ? 'border-orange-6 bg-orange-2 text-orange-11 hover:bg-orange-3'
-                          : 'border-gray-4 bg-gray-1 text-gray-12 hover:bg-gray-2',
+                          ? 'border-orange-5 bg-wf-warning-bg text-wf-warning hover:bg-orange-3'
+                          : 'border-wf-line bg-wf-surface text-wf-label hover:bg-gray-2',
                       )}
                       onClick={() => send(chip.label)}
                     >
@@ -274,13 +274,15 @@ export default function AskAiBar() {
         )}
 
         <form
-          className='flex items-center gap-2 py-2 pr-2 pl-3.5'
+          className='flex items-center gap-2.5 p-2.5'
           onSubmit={(e) => {
             e.preventDefault()
             send(draft)
           }}
         >
-          <AiBrandIcon className='size-4.5 shrink-0' />
+          <span className='flex size-8 shrink-0 items-center justify-center rounded-lg bg-wf-ai-tint'>
+            <AiBrandIcon className='size-4' />
+          </span>
           <input
             aria-label={t`Ask EZOFIS AI`}
             className='h-9 min-w-0 flex-1 bg-transparent text-14 text-gray-13 outline-none placeholder:text-gray-9'
@@ -292,14 +294,34 @@ export default function AskAiBar() {
           />
           <IconButton
             ariaLabel={t`Send`}
+            className='bg-wf-ai-text text-white hover:bg-wf-ai-text/90 disabled:bg-wf-ai-text/40'
             color='primary'
             disabled={!draft.trim()}
-            icon='lucide:arrow-up'
+            icon='lucide:arrow-right'
             tooltip={t`Send`}
             type='submit'
             variant='solid'
           />
         </form>
+        {!isOpen && (
+          <div className='flex flex-wrap gap-1.5 px-2.5 pb-2.5'>
+            {chips.slice(0, 3).map((chip) => (
+              <button
+                key={chip.label}
+                type='button'
+                className={cn(
+                  'h-7.5 rounded-full border px-2.5 text-12 font-medium transition-colors duration-150 active:scale-[0.98]',
+                  chip.warn
+                    ? 'border-orange-5 bg-wf-warning-bg text-wf-warning hover:bg-orange-3'
+                    : 'border-wf-line bg-wf-surface text-wf-label hover:bg-gray-2',
+                )}
+                onClick={() => send(chip.label)}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )

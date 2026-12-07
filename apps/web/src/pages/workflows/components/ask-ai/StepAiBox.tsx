@@ -45,21 +45,21 @@ export default function StepAiBox<TabId extends string>({
   }
 
   return (
-    <section className='flex shrink-0 flex-col rounded-xl border border-primary-4 bg-surface'>
+    <section className='flex shrink-0 flex-col overflow-hidden rounded-xl border border-wf-ai/30 bg-surface'>
       <button
         aria-expanded={isOpen}
-        className='flex items-center gap-2.5 rounded-xl px-3.5 py-3 text-left transition-colors duration-150 hover:bg-primary-1'
+        className='flex items-center gap-2.5 bg-wf-ai-tint/60 px-3.5 py-2.5 text-left transition-colors duration-150 hover:bg-wf-ai-tint active:bg-wf-ai-tint'
         type='button'
         onClick={onToggle}
       >
-        <span className='flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary-2'>
+        <span className='flex size-7 shrink-0 items-center justify-center rounded-lg border border-wf-ai/30 bg-surface'>
           <AiBrandIcon className='size-4' />
         </span>
         <span className='flex min-w-0 flex-1 flex-col'>
           <span className='text-13 font-semibold text-gray-13'>
             {t`EZOFIS AI`}
           </span>
-          <span className='truncate text-12 text-gray-10'>
+          <span className='truncate text-12 text-wf-ai-text'>
             {suggestions.length
               ? suggestions.length === 1
                 ? t`1 suggestion for this step`
@@ -70,14 +70,14 @@ export default function StepAiBox<TabId extends string>({
         <Icon
           name='lucide:chevron-down'
           className={cn(
-            'size-4 text-gray-10 transition-transform duration-200',
+            'size-4 text-wf-ai-text transition-transform duration-200',
             isOpen && 'rotate-180',
           )}
         />
       </button>
 
       {isOpen && (
-        <div className='animate-in fade-in flex flex-col gap-2.5 border-t border-gray-3 px-3.5 py-3 duration-200'>
+        <div className='animate-in fade-in flex flex-col gap-2.5 border-t border-wf-ai/20 px-3.5 py-3 duration-200'>
           {suggestions.length ? (
             suggestions.map((issue) => (
               <div
@@ -89,6 +89,7 @@ export default function StepAiBox<TabId extends string>({
                 </span>
                 <div className='flex gap-2'>
                   <Button
+                    className='bg-wf-ai-text hover:bg-wf-ai-text/90'
                     color='primary'
                     size='xs'
                     onClick={() => onFix(issue.tab)}
@@ -107,13 +108,13 @@ export default function StepAiBox<TabId extends string>({
               </div>
             ))
           ) : (
-            <span className='text-13 text-gray-10'>
-              {t`Nothing to suggest here. I'll speak up if something changes.`}
+            <span className='rounded-lg border border-wf-line bg-wf-surface px-3 py-2.5 text-13 text-wf-ink'>
+              {t`Setup looks good.`}
             </span>
           )}
 
           <form
-            className='flex items-center gap-1.5 rounded-lg border border-gray-4 bg-surface py-1 pr-1 pl-2.5 focus-within:border-primary-7'
+            className='flex items-center gap-1.5 rounded-lg border border-gray-4 bg-surface py-1 pr-1 pl-2.5 focus-within:border-wf-ai-text'
             onSubmit={(e) => {
               e.preventDefault()
               send()
@@ -128,6 +129,7 @@ export default function StepAiBox<TabId extends string>({
             />
             <IconButton
               ariaLabel={t`Send`}
+              className='bg-wf-ai-text text-white hover:bg-wf-ai-text/90 disabled:bg-wf-ai-text/40'
               color='primary'
               disabled={!draft.trim()}
               icon='lucide:arrow-up'

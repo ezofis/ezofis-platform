@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { useReactFlow } from '@xyflow/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Icon from '@/components/base/icon/Icon'
 import Input from '@/components/base/inputs/InputText'
 import {
@@ -224,6 +224,12 @@ const AddNodeMenu = () => {
     closeAddMenu()
   }
 
+  // Measure once the menu is on screen, so it can be kept inside the canvas.
+  const [, setMeasured] = useState(0)
+  useLayoutEffect(() => {
+    if (addMenu.isOpen) setMeasured((n) => n + 1)
+  }, [addMenu.isOpen, position])
+
   if (!addMenu.isOpen || !position) return null
 
   const { x: flowX, y: flowY } = position
@@ -237,8 +243,18 @@ const AddNodeMenu = () => {
   const DEFAULT_HEIGHT = 450
   const actualHeight = menuRef.current?.offsetHeight || DEFAULT_HEIGHT
 
+  // The menu sits inside the canvas, so measure that box, not the window.
+  const area = menuRef.current?.offsetParent as HTMLElement | null
+  const areaWidth = area?.clientWidth ?? window.innerWidth
+  const areaHeight = area?.clientHeight ?? window.innerHeight
+  const MENU_WIDTH = 420
+  const ASK_BAR_SPACE = 96 // keep clear of the Ask AI bar at the bottom
+  const minLeft = PADDING + MENU_WIDTH / 2
+  const maxLeft = Math.max(minLeft, areaWidth - PADDING - MENU_WIDTH / 2)
+  const left = Math.min(Math.max(screenX, minLeft), maxLeft)
+
   // Calculate available space
-  const spaceBelow = window.innerHeight - screenY - PADDING
+  const spaceBelow = areaHeight - ASK_BAR_SPACE - screenY - PADDING
   const spaceAbove = screenY - PADDING
 
   let top: number
@@ -247,12 +263,20 @@ const AddNodeMenu = () => {
 
   // Prefer placing below if it fits, or if there's more space below than above
   if (spaceBelow >= actualHeight || spaceBelow >= spaceAbove) {
-    top = screenY + PADDING
-    maxHeight = Math.min(spaceBelow - PADDING, 450)
+    maxHeight = Math.min(
+      Math.max(spaceBelow, 320),
+      450,
+      areaHeight - ASK_BAR_SPACE - PADDING * 2,
+    )
+    // Too little room below: slide the menu up so all of it stays visible.
+    top = Math.max(
+      PADDING,
+      Math.min(screenY + PADDING, areaHeight - ASK_BAR_SPACE - maxHeight),
+    )
     transformOrigin = 'top center'
   } else {
     maxHeight = Math.min(spaceAbove - PADDING, 450)
-    top = screenY - PADDING - maxHeight
+    top = Math.max(PADDING, screenY - PADDING - maxHeight)
     transformOrigin = 'bottom center'
   }
 
@@ -315,7 +339,8 @@ const AddNodeMenu = () => {
     {
       bgColor: 'bg-green-2',
       category: 'agents',
-      description: 'Accounts Payable automation',
+      // Also called "AP Invoice" in the design: both names find it.
+      description: 'AP Invoice · Accounts Payable automation',
       icon: 'lucide:receipt-text',
       iconColor: '#059669',
       label: 'AP Agent',
@@ -508,9 +533,11 @@ const AddNodeMenu = () => {
   const suggestedLabel = suggestedItem?.label ?? ''
 
   const filteredIntegrations = integrations.filter((item) => {
-    const matchesSearch = item.label
-      .toLowerCase()
-      .includes(search.toLowerCase())
+    const query = search.toLowerCase()
+    const matchesSearch =
+      item.label.toLowerCase().includes(query) ||
+      (item.toolType === NODE_TOOL_TYPE.AP_AGENT &&
+        'ap invoice'.includes(query))
     const matchesTab = activeTab === 'explore' || item.category === activeTab
     return matchesSearch && matchesTab
   })
@@ -529,8 +556,8 @@ const AddNodeMenu = () => {
       className='animate-in fade-in zoom-in-95 flex w-[420px] flex-col overflow-hidden rounded-xl bg-surface font-sans shadow-2xl ring-1 ring-black/5 duration-200'
       ref={menuRef}
       style={{
-        left: screenX,
-        maxHeight: maxHeight,
+        left,
+        maxHeight,
         position: 'absolute',
         top: top,
         transform: 'translateX(-50%)',

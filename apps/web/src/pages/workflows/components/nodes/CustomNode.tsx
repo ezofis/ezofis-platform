@@ -86,10 +86,10 @@ const CustomNode = ({ data, id, selected }: NodeProps) => {
 
       {/* Things still to set on this step */}
       {fixCount > 0 && (
-        <div className='animate-in fade-in zoom-in-90 absolute -top-2.5 -right-2.5 z-20 duration-200'>
+        <div className='animate-in fade-in zoom-in-90 absolute -top-3 -right-3 z-20 duration-200'>
           <span
             aria-label={t`${fixCount} to fix`}
-            className='flex size-5 items-center justify-center rounded-full border-2 border-surface bg-orange-9 text-11 font-bold text-white shadow-sm'
+            className='flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-orange-9 px-1 text-11 leading-none font-bold text-white'
             title={t`Open the step to see what to fix`}
           >
             {fixCount}
