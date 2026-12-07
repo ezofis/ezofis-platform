@@ -398,9 +398,13 @@ async def _editor_view(repo: Any, agent: dict[str, Any]) -> dict[str, Any]:
     head = await drafts.head(str(agent["id"]))
     live = await repo.get_version(str(agent["current_version_id"])) if agent.get("current_version_id") else None
     sections = {s: await section_value(repo, head, s) for s in READ_SECTIONS}
+    writable = list(WRITE_SECTIONS)
+    if sections["chat"] is None:  # only a chat agent has chat settings
+        del sections["chat"]
+        writable.remove("chat")
     return {"agent": {"slug": agent["slug"], "name": agent["name"], "kind": agent["kind"]}, "etag": etag_of(head),
             "head": _version_view(head, agent.get("current_version_id")), "live": _version_view(live, agent.get("current_version_id")) if live else None,
-            "pending_draft": head["state"] == "draft", "save": await save_mode(repo, agent), "writable_sections": list(WRITE_SECTIONS), "sections": sections}
+            "pending_draft": head["state"] == "draft", "save": await save_mode(repo, agent), "writable_sections": writable, "sections": sections}
 
 
 @router.get("/tenants/{tenant_id}/agents/{slug}/draft")

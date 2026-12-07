@@ -47505,6 +47505,10 @@
               "type": "string"
             },
             "nullable": true
+          },
+          "kind": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
