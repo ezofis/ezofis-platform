@@ -66,7 +66,7 @@ export default function McpConnectFlow() {
               className={cn(
                 'flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-all duration-200 active:scale-[0.99]',
                 client === a.id
-                  ? 'border-primary-6 bg-primary-2'
+                  ? 'border-primary-9 bg-primary-2 shadow-sm ring-1 ring-primary-9/30'
                   : 'border-gray-4 bg-surface hover:border-primary-5',
               )}
               onClick={() => setClient(a.id)}
