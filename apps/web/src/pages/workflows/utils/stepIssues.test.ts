@@ -85,6 +85,11 @@ describe('countStepIssues', () => {
     expect(countStepIssues(set, [set], [{ id: 'e', source: 's' }])).toBe(0)
   })
 
+  it('flags a Slack step with nothing after it', () => {
+    const slack = node('s', { toolType: 'slack' })
+    expect(countStepIssues(slack, [slack], [])).toBe(1)
+  })
+
   it('flags a condition with no path out', () => {
     const cond = node('c', { toolType: 'condition' })
     expect(countStepIssues(cond, [cond], [])).toBe(1)

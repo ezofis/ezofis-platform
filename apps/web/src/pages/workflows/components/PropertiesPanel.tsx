@@ -686,6 +686,28 @@ function PropertiesPanel({
     return shellPanel(<AgentNodeNodeSettings chrome={chrome} node={node} />)
   }
 
+  // Slack, Teams and any step without settings of its own: only data sync
+  // and routes, in the same tabbed panel.
+  if (node) {
+    const subtitle =
+      toolType === NODE_TOOL_TYPE.SLACK
+        ? t`Slack · message step`
+        : toolType === NODE_TOOL_TYPE.TEAMS
+          ? t`Teams · message step`
+          : t`Step`
+    return shellPanel(
+      <SectionTabsPanel
+        chrome={chrome}
+        node={node}
+        sections={[]}
+        subtitle={subtitle}
+        withPage={false}
+      >
+        <ConnectionsRouting node={node} />
+      </SectionTabsPanel>,
+    )
+  }
+
   return (
     <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
       <PanelResizeHandle />

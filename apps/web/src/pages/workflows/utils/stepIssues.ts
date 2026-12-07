@@ -118,6 +118,8 @@ export function countStepIssues(
   // Steps in the section-tabs panel: the panel flags a missing route.
   if (
     toolType === NODE_TOOL_TYPE.CONDITION ||
+    toolType === NODE_TOOL_TYPE.SLACK ||
+    toolType === NODE_TOOL_TYPE.TEAMS ||
     toolType === NODE_TOOL_TYPE.CLASSIFICATION_AGENT ||
     toolType === NODE_TOOL_TYPE.DOCUMENT_GENERATE_AGENT ||
     toolType === NODE_TOOL_TYPE.FTP_AGENT ||
