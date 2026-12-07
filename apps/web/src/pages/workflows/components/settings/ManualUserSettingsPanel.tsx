@@ -9,6 +9,7 @@ import { getGroups, getUsers } from '@/api/v6/user'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import InputCheckbox from '@/components/base/inputs/InputCheckbox'
+import InputSwitch from '@/components/base/inputs/InputSwitch'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
 import { hasNoEmailOptions } from '@/pages/workflows/utils/dynamicUserFields'
 import {
@@ -24,6 +25,7 @@ import {
 } from '@/pages/workflows/utils/slaSettings'
 import useDefaultSectionOpen from '@/pages/workflows/utils/useDefaultSectionOpen'
 import { normalizeInitiateUsing } from '@/pages/workflows/utils/validateWorkflowSettings'
+import cn from '@/utils/cn'
 import type { PanelChrome, PanelIssue, PanelTab } from '../panel-shell/types'
 import type {
   HumanTaskIssueCode,
@@ -54,7 +56,9 @@ import {
   hasActionsSetUp,
   hasAfterSetUp,
 } from './manual-user/humanTaskIssues'
+import RequestNumberPreview from './manual-user/RequestNumberPreview'
 import SecurityTab from './manual-user/SecurityTab'
+import StartEmailCard from './manual-user/StartEmailCard'
 import StartSourceCard from './manual-user/StartSourceCard'
 import WorkflowInitiatorTab from './manual-user/WorkflowInitiatorTab'
 
@@ -507,6 +511,7 @@ export default function ManualUserSettingsPanel({
   const [activeTab, setActiveTab] = useState<HumanTaskTab>(
     isStart ? 'start' : 'people',
   )
+  const [startMoreOpen, setStartMoreOpen] = useState(false)
   const initiateType = normalizeInitiateUsing(
     useWorkflowStore((state) => state.initiateUsing),
   )
@@ -517,8 +522,12 @@ export default function ManualUserSettingsPanel({
 
   // Save found an incomplete SLA: show the Deadline tab, where the errors are.
   useEffect(() => {
-    if (showSlaErrors) setActiveTab('deadline')
-  }, [showSlaErrors])
+    if (!showSlaErrors) return
+    if (isStart) {
+      setActiveTab('start')
+      setStartMoreOpen(true)
+    } else setActiveTab('deadline')
+  }, [showSlaErrors, isStart])
 
   const outgoingRouteCount = liveEdges.filter(
     (e) => e.source === currentNode?.id,
@@ -571,32 +580,48 @@ export default function ManualUserSettingsPanel({
       ].filter((i): i is PanelIssue<HumanTaskTab> => i !== null)
   const allIssues = [...startIssues, ...issues]
 
-  const tabs: PanelTab<HumanTaskTab>[] = [
-    ...(isStart
-      ? [{ id: 'start' as const, label: t`Start`, state: 'done' as const }]
-      : []),
-    {
-      id: 'people',
-      label: isStart ? t`Who starts it` : t`People`,
-      state: 'done',
-    },
-    {
-      id: 'actions',
-      label: t`Actions`,
-      state: hasActionsSetUp(nodeData) ? 'done' : 'off',
-    },
-    {
-      id: 'deadline',
-      label: t`Deadline`,
-      state: nodeData.SlaSettings ? 'done' : 'off',
-    },
-    {
-      id: 'after',
-      label: t`After`,
-      state: hasAfterSetUp(nodeData) ? 'done' : 'off',
-    },
-    { count: outgoingRouteCount, id: 'routes', label: t`Routes` },
-  ]
+  const tabs: PanelTab<HumanTaskTab>[] = isStart
+    ? [
+        { id: 'start', label: t`Start`, state: 'done' },
+        { id: 'people', label: t`Who starts it`, state: 'done' },
+        { id: 'email', label: t`Email` },
+        { count: outgoingRouteCount, id: 'routes', label: t`Routes` },
+      ]
+    : [
+        { id: 'people', label: t`People`, state: 'done' },
+        {
+          id: 'actions',
+          label: t`Actions`,
+          state: hasActionsSetUp(nodeData) ? 'done' : 'off',
+        },
+        {
+          id: 'deadline',
+          label: t`Deadline`,
+          state: nodeData.SlaSettings ? 'done' : 'off',
+        },
+        {
+          id: 'after',
+          label: t`After`,
+          state: hasAfterSetUp(nodeData) ? 'done' : 'off',
+        },
+        { count: outgoingRouteCount, id: 'routes', label: t`Routes` },
+      ]
+  // The start step has no Actions, Deadline or After tab: those settings sit
+  // on Who starts it (what they fill in) and under More options on Start.
+  const startTabFor = (tab: HumanTaskTab): HumanTaskTab =>
+    tab === 'actions'
+      ? 'people'
+      : tab === 'deadline' || tab === 'after'
+        ? 'start'
+        : tab
+  const shellIssues = isStart
+    ? allIssues.map((i) => ({ ...i, tab: startTabFor(i.tab) }))
+    : allIssues
+  const showActions =
+    activeTab === 'actions' || (isStart && activeTab === 'people')
+  const showMore = isStart && activeTab === 'start' && startMoreOpen
+  const showDeadline = activeTab === 'deadline' || showMore
+  const showAfter = activeTab === 'after' || showMore
 
   if (chrome && currentNode) {
     return (
@@ -604,18 +629,64 @@ export default function ManualUserSettingsPanel({
         activeTab={activeTab}
         chrome={chrome}
         edited={edited}
-        issues={allIssues}
+        issues={shellIssues}
         subtitle={isStart ? t`Starts this workflow` : t`Human task`}
         tabs={tabs}
         onTabChange={setActiveTab}
       >
         {activeTab === 'start' && (
+          <>
+            <PanelCard
+              description={t`How a new request begins, and the form it fills in.`}
+              icon='lucide:play'
+              title={t`How can a request start?`}
+            >
+              <StartSourceCard />
+            </PanelCard>
+            <PanelCard
+              description={t`A request can't be submitted without at least one attachment, for example the invoice.`}
+              icon='lucide:paperclip'
+              title={t`Ask for a file`}
+            >
+              <div className='flex items-center justify-between gap-3'>
+                <span className='text-13 text-gray-12'>
+                  {t`Require an attachment to start a request`}
+                </span>
+                <InputSwitch
+                  aria-label={t`Require an attachment to start a request`}
+                  checked={!!nodeData.documentRequired}
+                  onChange={(checked) =>
+                    updateNodeData('documentRequired', checked)
+                  }
+                />
+              </div>
+            </PanelCard>
+            {previewOn && <RequestNumberPreview />}
+            <button
+              aria-expanded={startMoreOpen}
+              className='flex items-center gap-1.5 self-start rounded-lg py-1 text-13 font-medium text-gray-11 transition-colors hover:text-primary-9 active:scale-[0.98]'
+              type='button'
+              onClick={() => setStartMoreOpen((o) => !o)}
+            >
+              <Icon
+                name='lucide:chevron-right'
+                className={cn(
+                  'size-4 transition-transform duration-200',
+                  startMoreOpen && 'rotate-90',
+                )}
+              />
+              {t`More options: deadline and after they submit`}
+            </button>
+          </>
+        )}
+
+        {activeTab === 'email' && (
           <PanelCard
-            description={t`How a new request begins, and the form it fills in.`}
-            icon='lucide:play'
-            title={t`How can a request start?`}
+            description={t`Emails sent to these mailboxes start a request and fill in the same form.`}
+            icon='lucide:mail'
+            title={t`Mailboxes to watch`}
           >
-            <StartSourceCard />
+            <StartEmailCard />
           </PanelCard>
         )}
 
@@ -651,12 +722,20 @@ export default function ManualUserSettingsPanel({
           </>
         )}
 
-        {activeTab === 'actions' && (
+        {showActions && (
           <>
             <PanelCard
-              description={t`What the person must do on the request before they can act.`}
               icon='lucide:file-check-2'
-              title={t`Before they act on the request`}
+              description={
+                isStart
+                  ? t`What they must do before they can submit the request.`
+                  : t`What the person must do on the request before they can act.`
+              }
+              title={
+                isStart
+                  ? t`Before they submit`
+                  : t`Before they act on the request`
+              }
             >
               <div className='flex flex-col gap-2.5'>
                 <RequirementRows {...sectionProps} />
@@ -686,7 +765,7 @@ export default function ManualUserSettingsPanel({
           </>
         )}
 
-        {activeTab === 'deadline' && (
+        {showDeadline && (
           <PanelCard
             description={t`Set a time limit, and who to remind or hand it to when it runs out.`}
             icon='lucide:timer'
@@ -696,7 +775,7 @@ export default function ManualUserSettingsPanel({
           </PanelCard>
         )}
 
-        {activeTab === 'after' && (
+        {showAfter && (
           <>
             <PanelCard
               description={t`Made when they act, and added to the request's attachments.`}

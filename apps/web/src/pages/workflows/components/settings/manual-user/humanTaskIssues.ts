@@ -19,7 +19,7 @@ export type HumanTaskIssueCode =
   | 'usersMissing'
 
 export type HumanTaskTab =
-  'actions' | 'after' | 'deadline' | 'people' | 'routes' | 'start'
+  'actions' | 'after' | 'deadline' | 'email' | 'people' | 'routes' | 'start'
 
 interface Input {
   data: Record<string, unknown>
