@@ -69,7 +69,7 @@ Known differences from the old agent:
   The old agent also gives a description 100 for a pair its own model made; here the model's similarity is used.
 - Line pairing is the model's (`po_line`); the old agent paired by description and, for kits, by its own model. The back order adds
   up every invoice line billed against a PO line; the old agent took one invoice line per PO line (a kit's first piece).
-- Duplicates: an earlier ticket of this workflow with the same invoice number and supplier (the old agent also looked at its own run
+- Duplicates: an earlier ticket of this workflow with the same invoice number (the platform also marks it from the `search_tickets` hits it keeps in `searches`, field `ap_duplicate_of`, so a model that misses it cannot drop the duplicate) (the old agent also looked at its own run
   history and an invoice-history API). A possible duplicate needs a very similar number from the same supplier with the same total.
 - Without a vendor master chosen for the workflow and without a PO, the supplier is UNVERIFIED (the old agent could ask a vendor-master
   API). With one, the vendor master result replaces the PO supplier check in `supplier_validation` (as the old agent's vendor master did).

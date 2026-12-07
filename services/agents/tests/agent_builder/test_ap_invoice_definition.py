@@ -31,7 +31,9 @@ MODEL_KEYS = {"doc_type", "reason", "ai_insight", "confidence", "invoice", "po",
 COMPUTED_KEYS = {"decision", "ap_label", "ap_payment_terms", "ap_extracted", "ap_result", "ap_inv_amount", "ap_total_delta", "ap_total_score",
                  "ap_vendor_score", "ap_has_line_rows", "ap_line_average", "ap_score_raw", "ap_score", "po_decision", "ap_field_matching",
                  "ap_line_matching", "ap_po_row", "ap_terms_raw", "ap_due_from_terms", "ap_due_date", "ap_supplier_status",
-                 "ap_vendor_master_status", "ap_supplier_validation", "ap_invoice_errors", "ap_missing_lines", "ap_back_order", "ap_checked_decision"}
+                 "ap_vendor_master_status", "ap_supplier_validation", "ap_invoice_errors", "ap_missing_lines", "ap_back_order", "ap_checked_decision",
+                 "ap_duplicate_of"}
+TOOL_KEYS = {"searches"}  # filled by the platform from the run's search_tickets calls (``from_tool``)
 VALIDATORS = {"A1-NON-INVOICE-NO-LINES", "A1-LINE-HAS-CONTENT", "A1-INVOICE-HAS-NUMBER-OR-TOTAL", "A1-NO-LABEL-IN-ADDRESS",
               "A1-NO-LABEL-IN-BUYER", "A1-VENDOR-ADDRESS-NOT-BILL-TO",
               "A2-NON-INVOICE-NO-PO", "A2-NO-PO-IS-EMPTY", "A2-PO-LOOKED-UP", "A2-FOUND-PO-HAS-NUMBER", "A2-PO-LINE-EXISTS", "A2-NO-PO-LINE-NO-SIMILARITY",
@@ -159,8 +161,9 @@ def test_directory_loader_is_stable():
 def test_output_schema_model_part_and_computed_part():
     s = definition().output.json_schema
     jsonschema.Draft202012Validator.check_schema(s)
-    assert set(s["required"]) == MODEL_KEYS and set(s["properties"]) == MODEL_KEYS | COMPUTED_KEYS
+    assert set(s["required"]) == MODEL_KEYS and set(s["properties"]) == MODEL_KEYS | COMPUTED_KEYS | TOOL_KEYS
     assert all(s["properties"][k].get("computed") for k in COMPUTED_KEYS)
+    assert s["properties"]["searches"]["from_tool"] == "search_tickets"
     assert s["properties"]["decision"]["enum"] == DECISIONS
     # What the model is asked for: no decision, no AP result, no scores, no line numbers.
     model = strip_computed_schema(s)
@@ -315,6 +318,40 @@ async def test_duplicate_and_non_invoice_decisions():
     assert (await V.finalized(out))["decision"] == "DUPLICATE"
     done = await V.finalized(other_output())
     assert done["decision"] == "NON_INVOICE" and done["ap_label"] == "Non-Invoice"
+
+
+def search(match: dict[str, Any], count: int) -> dict[str, Any]:
+    """One search_tickets call as the platform keeps it (``searches``)."""
+    return {"arguments": {"match": match}, "result": {"found": count > 0, "count": count, "tickets": [{"id": "t1"}] * count}}
+
+
+async def test_earlier_ticket_with_the_same_invoice_number_is_a_duplicate_even_when_the_model_missed_it():
+    out = invoice_output()  # the model left duplicate.duplicate_of empty
+    out["searches"] = [search({"Invoice No": " inv-1001 "}, 1)]
+    done = await V.finalized(out)
+    assert done["ap_duplicate_of"] == "INV-1001" and done["decision"] == "DUPLICATE" and done["ap_label"] == "Duplicate"
+    assert done["reason"].startswith("Duplicate of an earlier ticket with invoice number INV-1001. ")
+
+
+async def test_a_search_with_no_hit_or_another_number_is_not_a_duplicate():
+    for searches in ([search({"Invoice No": "INV-1001"}, 0)], [search({"Invoice No": "INV-9999"}, 2)], [search({"PO Number": "PO-500"}, 3)], []):
+        out = invoice_output()
+        out["searches"] = searches
+        done = await V.finalized(out)
+        assert done["ap_duplicate_of"] == "" and done["decision"] == "MATCHED", searches
+        assert not done["reason"].startswith("Duplicate of")
+
+
+async def test_the_model_s_own_duplicate_is_kept_and_a_non_invoice_is_never_a_duplicate():
+    out = invoice_output()
+    out["duplicate"]["duplicate_of"] = "INV-1001"
+    out["searches"] = [search({"Invoice No": "INV-1001"}, 1)]
+    done = await V.finalized(out)
+    assert done["ap_duplicate_of"] == "INV-1001" and not done["reason"].startswith("Duplicate of")  # the model said it already
+    other = other_output()
+    other["searches"] = [search({"Invoice No": "INV-1001"}, 1)]
+    done = await V.finalized(other)
+    assert done["ap_duplicate_of"] == "" and done["decision"] == "NON_INVOICE"
 
 
 # ------------------------------------------------------------------ the AP result (parity with the old AP agent)

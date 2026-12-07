@@ -298,6 +298,8 @@ required_tools: [derive_variant]     # optional, default []
 
 A property marked `computed` in the output schema (any depth) is filled by the platform, so it is not shown to the model in the output contract, is not required, and is silently dropped if the model sends it anyway (trace step `request.event = "computed_fields_ignored"`, with the paths). Unknown fields still fail the schema check. The platform fills the computed fields before the validators run, so validators can read them. Exception: a computed field whose expression reads itself (`clip(note, 120)`) is model input that the platform adjusts, so it stays in the contract.
 
+A top-level property marked `"from_tool": "<tool>"` (one of the agent's tools, not `submit_output`, not also `computed`) is filled by the platform with that tool's successful calls in the run: a list of `{arguments, result}`, oldest first, the last 10 kept, `[]` when it was not called. Like a computed field it is not shown to the model and is replaced if the model sends it. It is filled before the computed fields and validators run, so they can rely on what a tool really returned (the AP Invoice duplicate check reads its `search_tickets` hits this way instead of trusting the model to copy them).
+
 ## `find_record` (entries of the tenant's own master forms, read only)
 
 ```yaml

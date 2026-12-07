@@ -32,11 +32,12 @@
         "NON_INVOICE"
       ],
       "description": "Platform-computed: the AP decision that routes the ticket. NON_INVOICE for a non-invoice; for an invoice DUPLICATE, else the PO match decision after the supplier check and the possible-duplicate cap. Do not send it.",
-      "computed": "doc_type == 'other' ? 'NON_INVOICE' : (duplicate.duplicate_of != '' ? 'DUPLICATE' : ap_checked_decision)"
+      "computed": "doc_type == 'other' ? 'NON_INVOICE' : (ap_duplicate_of != '' ? 'DUPLICATE' : ap_checked_decision)"
     },
     "reason": {
       "type": "string",
-      "description": "One or two sentences a Verifier can act on: what the document is and why this decision."
+      "description": "One or two sentences a Verifier can act on: what the document is and why this decision. (When the earlier-ticket search found this invoice number and you did not say so, the platform puts 'Duplicate of ...' in front.)",
+      "computed": "ap_duplicate_of != '' && duplicate.duplicate_of == '' ? 'Duplicate of an earlier ticket with invoice number ' + ap_duplicate_of + '. ' + reason : reason"
     },
     "ai_insight": {
       "type": "string",
@@ -779,7 +780,7 @@
     },
     "ap_invoice_errors": {
       "type": "object",
-      "computed": "duplicate.duplicate_of == '' ? {'severity': 'NONE', 'detected': false, 'duplicate_of': null, 'errors': []} : {'severity': 'DUPLICATE', 'detected': true, 'duplicate_of': duplicate.duplicate_of, 'errors': [{'code': 'DUPLICATE_INVOICE', 'message': 'Duplicate of ' + duplicate.duplicate_of + '.', 'possible_duplicate_of': duplicate.duplicate_of}]}",
+      "computed": "ap_duplicate_of == '' ? {'severity': 'NONE', 'detected': false, 'duplicate_of': null, 'errors': []} : {'severity': 'DUPLICATE', 'detected': true, 'duplicate_of': ap_duplicate_of, 'errors': [{'code': 'DUPLICATE_INVOICE', 'message': 'Duplicate of ' + ap_duplicate_of + '.', 'possible_duplicate_of': ap_duplicate_of}]}",
       "description": "Platform-computed: the AP result's invoice_errors block.",
       "x-display": {
         "hidden": true
@@ -805,6 +806,25 @@
       "type": "string",
       "computed": "ap_supplier_status == 'MISMATCH' ? 'NOT_MATCHED' : (po_decision == 'MATCHED' && duplicate.possible_duplicate_of != '' ? 'PARTIALLY_MATCHED' : po_decision)",
       "description": "Platform-computed: the PO decision after the supplier check and the possible-duplicate cap.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "searches": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "from_tool": "search_tickets",
+      "description": "Platform-filled: what search_tickets returned in this run (each call's arguments and answer). Do not send it.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_duplicate_of": {
+      "type": "string",
+      "computed": "doc_type == 'other' || invoice.invoice_number == '' ? '' : (duplicate.duplicate_of != '' ? duplicate.duplicate_of : (type(searches) == list && searches.exists(s, has(s.result.count) && s.result.count > 0 && has(s.arguments.match) && s.arguments.match.exists(k, same_text(string(s.arguments.match[k]), invoice.invoice_number))) ? invoice.invoice_number : ''))",
+      "description": "Platform-computed: the invoice number this invoice duplicates. The model's duplicate.duplicate_of, else this invoice's number when the run's earlier-ticket search (searches) found a ticket with exactly this invoice number (the old AP agent's rule: the same invoice number is a duplicate). Empty when none.",
       "x-display": {
         "hidden": true
       }
