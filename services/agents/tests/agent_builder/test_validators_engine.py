@@ -466,3 +466,51 @@ def test_same_text_ignores_case_and_spaces_but_never_matches_empty(engine):
     ctx = EvalContext(tenant_id="t")
     for a, b, want in (("INV-1001", " inv-1001 ", True), ("INV  10 01", "inv 10 01", True), ("INV-1001", "INV-1002", False), ("", "", False), (" ", "", False)):
         assert compute_fields(vs.schema, {"a": a, "b": b, "same": False}, engine, ctx).output["same"] is want, (a, b)
+
+
+@pytest.mark.parametrize(
+    "text, dmy, mdy",
+    [
+        ("12/05/26", "2026-05-12", "2026-12-05"),       # both parts <= 12: the order decides
+        ("20/05/26", "2026-05-20", "2026-05-20"),       # a part over 12 decides by itself
+        ("05/20/2026", "2026-05-20", "2026-05-20"),
+        ("05.12.2026", "2026-12-05", "2026-05-12"),
+        ("2026-12-05", "2026-12-05", "2026-12-05"),
+        ("05-Dec-26", "2026-12-05", "2026-12-05"),
+        ("December 5, 2026", "2026-12-05", "2026-12-05"),
+        ("5 Dec 2026", "2026-12-05", "2026-12-05"),
+        ("Dec 052026", "2026-12-05", "2026-12-05"),   # OCR joined the day and the year
+        ("Dec 2026", "", ""),                          # no day
+        ("31/02/26", "", ""),                           # not a real date
+        ("Net 30", "", ""),
+        ("", "", ""),
+    ],
+)
+def test_iso_date_reads_printed_dates(engine, text, dmy, mdy):
+    schema = OutputSchema({"type": "object", "properties": {"t": {"type": "string"},
+                                                            "d": {"type": "string", "computed": "iso_date(t, 'DMY')"},
+                                                            "m": {"type": "string", "computed": "iso_date(t, 'MDY')"}}})
+    vs = ValidatorSet.compile([], schema, engine)
+    from app.agent_builder.validators.computed import compute_fields
+
+    out = compute_fields(vs.schema, {"t": text, "d": "", "m": ""}, engine, EvalContext(tenant_id="t")).output
+    assert (out["d"], out["m"]) == (dmy, mdy)
+
+
+def test_date_order_and_add_days(engine):
+    schema = OutputSchema({"type": "object", "properties": {
+        "dates": {"type": "array", "items": {"type": "string"}},
+        "order": {"type": "string", "computed": "date_order(dates, 'DMY')"},
+        "due": {"type": "string", "computed": "add_days('2026-12-05', 31)"},
+        "bad": {"type": "string", "computed": "add_days('12/05/26', 3)"}}})
+    vs = ValidatorSet.compile([], schema, engine)
+    from app.agent_builder.validators.computed import compute_fields
+
+    def run(dates):
+        return compute_fields(vs.schema, {"dates": dates, "order": "", "due": "", "bad": "x"}, engine, EvalContext(tenant_id="t")).output
+
+    assert run(["05/20/26", "12/05/26"])["order"] == "MDY"
+    assert run(["25/12/26"])["order"] == "DMY"
+    assert run(["12/05/26", "", "2026-12-05"])["order"] == "DMY"  # nothing shows the order: the default
+    out = run([])
+    assert (out["due"], out["bad"]) == ("2027-01-05", "")

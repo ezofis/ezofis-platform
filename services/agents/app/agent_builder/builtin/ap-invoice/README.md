@@ -38,7 +38,7 @@ duplicate check searches it with `search_tickets` by the form's invoice number f
 - **The model** reads the invoice, looks up the PO with `find_record` by the invoice's PO number, copies it into `po`, pairs each invoice
   line with a PO line (`po_line`) and judges two similarities: the supplier (`vendor_similarity`) and each line's description
   (`description_similarity`). It searches earlier tickets for a duplicate (`duplicate`), and turns the payment terms into a basis and a
-  number of days (`terms`) and the invoice date into YYYY-MM-DD. It does not send the decision.
+  number of days (`terms`). It writes the dates exactly as printed. It does not send the decision.
 - **The platform** (computed fields, the same rules as the old `po_match`) works out every score and the decision:
   - number score (`_field_score`): both missing 100, one missing 0, within 1 % 100, within 5 % 80, else 0;
   - line score: the average of description, quantity, price and amount (0 without a PO line);
@@ -52,8 +52,10 @@ duplicate check searches it with `search_tickets` by the form's invoice number f
     PO decision after the supplier check, with a possible duplicate lowering MATCHED to PARTIALLY_MATCHED;
   - back order (`backorder_detect`): PO lines the invoice does not bill (NO_MATCHING_INVOICE_LINE) or bills short (SHORT_SHIP), only
     when the PO matched at least partially; the recommendation is then WAIT_FOR_BALANCE (it does not change the decision);
-  - payment terms and due date (`payment_terms`): the invoice's terms, else the PO's; the due date is the invoice date plus the days,
-    else the printed due date.
+  - dates: the printed invoice, due and PO dates become YYYY-MM-DD with one fixed rule (`iso_date`): a numeric date with both parts
+    <= 12 (12/05/26) is read in the order the document's other dates show (a part over 12), else day first; not a real date = empty;
+  - payment terms and due date (`payment_terms`): the invoice's terms, else the PO's; the due date is the printed due date (as
+    YYYY-MM-DD) when there is one, else the invoice date plus the days.
   - a gross PO amount (`total_is_gross`) is compared with the invoice's amount before tax (the subtotal, else total minus tax).
 
 ## The AP result (`ap_result`)
