@@ -1034,19 +1034,9 @@ const QuestionCard = ({
               )}
             </div>
           ) : (question.type as string) === 'LABEL' ? (
-            <div className='w-full py-1'>
-              <div className='flex items-start gap-2 rounded-lg border border-blue-2 bg-blue-2/30 p-3 text-[12px] leading-relaxed text-gray-11'>
-                <Icon
-                  className='mt-0.5 shrink-0 text-blue-9'
-                  height={14}
-                  name='lucide:info'
-                  width={14}
-                />
-                <p>
-                  This is an informational label or instruction block that
-                  provides guidance without requiring input.
-                </p>
-              </div>
+            // Drawn as on the request: the field name is the caption.
+            <div className='w-full py-1 text-13 font-bold text-gray-13'>
+              {question.label || 'Label'}
             </div>
           ) : (question.type as string) === 'SINGLE_SELECT' ? (
             <div
