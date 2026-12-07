@@ -4,7 +4,6 @@ import { useState } from 'react'
 import { mcpApi, mcpKeys } from '@/api/v6/mcp'
 import Badge from '@/components/base/Badge'
 import IconButton from '@/components/base/button/IconButton'
-import Icon from '@/components/base/icon/Icon'
 import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
 import Tab from '@/components/base/tabs/Tab'
 import Tabs from '@/components/base/tabs/Tabs'
@@ -79,12 +78,14 @@ export default function McpSettings({
       <SettingsPageHeader
         title={t`MCP (coding assistants)`}
         actions={
-          isTenantAdmin ? (
-            <InputSegmentedControl
-              className='w-72 max-w-full'
-              options={views}
-              value={views.find((v) => v.id === view) ?? views[0]}
-              onChange={(o) => switchView(o.id as View)}
+          settings.data ? (
+            <Badge
+              color={settings.data.enabled ? 'green' : 'gray'}
+              label={
+                settings.data.enabled
+                  ? t`On for your organization`
+                  : t`Off for your organization`
+              }
             />
           ) : undefined
         }
@@ -98,23 +99,8 @@ export default function McpSettings({
               variant='ghost'
               onClick={onBack}
             />
-            <span className='flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-3 text-primary-11'>
-              <Icon className='size-5' name='lucide:code-xml' />
-            </span>
             <div className='min-w-0'>
-              <div className='flex flex-wrap items-center gap-2'>
-                <h1 className='text-sm font-semibold text-gray-12'>{t`MCP connections`}</h1>
-                {settings.data ? (
-                  <Badge
-                    color={settings.data.enabled ? 'green' : 'gray'}
-                    label={
-                      settings.data.enabled
-                        ? t`On for your organization`
-                        : t`Off for your organization`
-                    }
-                  />
-                ) : null}
-              </div>
+              <h1 className='text-sm font-semibold text-gray-12'>{t`MCP connections`}</h1>
               <p className='text-12 text-gray-10'>
                 {t`Let coding assistants such as Claude Code, Codex and GitHub Copilot use EZOFIS for you, with your permissions.`}
               </p>
@@ -123,7 +109,7 @@ export default function McpSettings({
         }
         onBack={onBack}
       />
-      <div className='shrink-0 border-b border-gray-3 bg-surface px-4'>
+      <div className='flex shrink-0 flex-wrap items-center justify-between gap-x-4 border-b border-gray-3 bg-surface px-4'>
         <Tabs value={tab} onChange={(v) => v && setTab(v as TabId)}>
           {view === 'admin' ? (
             <Tab label={t`Set up`} value='setup' />
@@ -133,6 +119,14 @@ export default function McpSettings({
           {showApps ? <Tab label={t`Connected apps`} value='apps' /> : null}
           {isTenantAdmin ? <Tab label={t`Activity`} value='activity' /> : null}
         </Tabs>
+        {isTenantAdmin ? (
+          <InputSegmentedControl
+            className='my-2 w-72 max-w-full'
+            options={views}
+            value={views.find((v) => v.id === view) ?? views[0]}
+            onChange={(o) => switchView(o.id as View)}
+          />
+        ) : null}
       </div>
       <main
         className='ez-scrollbar min-h-0 flex-1 overflow-y-auto bg-[var(--surface)] px-4 py-4'

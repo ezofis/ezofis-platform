@@ -93,11 +93,13 @@ export default function McpOrganizationSettings() {
   const accepted = Boolean(ackBy) && !showTick
   const ackAt = data.acknowledgedAt ? labels.date(data.acknowledgedAt) : ''
 
-  const picked = form.toolsets.length
-  const total = MCP_TOOLSETS.length
-  const allTools = picked === total
   // Roles and toolsets only matter once MCP is on, so they wait for step 1.
+  // While MCP is off they show unticked; the saved choices come back when it
+  // is switched on, and nothing is lost if the admin saves with it off.
   const locked = !form.enabled
+  const total = MCP_TOOLSETS.length
+  const picked = locked ? 0 : form.toolsets.length
+  const allTools = picked === total
   const dirty = isDirty(data, form)
 
   return (
@@ -168,14 +170,14 @@ export default function McpOrganizationSettings() {
       <McpStepCard
         description={t`People in these roles can make MCP keys. What they can do with a key is still decided by their other permissions. No role has it until you tick it.`}
         disabled={locked}
-        done={form.roleIds.length > 0}
+        done={!locked && form.roleIds.length > 0}
         step={2}
         title={t`Who can connect`}
       >
         {data.roles.length ? (
           <div className='flex flex-wrap gap-2' data-testid='mcp-roles'>
             {data.roles.map((role) => {
-              const on = form.roleIds.includes(role.id)
+              const on = !locked && form.roleIds.includes(role.id)
               return (
                 <div
                   key={role.id}
@@ -223,7 +225,7 @@ export default function McpOrganizationSettings() {
         <div className='grid gap-2 md:grid-cols-3' data-testid='mcp-toolsets'>
           {MCP_TOOLSETS.map((name) => (
             <InputCheckbox
-              checked={form.toolsets.includes(name)}
+              checked={!locked && form.toolsets.includes(name)}
               disabled={busy || locked}
               key={name}
               label={labels.toolset[name]}
@@ -234,7 +236,7 @@ export default function McpOrganizationSettings() {
           ))}
         </div>
         <SettingSwitchRow
-          checked={form.readOnlyKeys}
+          checked={!locked && form.readOnlyKeys}
           disabled={busy || locked}
           help={t`Only read-only keys can be made, and existing read-and-write keys act as read-only.`}
           title={t`Read-only keys only`}

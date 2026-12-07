@@ -331,10 +331,13 @@ describe('McpSettings', () => {
       screen.getByRole('checkbox', { name: 'Documents' }) as HTMLInputElement
     expect(developers().disabled).toBe(true)
     expect(documents().disabled).toBe(true)
+    // Unticked while MCP is off; the saved choices come back once it is on.
+    expect(documents().checked).toBe(false)
 
     fireEvent.click(screen.getByText('Allow MCP for this organization'))
     await waitFor(() => expect(developers().disabled).toBe(false))
     expect(documents().disabled).toBe(false)
+    expect(documents().checked).toBe(true)
 
     fireEvent.click(screen.getByText('Clear all'))
     await waitFor(() => expect(documents().checked).toBe(false))
