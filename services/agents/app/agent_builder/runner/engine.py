@@ -139,7 +139,11 @@ class AgentRunner:
         secret_store: Any = None,
         policy_loader: Optional[Callable[[], Any]] = None,
         credit_charger: Optional[Callable[..., Any]] = None,
+        connector_records: Optional[Callable[..., Any]] = None,
     ):
+        # connector_records (app/agent_builder/connections.py): how find_record reads a master from a connected system. None = such
+        # masters cannot be read in this process (find_record says so); api.build_runner passes one over the API client.
+        self._connector_records = connector_records
         # credit_charger (app/agent_builder/credits.py): None = no credits (the default; api.build_runner passes one when
         # agent_builder_charge_credits is on).
         self._credit_charger = credit_charger
@@ -292,7 +296,7 @@ class AgentRunner:
         return ToolServices(
             transport=self._transport or _default_transport(), resolver=self._dns, secrets=self._secret_store or _secret_store_for(self.repo),
             policy_loader=self._policy_loader or (lambda: _load_policy(self.repo)), runner=self, run_id=run_id, correlation_id=correlation_id,
-            tenant_id=self.repo.tenant_id, usage=usage, budget_for_child=child_budget, lineage=root)
+            tenant_id=self.repo.tenant_id, usage=usage, budget_for_child=child_budget, lineage=root, connector_records=self._connector_records)
 
     # -------------------------------------------------------------- preflight
     async def _preflight(self, aid: str, definition: AgentDefinition, inputs: dict[str, Any], revisions: dict[str, Any]) -> tuple[ToolContext, ToolRegistry, dict[str, list]]:

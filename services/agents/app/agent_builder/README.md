@@ -325,6 +325,13 @@ records:
   (`overrides.resolve_optional_records`: the entry is removed, and with no entry left `find_record` too), and the instructions get a
   short "Optional master forms in this run" section that says which optional masters are available, so the agent skips the work that
   needs a missing one (AP Invoice's `vendor_master`). The draft section `records` reports `optional` so the designer can offer "none".
+- **Masters from a connected system** (QuickBooks, ...; `connections.py`). An entry with `entity` (the standard record type, today
+  `purchase_order`) may be read from a connection instead of a form: `connector_id` in the definition, or a workflow step's
+  `recordSources` value `connector:<connection id>` (a form id points it back at a form). `find_record` then calls the API's record
+  sources (`POST /api/connector/{id}/records/lookup`, service token, run's tenant) with exactly one match field (a `key_fields` name).
+  The answer has the standard field names (the EZOFIS PO Master labels, lines under `PO Line Item`), so the agent reads it like the
+  form. `fields`, the 20-entry and 12,000-character limits apply as for forms; an API error is a tool error the model sees. A master
+  without `entity` can be read only from a form. Tests: `test_find_record_connections.py`.
 
 ## `search_tickets` (earlier tickets of a workflow, read only)
 

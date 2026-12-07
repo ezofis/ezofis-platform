@@ -5,6 +5,9 @@ Generic and read only. The agent's definition lists the forms it may read under 
 exact match (trimmed, case ignored) on one to three fields; the answer is the matching entries with the form's field labels, grid fields
 (order lines) decoded into rows. Same tenant, same data, same answer: no model inside, nothing written.
 
+A master read from a connected system (``connector_id`` with an ``entity``, e.g. a QuickBooks purchase order) is looked up through
+the API's record sources instead (``agent_builder/connections.py``): one match field, the standard field names, the same answer shape.
+
 Limits: at most 20 entries per call (``more`` says when there were more), 12,000 characters of result (``truncated``), the run's tool
 timeout. A problem (unknown source, field not allowed, form missing) is a ``ToolError``: the model gets the message and the run goes on.
 """
@@ -54,6 +57,9 @@ async def find_record(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         if isinstance(value, (dict, list, bool)) or value is None or str(value).strip() == "":
             raise ToolError(f"match[{field_name!r}] must be a single text or number value")
 
+    if src.connector_id:
+        return _fit(name, await _from_connection(src, match, limit, ctx), more=False)
+
     repo = _records_repo(ctx)
     try:
         master = await repo.resolve_form(form=src.form, form_id=src.form_id)
@@ -76,14 +82,45 @@ async def find_record(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         raise ToolError(f"source {name!r}: {exc}") from None
 
     allowed = {norm(f) for f in src.fields} or None
-    records = [record_view(master, r, allowed) for r in rows[:limit]]
-    result: dict[str, Any] = {"source": name, "found": bool(records), "count": len(records), "more": len(rows) > limit, "records": records}
+    return _fit(name, [record_view(master, r, allowed) for r in rows[:limit]], more=len(rows) > limit)
+
+
+def _fit(name: str, records: list[dict[str, Any]], *, more: bool) -> dict[str, Any]:
+    """The tool's answer, with entries dropped from the end until it fits ``MAX_RESULT_CHARS``."""
+    result: dict[str, Any] = {"source": name, "found": bool(records), "count": len(records), "more": more, "records": records}
     while records and len(json.dumps(result, ensure_ascii=False, default=str)) > MAX_RESULT_CHARS:
         records.pop()
         result.update(records=records, count=len(records), truncated=True, more=True)
     if not records and result.get("truncated"):
         raise ToolError(f"one entry of source {name!r} is larger than {MAX_RESULT_CHARS} characters; list fewer 'fields' in the definition")
     return result
+
+
+async def _from_connection(src: Any, match: dict[str, Any], limit: int, ctx: ToolContext) -> list[dict[str, Any]]:
+    """Entries of a master read from a connected system: one match field, standard field names (``src.fields`` keeps some)."""
+    if len(match) != 1:
+        raise ToolError(f"source {src.name!r} is read from a connected system: match exactly one field, e.g. {{\"PO Number\": \"1001\"}}")
+    (field_name, value), = match.items()
+    key_field = str(field_name).strip()
+    if src.key_fields:  # the definition's spelling (the model may write po_number for PO Number)
+        key_field = next((k for k in src.key_fields if norm(k) == norm(field_name)), "")
+        if not key_field:
+            raise ToolError(f"source {src.name!r} may be searched only by: {src.key_fields}")
+    services = ctx.services
+    lookup = getattr(services, "connector_records", None)
+    tenant_id = getattr(services, "tenant_id", None) or getattr(ctx.repo, "tenant_id", None)
+    if lookup is None or not tenant_id:
+        raise ToolError(f"source {src.name!r} is a connected system, which cannot be read in this run")
+    answer = await lookup(tenant_id=str(tenant_id), connector_id=src.connector_id, entity=src.entity, key_field=key_field,
+                          value=str(value).strip(), limit=limit)
+    if not isinstance(answer, dict) or answer.get("error"):
+        reason = answer.get("error") if isinstance(answer, dict) else None
+        raise ToolError(f"source {src.name!r}: {reason or 'the connected system did not answer'}")
+    rows = [r for r in (answer.get("records") or []) if isinstance(r, dict)][:limit]
+    allowed = {norm(f) for f in src.fields}
+    if allowed:
+        rows = [{k: v for k, v in r.items() if norm(k) in allowed} for r in rows]
+    return rows
 
 
 PARAMETERS = {
@@ -106,8 +143,8 @@ PARAMETERS = {
 RECORD_TOOLS = [
     Tool(
         "find_record",
-        "Find entries in one of this agent's master forms (e.g. a PO master or a vendor list) by exact field values. Returns the entries "
-        "with the form's field labels (grid fields as rows), or found=false. Read only.",
+        "Find entries in one of this agent's masters (e.g. a PO master or a vendor list; a form or a connected system) by exact field "
+        "values. Returns the entries with the master's field labels (grid fields as rows), or found=false. Read only.",
         PARAMETERS,
         find_record,
         20,

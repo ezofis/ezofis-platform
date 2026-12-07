@@ -876,6 +876,26 @@ class EzofisClient:
         }
         return fallback.get(matter_id.strip().upper()) or fallback.get(matter_id.strip())
 
+    async def lookup_connector_records(
+        self, *, tenant_id: str, connector_id: str, entity: str, key_field: str, value: str, limit: int
+    ) -> dict[str, Any]:
+        """Standard records from a connected system (API record sources, ``POST /connector/{id}/records/lookup``).
+
+        The answer: ``{"entity", "found", "count", "records": [...]}`` with the standard field names, or ``{"error": ...}``.
+        """
+        if not self._live_enabled():
+            return {"error": "connected systems cannot be read in this environment"}
+        answer = await self._post_json(
+            f"/connector/{connector_id}/records/lookup",
+            tenant_id=tenant_id,
+            body={"entity": entity, "keyField": key_field, "value": value, "limit": limit},
+        )
+        if answer is None:
+            return {"error": "the connection was not found or could not be reached"}
+        if not isinstance(answer, dict):
+            return {"error": "the connection gave an answer that is not a record list"}
+        return answer
+
     async def lookup_po_quickbooks(
         self, *, tenant_id: str, po_number: str, connector_id: str
     ) -> Optional[dict[str, Any]]:

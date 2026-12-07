@@ -232,6 +232,14 @@
     },
     {
       "methods": [
+        "POST"
+      ],
+      "path": "connector/{id}/records/lookup",
+      "used_by": "services/agents/app/integrations/ezofis_client.py",
+      "note": "record sources: read-only lookup of standard records in a connected system"
+    },
+    {
+      "methods": [
         "GET",
         "POST"
       ],

@@ -164,8 +164,10 @@ async def test_the_records_section_lists_the_masters_a_step_can_point_elsewhere(
 
     assert "records" in READ_SECTIONS and "records" not in WRITE_SECTIONS  # read only: the form is chosen per workflow step
     got = await section_value(None, {"definition": with_records().to_dict()}, "records")
-    assert got == [{"name": "po_master", "description": "The PO master.", "form": "PO Master", "form_id": None, "optional": False},
-                   {"name": "vendors", "description": "Vendor list.", "form": None, "form_id": PO_FORM, "optional": False}]
+    assert got == [{"name": "po_master", "description": "The PO master.", "form": "PO Master", "form_id": None, "optional": False,
+                    "entity": None, "connector_id": None},
+                   {"name": "vendors", "description": "Vendor list.", "form": None, "form_id": PO_FORM, "optional": False,
+                    "entity": None, "connector_id": None}]
 
 
 # ---------------------------------------------------------------- optional masters: each workflow chooses one, or the work is skipped
