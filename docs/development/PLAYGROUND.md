@@ -7,7 +7,7 @@ pages or from their own scripts. It replaced the separate `v6playground` app (Re
 
 | Part | Folder | Runs in |
 |---|---|---|
-| Pages (plain HTML/JS, no build step) | `apps/web/public/playground/` | `app` container (nginx), served at `/playground/` |
+| Pages (plain HTML/JS; only the Tailwind CSS is prebuilt) | `apps/web/public/playground/` | `app` container (nginx), served at `/playground/` |
 | Key storage and usage log | `services/api/src/Modules/Playground/Playground.Infrastructure/` | `api` container |
 | Key check on every request | `services/api/src/Api/Middleware/PlaygroundApiKeyMiddleware.cs` + `Services/Playground/` | `api` container |
 | Key endpoints (`/api/playground/*`) | `services/api/src/Api/Controllers/Playground/PlaygroundController.cs` | `api` container |
@@ -98,6 +98,8 @@ Use `[Lookup(...)]` on an action for anything else. Public operations also carry
 **Your key in the pages.** "Try it", the dropdowns and the guides use the key you paste (or the one you just created on the API Keys page). It is kept for this tab only (`sessionStorage`) and is gone when the tab closes. Older versions kept it in `localStorage`; `js/playground-common.js` removes that copy.
 
 **Shared helpers.** `js/playground-session.js` (your EZOFIS sign-in, for keys and usage), `js/playground-common.js` (`apiFetch` sends only `X-API-Key`), `js/playground-codegen.js` (code samples). CSS and JS links carry `?v=<date>`: change it when you change those files, so browsers load the new copy.
+
+**Tailwind CSS.** The pages use Tailwind 3 classes from a prebuilt file, `css/playground-tailwind.css`, linked last in each page's `<head>`. When you add or change Tailwind classes in `public/playground`, rebuild it with `pnpm playground:css` (config in `apps/web/scripts/playground-tailwind/`) and commit the result. Do not go back to the Tailwind Play CDN (`cdn.tailwindcss.com`): in Safari it left out the classes on the header and layout, so the pages broke. `src/utils/playgroundTailwind.test.ts` checks this.
 
 The folder is excluded from the web ESLint/Prettier runs.
 
