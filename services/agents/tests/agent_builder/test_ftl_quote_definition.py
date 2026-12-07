@@ -201,7 +201,7 @@ def test_directory_loader_is_stable_and_rejects_duplicates(tmp_path):
     assert a == b
     assert load_definition(builtin_definition_text("ftl-quote")).to_dict() == definition().to_dict()  # the text the import recipe will store
     ids = [v["id"] for v in a["validators"]]
-    assert len(ids) == len(set(ids)) and all(re.match(r"^Q[1-6]-[A-Z0-9-]+$", i) for i in ids)
+    assert len(ids) == len(set(ids)) and all(re.match(r"^Q[1-7]-[A-Z0-9-]+$", i) for i in ids)
     # a duplicate validator id across two files is refused
     d = tmp_path / "x"
     (d / "validators").mkdir(parents=True)
