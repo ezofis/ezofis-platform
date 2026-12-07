@@ -100,7 +100,7 @@ const CustomNode = ({ data, id, selected }: NodeProps) => {
       {/* What this step does, shown when the pointer rests on it */}
       {(hint || fixCount > 0) && !selected && (
         <div
-          className='pointer-events-none absolute bottom-full left-1/2 z-30 mb-3 w-max max-w-[260px] -translate-x-1/2 translate-y-1 rounded-lg bg-gray-13 px-3 py-2 text-12 leading-snug text-gray-1 opacity-0 shadow-lg transition-all delay-0 duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-hover:delay-500'
+          className='pointer-events-none absolute bottom-full left-1/2 z-30 mb-3 w-max max-w-[300px] -translate-x-1/2 translate-y-1 rounded-xl border border-wf-brand/20 bg-wf-selected px-3.5 py-2.5 text-13 leading-snug text-wf-ink opacity-0 shadow-md transition-all delay-0 duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-hover:delay-500'
           role='tooltip'
         >
           {hint}

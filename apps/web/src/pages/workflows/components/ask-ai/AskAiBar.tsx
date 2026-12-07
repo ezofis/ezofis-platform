@@ -217,7 +217,7 @@ export default function AskAiBar() {
 
   return (
     <div className='pointer-events-none absolute inset-x-0 bottom-5 z-20 flex justify-center px-20'>
-      <div className='pointer-events-auto flex w-full max-w-[660px] flex-col overflow-hidden rounded-2xl border border-wf-ai/30 bg-surface shadow-lg'>
+      <div className='pointer-events-auto flex w-full max-w-[660px] flex-col overflow-hidden rounded-2xl border border-wf-line bg-surface shadow-lg'>
         {isOpen && (
           <div className='animate-in fade-in slide-in-from-bottom-2 flex max-h-[min(460px,55vh)] flex-col gap-3 overflow-y-auto border-b border-gray-3 p-4 duration-200'>
             {answer ? (
@@ -232,7 +232,7 @@ export default function AskAiBar() {
               <>
                 <div className='flex items-start gap-3'>
                   <span className='flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary-2'>
-                    <AiBrandIcon className='size-5' />
+                    <AiBrandIcon className='size-5' variant='outline-teal' />
                   </span>
                   <div className='flex min-w-0 flex-1 flex-col gap-0.5'>
                     <span className='font-poppins text-15 font-semibold text-gray-13'>
@@ -281,7 +281,7 @@ export default function AskAiBar() {
           }}
         >
           <span className='flex size-8 shrink-0 items-center justify-center rounded-lg bg-wf-ai-tint'>
-            <AiBrandIcon className='size-4' />
+            <AiBrandIcon className='size-4' variant='outline-teal' />
           </span>
           <input
             aria-label={t`Ask EZOFIS AI`}
@@ -294,9 +294,8 @@ export default function AskAiBar() {
           />
           <IconButton
             ariaLabel={t`Send`}
-            className='bg-wf-ai-text text-white hover:bg-wf-ai-text/90 disabled:bg-wf-ai-text/40'
+            className='bg-wf-ai-text text-white hover:bg-wf-ai-text/90'
             color='primary'
-            disabled={!draft.trim()}
             icon='lucide:arrow-right'
             tooltip={t`Send`}
             type='submit'
@@ -367,7 +366,7 @@ function AnswerView({
           {answer.done ? (
             <Icon className='size-5' name='lucide:check' />
           ) : (
-            <AiBrandIcon className='size-5' />
+            <AiBrandIcon className='size-5' variant='outline-teal' />
           )}
         </span>
         <div className='flex min-w-0 flex-1 flex-col gap-1.5'>

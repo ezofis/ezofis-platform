@@ -53,7 +53,7 @@ export default function StepAiBox<TabId extends string>({
         onClick={onToggle}
       >
         <span className='flex size-7 shrink-0 items-center justify-center rounded-lg border border-wf-ai/30 bg-surface'>
-          <AiBrandIcon className='size-4' />
+          <AiBrandIcon className='size-4' variant='outline-teal' />
         </span>
         <span className='flex min-w-0 flex-1 flex-col'>
           <span className='text-13 font-semibold text-gray-13'>
@@ -129,9 +129,8 @@ export default function StepAiBox<TabId extends string>({
             />
             <IconButton
               ariaLabel={t`Send`}
-              className='bg-wf-ai-text text-white hover:bg-wf-ai-text/90 disabled:bg-wf-ai-text/40'
+              className='bg-wf-ai-text text-white hover:bg-wf-ai-text/90'
               color='primary'
-              disabled={!draft.trim()}
               icon='lucide:arrow-up'
               size='sm'
               tooltip={t`Send`}
