@@ -437,13 +437,19 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
     }
   }, [contextMenu, setEdges, setNodes, selectedNode, selectNode, nodes])
 
+  // The builder's spec colours apply to everything on the page, popovers too.
+  useEffect(() => {
+    document.body.classList.add('wf-theme')
+    return () => document.body.classList.remove('wf-theme')
+  }, [])
+
   // Opening a step (or workflow settings) takes the right-hand panel back.
   useEffect(() => {
     if (isPanelOpen || isSettingsOpen) useBuildWithCodeStore.getState().close()
   }, [isPanelOpen, isSettingsOpen])
 
   return (
-    <div className='flex h-screen w-full flex-col overflow-hidden bg-gray-1'>
+    <div className='flex h-screen w-full flex-col overflow-hidden bg-wf-canvas'>
       <BuilderHeader />
       <div className='flex flex-1 overflow-hidden'>
         <div className='relative h-full min-w-0 flex-1'>
@@ -475,7 +481,7 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
             onPaneClick={onPaneClick}
           >
             <Background
-              color='var(--color-gray-7)'
+              color='var(--color-wf-input)'
               gap={20}
               size={1.6}
               variant={BackgroundVariant.Dots}

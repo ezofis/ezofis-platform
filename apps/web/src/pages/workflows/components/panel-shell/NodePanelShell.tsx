@@ -17,6 +17,7 @@ import {
   SectionsOpenByDefault,
 } from '../settings/common/SettingsSection'
 import NewStepCard from './NewStepCard'
+import StepTag from './StepTag'
 
 interface Props<TabId extends string> {
   activeTab: TabId
@@ -137,7 +138,7 @@ export default function NodePanelShell<TabId extends string>({
         <Tabs
           color='primary'
           listClassName='flex-nowrap gap-1 overflow-x-auto px-3 [scrollbar-width:none]'
-          tabClassName='h-11 !px-2.5 whitespace-nowrap'
+          tabClassName='h-11 !px-2.5 whitespace-nowrap text-wf-body data-[active]:!text-wf-brand data-[active]:font-semibold'
           value={activeTab}
           onChange={(value) => value && onTabChange(value as TabId)}
         >
@@ -148,24 +149,19 @@ export default function NodePanelShell<TabId extends string>({
                 key={tab.id}
                 value={tab.id}
                 label={
-                  <span className='flex items-center gap-1.5'>
+                  <span
+                    className={cn(
+                      'flex items-center gap-1.5',
+                      fixCount > 0 && 'text-wf-warning',
+                    )}
+                  >
                     {tab.label}
                     {fixCount > 0 ? (
-                      <Badge
-                        className='h-5 rounded-full px-1.5 text-11 font-semibold'
-                        color='orange'
-                        label={t`${fixCount} to fix`}
-                      />
+                      <StepTag color='warning'>{t`Fix ${fixCount}`}</StepTag>
                     ) : tab.count !== undefined ? (
                       <Badge
                         className='h-5 rounded-full px-1.5 text-11 font-semibold'
                         label={tab.count}
-                      />
-                    ) : tab.state === 'done' ? (
-                      <Badge
-                        className='h-5 rounded-full px-1.5 text-11 font-semibold'
-                        color='green'
-                        label={t`Done`}
                       />
                     ) : tab.state === 'off' ? (
                       <Badge

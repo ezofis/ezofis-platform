@@ -1,34 +1,52 @@
 import type { ReactNode } from 'react'
-import Icon from '@/components/base/icon/Icon'
+import cn from '@/utils/cn'
+import { InsideFlatSection } from '../settings/common/SettingsSection'
+import HelpHint from './HelpHint'
 
 interface Props {
   children: ReactNode
   title: string
+  /** Shown at the right of the title, e.g. an Edit or "+ Add" button. */
+  action?: ReactNode
   description?: string
+  /** Help text behind the "?" next to the title. */
+  hint?: string
+  /** Kept for callers; the design's cards have no title icon. */
   icon?: string
 }
 
-/** One titled group of settings inside a NodePanelShell tab. */
+/**
+ * One titled group of settings inside a NodePanelShell tab, as in the design
+ * spec: white, 1px line border, radius 12, padding 16, gap 12.
+ */
 export default function PanelCard({
+  action,
   children,
   description,
-  icon,
+  hint,
   title,
 }: Props) {
   return (
-    <section className='animate-in fade-in slide-in-from-bottom-1 flex shrink-0 flex-col gap-3 rounded-xl border border-gray-3 bg-surface p-4 duration-200'>
-      <div className='flex items-start gap-2.5'>
-        {icon ? (
-          <Icon className='mt-0.5 size-4 shrink-0 text-primary-9' name={icon} />
-        ) : null}
-        <div className='flex flex-col gap-0.5'>
-          <h3 className='text-14 font-semibold text-gray-13'>{title}</h3>
-          {description ? (
-            <p className='text-12 text-gray-10'>{description}</p>
-          ) : null}
+    <section className='animate-in fade-in slide-in-from-bottom-1 flex shrink-0 flex-col gap-3 rounded-xl border border-wf-line bg-surface p-4 text-wf-ink duration-200'>
+      <div className='flex flex-col gap-1.5'>
+        <div
+          className={cn(
+            'flex items-center gap-1.5',
+            action ? 'min-h-[30px]' : '',
+          )}
+        >
+          <h3 className='text-14 font-semibold text-wf-ink'>{title}</h3>
+          {hint ? <HelpHint label={title} text={hint} /> : null}
+          <span className='flex-1' />
+          {action}
         </div>
+        {description ? (
+          <p className='text-12 text-wf-body'>{description}</p>
+        ) : null}
       </div>
-      {children}
+      <InsideFlatSection.Provider value={title}>
+        {children}
+      </InsideFlatSection.Provider>
     </section>
   )
 }

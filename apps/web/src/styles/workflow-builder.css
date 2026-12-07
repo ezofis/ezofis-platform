@@ -1,0 +1,161 @@
+/*
+ * Workflow builder design tokens (from the builder's developer spec).
+ *
+ * Named tokens are global, so any screen can use them through Tailwind
+ * (bg-wf-canvas, text-wf-ink, border-wf-line, ...). The `.wf-theme` class
+ * (set on <body> while the workflow builder is open) also maps the shared
+ * primary and gray scales onto these values, so base components, Mantine
+ * popovers and menus inside the builder pick up the same colours without
+ * changing the rest of the app. Light mode only: dark mode keeps its scale.
+ */
+
+:root {
+  /* Brand */
+  --wf-brand: #8300e6;
+  --wf-brand-deep: #643094;
+  --wf-brand-tint: #f4ebfd;
+  --wf-selected: #faf5ff;
+  --wf-focus-ring: rgb(131 0 230 / 0.14);
+
+  /* AI (decoration only; never text on white) */
+  --wf-ai: #19c1d4;
+  --wf-ai-tint: #eefbfc;
+  --wf-ai-text: #0b6570;
+
+  /* Neutrals */
+  --wf-ink: #1e1b2e;
+  --wf-label: #4a4560;
+  --wf-body: #5b5670;
+  --wf-muted: #6e6a80;
+  --wf-input: #d9d5e3;
+  --wf-line: #e7e4ee;
+  --wf-surface: #fafafc;
+  --wf-canvas: #f7f6fa;
+
+  /* Status pairs: text on background */
+  --wf-success: #0b6b4b;
+  --wf-success-bg: #e6f6ef;
+  --wf-warning: #8a4b00;
+  --wf-warning-bg: #fff1db;
+  --wf-error: #b42318;
+  --wf-error-bg: #feeceb;
+  --wf-neutral: #4a4560;
+  --wf-neutral-bg: #f0eef5;
+}
+
+:root[data-mantine-color-scheme='dark'] {
+  --wf-brand: var(--primary-9);
+  --wf-brand-deep: var(--primary-10);
+  --wf-brand-tint: var(--primary-3);
+  --wf-selected: var(--primary-2);
+  --wf-focus-ring: color-mix(in srgb, var(--primary-9) 25%, transparent);
+  --wf-ai: var(--cyan-9);
+  --wf-ai-tint: var(--cyan-3);
+  --wf-ai-text: var(--cyan-11);
+  --wf-ink: var(--gray-13);
+  --wf-label: var(--gray-12);
+  --wf-body: var(--gray-11);
+  --wf-muted: var(--gray-10);
+  --wf-input: var(--gray-5);
+  --wf-line: var(--gray-4);
+  --wf-surface: var(--gray-1);
+  --wf-canvas: var(--gray-2);
+  --wf-success: var(--green-11);
+  --wf-success-bg: var(--green-3);
+  --wf-warning: var(--orange-11);
+  --wf-warning-bg: var(--orange-3);
+  --wf-error: var(--red-11);
+  --wf-error-bg: var(--red-3);
+  --wf-neutral: var(--gray-12);
+  --wf-neutral-bg: var(--gray-3);
+}
+
+/* Builder scope: shared scales follow the spec (light mode). */
+:root:not([data-mantine-color-scheme='dark']) .wf-theme {
+  --primary-1: #fdfaff;
+  --primary-2: var(--wf-selected);
+  --primary-3: var(--wf-brand-tint);
+  --primary-4: #ead9fb;
+  --primary-5: #dec4f8;
+  --primary-6: #cfaaf4;
+  --primary-7: #bd8aef;
+  --primary-8: #a35ceb;
+  --primary-9: var(--wf-brand);
+  --primary-10: var(--wf-brand-deep);
+  --primary-11: var(--wf-brand-deep);
+  --primary-12: var(--wf-ink);
+
+  --gray-1: var(--wf-surface);
+  --gray-2: var(--wf-canvas);
+  --gray-3: var(--wf-line);
+  --gray-4: var(--wf-input);
+  --gray-5: #cbc6d8;
+  --gray-6: #bdb8cc;
+  --gray-7: #ada8bf;
+  --gray-8: #9a95ad;
+  --gray-9: #87829a;
+  --gray-10: var(--wf-muted);
+  --gray-11: var(--wf-body);
+  --gray-12: var(--wf-label);
+  --gray-13: var(--wf-ink);
+
+  --green-3: var(--wf-success-bg);
+  --green-11: var(--wf-success);
+  --orange-3: var(--wf-warning-bg);
+  --orange-11: var(--wf-warning);
+  --red-3: var(--wf-error-bg);
+  --red-11: var(--wf-error);
+  --cyan-2: var(--wf-ai-tint);
+  --cyan-9: var(--wf-ai);
+  --cyan-11: var(--wf-ai-text);
+
+  --border-focus: var(--wf-brand);
+
+  /* Aliases are resolved where they are declared (:root): restate them here. */
+  --accent-primary: var(--wf-brand);
+  --accent-soft: var(--wf-brand-tint);
+  --text-primary: var(--wf-ink);
+  --text-secondary: var(--wf-body);
+  --text-muted: var(--wf-muted);
+  --border-default: var(--wf-line);
+  --border-strong: var(--wf-input);
+  --surface-muted: var(--wf-surface);
+  --surface-hover: var(--wf-canvas);
+  --surface-secondary: var(--wf-canvas);
+  --focus-ring: var(--wf-brand);
+
+  /* Mantine primary (inputs, switches, checkboxes, menus) */
+  --mantine-color-primary-0: #fdfaff;
+  --mantine-color-primary-1: var(--wf-selected);
+  --mantine-color-primary-2: var(--wf-brand-tint);
+  --mantine-color-primary-3: #ead9fb;
+  --mantine-color-primary-4: #dec4f8;
+  --mantine-color-primary-5: #cfaaf4;
+  --mantine-color-primary-6: #bd8aef;
+  --mantine-color-primary-7: #a35ceb;
+  --mantine-color-primary-8: var(--wf-brand);
+  --mantine-color-primary-9: var(--wf-brand-deep);
+  --mantine-color-primary-filled: var(--wf-brand);
+  --mantine-color-primary-filled-hover: var(--wf-brand-deep);
+  --mantine-color-primary-light: var(--wf-brand-tint);
+  --mantine-color-primary-light-hover: #ead9fb;
+  --mantine-color-primary-light-color: var(--wf-brand);
+  --mantine-color-primary-outline: var(--wf-brand);
+  --mantine-color-primary-outline-hover: var(--wf-selected);
+  --mantine-color-primary-text: var(--wf-brand);
+  --mantine-primary-color-filled: var(--wf-brand);
+  --mantine-primary-color-filled-hover: var(--wf-brand-deep);
+  --mantine-primary-color-light: var(--wf-brand-tint);
+  --mantine-primary-color-light-hover: #ead9fb;
+  --mantine-primary-color-light-color: var(--wf-brand);
+  --mantine-color-text: var(--wf-ink);
+  --mantine-color-dimmed: var(--wf-muted);
+  --input-bd: var(--wf-input);
+}
+
+/* Spec focus ring: 2px brand plus a 4px soft halo. */
+:root:not([data-mantine-color-scheme='dark'])
+  .wf-theme
+  :is(input, textarea, select, [role='combobox']):focus-visible {
+  box-shadow: 0 0 0 4px var(--wf-focus-ring);
+}

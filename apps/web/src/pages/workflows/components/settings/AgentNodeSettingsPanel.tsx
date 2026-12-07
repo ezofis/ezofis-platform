@@ -25,10 +25,7 @@ import {
   isOcrOn,
   validateAgentNode,
 } from '../../utils/agentNode'
-import {
-  SkillSourcesPreview,
-  ToolPermissionsPreview,
-} from '../agent/AgentExtrasPreviews'
+import { ToolPermissionsPreview } from '../agent/AgentExtrasPreviews'
 import {
   ConfidencePreview,
   FailedChecksPreview,
@@ -805,7 +802,6 @@ export default function AgentNodeSettingsPanel({
           <>
             {instructionSection}
             {managed ? null : skillsSection}
-            {previewOn && <SkillSourcesPreview />}
             {saveBar}
             <SamplePreviewSwitch />
           </>

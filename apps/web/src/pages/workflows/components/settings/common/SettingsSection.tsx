@@ -16,6 +16,13 @@ export const SectionsOpenByDefault = createContext(false)
  */
 export const SectionsFlat = createContext(false)
 
+/**
+ * Set to the section's title inside a flat section, so a SettingCard there
+ * drops its own box (no card in a card) and its title when it repeats the
+ * section's.
+ */
+export const InsideFlatSection = createContext<string | null>(null)
+
 interface SectionProps {
   children: React.ReactNode
   icon: string
@@ -48,15 +55,16 @@ export default function SettingsSection({
     return (
       <section
         className={cn(
-          'animate-in fade-in slide-in-from-bottom-1 flex shrink-0 flex-col gap-3 rounded-xl border border-gray-3 bg-surface p-4 duration-200',
+          'animate-in fade-in slide-in-from-bottom-1 flex shrink-0 flex-col gap-3 rounded-xl border border-wf-line bg-surface p-4 duration-200',
           className,
         )}
       >
-        <div className='flex items-center gap-2.5'>
-          <Icon className='size-4 shrink-0 text-primary-9' name={icon} />
-          <h3 className='text-14 font-semibold text-gray-13'>{title}</h3>
+        <h3 className='text-14 font-semibold text-wf-ink'>{title}</h3>
+        <div className='flex flex-col gap-3'>
+          <InsideFlatSection.Provider value={title}>
+            {children}
+          </InsideFlatSection.Provider>
         </div>
-        <div className='flex flex-col gap-3'>{children}</div>
       </section>
     )
   // Open by default until the person first clicks it; from then on the section's own state decides.
