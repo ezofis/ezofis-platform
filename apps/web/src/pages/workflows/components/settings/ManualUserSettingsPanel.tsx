@@ -11,10 +11,7 @@ import InputCheckbox from '@/components/base/inputs/InputCheckbox'
 import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
-import {
-  hasNoEmailOptions,
-  isDynamicUserField,
-} from '@/pages/workflows/utils/dynamicUserFields'
+import { hasNoEmailOptions } from '@/pages/workflows/utils/dynamicUserFields'
 import {
   getNodeToolType,
   NODE_TOOL_TYPE,
@@ -24,6 +21,7 @@ import {
   isSlaEscalationTarget,
 } from '@/pages/workflows/utils/slaSettings'
 import useDefaultSectionOpen from '@/pages/workflows/utils/useDefaultSectionOpen'
+import type { PanelOption } from './manual-user/securityPanels'
 import useWorkflowStore from '../../stores/useWorkflowStore'
 import ConnectionsRouting from './common/ConnectionsRouting'
 import SettingsSection from './common/SettingsSection'
@@ -31,8 +29,10 @@ import SLAConfiguration from './common/SLAConfiguration'
 import ChecklistTab from './manual-user/ChecklistTab'
 import GeneralTab from './manual-user/GeneralTab'
 import SecurityTab from './manual-user/SecurityTab'
-import type { PanelOption } from './manual-user/securityPanels'
 import WorkflowInitiatorTab from './manual-user/WorkflowInitiatorTab'
+
+// Layout-only fields hold no value, so they can never name an assignee.
+const DISPLAY_ONLY_TYPES = new Set(['DIVIDER', 'HEADING', 'LABEL', 'PARAGRAPH'])
 
 const PDF_TEMPLATE_PLACEHOLDER = `{
   "name": "",
@@ -152,7 +152,11 @@ export default function ManualUserSettingsPanel({
               name: field.label || field.type,
             }
             options.push(option)
-            if (isDynamicUserField(field)) {
+            // Dynamic User lists every field that holds a value, hidden ones
+            // included: a hidden or plain text field can carry the email too.
+            if (
+              !DISPLAY_ONLY_TYPES.has(String(field.type || '').toUpperCase())
+            ) {
               emailOptions.push(option)
               if (hasNoEmailOptions(field)) noEmailOptionIds.push(option.id)
             }
@@ -374,9 +378,9 @@ export default function ManualUserSettingsPanel({
           actorNodeOptions={actorNodeOptions}
           emailFieldOptions={emailFieldOptions}
           fieldOptions={fieldOptions}
-          noEmailOptionFieldIds={noEmailOptionFieldIds}
           groupOptions={groupOptions}
           nodeData={mergedNodeData}
+          noEmailOptionFieldIds={noEmailOptionFieldIds}
           openSections={openSections}
           userOptions={userOptions}
           updateNodeData={(key, value) => {

@@ -63,6 +63,20 @@ Confirmation and content keys (slice S8a):
 - `untrusted_paths`: answer paths holding text other people wrote or that comes from files (`comments[].body`, `[].itemName`); the server wraps them as `{untrusted: true, text}` (design 11.1). Mark every free-text field you know; say it in the description for answers without a fixed shape.
 - Destructive routes with a dry run hide the switch from the model: `hide_params: [dry_run]`.
 
+**Guided routes** (`source: guided`) are served by tools built by hand in `services/mcp/src/guided/<toolset>.ts` over a design API (design 7.2), so the generator makes no tool for them. The entry names the tools and their class; it still goes into `routes.json`, which is what the API enforces for MCP keys:
+
+```yaml
+  - route: POST /api/forms/{id}/design/fields
+    include: true
+    source: guided
+    tools: [form_field_add]
+    safety: live_if
+```
+
+The hand-built tool must match the entry (method, route, class); a test in `services/mcp` compares them. Add the toolset to `GUIDED` in `services/mcp/src/guided/index.ts`.
+
+`etag_input: true` on an ordinary route adds an `etag` input to the generated tool; the MCP server sends it as `If-Match`.
+
 **Agent Builder routes** (`agents.yaml`) do not define tools; they point at the tools of the Agent Builder contract ([`contracts/agent-builder/mcp-tools.json`](../agent-builder/mcp-tools.json), PR #616), which are copied into `tools.json` unchanged:
 
 ```yaml
@@ -71,6 +85,20 @@ Confirmation and content keys (slice S8a):
     source: agent-builder
     tools: [agent_tool_set]       # safety and confirmation come from mcp-tools.json
 ```
+
+**Guided routes** (`source: guided`) are served by tools built by hand in `services/mcp/src/guided/<toolset>.ts` over a design API (design 7.2), so the generator makes no tool for them. The entry names the tools and their class; it still goes into `routes.json`, which is what the API enforces for MCP keys:
+
+```yaml
+  - route: POST /api/forms/{id}/design/fields
+    include: true
+    source: guided
+    tools: [form_field_add]
+    safety: live_if
+```
+
+The hand-built tool must match the entry (method, route, class); a test in `services/mcp` compares them. Add the toolset to `GUIDED` in `services/mcp/src/guided/index.ts`.
+
+`etag_input: true` on an ordinary route adds an `etag` input to the generated tool; the MCP server sends it as `If-Match`.
 
 ### Text rules
 `title`, `description` and `confirm_summary` are public text: they go to the person's AI provider. Plain words, the person's view ("your inbox"), no internal details. The check rejects: blob, schema, hangfire, tenantId, connection string, staff. Placeholders in `confirm_summary` (`{id}`) must be inputs of the tool; the MCP server adds the "outside your organization" warning for `open_world` tools itself (design 5.4).
@@ -102,8 +130,9 @@ Confirmation and content keys (slice S8a):
 | Toolset | Status | Reviewed in |
 |---|---|---|
 | account, agents, requests, documents | ready | S2 (descriptions); S7 and S8 refine confirmation facts, idempotency and lookups |
-| workflow_design, forms | seeded | S9, S10 (with the new design APIs) |
-| portals | seeded, no routes | S12 (all tools hand-built over the new portal API) |
-| sign, connectors, reports, admin | seeded | S13 |
+| forms | ready | S10 (field tools: [`contracts/forms/design-api.md`](../forms/design-api.md)) |
+| workflow_design | ready | S9 (step tools: [`contracts/workflows/design-api.md`](../workflows/design-api.md)) |
+| portals | ready | S12 (guided tools over the portal API) |
+| sign, connectors, reports, admin | ready | S13 |
 
 To make a seeded toolset ready: add title, description and confirmation summaries, set `status: ready`, run `npm run generate`.

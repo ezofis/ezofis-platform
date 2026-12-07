@@ -920,6 +920,9 @@ const getInstanceAttachments = async (
     const { data, status } = await axiosV6({
       headers: getTenantHeaders(),
       method: 'GET',
+      // The request page and its panels read this list side by side. Cancelling
+      // the earlier call made it look like a request with no files.
+      skipCancellation: true,
       url: `/workflows/${workflowId}/instances/${instanceId}/attachments`,
     })
     if (status !== 200) throw new Error('invalid status code')

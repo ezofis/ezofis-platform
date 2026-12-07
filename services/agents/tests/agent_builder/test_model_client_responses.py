@@ -203,9 +203,17 @@ def test_retry_after_is_read_from_headers_then_from_the_message():
 
 
 async def test_429_waits_at_least_retry_after_and_backs_off_exponentially_without_it():
-    c, sdk, sleeps = make([ApiError(429, headers={"retry-after": "5"}), ApiError(503), ApiError(429), raw(out_message("ok"), reasoning=0)], luna(), attempts_per_model=4, backoff_s=1.0)
+    c, sdk, sleeps = make([ApiError(429, headers={"retry-after": "5"}), ApiError(503), ApiError(429), raw(out_message("ok"), reasoning=0)], luna(),
+                          attempts_per_model=4, backoff_s=1.0, rate_limit_backoff_s=1.0)
     r = await c.complete(ModelRequest(messages=[], timeout_s=300))
     assert r.content == "ok" and r.attempts == 4 and sleeps == [5.0, 2.0, 4.0] and r.retry_waits_s == [5.0, 2.0, 4.0]
+
+
+async def test_a_rate_limit_waits_longer_than_other_errors_so_a_full_minute_can_pass():
+    # Azure tokens-per-minute: one-second retries all hit the same full minute (evaluations lost cases with 429 x4).
+    c, _, sleeps = make([ApiError(429), ApiError(429), ApiError(503), raw(out_message("ok"), reasoning=0)], luna(), attempts_per_model=4)
+    r = await c.complete(ModelRequest(messages=[], timeout_s=300))
+    assert r.content == "ok" and sleeps == [10.0, 20.0, 4.0]  # 429: 10 s x 2^n; 503: the normal 1 s x 2^n
 
 
 async def test_wait_is_capped_and_retries_are_bounded_by_the_attempts():

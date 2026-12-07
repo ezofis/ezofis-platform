@@ -11,7 +11,9 @@ import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
 import Tooltip from '@/components/base/Tooltip'
 import ListEmptyState from '@/components/common/ListEmptyState'
+import { readAttachmentList } from '@/pages/requests/hooks/useAttachments'
 import requestStore from '@/pages/requests/stores/useRequestStore'
+import { isRaisedByEmail } from '@/pages/requests/utils/emailRequest'
 import {
   findInvoiceNumber,
   findSupplierName,
@@ -19,6 +21,7 @@ import {
 import {
   getGenericStageInfo,
   isAccountsPayableWorkflow,
+  offersFormOnInitiate,
 } from '@/pages/requests/utils/workflow.utils'
 import {
   KANBAN_CARD_COLORS,
@@ -284,9 +287,23 @@ export default function KanbanView({
     const action = String(rule.proceedAction || rule.action || 'Submit')
     if (fromId === String(rule.toBlockId || rule.to || targetColumnId)) return
 
-    const missing = isKanbanReturnAction(action)
+    let missing = isKanbanReturnAction(action)
       ? []
       : getKanbanMissingRequiredFields(item, workflow, fromId)
+    // A request raised by email never had the e-form: only the stage's
+    // mandatory fields apply. The card holds no files, so look them up.
+    const emailInstanceId = itemInstanceId(item)
+    if (missing.length && emailInstanceId && offersFormOnInitiate(workflow)) {
+      const response = await workflowsApiV6.getInstanceAttachments(
+        String(item.workflowId || workflow?.id || ''),
+        String(emailInstanceId),
+      )
+      if (isRaisedByEmail(workflow, readAttachmentList(response.data))) {
+        missing = getKanbanMissingRequiredFields(item, workflow, fromId, {
+          stageOnly: true,
+        })
+      }
+    }
     if (missing.length) {
       const missingIds = [
         ...new Set(

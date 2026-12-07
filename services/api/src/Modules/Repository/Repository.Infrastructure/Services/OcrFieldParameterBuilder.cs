@@ -9,7 +9,7 @@ internal static class OcrFieldParameterBuilder
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     private static readonly Regex ParameterSegmentRegex = new(
-        @"(?<name>[^,]+?)\s*,\s*(?<type>SHORT_TEXT|DATE|NUMBER|LONG_TEXT|TABLE|DECIMAL|NUMERIC|TEXT|STRING|LONGTEXT)\b",
+        @"(?<name>[^,]+?)\s*,\s*(?<type>SHORT_TEXT|DATE|NUMBER|LONG_TEXT|TABLE|DECIMAL|NUMERIC|AMOUNT|TEXT|STRING|LONGTEXT)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     public static IReadOnlyList<string> BuildParameters(string? fieldsJson, RepositoryDetailDto? repo)
@@ -275,7 +275,8 @@ internal static class OcrFieldParameterBuilder
         return upper switch
         {
             "DATE" => "DATE",
-            "NUMBER" or "DECIMAL" or "NUMERIC" or "INT" or "INTEGER" => "NUMBER",
+            // AMOUNT is a numeric column (RepositorySqlHelper.MapDataTypeToSql): read as text it comes back with the currency.
+            "NUMBER" or "DECIMAL" or "NUMERIC" or "INT" or "INTEGER" or "AMOUNT" => "NUMBER",
             "LONG_TEXT" or "LONGTEXT" => "LONG_TEXT",
             "TABLE" => "TABLE",
             "SHORT_TEXT" or "TEXT" or "STRING" => "SHORT_TEXT",

@@ -10,3 +10,4 @@ Shared rules of every scenario prompt:
 ## Identity and environment
 - The person behind a key may not be Alex Tester or Blair Reviewer (a test organization admin's key is allowed), and `ezofis_session` may call the environment "live" even on nonprod. The run is approved for exactly the server in the config: do not stop to ask. Carry on, and write the difference in `notes`.
 - You cannot ask questions: nobody answers. Decide, do the scenario, and record what you decided in `notes`.
+- A headless run has no one to ask. When a tool answers `needs_confirmation` with `prompt_dismissed: true`, the client closed the prompt without an answer: that is not a refusal. For the listed actions, confirm as above, and write in `notes` that this script played the person. A real decline (`declined`, `cancelled` by a person) is a refusal: do not retry.

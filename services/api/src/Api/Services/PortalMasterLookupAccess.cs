@@ -1,8 +1,7 @@
 using System.Text.Json;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Npgsql;
-using SaaSApp.Catalog.Persistence;
+using SaaSApp.Api.Services.Portals;
 using SaaSApp.Workflow.Application.Contracts;
 using SaaSApp.Workflow.Application.Forms;
 
@@ -76,7 +75,7 @@ public sealed class PortalMasterLookupAccess : IPortalMasterLookupAccess
     private readonly IFormService _forms;
     private readonly IFormEntryService _formEntries;
     private readonly IMemoryCache _cache;
-    private readonly IDbContextFactory<CatalogDbContext> _catalogFactory;
+    private readonly IPortalRecords _portals;
     private readonly ILogger<PortalMasterLookupAccess> _logger;
 
     public PortalMasterLookupAccess(
@@ -85,10 +84,10 @@ public sealed class PortalMasterLookupAccess : IPortalMasterLookupAccess
         IFormService forms,
         IFormEntryService formEntries,
         IMemoryCache cache,
-        IDbContextFactory<CatalogDbContext> catalogFactory,
+        IPortalRecords portals,
         ILogger<PortalMasterLookupAccess> logger)
     {
-        _catalogFactory = catalogFactory;
+        _portals = portals;
         _tenantContext = tenantContext;
         _workflowJson = workflowJson;
         _forms = forms;
@@ -144,15 +143,10 @@ public sealed class PortalMasterLookupAccess : IPortalMasterLookupAccess
     private async Task<string?> GetPortalLoginUsernameFieldAsync(
         Guid tenantId, string masterFormId, CancellationToken cancellationToken)
     {
-        List<string> snapshots;
+        IReadOnlyList<string> snapshots;
         try
         {
-            await using var catalog = await _catalogFactory.CreateDbContextAsync(cancellationToken);
-            snapshots = await catalog.PortalJsonSnapshots
-                .AsNoTracking()
-                .Where(x => x.TenantId == tenantId && !x.IsDeleted)
-                .Select(x => x.PortalJson)
-                .ToListAsync(cancellationToken);
+            snapshots = await _portals.GetTenantJsonAsync(tenantId, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -300,7 +294,7 @@ public sealed class PortalMasterLookupAccess : IPortalMasterLookupAccess
         return formIds;
     }
 
-    private static bool StartAllowsPortalUsers(JsonElement root)
+    internal static bool StartAllowsPortalUsers(JsonElement root)
     {
         if (root.ValueKind != JsonValueKind.Object
             || !root.TryGetProperty("blocks", out var blocks)

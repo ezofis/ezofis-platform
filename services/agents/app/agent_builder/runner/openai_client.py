@@ -8,7 +8,9 @@ trace shows it.
 
 Retries: exponential backoff (``backoff_s`` x 2^attempt, at most ``max_delay_s``), but never shorter than the server's ``Retry-After``
 (``retry-after-ms`` / ``retry-after`` headers, or "retry after N seconds" in the message) and never beyond the request's timeout: when
-the next wait would not fit the remaining time the call gives up instead of sleeping past its deadline.
+the next wait would not fit the remaining time the call gives up instead of sleeping past its deadline. A 429 (rate limit) starts from
+``rate_limit_backoff_s`` (10 s, then 20 s, 40 s...) instead: an Azure tokens-per-minute limit resets per minute, so a few one-second
+retries all hit the same full minute and the run failed (evaluations lost cases this way).
 
 API style per model config: ``cfg.api_style == "responses"`` calls ``sdk.responses.create`` (see openai_responses.py), otherwise
 ``sdk.chat.completions.create``. ``reasoning_effort`` (none | low | medium | high) comes from the request, else the preset.
@@ -124,6 +126,7 @@ class OpenAIChatClient:
         attempts_per_model: int = 4,
         backoff_s: float = 1.0,
         max_delay_s: float = 60.0,
+        rate_limit_backoff_s: float = 10.0,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ):
         self._resolved = resolved
@@ -131,6 +134,7 @@ class OpenAIChatClient:
         self._attempts = max(1, attempts_per_model)
         self._backoff = backoff_s
         self._max_delay = max_delay_s
+        self._rate_limit_backoff = rate_limit_backoff_s
         self._sleep = sleep
         self._no_cache_key: set[str] = set()  # models whose provider rejected prompt_cache_key: it is not sent to them again
 
@@ -233,7 +237,9 @@ class OpenAIChatClient:
                     transient = isinstance(exc, (asyncio.TimeoutError, TimeoutError)) or status in RETRYABLE_STATUS \
                         or type(exc).__name__ in {"APITimeoutError", "APIConnectionError", "RateLimitError"}
                     if transient and attempt + 1 < self._attempts:
-                        delay = min(self._max_delay, max(self._backoff * (2 ** attempt), retry_after_s(exc) or 0.0))
+                        rate_limited = status == 429 or type(exc).__name__ == "RateLimitError"
+                        base = self._rate_limit_backoff if rate_limited else self._backoff
+                        delay = min(self._max_delay, max(base * (2 ** attempt), retry_after_s(exc) or 0.0))
                         if time.monotonic() - started + delay >= timeout:  # the wait would not fit the call's own deadline
                             break
                         waits.append(round(delay, 3))

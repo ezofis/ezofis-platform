@@ -1478,6 +1478,37 @@ const parseFetchedEntry = (e: any) => {
   }
 }
 
+type FormEntryRow = Record<string, unknown>
+
+const entryRowsOf = (data: unknown): FormEntryRow[] => {
+  const entries = (data as { entries?: unknown } | null)?.entries
+  if (Array.isArray(entries)) return entries
+  return Array.isArray(data) ? data : []
+}
+
+// Read every entry of a form, page by page (the API pages at itemsPerPage).
+const loadEntryPages = async (formId: string, pageSize = 500) => {
+  const all: FormEntryRow[] = []
+  let previousFirstId = ''
+  for (let currentPage = 1; currentPage <= 200; currentPage++) {
+    const { data, error } = await formApi.getFormEntries(
+      formId,
+      currentPage,
+      pageSize,
+      true,
+    )
+    if (error) throw new Error(error)
+    const rows = entryRowsOf(data)
+    if (rows.length === 0) break
+    const firstId = String(rows[0]?.id ?? '')
+    if (firstId && firstId === previousFirstId) break
+    previousFirstId = firstId
+    all.push(...rows)
+    if (rows.length < pageSize) break
+  }
+  return all
+}
+
 const FormEntriesPage = () => {
   const { t } = useLingui()
   const { formId } = useParams({ strict: false }) as any
@@ -1808,24 +1839,23 @@ const FormEntriesPage = () => {
         : null
 
       // No resolvable column: load everything, the table filters the rows.
-      const { data, error } = criteria
-        ? await formApi.searchFormEntries(
-            formId,
-            buildEntrySearchPayload({
-              criteria,
-              itemsPerPage: 500,
-              value: searchText,
-            }),
-          )
-        : await formApi.getFormEntries(formId, 1, 500)
-      if (error) throw new Error(error)
-
-      const rows =
-        data && typeof data === 'object' && Array.isArray(data.entries)
-          ? data.entries
-          : Array.isArray(data)
-            ? data
-            : []
+      // Read every page, so a master with more than 500 rows (e.g. after an
+      // Excel import) is not cut off at the first page.
+      let rows: FormEntryRow[]
+      if (criteria) {
+        const { data, error } = await formApi.searchFormEntries(
+          formId,
+          buildEntrySearchPayload({
+            criteria,
+            itemsPerPage: 500,
+            value: searchText,
+          }),
+        )
+        if (error) throw new Error(error)
+        rows = entryRowsOf(data)
+      } else {
+        rows = await loadEntryPages(formId)
+      }
 
       if (rows.length > 0 && rows[0] && typeof rows[0] === 'object') {
         entryColumnsRef.current = Object.keys(rows[0])
@@ -1837,30 +1867,7 @@ const FormEntriesPage = () => {
   // Export "All rows": read every entry straight from the database, page by
   // page, so the file is not limited to what is on screen (or the first 500).
   const loadAllEntriesForExport = useCallback(async () => {
-    const pageSize = 500
-    const all: any[] = []
-    let previousFirstId = ''
-    for (let currentPage = 1; currentPage <= 200; currentPage++) {
-      const { data, error } = await formApi.getFormEntries(
-        formId,
-        currentPage,
-        pageSize,
-        true,
-      )
-      if (error) throw new Error(error)
-      const rows: any[] =
-        data && typeof data === 'object' && Array.isArray(data.entries)
-          ? data.entries
-          : Array.isArray(data)
-            ? data
-            : []
-      if (rows.length === 0) break
-      const firstId = String(rows[0]?.id ?? '')
-      if (firstId && firstId === previousFirstId) break
-      previousFirstId = firstId
-      all.push(...rows)
-      if (rows.length < pageSize) break
-    }
+    const all = await loadEntryPages(formId)
     return all.map(parseFetchedEntry).filter((entry: any) => !entry.isDeleted)
   }, [formId])
 

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using SaaSApp.Api.AgentBuilder;
 using SaaSApp.Api.Services;
 using SaaSApp.Security;
+using SaaSApp.Workflow.Application.Design;
 using SaaSApp.Workflow.Application.Contracts;
 using SaaSApp.Workflow.Application.Workflows.AgentUse;
 
@@ -22,7 +23,7 @@ public sealed partial class AgentBuilderController
     private const string PlaceholderFormId = "00000000-0000-4000-8000-000000000000";
 
     public sealed record UseNewWorkflowRequest(string? Name);
-    public sealed record UseAttachRequest(string? WorkflowId, string? AfterStepId, string? RuleId, string? StepName, bool? ConfirmLive);
+    public sealed record UseAttachRequest(string? WorkflowId, string? AfterStepId, string? RuleId, string? StepName, bool? ConfirmLive, string? Etag = null);
 
     /// <summary>Start a workflow with this agent: a start form from its inputs, the agent step, a person's review and an end, saved as a draft.</summary>
     [HttpPost("agents/{slug}/use/new-workflow")]
@@ -180,6 +181,16 @@ public sealed partial class AgentBuilderController
 
         if (before is not JsonObject)
             return Invalid("workflowId", $"\"{workflow.Name}\" has no saved steps that could be read. Open it in the editor and save it once.");
+        // Optional concurrency guard: the workflow changed since the caller read it (design N-12).
+        var ifMatch = HttpContext?.Request.Headers.IfMatch.ToString();
+        var given = WorkflowDesignETag.FromHeader(string.IsNullOrWhiteSpace(ifMatch) ? request.Etag : ifMatch);
+        if (given != null && !WorkflowDesignETag.Matches(given, workflow.Json))
+            return StatusCode(409, new
+            {
+                error = "stale_etag",
+                message = "The workflow changed since you read it. Read it again and repeat your change.",
+                current_etag = WorkflowDesignETag.Of(workflow.Json),
+            });
         if (workflow.Live && request.ConfirmLive != true)
         {
             return StatusCode(409, new
@@ -227,6 +238,9 @@ public sealed partial class AgentBuilderController
 
         try
         {
+            // The stored publish option follows the real state, so this save never publishes or unpublishes.
+            if (result.WorkflowJson is JsonObject saved)
+                WorkflowDesignService.KeepState(saved, workflow.Live);
             if (!await store.UpdateWorkflowAsync(workflowId, result.WorkflowJson!, cancellationToken))
                 return NotFound(new { error = "workflow_not_found", message = "That workflow does not exist or was deleted." });
         }
@@ -246,6 +260,7 @@ public sealed partial class AgentBuilderController
             ruleId = result.RuleId,
             editorUrl = $"/workflow-builder/{workflowId:D}",
             live = workflow.Live,
+            etag = WorkflowDesignETag.Of((await store.GetWorkflowAsync(workflowId, cancellationToken))?.Json),
             agent = new { slug = agent.Slug, name = agent.Name, version = agent.Version, versionPolicy = "latest" },
             inputs = result.Inputs,
             unmappedInputs = result.UnmappedInputs,

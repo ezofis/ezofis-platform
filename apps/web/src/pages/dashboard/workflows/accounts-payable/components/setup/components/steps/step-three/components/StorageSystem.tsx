@@ -60,6 +60,12 @@ const cloudStorageProviders: Array<{
   },
 ]
 
+/**
+ * Local Storage (On-premise share) is built but not offered yet: hidden for new setups. A workspace that already
+ * chose it still sees it. Set to true to offer it again.
+ */
+const SHOW_LOCAL_STORAGE = false
+
 const onPremShareItem = {
   description:
     'Store invoice documents on your Windows share, NAS, SFTP or FTP server.',
@@ -248,72 +254,78 @@ const StorageSystem = () => {
         </div>
       </div>
 
-      <OrDivider />
+      {(SHOW_LOCAL_STORAGE || isOnPremSelected) && <OrDivider />}
 
       {/* Local Storage Section */}
-      <div>
-        <AnimateSlideUp delay={0.3}>
-          <SectionHeader
-            description={t`Keep invoice documents on a share inside your network.`}
-            title={t`Local Storage`}
-          />
-        </AnimateSlideUp>
-        <AnimateSlideUp delay={0.35}>
-          <BrandCard
-            checked={isOnPremSelected}
-            connected={isOnPremSelected && storageSettings.isConnected}
-            icon={onPremShareItem.icon}
-            name={t`On-premise share`}
-            value={onPremShareItem.value}
-            description={
-              isOnPremSelected && storageSettings.isConnected
-                ? storageSettings.account || t`Connected`
-                : t`Store invoice documents on your Windows share, NAS, SFTP or FTP server.`
-            }
-            onClick={() => {
-              if (isOnPremSelected) {
-                setOnPremOpen((open) => !open)
-                return
+      {(SHOW_LOCAL_STORAGE || isOnPremSelected) && (
+        <div>
+          <AnimateSlideUp delay={0.3}>
+            <SectionHeader
+              description={t`Keep invoice documents on a share inside your network.`}
+              title={t`Local Storage`}
+            />
+          </AnimateSlideUp>
+          <AnimateSlideUp delay={0.35}>
+            <BrandCard
+              checked={isOnPremSelected}
+              connected={isOnPremSelected && storageSettings.isConnected}
+              icon={onPremShareItem.icon}
+              name={t`On-premise share`}
+              value={onPremShareItem.value}
+              description={
+                isOnPremSelected && storageSettings.isConnected
+                  ? storageSettings.account || t`Connected`
+                  : t`Store invoice documents on your Windows share, NAS, SFTP or FTP server.`
               }
-              requestSwitch(onPremShareItem.value, onPremShareItem.name, () => {
-                const current = setupStore.getState().storageSettings
-                setStorageSettings({
-                  ...current,
-                  account: '',
-                  connectorId: '',
-                  isConnected: false,
-                  isConnecting: false,
-                  system: onPremShareItem.value,
-                })
-                setOnPremOpen(true)
-              })
-            }}
-          />
-        </AnimateSlideUp>
-        {isOnPremSelected && onPremOpen ? (
-          <AnimateFadeIn className='mt-3'>
-            <OnPremSharePanel
-              connectorId={storageSettings.connectorId || null}
-              isConnected={storageSettings.isConnected}
-              onChanged={() => {
-                const current = setupStore.getState().storageSettings
-                if (current.isConnected)
-                  setStorageSettings({ ...current, isConnected: false })
-              }}
-              onChecked={(connectorId, account, connected) => {
-                const current = setupStore.getState().storageSettings
-                setStorageSettings({
-                  ...current,
-                  account,
-                  connectorId,
-                  isConnected: connected,
-                  isConnecting: false,
-                })
+              onClick={() => {
+                if (isOnPremSelected) {
+                  setOnPremOpen((open) => !open)
+                  return
+                }
+                requestSwitch(
+                  onPremShareItem.value,
+                  onPremShareItem.name,
+                  () => {
+                    const current = setupStore.getState().storageSettings
+                    setStorageSettings({
+                      ...current,
+                      account: '',
+                      connectorId: '',
+                      isConnected: false,
+                      isConnecting: false,
+                      system: onPremShareItem.value,
+                    })
+                    setOnPremOpen(true)
+                  },
+                )
               }}
             />
-          </AnimateFadeIn>
-        ) : null}
-      </div>
+          </AnimateSlideUp>
+          {isOnPremSelected && onPremOpen ? (
+            <AnimateFadeIn className='mt-3'>
+              <OnPremSharePanel
+                connectorId={storageSettings.connectorId || null}
+                isConnected={storageSettings.isConnected}
+                onChanged={() => {
+                  const current = setupStore.getState().storageSettings
+                  if (current.isConnected)
+                    setStorageSettings({ ...current, isConnected: false })
+                }}
+                onChecked={(connectorId, account, connected) => {
+                  const current = setupStore.getState().storageSettings
+                  setStorageSettings({
+                    ...current,
+                    account,
+                    connectorId,
+                    isConnected: connected,
+                    isConnecting: false,
+                  })
+                }}
+              />
+            </AnimateFadeIn>
+          ) : null}
+        </div>
+      )}
 
       {/* Same connect panel as the folder wizard: existing connections, reconnect, GCP bucket / key / EZOFIS account. */}
       {selectedPanelOption ? (

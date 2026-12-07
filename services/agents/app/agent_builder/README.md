@@ -340,7 +340,8 @@ tickets:
   case ignored) on one to three form fields. The answer is `{source, found, count, more, tickets}`, newest first; each ticket has
   `ticket` (its number), `instance_id`, `status` (Pending, Running, Paused, Completed, Failed, Cancelled), `created_at` and `fields`.
 - **The ticket the run works on is never in the answer.** The runner passes the run's `workflow_id` / `instance_id` to the tools
-  (`ToolContext.workflow_id`, `.instance_id`); a source without a workflow needs them (a run outside a ticket gets an error).
+  (`ToolContext.workflow_id`, `.instance_id`); a source without a workflow needs them. A run outside a ticket (a test, "Try it" or evaluation run) gets an empty answer with a `note`,
+  not an error, so `required_tools: [search_tickets]` can still be met there.
 - Where the data comes from: `workflow."Workflows"` (this tenant only), `workflow.process_form_<wf>` (ticket -> form entry, deleted links
   left out), the form entry (read like `find_record`) and `workflow.workflow_instances_<wf>` (number, status, start time; optional).
 - Same rules and limits as `find_record`: only SELECTs, bound values, 20 tickets per call, 12,000 characters, 20 s. Code: `tools/tickets.py`,

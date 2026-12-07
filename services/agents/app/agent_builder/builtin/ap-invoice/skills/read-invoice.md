@@ -18,6 +18,7 @@ description: "How to read the invoice header and its lines (ported from the AP a
 - `vendor_address`: the seller's own address, from the letterhead or the "Bill From" / Supplier block. Never the Bill-To or Ship-To address. Empty when the seller's address is not printed.
 - `bill_to_address`: the Bill-To address ("Bill To", "Invoice To", "Sold To"): the buyer's billing address.
 - `ship_to_address`: the Ship-To address ("Ship To", "Deliver To").
+- `buyer`: the buying company's name only (no address, no label): from a "Buyer" line, else the company on the Bill-To / Sold-To / Invoice-To block, else the Ship-To company. Never the supplier. Empty only when no buyer company is printed.
 - `notes`: notes or remarks printed on the invoice (a delivery instruction, a reference); empty when none. Not the terms, not a footer such as "Thank you for your business".
 
 **Lines** (one entry per row of the invoice table, in printed order)

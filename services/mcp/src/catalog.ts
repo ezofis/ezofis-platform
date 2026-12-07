@@ -58,6 +58,8 @@ export interface ToolMeta {
   /** Never shown to the model and never sent (e.g. tenantId). */
   hidden_params?: string[];
   confirm_summary?: string;
+  /** May be one change of an `ezofis_batch` list. Off unless the definition says so. */
+  batch?: boolean;
   confirm_facts?: (string | FactSpec)[];
   /** Dotted path into the confirm facts whose value is sent as `If-Match` (#616 G-13: publish exactly the head the person was shown). */
   if_match_fact?: string;
@@ -94,6 +96,8 @@ export interface ToolsetInfo {
   title: string;
   description: string;
   default_on: boolean;
+  /** From the manifest: `ready` or `seeded`. */
+  status?: string;
 }
 
 export interface CatalogFile {
@@ -119,6 +123,9 @@ export const DEFAULT_TOOLSETS: ToolsetInfo[] = [
 ];
 
 const NAME = /^[a-z][a-z0-9_]*$/;
+/** Agent saves that may go in `ezofis_batch`: they share the agent's ETag. Data tables each have their own. */
+const BATCHABLE_AGENT_SAVES = new Set(['agent_section_set', 'agent_tool_set']);
+
 const SAFETIES: Safety[] = ['read', 'test', 'draft', 'draft_or_live', 'live_if', 'live', 'destructive'];
 const CONFIRMS: ConfirmRule[] = ['never', 'always', 'if_live'];
 
@@ -285,7 +292,7 @@ export function normalizeCatalog(file: CatalogFile): CatalogFile {
   if (!file || !Array.isArray(file.tools)) return file;
   const toolsets = file.toolsets?.map((t) => {
     const r = t as ToolsetInfo & { summary?: string; default?: boolean };
-    return { name: r.name, title: r.title ?? r.name, description: r.description ?? r.summary ?? '', default_on: r.default_on ?? r.default ?? false };
+    return { name: r.name, title: r.title ?? r.name, description: r.description ?? r.summary ?? '', default_on: r.default_on ?? r.default ?? false, ...(r.status ? { status: r.status } : {}) };
   });
   const tools = file.tools.map((tool) => {
     const t = structuredClone(tool) as CatalogTool;
@@ -315,6 +322,10 @@ export function normalizeCatalog(file: CatalogFile): CatalogFile {
       m.query_params = m.query_params ?? ab?.query_params ?? [];
       const action = ab?.action?.split(/\s/)[0];
       if (action && AB_ACTIONS.has(action)) m.required_action = m.required_action ?? action;
+      if (BATCHABLE_AGENT_SAVES.has(t.name)) {
+        m.batch = true;
+        t.description = `${t.description ?? ''} For two or more saves to one agent, use ezofis_batch so the person approves them once.`;
+      }
       // #616: `{id}` comes from `id`; where the tool names it otherwise (agent_publish: version_id), from the one required `*_id` input.
       const props = (t.inputSchema as { properties?: Record<string, unknown> }).properties ?? {};
       const required = (t.inputSchema as { required?: string[] }).required ?? [];

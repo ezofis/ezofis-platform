@@ -38,6 +38,7 @@ import { Route as EmbedFoldersRouteImport } from './routes/embed/folders'
 import { Route as EmbedRequestsRouteImport } from './routes/embed/requests'
 import { Route as FormBuilderIndexRouteImport } from './routes/form-builder/index'
 import { Route as FormBuilderFormIdRouteImport } from './routes/form-builder/$formId'
+import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as OnBoardingIndexRouteImport } from './routes/on-boarding/index'
 import { Route as OnBoardingTokenRouteImport } from './routes/on-boarding/$token'
 import { Route as PortalPortalIdRouteImport } from './routes/portal/$portalId'
@@ -255,6 +256,11 @@ const FormBuilderIndexRoute = FormBuilderIndexRouteImport.update({
 const FormBuilderFormIdRoute = FormBuilderFormIdRouteImport.update({
   id: '/form-builder/$formId',
   path: '/form-builder/$formId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
+  id: '/oauth/authorize',
+  path: '/oauth/authorize',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OnBoardingIndexRoute = OnBoardingIndexRouteImport.update({
@@ -666,6 +672,7 @@ export interface FileRoutesByFullPath {
   '/embed/folders': typeof EmbedFoldersRoute
   '/embed/requests': typeof EmbedRequestsRoute
   '/form-builder/$formId': typeof FormBuilderFormIdRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/on-boarding/$token': typeof OnBoardingTokenRoute
   '/portal/$portalId': typeof PortalPortalIdRoute
   '/portals/$portalId': typeof PortalsPortalIdRoute
@@ -768,6 +775,7 @@ export interface FileRoutesByTo {
   '/embed/folders': typeof EmbedFoldersRoute
   '/embed/requests': typeof EmbedRequestsRoute
   '/form-builder/$formId': typeof FormBuilderFormIdRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/on-boarding/$token': typeof OnBoardingTokenRoute
   '/portal/$portalId': typeof PortalPortalIdRoute
   '/portals/$portalId': typeof PortalsPortalIdRoute
@@ -874,6 +882,7 @@ export interface FileRoutesById {
   '/embed/folders': typeof EmbedFoldersRoute
   '/embed/requests': typeof EmbedRequestsRoute
   '/form-builder/$formId': typeof FormBuilderFormIdRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/on-boarding/$token': typeof OnBoardingTokenRoute
   '/portal/$portalId': typeof PortalPortalIdRoute
   '/portals_/$portalId': typeof PortalsPortalIdRoute
@@ -981,6 +990,7 @@ export interface FileRouteTypes {
     | '/embed/folders'
     | '/embed/requests'
     | '/form-builder/$formId'
+    | '/oauth/authorize'
     | '/on-boarding/$token'
     | '/portal/$portalId'
     | '/portals/$portalId'
@@ -1083,6 +1093,7 @@ export interface FileRouteTypes {
     | '/embed/folders'
     | '/embed/requests'
     | '/form-builder/$formId'
+    | '/oauth/authorize'
     | '/on-boarding/$token'
     | '/portal/$portalId'
     | '/portals/$portalId'
@@ -1188,6 +1199,7 @@ export interface FileRouteTypes {
     | '/embed/folders'
     | '/embed/requests'
     | '/form-builder/$formId'
+    | '/oauth/authorize'
     | '/on-boarding/$token'
     | '/portal/$portalId'
     | '/portals_/$portalId'
@@ -1276,6 +1288,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   MsalRedirectRoute: typeof MsalRedirectRoute
   FormBuilderFormIdRoute: typeof FormBuilderFormIdRoute
+  OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   OnBoardingTokenRoute: typeof OnBoardingTokenRoute
   PortalPortalIdRoute: typeof PortalPortalIdRoute
   PortalsPortalIdRoute: typeof PortalsPortalIdRoute
@@ -1489,6 +1502,13 @@ declare module '@tanstack/react-router' {
       path: '/form-builder/$formId'
       fullPath: '/form-builder/$formId'
       preLoaderRoute: typeof FormBuilderFormIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/authorize': {
+      id: '/oauth/authorize'
+      path: '/oauth/authorize'
+      fullPath: '/oauth/authorize'
+      preLoaderRoute: typeof OauthAuthorizeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/on-boarding/': {
@@ -2254,6 +2274,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   MsalRedirectRoute: MsalRedirectRoute,
   FormBuilderFormIdRoute: FormBuilderFormIdRoute,
+  OauthAuthorizeRoute: OauthAuthorizeRoute,
   OnBoardingTokenRoute: OnBoardingTokenRoute,
   PortalPortalIdRoute: PortalPortalIdRoute,
   PortalsPortalIdRoute: PortalsPortalIdRoute,

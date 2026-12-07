@@ -1,3 +1,4 @@
+using SaaSApp.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SaaSApp.Security;
@@ -75,6 +76,13 @@ public sealed class ConnectorController : ControllerBase
 
         try
         {
+            // Optional If-Match with the ETag of GET: 409 stale_etag when the connector's settings changed since.
+            var ifMatch = ContentEtag.IfMatch(this);
+            using var gate = ifMatch is null ? null : await ContentEtag.LockAsync($"connector:{id}", cancellationToken);
+            if (ifMatch is not null && await _connectorService.GetByIdAsync(id, cancellationToken) is { } current
+                && ContentEtag.Stale(ifMatch, ContentEtagViews.Of(current)) is { } stale)
+                return stale;
+
             var updated = await _connectorService.UpdateAsync(id, request, cancellationToken);
             if (updated == null)
                 return NotFound(new { error = "Connector not found." });
@@ -740,6 +748,7 @@ public sealed class ConnectorController : ControllerBase
             var item = await _connectorService.GetByIdAsync(id, cancellationToken);
             if (item == null)
                 return NotFound();
+            ContentEtag.Set(this, ContentEtagViews.Of(item));
             return Ok(item);
         }
         catch (InvalidOperationException ex)

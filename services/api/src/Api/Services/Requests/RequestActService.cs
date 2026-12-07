@@ -53,7 +53,18 @@ public sealed record RequestNext(
     [property: JsonPropertyName("request")] RequestNextRequest Request,
     [property: JsonPropertyName("steps")] IReadOnlyList<RequestNextStep> Steps,
     [property: JsonPropertyName("needs_person")] bool NeedsPerson,
-    [property: JsonPropertyName("text")] string Text);
+    [property: JsonPropertyName("text")] string Text)
+{
+    /// <summary>Set when an action was asked about and it would be refused: a confirmation must not be offered.</summary>
+    [JsonPropertyName("refusal")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RequestRefusal? Refusal { get; init; }
+}
+
+public sealed record RequestRefusal(
+    [property: JsonPropertyName("status")] int Status,
+    [property: JsonPropertyName("error")] string Error,
+    [property: JsonPropertyName("message")] string Message);
 
 public sealed record RequestNextMany(
     [property: JsonPropertyName("requests")] IReadOnlyList<RequestNext> Requests,
@@ -78,6 +89,29 @@ public static class RequestStepRule
         var wanted = activityId?.Trim();
         return open.Any(s => s.Yours
             && (string.IsNullOrEmpty(wanted) || string.Equals(s.ActivityId, wanted, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>
+    /// Why <paramref name="action"/> must not be offered for confirmation: no open step waits for the person, or none of
+    /// theirs has a way out for it. Null to go ahead (also when the request waits nowhere, or the step has no ways out to
+    /// compare with). "Forward" needs no connection.
+    /// </summary>
+    public static RequestRefusal? Refusal(
+        IReadOnlyList<(bool Yours, int Matching, IReadOnlyList<string> Actions)> openSteps, string? action, string name)
+    {
+        var wanted = action?.Trim();
+        if (string.IsNullOrEmpty(wanted) || openSteps.Count == 0)
+            return null;
+        var mine = openSteps.Where(s => s.Yours).ToList();
+        if (mine.Count == 0)
+            return new RequestRefusal(403, "not_your_step",
+                $"{name} is not waiting for you at this step, so nothing was changed. Check request_next to see who has it.");
+        if (string.Equals(wanted, "Forward", StringComparison.OrdinalIgnoreCase)
+            || mine.Any(s => s.Matching > 0 || s.Actions.Count == 0))
+            return null;
+        var offered = string.Join(", ", mine.SelectMany(s => s.Actions).Distinct(StringComparer.OrdinalIgnoreCase));
+        return new RequestRefusal(422, "invalid",
+            $"{name} has no way out called \"{wanted}\" at your step, so nothing was changed. Use one of: {offered}.");
     }
 
     /// <summary>The steps that wait for the person: what a call that names no step may mean.</summary>
@@ -170,7 +204,15 @@ public sealed class RequestActService
             instance.ReferenceNumber,
             instance.Status.ToString());
         var needsPerson = steps.Any(s => s.Yours && s.WaysOut.Any(w => w.NeedsPerson));
-        return new RequestNext(request, steps, needsPerson, Text(request, steps));
+        var name = string.IsNullOrWhiteSpace(request.Number) ? "This request" : request.Number;
+        var refusal = RequestStepRule.Refusal(
+            open.Select(s => (
+                s.Yours,
+                ways[s.ActivityId].Count,
+                (IReadOnlyList<string>)RequestDesignRules.WaysOut(root, s.ActivityId).Select(w => w.Action).ToList())).ToList(),
+            action,
+            name);
+        return new RequestNext(request, steps, needsPerson, Text(request, steps)) { Refusal = refusal };
     }
 
     public async Task<RequestNextMany> GetNextManyAsync(IReadOnlyList<Guid> instanceIds, Guid userId, string? action, CancellationToken ct)
@@ -334,6 +376,16 @@ public sealed class RequestActService
             : $"{name} waits for you at more than one step, so nothing was changed. Send activityid with one of: {string.Join(", ", mine)}.";
         throw new RequestRuleException(
             StatusCodes.Status422UnprocessableEntity, "invalid", why, [new RequestIssue("body.activityid", why)]);
+    }
+
+    /// <summary>
+    /// The older act routes (approve, reject, actions) for a signed-in person: only someone the request waits for, or an
+    /// admin. 403 <c>not_your_step</c> otherwise.
+    /// </summary>
+    public async Task EnsureMayUseOlderActAsync(Guid instanceId, Guid userId, bool isAdmin, CancellationToken ct)
+    {
+        if (!isAdmin)
+            await EnsureYourStepAsync(instanceId, null, userId, ct);
     }
 
     // ------------------------------------------------------------------------------------------------ N-09

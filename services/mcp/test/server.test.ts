@@ -136,7 +136,7 @@ describe('connect and auth pass-through', () => {
 });
 
 describe('toolsets and list_changed', () => {
-  it('lists the six core tools plus Account and Agents by default, hiding what the person cannot call', async () => {
+  it('lists the core tools plus Account and Agents by default, hiding what the person cannot call', async () => {
     const { client } = await connect(h);
     const tools = await names(client);
     expect(tools).toEqual(

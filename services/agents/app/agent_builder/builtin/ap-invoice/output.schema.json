@@ -102,7 +102,8 @@
           "description": "The Bill-To (Invoice To, Sold To) address, without its printed label."
         },
         "buyer": {
-          "type": "string"
+          "type": "string",
+          "description": "The buying company's name only (Buyer line, else the Bill-To / Sold-To company, else the Ship-To company); never the supplier. Empty only when none is printed."
         },
         "ship_to_address": {
           "type": "string",

@@ -9,6 +9,7 @@ import {
   type McpClient,
   setupSnippet,
 } from './mcpModel'
+import useMcpSignInUrl from './useMcpSignInUrl'
 
 /**
  * Ready-to-paste setup for Claude Code, Codex and GitHub Copilot. Every snippet
@@ -16,6 +17,7 @@ import {
  */
 export default function McpSetupSnippets() {
   const { t } = useLingui()
+  const serverUrl = useMcpSignInUrl() ?? undefined
   const options: { id: McpClient; name: string }[] = [
     { id: 'claude', name: t`Claude Code` },
     { id: 'codex', name: t`Codex` },
@@ -45,7 +47,7 @@ export default function McpSetupSnippets() {
         }
       />
       <p className='text-12 text-gray-10'>{where[client.id]}</p>
-      <Snippet testId='mcp-snippet' text={setupSnippet(client.id)} />
+      <Snippet testId='mcp-snippet' text={setupSnippet(client.id, serverUrl)} />
       <p className='text-12 text-gray-10'>
         {t`3. Ask your assistant to call ezofis_session first. It tells the assistant who you are and which toolsets it can use.`}
       </p>
