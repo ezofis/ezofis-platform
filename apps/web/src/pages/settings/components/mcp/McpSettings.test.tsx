@@ -349,7 +349,7 @@ describe('McpSettings', () => {
     fireEvent.click(screen.getByText('GitHub Copilot'))
     await waitFor(() =>
       expect(screen.getByTestId('mcp-snippet').textContent).toContain(
-        'mcp.json',
+        '"servers"',
       ),
     )
   })
@@ -373,9 +373,9 @@ describe('McpSettings', () => {
     fireEvent.click(screen.getByTestId('oauth-disconnect-c1'))
     expect(mocks.oauth.disconnect).not.toHaveBeenCalled()
     fireEvent.click(screen.getByTestId('oauth-disconnect-c1-confirm'))
-    await waitFor(() =>
-      expect(mocks.oauth.disconnect).toHaveBeenCalledWith('c1'),
-    )
+    // TanStack Query also passes its own context as a second argument.
+    await waitFor(() => expect(mocks.oauth.disconnect).toHaveBeenCalled())
+    expect(mocks.oauth.disconnect.mock.calls[0][0]).toBe('c1')
   })
 
   it('refreshes the activity and opens Audit & Monitoring from it', async () => {
