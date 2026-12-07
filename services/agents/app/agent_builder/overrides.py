@@ -1,9 +1,10 @@
 """Per-node run overrides (contracts/agent-builder/agents-service-additions.md section 4, ``overrides``).
 
 ``{"node_note": "<=1000 chars appended to the instructions", "validator_severity": {"<id>": "error|warn"}, "ocr": "auto|off",
-"record_sources": {"<source name>": "<form id>"}}``.
+"record_sources": {"<source name>": "<form id>" | "connector:<connection id>"}}``.
 ``record_sources`` points one of the definition's master forms (``records``) at another form of the tenant for this run, so each
 workflow node can use its own master (a PO master per workflow) with the same agent version. Only names the definition declares.
+``connector:<id>`` reads that master from a connected system (QuickBooks, ...) instead of a form; only for a master with an ``entity``.
 ``ocr`` decides whether images and scanned PDF pages are read through the OCR service (default ``auto``). A severity may TIGHTEN a
 validator (warn -> error); loosening one that is ``error`` in the definition is refused unless the definition sets
 ``on_failure.allow_node_loosen: true``. Overrides never change the stored version: they are applied to an in-memory copy and recorded in
@@ -64,20 +65,36 @@ def validate_overrides(definition: AgentDefinition, overrides: Optional[dict[str
     return out
 
 
+CONNECTOR_PREFIX = "connector:"
+
+
 def _record_sources(definition: AgentDefinition, sources: Any) -> dict[str, str]:
-    """Source name -> form id (canonical), for names the definition declares in ``records``."""
+    """Source name -> form id or ``connector:<connection id>`` (canonical), for names the definition declares in ``records``."""
     if not isinstance(sources, dict):
         raise ValueError("overrides.record_sources must be an object of master name -> form id")
-    known = {r.name for r in (definition.records or [])}
+    known = {r.name: r for r in (definition.records or [])}
     out: dict[str, str] = {}
-    for name, form_id in sources.items():
+    for name, value in sources.items():
         if name not in known:
             raise ValueError(f"overrides.record_sources names an unknown master {name!r}; this agent has: {sorted(known)}")
+        text = str(value).strip()
+        is_connection = text.lower().startswith(CONNECTOR_PREFIX)
+        if is_connection and not known[name].entity:
+            raise ValueError(f"master {name!r} can be read only from a form, not from a connection")
         try:
-            out[name] = str(uuid.UUID(str(form_id)))
+            canonical = str(uuid.UUID(text[len(CONNECTOR_PREFIX):] if is_connection else text))
         except ValueError:
-            raise ValueError(f"overrides.record_sources.{name} must be a form id") from None
+            raise ValueError(f"overrides.record_sources.{name} must be a form id or connector:<connection id>") from None
+        out[name] = CONNECTOR_PREFIX + canonical if is_connection else canonical
     return out
+
+
+def _pointed(record: dict[str, Any], value: str) -> dict[str, Any]:
+    """A ``records`` entry pointed at a form id or at a connection (``connector:<id>``) for this run."""
+    kept = {k: v for k, v in record.items() if k not in ("form", "form_id", "connector_id")}
+    if value.startswith(CONNECTOR_PREFIX):
+        return {**kept, "connector_id": value[len(CONNECTOR_PREFIX):]}
+    return {**kept, "form_id": value}
 
 
 def apply_overrides(definition: AgentDefinition, overrides: dict[str, Any]) -> AgentDefinition:
@@ -92,8 +109,7 @@ def apply_overrides(definition: AgentDefinition, overrides: dict[str, Any]) -> A
         data["validators"] = [{**v, "severity": sev.get(v["id"], v.get("severity", "error"))} for v in data.get("validators", [])]
     sources = overrides.get("record_sources") or {}
     if sources:
-        data["records"] = [{**{k: v for k, v in r.items() if k != "form"}, "form_id": sources[r["name"]]} if r.get("name") in sources else r
-                           for r in data.get("records", [])]
+        data["records"] = [_pointed(r, sources[r["name"]]) if r.get("name") in sources else r for r in data.get("records", [])]
     return AgentDefinition.model_validate(data)
 
 
@@ -107,8 +123,8 @@ def resolve_optional_records(definition: AgentDefinition) -> AgentDefinition:
     optional = [r for r in (definition.records or []) if r.optional]
     if not optional:
         return definition
-    present = [r for r in optional if r.form or r.form_id]
-    missing = [r for r in optional if not (r.form or r.form_id)]
+    present = [r for r in optional if r.form or r.form_id or r.connector_id]
+    missing = [r for r in optional if not (r.form or r.form_id or r.connector_id)]
     data = definition.to_dict()
     lines = ["## Optional master forms in this run"]
     lines += [f"- `{r.name}`: available (find_record source `{r.name}`)." for r in present]

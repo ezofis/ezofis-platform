@@ -221,7 +221,8 @@ async def section_value(repo: Any, version: dict[str, Any], section: str) -> Any
         return [{k: v for k, v in c.items()} for c in raw.get("validators", [])]
     if section == "records":  # the master forms the agent reads (find_record); a workflow step may point each at its own form
         return [{"name": r["name"], "description": r.get("description") or "", "form": r.get("form"), "form_id": r.get("form_id"),
-                 "optional": bool(r.get("optional"))} for r in (raw.get("records") or [])]
+                 "optional": bool(r.get("optional")), "entity": r.get("entity"), "connector_id": r.get("connector_id")}
+                for r in (raw.get("records") or [])]
     if section == "tools":
         return {"enabled": list(d.tools), "required": list(d.required_tools)}
     if section == "formula_tools":  # user-defined formula tools (P4-6a), saved as a whole list; per-tool routes live in formula_api.py

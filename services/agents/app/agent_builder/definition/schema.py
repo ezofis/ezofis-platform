@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import uuid
 from typing import Any, ClassVar, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -111,6 +112,8 @@ class ResourceRef(_Strict):
 
 
 MAX_RECORD_SOURCES = 10
+# Standard record types a connected system can supply through the API's record sources (``/connector/{id}/records``).
+CONNECTION_ENTITIES = ("purchase_order",)
 RECORD_SOURCE_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 
 
@@ -123,6 +126,11 @@ class RecordSource(_Strict):
     ``optional: true``: a master each workflow may choose (node setting ``recordSources``, sent as ``overrides.record_sources``). It needs
     no ``form``; a run whose workflow chose none does not have it (``overrides.resolve_optional_records``), so the part of the agent's
     work that reads it is switched off. None (not false) when unset, so older definitions keep their content hash.
+
+    ``entity``: the standard record type this master holds (``purchase_order``; see ``CONNECTION_ENTITIES``). Only a master with an
+    entity may read from a connected system instead of a form: ``connector_id`` names the connection (QuickBooks, ...), usually chosen
+    by the workflow step (``overrides.record_sources`` value ``connector:<id>``). A connection answers with the standard field names
+    (the EZOFIS PO Master labels), so the agent reads it like the form. Both None when unused.
     """
 
     name: str = Field(min_length=1)  # what the model passes as ``source``
@@ -132,6 +140,8 @@ class RecordSource(_Strict):
     key_fields: list[str] = Field(default_factory=list)
     fields: list[str] = Field(default_factory=list)
     optional: Optional[bool] = None
+    entity: Optional[str] = None
+    connector_id: Optional[str] = None
 
     @field_validator("name")
     @classmethod
@@ -144,9 +154,22 @@ class RecordSource(_Strict):
     def _form(self) -> "RecordSource":
         self.form = (self.form or "").strip() or None
         self.form_id = (self.form_id or "").strip() or None
+        self.entity = (self.entity or "").strip().lower() or None
+        self.connector_id = (self.connector_id or "").strip() or None
         if self.optional is False:
             self.optional = None
-        if not self.form and not self.form_id and not self.optional:
+        if self.entity and self.entity not in CONNECTION_ENTITIES:
+            raise ValueError(f"entity must be one of {list(CONNECTION_ENTITIES)}")
+        if self.connector_id:
+            try:
+                self.connector_id = str(uuid.UUID(self.connector_id))
+            except ValueError:
+                raise ValueError("connector_id must be a connection id") from None
+            if not self.entity:
+                raise ValueError("a master read from a connection ('connector_id') needs 'entity' (the kind of record, e.g. purchase_order)")
+            if self.form or self.form_id:
+                raise ValueError("give either a master form ('form' / 'form_id') or a connection ('connector_id'), not both")
+        if not self.form and not self.form_id and not self.connector_id and not self.optional:
             raise ValueError("give the master form as 'form' (its name) or 'form_id' (or mark it 'optional: true' to let each workflow choose it)")
         return self
 
