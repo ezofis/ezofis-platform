@@ -828,7 +828,7 @@ function ConnectionsRoutingParts({
               </div>
             )}
 
-            {newAction && newTargetId ? (
+            {
               <div className='animate-in fade-in flex items-center gap-2.5 rounded-xl bg-gray-1 px-3 py-2.5 text-13 duration-200'>
                 <span className='text-gray-10'>Preview:</span>
                 <span
@@ -838,7 +838,7 @@ function ConnectionsRoutingParts({
                       ?.swatchClass,
                   )}
                 >
-                  {newAction}
+                  {newAction || 'Action'}
                 </span>
                 <Icon
                   className='size-4 shrink-0 text-gray-8'
@@ -849,13 +849,14 @@ function ConnectionsRoutingParts({
                     const target = nodes.find((n) => n.id === newTargetId)
                     const kind = getStepKind(target?.data)
                     const name = String(target?.data?.label || '')
+                    if (!name) return 'Choose a step'
                     return kind && kindLabels[kind]
                       ? `${name} (${kindLabels[kind]})`
                       : name
                   })()}
                 </span>
               </div>
-            ) : null}
+            }
 
             <div className='flex items-center justify-end gap-2 pt-1'>
               <Button
