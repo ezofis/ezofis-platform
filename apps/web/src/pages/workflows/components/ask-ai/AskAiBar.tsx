@@ -11,7 +11,7 @@ import useAskAiStore from '../../stores/useAskAiStore'
 import useWorkflowStore from '../../stores/useWorkflowStore'
 import { orderSteps, routeAskQuestion } from '../../utils/askAi'
 import { countStepIssues, getStepKind } from '../../utils/stepIssues'
-import useStepKindLabels from '../nodes/useStepKindLabels'
+import useStepKindHints from '../nodes/useStepKindHints'
 import showNotConnected from './showNotConnected'
 import useStepFixes, { type StepFix } from './useStepFixes'
 
@@ -20,6 +20,8 @@ interface Answer {
   items: AnswerItem[]
   lead: string
   meta: string[]
+  /** What the AI does before it answers, shown one line at a time. */
+  ops: string[]
   title: string
   /** Primary action; every one ends in the "not connected yet" toast. */
   applyLabel?: string
@@ -55,7 +57,36 @@ export default function AskAiBar() {
   const { t } = useLingui()
   const nodes = useNodes()
   const edges = useEdges()
-  const kindLabels = useStepKindLabels()
+  const kindHints = useStepKindHints()
+  /** The hint without its "Kind:" prefix, e.g. "A person reviews the request…". */
+  const describe = (node: Node) => {
+    const kind = getStepKind(node.data)
+    const hint = (kind && kindHints[kind]) || ''
+    const text = hint.includes(': ') ? hint.slice(hint.indexOf(': ') + 2) : hint
+    return text ? text[0].toUpperCase() + text.slice(1) : t`Step`
+  }
+  /** A short story of the workflow, built from its steps. */
+  const summary = () => {
+    const named = (list: Node[]) => list.map(stepName).filter(Boolean)
+    const first = steps[0] ? stepName(steps[0]) : t`Start`
+    const agents = named(steps.filter((n) => getStepKind(n.data) === 'agent'))
+    const people = named(steps.filter((n) => getStepKind(n.data) === 'human'))
+    const end = steps.find((n) => getStepKind(n.data) === 'end')
+    const agentNames = agents.join(', ')
+    const peopleNames = people.join(', ')
+    const peopleCount = people.length
+    const endName = end ? stepName(end) : ''
+    const parts = [t`Requests come in through ${first}.`]
+    if (agentNames) parts.push(t`${agentNames} does the first pass with AI.`)
+    if (peopleCount)
+      parts.push(
+        peopleCount === 1
+          ? t`Then ${peopleNames} checks it.`
+          : t`Then ${peopleCount} people steps check it: ${peopleNames}.`,
+      )
+    if (endName) parts.push(t`It closes at ${endName}.`)
+    return parts.join(' ')
+  }
   const stepFixes = useStepFixes()
   const workflowName = useWorkflowStore((s) => s.workflowName)
   const { ask, close, isOpen, open, question, reset } = useAskAiStore()
@@ -97,6 +128,10 @@ export default function AskAiBar() {
           items: [],
           lead: t`Every step has what it needs. I'll speak up if something changes.`,
           meta: [t`Checked ${stepCount} steps`],
+          ops: [
+            t`Checking ${stepCount} steps`,
+            t`Looking for missing settings`,
+          ],
           title: t`Nothing to fix`,
         }
       const nextNameOf = (node: Node) => {
@@ -128,6 +163,11 @@ export default function AskAiBar() {
           t`Checked ${stepCount} steps`,
           t`${totalIssues} to fix`,
           t`Sample answer`,
+        ],
+        ops: [
+          t`Checking ${stepCount} steps`,
+          t`Found ${totalIssues} to fix`,
+          t`Preparing the changes`,
         ],
         title:
           issueSteps.length === 1
@@ -171,6 +211,11 @@ export default function AskAiBar() {
         ],
         lead: t`Here is what I would change. Nothing changes until you apply it.`,
         meta: [t`1 new step`, t`Sample answer`],
+        ops: [
+          t`Reading your request`,
+          t`Finding where it fits`,
+          t`Drafting the plan`,
+        ],
         title: t`Plan: ${q}`,
       }
     }
@@ -179,22 +224,26 @@ export default function AskAiBar() {
       done: totalIssues === 0,
       fixQuestion: totalIssues ? fixChip : undefined,
       items: steps.map((node, i) => {
-        const stepKind = getStepKind(node.data)
         const fix = countStepIssues(node, nodes, edges)
         return {
           key: node.id,
           mark: String(i + 1),
           node,
           tag: fix ? (fix === 1 ? t`1 to fix` : t`${fix} to fix`) : undefined,
-          text: (stepKind && kindLabels[stepKind]) || t`Step`,
+          text: describe(node),
           title: stepName(node),
           tone: fix ? 'warn' : 'plain',
         }
       }),
-      lead: t`The steps in the order a request meets them. Open any step to see its settings.`,
+      lead: summary(),
       meta: [
         t`Read ${stepCount} steps`,
         totalIssues ? t`${totalIssues} to fix` : t`All set`,
+      ],
+      ops: [
+        t`Reading ${stepCount} steps`,
+        t`Checking each step's settings`,
+        t`Writing the summary`,
       ],
       title: t`How “${name}” works`,
     }
@@ -345,6 +394,19 @@ function AnswerView({
   onOpenStep: (node: Node) => void
 }) {
   const { t } = useLingui()
+  // Show the AI working through its steps first, then the answer.
+  const [phase, setPhase] = useState(0)
+  useEffect(() => {
+    setPhase(0)
+    const id = setInterval(
+      () => setPhase((p) => Math.min(p + 1, answer.ops.length)),
+      420,
+    )
+    return () => clearInterval(id)
+    // Restart only for a new question.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [question])
+  const working = phase < answer.ops.length
   return (
     <div className='flex flex-col gap-3'>
       <div className='flex items-center gap-2'>
@@ -365,188 +427,234 @@ function AnswerView({
         {question}
       </span>
 
-      <div className='flex items-start gap-3'>
-        <span
-          className={cn(
-            'flex size-6 shrink-0 items-center justify-center rounded-md',
-            answer.done ? 'bg-green-2 text-green-11' : 'bg-wf-ai-tint',
-          )}
-        >
-          {answer.done ? (
-            <Icon className='size-3.5' name='lucide:check' />
-          ) : (
-            <AiBrandIcon className='size-3.5' variant='outline-teal' />
-          )}
-        </span>
-        <div className='flex min-w-0 flex-1 flex-col gap-1'>
-          <div className='flex flex-wrap gap-1.5'>
-            {answer.meta.map((m) => (
-              <span
-                className='rounded-full border border-wf-ai/30 bg-wf-ai-tint px-2 py-0.5 text-11 font-medium text-wf-ai-text'
-                key={m}
-              >
-                {m}
-              </span>
-            ))}
-          </div>
-          <span className='text-14 font-semibold text-gray-13'>
-            {answer.title}
-          </span>
-          <span className='text-13 text-gray-10'>{answer.lead}</span>
-        </div>
-      </div>
-
-      {answer.flow && (
-        <div className='flex flex-col gap-1.5 rounded-xl border border-gray-3 bg-gray-1 p-3'>
-          <span className='text-11 font-semibold tracking-wide text-gray-10 uppercase'>
-            {t`Preview`}
-          </span>
-          <div className='flex flex-wrap items-center gap-1.5'>
-            {answer.flow.map((step, i) => (
-              <span className='flex items-center gap-1.5' key={step.label + i}>
-                <span
-                  className={cn(
-                    'rounded-lg px-2.5 py-1 text-12 font-medium',
-                    step.isNew
-                      ? 'border border-dashed border-primary-7 bg-primary-1 text-primary-11'
-                      : 'border border-gray-4 bg-surface text-gray-12',
-                  )}
-                >
-                  {step.label}
-                  {step.isNew && (
-                    <span className='text-10 ml-1.5 font-bold'>{t`NEW`}</span>
-                  )}
-                </span>
-                {i < (answer.flow?.length ?? 0) - 1 && (
-                  <Icon
-                    className='size-3.5 text-gray-9'
-                    name='lucide:arrow-right'
-                  />
-                )}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {answer.items.length > 0 && (
-        <ul className='flex flex-col gap-1.5'>
-          {answer.items.map((item) => (
+      <ul aria-live='polite' className='flex flex-col gap-1 pl-9'>
+        {answer.ops.slice(0, phase + 1).map((op, i) => {
+          const isDone = i < phase
+          return (
             <li
-              key={item.key}
+              className='animate-in fade-in slide-in-from-left-1 flex items-center gap-2 text-12 text-gray-10 duration-200'
+              key={op}
+            >
+              {isDone ? (
+                <Icon className='size-3.5 text-green-10' name='lucide:check' />
+              ) : (
+                <Icon
+                  className='size-3.5 animate-spin text-wf-ai-text'
+                  name='lucide:loader-circle'
+                />
+              )}
+              <span className={cn(!isDone && 'text-gray-12')}>{op}</span>
+            </li>
+          )
+        })}
+      </ul>
+
+      {!working && (
+        <div className='animate-in fade-in slide-in-from-bottom-1 flex flex-col gap-3 duration-300'>
+          <div className='flex items-start gap-3'>
+            <span
               className={cn(
-                'flex items-start gap-2.5 rounded-lg border px-3 py-2',
-                item.tone === 'warn'
-                  ? 'border-orange-6 bg-orange-1'
-                  : 'border-gray-3 bg-surface',
+                'flex size-6 shrink-0 items-center justify-center rounded-md',
+                answer.done ? 'bg-green-2 text-green-11' : 'bg-wf-ai-tint',
               )}
             >
-              <span
-                className={cn(
-                  'flex size-5 shrink-0 items-center justify-center rounded-full text-11 font-semibold',
-                  item.tone === 'warn' && 'bg-orange-3 text-orange-11',
-                  item.tone === 'new' && 'bg-primary-2 text-primary-11',
-                  item.tone === 'ok' && 'bg-green-2 text-green-11',
-                  item.tone === 'plain' && 'bg-gray-2 text-gray-11',
-                )}
-              >
-                {item.mark}
-              </span>
-              <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
-                <span className='flex flex-wrap items-center gap-1.5'>
-                  <span className='text-13 font-semibold text-gray-13'>
-                    {item.title}
+              {answer.done ? (
+                <Icon className='size-3.5' name='lucide:check' />
+              ) : (
+                <AiBrandIcon className='size-3.5' variant='outline-teal' />
+              )}
+            </span>
+            <div className='flex min-w-0 flex-1 flex-col gap-1'>
+              <div className='flex flex-wrap gap-1.5'>
+                {answer.meta.map((m) => (
+                  <span
+                    className='rounded-full border border-wf-ai/30 bg-wf-ai-tint px-2 py-0.5 text-11 font-medium text-wf-ai-text'
+                    key={m}
+                  >
+                    {m}
                   </span>
-                  {item.tag && (
+                ))}
+              </div>
+              <span className='text-14 font-semibold text-gray-13'>
+                {answer.title}
+              </span>
+              <span className='text-13 text-gray-10'>{answer.lead}</span>
+            </div>
+          </div>
+
+          {answer.flow && (
+            <div className='flex flex-col gap-1.5 rounded-xl border border-gray-3 bg-gray-1 p-3'>
+              <span className='text-11 font-semibold tracking-wide text-gray-10 uppercase'>
+                {t`Preview`}
+              </span>
+              <div className='flex flex-wrap items-center gap-1.5'>
+                {answer.flow.map((step, i) => (
+                  <span
+                    className='flex items-center gap-1.5'
+                    key={step.label + i}
+                  >
                     <span
                       className={cn(
-                        'rounded-full px-1.5 py-0.5 text-11 font-semibold',
-                        item.tone === 'warn'
-                          ? 'bg-orange-3 text-orange-11'
-                          : 'bg-primary-2 text-primary-11',
+                        'rounded-lg px-2.5 py-1 text-12 font-medium',
+                        step.isNew
+                          ? 'border border-dashed border-primary-7 bg-primary-1 text-primary-11'
+                          : 'border border-gray-4 bg-surface text-gray-12',
                       )}
                     >
-                      {item.tag}
+                      {step.label}
+                      {step.isNew && (
+                        <span className='text-10 ml-1.5 font-bold'>{t`NEW`}</span>
+                      )}
                     </span>
-                  )}
-                </span>
-                <span className='text-12 text-gray-10'>{item.text}</span>
-                {item.fixes && item.fixes.length > 0 && (
-                  <span className='mt-1.5 flex flex-col gap-1'>
-                    {item.fixes.map((fix, n) => (
-                      <span
-                        className='flex flex-wrap items-center gap-1.5 text-12'
-                        key={`${fix.setting}-${n}`}
-                      >
-                        <span className='font-medium text-gray-12'>
-                          {fix.setting}
-                        </span>
-                        <span className='rounded-md bg-gray-2 px-1.5 py-0.5 text-gray-10 line-through'>
-                          {fix.old}
-                        </span>
-                        <Icon
-                          className='size-3.5 text-gray-9'
-                          name='lucide:arrow-right'
-                          aria-hidden
-                        />
-                        <span className='rounded-md bg-green-2 px-1.5 py-0.5 font-medium text-green-11'>
-                          {fix.next}
-                        </span>
-                      </span>
-                    ))}
+                    {i < (answer.flow?.length ?? 0) - 1 && (
+                      <Icon
+                        className='size-3.5 text-gray-9'
+                        name='lucide:arrow-right'
+                      />
+                    )}
                   </span>
-                )}
-              </span>
-              {item.node && (
-                <Button
-                  className='shrink-0'
-                  color='primary'
-                  size='xs'
-                  variant='ghost'
-                  onClick={() => item.node && onOpenStep(item.node)}
-                >
-                  {t`Open`}
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+                ))}
+              </div>
+            </div>
+          )}
 
-      <div className='flex flex-wrap gap-2'>
-        {answer.applyLabel ? (
-          <>
-            <Button color='primary' size='sm' onClick={showNotConnected}>
-              {answer.applyLabel}
-            </Button>
-            <Button color='gray' size='sm' variant='outline' onClick={onBack}>
-              {t`Not now`}
-            </Button>
-          </>
-        ) : answer.fixQuestion ? (
-          <>
-            <Button
-              color='primary'
-              size='sm'
-              onClick={() => answer.fixQuestion && onAsk(answer.fixQuestion)}
-            >
-              {t`Fix it`}
-            </Button>
-            <Button color='gray' size='sm' variant='outline' onClick={onClose}>
-              {t`Done`}
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button color='primary' size='sm' onClick={onClose}>
-              {t`Done`}
-            </Button>
-            <Button color='gray' size='sm' variant='outline' onClick={onBack}>
-              {t`Ask something else`}
-            </Button>
-          </>
-        )}
-      </div>
+          {answer.items.length > 0 && (
+            <ul className='flex flex-col gap-1.5'>
+              {answer.items.map((item) => (
+                <li
+                  key={item.key}
+                  className={cn(
+                    'flex items-start gap-2.5 rounded-lg border px-3 py-2',
+                    item.tone === 'warn'
+                      ? 'border-orange-6 bg-orange-1'
+                      : 'border-gray-3 bg-surface',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'flex size-5 shrink-0 items-center justify-center rounded-full text-11 font-semibold',
+                      item.tone === 'warn' && 'bg-orange-3 text-orange-11',
+                      item.tone === 'new' && 'bg-primary-2 text-primary-11',
+                      item.tone === 'ok' && 'bg-green-2 text-green-11',
+                      item.tone === 'plain' && 'bg-gray-2 text-gray-11',
+                    )}
+                  >
+                    {item.mark}
+                  </span>
+                  <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
+                    <span className='flex flex-wrap items-center gap-1.5'>
+                      <span className='text-13 font-semibold text-gray-13'>
+                        {item.title}
+                      </span>
+                      {item.tag && (
+                        <span
+                          className={cn(
+                            'rounded-full px-1.5 py-0.5 text-11 font-semibold',
+                            item.tone === 'warn'
+                              ? 'bg-orange-3 text-orange-11'
+                              : 'bg-primary-2 text-primary-11',
+                          )}
+                        >
+                          {item.tag}
+                        </span>
+                      )}
+                    </span>
+                    <span className='text-12 text-gray-10'>{item.text}</span>
+                    {item.fixes && item.fixes.length > 0 && (
+                      <span className='mt-1.5 flex flex-col gap-1'>
+                        {item.fixes.map((fix, n) => (
+                          <span
+                            className='flex flex-wrap items-center gap-1.5 text-12'
+                            key={`${fix.setting}-${n}`}
+                          >
+                            <span className='font-medium text-gray-12'>
+                              {fix.setting}
+                            </span>
+                            <span className='rounded-md bg-gray-2 px-1.5 py-0.5 text-gray-10 line-through'>
+                              {fix.old}
+                            </span>
+                            <Icon
+                              className='size-3.5 text-gray-9'
+                              name='lucide:arrow-right'
+                              aria-hidden
+                            />
+                            <span className='rounded-md bg-green-2 px-1.5 py-0.5 font-medium text-green-11'>
+                              {fix.next}
+                            </span>
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                  </span>
+                  {item.node && (
+                    <Button
+                      className='shrink-0'
+                      color='primary'
+                      size='xs'
+                      variant='ghost'
+                      onClick={() => item.node && onOpenStep(item.node)}
+                    >
+                      {t`Open`}
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <div className='flex flex-wrap gap-2'>
+            {answer.applyLabel ? (
+              <>
+                <Button color='primary' size='sm' onClick={showNotConnected}>
+                  {answer.applyLabel}
+                </Button>
+                <Button
+                  color='gray'
+                  size='sm'
+                  variant='outline'
+                  onClick={onBack}
+                >
+                  {t`Not now`}
+                </Button>
+              </>
+            ) : answer.fixQuestion ? (
+              <>
+                <Button
+                  color='primary'
+                  size='sm'
+                  onClick={() =>
+                    answer.fixQuestion && onAsk(answer.fixQuestion)
+                  }
+                >
+                  {t`Fix it`}
+                </Button>
+                <Button
+                  color='gray'
+                  size='sm'
+                  variant='outline'
+                  onClick={onClose}
+                >
+                  {t`Done`}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button color='primary' size='sm' onClick={onClose}>
+                  {t`Done`}
+                </Button>
+                <Button
+                  color='gray'
+                  size='sm'
+                  variant='outline'
+                  onClick={onBack}
+                >
+                  {t`Ask something else`}
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
