@@ -146,6 +146,8 @@ public sealed class UsersController : ControllerBase
             result.RoleName ?? SaaSApp.Users.Domain.Entities.User.RoleTenantUser,
             result.UserId,
             cancellationToken);
+        if (!string.IsNullOrWhiteSpace(request.UserName) && result.UserId is { } newUserId)
+            await _userTenantRegistry.SetLoginNameAsync(tenantId, newUserId, request.Email.Trim(), request.UserName, cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = result.UserId }, new { userId = result.UserId });
     }
 
@@ -759,6 +761,13 @@ public sealed class UsersController : ControllerBase
         {
             var tenantId = _tenantContext.TenantId ?? throw new InvalidOperationException("Tenant context is required.");
             await _userTenantRegistry.AddOrUpdateAsync(result.RegistryEmail, tenantId, result.RegistryRole, id, cancellationToken);
+        }
+
+        // Keep the username sign-in uses in step with the user's (null UserName = not changed).
+        if (request.UserName != null)
+        {
+            var tenantId = _tenantContext.TenantId ?? throw new InvalidOperationException("Tenant context is required.");
+            await _userTenantRegistry.SetLoginNameAsync(tenantId, id, result.Email, result.LoginName, cancellationToken);
         }
 
         return NoContent();
