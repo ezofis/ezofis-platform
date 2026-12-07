@@ -41,6 +41,8 @@ import {
   NODE_TOOL_TYPE,
 } from '@/pages/workflows/utils/nodeToolTypes'
 import cn from '@/utils/cn'
+import { getStepKind } from '../../../utils/stepIssues'
+import useStepKindLabels from '../../nodes/useStepKindLabels'
 import AgentOutcomeRouting from './AgentOutcomeRouting'
 import AgentRequestPageFields from './AgentRequestPageFields'
 import DataIntegrationSection from './DataIntegrationSection'
@@ -116,6 +118,8 @@ interface ConnectionWithData {
   remarks: boolean
   signature: boolean
   targetId: string
+  /** Kind of the target step, e.g. "Human task". */
+  targetKind: string
   targetLabel: string
   targetToolType: string
   /** Request-page button color; unset means Primary. */
@@ -225,6 +229,9 @@ function ConnectionsRoutingParts({
 }: ConnectionsRoutingProps) {
   const [isOpen, setIsOpen] = useState(defaultOpen)
   const [isAddingRoute, setIsAddingRoute] = useState(false)
+  /** The route whose settings are open; the others show as a one-line summary. */
+  const [editingId, setEditingId] = useState<null | string>(null)
+  const kindLabels = useStepKindLabels()
   const [newAction, setNewAction] = useState('Submit')
   const [newTargetId, setNewTargetId] = useState('')
   const [newColor, setNewColor] = useState<ConnectionButtonColor>('primary')
@@ -493,6 +500,10 @@ function ConnectionsRoutingParts({
         remarks: !!edgeData.remarks,
         signature: !!edgeData.signature,
         targetId: edge.target,
+        targetKind: (() => {
+          const kind = getStepKind(targetNode?.data)
+          return (kind && kindLabels[kind]) || ''
+        })(),
         targetLabel: (targetNode?.data?.label as string) || 'Next Step',
         targetToolType: getNodeToolType(targetNode?.data),
       }
@@ -577,150 +588,213 @@ function ConnectionsRoutingParts({
                 >
                   {(dragHandle) => (
                     <>
-                      <div className='flex items-start justify-between gap-2.5'>
-                        <div className='flex items-start gap-2.5'>
-                          {dragHandle}
-                          <Icon
-                            className='mt-0.5 h-4 w-4 stroke-[2] text-purple-10'
-                            name='lucide:link-2'
-                          />
-                          <div className='flex flex-col space-y-0.5'>
-                            <span className='text-13 leading-none font-medium text-gray-12'>
-                              {conn.action
-                                ? `${conn.action} \u2192 ${conn.targetLabel}`
-                                : conn.targetLabel}
-                            </span>
-                            <span className='text-11 leading-tight text-gray-9'>
-                              {getTargetDescription(conn)}
-                            </span>
-                          </div>
+                      <div className='flex items-center gap-2.5'>
+                        {dragHandle}
+                        <span
+                          className={cn(
+                            'max-w-[45%] shrink-0 truncate rounded-lg px-3 py-1.5 text-13 font-semibold text-white',
+                            BUTTON_COLOR_OPTIONS.find(
+                              (o) => o.id === (conn.buttonColor || 'primary'),
+                            )?.swatchClass,
+                          )}
+                        >
+                          {conn.action || 'Action'}
+                        </span>
+                        <Icon
+                          className='size-4 shrink-0 text-gray-8'
+                          name='lucide:arrow-right'
+                        />
+                        <div className='flex min-w-0 flex-1 flex-col'>
+                          <span className='truncate text-13 font-semibold text-gray-13'>
+                            {conn.targetLabel}
+                          </span>
+                          <span className='truncate text-11 text-gray-9'>
+                            {conn.targetKind || getTargetDescription(conn)}
+                          </span>
                         </div>
                         <IconButton
-                          ariaLabel='Delete connection route'
+                          ariaLabel='Edit action button'
                           color='gray'
+                          size='xs'
+                          tooltip={editingId === conn.edgeId ? 'Close' : 'Edit'}
+                          type='button'
+                          variant='ghost'
+                          icon={
+                            editingId === conn.edgeId
+                              ? 'lucide:chevron-up'
+                              : 'lucide:pencil'
+                          }
+                          onClick={() =>
+                            setEditingId(
+                              editingId === conn.edgeId ? null : conn.edgeId,
+                            )
+                          }
+                        />
+                        <IconButton
+                          ariaLabel='Delete connection route'
+                          className='text-red-9'
+                          color='red'
                           icon='lucide:trash-2'
                           size='xs'
-                          tooltip='Remove this action route'
+                          tooltip='Remove this action button'
                           type='button'
                           variant='ghost'
                           onClick={() => onDeleteEdge(conn.edgeId)}
                         />
                       </div>
 
-                      <div className='animate-in fade-in slide-in-from-top-1 grid grid-cols-2 gap-3 pt-1 duration-300'>
-                        <div className='space-y-1.5'>
-                          <div className='text-12 font-medium text-gray-12'>
-                            Action Button Label
+                      {(conn.remarks ||
+                        conn.confirm ||
+                        conn.passwordAccess ||
+                        conn.signature) &&
+                      editingId !== conn.edgeId ? (
+                        <div className='flex flex-wrap gap-1.5'>
+                          {conn.confirm && <RouteTag label='Asks to confirm' />}
+                          {conn.remarks && (
+                            <RouteTag label='Asks for remarks' />
+                          )}
+                          {conn.passwordAccess && (
+                            <RouteTag label='Asks for password' />
+                          )}
+                          {conn.signature && (
+                            <RouteTag label='Asks for signature' />
+                          )}
+                        </div>
+                      ) : null}
+
+                      {editingId === conn.edgeId && (
+                        <>
+                          <div className='animate-in fade-in slide-in-from-top-1 grid grid-cols-2 gap-3 pt-1 duration-300'>
+                            <div className='space-y-1.5'>
+                              <div className='text-12 font-medium text-gray-12'>
+                                Action Button Label
+                              </div>
+                              <InputSelect
+                                className='bg-surface'
+                                options={dynamicActions}
+                                placeholder='Select or type action...'
+                                rightSectionIcon='lucide:chevrons-up-down'
+                                searchable
+                                creatable={
+                                  !isQualifyAgent &&
+                                  !isConditionNode &&
+                                  !isApAgent &&
+                                  !isFtpAgent
+                                }
+                                value={
+                                  dynamicActions.find(
+                                    (o) => o.name === conn.action,
+                                  ) ||
+                                  (conn.action
+                                    ? { id: -1, name: conn.action }
+                                    : null)
+                                }
+                                onChange={(val) => {
+                                  if (val) {
+                                    onUpdateAction(conn.edgeId, val.name)
+                                  }
+                                }}
+                              />
+                            </div>
+
+                            <div className='space-y-1.5'>
+                              <div className='text-12 font-medium text-gray-12'>
+                                Target Destination Step
+                              </div>
+                              <InputSelect
+                                className='bg-surface'
+                                options={targetNodeOptions}
+                                placeholder='Select target step...'
+                                rightSectionIcon='lucide:chevrons-up-down'
+                                searchable
+                                value={
+                                  targetNodeOptions.find(
+                                    (o) =>
+                                      String(o.id) === String(conn.targetId),
+                                  ) || null
+                                }
+                                onChange={(val) => {
+                                  if (val) {
+                                    onUpdateTarget(conn.edgeId, String(val.id))
+                                  }
+                                }}
+                              />
+                            </div>
                           </div>
-                          <InputSelect
-                            className='bg-surface'
-                            options={dynamicActions}
-                            placeholder='Select or type action...'
-                            rightSectionIcon='lucide:chevrons-up-down'
-                            searchable
-                            creatable={
-                              !isQualifyAgent &&
-                              !isConditionNode &&
-                              !isApAgent &&
-                              !isFtpAgent
+
+                          <ButtonColorPicker
+                            action={conn.action}
+                            value={conn.buttonColor || 'primary'}
+                            onChange={(color) =>
+                              onUpdateColor(conn.edgeId, color)
                             }
-                            value={
-                              dynamicActions.find(
-                                (o) => o.name === conn.action,
-                              ) ||
-                              (conn.action
-                                ? { id: -1, name: conn.action }
-                                : null)
-                            }
-                            onChange={(val) => {
-                              if (val) {
-                                onUpdateAction(conn.edgeId, val.name)
-                              }
-                            }}
                           />
-                        </div>
 
-                        <div className='space-y-1.5'>
-                          <div className='text-12 font-medium text-gray-12'>
-                            Target Destination Step
-                          </div>
-                          <InputSelect
-                            className='bg-surface'
-                            options={targetNodeOptions}
-                            placeholder='Select target step...'
-                            rightSectionIcon='lucide:chevrons-up-down'
-                            searchable
-                            value={
-                              targetNodeOptions.find(
-                                (o) => String(o.id) === String(conn.targetId),
-                              ) || null
-                            }
-                            onChange={(val) => {
-                              if (val) {
-                                onUpdateTarget(conn.edgeId, String(val.id))
-                              }
-                            }}
-                          />
-                        </div>
-                      </div>
-
-                      <ButtonColorPicker
-                        action={conn.action}
-                        value={conn.buttonColor || 'primary'}
-                        onChange={(color) => onUpdateColor(conn.edgeId, color)}
-                      />
-
-                      {isManualUser && (
-                        <div className='grid grid-cols-2 gap-x-3 gap-y-2 border-t border-gray-3 pt-1'>
-                          <div className='flex items-center justify-between'>
-                            <span className='text-12 text-gray-11'>
-                              Remarks required
-                            </span>
-                            <InputSwitch
-                              checked={conn.remarks}
-                              onChange={(checked) =>
-                                onUpdateFlag(conn.edgeId, 'remarks', checked)
-                              }
-                            />
-                          </div>
-                          <div className='flex items-center justify-between'>
-                            <span className='text-12 text-gray-11'>
-                              Confirmation dialog
-                            </span>
-                            <InputSwitch
-                              checked={conn.confirm}
-                              onChange={(checked) =>
-                                onUpdateFlag(conn.edgeId, 'confirm', checked)
-                              }
-                            />
-                          </div>
-                          <div className='flex items-center justify-between'>
-                            <span className='text-12 text-gray-11'>
-                              Password verification
-                            </span>
-                            <InputSwitch
-                              checked={conn.passwordAccess}
-                              onChange={(checked) =>
-                                onUpdateFlag(
-                                  conn.edgeId,
-                                  'passwordAccess',
-                                  checked,
-                                )
-                              }
-                            />
-                          </div>
-                          <div className='flex items-center justify-between'>
-                            <span className='text-12 text-gray-11'>
-                              Signature required
-                            </span>
-                            <InputSwitch
-                              checked={conn.signature}
-                              onChange={(checked) =>
-                                onUpdateFlag(conn.edgeId, 'signature', checked)
-                              }
-                            />
-                          </div>
-                        </div>
+                          {isManualUser && (
+                            <div className='grid grid-cols-2 gap-x-3 gap-y-2 border-t border-gray-3 pt-1'>
+                              <div className='flex items-center justify-between'>
+                                <span className='text-12 text-gray-11'>
+                                  Remarks required
+                                </span>
+                                <InputSwitch
+                                  checked={conn.remarks}
+                                  onChange={(checked) =>
+                                    onUpdateFlag(
+                                      conn.edgeId,
+                                      'remarks',
+                                      checked,
+                                    )
+                                  }
+                                />
+                              </div>
+                              <div className='flex items-center justify-between'>
+                                <span className='text-12 text-gray-11'>
+                                  Confirmation dialog
+                                </span>
+                                <InputSwitch
+                                  checked={conn.confirm}
+                                  onChange={(checked) =>
+                                    onUpdateFlag(
+                                      conn.edgeId,
+                                      'confirm',
+                                      checked,
+                                    )
+                                  }
+                                />
+                              </div>
+                              <div className='flex items-center justify-between'>
+                                <span className='text-12 text-gray-11'>
+                                  Password verification
+                                </span>
+                                <InputSwitch
+                                  checked={conn.passwordAccess}
+                                  onChange={(checked) =>
+                                    onUpdateFlag(
+                                      conn.edgeId,
+                                      'passwordAccess',
+                                      checked,
+                                    )
+                                  }
+                                />
+                              </div>
+                              <div className='flex items-center justify-between'>
+                                <span className='text-12 text-gray-11'>
+                                  Signature required
+                                </span>
+                                <InputSwitch
+                                  checked={conn.signature}
+                                  onChange={(checked) =>
+                                    onUpdateFlag(
+                                      conn.edgeId,
+                                      'signature',
+                                      checked,
+                                    )
+                                  }
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </>
                       )}
                     </>
                   )}
@@ -737,18 +811,16 @@ function ConnectionsRoutingParts({
         </div>
       )}
 
-      <div className='mt-2 border-t border-gray-4 pt-3'>
+      <div>
         {!isAddingRoute ? (
-          <Button
-            className='w-full'
-            color='primary'
-            icon='lucide:plus'
-            size='sm'
-            variant='outline'
+          <button
+            className='flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-gray-5 text-13 font-medium text-primary-10 transition-colors hover:border-primary-6 hover:bg-primary-1 active:bg-primary-2'
+            type='button'
             onClick={() => setIsAddingRoute(true)}
           >
-            Add Action Route
-          </Button>
+            <Icon className='size-4' name='lucide:plus' />
+            Add action button
+          </button>
         ) : (
           <div className='animate-in fade-in space-y-3 rounded-xl border border-gray-4 bg-surface p-4 shadow-sm duration-200'>
             <div className='flex items-center justify-between text-14 font-semibold text-gray-13'>
@@ -932,6 +1004,15 @@ function ConnectionsRoutingParts({
   )
 }
 
+/** A grey pill saying what the button asks for, e.g. "Asks to confirm". */
+function RouteTag({ label }: { label: string }) {
+  return (
+    <span className='rounded-full bg-gray-2 px-2 py-0.5 text-11 font-medium text-gray-11'>
+      {label}
+    </span>
+  )
+}
+
 /** A connection card that can be dragged by its grip to reorder routes. */
 function SortableConnectionCard({
   children,
@@ -976,7 +1057,7 @@ function SortableConnectionCard({
       // dnd-kit drives the drag position through a transform.
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
-        'space-y-4 rounded-xl border border-gray-4 bg-surface p-4 shadow-sm transition-shadow',
+        'space-y-3 rounded-xl border border-gray-4 bg-surface p-3.5 transition-shadow',
         isDragging && 'relative z-10 shadow-lg ring-2 ring-primary-6',
       )}
     >
