@@ -21,13 +21,10 @@ const groupDetailsCache = new Map<
 >()
 const GROUP_CACHE_TTL_MS = 60_000
 
-/**
- * Tenant admins can do everything except see the unredacted (original) PII preview; that
- * still needs a folder policy granting PII Redaction, like for any other user.
- */
+/** Tenant admins can do everything, including see the original (unredacted) PII file and values. */
 const ADMIN_PERMISSIONS: FolderPermissionFlags = {
   ...FOLDER_PERMISSIONS_ALLOW_ALL,
-  piiRedaction: false,
+  piiRedaction: true,
 }
 
 const extractSecurityFolderId = (activeFolder?: string | null) => {
@@ -191,11 +188,7 @@ export default function useFolderSecurityPermissions(
         userId,
       })
 
-      setPermissions(
-        isTenantAdmin
-          ? { ...ADMIN_PERMISSIONS, piiRedaction: resolved.piiRedaction }
-          : resolved,
-      )
+      setPermissions(isTenantAdmin ? ADMIN_PERMISSIONS : resolved)
       setIsLoading(false)
     })()
 
