@@ -26,10 +26,13 @@ import SettingsSection from './SettingsSection'
  */
 export default function ReprocessSection({
   bare = false,
+  heading,
   node,
 }: {
   /** Leave out the collapsible section around the settings. */
   bare?: boolean
+  /** Title and line beside the switch, as in the design's End step. */
+  heading?: { description: string; title: string }
   node: Node
 }) {
   const { setNodes } = useReactFlow()
@@ -171,7 +174,7 @@ export default function ReprocessSection({
     </div>
   )
 
-  if (bare) return <RestartDesignBody {...designProps} />
+  if (bare) return <RestartDesignBody heading={heading} {...designProps} />
 
   return (
     <SettingsSection
@@ -189,6 +192,7 @@ export default function ReprocessSection({
 /** The tabbed panel's layout, as in the design: same settings, other words. */
 function RestartDesignBody({
   audience,
+  heading,
   isStageMissing,
   selectedAudienceStages,
   selectedStage,
@@ -197,6 +201,7 @@ function RestartDesignBody({
   settings,
 }: {
   audience: 'all' | 'stages'
+  heading?: { description: string; title: string }
   isStageMissing: boolean
   selectedAudienceStages: Option[]
   selectedStage?: Option
@@ -229,9 +234,18 @@ function RestartDesignBody({
   return (
     <div className='flex flex-col gap-3'>
       <div className='flex items-center justify-between gap-3'>
-        <span className='text-13 font-medium text-gray-13'>
-          {t`Show the Re-initiate button`}
-        </span>
+        {heading ? (
+          <span className='flex min-w-0 flex-col gap-0.5'>
+            <span className='text-14 font-semibold text-wf-ink'>
+              {heading.title}
+            </span>
+            <span className='text-12 text-wf-body'>{heading.description}</span>
+          </span>
+        ) : (
+          <span className='text-13 font-medium text-gray-13'>
+            {t`Show the Re-initiate button`}
+          </span>
+        )}
         <InputSwitch
           aria-label={t`Let people restart a finished request`}
           checked={settings.enabled}

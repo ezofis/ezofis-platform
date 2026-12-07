@@ -539,15 +539,14 @@ function AskAiButton() {
       title={t`Ask EZOFIS AI about this workflow`}
       type='button'
       className={cn(
-        'flex h-9 items-center gap-1.5 rounded-lg border px-3 text-13 font-medium transition-colors duration-150 active:scale-[0.98]',
+        'flex size-9 items-center justify-center rounded-lg border transition-colors duration-150 active:scale-[0.95]',
         isOpen
           ? 'border-primary-7 bg-primary-3 text-primary-11'
           : 'border-primary-5 bg-primary-1 text-primary-11 hover:bg-primary-2',
       )}
       onClick={toggle}
     >
-      <AiBrandIcon className='size-4' />
-      {t`Ask AI`}
+      <AiBrandIcon className='size-4.5' />
     </button>
   )
 }

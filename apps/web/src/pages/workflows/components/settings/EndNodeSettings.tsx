@@ -85,11 +85,10 @@ function EndPanel({ chrome, node }: { chrome: PanelChrome; node: Node }) {
       label: t`Restart`,
       state: reprocess.enabled ? 'done' : 'off',
     },
-    {
-      id: 'data',
-      label: t`Update data`,
-      state: hasDataSync ? 'done' : 'off',
-    },
+    // Data sync is its own step now; the tab stays only for End steps that already sync.
+    ...(hasDataSync
+      ? [{ id: 'data' as const, label: t`Update data`, state: 'done' as const }]
+      : []),
     { count: routeCount, id: 'routes', label: t`Routes` },
   ]
 
@@ -110,14 +109,17 @@ function EndPanel({ chrome, node }: { chrome: PanelChrome; node: Node }) {
       onTabChange={setActiveTab}
     >
       {activeTab === 'restart' && (
-        <PanelCard
-          description={t`Adds a Re-initiate button to requests that end here.`}
-          icon='lucide:rotate-ccw'
-          title={t`Let people restart a finished request?`}
-        >
-          <ReprocessSection node={node} bare />
-          <PlainWords>{restartSummary}</PlainWords>
-        </PanelCard>
+        <section className='animate-in fade-in slide-in-from-bottom-1 flex shrink-0 flex-col gap-3 rounded-xl border border-wf-line bg-surface p-4 text-wf-ink duration-200'>
+          <ReprocessSection
+            node={node}
+            bare
+            heading={{
+              description: t`Adds a Re-initiate button to requests that end here.`,
+              title: t`Let people restart a finished request?`,
+            }}
+          />
+          {reprocess.enabled && <PlainWords>{restartSummary}</PlainWords>}
+        </section>
       )}
 
       {activeTab === 'data' && (
