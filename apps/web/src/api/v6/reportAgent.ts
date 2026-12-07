@@ -451,8 +451,7 @@ export const runReportAiReport = async (
         url: `/report-ai-builder/${encodeURIComponent(id)}/run`,
       })
       const result = data as
-        | (V2RunPayload & { title?: string; totalCount?: number })
-        | null
+        (V2RunPayload & { title?: string; totalCount?: number }) | null
       if (!result) return { data: null, error: REPORT_RUN_ERROR_MESSAGE }
       return {
         data: {
@@ -701,5 +700,36 @@ export const listReportAiReports = async () => {
       data: [] as ReportAiListItem[],
       error: errorFrom(error, 'Failed to load AI reports'),
     }
+  }
+}
+
+/** The saved agent activity report of a workflow, or null if none was created yet. */
+export const getAgentActivityReportId = async (workflowId: string) => {
+  const { data } = await axiosV6({
+    headers: getTenantHeaders(),
+    method: 'GET',
+    params: { workflowId },
+    skipCancellation: true,
+    url: `${reportAgentBase()}/agent-activity-report`,
+  })
+  return ((data as { id?: string | null })?.id || null) as string | null
+}
+
+/**
+ * Creates the workflow's agent activity report (fixed columns, no LLM), or
+ * returns the one that exists, so clicking again never makes a copy.
+ */
+export const createAgentActivityReport = async (workflowId: string) => {
+  try {
+    const { data } = await axiosV6({
+      headers: getTenantHeaders(),
+      method: 'POST',
+      params: { workflowId },
+      skipCancellation: true,
+      url: `${reportAgentBase()}/agent-activity-report`,
+    })
+    return { error: '', id: String((data as { id: string }).id) }
+  } catch (error: unknown) {
+    return { error: errorFrom(error, 'Failed to create the report'), id: '' }
   }
 }

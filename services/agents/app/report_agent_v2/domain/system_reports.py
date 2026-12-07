@@ -71,6 +71,8 @@ class _Ctx:
     params: dict
     # Credits charged through V6 billing (catalog DB): (activity, sub activity, credit, created_at, remarks, identify)
     billing: list = field(default_factory=list)
+    # On-demand per-workflow reports (agent activity): the workflow the report is for.
+    workflow_id: uuid.UUID | None = None
 
     def bind(self, value: object, cast: str | None = None) -> sql.Composable:
         name = f"p{len(self.params)}"
@@ -1031,16 +1033,69 @@ TEMPLATES: dict[str, Template] = {t.key: t for t in (
 )}
 
 
+# -- on-demand reports ---------------------------------------------------------------------
+# Same fixed, no-LLM templates, but created only when a user asks (Report Builder quick idea),
+# once per workflow. Never installed as tenant defaults.
+
+_AGENT_COLS = (Col("Request No"), Col("AI Agent"), Col("AI Model"),
+               Col("Status", colors=(("Succeeded", "green"), ("Failed", "red")), color_default="gray"),
+               Col("Started At", "date", "value"), Col("Duration (s)", "number", "measure"),
+               Col("Tokens", "number", "measure", True), Col("Cost (USD)", "number", "measure", True),
+               Col("Credits", "number", "measure", True)) + _REQUEST_LINKS
+
+
+async def _workflow_agent_activity(ctx: _Ctx) -> tuple[sql.Composable, list[str]]:
+    """Every AI agent run of one workflow (ai.agent_request_logs), newest first, with the request number."""
+    if ctx.workflow_id is None:
+        return _empty(_AGENT_COLS), ["No workflow selected."]
+    log_cols = await _columns(ctx.conn, "ai", "agent_request_logs")
+    if not {"workflow_id", "instance_id", "agent_name", "started_at_utc"} <= log_cols:
+        return _empty(_AGENT_COLS), ["No AI agent activity has been recorded yet."]
+    suffix = str(ctx.workflow_id).replace("-", "")[:8].lower()
+    table = f"workflow_instances_{suffix}"
+    if _TABLE_SUFFIX.match(suffix) and {"id", "reference_number"} <= await _columns(ctx.conn, "workflow", table):
+        request_no = sql.SQL("(SELECT wi.reference_number::text FROM {} wi WHERE wi.id = al.instance_id LIMIT 1)").format(
+            _t("workflow", table))
+    else:
+        request_no = sql.SQL("NULL::text")
+    q = sql.SQL(
+        """SELECT {request_no} AS c0, al.agent_name AS c1, al.model_used AS c2, al.status AS c3,
+                  al.started_at_utc AS c4, ROUND((al.duration_ms)::numeric / 1000, 2) AS c5,
+                  (al.total_tokens)::numeric AS c6, ROUND((al.cost_usd)::numeric, 6) AS c7,
+                  (al.credits_charged)::numeric AS c8, (al.instance_id)::text AS c9, (al.workflow_id)::text AS c10
+           FROM ai.agent_request_logs al
+           WHERE al.tenant_id = {tid} AND al.workflow_id = {wf}
+           ORDER BY al.started_at_utc DESC LIMIT {limit}"""
+    ).format(request_no=request_no, tid=ctx.bind(ctx.tenant_id), wf=ctx.bind(ctx.workflow_id),
+             limit=sql.Literal(ctx.limit))
+    return q, []
+
+
+AGENT_ACTIVITY_KEY = "workflow_agent_activity"
+ON_DEMAND_TEMPLATES: dict[str, Template] = {t.key: t for t in (
+    Template(AGENT_ACTIVITY_KEY, "Agent Activity",
+             "Every AI agent run in this workflow: request number, agent, model, status, start time, duration, "
+             "tokens, cost and credits, newest first.", "workflow", 0, _AGENT_COLS, _workflow_agent_activity),
+)}
+
+
+def find_template(key: str) -> Template | None:
+    return TEMPLATES.get(key) or ON_DEMAND_TEMPLATES.get(key)
+
+
 async def compile_system_report(
     conn: AsyncConnection, tenant_id: uuid.UUID, key: str, *, as_of: date, limit: int,
     billing_loader: Callable[[datetime, datetime], Awaitable[list]] | None = None,
+    workflow_id: uuid.UUID | None = None,
 ) -> CompiledQuery:
     """billing_loader(since, until) returns V6 billing charges from the catalog DB (credit report only)."""
-    template = TEMPLATES[key]
+    template = find_template(key)
+    if template is None:
+        raise KeyError(key)
     until = datetime.combine(as_of + timedelta(days=1), time.min, tzinfo=timezone.utc)
     since = until - timedelta(days=template.window_days) if template.window_days else datetime(1970, 1, 1, tzinfo=timezone.utc)
     billing = list(await billing_loader(since, until)) if billing_loader and key == "ai_credit_consumption" else []
     ctx = _Ctx(conn=conn, tenant_id=tenant_id, since=since, until=until, as_of=as_of, limit=max(1, limit), params={},
-               billing=billing)
+               billing=billing, workflow_id=workflow_id)
     query, warnings = await template.build(ctx)
     return CompiledQuery(query=query, params=ctx.params, columns=template.column_meta(), referenced_fields=set(), warnings=warnings)

@@ -202,7 +202,8 @@ class ReportExecutionAgent:
         self, conn: AsyncConnection, ctx: TenantContext, report_id: uuid.UUID, definition: dict, key: str, options: ExecutionOptions
     ) -> dict:
         """Run a default report (fixed read-only template, no LLM). Runtime filters do not apply."""
-        if key not in system_reports.TEMPLATES:
+        template = system_reports.find_template(key)
+        if template is None:
             raise ConflictError("This default report is no longer available.")
         if options.filters:
             raise BadRequestError("Runtime filters are not supported for default reports; use asOfDate and limit.")
@@ -212,7 +213,8 @@ class ReportExecutionAgent:
         status, error, rows = "Failed", None, []
         try:
             compiled = await system_reports.compile_system_report(
-                conn, ctx.tenant_id, key, as_of=options.as_of, limit=limit, billing_loader=self._billing_loader(ctx.tenant_id))
+                conn, ctx.tenant_id, key, as_of=options.as_of, limit=limit, billing_loader=self._billing_loader(ctx.tenant_id),
+                workflow_id=store.system_workflow_id(definition))
             try:
                 rows = await run_compiled(conn, compiled, self._settings.statement_timeout_ms)
             except PgError as exc:
@@ -233,7 +235,6 @@ class ReportExecutionAgent:
                 logger.warning("Could not record report run", exc_info=True)
 
         columns, out_rows, totals = shape_result(compiled.columns, rows)
-        template = system_reports.TEMPLATES[key]
         return {
             "reportId": str(report_id),
             "name": definition["Name"],
