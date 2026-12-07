@@ -549,6 +549,18 @@ const QuestionSettings = ({
       .filter((r) => r.fieldId === activeQuestion.id)
       .map((rule) => ({ panelId: p.id, rule })),
   )
+  // "Show these fields or panels" targets. Panels after the first can be
+  // shown too (the rule engine never hides the first panel).
+  const showRuleTargets: Option[] = [
+    ...panels.slice(1).map((p, i) => ({
+      description: 'Panel',
+      id: p.id,
+      name: p.settings?.title || `Section ${i + 2}`,
+    })),
+    ...allQuestions
+      .filter((q) => q.id !== activeQuestion.id)
+      .map((q) => ({ id: q.id, name: q.label || q.id })),
+  ]
   const panelActionOptions = [
     { id: 'SHOW', name: 'Show' },
     { id: 'HIDE', name: 'Hide' },
@@ -5951,27 +5963,15 @@ const QuestionSettings = ({
                             />
                           )}
                           <SettingRow
-                            help='These fields appear when the rule matches.'
-                            label='Show these fields:'
+                            help='These fields and panels appear when the rule matches.'
+                            label='Show these fields or panels:'
                           >
                             <InputSelectMultiple
-                              placeholder='Select controls to show'
-                              options={allQuestions
-                                .filter((q) => q.id !== activeQuestion.id)
-                                .map((q) => ({
-                                  id: q.id,
-                                  name: q.label || q.id,
-                                }))}
-                              value={allQuestions
-                                .filter(
-                                  (q) =>
-                                    q.id !== activeQuestion.id &&
-                                    (rule.controls || []).includes(q.id),
-                                )
-                                .map((q) => ({
-                                  id: q.id,
-                                  name: q.label || q.id,
-                                }))}
+                              options={showRuleTargets}
+                              placeholder='Select fields or panels to show'
+                              value={showRuleTargets.filter((o) =>
+                                (rule.controls || []).includes(String(o.id)),
+                              )}
                               onChange={(vals) => {
                                 const current = [
                                   ...(activeQuestion.settings.validation
