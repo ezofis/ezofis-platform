@@ -1,5 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
+import { useRouter } from '@tanstack/react-router'
 import { getWorkflowFormsQueryOptions } from '@/api/form/queries'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
@@ -16,6 +17,16 @@ export default function StartSourceCard() {
   const initiateUsing = useWorkflowStore((s) => s.initiateUsing)
   const formId = useWorkflowStore((s) => s.form)
   const openSettings = useWorkflowStore((s) => s.openSettings)
+  const router = useRouter()
+  // A new browser tab, so unsaved changes to the workflow stay open here.
+  const openFormBuilder = () => {
+    if (!formId) return
+    const { href } = router.buildLocation({
+      params: { formId: String(formId) },
+      to: '/form-builder/$formId',
+    })
+    window.open(href, '_blank', 'noopener')
+  }
   const { data: formsData } = useQuery(getWorkflowFormsQueryOptions())
   const forms: { id: number | string; name?: string }[] = Array.isArray(
     formsData,
@@ -89,6 +100,16 @@ export default function StartSourceCard() {
               {formName || t`No form chosen yet`}
             </span>
           </span>
+          {formId ? (
+            <Button
+              icon='lucide:external-link'
+              size='xs'
+              variant='outline'
+              onClick={openFormBuilder}
+            >
+              {t`Open in form builder`}
+            </Button>
+          ) : null}
         </div>
       )}
 

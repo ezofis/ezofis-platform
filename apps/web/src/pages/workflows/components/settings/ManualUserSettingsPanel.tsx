@@ -11,6 +11,7 @@ import Icon from '@/components/base/icon/Icon'
 import InputCheckbox from '@/components/base/inputs/InputCheckbox'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
+import showToast from '@/components/base/toast/showToast'
 import { hasNoEmailOptions } from '@/pages/workflows/utils/dynamicUserFields'
 import {
   getNodeToolType,
@@ -40,10 +41,12 @@ import PanelCard from '../panel-shell/PanelCard'
 import ConnectionsRouting from './common/ConnectionsRouting'
 import SettingsSection from './common/SettingsSection'
 import SLAConfiguration from './common/SLAConfiguration'
+import EmailTicketSettings from './EmailTicketSettings'
 import AiHelpPreview from './manual-user/AiHelpPreview'
 import ApprovalRuleCards from './manual-user/ApprovalRuleCards'
 import AssigneePicker from './manual-user/AssigneePicker'
 import ChecklistTab from './manual-user/ChecklistTab'
+import EmailOwnerPreview from './manual-user/EmailOwnerPreview'
 import FieldAccessGrid from './manual-user/FieldAccessGrid'
 import GeneralTab, {
   ForwardingRows,
@@ -148,6 +151,7 @@ export default function ManualUserSettingsPanel({
   // dynamic-user routing, and per-user access rules.
   const [fieldOptions, setFieldOptions] = useState<Option[]>([])
   const previewOn = useSamplePreviewOn()
+  const workflowId = useWorkflowStore((s) => s.workflowId)
   // Form panels (sections) and their fields, so Security rules can pick a whole panel.
   const [panelOptions, setPanelOptions] = useState<PanelOption[]>([])
   // The subset of fields that can hold assignee emails, for dynamic-user routing.
@@ -681,13 +685,41 @@ export default function ManualUserSettingsPanel({
         )}
 
         {activeTab === 'email' && (
-          <PanelCard
-            description={t`Emails sent to these mailboxes start a request and fill in the same form.`}
-            icon='lucide:mail'
-            title={t`Mailboxes to watch`}
-          >
-            <StartEmailCard />
-          </PanelCard>
+          <>
+            <PanelCard
+              description={t`Emails sent to these mailboxes start a request and fill in the same form.`}
+              icon='lucide:mail'
+              title={t`Mailboxes to watch`}
+            >
+              <StartEmailCard />
+            </PanelCard>
+            <PanelCard
+              description={t`Start one request per email, or one per attached file when an email carries several.`}
+              icon='lucide:files'
+              title={t`One email with several files`}
+            >
+              {workflowId ? (
+                <div className='-mx-4 -mb-4'>
+                  <EmailTicketSettings
+                    workflowId={String(workflowId)}
+                    onError={() =>
+                      showToast({
+                        message: t`Could not save the email setting. Try again.`,
+                        toastTitle: t`Not saved`,
+                        variant: 'error',
+                      })
+                    }
+                  />
+                </div>
+              ) : (
+                <p className='text-12 text-gray-10'>
+                  {t`Save the workflow once to set this.`}
+                </p>
+              )}
+            </PanelCard>
+            {previewOn && <EmailOwnerPreview />}
+            <SamplePreviewSwitch />
+          </>
         )}
 
         {activeTab === 'people' && (
