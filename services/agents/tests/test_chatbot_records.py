@@ -397,7 +397,7 @@ def test_how_many_invoices_without_the_model_counts_invoices_not_a_keyword():
 async def test_planner_retries_on_the_default_model_when_the_keyword_preset_fails(monkeypatch):
     from app.chatbot import search_plan as sp
 
-    monkeypatch.setattr(sp, "resolve_preset_overrides", lambda _id: {"model": "azure/gpt-5-nano"})
+    monkeypatch.setattr(sp, "resolve_preset_overrides", lambda _id: {"model": "azure/gpt-5.4-mini"})
     calls = []
 
     class Llm:
@@ -408,7 +408,53 @@ async def test_planner_retries_on_the_default_model_when_the_keyword_preset_fail
             return {"content": "{}", "usage": None}
 
     out = await sp.chat_with_keyword_preset(Llm(), [{"role": "user", "content": "x"}], event="t")
-    assert out["content"] == "{}" and calls == ["azure/gpt-5-nano", None]
+    assert out["content"] == "{}" and calls == ["azure/gpt-5.4-mini", None]
+
+
+async def test_planner_retries_on_the_default_model_when_the_preset_reply_is_not_json(monkeypatch):
+    # Nonprod 7 Dec: the preset was missing, the gateway answered from a backup model in prose,
+    # and "list the 4 Verifier invoices" became a keyword search that found RFQ tickets.
+    from app.chatbot import search_plan as sp
+
+    monkeypatch.setattr(sp, "resolve_preset_overrides", lambda _id: {"model": "azure/gpt-5.4-mini"})
+    calls = []
+
+    class Llm:
+        async def chat_completion(self, messages, **kw):
+            calls.append(kw.get("model"))
+            if kw.get("model"):
+                return {"content": "Sure, here are the invoices you asked about.", "usage": None}
+            return {"content": '{"mode": "records"}', "usage": None}
+
+    out = await sp.chat_with_keyword_preset(Llm(), [{"role": "user", "content": "x"}], event="t")
+    assert out["content"] == '{"mode": "records"}' and calls == ["azure/gpt-5.4-mini", None]
+
+
+async def test_planner_keeps_a_json_preset_reply_without_a_second_call(monkeypatch):
+    from app.chatbot import search_plan as sp
+
+    monkeypatch.setattr(sp, "resolve_preset_overrides", lambda _id: {"model": "azure/gpt-5.4-mini"})
+    calls = []
+
+    class Llm:
+        async def chat_completion(self, messages, **kw):
+            calls.append(kw.get("model"))
+            return {"content": '```json\n{"mode": "chat"}\n```', "usage": None}
+
+    out = await sp.chat_with_keyword_preset(Llm(), [], event="t")
+    assert "chat" in out["content"] and calls == ["azure/gpt-5.4-mini"]
+
+
+def test_keyword_preset_defaults_to_gpt_5_4_mini(monkeypatch):
+    import importlib
+
+    from app.chatbot import search_plan as sp
+
+    monkeypatch.delenv("CHATBOT_KEYWORD_PRESET", raising=False)
+    try:
+        assert importlib.reload(sp).KEYWORD_PRESET_ID == "gpt-5.4-mini"
+    finally:
+        importlib.reload(sp)
 
 
 async def test_planner_raises_only_when_the_default_model_fails_too(monkeypatch):

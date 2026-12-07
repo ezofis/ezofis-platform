@@ -34,7 +34,7 @@ Response field: `chatbot_result` — `conversation`, `text.blocks`, `hits`, opti
 | Search | Reuses Global Search tools + `search_comments` / `search_tickets` |
 | Intent gate | Greeting / help / out-of-scope without DB |
 | Actions | Confirm before execute via `PendingActionStore` + `POST /actions/{id}/confirm` |
-| Models | Shared `LLMAdapter`; catalog slug `chatbot` |
+| Models | Shared `LLMAdapter`; catalog slug `chatbot`. The question/search planner uses the preset `CHATBOT_KEYWORD_PRESET` (default `gpt-5.4-mini`); if that call fails or its reply is not JSON, it asks the default model again instead of falling back to a keyword search |
 
 ### Action tools
 
