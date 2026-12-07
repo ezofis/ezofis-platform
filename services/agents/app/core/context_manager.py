@@ -73,6 +73,14 @@ class ContextManager:
             logger.warning("redis_append_failed", extra={"session_id": session_id})
             raise SessionStoreUnavailableError("Session store is currently unavailable.") from exc
 
+    async def clear(self, session_id: str) -> None:
+        """Forget a session's history (a "new question"). Raises SessionStoreUnavailableError if Redis can't be reached."""
+        try:
+            await self._redis.delete(self._history_key(session_id))
+        except Exception as exc:
+            logger.warning("redis_delete_failed", extra={"session_id": session_id})
+            raise SessionStoreUnavailableError("Session store is currently unavailable.") from exc
+
     async def get_user_context(self, user_id: str) -> dict[str, Any]:
         """EZOFIS user context lookup — currently backed by mock data.
 

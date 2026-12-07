@@ -14,6 +14,7 @@ def test_list_catalog_agents_seeds_builtins(client):
         "classification",
         "dashboard",
         "document_intelligent",
+        "workflow_assistant",
         "ftl_quote_estimator",
         "ftl_qualifier",
         "field_map",
