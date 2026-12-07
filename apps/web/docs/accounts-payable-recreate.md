@@ -37,7 +37,7 @@ Template data: `src/pages/dashboard/workflows/accounts-payable/constants/apSetup
 | 2 | Create the **request form**; `{{folderId}}` in the payload is replaced. | `POST /form` | `formId` |
 | 3 | Create the **master (PO) form** from `masterFormPayload`. | `POST /form` | `masterFormId` |
 | 4 | Upload the PO master file into the master form: the bundled `src/assets/PO Master.xlsx` for demo data, or the user's file with its headers rewritten to the master field names. | `POST /form/uploadMasterFile` (`file`, `formId=masterFormId`, `instanceId=''`, `workflowId=''`) | PO data present |
-| 5 | Create the **workflow** from `workflowPayload`, replacing `{{folderId}}`, `{{formId}}`, `{{masterFormId}}`, `{{userId}}`. Then apply `applyMailInitiateConnector` (Start block `mailInitiate`) and `applyApAgentSettings` (AP Agent block). | `POST /workflows` | `workflowId` |
+| 5 | Create the **workflow** from `workflowPayload`, replacing `{{folderId}}`, `{{formId}}`, `{{masterFormId}}`, `{{userId}}`. Then apply `applyMailInitiateConnector` (Start block `mailInitiate`), `applyApAgentSettings` (AP Agent block) and, when the tenant has the AP Invoice agent, `toApInvoiceStep` (see below). | `POST /workflows` | `workflowId` |
 | 6 | Gmail only: register push and link the mailbox (`masterSource: "InternalForm"`, `pollIntervalMinutes: 0`). | `enableGmailPush(connectorId)`, `emailIngestApi.syncMailboxForWorkflow` | Failures here are only logged, not shown to the user. |
 | 7 | Create the Document Approval form and workflow. | `createDocumentApprovalFormAndWorkflow()` (`POST /form`, `POST /workflows`) | Shown as a separate workflow. **(unverified, not read in detail)** |
 | 8 | Mark setup complete. | `POST /users/{userId}/configuration` with `{ "message": "configuration:completed" }` | Releases the navigation lock. |
@@ -62,6 +62,28 @@ Template data: `src/pages/dashboard/workflows/accounts-payable/constants/apSetup
 | Any other ERP (e.g. SAP, NetSuite) | left at template default (`FORM` + `{{masterFormId}}`) | | |
 
 The last row means a non-QuickBooks, non-file ERP currently gets the template default, not an ERP connection. SAP detection exists in `isSapPoSourceConfigured` but setup does not write SAP settings.
+
+### AP Invoice step instead of AP AGENT (`utils/apInvoiceStep.ts`)
+
+After `applyApAgentSettings`, when the ERP is **not** QuickBooks and the tenant has the AP Invoice agent published
+(`hasApInvoiceAgent`: Agent Builder agent `ap-invoice` with a current version; any error counts as no),
+`toApInvoiceStep` turns the `AP_AGENT` block into an `AGENT` block (same id, position, label, users, groups):
+
+- `agentNode.agentSlug: "ap-invoice"`, `versionPolicy: "latest"` (each new release is used without editing the workflow).
+- `form`: the request form, 15 fields mapped by label (`AP_INVOICE_FIELD_PATHS`: PO Number, Invoice No, PO Amount, Invoice
+  Amount, Matched Status, Currency, Supplier, Supplier Address, Ship To Address, PO Date, Terms, Due Date, Buyer, Invoice
+  Tax Amount, Invoice Date).
+- `outcomes`: MATCHED, PARTIALLY_MATCHED, NOT_MATCHED, NON_INVOICE, DUPLICATE -> the template's existing routes out of the
+  step (by `proceedAction`); a failed run goes to review on the NOT MATCHED route.
+- `apResult: { enabled: true, path: "ap_result", fileDocument: true }`: the AP screens, Decision Details and filing work as
+  with AP AGENT.
+- `recordSources.po_master`: the master form (the step's "Master forms" choice).
+- The old `apAgent` settings (thresholds 85/70, features, field scores) are dropped: AP Invoice has its own (90/60, PO
+  match, supplier, back order, duplicate, payment terms).
+
+QuickBooks, or a tenant without the agent, gets the old `AP_AGENT` block exactly as before. The request form's Matched
+Status options are `Matched,Partially Matched,Not Matched,Duplicate,Non-Invoice` for both (a value outside the options sends
+an AP Invoice ticket to review).
 
 ## 4. Hardcoded values to be aware of
 
