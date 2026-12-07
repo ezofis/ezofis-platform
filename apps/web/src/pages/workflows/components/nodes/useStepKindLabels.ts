@@ -8,6 +8,7 @@ export default function useStepKindLabels(): Record<StepKind, string> {
     agent: t`AI agent`,
     condition: t`Condition`,
     connector: t`Workflow connector`,
+    datasync: t`Data sync`,
     email: t`Email`,
     end: t`End`,
     files: t`Files`,

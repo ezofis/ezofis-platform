@@ -32,10 +32,16 @@ interface Props {
    * Setup, routes on Guardrails and the request page on User view.
    */
   agentTabs?: boolean
+  /** Label of the data sync tab (default "Update data"). */
+  dataLabel?: string
   /** Step-specific things to fix, by section title (or a ROUTING_TABS id). */
   extraIssues?: PanelIssue<string>[]
+  /** Shown above the open tab, e.g. a preview note. */
+  note?: ReactNode
   /** Whether a missing route counts as a thing to fix (default yes). */
   routeRequired?: boolean
+  /** Label of the routes tab (default "Routes"). */
+  routesLabel?: string
   /** Show the request page tab; only agent steps have one (default yes). */
   withPage?: boolean
 }
@@ -50,9 +56,12 @@ export default function SectionTabsPanel({
   agentTabs = false,
   children,
   chrome,
+  dataLabel,
   extraIssues = [],
   node,
+  note,
   routeRequired = true,
+  routesLabel,
   sections,
   subtitle,
   withPage = true,
@@ -60,7 +69,10 @@ export default function SectionTabsPanel({
   const { t } = useLingui()
   const liveEdges = useEdges()
   const [activeTab, setActiveTab] = useState<string>(
-    agentTabs ? 'setup' : (sections[0]?.title ?? ROUTING_TABS.page),
+    agentTabs
+      ? 'setup'
+      : (sections[0]?.title ??
+          (withPage ? ROUTING_TABS.page : ROUTING_TABS.data)),
   )
   const data = (node.data || {}) as Record<string, unknown>
   const openedDataRef = useRef(JSON.stringify(data))
@@ -120,12 +132,16 @@ export default function SectionTabsPanel({
         ...(withPage ? [{ id: ROUTING_TABS.page, label: t`Page` }] : []),
         {
           id: ROUTING_TABS.data,
-          label: t`Update data`,
+          label: dataLabel ?? t`Update data`,
           state: (data.endSync as { enabled?: boolean } | undefined)?.enabled
             ? 'done'
             : 'off',
         },
-        { count: routeCount, id: ROUTING_TABS.routes, label: t`Routes` },
+        {
+          count: routeCount,
+          id: ROUTING_TABS.routes,
+          label: routesLabel ?? t`Routes`,
+        },
       ]
 
   return (
@@ -138,6 +154,7 @@ export default function SectionTabsPanel({
       tabs={tabs}
       onTabChange={setActiveTab}
     >
+      {note}
       <SectionTabsContext.Provider value={openSections}>
         {children}
       </SectionTabsContext.Provider>

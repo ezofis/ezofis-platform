@@ -108,6 +108,12 @@ function getNodeDefaults(toolType: string) {
       iconColor: '',
       subLabel: 'Microsoft Outlook integration',
     }
+  if (typeStr === NODE_TOOL_TYPE.DATA_SYNC)
+    return {
+      icon: 'lucide:database-zap',
+      iconColor: '#8300e6',
+      subLabel: 'Send data to a table or another app',
+    }
   if (typeStr === NODE_TOOL_TYPE.SLACK)
     return {
       icon: 'logos:slack-icon',
@@ -206,6 +212,8 @@ function mapLegacyTypeToToolType(
       return NODE_TOOL_TYPE.GOOGLE_DRIVE
     case 'ONEDRIVE':
       return NODE_TOOL_TYPE.ONEDRIVE
+    case 'DATA_SYNC':
+      return NODE_TOOL_TYPE.DATA_SYNC
     case 'SLACK':
       return NODE_TOOL_TYPE.SLACK
     case 'TEAMS':

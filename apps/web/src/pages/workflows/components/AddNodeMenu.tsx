@@ -305,6 +305,16 @@ const AddNodeMenu = () => {
       type: 'popular',
     },
     {
+      bgColor: 'bg-purple-2',
+      category: 'apps',
+      description: 'Save data in a table, SAP or QuickBooks',
+      icon: 'lucide:database-zap',
+      iconColor: '#8300e6',
+      label: 'Data sync',
+      toolType: NODE_TOOL_TYPE.DATA_SYNC,
+      type: 'popular',
+    },
+    {
       bgColor: 'bg-transparent',
       category: 'apps',
       description: 'Send channel messages',

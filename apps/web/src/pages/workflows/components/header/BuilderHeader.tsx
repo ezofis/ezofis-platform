@@ -163,6 +163,22 @@ const BuilderHeader = () => {
 
     const isPublished = String(currentStatus).toLowerCase() === 'published'
 
+    // The API cannot run Data sync steps yet, so they stay in drafts.
+    if (
+      isPublished &&
+      getNodes().some(
+        (n) => getNodeToolType(n.data) === NODE_TOOL_TYPE.DATA_SYNC,
+      )
+    ) {
+      showToast({
+        message:
+          'Data sync steps are a preview and cannot run yet. Save as a draft, or move the sync into the step before it (Update data).',
+        toastTitle: 'Data sync',
+        variant: 'default',
+      })
+      return false
+    }
+
     // Published Agent steps must name an agent and route every outcome.
     if (isPublished) {
       const agentErrors = getAgentNodeErrors(getNodes(), getEdges())

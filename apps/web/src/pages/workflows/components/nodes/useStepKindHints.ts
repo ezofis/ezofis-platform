@@ -8,6 +8,7 @@ export default function useStepKindHints(): Record<StepKind, string> {
     agent: t`AI agent: reads the request, does its work and picks the route.`,
     condition: t`Condition: picks the path for each request from your rules.`,
     connector: t`Workflow connector: runs another workflow for the request.`,
+    datasync: t`Data sync: saves the request's data in a table or another app.`,
     email: t`Email: each new email in the mailbox starts a request.`,
     end: t`End step: the request is closed with this status.`,
     files: t`Files: saves the request's files to a cloud folder.`,

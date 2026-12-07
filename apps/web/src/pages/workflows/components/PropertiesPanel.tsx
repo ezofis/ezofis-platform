@@ -74,6 +74,7 @@ import {
 import { hasFileConnection } from '../utils/stepIssues'
 import PanelResizeHandle from './PanelResizeHandle'
 import ConnectionsRouting from './settings/common/ConnectionsRouting'
+import { ROUTING_TABS } from './settings/common/SectionTabsContext'
 import SectionTabsPanel from './settings/SectionTabsPanel'
 
 interface PropertiesPanelProps {
@@ -703,6 +704,46 @@ function PropertiesPanel({
 
   if (toolType === NODE_TOOL_TYPE.AGENT) {
     return shellPanel(<AgentNodeNodeSettings chrome={chrome} node={node} />)
+  }
+
+  // Data sync (preview): where the data goes, its fields, then outcomes.
+  // The API cannot run it yet, so publishing is blocked while one is there.
+  if (toolType === NODE_TOOL_TYPE.DATA_SYNC) {
+    const syncOn = Boolean(
+      (node.data?.endSync as { enabled?: boolean } | undefined)?.enabled,
+    )
+    return shellPanel(
+      <SectionTabsPanel
+        chrome={chrome}
+        dataLabel={t`Destination & fields`}
+        node={node}
+        routesLabel={t`Outcomes`}
+        sections={[]}
+        subtitle={t`Data sync · sends the request's data to a table or app`}
+        withPage={false}
+        extraIssues={
+          syncOn
+            ? []
+            : [
+                {
+                  message: t`choose where the data goes`,
+                  tab: ROUTING_TABS.data,
+                },
+              ]
+        }
+        note={
+          <div className='flex items-start gap-2 rounded-lg border border-orange-5 bg-wf-warning-bg p-3 text-12 text-wf-warning'>
+            <Icon
+              className='mt-px size-4 shrink-0'
+              name='lucide:flask-conical'
+            />
+            {t`Preview: this step can be set up and saved in a draft, but it cannot run yet, so the workflow can't be published with it.`}
+          </div>
+        }
+      >
+        <ConnectionsRouting node={node} />
+      </SectionTabsPanel>,
+    )
   }
 
   // Slack, Teams and any step without settings of its own: only data sync

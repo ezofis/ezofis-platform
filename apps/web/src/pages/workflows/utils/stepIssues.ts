@@ -9,6 +9,7 @@ import { getReprocessStageOptions, type ReprocessSettings } from './reprocess'
 export type StepKind =
   | 'agent'
   | 'condition'
+  | 'datasync'
   | 'connector'
   | 'email'
   | 'end'
@@ -118,6 +119,7 @@ export function countStepIssues(
   // Steps in the section-tabs panel: the panel flags a missing route.
   if (
     toolType === NODE_TOOL_TYPE.CONDITION ||
+    toolType === NODE_TOOL_TYPE.DATA_SYNC ||
     toolType === NODE_TOOL_TYPE.SLACK ||
     toolType === NODE_TOOL_TYPE.TEAMS ||
     toolType === NODE_TOOL_TYPE.CLASSIFICATION_AGENT ||
@@ -158,6 +160,8 @@ export function getStepKind(data: Record<string, unknown>): null | StepKind {
     case NODE_TOOL_TYPE.SLACK:
     case NODE_TOOL_TYPE.TEAMS:
       return 'message'
+    case NODE_TOOL_TYPE.DATA_SYNC:
+      return 'datasync'
     case NODE_TOOL_TYPE.GOOGLE_DRIVE:
     case NODE_TOOL_TYPE.ONEDRIVE:
       return 'files'
