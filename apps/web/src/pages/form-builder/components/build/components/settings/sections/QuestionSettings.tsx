@@ -622,6 +622,11 @@ const QuestionSettings = ({
   const isCalculated = activeQuestion.type === 'CALCULATED'
   const isCountryCode = activeQuestion.type === 'COUNTRY_CODE'
   const isDivider = activeQuestion.type === 'DIVIDER'
+  // Layout-only fields show text but take no input: no placeholder or
+  // starting value.
+  const isLayoutOnly = ['DIVIDER', 'HEADING', 'LABEL', 'PARAGRAPH'].includes(
+    activeQuestion.type,
+  )
   const isPassword = activeQuestion.type === 'PASSWORD'
   const isFileUpload =
     activeQuestion.type === 'FILE_UPLOAD' ||
@@ -1179,7 +1184,7 @@ const QuestionSettings = ({
             </button>
           </Tooltip>
 
-          {!isCalculated && (
+          {!isCalculated && !isLayoutOnly && (
             <InputText
               description='Grey example text shown inside an empty box.'
               label='Placeholder text'
@@ -1207,7 +1212,8 @@ const QuestionSettings = ({
             !isDate &&
             !isDateTime &&
             !isSelect &&
-            !isCalculated && (
+            !isCalculated &&
+            !isLayoutOnly && (
               <InputText
                 description='What this field shows when the form first opens.'
                 label='Starting value'
