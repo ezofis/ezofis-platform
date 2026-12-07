@@ -89,6 +89,8 @@ export default function McpOrganizationSettings() {
   const busy = save.isPending
   const showTick = needsNotice(data, form)
   const ackBy = data.acknowledgedBy
+  // Green once the notice has been accepted; orange while it still needs a tick.
+  const accepted = Boolean(ackBy) && !showTick
   const ackAt = data.acknowledgedAt ? labels.date(data.acknowledgedAt) : ''
 
   const picked = form.toolsets.length
@@ -132,9 +134,14 @@ export default function McpOrganizationSettings() {
         }
       >
         <div
-          className='space-y-2 rounded-xl border border-orange-4 bg-orange-2 p-3 text-13 text-orange-11'
           data-testid='mcp-notice'
           role='note'
+          className={cn(
+            'space-y-2 rounded-xl border p-3 text-13 transition-colors duration-300',
+            accepted
+              ? 'border-green-6 bg-green-2 text-green-11'
+              : 'border-orange-4 bg-orange-2 text-orange-11',
+          )}
         >
           <p className='font-semibold'>{t`Before you turn it on`}</p>
           <p>

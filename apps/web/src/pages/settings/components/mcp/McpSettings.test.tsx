@@ -390,4 +390,20 @@ describe('McpSettings', () => {
     fireEvent.click(screen.getByText('Open Audit & Monitoring'))
     expect(openAudit).toHaveBeenCalledTimes(1)
   })
+
+  it('shows the notice in orange until it is accepted, then in green', async () => {
+    const { unmount } = renderPage(true)
+    const notice = await screen.findByTestId('mcp-notice')
+    expect(notice.className).toContain('bg-orange-2')
+    expect(notice.className).not.toContain('bg-green-2')
+    unmount()
+
+    mocks.api.getSettings.mockResolvedValue(normalizeMcpSettings(fx.settingsOn))
+    renderPage(true)
+    await screen.findByTestId('mcp-notice-accepted')
+    expect(screen.getByTestId('mcp-notice').className).toContain('bg-green-2')
+    expect(screen.getByTestId('mcp-notice').className).not.toContain(
+      'bg-orange-2',
+    )
+  })
 })
