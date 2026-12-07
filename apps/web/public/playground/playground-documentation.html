@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Developer Docs - API Playground</title>
-    <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="css/playground-animations.css?v=20261119">
   <link rel="stylesheet" href="css/playground-v6.css?v=20261119">
     <link rel="stylesheet" href="css/playground-docs.css?v=20261119">
@@ -12,6 +11,8 @@
     <link rel="stylesheet" href="css/playground-sidebar.css?v=20261119">
     <link rel="stylesheet" href="theme.css?v=20261119">
     <script src="theme.js?v=20261119"></script>
+    <!-- Prebuilt Tailwind (npm run playground:css). Last in <head>, where the Play CDN put its styles. -->
+    <link rel="stylesheet" href="css/playground-tailwind.css?v=20261207">
 </head>
 <body class="pg-app pg-docs-page flex flex-col" style="height:100vh;margin:0;overflow:hidden;">
     <nav class="bg-white shadow-md h-12 flex items-center justify-between px-6 sticky top-0 z-40">

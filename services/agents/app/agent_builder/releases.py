@@ -15,8 +15,8 @@ does it. Idempotent. States of the client's agent:
 * ``slug_taken``: the client has its OWN agent with that slug (never released): nothing is written.
 
 A released agent carries a marker (``agents.tenant_setting`` key ``release:<agent id>``): where it came from (source tenant, slug, version,
-content hash), when and by whom. ``api.refuse_released_agent_access`` uses it: a client cannot change a released agent or read its instructions;
-it changes the agent's behaviour through the workflow step's settings (master forms, step note, check severity), which survive every release.
+content hash), when and by whom. The client can read and change a released agent like its own; a later release that finds those changes
+keeps them and waits as a draft (``tenant_edited``).
 
 Version 1 releases the definition only: an agent with tables or rule books (``resources`` / ``rulebooks``) is refused (``release_has_data``).
 """

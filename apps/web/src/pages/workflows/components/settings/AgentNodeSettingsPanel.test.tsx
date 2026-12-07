@@ -124,21 +124,18 @@ afterEach(() => {
 })
 
 describe('AgentNodeSettingsPanel with an agent released by EZOFIS', () => {
-  it('never reads its text, says it is managed, and keeps the step note', async () => {
+  it('loads its text so the tenant can edit it, like any other agent', async () => {
     published.data = [
       { managed: true, name: 'Parts Quote', slug: 'parts-quote' },
     ]
     mount()
-    expect(await screen.findByTestId('agent-managed')).toBeTruthy()
-    expect(screen.queryByTestId('agent-load-error')).toBeNull()
+    await loaded()
+    expect(screen.queryByTestId('agent-managed')).toBeNull()
+    expect(instructionBox().disabled).toBe(false)
+    expect(document.body.innerHTML).toContain('>Skill<')
     expect(
-      http.get.mock.calls.some(([url]) => String(url).includes('/draft')),
-    ).toBe(false)
-    expect(screen.queryByText('>Skill<')).toBeNull()
-    fireEvent.click(screen.getByText('Instruction'))
-    expect(
-      await screen.findByText(/EZOFIS provides and updates this agent/),
-    ).toBeTruthy()
+      screen.queryByText(/EZOFIS provides and updates this agent/),
+    ).toBeNull()
     const note = screen.getByLabelText(
       'Note for this node',
     ) as HTMLTextAreaElement

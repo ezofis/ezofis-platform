@@ -49,6 +49,7 @@ import AiBrandIcon from '@/components/common/AiBrandIcon'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import useTheme from '@/hooks/useTheme'
 import requestStore from '@/pages/requests/stores/useRequestStore'
+import authUserStore from '@/stores/authUserStore'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
 import Icon from '../../../../../../components/base/icon/Icon'
 import {
@@ -71,6 +72,12 @@ import {
   MAX_SIZE,
   PDF_ACCEPT,
 } from './utils'
+
+/** These sign-ins also see the Quick Try sample invoices in the App, not only in the sandbox. */
+const QUICK_TRY_APP_EMAILS = new Set([
+  'admin@ezofis.com',
+  'pradeesh@muscatelectronics.com',
+])
 
 /** The "Invoice Process" workflow shows its own Quick Try samples; every other workflow keeps the default ones. */
 const isInvoiceProcessWorkflow = (workflow: unknown): boolean => {
@@ -455,6 +462,14 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
   const inSandbox = useSandboxStore(
     (state) => state.status?.environment === 'sandbox',
   )
+  const userEmail = authUserStore((state) => state.session?.email)
+  const showQuickTry =
+    inSandbox ||
+    QUICK_TRY_APP_EMAILS.has(
+      String(userEmail ?? '')
+        .trim()
+        .toLowerCase(),
+    )
   const rawWorkflow = requestStore((state) => state.rawWorkflowData)
   const workflowRefresh = requestStore((state) => state.workflowRefresh)
 
@@ -1310,8 +1325,8 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
           </div>
         </AnimateSlideUp>
 
-        {/* Quick Try — narrow sample cards (sandbox only) */}
-        {inSandbox && (
+        {/* Quick Try — narrow sample cards (sandbox, plus the sign-ins in QUICK_TRY_APP_EMAILS) */}
+        {showQuickTry && (
           <AnimateSlideUp
             className='relative z-20 w-full max-w-4xl'
             delay={0.15}
