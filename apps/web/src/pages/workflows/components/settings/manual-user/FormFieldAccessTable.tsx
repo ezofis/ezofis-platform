@@ -8,6 +8,7 @@ import {
   getStageHiddenFieldIds,
   getStageReadOnlyFieldIds,
 } from '@/pages/requests/utils/stageFormAccess'
+import cn from '@/utils/cn'
 import { generateId } from '../../../utils/generateId'
 import {
   sameFormId,
@@ -177,6 +178,7 @@ export default function FormFieldAccessTable({
   const loose = ids.filter((id) => !inPanels.has(id))
   if (loose.length > 0)
     grouped.push({ fieldIds: loose, id: '__loose__', name: t`Other fields` })
+  const rowCount = ids.length + (grouped.length > 1 ? grouped.length : 0)
 
   return (
     <div className='flex flex-col gap-2'>
@@ -186,80 +188,88 @@ export default function FormFieldAccessTable({
           <span>{t`Access`}</span>
           <span className='text-center'>{t`Required`}</span>
         </div>
-        {grouped.map((group) => {
-          const groupAccess = group.fieldIds.map(accessOf)
-          const same = groupAccess.every((a) => a === groupAccess[0])
-          return (
-            <div
-              className='border-b border-gray-3 last:border-b-0'
-              key={group.id}
-            >
-              {grouped.length > 1 && (
-                <div className='grid grid-cols-[minmax(0,1fr)_minmax(0,11rem)_4.5rem] items-center gap-3 bg-gray-1/60 px-3 py-2'>
-                  <span className='truncate text-12 font-semibold text-gray-12'>
-                    {group.name}
-                  </span>
-                  <InputSegmentedControl
-                    options={accessOptions}
-                    value={
-                      (same
-                        ? accessOptions.find((o) => o.id === groupAccess[0])
-                        : undefined) ?? { id: '', name: '' }
-                    }
-                    onChange={(o) =>
-                      setAccess(group.fieldIds, o.id as FieldAccess)
-                    }
-                  />
-                  <span className='text-center text-11 text-gray-9'>
-                    {t`Whole section`}
-                  </span>
-                </div>
-              )}
-              {group.fieldIds.map((id) => {
-                const access = accessOf(id)
-                return (
-                  <div
-                    className='grid grid-cols-[minmax(0,1fr)_minmax(0,11rem)_4.5rem] items-center gap-3 px-3 py-2 transition-colors hover:bg-gray-1'
-                    key={id}
-                  >
-                    <span
-                      className={
-                        access === 'HIDE'
-                          ? 'truncate text-13 text-gray-9 line-through'
-                          : 'truncate text-13 text-gray-12'
-                      }
-                    >
-                      {nameOf(id)}
+        {/* Past 3 rows the list scrolls inside, so long forms keep the panel short. */}
+        <div
+          className={cn(
+            rowCount > 3 &&
+              'max-h-[12.5rem] overflow-y-auto overscroll-contain',
+          )}
+        >
+          {grouped.map((group) => {
+            const groupAccess = group.fieldIds.map(accessOf)
+            const same = groupAccess.every((a) => a === groupAccess[0])
+            return (
+              <div
+                className='border-b border-gray-3 last:border-b-0'
+                key={group.id}
+              >
+                {grouped.length > 1 && (
+                  <div className='grid grid-cols-[minmax(0,1fr)_minmax(0,11rem)_4.5rem] items-center gap-3 bg-gray-1/60 px-3 py-2'>
+                    <span className='truncate text-12 font-semibold text-gray-12'>
+                      {group.name}
                     </span>
                     <InputSegmentedControl
                       options={accessOptions}
                       value={
-                        accessOptions.find((o) => o.id === access) ??
-                        accessOptions[1]
+                        (same
+                          ? accessOptions.find((o) => o.id === groupAccess[0])
+                          : undefined) ?? { id: '', name: '' }
                       }
-                      onChange={(o) => setAccess([id], o.id as FieldAccess)}
+                      onChange={(o) =>
+                        setAccess(group.fieldIds, o.id as FieldAccess)
+                      }
                     />
-                    <div className='flex justify-center'>
-                      <InputCheckbox
-                        checked={access === 'EDIT' && required.has(id)}
-                        disabled={access !== 'EDIT'}
-                        onChange={(checked) =>
-                          setRequired(id, Boolean(checked))
-                        }
-                      />
-                    </div>
+                    <span className='text-center text-11 text-gray-9'>
+                      {t`Whole section`}
+                    </span>
                   </div>
-                )
-              })}
-            </div>
-          )
-        })}
+                )}
+                {group.fieldIds.map((id) => {
+                  const access = accessOf(id)
+                  return (
+                    <div
+                      className='grid grid-cols-[minmax(0,1fr)_minmax(0,11rem)_4.5rem] items-center gap-3 px-3 py-2 transition-colors hover:bg-gray-1'
+                      key={id}
+                    >
+                      <span
+                        className={
+                          access === 'HIDE'
+                            ? 'truncate text-13 text-gray-9 line-through'
+                            : 'truncate text-13 text-gray-12'
+                        }
+                      >
+                        {nameOf(id)}
+                      </span>
+                      <InputSegmentedControl
+                        options={accessOptions}
+                        value={
+                          accessOptions.find((o) => o.id === access) ??
+                          accessOptions[1]
+                        }
+                        onChange={(o) => setAccess([id], o.id as FieldAccess)}
+                      />
+                      <div className='flex justify-center'>
+                        <InputCheckbox
+                          checked={access === 'EDIT' && required.has(id)}
+                          disabled={access !== 'EDIT'}
+                          onChange={(checked) =>
+                            setRequired(id, Boolean(checked))
+                          }
+                        />
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )
+          })}
+        </div>
       </div>
-      <p className='px-1 text-11 leading-snug text-gray-9'>
-        {viewOnly
-          ? t`This form is View only here, so its fields can be viewed or hidden. Set Access to Edit to let this stage change them.`
-          : t`Applies to everyone at this stage. Required fields must be filled before the stage can act.`}
-      </p>
+      {viewOnly && (
+        <p className='px-1 text-11 leading-snug text-gray-9'>
+          {t`This form is View only here, so its fields can be viewed or hidden. Set Access to Edit to let this stage change them.`}
+        </p>
+      )}
     </div>
   )
 }

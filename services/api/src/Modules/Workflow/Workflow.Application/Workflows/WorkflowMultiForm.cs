@@ -102,6 +102,10 @@ public static class WorkflowMultiForm
             }
         }
 
+        // The first form is the main form: every request fills it (title and preview come from it).
+        if (forms.Count > 0 && !forms[0].Required)
+            forms[0] = forms[0] with { Required = true };
+
         var enabled = (WorkflowEndSyncJson.ReadBool(multi, "enabled", "Enabled") ?? false) && forms.Count > 0;
         var fillAll = string.Equals(
             WorkflowEndSyncJson.ReadString(multi, "initiateRule", "InitiateRule"), "ALL", StringComparison.OrdinalIgnoreCase);

@@ -845,24 +845,10 @@ export const useWorkflowForm = (
   }
 
   /**
-   * `forms`: multi-form workflows send every connected form with the start. `skipFormChecks`: the
-   * workflow's first form (the one this hook renders) wasn't picked, so its fields don't block the
-   * submit and its values aren't sent.
+   * Required fields still empty on the start form, leaving out the ones the start stage hides or
+   * locks. `skipFormChecks`: only repository fields count (the form itself wasn't picked).
    */
-  const submit = async (multi?: {
-    forms: NonNullable<StartWorkflowJsonPayload['forms']>
-    skipFormChecks: boolean
-  }) => {
-    const skipFormChecks = Boolean(multi?.skipFormChecks)
-    setHasAttemptedSubmit(true)
-    setSubmitAttempt((n) => n + 1)
-
-    if (!workflow?.id) {
-      const errorMsg = 'Workflow ID is missing. Cannot start workflow.'
-      setSubmitError(errorMsg)
-      return { error: errorMsg, success: false }
-    }
-
+  const startMissingFields = (skipFormChecks = false) => {
     // Fields (or whole panels) the start stage hides from this user are not
     // shown, so they must never block the submit.
     const stageHidden = getStartStageHiddenFieldIds(
@@ -902,6 +888,42 @@ export const useWorkflowForm = (
         // An unpicked form's own fields never block; repository fields still do.
         (!skipFormChecks || String(m.id).startsWith('__repo__')),
     )
+    return { missingList, stageHidden }
+  }
+
+  /** Multi-form "Continue": the start form's missing fields, highlighted the same way Submit does. */
+  const checkFormBeforeLeaving = () => {
+    // Document (repository) fields are checked at Submit, not when moving between forms.
+    const missingList = startMissingFields().missingList.filter(
+      (m) => !String(m.id).startsWith('__repo__'),
+    )
+    if (missingList.length > 0) {
+      setHasAttemptedSubmit(true)
+      setSubmitAttempt((n) => n + 1)
+    }
+    return missingList
+  }
+
+  /**
+   * `forms`: multi-form workflows send every connected form with the start. `skipFormChecks`: the
+   * workflow's first form (the one this hook renders) wasn't picked, so its fields don't block the
+   * submit and its values aren't sent.
+   */
+  const submit = async (multi?: {
+    forms: NonNullable<StartWorkflowJsonPayload['forms']>
+    skipFormChecks: boolean
+  }) => {
+    const skipFormChecks = Boolean(multi?.skipFormChecks)
+    setHasAttemptedSubmit(true)
+    setSubmitAttempt((n) => n + 1)
+
+    if (!workflow?.id) {
+      const errorMsg = 'Workflow ID is missing. Cannot start workflow.'
+      setSubmitError(errorMsg)
+      return { error: errorMsg, success: false }
+    }
+
+    const { missingList, stageHidden } = startMissingFields(skipFormChecks)
     if (missingList.length > 0) {
       // A repo field and the form field it maps to share one label — count
       // them once.
@@ -1155,6 +1177,7 @@ export const useWorkflowForm = (
     applyOcrFieldList,
     attachments,
     cancelPendingUpload,
+    checkFormBeforeLeaving,
     commentDraft,
     comments,
     confirmUpload,

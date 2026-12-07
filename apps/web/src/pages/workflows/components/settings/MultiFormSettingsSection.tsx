@@ -1,5 +1,4 @@
 import { useLingui } from '@lingui/react/macro'
-import { useMemo } from 'react'
 import IconButton from '@/components/base/button/IconButton'
 import InputLabel from '@/components/base/inputs/InputLabel'
 import InputNumber from '@/components/base/inputs/InputNumber'
@@ -12,6 +11,8 @@ import cn from '@/utils/cn'
 import useWorkflowStore from '../../stores/useWorkflowStore'
 import {
   DEFAULT_MULTI_FORM_QUESTION,
+  extraFormOptions,
+  mainFormOptions,
   maxPickError,
   type MultiFormSettings,
   optionalForms,
@@ -23,6 +24,8 @@ export interface WorkflowFormOption {
   id: number | string
   name: string
   description?: string
+  /** Form Type: WORKFLOW (main form) or EXTRA (extra form); empty for older forms. */
+  type?: null | string
 }
 
 interface Props {
@@ -33,7 +36,9 @@ interface Props {
 
 /**
  * Workflow Settings → "Number of forms". One form keeps today's Form picker (rendered by the parent);
- * More than one form lets a request carry several forms, one tab each.
+ * More than one form lets a request carry several forms, one tab each. The first form is the main
+ * form (a Workflow form, always filled; preview and request title come from it), the rest are
+ * sub forms (Form Type Sub Form only).
  */
 const MultiFormSettingsSection = ({ error, forms }: Props) => {
   const { t } = useLingui()
@@ -49,15 +54,31 @@ const MultiFormSettingsSection = ({ error, forms }: Props) => {
   const descriptionOf = (id: string) =>
     forms.find((f) => sameFormId(f.id, id))?.description || ''
 
-  const addOptions = useMemo(
-    () =>
-      forms
-        .filter((f) => !multiForm.forms.some((m) => sameFormId(m.formId, f.id)))
-        .map((f) => ({ id: f.id, name: f.name })),
-    [forms, multiForm.forms],
-  )
+  const mainForm = multiForm.forms[0]
+  const extraForms = multiForm.forms.slice(1)
+  const inWorkflow = (id: unknown) =>
+    multiForm.forms.some((m) => sameFormId(m.formId, id))
 
-  const formCount = multiForm.forms.length
+  const mainOptions = mainFormOptions(forms, mainForm?.formId)
+    .filter(
+      (f) =>
+        sameFormId(f.id, mainForm?.formId) ||
+        !extraForms.some((m) => sameFormId(m.formId, f.id)),
+    )
+    .map((f) => ({ id: f.id, name: f.name }))
+
+  const addOptions = extraFormOptions(
+    forms,
+    multiForm.forms.map((f) => f.formId),
+  )
+    .filter((f) => !inWorkflow(f.id))
+    .map((f) => ({ id: f.id, name: f.name }))
+
+  // The main form is always filled: the request title and preview come from it.
+  const setMainForm = (id: number | string) =>
+    update({ forms: [{ formId: String(id), required: true }, ...extraForms] })
+
+  const formCount = extraForms.length
   const optionalCount = optionalForms(multiForm).length
   const pickError = maxPickError(multiForm)
   const showPickSettings = optionalCount > 0
@@ -98,30 +119,50 @@ const MultiFormSettingsSection = ({ error, forms }: Props) => {
 
       {multiForm.enabled && (
         <div className='animate-in fade-in flex flex-col gap-4 rounded-lg border border-gray-3 bg-gray-1 p-3 duration-200'>
+          <InputSelect
+            description={t`Every request fills it. The preview and request title come from this form.`}
+            label={t`Main form`}
+            options={mainOptions}
+            placeholder={t`Select`}
+            required
+            searchable
+            value={
+              mainForm
+                ? { id: mainForm.formId, name: nameOf(mainForm.formId) }
+                : null
+            }
+            onChange={(o) => {
+              if (o) setMainForm(o.id)
+            }}
+          />
+
           <div className='flex flex-col gap-1.5'>
             <div className='flex items-center justify-between gap-2'>
-              <InputLabel label={t`Forms in this workflow`} required />
+              <InputLabel label={t`Sub forms`} required />
               <span className='text-12 text-gray-9'>
                 {formCount === 1 ? t`1 form` : t`${formCount} forms`}
               </span>
             </div>
             <p className='text-12 text-gray-10'>
-              {t`Tabs on the request follow this order. Drag a form to move it.`}
+              {t`Each one opens as its own tab after the main form. Drag a form to move it.`}
             </p>
 
             <SortableContainer
               constrainToParent={false}
-              items={multiForm.forms.map((f) => f.formId)}
+              items={extraForms.map((f) => f.formId)}
               onItemsChange={(ids) =>
                 update({
-                  forms: ids
-                    .map((id) => multiForm.forms.find((f) => f.formId === id))
-                    .filter((f): f is NonNullable<typeof f> => Boolean(f)),
+                  forms: [
+                    ...(mainForm ? [mainForm] : []),
+                    ...ids
+                      .map((id) => extraForms.find((f) => f.formId === id))
+                      .filter((f): f is NonNullable<typeof f> => Boolean(f)),
+                  ],
                 })
               }
             >
               <div className='flex flex-col gap-1.5'>
-                {multiForm.forms.map((item) => (
+                {extraForms.map((item) => (
                   <SortableItem
                     className='rounded-lg border border-gray-3 bg-surface py-1.5 pr-2 pl-1 shadow-xs transition-colors hover:border-primary-5'
                     handlerPosition='before'
@@ -180,12 +221,15 @@ const MultiFormSettingsSection = ({ error, forms }: Props) => {
             </SortableContainer>
 
             <InputSelect
+              disabled={!mainForm}
               options={addOptions}
-              placeholder={t`Add a form`}
               value={null}
               searchable
+              placeholder={
+                mainForm ? t`Add a sub form` : t`Select the main form first`
+              }
               onChange={(o) => {
-                if (!o) return
+                if (!o || !mainForm) return
                 update({
                   forms: [
                     ...multiForm.forms,
@@ -198,7 +242,7 @@ const MultiFormSettingsSection = ({ error, forms }: Props) => {
               <p className='text-12 text-red-11'>{error}</p>
             ) : (
               <p className='text-12 text-gray-10'>
-                {t`Required: every requester fills it. Optional: the requester picks it only if it applies.`}
+                {t`Only forms with Form Type Sub Form are listed. Required: every requester fills it. Optional: the requester picks it only if it applies.`}
               </p>
             )}
           </div>

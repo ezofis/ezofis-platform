@@ -29,6 +29,12 @@ const FORM_TYPES: {
     name: 'Master',
     value: 'MASTER',
   },
+  {
+    desc: 'Extra Tabs in Workflows',
+    icon: 'tabler:file-plus',
+    name: 'Sub Form',
+    value: 'EXTRA',
+  },
 ]
 
 const LAYOUT_OPTIONS: {

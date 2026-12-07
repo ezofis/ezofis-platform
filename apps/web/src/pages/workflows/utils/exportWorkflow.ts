@@ -546,16 +546,8 @@ export const exportWorkflow = (nodes: Node[], edges: Edge[]) => {
         previewValues: storeState.previewValues,
         processNumberPrefix: JSON.stringify(storeState.prefixSegments),
         requestTabs: storeState.requestTabs || [],
+        // One title field from the main form; saving drops older multi-field titles.
         requestTitleField: storeState.requestTitleField,
-        // Multi-form: more than one title field, first with a value wins.
-        ...((storeState.requestTitleFields?.length ?? 0) > 1
-          ? {
-              requestTitleFields: storeState.requestTitleFields,
-              ...(storeState.requestTitleMode === 'JOIN'
-                ? { requestTitleMode: 'JOIN' }
-                : {}),
-            }
-          : {}),
         scheduleReport: {},
         // Saved as typed; empty falls back to the name's first word.
         shortName:

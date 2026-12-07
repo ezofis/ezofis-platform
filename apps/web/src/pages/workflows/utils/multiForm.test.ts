@@ -3,7 +3,9 @@ import {
   composeRequestTitle,
   effectiveMaxPick,
   EMPTY_MULTI_FORM,
+  extraFormOptions,
   formsToFill,
+  mainFormOptions,
   maxPickError,
   type MultiFormSettings,
   parseFormsCondition,
@@ -107,7 +109,7 @@ describe('pick rules', () => {
       validateMultiFormSettings(
         settings({ forms: [{ formId: '1', required: true }] }),
       ),
-    ).toBe('Add at least 2 forms, or switch Number of forms to One form.')
+    ).toBe('Add at least one sub form, or switch Number of forms to One form.')
   })
 
   it('single choice picks exactly one', () => {
@@ -228,5 +230,37 @@ describe('stage field settings per form', () => {
     expect(
       stageFieldSettingsFor(stage, 'form-c', false).formEditAccess,
     ).toBeUndefined()
+  })
+})
+
+describe('form pickers by Form Type', () => {
+  const forms = [
+    { id: 'w1', type: 'WORKFLOW' },
+    { id: 'e1', type: 'EXTRA' },
+    { id: 'm1', type: 'MASTER' },
+    { id: 'old', type: null },
+    { id: 'e2', type: 'extra' },
+  ]
+  const ids = (list: { id: unknown }[]) => list.map((f) => f.id)
+
+  it('main form: Workflow forms and untyped forms only', () => {
+    expect(ids(mainFormOptions(forms))).toEqual(['w1', 'old'])
+  })
+
+  it('main form: keeps the saved form even with another type', () => {
+    expect(ids(mainFormOptions(forms, 'M1'))).toEqual(['w1', 'm1', 'old'])
+  })
+
+  it('sub forms: Sub forms only', () => {
+    expect(ids(extraFormOptions(forms))).toEqual(['e1', 'e2'])
+  })
+
+  it('sub forms: keeps forms already in the workflow', () => {
+    expect(ids(extraFormOptions(forms, ['m1', 'w1']))).toEqual([
+      'w1',
+      'e1',
+      'm1',
+      'e2',
+    ])
   })
 })

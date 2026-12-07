@@ -95,6 +95,8 @@ export const parseMultiFormSettings = (raw: unknown): MultiFormSettings => {
   // Older saves: "fill all forms" is the same as every form being Required, and "only one" is a
   // limit of 1. The builder now shows only Required / Optional and the "Most forms" number.
   if (value.initiateRule === 'ALL') for (const f of forms) f.required = true
+  // The first form is the main form: every request fills it (title and preview come from it).
+  if (forms[0]) forms[0].required = true
   const saved = Number(value.maxPick)
   const maxPick =
     value.pickMode === 'SINGLE'
@@ -172,7 +174,7 @@ export const validateMultiFormSettings = (
 ): null | string => {
   if (!settings.enabled) return null
   if (settings.forms.length < 2)
-    return 'Add at least 2 forms, or switch Number of forms to One form.'
+    return 'Add at least one sub form, or switch Number of forms to One form.'
   return maxPickError(settings)
 }
 
@@ -196,6 +198,39 @@ export const validatePickedForms = (
       : `You can pick up to ${max} forms.`
   return null
 }
+
+/** A form in the workflow builder's pickers; `type` is the form's Form Type (WORKFLOW, EXTRA, ...). */
+export interface TypedFormOption {
+  id: unknown
+  type?: null | string
+}
+
+const formTypeOf = (form: TypedFormOption) =>
+  String(form.type ?? '')
+    .trim()
+    .toUpperCase()
+
+/** Forms saved before Form Type existed have no type; they are Workflow forms. */
+const isWorkflowType = (form: TypedFormOption) =>
+  ['', 'WORKFLOW'].includes(formTypeOf(form))
+
+/** Main form picker: Workflow forms. The saved form stays listed even when it has another type. */
+export const mainFormOptions = <T extends TypedFormOption>(
+  forms: T[],
+  selected?: unknown,
+): T[] => forms.filter((f) => isWorkflowType(f) || sameFormId(f.id, selected))
+
+/**
+ * "Add a sub form" picker of a multi-form workflow: Sub forms (Form Type EXTRA) only. Forms already
+ * in the workflow (`keep`) stay listed whatever their type, so their names still show.
+ */
+export const extraFormOptions = <T extends TypedFormOption>(
+  forms: T[],
+  keep: unknown[] = [],
+): T[] =>
+  forms.filter(
+    (f) => formTypeOf(f) === 'EXTRA' || keep.some((id) => sameFormId(f.id, id)),
+  )
 
 /** Forms filled on a new request: Must-fill forms, plus the picked ones (or all, for "fill all"). */
 export const formsToFill = (
