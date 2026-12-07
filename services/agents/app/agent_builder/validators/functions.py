@@ -238,6 +238,8 @@ def iso_date(text: Any, order: Any) -> str:
     words = re.findall(r"[A-Za-z]+|\d+", raw)
     months = [w for w in words if w[:3].lower() in _MONTHS and w.isalpha() and len(w) >= 3]
     numbers = [w for w in words if w.isdigit()]
+    if len(numbers) == 1 and re.fullmatch(r"\d{1,2}(19|20)\d\d", numbers[0]):  # OCR joined "Dec 05 2026" to "Dec 052026"
+        numbers = [numbers[0][:-4], numbers[0][-4:]]
     if len(months) != 1 or len(numbers) != 2:
         return ""
     month = _MONTHS[months[0][:3].lower()]

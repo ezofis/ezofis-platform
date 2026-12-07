@@ -479,6 +479,8 @@ def test_same_text_ignores_case_and_spaces_but_never_matches_empty(engine):
         ("05-Dec-26", "2026-12-05", "2026-12-05"),
         ("December 5, 2026", "2026-12-05", "2026-12-05"),
         ("5 Dec 2026", "2026-12-05", "2026-12-05"),
+        ("Dec 052026", "2026-12-05", "2026-12-05"),   # OCR joined the day and the year
+        ("Dec 2026", "", ""),                          # no day
         ("31/02/26", "", ""),                           # not a real date
         ("Net 30", "", ""),
         ("", "", ""),
