@@ -30,15 +30,19 @@ import type {
   HumanTaskTab,
 } from './manual-user/humanTaskIssues'
 import type { PanelOption } from './manual-user/securityPanels'
+import { useSamplePreviewOn } from '../../stores/useSamplePreviewStore'
 import useWorkflowStore from '../../stores/useWorkflowStore'
+import { SamplePreviewSwitch } from '../agent/SamplePreviews'
 import NodePanelShell from '../panel-shell/NodePanelShell'
 import PanelCard from '../panel-shell/PanelCard'
 import ConnectionsRouting from './common/ConnectionsRouting'
 import SettingsSection from './common/SettingsSection'
 import SLAConfiguration from './common/SLAConfiguration'
+import AiHelpPreview from './manual-user/AiHelpPreview'
 import ApprovalRuleCards from './manual-user/ApprovalRuleCards'
 import AssigneePicker from './manual-user/AssigneePicker'
 import ChecklistTab from './manual-user/ChecklistTab'
+import FieldAccessGrid from './manual-user/FieldAccessGrid'
 import GeneralTab, {
   ForwardingRows,
   OutputRows,
@@ -139,6 +143,7 @@ export default function ManualUserSettingsPanel({
   // Options for form fields, used by document generation, mandatory fields,
   // dynamic-user routing, and per-user access rules.
   const [fieldOptions, setFieldOptions] = useState<Option[]>([])
+  const previewOn = useSamplePreviewOn()
   // Form panels (sections) and their fields, so Security rules can pick a whole panel.
   const [panelOptions, setPanelOptions] = useState<PanelOption[]>([])
   // The subset of fields that can hold assignee emails, for dynamic-user routing.
@@ -658,19 +663,26 @@ export default function ManualUserSettingsPanel({
               </div>
             </PanelCard>
             <PanelCard
-              description={t`Things to tick on the request before they act.`}
+              description={t`Things to tick, or documents to upload, on the request before they act.`}
               icon='lucide:list-checks'
-              title={t`Checklist`}
+              title={t`Checklist and documents`}
             >
               {checklistTab}
             </PanelCard>
             <PanelCard
-              description={t`Which fields they can see and change on the form.`}
+              description={t`One row per field, for everyone who gets this task.`}
               icon='lucide:shield-check'
-              title={t`Security & Form Access`}
+              title={t`What can they see and change on the form?`}
             >
-              {securityTab}
+              <FieldAccessGrid
+                fieldOptions={fieldOptions}
+                nodeData={mergedNodeData}
+                personRules={securityTab}
+                updateNodeData={updateNodeData}
+              />
             </PanelCard>
+            {previewOn && isManualUser && <AiHelpPreview />}
+            {isManualUser && <SamplePreviewSwitch />}
           </>
         )}
 
