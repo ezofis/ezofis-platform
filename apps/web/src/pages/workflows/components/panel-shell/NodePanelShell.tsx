@@ -16,6 +16,7 @@ import {
   SectionsFlat,
   SectionsOpenByDefault,
 } from '../settings/common/SettingsSection'
+import NewStepCard from './NewStepCard'
 
 interface Props<TabId extends string> {
   activeTab: TabId
@@ -185,6 +186,7 @@ export default function NodePanelShell<TabId extends string>({
         key={activeTab}
         role='tabpanel'
       >
+        <NewStepCard />
         {ASK_AI_ENABLED && (
           <StepAiBox
             dismissed={aiDismissed}

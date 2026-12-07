@@ -13,6 +13,7 @@ import { orderSteps, routeAskQuestion } from '../../utils/askAi'
 import { countStepIssues, getStepKind } from '../../utils/stepIssues'
 import useStepKindLabels from '../nodes/useStepKindLabels'
 import showNotConnected from './showNotConnected'
+import useStepFixes, { type StepFix } from './useStepFixes'
 
 interface Answer {
   done: boolean
@@ -32,6 +33,8 @@ interface AnswerItem {
   text: string
   title: string
   tone: Tone
+  /** Proposed changes, shown as old → new. */
+  fixes?: StepFix[]
   /** Opens this step's settings. */
   node?: Node
   tag?: string
@@ -52,6 +55,7 @@ export default function AskAiBar() {
   const nodes = useNodes()
   const edges = useEdges()
   const kindLabels = useStepKindLabels()
+  const stepFixes = useStepFixes()
   const workflowName = useWorkflowStore((s) => s.workflowName)
   const { ask, close, isOpen, open, question, reset } = useAskAiStore()
   const [draft, setDraft] = useState('')
@@ -94,22 +98,41 @@ export default function AskAiBar() {
           meta: [t`Checked ${stepCount} steps`],
           title: t`Nothing to fix`,
         }
+      const nextNameOf = (node: Node) => {
+        const at = steps.findIndex((n) => n.id === node.id)
+        const after = steps.slice(at + 1).find((n) => n.id !== node.id)
+        return after ? stepName(after) : ''
+      }
+      const fixCount = issueSteps.reduce(
+        (sum, { node }) =>
+          sum + stepFixes(node, nodes, edges, nextNameOf(node)).length,
+        0,
+      )
+      const firstName = stepName(issueSteps[0].node)
       return {
+        applyLabel: fixCount === 1 ? t`Apply fix` : t`Apply ${fixCount} fixes`,
         done: false,
         items: issueSteps.map(({ count, node }, i) => ({
+          fixes: stepFixes(node, nodes, edges, nextNameOf(node)),
           key: node.id,
           mark: '!',
           node,
           tag: count === 1 ? t`1 to fix` : t`${count} to fix`,
-          text: t`Open the step to see what is missing.`,
+          text: t`Here is what I would set. Check it in the step if you prefer.`,
           title: stepName(node) || String(i + 1),
           tone: 'warn',
         })),
-        lead: t`These steps still need settings before the workflow can run.`,
-        meta: [t`Checked ${stepCount} steps`, t`${totalIssues} to fix`],
+        lead: t`Here is what I will change. Nothing is saved until you apply.`,
+        meta: [
+          t`Checked ${stepCount} steps`,
+          t`${totalIssues} to fix`,
+          t`Sample answer`,
+        ],
         title:
           issueSteps.length === 1
-            ? t`1 step needs attention`
+            ? totalIssues === 1
+              ? t`1 issue in ${firstName}, ready to fix`
+              : t`${totalIssues} issues in ${firstName}, ready to fix`
             : t`${issueStepCount} steps need attention`,
       }
     }
@@ -418,6 +441,31 @@ function AnswerView({
                   )}
                 </span>
                 <span className='text-12 text-gray-10'>{item.text}</span>
+                {item.fixes && item.fixes.length > 0 && (
+                  <span className='mt-1.5 flex flex-col gap-1'>
+                    {item.fixes.map((fix, n) => (
+                      <span
+                        className='flex flex-wrap items-center gap-1.5 text-12'
+                        key={`${fix.setting}-${n}`}
+                      >
+                        <span className='font-medium text-gray-12'>
+                          {fix.setting}
+                        </span>
+                        <span className='rounded-md bg-gray-2 px-1.5 py-0.5 text-gray-10 line-through'>
+                          {fix.old}
+                        </span>
+                        <Icon
+                          className='size-3.5 text-gray-9'
+                          name='lucide:arrow-right'
+                          aria-hidden
+                        />
+                        <span className='rounded-md bg-green-2 px-1.5 py-0.5 font-medium text-green-11'>
+                          {fix.next}
+                        </span>
+                      </span>
+                    ))}
+                  </span>
+                )}
               </span>
               {item.node && (
                 <Button

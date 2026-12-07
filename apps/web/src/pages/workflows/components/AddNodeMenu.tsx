@@ -1,3 +1,4 @@
+import { useLingui } from '@lingui/react/macro'
 import { useReactFlow } from '@xyflow/react'
 import { useEffect, useRef, useState } from 'react'
 import Icon from '@/components/base/icon/Icon'
@@ -6,10 +7,12 @@ import {
   useAgentNodeAvailable,
   usePublishedAgents,
 } from '../hooks/useAgentBuilder'
+import useNewStepStore from '../stores/useNewStepStore'
 import useWorkflowStore from '../stores/useWorkflowStore'
 import { createAgentNode } from '../utils/agentNode'
 import { generateId } from '../utils/generateId'
 import { NODE_TOOL_TYPE, type NodeToolType } from '../utils/nodeToolTypes'
+import { getStepKind } from '../utils/stepIssues'
 import { WORKFLOW_CONNECTOR_NODE } from '../utils/workflowConnector'
 
 interface IntegrationItem {
@@ -44,6 +47,7 @@ const AddNodeMenu = () => {
   const publishedAgents = usePublishedAgents(agentAvailable && pickingAgent)
 
   const { edgeId, nodeId } = addMenu
+  const { t } = useLingui()
 
   // Reset scroll on open/tab change
   useEffect(() => {
@@ -211,7 +215,8 @@ const AddNodeMenu = () => {
           setNodes(shiftedNodes.concat(newNode))
           setEdges((eds) => eds.filter((e) => e.id !== edgeId).concat(newEdges))
 
-          // Select the new node
+          // Select the new node; its panel opens with the "New step" card.
+          useNewStepStore.getState().add(newNodeId)
           selectNode(newNode as any)
         }
       }
@@ -467,6 +472,41 @@ const AddNodeMenu = () => {
     },
   ]
 
+  // A step that usually comes next, by the kind of step it's added after.
+  const afterNode = edgeId
+    ? getNodes().find((n) => n.id === getEdge(edgeId)?.source)
+    : undefined
+  const afterName = afterNode
+    ? String(afterNode.data?.label || afterNode.data?.name || '')
+    : ''
+  const afterKind = afterNode
+    ? getStepKind((afterNode.data || {}) as Record<string, unknown>)
+    : null
+  const suggestion: { toolType: NodeToolType; why: string } =
+    (afterKind === 'start' || afterKind === 'email') && agentAvailable
+      ? {
+          toolType: NODE_TOOL_TYPE.AGENT,
+          why: t`Let an AI agent read the request and its files first.`,
+        }
+      : afterKind === 'agent'
+        ? {
+            toolType: NODE_TOOL_TYPE.CONDITION,
+            why: t`Send the request one way or another by the agent's answer.`,
+          }
+        : afterKind === 'human'
+          ? {
+              toolType: NODE_TOOL_TYPE.CONDITION,
+              why: t`Send large amounts to a second approver.`,
+            }
+          : {
+              toolType: NODE_TOOL_TYPE.MANUAL_USER,
+              why: t`Have a person review the request and pick an action.`,
+            }
+  const suggestedItem = edgeId
+    ? integrations.find((i) => i.toolType === suggestion.toolType)
+    : undefined
+  const suggestedLabel = suggestedItem?.label ?? ''
+
   const filteredIntegrations = integrations.filter((item) => {
     const matchesSearch = item.label
       .toLowerCase()
@@ -575,6 +615,36 @@ const AddNodeMenu = () => {
         </div>
       ) : (
         <>
+          {afterName ? (
+            <div className='shrink-0 px-4 pt-4'>
+              <p className='text-13 font-semibold text-gray-13'>
+                {t`Add a step after ${afterName}`}
+              </p>
+              <p className='text-12 text-gray-10'>
+                {t`Rest the pointer on a type to see what it does.`}
+              </p>
+            </div>
+          ) : null}
+          {suggestedItem && !search ? (
+            <div className='shrink-0 px-4 pt-3'>
+              <button
+                className='flex w-full items-start gap-2.5 rounded-xl border border-primary-4 bg-primary-1 p-2.5 text-left transition-colors duration-150 hover:border-primary-7 active:scale-[0.99]'
+                type='button'
+                onClick={() => handleItemSelect(suggestedItem)}
+              >
+                <Icon
+                  className='mt-0.5 size-4 shrink-0 text-primary-9'
+                  name='lucide:lightbulb'
+                />
+                <span className='flex flex-col gap-0.5'>
+                  <span className='text-12 font-semibold text-primary-11'>
+                    {t`Suggested: ${suggestedLabel}`}
+                  </span>
+                  <span className='text-12 text-gray-10'>{suggestion.why}</span>
+                </span>
+              </button>
+            </div>
+          ) : null}
           {/* Search Header */}
           <div className='shrink-0 p-4 pb-2'>
             <div className='relative'>
@@ -643,6 +713,7 @@ const AddNodeMenu = () => {
                     <button
                       className='group flex items-center gap-3 rounded-xl p-2.5 text-left transition-all duration-200 hover:bg-primary-1 active:scale-[0.98]'
                       key={i}
+                      title={item.description}
                       onClick={() => handleItemSelect(item)}
                     >
                       <div
@@ -680,6 +751,7 @@ const AddNodeMenu = () => {
                     <button
                       className='group flex items-center gap-3 rounded-xl p-2.5 text-left transition-all duration-200 hover:bg-primary-1 active:scale-[0.98]'
                       key={i}
+                      title={item.description}
                       onClick={() => handleItemSelect(item)}
                     >
                       <div
@@ -705,6 +777,7 @@ const AddNodeMenu = () => {
                   <button
                     className='group flex items-center gap-3 rounded-xl p-2.5 text-left transition-all duration-200 hover:bg-primary-1 active:scale-[0.98]'
                     key={i}
+                    title={item.description}
                     onClick={() => handleItemSelect(item)}
                   >
                     <div
