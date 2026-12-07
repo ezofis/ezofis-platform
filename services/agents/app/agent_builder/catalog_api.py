@@ -29,7 +29,7 @@ logger = logging.getLogger("orchestrator.agent_builder")
 router = APIRouter(prefix="/internal/agent-builder", tags=["agent-builder-catalog"], dependencies=[Depends(require_key)])
 
 LIST_STATUSES = ("published", "draft", "archived")
-KIND_ICONS = {"extract": "file-text", "classify": "tags", "decide": "file-search", "generate": "sparkles"}
+KIND_ICONS = {"extract": "file-text", "classify": "tags", "decide": "file-search", "generate": "sparkles", "chat": "message-square"}
 STARTER_SLUGS = ("document-preparation", "ftl-qualify")
 
 

@@ -63,7 +63,7 @@ def _size(value: Any) -> int:
 def _clean_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
     """Only the shapes the panel stores: a message, sample file references (name + blob path), a ticket reference, typed fields. Anything
     else is refused so a case can never carry arbitrary payloads."""
-    allowed = {"message", "files", "ticket", "fields"}
+    allowed = {"message", "files", "ticket", "fields", "form", "today"}
     extra = sorted(set(inputs) - allowed)
     if extra:
         raise HTTPException(status_code=422, detail=f"inputs may only contain {', '.join(sorted(allowed))} (got {', '.join(extra)})")
@@ -84,6 +84,15 @@ def _clean_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
         out["ticket"] = {k: t[k] for k in ("workflow_id", "instance_id", "activity_id") if isinstance(t.get(k), str)}
     if isinstance(inputs.get("fields"), dict):
         out["fields"] = {str(k)[:80]: v for k, v in inputs["fields"].items() if isinstance(v, (str, int, float, bool))}
+    if inputs.get("form") is not None:  # a chat case carries the form it fills
+        from app.agent_builder import chat
+
+        try:
+            out["form"] = [f.model_dump(exclude_none=True) for f in chat.parse_form(inputs["form"])]
+        except ValueError:
+            raise HTTPException(status_code=422, detail="inputs.form is not a form description") from None
+    if isinstance(inputs.get("today"), str):
+        out["today"] = inputs["today"][:10]
     if _size(out) > MAX_INPUTS_BYTES:
         raise HTTPException(status_code=413, detail="the inputs are too large to store")
     return out

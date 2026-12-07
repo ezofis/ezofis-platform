@@ -37,6 +37,7 @@ class TrySession:
     task: Optional[Any] = None      # the turn being run (asyncio.Task), or the last one
     answer: Optional[dict[str, Any]] = None  # the answer of the last finished turn
     ran: Optional[dict[str, Any]] = None
+    form: Optional[list[dict[str, Any]]] = None  # chat agents: the form this test fills
 
     @property
     def running(self) -> bool:

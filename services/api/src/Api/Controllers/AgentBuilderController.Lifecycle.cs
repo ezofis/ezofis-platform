@@ -15,7 +15,7 @@ public sealed partial class AgentBuilderController
     private const int OverviewQueryMax = 100;
     private static readonly string[] OverviewFilters = { "all", "live", "draft", "needs_attention", "archived" };
 
-    public sealed record CreateAgentRequest(string? Name, string? Purpose, List<string>? Accepts);
+    public sealed record CreateAgentRequest(string? Name, string? Purpose, List<string>? Accepts, string? Kind = null);
     public sealed record ImportAgentRequest(JsonElement? Definition, string? Format);
     public sealed record UpdateAgentRequest(string? Name, string? Purpose);
     public sealed record ArchiveAgentRequest([property: JsonPropertyName("confirm_in_use")] bool? ConfirmInUse);
@@ -102,6 +102,8 @@ public sealed partial class AgentBuilderController
         var body = new JsonObject { ["name"] = request.Name, ["purpose"] = request.Purpose ?? string.Empty };
         if (request.Accepts != null)
             body["accepts"] = new JsonArray(request.Accepts.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray());
+        if (!string.IsNullOrEmpty(request.Kind))
+            body["kind"] = request.Kind;
         return Proxy(AgentBuilderLifecycleRoutes.AgentsCreate, HttpMethod.Post, "agents", body.ToJsonString(), "agents.create", null, null, cancellationToken);
     }
 

@@ -11,6 +11,47 @@ import { axiosV6 } from '../axios'
 
 const BASE = '/agent-builder'
 
+export type ChatFieldType =
+  | 'boolean'
+  | 'choice'
+  | 'date'
+  | 'date_time'
+  | 'long_text'
+  | 'multi_choice'
+  | 'number'
+  | 'table'
+  | 'text'
+  | 'time'
+
+/** One field of the form a chat agent fills (contracts/agent-builder/chat-api.md). */
+export interface ChatFormColumn {
+  id: string
+  label: string
+  required: boolean
+  type: ChatFieldType
+  options?: string[]
+}
+
+export interface ChatFormField extends ChatFormColumn {
+  columns?: ChatFormColumn[]
+}
+
+/** What a chat turn filled and found, worked out by the server. */
+export interface ChatView {
+  checks: Array<{
+    id: string
+    message: string
+    name: string
+    outcome: 'errored' | 'failed' | 'passed' | 'skipped'
+  }>
+  followUpsLeft: number
+  matches: Array<{ field: string; options: string[] }>
+  missing: Array<{ field: string; label: string }>
+  notes: Array<{ source: string; text: string }>
+  reply: string
+  values: Record<string, unknown>
+}
+
 export interface SavedTryCase {
   caseId: string
   caseName: string
@@ -52,6 +93,8 @@ export interface TryAnswer {
   turn: number
   /** Present only for a Tenant Admin or EZOFIS staff. */
   admin?: TryAdmin
+  /** Chat agents only. */
+  chat?: ChatView
 }
 
 export interface TryCheck {
@@ -78,6 +121,8 @@ export interface TryFile {
 export interface TryInput {
   fields?: Record<string, unknown>
   files?: TryFile[]
+  /** Chat agents, first turn only: the form to fill. */
+  form?: ChatFormField[]
   message?: string
 }
 
@@ -86,6 +131,8 @@ export interface TryInputs {
   acceptsFiles: boolean
   /** Field names the agent reads, in the order the agent lists them. */
   fields: string[]
+  /** A chat agent: the test needs a form to fill. */
+  chat?: boolean
   /** Raw display hints (status map) for the result view. */
   display?: Record<string, unknown>
   /** Raw output JSON Schema for the result view. */
@@ -144,6 +191,41 @@ export const toTryError = (e: unknown): TryError => {
   return new TryError(code, status, str(data.message) || undefined)
 }
 
+const list = (v: unknown) => (Array.isArray(v) ? v.map(rec) : [])
+
+const chatView = (raw: unknown): ChatView | undefined => {
+  const c = rec(raw)
+  if (!Object.keys(c).length) return undefined
+  return {
+    checks: list(c.checks).map((x) => ({
+      id: str(x.id),
+      message: str(x.message),
+      name: str(x.name),
+      outcome:
+        x.outcome === 'passed' ||
+        x.outcome === 'failed' ||
+        x.outcome === 'skipped'
+          ? x.outcome
+          : 'errored',
+    })),
+    followUpsLeft: num(c.follow_ups_left ?? c.followUpsLeft) ?? 0,
+    matches: list(c.matches).map((x) => ({
+      field: str(x.field),
+      options: list(x.options).map((o) => str(o.label)),
+    })),
+    missing: list(c.missing).map((x) => ({
+      field: str(x.field),
+      label: str(x.label),
+    })),
+    notes: list(c.notes).map((x) => ({
+      source: str(x.source),
+      text: str(x.text),
+    })),
+    reply: str(c.reply),
+    values: rec(c.values),
+  }
+}
+
 export const normalizeTryAnswer = (raw: unknown): TryAnswer => {
   const top = rec(raw)
   const t = Object.keys(rec(top.try)).length ? rec(top.try) : top
@@ -167,6 +249,7 @@ export const normalizeTryAnswer = (raw: unknown): TryAnswer => {
           tokensOut: num(admin.tokens_out ?? admin.tokensOut),
         }
       : undefined,
+    chat: chatView(t.chat),
     checks: (Array.isArray(t.checks) ? t.checks : []).map((c) => {
       const x = rec(c)
       return {
@@ -277,6 +360,7 @@ export const agentTryApi = {
     return call(async () => {
       const { data } = await axiosV6.post(tryPath(slug), {
         ...wireInput(input),
+        form: input.form,
         target,
       })
       return normalizeTryAnswer(data)
@@ -331,14 +415,22 @@ export const agentTryApi = {
       )
       const id = str(newest?.id)
       if (!id) return empty
+      // Only a chat agent has chat settings; unreadable counts as not one.
+      const chat = await axiosV6
+        .get(`${BASE}/agents/${encodeURIComponent(slug)}/draft/sections/chat`)
+        .then((r) => Boolean(rec(r.data).value))
+        .catch(() => false)
       const { data } = await axiosV6.get(`${BASE}/agent-versions/${id}/summary`)
       const s = rec(rec(data).summary)
       const inputs = rec(s.inputs)
       const schema = rec(s.output_schema ?? s.outputSchema)
       return {
-        acceptsFiles: Boolean(
-          inputs.accepts_files ?? inputs.acceptsFiles ?? inputs.documents,
-        ),
+        acceptsFiles:
+          chat ||
+          Boolean(
+            inputs.accepts_files ?? inputs.acceptsFiles ?? inputs.documents,
+          ),
+        chat,
         display: rec(s.display),
         fields: Array.isArray(inputs.fields) ? inputs.fields.map(str) : [],
         outputSchema: Object.keys(schema).length ? schema : undefined,

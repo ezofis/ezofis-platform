@@ -48,14 +48,25 @@ const BlankForm = () => {
   const [name, setName] = useState('')
   const [purpose, setPurpose] = useState('')
   const [accepts, setAccepts] = useState<AgentAccepts>('form')
+  const [chat, setChat] = useState(false)
   const [error, setError] = useState('')
+  const kinds = [
+    { id: 'request', name: t`Works on a request` },
+    { id: 'chat', name: t`Chat agent (fills a form)` },
+  ]
   const options = [
     { id: 'form', name: t`A form (request details)` },
     { id: 'documents', name: t`Attached documents` },
     { id: 'both', name: t`Both` },
   ]
   const create = useMutation({
-    mutationFn: () => createAgent({ accepts, name: name.trim(), purpose }),
+    mutationFn: () =>
+      createAgent({
+        accepts,
+        kind: chat ? 'chat' : undefined,
+        name: name.trim(),
+        purpose,
+      }),
     onError: (e) =>
       setError(
         lifecycleErrorText(
@@ -86,11 +97,23 @@ const BlankForm = () => {
         onChange={setPurpose}
       />
       <InputSegmentedControl
-        label={t`What does it receive?`}
-        options={options}
-        value={options.find((o) => o.id === accepts) ?? options[0]}
-        onChange={(o) => setAccepts(o.id as AgentAccepts)}
+        label={t`What kind of agent?`}
+        options={kinds}
+        value={kinds[chat ? 1 : 0]}
+        onChange={(o) => setChat(o.id === 'chat')}
       />
+      {chat ? (
+        <p className='text-12 text-gray-11'>
+          {t`It chats briefly with the person and fills the form. It reads their messages and files.`}
+        </p>
+      ) : (
+        <InputSegmentedControl
+          label={t`What does it receive?`}
+          options={options}
+          value={options.find((o) => o.id === accepts) ?? options[0]}
+          onChange={(o) => setAccepts(o.id as AgentAccepts)}
+        />
+      )}
       {error && <Alert text={error} variant='red' />}
       <div className='flex gap-2'>
         <Button
