@@ -4,6 +4,7 @@ import { useRouter } from '@tanstack/react-router'
 import { getWorkflowFormsQueryOptions } from '@/api/form/queries'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
+import SettingSwitchRow from '@/components/base/inputs/SettingSwitchRow'
 import useWorkflowStore from '../../../stores/useWorkflowStore'
 import { normalizeInitiateUsing } from '../../../utils/validateWorkflowSettings'
 import PlainWords from '../../panel-shell/PlainWords'
@@ -17,6 +18,7 @@ export default function StartSourceCard() {
   const initiateUsing = useWorkflowStore((s) => s.initiateUsing)
   const formId = useWorkflowStore((s) => s.form)
   const openSettings = useWorkflowStore((s) => s.openSettings)
+  const setInitiateUsing = useWorkflowStore((s) => s.setInitiateUsing)
   const router = useRouter()
   // A new browser tab, so unsaved changes to the workflow stay open here.
   const openFormBuilder = () => {
@@ -111,6 +113,19 @@ export default function StartSourceCard() {
             </Button>
           ) : null}
         </div>
+      )}
+
+      {usesForm && (
+        <SettingSwitchRow
+          checked={usesDocument}
+          title={t`Ask for the invoice file`}
+          help={
+            usesDocument
+              ? t`People attach the invoice when they fill in the form.`
+              : t`Without a file, the agents have nothing to read.`
+          }
+          onChange={(on) => setInitiateUsing(on ? 'DOCUMENT_FORM' : 'FORM')}
+        />
       )}
 
       <Button
