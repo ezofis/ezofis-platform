@@ -9,6 +9,7 @@ import {
   saveWorkflowEmailSettings,
 } from '@/api/v6/watchFox'
 import workflowsApiV6 from '@/api/v6/workflows'
+import { isApResultAgentBlock } from '@/pages/requests/utils/workflow.utils'
 
 const isEmailIntake = (source?: string) =>
   (source || '').trim().toLowerCase() === 'emailintake'
@@ -161,7 +162,7 @@ export const savedMailProvider = (
   return null
 }
 
-/** True when the saved workflow has an AP agent node. */
+/** True when the saved workflow has an AP agent node: the old AP Agent step, or an agent step that writes the AP result. */
 export const savedHasApAgent = (workflowJson: unknown) => {
   let json = workflowJson
   if (typeof json === 'string') {
@@ -177,7 +178,8 @@ export const savedHasApAgent = (workflowJson: unknown) => {
     blocks.some(
       (block) =>
         (block?.type || '').toUpperCase() === 'AP_AGENT' ||
-        (block?.settings?.toolType || '').toLowerCase() === 'ap_agent',
+        (block?.settings?.toolType || '').toLowerCase() === 'ap_agent' ||
+        isApResultAgentBlock(block),
     )
   )
 }

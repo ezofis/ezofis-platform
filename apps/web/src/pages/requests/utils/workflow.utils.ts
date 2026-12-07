@@ -116,6 +116,7 @@ interface AgentBlockLike {
 
 interface ApResultNodeLike {
   apResult?: { enabled?: unknown }
+  recordSources?: Record<string, unknown>
 }
 
 // Extract the blocks array from any of the shapes a "workflow" object shows up
@@ -346,6 +347,20 @@ export const isApResultAgentBlock = (block: unknown): boolean => {
   const node =
     b.settings?.agentNode ?? b.Settings?.agentNode ?? b.data?.agentNode
   return node?.apResult?.enabled === true
+}
+
+/**
+ * The PO master form id of an AP Invoice agent step (its "Master forms"
+ * setting, `agentNode.recordSources.po_master`), or '' when the block is not
+ * one or has none chosen.
+ */
+export const apResultPoMasterFormId = (block: unknown): string => {
+  if (!isApResultAgentBlock(block)) return ''
+  const b = block as AgentBlockLike
+  const node =
+    b.settings?.agentNode ?? b.Settings?.agentNode ?? b.data?.agentNode
+  const id = node?.recordSources?.po_master
+  return typeof id === 'string' || typeof id === 'number' ? String(id) : ''
 }
 
 /**
