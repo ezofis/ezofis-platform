@@ -34,7 +34,6 @@ import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import InputSelect from '@/components/base/inputs/InputSelect'
-import InputSwitch from '@/components/base/inputs/InputSwitch'
 import Tooltip from '@/components/base/Tooltip'
 import {
   getNodeToolType,
@@ -57,7 +56,7 @@ import SettingsSection from './SettingsSection'
 /** Colors an action button can use on the request page (edge.data.buttonColor). */
 export type ConnectionButtonColor = Extract<
   ButtonColor,
-  'green' | 'orange' | 'primary' | 'red' | 'secondary'
+  'gray' | 'green' | 'orange' | 'primary' | 'red' | 'secondary'
 >
 
 interface ConnectionsRoutingProps {
@@ -82,11 +81,17 @@ const BUTTON_COLOR_OPTIONS: Array<{
   swatchClass: string
 }> = [
   { id: 'primary', label: 'Primary', swatchClass: 'bg-primary-9' },
-  { id: 'green', label: 'Green', swatchClass: 'bg-green-9' },
-  { id: 'orange', label: 'Orange', swatchClass: 'bg-orange-9' },
-  { id: 'red', label: 'Red', swatchClass: 'bg-red-9' },
-  { id: 'secondary', label: 'Secondary', swatchClass: 'bg-secondary-9' },
+  { id: 'green', label: 'Positive', swatchClass: 'bg-green-10' },
+  { id: 'orange', label: 'Caution', swatchClass: 'bg-orange-10' },
+  { id: 'red', label: 'Negative', swatchClass: 'bg-red-10' },
+  { id: 'gray', label: 'Neutral', swatchClass: 'bg-gray-10' },
 ]
+
+/** Older routes may still be saved with the Secondary color. */
+const LEGACY_BUTTON_COLORS: Array<{
+  id: ConnectionButtonColor
+  swatchClass: string
+}> = [{ id: 'secondary', swatchClass: 'bg-secondary-9' }]
 
 /** What a Manual User action button can ask for when pressed (edge.data flags). */
 type RouteFlag = 'confirm' | 'passwordAccess' | 'remarks' | 'signature'
@@ -99,16 +104,18 @@ const NO_ROUTE_FLAGS: Record<RouteFlag, boolean> = {
 }
 
 const ROUTE_FLAG_LABELS: Array<{ id: RouteFlag; label: string }> = [
-  { id: 'remarks', label: 'Remarks required' },
-  { id: 'confirm', label: 'Confirmation dialog' },
-  { id: 'passwordAccess', label: 'Password verification' },
-  { id: 'signature', label: 'Signature required' },
+  { id: 'remarks', label: 'Remarks' },
+  { id: 'confirm', label: 'Confirmation' },
+  { id: 'passwordAccess', label: 'Password' },
+  { id: 'signature', label: 'Signature' },
 ]
 
 const isConnectionButtonColor = (
   value: unknown,
 ): value is ConnectionButtonColor =>
-  BUTTON_COLOR_OPTIONS.some((option) => option.id === value)
+  [...BUTTON_COLOR_OPTIONS, ...LEGACY_BUTTON_COLORS].some(
+    (option) => option.id === value,
+  )
 
 interface ConnectionWithData {
   action: string
@@ -160,63 +167,39 @@ export default function ConnectionsRouting(props: ConnectionsRoutingProps) {
   )
 }
 
-/** Swatch picker for the request-page action button color, with a preview. */
+/** Labelled style pills for the request-page action button color. */
 function ButtonColorPicker({
-  action,
   value,
   onChange,
 }: {
-  action: string
   value: ConnectionButtonColor
   onChange: (color: ConnectionButtonColor) => void
 }) {
   return (
-    <div className='flex items-center justify-between gap-3 border-t border-gray-3 pt-3'>
-      <div className='flex flex-col gap-1.5'>
-        <div
-          aria-label='Button color'
-          className='flex items-center gap-2'
-          role='radiogroup'
-        >
-          {BUTTON_COLOR_OPTIONS.map((option) => {
-            const selected = option.id === value
-            return (
-              <Tooltip content={option.label} key={option.id} position='top'>
-                <button
-                  aria-checked={selected}
-                  aria-label={option.label}
-                  role='radio'
-                  type='button'
-                  className={cn(
-                    'inline-flex size-6 cursor-pointer items-center justify-center rounded-full text-white transition-all hover:scale-110 active:scale-95',
-                    option.swatchClass,
-                    selected
-                      ? 'ring-2 ring-gray-12 ring-offset-2 ring-offset-surface'
-                      : 'opacity-80 hover:opacity-100',
-                  )}
-                  onClick={() => onChange(option.id)}
-                >
-                  {selected ? (
-                    <Icon className='size-3.5 stroke-[3]' name='lucide:check' />
-                  ) : null}
-                </button>
-              </Tooltip>
-            )
-          })}
-        </div>
-      </div>
-      {/* Live preview of the button as it appears on the request page. */}
-      <Button
-        className='pointer-events-none h-8 max-w-[45%] rounded-lg px-3.5 text-[13px] font-semibold'
-        color={value}
-        icon='lucide:arrow-right'
-        iconClass='size-4 shrink-0'
-        label={action || 'Action'}
-        labelClass='truncate'
-        size='md'
-        tabIndex={-1}
-        variant='subtle'
-      />
+    <div
+      aria-label='Button style'
+      className='flex flex-wrap items-center gap-2'
+      role='radiogroup'
+    >
+      {BUTTON_COLOR_OPTIONS.map((option) => {
+        const selected = option.id === value
+        return (
+          <button
+            aria-checked={selected}
+            key={option.id}
+            role='radio'
+            type='button'
+            className={cn(
+              'inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border bg-surface px-3 text-13 text-gray-12 transition-colors hover:bg-gray-1 active:bg-gray-2',
+              selected ? 'border-gray-12 ring-1 ring-gray-12' : 'border-gray-4',
+            )}
+            onClick={() => onChange(option.id)}
+          >
+            <span className={cn('size-3.5 rounded-full', option.swatchClass)} />
+            {option.label}
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -593,7 +576,10 @@ function ConnectionsRoutingParts({
                         <span
                           className={cn(
                             'max-w-[45%] shrink-0 truncate rounded-lg px-3 py-1.5 text-13 font-semibold text-white',
-                            BUTTON_COLOR_OPTIONS.find(
+                            [
+                              ...BUTTON_COLOR_OPTIONS,
+                              ...LEGACY_BUTTON_COLORS,
+                            ].find(
                               (o) => o.id === (conn.buttonColor || 'primary'),
                             )?.swatchClass,
                           )}
@@ -723,7 +709,6 @@ function ConnectionsRoutingParts({
                           </div>
 
                           <ButtonColorPicker
-                            action={conn.action}
                             value={conn.buttonColor || 'primary'}
                             onChange={(color) =>
                               onUpdateColor(conn.edgeId, color)
@@ -731,68 +716,12 @@ function ConnectionsRoutingParts({
                           />
 
                           {isManualUser && (
-                            <div className='grid grid-cols-2 gap-x-3 gap-y-2 border-t border-gray-3 pt-1'>
-                              <div className='flex items-center justify-between'>
-                                <span className='text-12 text-gray-11'>
-                                  Remarks required
-                                </span>
-                                <InputSwitch
-                                  checked={conn.remarks}
-                                  onChange={(checked) =>
-                                    onUpdateFlag(
-                                      conn.edgeId,
-                                      'remarks',
-                                      checked,
-                                    )
-                                  }
-                                />
-                              </div>
-                              <div className='flex items-center justify-between'>
-                                <span className='text-12 text-gray-11'>
-                                  Confirmation dialog
-                                </span>
-                                <InputSwitch
-                                  checked={conn.confirm}
-                                  onChange={(checked) =>
-                                    onUpdateFlag(
-                                      conn.edgeId,
-                                      'confirm',
-                                      checked,
-                                    )
-                                  }
-                                />
-                              </div>
-                              <div className='flex items-center justify-between'>
-                                <span className='text-12 text-gray-11'>
-                                  Password verification
-                                </span>
-                                <InputSwitch
-                                  checked={conn.passwordAccess}
-                                  onChange={(checked) =>
-                                    onUpdateFlag(
-                                      conn.edgeId,
-                                      'passwordAccess',
-                                      checked,
-                                    )
-                                  }
-                                />
-                              </div>
-                              <div className='flex items-center justify-between'>
-                                <span className='text-12 text-gray-11'>
-                                  Signature required
-                                </span>
-                                <InputSwitch
-                                  checked={conn.signature}
-                                  onChange={(checked) =>
-                                    onUpdateFlag(
-                                      conn.edgeId,
-                                      'signature',
-                                      checked,
-                                    )
-                                  }
-                                />
-                              </div>
-                            </div>
+                            <FlagTiles
+                              values={conn}
+                              onChange={(flag, checked) =>
+                                onUpdateFlag(conn.edgeId, flag, checked)
+                              }
+                            />
                           )}
                         </>
                       )}
@@ -861,11 +790,7 @@ function ConnectionsRoutingParts({
               <div className='text-12 font-medium text-gray-12'>
                 2. Button style
               </div>
-              <ButtonColorPicker
-                action={newAction}
-                value={newColor}
-                onChange={setNewColor}
-              />
+              <ButtonColorPicker value={newColor} onChange={setNewColor} />
             </div>
 
             <div className='space-y-1.5'>
@@ -894,43 +819,49 @@ function ConnectionsRoutingParts({
                 <div className='text-12 font-medium text-gray-12'>
                   4. When they press it, ask for
                 </div>
-                <div className='grid grid-cols-2 gap-x-3 gap-y-2'>
-                  {ROUTE_FLAG_LABELS.map((flag) => (
-                    <div
-                      className='flex items-center justify-between'
-                      key={flag.id}
-                    >
-                      <span className='text-12 text-gray-11'>{flag.label}</span>
-                      <InputSwitch
-                        checked={newFlags[flag.id]}
-                        onChange={(checked) =>
-                          setNewFlags((prev) => ({
-                            ...prev,
-                            [flag.id]: checked,
-                          }))
-                        }
-                      />
-                    </div>
-                  ))}
-                </div>
+                <FlagTiles
+                  values={newFlags}
+                  onChange={(flag, checked) =>
+                    setNewFlags((prev) => ({ ...prev, [flag]: checked }))
+                  }
+                />
               </div>
             )}
 
             {newAction && newTargetId ? (
-              <p className='animate-in fade-in rounded-lg bg-surface-muted px-3 py-2 text-12 text-gray-11 duration-200'>
-                <span className='font-semibold'>Preview: </span>
-                {`"${newAction}" sends the request to ${
-                  targetNodeOptions.find((o) => String(o.id) === newTargetId)
-                    ?.name ?? ''
-                }.`}
-              </p>
+              <div className='animate-in fade-in flex items-center gap-2.5 rounded-xl bg-gray-1 px-3 py-2.5 text-13 duration-200'>
+                <span className='text-gray-10'>Preview:</span>
+                <span
+                  className={cn(
+                    'max-w-[40%] truncate rounded-lg px-3 py-1 font-semibold text-white',
+                    BUTTON_COLOR_OPTIONS.find((o) => o.id === newColor)
+                      ?.swatchClass,
+                  )}
+                >
+                  {newAction}
+                </span>
+                <Icon
+                  className='size-4 shrink-0 text-gray-8'
+                  name='lucide:arrow-right'
+                />
+                <span className='min-w-0 truncate font-semibold text-gray-13'>
+                  {(() => {
+                    const target = nodes.find((n) => n.id === newTargetId)
+                    const kind = getStepKind(target?.data)
+                    const name = String(target?.data?.label || '')
+                    return kind && kindLabels[kind]
+                      ? `${name} (${kindLabels[kind]})`
+                      : name
+                  })()}
+                </span>
+              </div>
             ) : null}
 
             <div className='flex items-center justify-end gap-2 pt-1'>
               <Button
                 color='gray'
-                size='sm'
-                variant='ghost'
+                size='md'
+                variant='outline'
                 onClick={() => setIsAddingRoute(false)}
               >
                 Cancel
@@ -938,7 +869,7 @@ function ConnectionsRoutingParts({
               <Button
                 color='primary'
                 disabled={!newTargetId || !newAction}
-                size='sm'
+                size='md'
                 variant='solid'
                 onClick={() => {
                   if (!newTargetId || !newAction) return
@@ -1001,6 +932,52 @@ function ConnectionsRoutingParts({
         </SettingsSection>
       )}
     </>
+  )
+}
+
+/** Checkbox tiles for what a button asks for when pressed. */
+function FlagTiles({
+  values,
+  onChange,
+}: {
+  values: Record<RouteFlag, boolean>
+  onChange: (flag: RouteFlag, checked: boolean) => void
+}) {
+  return (
+    <div className='grid grid-cols-2 gap-2'>
+      {ROUTE_FLAG_LABELS.map((flag) => {
+        const checked = values[flag.id]
+        return (
+          <button
+            aria-checked={checked}
+            key={flag.id}
+            role='checkbox'
+            type='button'
+            className={cn(
+              'flex h-10 cursor-pointer items-center gap-2.5 rounded-xl border px-3 text-13 text-gray-12 transition-colors active:scale-[0.99]',
+              checked
+                ? 'border-primary-5 bg-primary-1'
+                : 'border-gray-4 bg-surface hover:bg-gray-1',
+            )}
+            onClick={() => onChange(flag.id, !checked)}
+          >
+            <span
+              className={cn(
+                'flex size-4 shrink-0 items-center justify-center rounded border',
+                checked
+                  ? 'border-primary-9 bg-primary-9 text-white'
+                  : 'border-gray-7 bg-surface',
+              )}
+            >
+              {checked && (
+                <Icon className='size-3 stroke-[3]' name='lucide:check' />
+              )}
+            </span>
+            {flag.label}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 
