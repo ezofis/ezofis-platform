@@ -45,6 +45,9 @@ import { isAdminRole } from '@/utils/sessionPermissions'
 import EmailActivityReport from './settings/EmailActivityReport'
 import WorkflowSlaReportModal from './WorkflowSlaReportModal'
 
+// Agent activity is now viewed as a report (Report Builder → Quick ideas), so the row icon is hidden.
+const SHOW_AGENT_ACTIVITY_ICON = false
+
 /** Workflow ids compare without dashes or case. */
 const idKey = (id: unknown) =>
   String(id ?? '')
@@ -158,7 +161,9 @@ const Table = ({ onCreate }: TableProps) => {
                   ) : showMailIcons && slaWorkflowIds.size > 0 ? (
                     <span className='size-7 shrink-0' />
                   ) : null}
-                  {showMailIcons && mailWorkflowIds.has(idKey(row.id)) ? (
+                  {SHOW_AGENT_ACTIVITY_ICON &&
+                  showMailIcons &&
+                  mailWorkflowIds.has(idKey(row.id)) ? (
                     <IconButton
                       aria-label={t`View Agent Activity`}
                       className='text-accent-primary focus:outline-none'
@@ -175,7 +180,7 @@ const Table = ({ onCreate }: TableProps) => {
                         })
                       }}
                     />
-                  ) : showMailIcons ? (
+                  ) : SHOW_AGENT_ACTIVITY_ICON && showMailIcons ? (
                     <span className='size-7 shrink-0' />
                   ) : null}
                 </div>
