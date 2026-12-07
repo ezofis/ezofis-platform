@@ -368,17 +368,17 @@ function AnswerView({
       <div className='flex items-start gap-3'>
         <span
           className={cn(
-            'flex size-8 shrink-0 items-center justify-center rounded-lg',
+            'flex size-6 shrink-0 items-center justify-center rounded-md',
             answer.done ? 'bg-green-2 text-green-11' : 'bg-wf-ai-tint',
           )}
         >
           {answer.done ? (
-            <Icon className='size-5' name='lucide:check' />
+            <Icon className='size-3.5' name='lucide:check' />
           ) : (
-            <AiBrandIcon className='size-5' variant='outline-teal' />
+            <AiBrandIcon className='size-3.5' variant='outline-teal' />
           )}
         </span>
-        <div className='flex min-w-0 flex-1 flex-col gap-1.5'>
+        <div className='flex min-w-0 flex-1 flex-col gap-1'>
           <div className='flex flex-wrap gap-1.5'>
             {answer.meta.map((m) => (
               <span
@@ -389,7 +389,7 @@ function AnswerView({
               </span>
             ))}
           </div>
-          <span className='font-poppins text-15 font-semibold text-gray-13'>
+          <span className='text-14 font-semibold text-gray-13'>
             {answer.title}
           </span>
           <span className='text-13 text-gray-10'>{answer.lead}</span>
@@ -430,12 +430,12 @@ function AnswerView({
       )}
 
       {answer.items.length > 0 && (
-        <ul className='flex flex-col gap-2'>
+        <ul className='flex flex-col gap-1.5'>
           {answer.items.map((item) => (
             <li
               key={item.key}
               className={cn(
-                'flex items-start gap-2.5 rounded-xl border p-3',
+                'flex items-start gap-2.5 rounded-lg border px-3 py-2',
                 item.tone === 'warn'
                   ? 'border-orange-6 bg-orange-1'
                   : 'border-gray-3 bg-surface',
@@ -443,7 +443,7 @@ function AnswerView({
             >
               <span
                 className={cn(
-                  'flex size-6 shrink-0 items-center justify-center rounded-full text-12 font-semibold',
+                  'flex size-5 shrink-0 items-center justify-center rounded-full text-11 font-semibold',
                   item.tone === 'warn' && 'bg-orange-3 text-orange-11',
                   item.tone === 'new' && 'bg-primary-2 text-primary-11',
                   item.tone === 'ok' && 'bg-green-2 text-green-11',
