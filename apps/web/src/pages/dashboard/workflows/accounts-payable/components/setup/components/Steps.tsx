@@ -1,4 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
+import { useNavigate } from '@tanstack/react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import Button from '@/components/base/button/Button'
@@ -12,7 +13,10 @@ import {
   AnimateSlideUp,
 } from '@/components/common/animations'
 import { setupModeOf } from '@/features/sandbox/firstSetup'
-import { postponeFirstSetup } from '@/features/sandbox/firstSetupActions'
+import {
+  laterLandingPath,
+  postponeFirstSetup,
+} from '@/features/sandbox/firstSetupActions'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import setupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import { LINE_ITEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/lineItemSchema'
@@ -180,9 +184,9 @@ const Steps = () => {
   const progress = setupStore(getSetupProgress)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const { t } = useLingui()
+  const navigate = useNavigate()
   // App with a sandbox only: the setup can be put off; elsewhere the wizard stays until it is done.
-  const inApp =
-    useSandboxStore((s) => setupModeOf(s.status)) === 'optional'
+  const inApp = useSandboxStore((s) => setupModeOf(s.status)) === 'optional'
   const [postponing, setPostponing] = useState(false)
   const doItLater = async () => {
     setPostponing(true)
@@ -193,6 +197,7 @@ const Steps = () => {
       return
     }
     setupStore.getState().closeSetup()
+    void navigate({ to: laterLandingPath('ap') })
   }
 
   useEffect(() => {

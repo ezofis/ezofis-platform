@@ -26,6 +26,10 @@ export const postponeFirstSetup = async (): Promise<string> => {
   return ''
 }
 
+/** Where "Do it later" lands: the page to create the first workflow or folder, not an empty dashboard. */
+export const laterLandingPath = (choice: SetupChoice) =>
+  choice === 'dms' ? '/folders' : '/workflows'
+
 /** Starts the AP or DMS setup from the App; where the setup is optional, the first-setup popup never comes back. */
 export const startFirstSetup = async (
   choice: SetupChoice,
