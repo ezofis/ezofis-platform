@@ -3,12 +3,14 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SaaSApp.MultiTenancy;
+using SaaSApp.Workflow.Application.Connectors;
 using SaaSApp.Workflow.Application.Contracts;
 using SaaSApp.Workflow.Infrastructure.Jobs;
 using SaaSApp.Workflow.Infrastructure.Options;
 using SaaSApp.Workflow.Infrastructure.Persistence;
 using SaaSApp.Workflow.Infrastructure.Services;
 using SaaSApp.Workflow.Infrastructure.Services.ConnectorAdapters;
+using SaaSApp.Workflow.Infrastructure.Services.RecordSources;
 using SaaSApp.SharedKernel.Options;
 
 namespace SaaSApp.Workflow.Infrastructure;
@@ -92,6 +94,9 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddSingleton<ConnectorSecretProtector>();
         services.AddScoped<IConnectorSecretMigrationService, ConnectorSecretMigrationService>();
         services.AddScoped<IConnectorOAuthService, ConnectorOAuthService>();
+        // Record sources: standard records (a purchase order, ...) read from a connection; one provider per system.
+        services.AddScoped<IConnectorRecordProvider, QuickBooksRecordProvider>();
+        services.AddScoped<IConnectorRecordSourceService, ConnectorRecordSourceService>();
         // Connector tokens/settings for repository cloud storage (GCP, OneDrive, Google Drive).
         services.AddScoped<SaaSApp.Repository.Application.Contracts.IStorageConnectorAccess, StorageConnectorAccess>();
         services.AddScoped<IEmailIngestService, EmailIngestService>();

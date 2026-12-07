@@ -72,7 +72,7 @@
       "summary": "Connect outside systems, read from them and set up email intake.",
       "default": false,
       "status": "ready",
-      "tools": 49
+      "tools": 51
     },
     {
       "name": "reports",
@@ -22149,6 +22149,133 @@
           "idempotency": "none",
           "untrusted_paths": [
             "purchaseOrder"
+          ]
+        }
+      }
+    },
+    {
+      "name": "connector_records_describe",
+      "title": "Records a connection supplies",
+      "description": "Which standard records (for example purchase orders) a connection can look up, by which key fields, and the standard field names it returns.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Records a connection supplies",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "connectors",
+          "safety": "read",
+          "confirm": "never",
+          "source": "openapi",
+          "method": "GET",
+          "route": "/api/connector/{id}/records",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            }
+          ],
+          "body": null,
+          "uses_model_tokens": false,
+          "idempotency": "none"
+        }
+      }
+    },
+    {
+      "name": "connector_records_lookup",
+      "title": "Look up records in a connected system",
+      "description": "Find standard records (for example a purchase order by PO Number) in the system behind a connection, with the same field names for every system.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keyField": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Look up records in a connected system",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "connectors",
+          "safety": "read",
+          "confirm": "never",
+          "source": "openapi",
+          "method": "POST",
+          "route": "/api/connector/{id}/records/lookup",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            }
+          ],
+          "body": {
+            "content_type": "application/json",
+            "mode": "fields",
+            "fields": [
+              "entity",
+              "keyField",
+              "value",
+              "limit"
+            ]
+          },
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "untrusted_paths": [
+            "records"
           ]
         }
       }
