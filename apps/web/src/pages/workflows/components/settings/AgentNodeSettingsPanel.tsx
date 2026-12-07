@@ -34,6 +34,7 @@ import {
 } from '../agent/SamplePreviews'
 import useAgentNode from '../agent/useAgentNode'
 import useAgentStepFacts from '../agent/useAgentStepFacts'
+import { RequestPagePicture } from '../agent/UserViewPreviews'
 import NodePanelShell from '../panel-shell/NodePanelShell'
 import PanelCard from '../panel-shell/PanelCard'
 import AgentChecksSection from './common/AgentChecksSection'
@@ -860,14 +861,20 @@ export default function AgentNodeSettingsPanel({
         )}
 
         {activeTab === 'page' && (
-          <ConnectionsRouting
-            node={node}
-            parts={{
-              dataIntegration: false,
-              requestPage: true,
-              routing: false,
-            }}
-          />
+          <>
+            <RequestPagePicture
+              node={node}
+              tabTitle={agent.display?.tabTitle || chrome.title}
+            />
+            <ConnectionsRouting
+              node={node}
+              parts={{
+                dataIntegration: false,
+                requestPage: true,
+                routing: false,
+              }}
+            />
+          </>
         )}
 
         {isTest && (

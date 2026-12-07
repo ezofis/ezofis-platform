@@ -4,6 +4,12 @@ import { useLingui } from '@lingui/react/macro'
 import { useEdges, useStore } from '@xyflow/react'
 import { useRef, useState } from 'react'
 import type { PanelChrome, PanelIssue, PanelTab } from '../panel-shell/types'
+import { useSamplePreviewOn } from '../../stores/useSamplePreviewStore'
+import { SamplePreviewSwitch } from '../agent/SamplePreviews'
+import {
+  CardFieldsPreview,
+  RequestPagePicture,
+} from '../agent/UserViewPreviews'
 import NodePanelShell from '../panel-shell/NodePanelShell'
 import PanelCard from '../panel-shell/PanelCard'
 import ConnectionsRouting from './common/ConnectionsRouting'
@@ -50,6 +56,7 @@ export default function APAgentPanel({
   validationBody,
 }: Props) {
   const { t } = useLingui()
+  const previewOn = useSamplePreviewOn()
   const isPO = invoiceType === 'po'
   const isNonPO = invoiceType === 'non-po'
   const liveEdges = useEdges()
@@ -151,10 +158,19 @@ export default function APAgentPanel({
       )}
 
       {activeTab === 'page' && (
-        <ConnectionsRouting
-          node={node}
-          parts={{ dataIntegration: false, requestPage: true, routing: false }}
-        />
+        <>
+          <RequestPagePicture node={node} tabTitle={chrome.title} />
+          <ConnectionsRouting
+            node={node}
+            parts={{
+              dataIntegration: false,
+              requestPage: true,
+              routing: false,
+            }}
+          />
+          {previewOn && <CardFieldsPreview />}
+          <SamplePreviewSwitch />
+        </>
       )}
 
       {activeTab === 'guardrails' && (
