@@ -187,6 +187,12 @@ export function buildRequest(meta: ToolMeta, input: Record<string, unknown>): { 
       if (allowed && !allowed.has(k)) continue;
       rest[routeNameOf.get(k) ?? k] = v;
     }
+    // #616: an Agent Builder input named `body` holds the route body's own fields, so they are not nested; `note` beside it joins them.
+    const inner = rest['body'];
+    if (meta.agent_builder_rules && inner !== null && typeof inner === 'object' && !Array.isArray(inner)) {
+      delete rest['body'];
+      for (const [k, v] of Object.entries(inner)) if (!(k in rest)) rest[k] = v;
+    }
     body = Object.keys(rest).length || (method !== 'GET' && method !== 'DELETE') ? rest : undefined;
   }
   if (method === 'GET' || (method === 'DELETE' && !meta.body_param)) {
