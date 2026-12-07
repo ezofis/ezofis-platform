@@ -87,6 +87,11 @@ public sealed class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand
             emailChanged = !string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase);
         }
 
+        // A username signs the user in, so two users of one organization cannot share it.
+        if (!string.IsNullOrWhiteSpace(request.UserName)
+            && await _userRepository.LoginNameInUseAsync(request.UserName, user.Id, cancellationToken))
+            return Fail("A user with this username already exists.");
+
         Guid? managerId = null;
         var managerProvided = request.Manager != null;
         if (managerProvided)
@@ -208,7 +213,9 @@ public sealed class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand
 
         return new UpdateUserCommandResult(
             RegistryEmail: registryEmail,
-            RegistryRole: registryRole);
+            RegistryRole: registryRole,
+            Email: user.Email,
+            LoginName: user.LoginName);
     }
 
     private static UpdateUserCommandResult Fail(string error, int statusCode = 400) =>

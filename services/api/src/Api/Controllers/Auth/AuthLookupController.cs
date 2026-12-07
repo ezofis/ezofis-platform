@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using SaaSApp.Catalog;
 using SaaSApp.Catalog.Entities;
 using SaaSApp.Catalog.Persistence;
 
@@ -21,7 +22,7 @@ public sealed class AuthLookupController : ControllerBase
     }
 
     /// <summary>
-    /// Returns organizations (tenants) for an email. Call this on the login page after user enters email.
+    /// Returns organizations (tenants) for an email or a username. Call this on the login page after user enters email.
     /// </summary>
     [HttpGet("tenants")]
     [ProducesResponseType(typeof(TenantLookupResponse), StatusCodes.Status200OK)]
@@ -40,10 +41,12 @@ public sealed class AuthLookupController : ControllerBase
         try
         {
             await using var context = await _catalogFactory.CreateDbContextAsync(cancellationToken);
+            // The sign-in box also takes a username: memberships whose user has that username count as well.
+            var byLoginName = await UserTenantLoginNames.FindMembershipIdsAsync(context, email, cancellationToken);
             var rows = await (
                     from ut in context.UserTenants.AsNoTracking()
                     join t in context.Tenants.AsNoTracking() on ut.TenantId equals t.Id
-                    where t.IsActive && ut.Email.ToLower() == normalizedEmail
+                    where t.IsActive && (ut.Email.ToLower() == normalizedEmail || byLoginName.Contains(ut.Id))
                     orderby t.Name
                     select new { t.Id, t.Name, ut.Role, t.Environment, t.PairedTenantId })
                 .ToListAsync(cancellationToken);

@@ -75,6 +75,17 @@ public sealed class UserTenantRegistry : IUserTenantRegistry
         }
     }
 
+    public async Task SetLoginNameAsync(
+        Guid tenantId,
+        Guid userId,
+        string? email,
+        string? loginName,
+        CancellationToken cancellationToken = default)
+    {
+        await using var context = await _catalogFactory.CreateDbContextAsync(cancellationToken);
+        await UserTenantLoginNames.SetAsync(context, tenantId, userId, email, loginName, cancellationToken);
+    }
+
     public async Task<UserPreQuestionsResponse?> GetPreQuestionsAsync(
         Guid userId,
         Guid tenantId,

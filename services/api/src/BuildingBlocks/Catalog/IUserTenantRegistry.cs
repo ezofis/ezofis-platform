@@ -12,6 +12,16 @@ public interface IUserTenantRegistry
         Guid? userId = null,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Saves the user's username on their membership of the tenant, so they can sign in with it. Null or empty clears it.
+    /// </summary>
+    Task SetLoginNameAsync(
+        Guid tenantId,
+        Guid userId,
+        string? email,
+        string? loginName,
+        CancellationToken cancellationToken = default);
+
     Task<UserPreQuestionsResponse?> GetPreQuestionsAsync(
         Guid userId,
         Guid tenantId,
