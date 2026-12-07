@@ -2,12 +2,13 @@ import { useLingui } from '@lingui/react/macro'
 import { useState } from 'react'
 import Button from '@/components/base/button/Button'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
-import Tooltip from '@/components/base/Tooltip'
+import AiBrandIcon from '@/components/common/AiBrandIcon'
 import {
   estimateTokens,
   INSTRUCTION_WARN_TOKENS,
   NOTE_LIMIT,
 } from '../../../utils/agentDraftModel'
+import showNotConnected from '../../ask-ai/showNotConnected'
 import AgentTextDiff from './AgentTextDiff'
 import SettingCard from './SettingCard'
 import SettingsSection from './SettingsSection'
@@ -50,10 +51,14 @@ export default function AgentInstructionSection({
   const tokens = estimateTokens(instructions)
   const chars = instructions.length
   const tooLong = tokens > INSTRUCTION_WARN_TOKENS
-  const canImprove = Boolean(improve) && !disabledReason && instructions.trim()
+  const canImprove = !disabledReason && Boolean(instructions.trim())
 
   const runImprove = async () => {
-    if (!improve) return
+    // No rewrite service yet: the button is UI only, like the other AI buttons.
+    if (!improve) {
+      showNotConnected()
+      return
+    }
     setBusy(true)
     setImproveFailed(false)
     try {
@@ -122,21 +127,15 @@ export default function AgentInstructionSection({
                   ? ` — ${t`long, consider moving detail into a skill`}`
                   : ''}
               </span>
-              <Tooltip
-                content={t`Rewriting with the model is not available yet.`}
-                disabled={Boolean(improve)}
-              >
-                <span>
-                  <Button
-                    color='gray'
-                    disabled={!canImprove || busy}
-                    label={busy ? t`Improving...` : t`Improve instructions`}
-                    size='sm'
-                    variant='outline'
-                    onClick={runImprove}
-                  />
-                </span>
-              </Tooltip>
+              <Button
+                color='gray'
+                disabled={!canImprove || busy}
+                label={busy ? t`Improving...` : t`Improve with AI`}
+                leftSection={<AiBrandIcon className='size-3.5' />}
+                size='sm'
+                variant='outline'
+                onClick={runImprove}
+              />
             </div>
             {improveFailed ? (
               <p className='text-11 text-red-10' role='alert'>

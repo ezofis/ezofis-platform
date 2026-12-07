@@ -72,18 +72,21 @@ describe('AgentInstructionSection', () => {
     expect(screen.getByText('Note for this node')).toBeTruthy()
   })
 
-  it('keeps Improve disabled when the service does not offer it', () => {
+  it('keeps the text and offers Improve with AI when the service does not offer it', () => {
     renderWithProviders(<InstructionHarness />)
     open('Instruction')
-    const btn = screen.getByText('Improve instructions').closest('button')!
-    expect(btn.hasAttribute('disabled')).toBe(true)
+    const btn = screen.getByText('Improve with AI').closest('button')!
+    expect(btn.hasAttribute('disabled')).toBe(false)
+    fireEvent.click(btn)
+    expect(screen.queryByTestId('agent-improve-diff')).toBeNull()
+    expect(screen.getByTestId('text').textContent).toBe('Line one\nLine two')
   })
 
   it('shows a diff for the rewrite and applies it on accept', async () => {
     const improve = vi.fn().mockResolvedValue('Line one\nLine 2 better')
     renderWithProviders(<InstructionHarness improve={improve} />)
     open('Instruction')
-    fireEvent.click(screen.getByText('Improve instructions'))
+    fireEvent.click(screen.getByText('Improve with AI'))
     await screen.findByTestId('agent-improve-diff')
     expect(screen.getByTestId('agent-text-diff').textContent).toContain(
       'Line 2 better',
@@ -101,7 +104,7 @@ describe('AgentInstructionSection', () => {
     const improve = vi.fn().mockResolvedValue('Changed')
     renderWithProviders(<InstructionHarness improve={improve} />)
     open('Instruction')
-    fireEvent.click(screen.getByText('Improve instructions'))
+    fireEvent.click(screen.getByText('Improve with AI'))
     await screen.findByTestId('agent-improve-diff')
     fireEvent.click(screen.getByText('Reject'))
     expect(screen.getByTestId('text').textContent).toBe('Line one\nLine two')
