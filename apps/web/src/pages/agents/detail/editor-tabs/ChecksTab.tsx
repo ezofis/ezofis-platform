@@ -15,10 +15,10 @@ export default function ChecksTab({ slug }: AgentTabProps) {
   const [node, setNode] = useState(() => createAgentNode(slug))
   return (
     <SettingCard
-      description={t`What a good answer looks like. Checks change the agent for every workflow that uses it. Making a warning stricter for one step is set in that workflow step.`}
+      description={t`What a good answer looks like. Guardrails change the agent for every workflow that uses it. Making a warning stricter for one step is set in that workflow step.`}
       icon='lucide:shield-check'
       iconClassName='text-green-10'
-      title={t`Checks`}
+      title={t`Guardrails`}
     >
       <AgentChecksEditor
         agent={node}

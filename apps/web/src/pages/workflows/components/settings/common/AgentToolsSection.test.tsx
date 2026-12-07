@@ -102,19 +102,19 @@ async function open() {
 }
 
 describe('AgentToolsSection', () => {
-  it('lists formula tools, built-in tools, and the other kinds as coming soon', async () => {
+  it('lists formula tools, built-in tools, and the other kinds without a coming-soon label', async () => {
     await open()
     expect(
       screen.getByText('Takes amount, category; gives status.'),
     ).toBeTruthy()
     expect(screen.getByText('Required')).toBeTruthy()
     expect(screen.getByTestId('agent-builtin-submit_output')).toBeTruthy()
-    expect(screen.getByTestId('agent-tool-kind-http').textContent).toContain(
-      'Coming soon',
-    )
-    expect(screen.getByTestId('agent-tool-kind-agent').textContent).toContain(
-      'Coming soon',
-    )
+    expect(
+      screen.getByTestId('agent-tool-kind-http').textContent,
+    ).not.toContain('Coming soon')
+    expect(
+      screen.getByTestId('agent-tool-kind-agent').textContent,
+    ).not.toContain('Coming soon')
   })
 
   it('tries a tool on sample inputs with typed values and shows the answer and the plain steps', async () => {

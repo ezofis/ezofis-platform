@@ -12,6 +12,7 @@ import IconButton from '@/components/base/button/IconButton'
 import ConfirmDialog from '@/components/base/ConfirmDialog'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
 import SettingSwitchRow from '@/components/base/inputs/SettingSwitchRow'
+import { openSettingsPage } from '@/pages/settings/helpers/settingsNavigation'
 import useAgentTools, {
   type ToolSaveOutcome,
 } from '../../../hooks/useAgentTools'
@@ -71,7 +72,8 @@ export default function AgentToolsSection({ slug }: Props) {
   const agentNames = Object.fromEntries(
     (data?.editor.agents ?? []).map((a) => [a.slug, a.name]),
   )
-  const comingSoon = (data?.other_kinds ?? []).filter(
+  // The kinds without their own editor yet (MCP): shown with what to do, not as a "coming soon" label.
+  const otherKinds = (data?.other_kinds ?? []).filter(
     (o) => o.status === 'coming_soon',
   )
   const liveEnabled = data?.settings?.live_test_enabled ?? false
@@ -290,19 +292,43 @@ export default function AgentToolsSection({ slug }: Props) {
               iconClassName='text-gray-9'
               title={t`Connect other tools`}
             >
-              {comingSoon.map((o) => (
-                <div
-                  className='flex items-center gap-2'
-                  data-testid={`agent-tool-kind-${o.kind}`}
-                  key={o.kind}
-                >
-                  <span className='text-12 text-gray-12'>{o.label}</span>
-                  <Badge color='gray' label={t`Coming soon`} />
-                  <span className='line-clamp-1 flex-1 text-11 text-gray-9'>
-                    {o.help}
-                  </span>
-                </div>
-              ))}
+              {otherKinds.map((o) =>
+                o.kind === 'mcp' ? (
+                  <div
+                    className='flex flex-wrap items-center justify-between gap-3'
+                    data-testid='agent-tool-kind-mcp'
+                    key={o.kind}
+                  >
+                    <div className='min-w-0 space-y-0.5'>
+                      <span className='text-12 font-medium text-gray-12'>
+                        {o.label}
+                      </span>
+                      <p className='text-11 text-gray-9'>
+                        {t`Use tools offered by an MCP server. MCP connections and keys are set up in Settings, under MCP (coding assistants).`}
+                      </p>
+                    </div>
+                    <Button
+                      color='gray'
+                      icon='lucide:settings'
+                      label={t`Open MCP settings`}
+                      size='sm'
+                      variant='outline'
+                      onClick={() => openSettingsPage('mcp')}
+                    />
+                  </div>
+                ) : (
+                  <div
+                    className='flex items-center gap-2'
+                    data-testid={`agent-tool-kind-${o.kind}`}
+                    key={o.kind}
+                  >
+                    <span className='text-12 text-gray-12'>{o.label}</span>
+                    <span className='line-clamp-1 flex-1 text-11 text-gray-9'>
+                      {o.help}
+                    </span>
+                  </div>
+                ),
+              )}
             </SettingCard>
 
             {editing ? (
