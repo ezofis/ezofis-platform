@@ -15,11 +15,7 @@ namespace SaaSApp.Workflow.Infrastructure.Services;
 
 public sealed class WatchFoxWebhookService : IWatchFoxWebhookService
 {
-    private const string DefaultWatchFoxBaseUrl = "https://watchfox.run";
-
-    /// <summary>WatchFox server address: WatchFox:BaseUrl, or https://watchfox.run when not set (e.g. http://127.0.0.1:8787 locally).</summary>
-    private string BaseUrl() =>
-        (_options.Value.BaseUrl?.Trim() is { Length: > 0 } configured ? configured : DefaultWatchFoxBaseUrl).TrimEnd('/');
+    private const string WatchFoxBaseUrl = "https://watchfox.run";
 
     private readonly IOptions<WatchFoxOptions> _options;
     private readonly IOptions<EmailIngestOptions> _emailIngest;
@@ -1023,7 +1019,7 @@ public sealed class WatchFoxWebhookService : IWatchFoxWebhookService
             throw new InvalidOperationException("WatchFox:ApiKey is not configured.");
 
         var client = _http.CreateClient(nameof(WatchFoxWebhookService));
-        using var request = new HttpRequestMessage(method, BaseUrl() + path);
+        using var request = new HttpRequestMessage(method, WatchFoxBaseUrl + path);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
         if (json != null)
             request.Content = new StringContent(json, Encoding.UTF8, "application/json");
