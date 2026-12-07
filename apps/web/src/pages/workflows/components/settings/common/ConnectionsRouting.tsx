@@ -45,7 +45,11 @@ import AgentOutcomeRouting from './AgentOutcomeRouting'
 import AgentRequestPageFields from './AgentRequestPageFields'
 import DataIntegrationSection from './DataIntegrationSection'
 import RequestPageVisibilitySetting from './RequestPageVisibilitySetting'
-import { ROUTING_TABS, SectionTabsContext } from './SectionTabsContext'
+import {
+  isOnOpenTab,
+  ROUTING_TABS,
+  SectionTabsContext,
+} from './SectionTabsContext'
 import SettingsSection from './SettingsSection'
 
 /** Colors an action button can use on the request page (edge.data.buttonColor). */
@@ -136,14 +140,13 @@ export default function ConnectionsRouting(props: ConnectionsRoutingProps) {
   const activeTab = useContext(SectionTabsContext)
   if (activeTab === null) return <ConnectionsRoutingParts {...props} />
 
+  const shown = {
+    dataIntegration: isOnOpenTab(activeTab, ROUTING_TABS.data),
+    requestPage: isOnOpenTab(activeTab, ROUTING_TABS.page),
+    routing: isOnOpenTab(activeTab, ROUTING_TABS.routes),
+  }
   const parts =
-    activeTab === ROUTING_TABS.page
-      ? { dataIntegration: false, requestPage: true, routing: false }
-      : activeTab === ROUTING_TABS.data
-        ? { dataIntegration: true, requestPage: false, routing: false }
-        : activeTab === ROUTING_TABS.routes
-          ? { dataIntegration: false, requestPage: false, routing: true }
-          : null
+    shown.dataIntegration || shown.requestPage || shown.routing ? shown : null
   if (!parts) return null
   // Sections inside routing (data sync, request page) are not tabs themselves.
   return (

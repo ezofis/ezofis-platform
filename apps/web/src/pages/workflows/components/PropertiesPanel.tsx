@@ -92,9 +92,9 @@ function getLegacyAgentTabs(toolType: null | string | undefined): null | {
   subtitle: string
 } {
   const instructionTabs: SectionTab[] = [
-    { label: t`Instructions`, title: 'Instruction' },
-    { label: t`Skills`, title: 'Skill' },
-    { label: t`Knowledge`, title: 'Knowledge' },
+    { group: 'agent', label: t`Instructions`, title: 'Instruction' },
+    { group: 'agent', label: t`Skills`, title: 'Skill' },
+    { group: 'tools', label: t`Knowledge`, title: 'Knowledge' },
   ]
   switch (toolType) {
     case NODE_TOOL_TYPE.CLASSIFICATION_AGENT:
@@ -106,7 +106,13 @@ function getLegacyAgentTabs(toolType: null | string | undefined): null | {
     case NODE_TOOL_TYPE.DOCUMENT_GENERATE_AGENT:
       return {
         component: DocumentGenerateAgentNodeSettings,
-        sections: [{ label: t`Template`, title: 'Document Template & Format' }],
+        sections: [
+          {
+            group: 'setup',
+            label: t`Template`,
+            title: 'Document Template & Format',
+          },
+        ],
         subtitle: t`Document generator · creates a document from the request`,
       }
     case NODE_TOOL_TYPE.FTP_AGENT:
@@ -119,9 +125,13 @@ function getLegacyAgentTabs(toolType: null | string | undefined): null | {
       return {
         component: KYCAgentNodeSettings,
         sections: [
-          { label: t`Setup`, title: 'Verification Setup' },
-          { label: t`Documents`, title: 'Required Documents' },
-          { label: t`Risk`, title: 'Risk & Compliance Thresholds' },
+          { group: 'setup', label: t`Setup`, title: 'Verification Setup' },
+          { group: 'setup', label: t`Documents`, title: 'Required Documents' },
+          {
+            group: 'guardrails',
+            label: t`Risk`,
+            title: 'Risk & Compliance Thresholds',
+          },
         ],
         subtitle: t`KYC agent · verifies identity documents`,
       }
@@ -130,7 +140,7 @@ function getLegacyAgentTabs(toolType: null | string | undefined): null | {
         component: OCRAgentNodeSettings,
         sections: [
           { label: t`Setup`, title: 'Basic Setup' },
-          { label: t`Fields`, title: 'Field Extraction' },
+          { group: 'setup', label: t`Fields`, title: 'Field Extraction' },
         ],
         subtitle: t`OCR agent · reads text from documents`,
       }
@@ -138,9 +148,17 @@ function getLegacyAgentTabs(toolType: null | string | undefined): null | {
       return {
         component: ProcurementAgentNodeSettings,
         sections: [
-          { label: t`Setup`, title: 'Procurement Action' },
-          { label: t`Matching`, title: 'Vendor & Invoice Matching Rules' },
-          { label: t`Budget`, title: 'Budget & Threshold Controls' },
+          { group: 'setup', label: t`Setup`, title: 'Procurement Action' },
+          {
+            group: 'agent',
+            label: t`Matching`,
+            title: 'Vendor & Invoice Matching Rules',
+          },
+          {
+            group: 'guardrails',
+            label: t`Budget`,
+            title: 'Budget & Threshold Controls',
+          },
         ],
         subtitle: t`Procurement agent · checks purchases against rules`,
       }
@@ -155,7 +173,7 @@ function getLegacyAgentTabs(toolType: null | string | undefined): null | {
         component: QuoteAgentNodeSettings,
         sections: [
           { label: t`Setup`, title: 'Basic Setup' },
-          { label: t`Quote table`, title: 'Quote Table' },
+          { group: 'tools', label: t`Quote table`, title: 'Quote Table' },
           ...instructionTabs,
         ],
         subtitle: t`Quote agent · prepares quotes`,
@@ -602,6 +620,7 @@ function PropertiesPanel({
         node={node}
         sections={legacyAgent.sections}
         subtitle={legacyAgent.subtitle}
+        agentTabs
       >
         <Settings node={node} />
       </SectionTabsPanel>,
