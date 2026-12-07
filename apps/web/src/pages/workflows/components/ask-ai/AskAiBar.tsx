@@ -469,7 +469,7 @@ function AnswerView({
                 <AiBrandIcon className='size-3.5' variant='outline-teal' />
               )}
             </span>
-            <div className='flex min-w-0 flex-1 flex-col gap-1'>
+            <div className='flex min-w-0 flex-1 flex-col gap-2'>
               <div className='flex flex-wrap gap-1.5'>
                 {answer.meta.map((m) => (
                   <span
@@ -480,15 +480,17 @@ function AnswerView({
                   </span>
                 ))}
               </div>
-              <span className='text-14 font-semibold text-gray-13'>
+              <span className='mt-1 text-15 font-semibold text-gray-13'>
                 {answer.title}
               </span>
-              <span className='text-13 text-gray-10'>{answer.lead}</span>
+              <span className='text-13 leading-relaxed text-gray-10'>
+                {answer.lead}
+              </span>
             </div>
           </div>
 
           {answer.flow && (
-            <div className='flex flex-col gap-1.5 rounded-xl border border-gray-3 bg-gray-1 p-3'>
+            <div className='ml-9 flex flex-col gap-1.5 rounded-xl border border-gray-3 bg-gray-1 p-3'>
               <span className='text-11 font-semibold tracking-wide text-gray-10 uppercase'>
                 {t`Preview`}
               </span>
@@ -524,12 +526,12 @@ function AnswerView({
           )}
 
           {answer.items.length > 0 && (
-            <ul className='flex flex-col gap-1.5'>
+            <ul className='ml-9 flex flex-col gap-2'>
               {answer.items.map((item) => (
                 <li
                   key={item.key}
                   className={cn(
-                    'flex items-start gap-2.5 rounded-lg border px-3 py-2',
+                    'flex items-start gap-3 rounded-xl border px-3.5 py-2.5',
                     item.tone === 'warn'
                       ? 'border-orange-6 bg-orange-1'
                       : 'border-gray-3 bg-surface',
