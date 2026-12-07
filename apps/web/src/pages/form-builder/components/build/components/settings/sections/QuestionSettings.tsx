@@ -472,8 +472,14 @@ const QuestionSettings = ({
   }
 
   const logicRules = activeQuestion.settings.logic || []
+  // A rule can only check a field that holds an answer.
   const logicFieldOptions = allQuestions
-    .filter((q) => q?.id && q.id !== activeQuestion.id)
+    .filter(
+      (q) =>
+        q?.id &&
+        q.id !== activeQuestion.id &&
+        !MASTER_NON_VALUE_TYPES.includes(q.type),
+    )
     .map((q) => ({ id: q.id, name: q.label || 'Untitled Field' }))
 
   const nonFillableFieldTypes = [
@@ -557,8 +563,9 @@ const QuestionSettings = ({
       id: p.id,
       name: p.settings?.title || `Section ${i + 2}`,
     })),
+    // Dividers are lines, not something worth showing on a rule.
     ...allQuestions
-      .filter((q) => q.id !== activeQuestion.id)
+      .filter((q) => q.id !== activeQuestion.id && q.type !== 'DIVIDER')
       .map((q) => ({ id: q.id, name: q.label || q.id })),
   ]
   const panelActionOptions = [
