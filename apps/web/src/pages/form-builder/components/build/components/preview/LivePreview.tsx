@@ -592,9 +592,12 @@ const LivePreview = () => {
                                   getEffectiveFieldDescription(field)
                                 const effectiveTooltip =
                                   getEffectiveFieldTooltip(field)
-                                // Layout-only blocks: no label above them.
+                                // Layout-only blocks: no label above them
+                                // (Label and Heading already show their text).
                                 const isDivider = [
                                   'DIVIDER',
+                                  'HEADING',
+                                  'LABEL',
                                   'PARAGRAPH',
                                 ].includes(resolveRuntimeFieldType(field))
 
@@ -1678,14 +1681,22 @@ const renderPreviewInput = (
     }
     case 'TIME':
       return (
-        <InputTime
-          disabled={disabled}
-          value={fieldValue || ''}
-          format={
-            field.settings.validation?.timeFormat === '24' ? '24h' : '12h'
-          }
-          onChange={(val) => onChange(field.id, val)}
-        />
+        <LivePreviewSearchableInput
+          fallbackRepositoryId={fallbackRepositoryId}
+          field={field}
+          model={model}
+          onChange={onChange}
+          onUpdateModel={onUpdateModel}
+        >
+          <InputTime
+            disabled={disabled}
+            value={fieldValue || ''}
+            format={
+              field.settings.validation?.timeFormat === '24' ? '24h' : '12h'
+            }
+            onChange={(val) => onChange(field.id, val)}
+          />
+        </LivePreviewSearchableInput>
       )
     case 'DATE_TIME':
       return (
