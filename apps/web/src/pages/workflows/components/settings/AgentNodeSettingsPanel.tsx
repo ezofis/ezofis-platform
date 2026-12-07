@@ -56,25 +56,16 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
       extractFormControls((await requestApi.getForm(formId))?.formJson),
   })
   const [open, setOpen] = useState({ basic: true, scoring: false })
-  // Released by EZOFIS (releases-api.md): the client uses it but its instructions, skills, documents and tables are not readable here,
-  // so they are not loaded; the step's own settings (note, master forms, check severity, routes) still apply.
-  const managed = Boolean(
-    (agents.data || []).find((a) => a.slug === agent.agentSlug)?.managed,
-  )
-  // Wait for the agent list, so a released agent's text is never requested.
-  const editor = useAgentDraftEditor(
-    agents.data && !managed ? agent.agentSlug : '',
-  )
+  // Agents released by EZOFIS (AP Invoice) load and edit here like any other agent (#965).
+  const editor = useAgentDraftEditor(agent.agentSlug)
   const { content, server } = editor
   const editReason = !agent.agentSlug
     ? t`Choose an agent under Basic Setup first.`
-    : managed
-      ? t`EZOFIS provides and updates this agent, so its instructions are not shown or changed here. Use the note below to add instructions for this step.`
-      : editor.isLoading
-        ? t`Loading the agent...`
-        : editor.isError || !content
-          ? t`The agent could not be loaded, so nothing can be edited here.`
-          : undefined
+    : editor.isLoading
+      ? t`Loading the agent...`
+      : editor.isError || !content
+        ? t`The agent could not be loaded, so nothing can be edited here.`
+        : undefined
   const loadStatus: LoadStatus = editor.isLoading
     ? 'loading'
     : editor.isError
@@ -134,7 +125,7 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
   return (
     <div className='h-full overflow-y-auto p-4' data-testid='agent-node-panel'>
       <div className='flex flex-col gap-1'>
-        {agent.agentSlug && !managed && editor.isError ? (
+        {agent.agentSlug && editor.isError ? (
           <div
             className='mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-6 bg-red-2 p-3 text-12 text-red-11'
             data-testid='agent-load-error'
@@ -210,7 +201,7 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
               ) : null}
             </SettingCard>
 
-            {agent.agentSlug && !managed ? (
+            {agent.agentSlug ? (
               <AgentScopeSection
                 agentSlug={agent.agentSlug}
                 agentName={
@@ -423,7 +414,7 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
 
         <AgentInstructionSection
           disabledReason={editReason}
-          failed={!managed && editor.isError}
+          failed={editor.isError}
           instructions={content?.instructions ?? ''}
           note={agent.inputs?.nodeNote || ''}
           onInstructions={(value) =>
@@ -437,33 +428,27 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
           }
         />
 
-        {managed ? null : (
-          <>
-            <AgentSkillsSection
-              disabledReason={editReason}
-              failed={editor.isError}
-              rules={content?.rules ?? []}
-              skills={content?.skills ?? []}
-              onRules={(rules) => editor.edit((prev) => ({ ...prev, rules }))}
-              onSkills={(skills) =>
-                editor.edit((prev) => ({ ...prev, skills }))
-              }
-            />
+        <AgentSkillsSection
+          disabledReason={editReason}
+          failed={editor.isError}
+          rules={content?.rules ?? []}
+          skills={content?.skills ?? []}
+          onRules={(rules) => editor.edit((prev) => ({ ...prev, rules }))}
+          onSkills={(skills) => editor.edit((prev) => ({ ...prev, skills }))}
+        />
 
-            <AgentKnowledgeEditor
-              disabledReason={editReason}
-              slug={agent.agentSlug}
-              status={loadStatus}
-              onRetry={editor.retry}
-            />
-            <AgentTablesEditor
-              disabledReason={editReason}
-              slug={agent.agentSlug}
-              status={loadStatus}
-              onRetry={editor.retry}
-            />
-          </>
-        )}
+        <AgentKnowledgeEditor
+          disabledReason={editReason}
+          slug={agent.agentSlug}
+          status={loadStatus}
+          onRetry={editor.retry}
+        />
+        <AgentTablesEditor
+          disabledReason={editReason}
+          slug={agent.agentSlug}
+          status={loadStatus}
+          onRetry={editor.retry}
+        />
         <AgentMasterFormsSection
           agent={agent}
           slug={agent.agentSlug}
@@ -471,11 +456,11 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
         />
         <AgentChecksSection
           agent={agent}
-          slug={managed ? '' : agent.agentSlug}
+          slug={agent.agentSlug}
           summary={summary}
           update={update}
         />
-        {managed ? null : <AgentToolsSection slug={agent.agentSlug} />}
+        <AgentToolsSection slug={agent.agentSlug} />
 
         <ConnectionsRouting
           node={node}
