@@ -7,6 +7,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Optional
 
+from app.core.credit_rule import credits_for_tokens, total_tokens
 from app.ap_skills import (
     backorder_detect,
     duplicate_detect,
@@ -480,12 +481,15 @@ class ApSkillRunner:
                             "error_type": type(exc).__name__,
                         },
                     )
-                if result.credits > 0:
+                # 1 credit per 2,000 tokens the skill used (app/core/credit_rule.py); a skill with no AI call costs nothing,
+                # and a skill marked free (credits=0, e.g. workflow_move_next) is never charged.
+                skill_credits = credits_for_tokens(total_tokens(skill_usage)) if result.credits > 0 else 0
+                if skill_credits > 0:
                     charge_status = await self._charge(
                         tenant_id=tenant_id,
                         skill_id=skill_id,
                         identify=str(identify),
-                        credits=result.credits,
+                        credits=skill_credits,
                         usage=skill_usage,
                     )
                     try:
@@ -493,7 +497,7 @@ class ApSkillRunner:
                             run_id=run_id,
                             tenant_id=tenant_id,
                             skill_id=skill_id,
-                            credits=result.credits,
+                            credits=skill_credits,
                             identify=str(identify),
                             status=charge_status,
                         )
@@ -513,12 +517,12 @@ class ApSkillRunner:
                                 "run_id": run_id,
                                 "tenant_id": tenant_id,
                                 "skill_id": skill_id,
-                                "credits": result.credits,
+                                "credits": skill_credits,
                                 "charge_status": charge_status,
                                 "error_type": type(exc).__name__,
                             },
                         )
-                    credits_charged += result.credits
+                    credits_charged += skill_credits
                 skills_run.append(skill_id)
 
             finalize = ctx.artifacts.get("finalize_decision") or {}

@@ -198,7 +198,7 @@ public sealed class DocumentIntelligentAgentController : ControllerBase
                     ActivityCreditTypes.IntelligentUploadActivity,
                     ActivityCreditTypes.IntelligentUploadSubActivity,
                     $"Intelligent upload {request.FileName ?? request.FilePath ?? request.SessionId}",
-                    ActivityCreditTypes.IntelligentUploadCredit,
+                    AiTokenUsage.FromAgentJson(result.Body),
                     cancellationToken: cancellationToken);
             }
 

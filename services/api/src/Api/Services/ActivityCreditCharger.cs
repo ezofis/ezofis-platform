@@ -6,7 +6,8 @@ using SaaSApp.Repository.Application.Contracts;
 namespace SaaSApp.Api.Services;
 
 /// <summary>
-/// Charges through the same ledger as <c>POST /api/billing/credits/update</c>. Failures are logged
+/// Charges through the same ledger as <c>POST /api/billing/credits/update</c>: 1 credit per 2,000 tokens the AI used
+/// (<see cref="ActivityCreditTypes.CreditsForTokens"/>), with the tokens saved on the ledger row. Failures are logged
 /// and reported as <c>false</c>, never thrown, so the action that earned the charge still succeeds.
 /// </summary>
 public sealed class ActivityCreditCharger : IActivityCreditCharger
@@ -26,17 +27,27 @@ public sealed class ActivityCreditCharger : IActivityCreditCharger
         string activityType,
         string subActivity,
         string remarks,
-        int credit = 1,
+        AiTokenUsage? usage,
         string? identify = null,
         CancellationToken cancellationToken = default)
     {
+        var credit = ActivityCreditTypes.CreditsForTokens(usage);
         try
         {
             var result = await _mediator.Send(
                 new UpdateCreditCommand(
                     tenantId,
                     userId,
-                    new CreditUpdateRequest(activityType, subActivity, identify ?? "repository.items", 0, remarks, credit)),
+                    new CreditUpdateRequest(
+                        activityType,
+                        subActivity,
+                        identify ?? "repository.items",
+                        0,
+                        remarks,
+                        credit,
+                        InputTokens: usage?.InputTokens,
+                        OutputTokens: usage?.OutputTokens,
+                        TotalTokens: usage?.Tokens)),
                 cancellationToken);
             if (result.Status != CreditUpdateStatus.Success)
             {
