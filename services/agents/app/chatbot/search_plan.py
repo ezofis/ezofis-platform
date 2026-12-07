@@ -22,7 +22,7 @@ from app.llm.model_presets import resolve_preset_overrides
 logger = logging.getLogger("orchestrator.chatbot.search_plan")
 
 # Keyword extraction uses this preset even when the console default is another model.
-KEYWORD_PRESET_ID = os.getenv("CHATBOT_KEYWORD_PRESET", "gpt-5-nano").strip() or "gpt-5-nano"
+KEYWORD_PRESET_ID = os.getenv("CHATBOT_KEYWORD_PRESET", "gpt-5.4-mini").strip() or "gpt-5.4-mini"
 
 SearchTarget = str
 
@@ -96,22 +96,26 @@ class SearchPlan:
 async def chat_with_keyword_preset(
     llm: LLMAdapter, messages: list[dict[str, str]], *, event: str
 ) -> dict[str, Any]:
-    """Planner call on the small keyword preset; on any failure retry on the default model.
+    """Planner call on the keyword preset; if it fails or its reply is not JSON, retry on the default model.
 
-    The keyword preset (gpt-5-nano by default) can be missing or retired in an
-    environment while the default model works. Without this retry the planner
-    silently failed and every question fell back to a plain keyword search.
-    Raises only if the default model fails too.
+    The preset can be missing in an environment while the default model works, and the
+    gateway may then answer from a backup model whose reply is not the JSON the planner
+    needs. Without this retry the planner silently failed and the question fell back to
+    a plain keyword search. Raises only if the default model fails too.
     """
     overrides = resolve_preset_overrides(KEYWORD_PRESET_ID) or {}
     if overrides:
         try:
-            return await llm.chat_completion(messages, **overrides)
+            result = await llm.chat_completion(messages, **overrides)
         except Exception as exc:
             logger.warning(
                 f"{event}_preset_failed",
                 extra={"preset_id": KEYWORD_PRESET_ID, "error_type": type(exc).__name__},
             )
+        else:
+            if _parse_json_object(str(result.get("content") or "")) is not None:
+                return result
+            logger.warning(f"{event}_preset_unparsed", extra={"preset_id": KEYWORD_PRESET_ID})
     return await llm.chat_completion(messages)
 
 
@@ -428,7 +432,7 @@ async def plan_document_ticket_search(
     specific_id: str = "",
     history: Optional[list[dict[str, str]]] = None,
 ) -> SearchPlan:
-    """Ask GPT-5 nano for the file keyword. Fall back to keyword rules."""
+    """Ask the keyword preset (gpt-5.4-mini) for the file keyword. Fall back to keyword rules."""
     rules = plan_from_rules(message, specific_id=specific_id)
     if not search_llm_enabled():
         return lookup_override_plan(rules, message, specific_id)
