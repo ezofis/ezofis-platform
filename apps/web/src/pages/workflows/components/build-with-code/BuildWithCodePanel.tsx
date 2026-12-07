@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useLingui } from '@lingui/react/macro'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
@@ -22,7 +22,6 @@ import {
   SKILL_SNIPPETS,
 } from '../../utils/buildWithCode'
 import showNotConnected from '../ask-ai/showNotConnected'
-import PanelResizeHandle from '../PanelResizeHandle'
 
 type StepNo = 1 | 2 | 3 | 4 | 5
 
@@ -38,6 +37,15 @@ export default function BuildWithCodePanel() {
   const [step, setStep] = useState<StepNo>(1)
   const [app, setApp] = useState<CodingApp>('claude')
   const appName = CODING_APPS.find((a) => a.id === app)?.name ?? ''
+  const workflowLabel =
+    useWorkflowStore((s) => s.workflowName) || t`this workflow`
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [close])
 
   const steps: { lead: string; short: string; sub: string; title: string }[] = [
     {
@@ -74,123 +82,150 @@ export default function BuildWithCodePanel() {
   const current = steps[step - 1]
 
   return (
-    <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface font-inter text-gray-12 shadow-xl'>
-      <PanelResizeHandle />
-      <header className='flex shrink-0 items-center gap-3 px-5 pt-4.5 pb-3.5'>
-        <span className='flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary-2 text-primary-9'>
-          <Icon className='size-5' name='lucide:code-xml' />
-        </span>
-        <div className='flex min-w-0 flex-1 flex-col gap-0.5'>
-          <div className='flex items-center gap-2'>
-            <h2 className='font-poppins text-17 font-semibold text-gray-13'>
-              {t`Build with code`}
-            </h2>
-            <Badge
-              className='h-5 rounded-full px-1.5 text-11 font-semibold'
-              color='orange'
-              label={t`Preview`}
-            />
-          </div>
-          <span className='truncate text-12 text-gray-10'>
-            {t`Let a coding agent edit this workflow through MCP`}
-          </span>
-        </div>
-        <IconButton
-          ariaLabel={t`Close Build with code`}
-          color='gray'
-          icon='lucide:x'
-          size='lg'
-          tooltip={t`Close`}
-          variant='ghost'
-          onClick={close}
-        />
-      </header>
-
-      <nav
-        aria-label={t`Setup steps`}
-        className='flex shrink-0 [scrollbar-width:none] gap-1 overflow-x-auto border-b border-gray-3 px-3 pb-2'
-      >
-        {steps.map((s, i) => {
-          const n = (i + 1) as StepNo
-          const selected = n === step
-          const done = n < step
-          return (
-            <button
-              aria-current={selected ? 'step' : undefined}
-              key={s.title}
-              type='button'
-              className={cn(
-                'flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left transition-colors duration-150 active:scale-[0.98]',
-                selected ? 'bg-primary-2' : 'hover:bg-gray-2',
-              )}
-              onClick={() => setStep(n)}
-            >
-              <span
-                className={cn(
-                  'flex size-6 shrink-0 items-center justify-center rounded-full text-11 font-bold',
-                  done && 'bg-green-3 text-green-11',
-                  selected && 'bg-primary-9 text-white',
-                  !done && !selected && 'bg-gray-3 text-gray-11',
-                )}
-              >
-                {done ? <Icon className='size-3.5' name='lucide:check' /> : n}
-              </span>
-              <span
-                title={`${s.title}: ${s.sub}`}
-                className={cn(
-                  'truncate text-12 font-medium',
-                  selected ? 'text-primary-11' : 'text-gray-11',
-                )}
-              >
-                {s.short}
-              </span>
-            </button>
-          )
-        })}
-      </nav>
-
+    <div
+      className='animate-in fade-in fixed inset-0 z-[200] flex items-center justify-center bg-gray-13/40 p-4 duration-200'
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) close()
+      }}
+    >
       <div
-        className='animate-in fade-in flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto bg-surface-muted p-5 duration-200'
-        key={step}
+        aria-label={t`Build with code`}
+        aria-modal='true'
+        className='animate-in zoom-in-95 flex h-[720px] max-h-[92vh] w-[960px] max-w-[95vw] overflow-hidden rounded-2xl bg-surface font-inter text-wf-ink shadow-2xl duration-200'
+        role='dialog'
       >
-        <div className='flex flex-col gap-1'>
-          <span className='text-12 font-medium text-gray-10'>
-            {t`Step ${step} of 5`}
-          </span>
-          <h3 className='font-poppins text-15 font-semibold text-gray-13'>
-            {current.title}
-          </h3>
-          <p className='text-13 text-gray-10'>{current.lead}</p>
-        </div>
-
-        {step === 1 && <ChooseTool app={app} onPick={setApp} />}
-        {step === 2 && <CreateKey appName={appName} />}
-        {step === 3 && <ConnectServer app={app} appName={appName} />}
-        {step === 4 && <AddSkill app={app} />}
-        {step === 5 && <StartBuilding />}
-      </div>
-
-      <footer className='flex shrink-0 items-center gap-2.5 border-t border-gray-3 bg-surface px-5 py-3.5'>
-        <span className='flex flex-1 items-center gap-1.5 text-12 text-gray-10'>
-          <span className='size-2 rounded-full bg-gray-7' />
-          {t`Not connected yet`}
-        </span>
-        {step > 1 && (
-          <Button
-            color='gray'
-            variant='outline'
-            onClick={() => setStep((step - 1) as StepNo)}
-          >
-            {t`Back`}
-          </Button>
-        )}
-        <Button
-          color='primary'
-          onClick={() => (step === 5 ? close() : setStep((step + 1) as StepNo))}
+        <nav
+          aria-label={t`Setup steps`}
+          className='flex w-[260px] shrink-0 flex-col gap-3.5 border-r border-wf-line bg-wf-surface px-4 py-5.5'
         >
-          {step === 5 ? t`Done` : t`Next`}
-        </Button>
-      </footer>
+          <div className='flex items-center gap-2.5'>
+            <span className='flex size-8.5 shrink-0 items-center justify-center rounded-[10px] bg-wf-ink text-white'>
+              <Icon className='size-4' name='lucide:code-xml' />
+            </span>
+            <span className='flex min-w-0 flex-col'>
+              <span className='flex items-center gap-1.5'>
+                <span className='font-poppins text-15 font-semibold'>
+                  {t`Build with code`}
+                </span>
+                <Badge
+                  className='h-5 rounded-full px-1.5 text-11 font-semibold'
+                  color='orange'
+                  label={t`Preview`}
+                />
+              </span>
+              <span className='text-11 text-wf-muted'>{t`EZOFIS API and MCP`}</span>
+            </span>
+          </div>
+          <span className='text-12 leading-normal text-wf-body'>
+            {t`Let your coding agent read and edit ${workflowLabel}. Its changes arrive here as a draft for you to review.`}
+          </span>
+          <div className='flex flex-col gap-1'>
+            {steps.map((s, i) => {
+              const n = (i + 1) as StepNo
+              const selected = n === step
+              const done = n < step
+              return (
+                <button
+                  aria-current={selected ? 'step' : undefined}
+                  key={s.title}
+                  type='button'
+                  className={cn(
+                    'flex items-center gap-2.5 rounded-[10px] px-2.5 py-2.25 text-left transition-colors duration-150 active:scale-[0.98]',
+                    selected ? 'bg-wf-brand-tint' : 'hover:bg-gray-2',
+                  )}
+                  onClick={() => setStep(n)}
+                >
+                  <span
+                    className={cn(
+                      'flex size-6 shrink-0 items-center justify-center rounded-full text-11 font-bold',
+                      done && 'bg-wf-success-bg text-wf-success',
+                      selected && 'bg-wf-brand text-white',
+                      !done && !selected && 'bg-wf-neutral-bg text-wf-label',
+                    )}
+                  >
+                    {done ? (
+                      <Icon className='size-3.5' name='lucide:check' />
+                    ) : (
+                      n
+                    )}
+                  </span>
+                  <span className='flex min-w-0 flex-col'>
+                    <span
+                      className={cn(
+                        'truncate text-13 font-semibold',
+                        selected ? 'text-wf-brand-deep' : 'text-wf-ink',
+                      )}
+                    >
+                      {s.title}
+                    </span>
+                    <span className='truncate text-11 text-wf-muted'>
+                      {s.sub}
+                    </span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+          <span className='flex-1' />
+          <div className='flex items-center gap-2 rounded-[10px] border border-wf-line bg-surface px-3 py-2.5 text-12 text-wf-body'>
+            <span className='size-2 shrink-0 rounded-full bg-gray-7' />
+            {t`Not connected yet`}
+          </div>
+        </nav>
+
+        <div className='flex min-w-0 flex-1 flex-col'>
+          <header className='flex shrink-0 items-start gap-3 px-7 pt-6 pb-4'>
+            <div className='flex min-w-0 flex-1 flex-col gap-1'>
+              <span className='text-11 font-semibold tracking-wider text-wf-muted uppercase'>
+                {t`Step ${step} of 5`}
+              </span>
+              <h2 className='font-poppins text-17 font-semibold text-wf-ink'>
+                {current.title}
+              </h2>
+              <p className='text-13 text-wf-body'>{current.lead}</p>
+            </div>
+            <IconButton
+              ariaLabel={t`Close Build with code`}
+              color='gray'
+              icon='lucide:x'
+              tooltip={t`Close`}
+              variant='ghost'
+              onClick={close}
+            />
+          </header>
+
+          <div
+            className='animate-in fade-in flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-7 pb-6 duration-200'
+            key={step}
+          >
+            {step === 1 && <ChooseTool app={app} onPick={setApp} />}
+            {step === 2 && <CreateKey appName={appName} />}
+            {step === 3 && <ConnectServer app={app} appName={appName} />}
+            {step === 4 && <AddSkill app={app} />}
+            {step === 5 && <StartBuilding />}
+          </div>
+
+          <footer className='flex shrink-0 items-center justify-end gap-2.5 border-t border-wf-line px-7 py-3.5'>
+            {step > 1 && (
+              <Button
+                color='gray'
+                variant='outline'
+                onClick={() => setStep((step - 1) as StepNo)}
+              >
+                {t`Back`}
+              </Button>
+            )}
+            <Button
+              color='primary'
+              onClick={() =>
+                step === 5 ? close() : setStep((step + 1) as StepNo)
+              }
+            >
+              {step === 5 ? t`Done` : t`Next`}
+            </Button>
+          </footer>
+        </div>
+      </div>
     </div>
   )
 }

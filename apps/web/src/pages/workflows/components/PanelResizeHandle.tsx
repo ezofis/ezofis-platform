@@ -90,14 +90,32 @@ export default function PanelResizeHandle() {
       aria-orientation='vertical'
       role='separator'
       tabIndex={0}
-      title='Drag to widen. Double-click to reset.'
+      title='Drag to resize. Double-click to reset.'
       className={cn(
-        'absolute inset-y-0 -left-1 z-20 w-2 cursor-col-resize touch-none transition-colors outline-none hover:bg-primary-7 focus-visible:bg-primary-7',
-        dragging && 'bg-primary-9',
+        'group/rz absolute inset-y-0 -left-1.25 z-20 flex w-2.5 cursor-col-resize touch-none items-center justify-center outline-none',
       )}
       onDoubleClick={() => save(applyWidth(PANEL_MIN_WIDTH))}
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
-    />
+    >
+      {/* The line along the panel edge, shown on hover or while dragging */}
+      <span
+        aria-hidden='true'
+        className={cn(
+          'absolute inset-y-0 left-1 w-0.5 transition-colors duration-150 group-hover/rz:bg-wf-brand group-focus-visible/rz:bg-wf-brand',
+          dragging ? 'bg-wf-brand' : 'bg-transparent',
+        )}
+      />
+      {/* The grip in the middle of the edge */}
+      <span
+        aria-hidden='true'
+        className={cn(
+          'relative h-9 w-1.5 rounded-full border shadow-sm transition-colors duration-150 group-hover/rz:border-wf-brand group-hover/rz:bg-wf-selected',
+          dragging
+            ? 'border-wf-brand bg-wf-selected'
+            : 'border-wf-input bg-white',
+        )}
+      />
+    </div>
   )
 }
