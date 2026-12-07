@@ -6,14 +6,20 @@ import { getAgentsOverview, restoreAgent } from '@/api/v6/agentLifecycle'
 import { readinessKey } from '@/api/v6/agentReadiness'
 import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
+import IconButton from '@/components/base/button/IconButton'
 import EmptyState from '@/components/base/EmptyState'
 import Skeleton from '@/components/base/Skeleton'
 import Tab from '@/components/base/tabs/Tab'
 import Tabs from '@/components/base/tabs/Tabs'
 import Title from '@/components/base/Title'
-import { SectionsOpenByDefault } from '@/pages/workflows/components/settings/common/SettingsSection'
+import useSettingsTopbar from '@/pages/settings/hooks/useSettingsTopbar'
+import {
+  SectionsFlat,
+  SectionsOpenByDefault,
+} from '@/pages/workflows/components/settings/common/SettingsSection'
 import { agentBuilderKeys } from '@/pages/workflows/hooks/useAgentBuilder'
 import { agentDraftKey } from '@/pages/workflows/hooks/useAgentDraftEditor'
+import cn from '@/utils/cn'
 import { statusColor } from '../list/agentListModel'
 import useAgentsModule from '../useAgentsModule'
 import {
@@ -25,6 +31,7 @@ import GateBar from './GateBar'
 import TabErrorBoundary from './TabErrorBoundary'
 import { AGENT_TABS, DEFAULT_AGENT_TAB, findAgentTab } from './tabs'
 import useAgentDraftSession from './useAgentDraftSession'
+import useAgentPublish from './useAgentPublish'
 
 interface Props {
   slug: string
@@ -36,6 +43,12 @@ interface Props {
  * the shared draft with autosave, and the tabs. The editors inside the tabs
  * are the same components the workflow Agent step uses.
  */
+/** First sentence of the purpose, cut to a header-sized line; the full text stays in the tooltip. */
+const shortPurpose = (text: string, max = 110) => {
+  const first = text.trim().split(/(?<=[.!?])\s/)[0] ?? text
+  return first.length > max ? `${first.slice(0, max).trimEnd()}…` : first
+}
+
 export default function AgentDetailPage({ slug, tab }: Props) {
   const { i18n, t } = useLingui()
   const navigate = useNavigate()
@@ -50,6 +63,17 @@ export default function AgentDetailPage({ slug, tab }: Props) {
     retry: false,
   })
   const agent = list.data?.find((a) => a.slug === slug) ?? null
+
+  // "Agents > <name>" in the top bar.
+  const crumbName = agent?.name || slug
+  const breadcrumbs = useMemo(
+    () => ({
+      items: [{ key: 'agents', label: t`Agents` }, { label: crumbName }],
+      onNavigate: () => void navigate({ to: '/agents' }),
+    }),
+    [crumbName, navigate, t],
+  )
+  useSettingsTopbar(breadcrumbs)
   // Agents released by EZOFIS (releases-api.md) open like any other agent: every tab shows their content.
   const canChange = canEdit
 
@@ -66,6 +90,12 @@ export default function AgentDetailPage({ slug, tab }: Props) {
   })
   const { editor } = session
   const etag = editor.server?.etag
+  const afterPublish = useCallback(() => {
+    void client.invalidateQueries({ queryKey: ['agents-overview'] })
+    void client.invalidateQueries({ queryKey: agentDraftKey(slug) })
+    void client.invalidateQueries({ queryKey: agentBuilderKeys.versions(slug) })
+  }, [client, slug])
+  const gate = useAgentPublish(slug, afterPublish)
 
   const active = findAgentTab(tab)
   const goToTab = useCallback(
@@ -104,7 +134,7 @@ export default function AgentDetailPage({ slug, tab }: Props) {
     archived: t`Archived`,
     draft: t`Draft`,
     live: t`Live`,
-    live_changes_waiting: t`Live · changes not published`,
+    live_changes_waiting: t`Unpublished changes`,
   }
 
   const back = (
@@ -170,119 +200,173 @@ export default function AgentDetailPage({ slug, tab }: Props) {
       </div>
     )
 
-  const usedBy = editor.server?.usedBy
-  const usedCount = usedBy?.count ?? 0
   const version = editor.server?.headVersion || agent?.latestVersion || null
+  const readiness = gate.readiness.data
+  const publishVersionId = readiness?.version?.id
+  const publishVersion = readiness?.version?.number || version
+  const publishVisible =
+    canChange && readiness !== undefined && readiness.state !== 'published'
+  const publishReady =
+    readiness?.state === 'passing' &&
+    readiness.canPublish &&
+    Boolean(publishVersionId)
+  // Tabs that hold something to fix before this agent can go live.
+  const needsFix = new Set<string>()
+  if (readiness?.state === 'blocked' && readiness.gateEnabled)
+    needsFix.add('evaluation')
+  if (
+    editor.problems.length > 0 ||
+    (editor.save.kind === 'saved' && editor.save.result.needs === 'fixes')
+  )
+    needsFix.add('instructions')
   const TabBody = active?.Component
   const needsEdit = active?.needs === 'edit' && !canEdit
 
   return (
     <AgentDetailContext.Provider value={context}>
-      <div className='space-y-4 p-6' data-testid='agent-detail'>
-        {back}
-        <div className='flex flex-wrap items-start justify-between gap-3'>
-          <div className='min-w-0 space-y-1'>
-            <div className='flex flex-wrap items-center gap-2'>
-              <Title level={1} title={agent?.name || slug} />
-              {agent ? (
-                <Badge
-                  color={statusColor(agent.status)}
-                  label={statusLabels[agent.status]}
-                />
-              ) : null}
-              {version ? (
-                <Badge
-                  color='gray'
-                  label={
-                    editor.server?.pendingDraft
-                      ? t`Version ${version} (draft)`
-                      : t`Version ${version}`
-                  }
-                />
-              ) : null}
-              {!canEdit ? <Badge color='gray' label={t`View only`} /> : null}
-            </div>
-            <div className='flex flex-wrap items-center gap-3 text-12 text-gray-10'>
-              {usedBy !== undefined ? (
-                <span data-testid='agent-used-by-count'>
-                  {usedBy === null
-                    ? t`Could not check which workflows use it`
-                    : usedBy.count === 1
-                      ? t`Used by 1 workflow`
-                      : t`Used by ${usedCount} workflows`}
-                </span>
-              ) : null}
-              <DraftSaveState session={session} />
-            </div>
-          </div>
-        </div>
-
-        <GateBar
-          canPublish={canChange}
-          slug={slug}
-          onGoToTab={goToTab}
-          onPublished={() => {
-            void client.invalidateQueries({ queryKey: ['agents-overview'] })
-            void client.invalidateQueries({ queryKey: agentDraftKey(slug) })
-            void client.invalidateQueries({
-              queryKey: agentBuilderKeys.versions(slug),
-            })
-          }}
-        />
-
-        {editor.isError ? (
-          <div
-            className='flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-4 bg-red-2 p-3 text-12 text-red-11'
-            role='alert'
-          >
-            <span>{t`Could not load this agent's instructions, skills and rules. They are not empty, they just could not be read.`}</span>
-            <Button
-              color='red'
-              label={t`Try again`}
+      <div data-testid='agent-detail'>
+        <header className='flex flex-wrap items-center justify-between gap-3 border-b border-gray-3 bg-surface px-4 py-2.5 shadow-xs'>
+          <div className='flex min-w-0 flex-1 items-center gap-3'>
+            <IconButton
+              ariaLabel={t`Back to agents`}
+              color='gray'
+              icon='lucide:arrow-left'
               size='sm'
-              variant='outline'
-              onClick={editor.retry}
+              title={t`Back to agents`}
+              variant='ghost'
+              onClick={() => void navigate({ to: '/agents' })}
             />
-          </div>
-        ) : null}
-        <DraftBanners session={session} />
-
-        <Tabs
-          listClassName='flex-nowrap overflow-x-auto'
-          value={active?.id ?? DEFAULT_AGENT_TAB}
-          onChange={(v) => v && goToTab(v)}
-        >
-          {AGENT_TABS.map((def) => (
-            <Tab
-              icon={def.icon}
-              key={def.id}
-              label={i18n._(def.label)}
-              value={def.id}
-            />
-          ))}
-        </Tabs>
-
-        <div data-testid={`agent-tab-${active?.id ?? DEFAULT_AGENT_TAB}`}>
-          {needsEdit ? (
-            <EmptyState
-              description={t`You can see the results, not the text. Ask for edit rights to change this agent.`}
-              icon='lucide:eye'
-              title={t`View only`}
-            />
-          ) : TabBody ? (
-            <TabErrorBoundary
-              key={active.id}
-              fallback={
-                <p className='p-4 text-13 text-red-11' role='alert'>
-                  {t`This tab could not be shown. The rest of the page still works. Reload the page to try again.`}
+            <div className='min-w-0 space-y-1'>
+              <div className='flex flex-wrap items-center gap-2'>
+                <Title level={3} title={agent?.name || slug} />
+                {agent ? (
+                  <Badge
+                    color={statusColor(agent.status)}
+                    label={statusLabels[agent.status]}
+                  />
+                ) : null}
+                {version ? (
+                  <Badge
+                    color='gray'
+                    label={
+                      editor.server?.pendingDraft && agent?.status !== 'draft'
+                        ? t`v${version} draft`
+                        : t`v${version}`
+                    }
+                  />
+                ) : null}
+                {!canEdit ? <Badge color='gray' label={t`View only`} /> : null}
+              </div>
+              {agent?.purpose ? (
+                <p
+                  className='max-w-3xl truncate text-12 leading-4 text-gray-10'
+                  title={agent.purpose}
+                >
+                  {shortPurpose(agent.purpose)}
                 </p>
-              }
-            >
-              <SectionsOpenByDefault.Provider value>
-                <TabBody slug={slug} />
-              </SectionsOpenByDefault.Provider>
-            </TabErrorBoundary>
+              ) : null}
+              <DraftSaveState session={session} quietWhenSaved />
+            </div>
+          </div>
+          <div className='flex shrink-0 items-center gap-2'>
+            {publishVisible ? (
+              <Button
+                disabled={!publishReady}
+                label={t`Publish v${publishVersion}`}
+                loading={gate.publish.isPending}
+                size='sm'
+                onClick={() =>
+                  publishVersionId && gate.publish.mutate(publishVersionId)
+                }
+              />
+            ) : null}
+          </div>
+        </header>
+
+        <div className='space-y-3 px-4 pt-3 pb-6'>
+          <GateBar
+            canPublish={canChange}
+            showPublish={false}
+            slug={slug}
+            onGoToTab={goToTab}
+            onPublished={afterPublish}
+          />
+          {gate.publish.isError ? (
+            <p className='text-12 text-red-11' role='alert'>
+              {t`It was not published. Nothing went live. See the reasons above, or try again.`}
+            </p>
           ) : null}
+
+          {editor.isError ? (
+            <div
+              className='flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-4 bg-red-2 p-3 text-12 text-red-11'
+              role='alert'
+            >
+              <span>{t`Could not load this agent's instructions, skills and rules. They are not empty, they just could not be read.`}</span>
+              <Button
+                color='red'
+                label={t`Try again`}
+                size='sm'
+                variant='outline'
+                onClick={editor.retry}
+              />
+            </div>
+          ) : null}
+          <DraftBanners session={session} />
+
+          <Tabs
+            listClassName='flex-nowrap overflow-x-auto'
+            tabClassName='h-9'
+            value={active?.id ?? DEFAULT_AGENT_TAB}
+            onChange={(v) => v && goToTab(v)}
+          >
+            {AGENT_TABS.map((def) => (
+              <Tab
+                key={def.id}
+                value={def.id}
+                label={
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1.5',
+                      needsFix.has(def.id) && 'text-orange-11',
+                    )}
+                  >
+                    {i18n._(def.label)}
+                    {needsFix.has(def.id) ? (
+                      <span className='rounded bg-orange-3 px-1.5 text-11 leading-4 font-medium text-orange-11'>
+                        {t`Fix`}
+                      </span>
+                    ) : null}
+                  </span>
+                }
+              />
+            ))}
+          </Tabs>
+
+          <div data-testid={`agent-tab-${active?.id ?? DEFAULT_AGENT_TAB}`}>
+            {needsEdit ? (
+              <EmptyState
+                description={t`You can see the results, not the text. Ask for edit rights to change this agent.`}
+                icon='lucide:eye'
+                title={t`View only`}
+              />
+            ) : TabBody ? (
+              <TabErrorBoundary
+                key={active.id}
+                fallback={
+                  <p className='p-4 text-13 text-red-11' role='alert'>
+                    {t`This tab could not be shown. The rest of the page still works. Reload the page to try again.`}
+                  </p>
+                }
+              >
+                <SectionsOpenByDefault.Provider value>
+                  <SectionsFlat.Provider value>
+                    <TabBody slug={slug} />
+                  </SectionsFlat.Provider>
+                </SectionsOpenByDefault.Provider>
+              </TabErrorBoundary>
+            ) : null}
+          </div>
         </div>
       </div>
     </AgentDetailContext.Provider>

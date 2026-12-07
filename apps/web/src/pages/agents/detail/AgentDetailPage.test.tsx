@@ -82,14 +82,11 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('AgentDetailPage', () => {
-  it('shows name, status, version, "Used by" and the gate bar, then the tab', async () => {
+  it('shows name, status, version and the gate bar, then the tab', async () => {
     renderWithProviders(<AgentDetailPage slug='triage' tab='instructions' />)
     expect(await screen.findByText('Purchase triage')).toBeTruthy()
-    expect(screen.getByText('Live · changes not published')).toBeTruthy()
-    expect(await screen.findByText('Version 5 (draft)')).toBeTruthy()
-    expect(screen.getByTestId('agent-used-by-count').textContent).toBe(
-      'Used by 2 workflows',
-    )
+    expect(screen.getByText('Unpublished changes')).toBeTruthy()
+    expect(await screen.findByText('v5 draft')).toBeTruthy()
     expect(await screen.findByText('Ready to publish.')).toBeTruthy()
     expect(screen.getByText('instructions body')).toBeTruthy()
   })

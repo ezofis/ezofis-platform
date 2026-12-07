@@ -1,24 +1,22 @@
 import { useLingui } from '@lingui/react/macro'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   agentEvaluationApi,
   agentEvaluationKeys,
 } from '@/api/v6/agentEvaluation'
-import {
-  getPublishReadiness,
-  publishAgentVersion,
-  type ReadinessAction,
-  readinessKey,
-} from '@/api/v6/agentReadiness'
+import { type ReadinessAction, readinessKey } from '@/api/v6/agentReadiness'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import Skeleton from '@/components/base/Skeleton'
 import cn from '@/utils/cn'
+import useAgentPublish from './useAgentPublish'
 
 interface Props {
   /** The person may publish (needs `edit`). */
   canPublish: boolean
   slug: string
+  /** Show the Publish button here. The agent page shows it in its header instead. */
+  showPublish?: boolean
   onGoToTab: (tab: string) => void
   /** Called after a publish so the page can refresh what it shows. */
   onPublished?: () => void
@@ -31,24 +29,14 @@ interface Props {
  */
 export default function GateBar({
   canPublish,
+  showPublish = true,
   slug,
   onGoToTab,
   onPublished,
 }: Props) {
   const { t } = useLingui()
   const client = useQueryClient()
-  const readiness = useQuery({
-    queryKey: readinessKey(slug),
-    retry: false,
-    queryFn: () => getPublishReadiness(slug),
-  })
-  const publish = useMutation({
-    mutationFn: (versionId: string) => publishAgentVersion(versionId),
-    onSettled: async () => {
-      await client.invalidateQueries({ queryKey: readinessKey(slug) })
-    },
-    onSuccess: () => onPublished?.(),
-  })
+  const { publish, readiness } = useAgentPublish(slug, onPublished)
   // "Run the evaluation" starts the run itself (the same POST as the
   // Evaluation tab's "Run all cases"), then opens that tab to show progress.
   const runEvaluation = useMutation({
@@ -62,8 +50,8 @@ export default function GateBar({
     },
   })
   const actionLabels: Record<ReadinessAction, string> = {
-    add_cases: t`Add test cases`,
-    fix_cases: t`See what went wrong`,
+    add_cases: t`Fix it`,
+    fix_cases: t`Fix it`,
     run_evaluation: t`Run the evaluation`,
   }
 
@@ -96,6 +84,8 @@ export default function GateBar({
   const green = r.state !== 'blocked'
   const versionId = r.version?.id
   const firstAction = r.reasons.find((x) => x.action)?.action ?? null
+  // Published and nothing to warn about: no element at all, so no empty gap above the tabs.
+  if (r.state === 'published' && r.gateEnabled) return null
 
   return (
     <div className='space-y-2'>
@@ -115,81 +105,77 @@ export default function GateBar({
         </div>
       ) : null}
 
-      <div
-        data-state={r.state}
-        data-testid='agent-gate-bar'
-        className={cn(
-          'flex flex-wrap items-start justify-between gap-3 rounded-xl border p-3',
-          green
-            ? 'border-green-4 bg-green-2 text-green-11'
-            : 'border-red-4 bg-red-2 text-red-11',
-        )}
-      >
-        <div className='min-w-0 space-y-1'>
-          <div className='flex items-center gap-1.5 text-13 font-medium'>
-            <Icon
-              className='size-4 shrink-0'
-              name={green ? 'lucide:circle-check' : 'lucide:circle-x'}
-            />
-            <span>{r.headline}</span>
-          </div>
+      {r.state === 'published' ? null : (
+        <div
+          data-state={r.state}
+          data-testid='agent-gate-bar'
+          className={cn(
+            'flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-4 py-2.5',
+            green
+              ? 'border-green-5 bg-green-2 text-green-11'
+              : 'border-orange-5 bg-yellow-2 text-gray-13',
+          )}
+        >
+          <Icon
+            className={cn('size-5 shrink-0', !green && 'text-orange-11')}
+            name={green ? 'lucide:circle-check' : 'lucide:triangle-alert'}
+          />
+          <span className='text-13 font-semibold'>{r.headline}</span>
           {r.reasons.length > 0 ? (
-            <ul className='list-disc space-y-0.5 pl-6 text-12'>
+            <ul className='flex flex-wrap gap-2'>
               {r.reasons.map((reason) => (
-                <li key={`${reason.code}-${reason.text}`}>{reason.text}</li>
+                <li
+                  className='rounded-md border border-orange-6 bg-surface px-2 py-0.5 text-12 font-normal text-gray-12'
+                  key={`${reason.code}-${reason.text}`}
+                >
+                  {reason.text}
+                </li>
               ))}
             </ul>
           ) : null}
-          {publish.isError ? (
-            <p className='text-12 text-red-11' role='alert'>
-              {t`It was not published. Nothing went live. See the reasons above, or try again.`}
-            </p>
-          ) : null}
-        </div>
 
-        <div className='flex flex-wrap items-center gap-2'>
-          {r.state === 'blocked' ? (
-            <>
+          <div className='ml-auto flex flex-wrap items-center gap-3'>
+            {publish.isError ? (
+              <p className='text-12 text-red-11' role='alert'>
+                {t`It was not published. Nothing went live. See the reasons above, or try again.`}
+              </p>
+            ) : null}
+            {r.state === 'blocked' ? (
+              <>
+                <button
+                  disabled={runEvaluation.isPending}
+                  type='button'
+                  className={cn(
+                    'text-13 font-semibold text-orange-12 underline transition-opacity hover:opacity-80 active:opacity-60 disabled:opacity-50',
+                  )}
+                  onClick={() =>
+                    firstAction === 'run_evaluation' && canPublish
+                      ? runEvaluation.mutate()
+                      : onGoToTab('evaluation')
+                  }
+                >
+                  {firstAction
+                    ? actionLabels[firstAction]
+                    : t`Go to evaluation`}
+                </button>
+                {canPublish && showPublish ? (
+                  <Button label={t`Publish`} size='sm' disabled />
+                ) : null}
+              </>
+            ) : null}
+            {r.state === 'passing' && canPublish && versionId && showPublish ? (
               <Button
-                color='gray'
-                loading={runEvaluation.isPending}
+                disabled={!r.canPublish}
+                icon='lucide:rocket'
+                label={t`Publish`}
+                loading={publish.isPending}
                 size='sm'
-                variant='outline'
-                label={
-                  firstAction ? actionLabels[firstAction] : t`Go to evaluation`
-                }
-                onClick={() =>
-                  firstAction === 'run_evaluation' && canPublish
-                    ? runEvaluation.mutate()
-                    : onGoToTab('evaluation')
-                }
+                onClick={() => publish.mutate(versionId)}
               />
-              {canPublish ? (
-                <Button label={t`Publish`} size='sm' disabled />
-              ) : null}
-            </>
-          ) : null}
-          {r.state === 'passing' && canPublish && versionId ? (
-            <Button
-              disabled={!r.canPublish}
-              icon='lucide:rocket'
-              label={t`Publish`}
-              loading={publish.isPending}
-              size='sm'
-              onClick={() => publish.mutate(versionId)}
-            />
-          ) : null}
-          {r.state === 'published' ? (
-            <Button
-              color='gray'
-              label={t`Use this agent`}
-              size='sm'
-              variant='outline'
-              onClick={() => onGoToTab('use')}
-            />
-          ) : null}
+            ) : null}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }
