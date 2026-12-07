@@ -31,10 +31,7 @@ export function ChoicePill({
   onClick: () => void
 }) {
   const check = active && (
-    <Icon
-      className='size-3.5 shrink-0 text-primary-9'
-      name='lucide:check'
-    />
+    <Icon className='size-3.5 shrink-0 text-primary-9' name='lucide:check' />
   )
 
   if (description) {
@@ -53,9 +50,7 @@ export function ChoicePill({
         <Icon className='mt-0.5 size-4 shrink-0' name={icon} />
         <span className='min-w-0 flex-1'>
           <span className='flex flex-wrap items-center gap-1.5'>
-            <span
-              className={cn('text-[12.5px]', active && 'font-medium')}
-            >
+            <span className={cn('text-[12.5px]', active && 'font-medium')}>
               {label}
             </span>
             {badge && (

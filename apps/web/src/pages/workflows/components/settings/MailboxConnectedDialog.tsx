@@ -103,14 +103,19 @@ export default function MailboxConnectedDialog({
     <Modal
       // No scroll bar: the content is sized to fit; on a very short window it still scrolls with the wheel.
       className='[scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
-      opened width={880} onClose={onClose}>
+      opened
+      width={880}
+      onClose={onClose}
+    >
       <div className='flex flex-col gap-4 p-5'>
         <div className='flex items-start justify-between gap-4'>
           <div className='flex items-start gap-3'>
             <Icon className='mt-1 size-9 shrink-0' name={providerIcon} />
             <div>
               <h2 className='text-xl font-semibold text-gray-12'>{title}</h2>
-              <p className='mt-1 min-h-[2lh] max-w-xl text-sm text-gray-11'>{subtitle}</p>
+              <p className='mt-1 min-h-[2lh] max-w-xl text-sm text-gray-11'>
+                {subtitle}
+              </p>
             </div>
           </div>
           {state !== 'linking' ? (
@@ -247,7 +252,9 @@ export default function MailboxConnectedDialog({
                     key={point}
                   >
                     <Icon
-                      name={state === 'connected' ? 'lucide:check' : 'lucide:info'}
+                      name={
+                        state === 'connected' ? 'lucide:check' : 'lucide:info'
+                      }
                       className={cn(
                         'mt-0.5 size-4 shrink-0',
                         state === 'connected'
@@ -283,7 +290,12 @@ export default function MailboxConnectedDialog({
               />
             </>
           ) : (
-            <Button icon='lucide:check' label={t`Done`} size='sm' onClick={onClose} />
+            <Button
+              icon='lucide:check'
+              label={t`Done`}
+              size='sm'
+              onClick={onClose}
+            />
           )}
         </div>
       </div>

@@ -96,7 +96,7 @@ export function AgentOutcomeRoutingView({
 
       {rules.length === 0 ? (
         <p
-          className='bg-orange-2 text-orange-11 rounded-lg px-3 py-2 text-12'
+          className='rounded-lg bg-orange-2 px-3 py-2 text-12 text-orange-11'
           data-testid='agent-no-routes'
         >
           {t`This step has no outgoing routes yet.`}

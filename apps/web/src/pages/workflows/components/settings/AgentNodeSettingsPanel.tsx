@@ -11,6 +11,7 @@ import InputNumber from '@/components/base/inputs/InputNumber'
 import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
+import cn from '@/utils/cn'
 import type { PanelChrome, PanelIssue, PanelTab } from '../panel-shell/types'
 import { usePublishedAgents } from '../../hooks/useAgentBuilder'
 import useAgentDraftEditor from '../../hooks/useAgentDraftEditor'
@@ -24,6 +25,7 @@ import {
   validateAgentNode,
 } from '../../utils/agentNode'
 import useAgentNode from '../agent/useAgentNode'
+import useAgentStepFacts from '../agent/useAgentStepFacts'
 import NodePanelShell from '../panel-shell/NodePanelShell'
 import PanelCard from '../panel-shell/PanelCard'
 import AgentChecksSection from './common/AgentChecksSection'
@@ -79,6 +81,8 @@ export default function AgentNodeSettingsPanel({
       extractFormControls((await requestApi.getForm(formId))?.formJson),
   })
   const [open, setOpen] = useState({ basic: true, scoring: false })
+  const [moreOpen, setMoreOpen] = useState(false)
+  const facts = useAgentStepFacts(node.id, agent.agentSlug)
   // Released by EZOFIS (releases-api.md): the client uses it but its instructions, skills, documents and tables are not readable here,
   // so they are not loaded; the step's own settings (note, master forms, check severity, routes) still apply.
   const managed = Boolean(
@@ -188,8 +192,8 @@ export default function AgentNodeSettingsPanel({
       ) : null}
     </>
   )
-  const basicCards = (
-    <div className='flex flex-col gap-2.5 py-1'>
+  const agentCard = (
+    <>
       <SettingCard
         description={t`The published agent this step runs`}
         icon='lucide:bot'
@@ -219,7 +223,10 @@ export default function AgentNodeSettingsPanel({
           </p>
         ) : null}
       </SettingCard>
-
+    </>
+  )
+  const scopeBlock = (
+    <>
       {agent.agentSlug && !managed ? (
         <AgentScopeSection
           agentSlug={agent.agentSlug}
@@ -230,7 +237,10 @@ export default function AgentNodeSettingsPanel({
           onRepoint={repoint}
         />
       ) : null}
-
+    </>
+  )
+  const versionCard = (
+    <>
       <SettingCard
         description={t`Which published version of the agent runs`}
         icon='lucide:git-branch'
@@ -239,8 +249,8 @@ export default function AgentNodeSettingsPanel({
       >
         <InputSegmentedControl
           options={[
-            { id: 'latest', name: t`Latest published` },
-            { id: 'pinned', name: t`Pinned` },
+            { id: 'latest', name: t`Always the latest` },
+            { id: 'pinned', name: t`Pin a version` },
           ]}
           value={{
             id: agent.versionPolicy,
@@ -296,7 +306,10 @@ export default function AgentNodeSettingsPanel({
           </div>
         ) : null}
       </SettingCard>
-
+    </>
+  )
+  const timeoutCard = (
+    <>
       <SettingCard
         description={t`Whole run, 10 to 3600 seconds.`}
         icon='lucide:timer'
@@ -317,7 +330,10 @@ export default function AgentNodeSettingsPanel({
           }
         />
       </SettingCard>
-
+    </>
+  )
+  const autoStartCard = (
+    <>
       <SettingCard
         description={t`Runs as soon as the request reaches this step`}
         icon='lucide:play'
@@ -335,7 +351,10 @@ export default function AgentNodeSettingsPanel({
           />
         }
       />
-
+    </>
+  )
+  const apCard = (
+    <>
       {summary?.apResultPath ? (
         <SettingCard
           description={t`Saves the agent's answer for the Accounts Payable screens: Decision Details, the AP list columns and the upload page with sample invoices.`}
@@ -379,7 +398,10 @@ export default function AgentNodeSettingsPanel({
           ) : null}
         </SettingCard>
       ) : null}
-
+    </>
+  )
+  const ocrCard = (
+    <>
       <SettingCard
         description={t`Reads the text in image files and scanned PDF pages (OCR) before the agent runs. Turn off to read only files that already contain text.`}
         icon='lucide:scan-text'
@@ -399,7 +421,10 @@ export default function AgentNodeSettingsPanel({
           />
         }
       />
-
+    </>
+  )
+  const formNoteCard = (
+    <>
       <SettingCard
         description={t`When a request comes in through the form (no email), the agent also reads the answers typed into the form. Fields that agents fill in are left out.`}
         icon='lucide:clipboard-list'
@@ -422,12 +447,28 @@ export default function AgentNodeSettingsPanel({
           />
         }
       />
-
+    </>
+  )
+  const openBuilderRow = (
+    <>
       <div className='flex justify-end'>
         <Button color='gray' size='sm' variant='outline' disabled>
           {t`Open agent in builder`}
         </Button>
       </div>
+    </>
+  )
+  const basicCards = (
+    <div className='flex flex-col gap-2.5 py-1'>
+      {agentCard}
+      {scopeBlock}
+      {versionCard}
+      {timeoutCard}
+      {autoStartCard}
+      {apCard}
+      {ocrCard}
+      {formNoteCard}
+      {openBuilderRow}
     </div>
   )
   const instructionSection = (
@@ -613,17 +654,45 @@ export default function AgentNodeSettingsPanel({
       },
       { id: 'agent', label: t`Agent` },
       { id: 'tools', label: t`Tools` },
-      { count: outgoing.length, id: 'results', label: t`Results` },
-      { id: 'page', label: t`Page` },
+      { count: outgoing.length, id: 'results', label: t`Guardrails` },
+      { id: 'page', label: t`User view` },
     ]
     const isTest = activeTab === 'test'
+    const versionText =
+      agent.versionPolicy === 'pinned' && agent.pinnedVersion
+        ? `v${agent.pinnedVersion}`
+        : latest
+          ? `v${latest} · ${t`latest`}`
+          : t`latest`
+    const { otherWorkflows, previousStep } = facts
+    const subtitle = [
+      t`AI agent`,
+      agent.agentSlug ? versionText : '',
+      previousStep ? t`after ${previousStep}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    const usedLine =
+      otherWorkflows === null
+        ? ''
+        : otherWorkflows === 0
+          ? t`Not used in other workflows.`
+          : otherWorkflows === 1
+            ? t`Used in 1 other workflow.`
+            : t`Used in ${otherWorkflows} other workflows.`
+    const versionLine = [
+      latest ? t`Latest published is v${latest}.` : '',
+      usedLine,
+    ]
+      .filter(Boolean)
+      .join(' ')
     return (
       <NodePanelShell
         activeTab={activeTab}
         chrome={chrome}
         edited={edited}
         issues={issuesForShell}
-        subtitle={t`AI agent`}
+        subtitle={subtitle}
         tabs={tabs}
         footerActions={
           <Button
@@ -643,13 +712,37 @@ export default function AgentNodeSettingsPanel({
         {activeTab === 'setup' && (
           <>
             <PanelCard
-              description={t`The published agent this step runs, and how it runs.`}
+              description={t`The published agent this step runs.`}
               icon='lucide:bot'
               title={t`Which agent runs here?`}
             >
-              {basicCards}
+              {agentCard}
+              {scopeBlock}
             </PanelCard>
-            <AgentInputsMappingSection node={node} />
+            {agent.agentSlug ? (
+              <PanelCard
+                description={versionLine || undefined}
+                icon='lucide:git-branch'
+                title={t`Agent version`}
+              >
+                {versionCard}
+                {agent.versionPolicy !== 'pinned' && latest ? (
+                  <p className='text-12 text-gray-10'>
+                    {t`Runs v${latest} now and moves to new versions on its own.`}
+                  </p>
+                ) : null}
+              </PanelCard>
+            ) : null}
+            <AgentInputsMappingSection
+              node={node}
+              split
+              extraInputs={
+                <>
+                  {ocrCard}
+                  {formNoteCard}
+                </>
+              }
+            />
             <ConnectionsRouting
               node={node}
               parts={{
@@ -658,6 +751,31 @@ export default function AgentNodeSettingsPanel({
                 routing: false,
               }}
             />
+            <div className='flex flex-col gap-2.5'>
+              <button
+                aria-expanded={moreOpen}
+                className='flex items-center gap-1.5 self-start rounded-lg px-1 py-1 text-13 font-medium text-gray-11 transition-colors hover:text-primary-9 active:scale-[0.98]'
+                type='button'
+                onClick={() => setMoreOpen((o) => !o)}
+              >
+                <Icon
+                  name='lucide:chevron-right'
+                  className={cn(
+                    'size-4 transition-transform duration-200',
+                    moreOpen && 'rotate-90',
+                  )}
+                />
+                {t`More options`}
+              </button>
+              {moreOpen ? (
+                <div className='animate-in fade-in slide-in-from-top-1 flex flex-col gap-2.5 duration-200'>
+                  {timeoutCard}
+                  {autoStartCard}
+                  {apCard}
+                  {openBuilderRow}
+                </div>
+              ) : null}
+            </div>
           </>
         )}
 

@@ -125,35 +125,35 @@ export default function EmailTicketSettings({
         {perAttachment && (
           <>
             {showAttachmentTypes && (
-            <SettingRow
-              hint={t`Only these files become tickets. Emails without one are skipped. Logos and signature images are ignored.`}
-              label={t`Which files`}
-            >
-              <div className='flex flex-wrap gap-2'>
-                {TYPE_GROUPS.map((group) => {
-                  const active = hasGroup(group.extensions)
-                  return (
-                    <button
-                      aria-pressed={active}
-                      key={group.label}
-                      type='button'
-                      className={cn(
-                        'flex items-center gap-1 rounded-full border px-3 py-1 text-[12.5px] transition-colors duration-200 active:scale-[0.98]',
-                        active
-                          ? 'border-primary-9/45 bg-primary-3 text-primary-10'
-                          : 'border-gray-3 bg-surface text-gray-10 hover:border-gray-4 hover:text-gray-12',
-                      )}
-                      onClick={() => toggleGroup(group.extensions)}
-                    >
-                      {active && (
-                        <Icon className='size-3' name='lucide:check' />
-                      )}
-                      {group.label}
-                    </button>
-                  )
-                })}
-              </div>
-            </SettingRow>
+              <SettingRow
+                hint={t`Only these files become tickets. Emails without one are skipped. Logos and signature images are ignored.`}
+                label={t`Which files`}
+              >
+                <div className='flex flex-wrap gap-2'>
+                  {TYPE_GROUPS.map((group) => {
+                    const active = hasGroup(group.extensions)
+                    return (
+                      <button
+                        aria-pressed={active}
+                        key={group.label}
+                        type='button'
+                        className={cn(
+                          'flex items-center gap-1 rounded-full border px-3 py-1 text-[12.5px] transition-colors duration-200 active:scale-[0.98]',
+                          active
+                            ? 'border-primary-9/45 bg-primary-3 text-primary-10'
+                            : 'border-gray-3 bg-surface text-gray-10 hover:border-gray-4 hover:text-gray-12',
+                        )}
+                        onClick={() => toggleGroup(group.extensions)}
+                      >
+                        {active && (
+                          <Icon className='size-3' name='lucide:check' />
+                        )}
+                        {group.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </SettingRow>
             )}
 
             {SHOW_ATTACH_EMAIL && (

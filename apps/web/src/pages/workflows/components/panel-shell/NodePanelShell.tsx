@@ -12,7 +12,10 @@ import cn from '@/utils/cn'
 import type { PanelChrome, PanelIssue, PanelTab } from './types'
 import { ASK_AI_ENABLED } from '../../utils/askAi'
 import StepAiBox from '../ask-ai/StepAiBox'
-import { SectionsOpenByDefault } from '../settings/common/SettingsSection'
+import {
+  SectionsFlat,
+  SectionsOpenByDefault,
+} from '../settings/common/SettingsSection'
 
 interface Props<TabId extends string> {
   activeTab: TabId
@@ -192,10 +195,12 @@ export default function NodePanelShell<TabId extends string>({
             onToggle={() => setAiOpen((o) => !o)}
           />
         )}
-        {/* A tab holds one or two sections; a closed one would look empty. */}
-        <SectionsOpenByDefault.Provider value={true}>
-          {children}
-        </SectionsOpenByDefault.Provider>
+        {/* A tab holds one or two sections, drawn as flat cards: never collapsed. */}
+        <SectionsFlat.Provider value={true}>
+          <SectionsOpenByDefault.Provider value={true}>
+            {children}
+          </SectionsOpenByDefault.Provider>
+        </SectionsFlat.Provider>
       </div>
 
       <footer className='flex shrink-0 items-center gap-2.5 border-t border-gray-3 bg-surface px-5 py-3.5'>

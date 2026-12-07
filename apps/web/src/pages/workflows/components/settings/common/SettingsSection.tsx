@@ -10,6 +10,12 @@ import { SectionTabsContext } from './SectionTabsContext'
  */
 export const SectionsOpenByDefault = createContext(false)
 
+/**
+ * Inside the step panel shell, sections are flat cards: always open, no
+ * collapsing header (the design has no accordions there).
+ */
+export const SectionsFlat = createContext(false)
+
 interface SectionProps {
   children: React.ReactNode
   icon: string
@@ -31,12 +37,28 @@ export default function SettingsSection({
 }: SectionProps) {
   const openByDefault = useContext(SectionsOpenByDefault)
   const activeTab = useContext(SectionTabsContext)
+  const flat = useContext(SectionsFlat)
   const [touched, setTouched] = useState(false)
   // In a tabbed panel each section is its own tab: no header, shown only there.
   if (activeTab !== null)
     return activeTab === title ? (
       <div className={cn('flex flex-col gap-3', className)}>{children}</div>
     ) : null
+  if (flat)
+    return (
+      <section
+        className={cn(
+          'animate-in fade-in slide-in-from-bottom-1 flex shrink-0 flex-col gap-3 rounded-xl border border-gray-3 bg-surface p-4 duration-200',
+          className,
+        )}
+      >
+        <div className='flex items-center gap-2.5'>
+          <Icon className='size-4 shrink-0 text-primary-9' name={icon} />
+          <h3 className='text-14 font-semibold text-gray-13'>{title}</h3>
+        </div>
+        <div className='flex flex-col gap-3'>{children}</div>
+      </section>
+    )
   // Open by default until the person first clicks it; from then on the section's own state decides.
   const open = isOpen || (openByDefault && !touched)
   const toggle = () => {

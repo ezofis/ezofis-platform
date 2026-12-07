@@ -25,6 +25,9 @@ vi.mock('@iconify/react', async (importOriginal) => ({
 }))
 
 const update = vi.fn()
+vi.mock('../agent/useAgentStepFacts', () => ({
+  default: () => ({ otherWorkflows: null, previousStep: '' }),
+}))
 vi.mock('../agent/useAgentNode', () => ({
   default: () => ({
     agent: {

@@ -67,7 +67,7 @@ export default function ChecklistTab({
               />
             </div>
             <button
-              className='text-gray-8 hover:text-red-9 shrink-0 p-1 transition-colors'
+              className='shrink-0 p-1 text-gray-8 transition-colors hover:text-red-9'
               title='Remove item'
               onClick={() => removeItem(item.id)}
             >
@@ -78,7 +78,7 @@ export default function ChecklistTab({
       </div>
 
       <button
-        className='border-gray-6 text-gray-9 hover:bg-blue-2 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed py-2.5 text-13 font-medium transition-all hover:border-primary-9 hover:text-primary-11 active:scale-[0.99]'
+        className='flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-gray-6 py-2.5 text-13 font-medium text-gray-9 transition-all hover:border-primary-9 hover:bg-blue-2 hover:text-primary-11 active:scale-[0.99]'
         onClick={addItem}
       >
         <Icon className='h-4 w-4' name='lucide:plus' />

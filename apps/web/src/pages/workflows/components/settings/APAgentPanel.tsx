@@ -1,20 +1,26 @@
 import type { Node } from '@xyflow/react'
 import type { ReactNode } from 'react'
 import { useLingui } from '@lingui/react/macro'
-import { useEdges } from '@xyflow/react'
+import { useEdges, useStore } from '@xyflow/react'
 import { useRef, useState } from 'react'
 import type { PanelChrome, PanelIssue, PanelTab } from '../panel-shell/types'
 import NodePanelShell from '../panel-shell/NodePanelShell'
 import PanelCard from '../panel-shell/PanelCard'
 import ConnectionsRouting from './common/ConnectionsRouting'
 
-type APTab = 'checks' | 'data' | 'page' | 'results' | 'routes' | 'setup'
+type APTab = 'agent' | 'guardrails' | 'page' | 'setup' | 'tools'
 
 interface Props {
-  /** Processing mode, invoice type, PO matching and master forms. */
-  basicBody: ReactNode
   chrome: PanelChrome
+  /** Which invoice type is picked, for the Agent and Tools tabs. */
+  invoiceType: 'non-po' | 'other' | 'po'
+  /** PO matching (shown for PO invoices). */
+  matchingBody: ReactNode
+  /** Processing mode and invoice type. */
+  modeBody: ReactNode
   node: Node
+  /** Master forms the agent looks things up in (shown for non-PO invoices). */
+  resourcesBody: ReactNode
   /** Scoring weights and the approved / partial thresholds. */
   scoringBody: ReactNode
   scoringIssues: {
@@ -27,19 +33,25 @@ interface Props {
 }
 
 /**
- * The AP Agent step in the tabbed panel. The settings are the same ones the
+ * The AP Agent step in the tabbed panel, with the same tabs as an AI agent
+ * step: Setup, Agent, Tools, Guardrails, User view. The settings are the same ones the
  * section layout shows (APAgentSettingsPanel builds them); only where they
  * sit changes.
  */
 export default function APAgentPanel({
-  basicBody,
   chrome,
+  invoiceType,
+  matchingBody,
+  modeBody,
   node,
+  resourcesBody,
   scoringBody,
   scoringIssues,
   validationBody,
 }: Props) {
   const { t } = useLingui()
+  const isPO = invoiceType === 'po'
+  const isNonPO = invoiceType === 'non-po'
   const liveEdges = useEdges()
   const [activeTab, setActiveTab] = useState<APTab>('setup')
   const data = (node.data || {}) as Record<string, unknown>
@@ -52,33 +64,42 @@ export default function APAgentPanel({
   if (weightCount > 0 && totalWeight !== 100)
     issues.push({
       message: t`make the scoring weights add up to 100% (now ${totalWeight}%)`,
-      tab: 'results',
+      tab: 'guardrails',
     })
   if (isThresholdInvalid)
     issues.push({
       message: t`set Partial match below Approved`,
-      tab: 'results',
+      tab: 'guardrails',
     })
   if (routeCount === 0)
     issues.push({
       message: t`connect it to the next step`,
-      tab: 'routes',
+      tab: 'guardrails',
     })
 
+  const syncOn = Boolean(
+    (data.endSync as { enabled?: boolean } | undefined)?.enabled,
+  )
   const tabs: PanelTab<APTab>[] = [
-    { id: 'setup', label: t`Setup` },
-    { id: 'checks', label: t`Checks` },
-    { id: 'results', label: t`Results` },
-    { id: 'page', label: t`Page` },
-    {
-      id: 'data',
-      label: t`Update data`,
-      state: (data.endSync as { enabled?: boolean } | undefined)?.enabled
-        ? 'done'
-        : 'off',
-    },
-    { count: routeCount, id: 'routes', label: t`Routes` },
+    { id: 'setup', label: t`Setup`, state: syncOn ? 'done' : undefined },
+    { id: 'agent', label: t`Agent` },
+    { id: 'tools', label: t`Tools` },
+    { count: routeCount, id: 'guardrails', label: t`Guardrails` },
+    { id: 'page', label: t`User view` },
   ]
+  const previousStep = useStore((state) => {
+    const edge = state.edges.find((e) => e.target === node.id)
+    const source = edge ? state.nodeLookup.get(edge.source) : undefined
+    return source ? String(source.data?.label || '') : ''
+  })
+  const subtitle = previousStep
+    ? t`AP agent · after ${previousStep}`
+    : t`AP agent · reads and matches invoices`
+  const nothingHere = (text: string) => (
+    <p className='rounded-xl border border-dashed border-gray-4 bg-surface p-4 text-13 text-gray-10'>
+      {text}
+    </p>
+  )
 
   return (
     <NodePanelShell
@@ -86,20 +107,47 @@ export default function APAgentPanel({
       chrome={chrome}
       edited={edited}
       issues={issues}
-      subtitle={t`AP agent · reads and matches invoices`}
+      subtitle={subtitle}
       tabs={tabs}
       onTabChange={setActiveTab}
     >
       {activeTab === 'setup' && (
-        <div className='flex flex-col gap-3'>{basicBody}</div>
+        <>
+          <div className='flex flex-col gap-3'>{modeBody}</div>
+          <ConnectionsRouting
+            node={node}
+            parts={{
+              dataIntegration: true,
+              requestPage: false,
+              routing: false,
+            }}
+          />
+        </>
       )}
 
-      {activeTab === 'checks' && (
-        <div className='flex flex-col gap-3'>{validationBody}</div>
-      )}
+      {activeTab === 'agent' &&
+        (isPO ? (
+          <div className='flex flex-col gap-3'>{matchingBody}</div>
+        ) : (
+          nothingHere(
+            t`How the agent matches invoices to purchase orders. Shown when Processing Mode on Setup is PO Invoices.`,
+          )
+        ))}
 
-      {activeTab === 'results' && (
-        <div className='flex flex-col gap-3'>{scoringBody}</div>
+      {activeTab === 'tools' &&
+        (isNonPO ? (
+          <div className='flex flex-col gap-3'>{resourcesBody}</div>
+        ) : (
+          nothingHere(
+            t`The master forms the agent looks things up in. Shown when Processing Mode on Setup is Non-PO.`,
+          )
+        ))}
+
+      {activeTab === 'guardrails' && (
+        <>
+          <div className='flex flex-col gap-3'>{validationBody}</div>
+          <div className='flex flex-col gap-3'>{scoringBody}</div>
+        </>
       )}
 
       {activeTab === 'page' && (
@@ -109,18 +157,11 @@ export default function APAgentPanel({
         />
       )}
 
-      {activeTab === 'data' && (
-        <ConnectionsRouting
-          node={node}
-          parts={{ dataIntegration: true, requestPage: false, routing: false }}
-        />
-      )}
-
-      {activeTab === 'routes' && (
+      {activeTab === 'guardrails' && (
         <PanelCard
           description={t`Where the request goes for each result.`}
           icon='lucide:git-branch'
-          title={t`Routes`}
+          title={t`Outcome routing`}
         >
           <ConnectionsRouting
             node={node}

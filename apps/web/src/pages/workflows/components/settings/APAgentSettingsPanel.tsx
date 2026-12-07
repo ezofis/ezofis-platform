@@ -482,7 +482,7 @@ export default function APAgentSettingsPanel({
     nodeData.matterSource,
   ])
 
-  const basicBody = (
+  const modeBody = (
     <>
       {/* Processing Mode */}
       <div className='space-y-3 rounded-xl bg-surface p-4 shadow-sm'>
@@ -539,7 +539,10 @@ export default function APAgentSettingsPanel({
           ))}
         </div>
       </div>
-
+    </>
+  )
+  const matchingBody = (
+    <>
       {/* Matching Strategy */}
       {isPO && (
         <div className='animate-in fade-in slide-in-from-top-1 space-y-3 rounded-xl bg-surface p-4 shadow-sm duration-300'>
@@ -631,8 +634,10 @@ export default function APAgentSettingsPanel({
           />
         </div>
       )}
-
-      {/* Master Resources */}
+    </>
+  )
+  const resourcesBody = (
+    <>
       {isNonPO && (
         <div className='animate-in fade-in slide-in-from-top-1 space-y-3 rounded-xl bg-surface p-4 shadow-sm duration-300'>
           <div className='flex items-center gap-2.5 px-0.5'>
@@ -667,6 +672,13 @@ export default function APAgentSettingsPanel({
           </div>
         </div>
       )}
+    </>
+  )
+  const basicBody = (
+    <>
+      {modeBody}
+      {matchingBody}
+      {resourcesBody}
     </>
   )
 
@@ -1157,9 +1169,12 @@ export default function APAgentSettingsPanel({
   if (chrome && currentNode)
     return (
       <APAgentPanel
-        basicBody={basicBody}
         chrome={chrome}
+        invoiceType={isPO ? 'po' : isNonPO ? 'non-po' : 'other'}
+        matchingBody={matchingBody}
+        modeBody={modeBody}
         node={currentNode}
+        resourcesBody={resourcesBody}
         scoringBody={scoringBody}
         validationBody={validationBody}
         scoringIssues={{

@@ -181,7 +181,7 @@ export default function GoogleDriveSettingsPanel({
         >
           <div className='flex flex-col gap-2.5 py-1'>
             <div className='flex items-center gap-2.5 px-1 pb-1'>
-              <Icon className='text-blue-10 h-4 w-4' name='lucide:cloud' />
+              <Icon className='h-4 w-4 text-blue-10' name='lucide:cloud' />
               <div className='flex flex-col space-y-1'>
                 <span className='text-13 font-medium text-gray-12'>
                   Storage Settings

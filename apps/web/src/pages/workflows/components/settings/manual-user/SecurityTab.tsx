@@ -84,7 +84,7 @@ export default function SecurityTab({
     <div className='flex flex-col gap-2.5'>
       <div className='space-y-3 rounded-xl bg-surface-muted p-3'>
         <div className='flex items-center gap-2.5 px-1'>
-          <Icon className='text-purple-10 h-4 w-4' name='lucide:edit-3' />
+          <Icon className='h-4 w-4 text-purple-10' name='lucide:edit-3' />
           <div className='flex flex-col space-y-1'>
             <span className='text-13 font-medium text-gray-12'>
               Editable Fields
@@ -116,7 +116,7 @@ export default function SecurityTab({
 
       <div className='space-y-3 rounded-xl bg-surface-muted p-3'>
         <div className='flex items-center gap-2.5 px-1'>
-          <Icon className='text-blue-10 h-4 w-4' name='lucide:eye' />
+          <Icon className='h-4 w-4 text-blue-10' name='lucide:eye' />
           <div className='flex flex-col space-y-1'>
             <span className='text-13 font-medium text-gray-12'>
               Visible Fields
@@ -239,7 +239,8 @@ function AccessRuleEditor({
                       }
                       onChange={(val) =>
                         updateRule(rule.id, {
-                          visibilityMode: (val?.id as 'HIDE' | 'SHOW') ?? 'HIDE',
+                          visibilityMode:
+                            (val?.id as 'HIDE' | 'SHOW') ?? 'HIDE',
                         })
                       }
                     />
@@ -296,7 +297,9 @@ function AccessRuleEditor({
                     placeholder='Select user...'
                     searchable
                     value={
-                      availableUsers.find((o) => String(o.id) === rule.userId) ||
+                      availableUsers.find(
+                        (o) => String(o.id) === rule.userId,
+                      ) ||
                       userOptions.find((o) => String(o.id) === rule.userId) ||
                       null
                     }
@@ -320,7 +323,8 @@ function AccessRuleEditor({
                       }
                       onChange={(val) =>
                         updateRule(rule.id, {
-                          visibilityMode: (val?.id as 'HIDE' | 'SHOW') ?? 'HIDE',
+                          visibilityMode:
+                            (val?.id as 'HIDE' | 'SHOW') ?? 'HIDE',
                         })
                       }
                     />
@@ -361,7 +365,7 @@ function AccessRuleEditor({
               </div>
             )}
             <button
-              className='text-gray-8 hover:text-red-9 mt-1 shrink-0 p-1.5 transition-colors'
+              className='mt-1 shrink-0 p-1.5 text-gray-8 transition-colors hover:text-red-9'
               title='Remove rule'
               type='button'
               onClick={() => removeRule(rule.id)}
@@ -372,7 +376,7 @@ function AccessRuleEditor({
         )
       })}
       <button
-        className='border-gray-6 text-gray-9 hover:bg-blue-2 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed py-2 text-12 font-medium transition-all hover:border-primary-9 hover:text-primary-11 active:scale-[0.99]'
+        className='flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-gray-6 py-2 text-12 font-medium text-gray-9 transition-all hover:border-primary-9 hover:bg-blue-2 hover:text-primary-11 active:scale-[0.99]'
         type='button'
         onClick={addRule}
       >

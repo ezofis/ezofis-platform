@@ -159,7 +159,7 @@ const CustomEdge = ({
           onMouseLeave={handleMouseLeave}
         >
           <button
-            className='text-gray-9 flex h-6 w-6 items-center justify-center rounded-full border border-gray-3 bg-surface shadow-sm transition-all hover:scale-110 hover:border-red-9 hover:bg-red-1 hover:text-red-9'
+            className='flex h-6 w-6 items-center justify-center rounded-full border border-gray-3 bg-surface text-gray-9 shadow-sm transition-all hover:scale-110 hover:border-red-9 hover:bg-red-1 hover:text-red-9'
             title='Delete connection'
             onClick={onDeleteClick}
           >
