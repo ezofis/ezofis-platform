@@ -1,0 +1,59 @@
+# Chat agents: conversational form filling (proposed, phase 0)
+
+Built: the `chat` agent type and Try it (below). Not built: the runtime calls. Plan: `docs/plans/conversational-form-plan.md`.
+
+## Agent type and Try it
+
+- `kind: chat`, with `chat.max_follow_ups` (0 to 10, default 3). `POST /agent-builder/agents` takes `kind: "chat"`; the draft section `chat` reads and writes `{max_follow_ups}`.
+- Try it: the first turn takes `form` (the field list below). The answer adds `chat: {reply, values, missing, matches, notes, checks, follow_ups_left}`.
+- A test case saved from Try it keeps `form` and `today`, so it can be run again.
+
+## Calls
+
+All under the API, for the signed-in user (app or portal). The agent comes from the form's settings; the request never names it.
+
+| Call | Does |
+|---|---|
+| `POST /api/chat-forms/{workflowId}/conversations` | First turn: `{message, files?}` |
+| `POST /api/chat-forms/conversations/{id}/turns` | Next turn: `{message?, files?, values, edited[]}` |
+| `GET /api/chat-forms/conversations/{id}` | The current turn (`running`, `done` or `failed`) |
+
+`values` is the form as it is on screen. `edited` lists field ids the user changed; the server drops any agent value for them.
+
+## What the agent receives
+
+- `inputs.form`: fields as `{id, label, type, required, options?, columns?, help?}`. Hidden, read-only, calculated, signature and layout fields are left out.
+- `inputs.values`, `inputs.message`, `inputs.conversation` (as Try it), `inputs.today`.
+- Attached files as documents. A chat agent always reads documents, without declaring `inputs.documents`.
+- Platform instructions, added before the agent's own:
+  - Fill as much as possible on every turn.
+  - Pick a listed option when the words point to it; write titles and summaries from what was said.
+  - Never invent names, numbers, codes or dates.
+  - If several records fit and the user named none, pick none and offer them as matches.
+
+## What the agent returns
+
+The output schema is generated from the form, so agents define none.
+
+```json
+{
+  "reply": "up to two sentences",
+  "values": {"<fieldId>": "…", "<tableId>": [{"<columnId>": "…"}]},
+  "matches": [{"field": "<fieldId>", "row": 0, "options": [{"label": "…", "values": {"<columnId>": "…"}}]}],
+  "notes": [{"text": "…", "source": "rule book or table name"}]
+}
+```
+
+## What the API answers
+
+`{status, turn, followUpsLeft, reply, values, missing[], matches[], notes[], checks[]}`
+
+- `missing` is computed by the server from the form and its rules, including empty required table cells. The model's own list is not used.
+- `values` that are not valid for the field (unknown option, bad date) are dropped.
+- `checks`: `{id, name, outcome: passed|failed|skipped|errored, severity, message}`. Only `passed` may be shown as passed; a check skipped for lack of data shows nothing.
+- A failed business check never triggers an agent retry and never blocks submit. Retries are only for output that does not fit the schema.
+- On submit, the latest check results are saved on the request for approvers.
+
+## Limits
+
+Follow-ups per conversation (agent setting, default 3), conversations per user per day, file count and size. Portal visitors: only the agent's tables, rule books and documents; every other data or outbound tool is refused by the server.

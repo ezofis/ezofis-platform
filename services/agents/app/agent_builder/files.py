@@ -181,7 +181,8 @@ async def prepare_inputs(definition: Any, inputs: dict[str, Any], run_files: Opt
     from app.agent_builder.docprep import textlayer as tl
 
     files = inputs.get("files")
-    if not definition.inputs.documents or inputs.get("documents") or not files:
+    reads = definition.inputs.documents or definition.kind == "chat"  # a chat agent always reads what the person attaches
+    if not reads or inputs.get("documents") or not files:
         return inputs
     token = current_run_files.set(run_files) if run_files is not None else None
     try:

@@ -12,14 +12,16 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import date
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.agent_builder import step_sentences
+from app.agent_builder import chat, step_sentences
 from app.agent_builder.api import RunBody, _body, _prepare_run_inputs, build_runner, get_actor, get_repo
 from app.agent_builder.api_common import DEFAULT_ROUTE_ACTIONS, ENDPOINT_ROUTES, Actor
+from app.agent_builder.definition import definition_from_dict
 from app.agent_builder.eval_api import _agent_or_404, _clean_expected, _clean_notes, _fail, _log, _tags, case_view, store_for
 from app.agent_builder.files import current_run_files
 from app.agent_builder.run_panel_api import _clean_inputs, _clean_name
@@ -48,6 +50,7 @@ class TryBody(BaseModel):
     fields: Optional[dict[str, Any]] = None
     files: Optional[list[dict[str, Any]]] = None
     target: str = "draft"
+    form: Optional[list[dict[str, Any]]] = Field(default=None, max_length=200)  # chat agents: the form to fill
 
 
 class TurnBody(BaseModel):
@@ -105,6 +108,17 @@ def ran_view(target: str, v: dict[str, Any]) -> dict[str, Any]:
     return {"target": target, "version": {"id": str(v["id"]), "number": n, "state": v["state"]}, "label": label}
 
 
+def _chat_form(raw: Optional[list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """The form a chat test fills, checked before anything runs."""
+    try:
+        form = chat.parse_form(raw)
+    except ValueError:
+        raise _fail(422, "invalid", "The form could not be read.") from None
+    if not form:
+        raise _fail(422, "invalid", "Choose a form for this chat agent to fill.")
+    return [f.model_dump(exclude_none=True) for f in form]
+
+
 def checks_from_steps(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The checks of the final attempt, one line each. Earlier attempts (before a repair) are not shown."""
     last = next((s for s in reversed(steps) if s.get("kind") == "validator"), None)
@@ -132,6 +146,8 @@ def _summary(status: str, output: Optional[dict[str, Any]], checks: list[dict[st
 
 async def _run_turn(request: Request, tenant_id: str, actor: Actor, store: Any, repo: Any, session: TrySession, version: dict[str, Any],
                     given: dict[str, Any], agent: dict[str, Any]) -> dict[str, Any]:
+    if session.form is not None:  # kept with the turn, so a saved test case can be run again
+        given = {**given, "form": session.form, "today": date.today().isoformat()}
     inputs = dict(given)
     if session.turns:
         inputs["conversation"] = conversation(session)
@@ -159,12 +175,19 @@ async def _run_turn(request: Request, tenant_id: str, actor: Actor, store: Any, 
     summary = _summary(status, output, checks)
     if "token_budget_exceeded" in str(env.get("error") or ""):
         summary = "The agent reached its reading limit before it finished. Raise the reading limit on the Overview tab, then try again."
-    return {"session": session.id, "turn": len(session.turns), "ran": ran_view(session.target, version), "status": status,
+    answer = {"session": session.id, "turn": len(session.turns), "ran": ran_view(session.target, version), "status": status,
             "summary": summary, "output": output, "checks": checks,
             "steps": [x for x in (step_sentences.sentence_for_step(s) for s in steps) if x][:40],
             "follow_up_allowed": len(session.turns) < MAX_TURNS, "expires_in_minutes": TTL_S // 60,
             "admin": {"run_id": env.get("run_id"), "tokens_in": u.get("tokens_in"), "tokens_out": u.get("tokens_out"), "ms": u.get("latency_ms"),
                       "model": env.get("model")}}
+    if session.form is not None:
+        view = chat.turn_view(definition_from_dict(version["definition"]), chat.parse_form(session.form), output, steps, len(session.turns))
+        answer["chat"] = view
+        answer["follow_up_allowed"] = answer["follow_up_allowed"] and view["follow_ups_left"] > 0
+        answer["checks"] = [{"text": c["message"] or c["name"], "ok": c["outcome"] == "passed", "severity": "warning"}
+                            for c in view["checks"] if c["outcome"] != "skipped"]
+    return answer
 
 
 def _running_view(session: TrySession) -> dict[str, Any]:
@@ -225,11 +248,13 @@ async def tryapi_start(tenant_id: str, slug: str, request: Request, actor: Actor
         raise _fail(409, "archived", "This agent is archived.")
     given = _given(body.message, body.fields, body.files)
     version = await _target_version(store, agent, body.target)
+    form = _chat_form(body.form) if version["definition"].get("kind") == chat.KIND else None
     sessions = sessions_for(request.app.state)
     if sessions.full():
         raise HTTPException(status_code=429, detail={"error": "too_many_tries", "detail": "Too many tests are open. Try again in a minute."}, headers={"Retry-After": "30"})
     _check_capacity(sessions, tenant_id)
     session = sessions.start(tenant_id, actor.id, slug, body.target, str(version["id"]))
+    session.form = form
     try:
         return {"try": await _start_turn(request, tenant_id, actor, store, repo, session, version, given, agent)}
     except Exception:

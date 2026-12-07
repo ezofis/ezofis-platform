@@ -56,6 +56,7 @@ export interface CreateAgentInput {
   accepts: AgentAccepts
   name: string
   purpose: string
+  kind?: 'chat'
 }
 
 export interface CreatedAgent {

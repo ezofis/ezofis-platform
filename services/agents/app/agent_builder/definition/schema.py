@@ -346,12 +346,16 @@ def _resolve_schema_path(schema: dict[str, Any], dotted: str) -> bool:
     return True
 
 
+class ChatSpec(_Strict):
+    max_follow_ups: int = Field(3, ge=0, le=10)
+
+
 class AgentDefinition(_Strict):
     agent: str  # slug
     version: Optional[int] = Field(None, ge=1)
     name: Optional[str] = None
     description: str = ""
-    kind: Literal["extract", "classify", "decide", "generate"] = "extract"
+    kind: Literal["extract", "classify", "decide", "generate", "chat"] = "extract"
     model: ModelSpec = Field(default_factory=ModelSpec)
     instructions: str = Field(min_length=1)
     skills: list[Skill] = Field(default_factory=list)
@@ -375,6 +379,7 @@ class AgentDefinition(_Strict):
     validators: list[Validator] = Field(default_factory=list)
     on_failure: OnFailure = Field(default_factory=OnFailure)
     display: Optional[DisplaySpec] = None
+    chat: Optional[ChatSpec] = None  # chat agents only; None (not a default object) keeps other agents' content hash
 
     @field_validator("agent")
     @classmethod

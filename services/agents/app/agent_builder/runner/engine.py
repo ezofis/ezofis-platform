@@ -29,6 +29,7 @@ from jsonschema.exceptions import SchemaError
 
 from app.agent_builder import observability
 from app.agent_builder.contracts import NullValidator, Validator, ValidatorFactory, rule_is_active
+from app.agent_builder import chat
 from app.agent_builder.definition import AgentDefinition, definition_from_dict
 from app.agent_builder.display import INSIGHT_MAX, resolve_display
 from app.agent_builder.overrides import apply_overrides, resolve_optional_records
@@ -185,6 +186,8 @@ class AgentRunner:
         if overrides:  # per-node note / validator severity (already validated by the caller): an in-memory copy, the version is untouched
             definition = apply_overrides(definition, overrides)
         definition = resolve_optional_records(definition)  # an optional master the workflow did not choose is not offered
+        if definition.kind == chat.KIND:  # the form decides the output; checks inform and never retry
+            definition = chat.for_run(definition, inputs)
         if budget_cap:  # a run asked by another agent starts with at most what is left of the asker's budget (tools/agent.py)
             definition = _with_budget_cap(definition, budget_cap)
         correlation_id = correlation_id or uuid.uuid4().hex

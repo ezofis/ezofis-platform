@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useSearch } from '@tanstack/react-router'
 import { type ChangeEvent, useRef, useState } from 'react'
 import type { StatusMap } from '@/pages/requests/components/request/components/agent-result/agentResultModel'
+import formApi from '@/api/form/form'
+import { getPublishedFormsByType } from '@/api/form/queries'
 import {
   agentEvaluationApi,
   agentEvaluationKeys,
@@ -15,12 +17,15 @@ import {
 } from '@/api/v6/agentTry'
 import Button from '@/components/base/button/Button'
 import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
+import InputSelect from '@/components/base/inputs/InputSelect'
 import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
 import { humanize } from '@/pages/requests/components/request/components/agent-result/agentResultModel'
 import AgentResultView from '@/pages/requests/components/request/components/agent-result/AgentResultView'
 import type { AgentTabSearch } from './tryCaseSearch'
 import useAgentsModule from '../useAgentsModule'
+import ChatAnswer from './ChatAnswer'
+import { toChatForm } from './chatForm'
 import { TryAdminFacts, TryChecks, TrySteps } from './TryChecks'
 import {
   fieldsFromValues,
@@ -61,6 +66,26 @@ export default function TryItTab({ slug }: { slug: string }) {
   const [view, setView] = useState<View>('result')
   const [target, setTarget] = useState<TryTarget>('draft')
   const fileInput = useRef<HTMLInputElement>(null)
+  const [formChoice, setFormChoice] = useState<null | {
+    id: string
+    name: string
+  }>(null)
+
+  // A chat agent fills a form, so its test needs one.
+  const isChat = Boolean(inputs.data?.chat)
+  const forms = useQuery({
+    ...getPublishedFormsByType('WORKFLOW'),
+    enabled: isChat,
+  })
+  const chatForm = useQuery({
+    enabled: isChat && Boolean(formChoice),
+    queryKey: ['agent-try-form', formChoice?.id],
+    queryFn: async () => {
+      const { data, error } = await formApi.getFormDataById(formChoice!.id)
+      if (error) throw new Error(error)
+      return toChatForm(data?.formJson ?? data)
+    },
+  })
 
   // A case's inputs are the draft's test data: reading them needs `edit`.
   const search = useSearch({ strict: false }) as AgentTabSearch
@@ -84,14 +109,19 @@ export default function TryItTab({ slug }: { slug: string }) {
   )
 
   const fields = fieldsFromValues(values)
-  const ready = hasInput({ fields, files: files.length, message })
+  const ready =
+    hasInput({ fields, files: files.length, message }) &&
+    (!isChat || Boolean(chatForm.data?.length))
   const last = s.turns[s.turns.length - 1]
   const fieldNames = fieldsToShow(inputs.data?.fields ?? [], values)
   const acceptsFiles = inputs.data?.acceptsFiles ?? false
 
   const run = (to: TryTarget = target) => {
     setTarget(to)
-    void s.send({ fields, message }, { files, target: to })
+    void s.send(
+      { fields, form: isChat ? chatForm.data : undefined, message },
+      { files, target: to },
+    )
   }
 
   const sendFollowUp = async () => {
@@ -170,6 +200,28 @@ export default function TryItTab({ slug }: { slug: string }) {
 
       <div className='grid gap-4 lg:grid-cols-2'>
         <section aria-label={t`Input`} className='space-y-3'>
+          {isChat ? (
+            <InputSelect
+              disabled={!canRun}
+              label={t`Form to fill`}
+              loading={forms.isLoading || chatForm.isFetching}
+              placeholder={t`Choose a form`}
+              value={formChoice}
+              searchable
+              options={(forms.data ?? []).map((f) => ({
+                id: String(f.formId),
+                name: f.name,
+              }))}
+              onChange={(o) =>
+                setFormChoice(o ? { id: String(o.id), name: o.name } : null)
+              }
+            />
+          ) : null}
+          {isChat && chatForm.data && !chatForm.data.length ? (
+            <p className='text-13 text-red-11' role='alert'>
+              {t`This form has no fields a chat can fill.`}
+            </p>
+          ) : null}
           <InputTextarea
             disabled={!canRun}
             label={t`Message`}
@@ -327,7 +379,12 @@ export default function TryItTab({ slug }: { slug: string }) {
               ) : null}
 
               {view === 'result' ? (
-                last.answer.status === 'failed' ? null : (
+                last.answer.status === 'failed' ? null : last.answer.chat ? (
+                  <ChatAnswer
+                    form={s.turns[0].input.form ?? []}
+                    view={last.answer.chat}
+                  />
+                ) : (
                   <AgentResultView
                     run={toEnvelope(slug, last.answer)}
                     schema={
@@ -359,14 +416,15 @@ export default function TryItTab({ slug }: { slug: string }) {
                         ) : null}
                       </div>
                       <div className='w-fit max-w-[85%] rounded-2xl rounded-bl-sm bg-gray-3 px-3 py-2 text-13 text-gray-12'>
-                        {turn.answer.summary}
+                        {turn.answer.chat?.reply || turn.answer.summary}
                       </div>
                     </li>
                   ))}
                 </ol>
               )}
 
-              {view === 'conversation' && last.answer.followUpAllowed ? (
+              {(view === 'conversation' || last.answer.chat) &&
+              last.answer.followUpAllowed ? (
                 <div className='flex items-end gap-2'>
                   <InputTextarea
                     className='flex-1'
@@ -388,7 +446,7 @@ export default function TryItTab({ slug }: { slug: string }) {
                 </div>
               ) : null}
 
-              <TryChecks answer={last.answer} />
+              {last.answer.chat ? null : <TryChecks answer={last.answer} />}
               <TrySteps steps={last.answer.steps} />
               <TryAdminFacts answer={last.answer} />
               {canSave && s.hasSession() && last.answer.status !== 'failed' ? (
