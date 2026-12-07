@@ -4,10 +4,12 @@ import {
   type EdgeProps,
   getBezierPath,
   useReactFlow,
+  useStore,
 } from '@xyflow/react'
 import { useRef, useState } from 'react'
 import Icon from '@/components/base/icon/Icon'
 import useWorkflowStore from '../../stores/useWorkflowStore'
+import AddStepTip from './AddStepTip'
 
 const CustomEdge = ({
   id,
@@ -25,6 +27,8 @@ const CustomEdge = ({
   )
   const { setEdges } = useReactFlow()
   const [isHovered, setIsHovered] = useState(false)
+  // The first line on the canvas carries the one-time "add a step" tip.
+  const isFirstEdge = useStore((s) => s.edges[0]?.id === id)
   const hoverTimerRef = useRef<NodeJS.Timeout | null>(null)
   const [edgePath, labelX, labelY] = getBezierPath({
     sourcePosition,
@@ -132,6 +136,7 @@ const CustomEdge = ({
             position: 'absolute',
             transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
             transition: 'opacity 0.2s ease-in-out',
+            zIndex: isFirstEdge ? 10 : undefined,
           }}
           onMouseEnter={handleMouseEnter}
           onMouseLeave={handleMouseLeave}
@@ -143,6 +148,7 @@ const CustomEdge = ({
           >
             <Icon className='h-5 w-5 stroke-[3px]' name='lucide:plus' />
           </button>
+          {isFirstEdge && workflowStatus === 'draft' && <AddStepTip />}
         </div>
 
         {/* Delete Button - End (Near Target) */}
