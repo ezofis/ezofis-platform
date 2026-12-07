@@ -12,6 +12,7 @@ import Icon from '@/components/base/icon/Icon'
 import cn from '@/utils/cn'
 import useWorkflowStore from '../../stores/useWorkflowStore'
 import { countStepIssues, getStepKind } from '../../utils/stepIssues'
+import useStepKindHints from './useStepKindHints'
 import useStepKindLabels from './useStepKindLabels'
 
 const CustomNode = ({ data, id, selected }: NodeProps) => {
@@ -30,6 +31,10 @@ const CustomNode = ({ data, id, selected }: NodeProps) => {
     (kind && kindLabels[kind]) ||
     (data.subLabel as string) ||
     t`Click to configure`
+  const kindHints = useStepKindHints()
+  const hint = kind ? kindHints[kind] : ''
+  const fixLine =
+    fixCount === 1 ? t`1 thing to finish.` : t`${fixCount} things to finish.`
   const { screenToFlowPosition, setNodes } = useReactFlow()
   const { activeNodeId, openChangeMenu } = useWorkflowStore((state) => state)
   const isActive = id === activeNodeId
@@ -89,6 +94,18 @@ const CustomNode = ({ data, id, selected }: NodeProps) => {
             <Icon className='size-3.5' name='lucide:triangle-alert' />
             {t`${fixCount} to fix`}
           </span>
+        </div>
+      )}
+
+      {/* What this step does, shown when the pointer rests on it */}
+      {(hint || fixCount > 0) && !selected && (
+        <div
+          className='pointer-events-none absolute bottom-full left-1/2 z-30 mb-3 w-max max-w-[260px] -translate-x-1/2 translate-y-1 rounded-lg bg-gray-13 px-3 py-2 text-12 leading-snug text-gray-1 opacity-0 shadow-lg transition-all delay-0 duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-hover:delay-500'
+          role='tooltip'
+        >
+          {hint}
+          {hint && fixCount > 0 ? ' ' : ''}
+          {fixCount > 0 && <span className='font-semibold'>{fixLine}</span>}
         </div>
       )}
 
