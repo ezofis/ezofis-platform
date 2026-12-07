@@ -686,7 +686,7 @@ const AddNodeMenu = () => {
           <div className='shrink-0 p-4 pb-2'>
             <div className='relative'>
               <Input
-                className='w-full rounded-xl border-transparent bg-surface-muted py-2.5 text-sm transition-all focus:border-primary-8 focus:bg-surface focus:ring-2 focus:ring-primary-4'
+                className='w-full'
                 placeholder='Search apps, tools, or logic...'
                 value={search}
                 leftSection={
