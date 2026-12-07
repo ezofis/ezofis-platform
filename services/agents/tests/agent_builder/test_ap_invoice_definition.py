@@ -30,7 +30,7 @@ DECISIONS = ["MATCHED", "PARTIALLY_MATCHED", "NOT_MATCHED", "DUPLICATE", "NON_IN
 MODEL_KEYS = {"doc_type", "reason", "ai_insight", "confidence", "invoice", "po", "vendor_similarity", "terms", "duplicate", "vendor_check"}
 COMPUTED_KEYS = {"decision", "ap_label", "ap_payment_terms", "ap_extracted", "ap_result", "ap_inv_amount", "ap_total_delta", "ap_total_score",
                  "ap_vendor_score", "ap_has_line_rows", "ap_line_average", "ap_score_raw", "ap_score", "po_decision", "ap_field_matching",
-                 "ap_line_matching", "ap_po_row", "ap_terms_raw", "ap_due_from_terms", "ap_due_date", "ap_supplier_status",
+                 "ap_line_matching", "ap_po_row", "ap_terms_raw", "ap_date_order", "ap_due_from_terms", "ap_due_date", "ap_po_date", "ap_supplier_status",
                  "ap_vendor_master_status", "ap_supplier_validation", "ap_invoice_errors", "ap_missing_lines", "ap_back_order", "ap_checked_decision",
                  "ap_duplicate_of"}
 TOOL_KEYS = {"searches"}  # filled by the platform from the run's search_tickets calls (``from_tool``)
@@ -172,6 +172,9 @@ def test_output_schema_model_part_and_computed_part():
     assert set(line) == {"item_no", "description", "quantity", "uom", "rate", "line_amount", "po_line", "description_similarity"}
     po_lines = model["properties"]["po"]["properties"]["lines"]["items"]["properties"]
     assert set(po_lines) == {"item_no", "description", "quantity", "uom", "rate", "line_amount"}  # line_no is numbered by the platform
+    # Dates: the model writes them as printed; the platform converts the invoice date.
+    header = model["properties"]["invoice"]["properties"]
+    assert "invoice_date_iso" not in header and {"invoice_date", "due_date", "po_date"} <= set(header)
 
 
 def test_output_fields_skill_lists_every_key_the_model_sends():
@@ -644,11 +647,15 @@ async def test_payment_terms_and_due_date_equal_the_old_rules(printed, basis, da
     assert done["ap_result"]["Extracted Invoice JSON"]["invoice_header"]["Due Date"] == pt["due_date"]
 
 
-async def test_due_date_falls_back_to_the_printed_one_and_po_terms_are_used():
+async def test_a_printed_due_date_wins_as_yyyy_mm_dd_and_po_terms_are_used():
     out = invoice_output()
-    out["invoice"].update(invoice_date_iso="", due_date="15/12/2026")
+    out["invoice"].update(invoice_date="", due_date="15/12/2026")
     done = await V.finalized(out)
-    assert done["ap_due_date"] == "15/12/2026"
+    assert done["ap_due_date"] == "2026-12-15"
+    out = invoice_output()  # printed due date and terms disagree (2026-12-01 from Net 30): the printed one is shown
+    out["invoice"]["due_date"] = "03/12/2026"
+    done = await V.finalized(out)
+    assert done["ap_due_date"] == "2026-12-03" and done["ap_result"]["payment_terms"]["due_date"] == "2026-12-03"
     out = invoice_output()
     out["invoice"]["terms"] = ""  # the PO's terms (Net 30) are used, as the old agent does
     done = await V.finalized(out)
@@ -809,3 +816,37 @@ def test_duplicate_search_is_required_and_buyer_has_a_rule():
     text = (BUILTIN_DIR / AGENT / "output.schema.json").read_text(encoding="utf-8")
     assert "buying company" in text
     assert "`buyer`" in (BUILTIN_DIR / AGENT / "skills" / "read-invoice.md").read_text(encoding="utf-8")
+
+
+# ------------------------------------------------------------------ dates: printed by the model, converted by the platform (day first)
+@pytest.mark.parametrize(
+    "printed, due, po_date, invoice_iso, due_iso, po_iso",
+    [
+        ("12/05/26", "", "", "2026-05-12", "2026-06-11", None),          # both parts <= 12: day first; due = + Net 30
+        ("05/20/26", "06/20/26", "", "2026-05-20", "2026-06-20", None),  # 20 cannot be a month: month first for every date
+        ("12/05/26", "01/06/27", "", "2026-05-12", "2027-06-01", None),  # nothing shows the order: day first for both
+        ("12/05/26", "25/05/26", "", "2026-05-12", "2026-05-25", None),  # the due date shows day first
+        ("05-Dec-26", "", "Nov 5, 2026", "2026-12-05", "2027-01-04", "2026-11-05"),
+        ("2026-12-05", "2027-01-06", "2026-11-05", "2026-12-05", "2027-01-06", "2026-11-05"),
+        ("", "", "", "", None, None),
+        ("31/02/26", "", "", "", None, None),                            # not a real date: empty, no due date
+    ],
+)
+async def test_dates_are_converted_by_one_fixed_rule(printed, due, po_date, invoice_iso, due_iso, po_iso):
+    out = invoice_output()
+    out["invoice"].update(invoice_date=printed, due_date=due, po_date=po_date, invoice_date_iso="model guess ignored")
+    done = await V.finalized(out)
+    assert done["invoice"]["invoice_date_iso"] == invoice_iso
+    assert done["ap_due_date"] == due_iso
+    assert done["ap_po_date"] == po_iso
+    header = done["ap_result"]["Extracted Invoice JSON"]["invoice_header"]
+    assert header["Invoice Date"] == (invoice_iso or None) and header["Due Date"] == due_iso and header["PO DATE"] == po_iso
+    assert done["ap_result"]["payment_terms"]["invoice_date"] == (invoice_iso or None)
+
+
+async def test_terms_of_31_days_give_a_due_date():
+    out = invoice_output()
+    out["invoice"].update(invoice_date="2026-12-05", terms="31")
+    out["terms"] = {"basis": "NET", "net_days": 31}
+    assert await V.issues(out) == []
+    assert (await V.finalized(out))["ap_due_date"] == "2027-01-05"
