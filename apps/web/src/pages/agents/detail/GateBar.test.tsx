@@ -83,7 +83,7 @@ describe('GateBar', () => {
     expect(
       screen.getByRole('button', { name: 'Publish' }).hasAttribute('disabled'),
     ).toBe(true)
-    fireEvent.click(screen.getByRole('button', { name: 'See what went wrong' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Fix it' }))
     expect(onGoToTab).toHaveBeenCalledWith('evaluation')
     expect(api.get).toHaveBeenCalledWith('toy')
   })
@@ -111,16 +111,16 @@ describe('GateBar', () => {
     expect(onPublished).not.toHaveBeenCalled()
   })
 
-  it('published: offers "Use this agent"', async () => {
+  it('published: shows no bar', async () => {
     api.get.mockResolvedValue(
       normalizeReadiness(contract('readiness.published.json')),
     )
     renderBar()
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Use this agent' }),
+    await waitFor(() => expect(api.get).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(screen.queryByTestId('agent-gate-loading')).toBeNull(),
     )
-    expect(onGoToTab).toHaveBeenCalledWith('use')
-    expect(screen.getByText('Published as version 3.')).toBeTruthy()
+    expect(screen.queryByTestId('agent-gate-bar')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull()
   })
 
@@ -149,6 +149,8 @@ describe('GateBar', () => {
       normalizeReadiness(contract('readiness.published.json')),
     )
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-    expect(await screen.findByText('Published as version 3.')).toBeTruthy()
+    await waitFor(() =>
+      expect(screen.queryByText(/Could not check whether/)).toBeNull(),
+    )
   })
 })

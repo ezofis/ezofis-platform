@@ -116,7 +116,7 @@ async function open(over: Partial<ToolsData> = {}) {
 }
 
 describe('web-service and agent tools in the Tools section', () => {
-  it('lists every kind with a badge, shows Off, and keeps only MCP as coming soon', async () => {
+  it('lists every kind with a badge, shows Off, and offers MCP settings', async () => {
     await open()
     expect(
       screen.getByTestId('agent-http-exchange_rate').textContent,
@@ -128,9 +128,12 @@ describe('web-service and agent tools in the Tools section', () => {
     expect(ask.textContent).toContain('Agent')
     expect(ask.textContent).toContain('Off')
     expect(ask.textContent).toContain('Asks the Approvals agent')
-    expect(screen.getByTestId('agent-tool-kind-mcp').textContent).toContain(
-      'Coming soon',
-    )
+    const mcp = screen.getByTestId('agent-tool-kind-mcp')
+    expect(mcp.textContent).toContain('MCP server')
+    expect(mcp.textContent).not.toContain('Coming soon')
+    expect(
+      screen.getByRole('button', { name: 'Open MCP settings' }),
+    ).toBeTruthy()
     expect(screen.queryByTestId('agent-tool-kind-http')).toBeNull()
   })
 

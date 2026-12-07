@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { agentDraftApi } from '@/api/v6/agentDraft'
 import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
 import { useAgentDetail } from '../AgentDetailContext'
+import { overviewHeading, overviewSection, overviewText } from './sectionStyle'
 
 /** Chat agents: how many follow-up questions before the person finishes the form themselves. */
 export default function FollowUpLimit() {
@@ -43,8 +44,8 @@ export default function FollowUpLimit() {
   }
 
   return (
-    <section className='space-y-1' data-testid='agent-follow-up-limit'>
-      <h3 className='text-12 font-semibold text-gray-11'>{t`Follow-up questions`}</h3>
+    <section className={overviewSection} data-testid='agent-follow-up-limit'>
+      <h3 className={overviewHeading}>{t`Follow-up questions`}</h3>
       {/* Unsaved text would be lost by the reload after saving. */}
       <fieldset disabled={saving || session.editor.dirty}>
         <InputSegmentedControl
@@ -53,7 +54,7 @@ export default function FollowUpLimit() {
           onChange={(o) => void save(Number(o.id))}
         />
       </fieldset>
-      <p className='text-12 text-gray-9'>
+      <p className={overviewText}>
         {t`After this many, the person completes the rest in the form.`}
       </p>
       {message ? (

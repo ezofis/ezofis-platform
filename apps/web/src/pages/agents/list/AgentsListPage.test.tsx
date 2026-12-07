@@ -15,6 +15,9 @@ const mocks = vi.hoisted(() => ({
 // Icons load over the network after the test ends; the repo mocks them in tests.
 vi.mock('@/components/base/icon/Icon', () => ({ default: () => null }))
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }))
+vi.mock('@/pages/settings/hooks/useSettingsOriginBreadcrumbs', () => ({
+  default: () => undefined,
+}))
 vi.mock('../useAgentsModule', () => ({ default: () => mocks.module }))
 vi.mock('@/api/v6/agentLifecycle', () => ({
   getAgentsOverview: mocks.overview,
@@ -69,7 +72,7 @@ describe('AgentsListPage', () => {
     mocks.overview.mockResolvedValue(sample)
     renderPage()
     expect(await screen.findByText('Quote estimator')).toBeTruthy()
-    expect(screen.getByText('Live · changes not published')).toBeTruthy()
+    expect(screen.getByText('Needs attention')).toBeTruthy()
     expect(screen.queryByText('Old invoice reader')).toBeNull()
   })
   it('shows the empty state', async () => {

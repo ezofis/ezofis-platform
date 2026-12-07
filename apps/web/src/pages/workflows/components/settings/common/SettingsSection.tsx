@@ -9,6 +9,12 @@ import cn from '@/utils/cn'
  */
 export const SectionsOpenByDefault = createContext(false)
 
+/**
+ * Inside this provider a section shows just its content: no header row, no open/close, no outer box. The Agents module's tabs use it,
+ * since the tab itself is the title. The workflow panel does not use it.
+ */
+export const SectionsFlat = createContext(false)
+
 interface SectionProps {
   children: React.ReactNode
   icon: string
@@ -29,6 +35,7 @@ export default function SettingsSection({
   onToggle,
 }: SectionProps) {
   const openByDefault = useContext(SectionsOpenByDefault)
+  const flat = useContext(SectionsFlat)
   const [touched, setTouched] = useState(false)
   // Open by default until the person first clicks it; from then on the section's own state decides.
   const open = isOpen || (openByDefault && !touched)
@@ -39,6 +46,9 @@ export default function SettingsSection({
     }
     onToggle()
   }
+  if (flat)
+    return <div className={cn('space-y-3.5', className)}>{children}</div>
+
   return (
     <div className={cn('flex flex-col gap-1', open && 'mb-2.5', className)}>
       <div

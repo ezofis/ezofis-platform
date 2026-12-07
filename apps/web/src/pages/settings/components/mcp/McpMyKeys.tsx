@@ -18,8 +18,9 @@ import Td from '@/components/base/table/Td'
 import Th from '@/components/base/table/Th'
 import showToast from '@/components/base/toast/showToast'
 import copyText from './copyText'
-import { MCP_KEY_ENV } from './mcpModel'
+import { MCP_KEY_ENV, type McpClient } from './mcpModel'
 import McpRevokeButton from './McpRevokeButton'
+import McpSection from './McpSection'
 import McpSetupSnippets from './McpSetupSnippets'
 import useMcpLabels from './useMcpLabels'
 
@@ -30,7 +31,15 @@ const DAYS = [7, 30, MCP_KEY_MAX_DAYS]
  * setup for each coding assistant. A new key is shown once: it lives only in
  * this component's state until "Done", and is never cached, stored or logged.
  */
-export default function McpMyKeys() {
+export default function McpMyKeys({
+  assistant,
+  bare,
+}: {
+  /** The assistant picked in the steps above; shows its setup only. */
+  assistant?: McpClient
+  /** Inside a numbered step: no card of its own and a smaller heading. */
+  bare?: boolean
+} = {}) {
   const { t } = useLingui()
   const labels = useMcpLabels()
   const client = useQueryClient()
@@ -125,25 +134,18 @@ export default function McpMyKeys() {
   const rows = keys.data ?? []
   const newKeyName = newKey?.name ?? ''
 
-  return (
-    <section aria-label={t`My MCP keys`} className='space-y-3'>
-      <div className='flex flex-wrap items-start justify-between gap-2'>
-        <div>
-          <h2 className='text-14 font-semibold text-gray-12'>{t`My MCP keys`}</h2>
-          <p className='text-12 text-gray-10'>
-            {t`A key lets a coding assistant use EZOFIS as you, in this organization, with your permissions. Make one key per assistant or computer.`}
-          </p>
-        </div>
-        {!creating ? (
-          <Button
-            data-testid='mcp-create-show'
-            label={t`Create key`}
-            size='sm'
-            onClick={() => setCreating(true)}
-          />
-        ) : null}
-      </div>
+  const intro = t`A key lets a coding assistant use EZOFIS as you, in this organization, with your permissions. Make one key per assistant or computer.`
+  const createButton = !creating ? (
+    <Button
+      data-testid='mcp-create-show'
+      label={t`Create key`}
+      size='sm'
+      onClick={() => setCreating(true)}
+    />
+  ) : undefined
 
+  const body = (
+    <>
       {newKey ? (
         <div
           className='space-y-2 rounded-xl border border-green-6 bg-green-2 p-3'
@@ -188,7 +190,7 @@ export default function McpMyKeys() {
 
       {creating ? (
         <form
-          className='space-y-3 rounded-xl border border-gray-4 bg-surface p-3'
+          className='space-y-3 rounded-xl border border-gray-3 bg-gray-2 p-3'
           data-testid='mcp-create-form'
           noValidate
           onSubmit={(e) => {
@@ -321,7 +323,28 @@ export default function McpMyKeys() {
         </div>
       )}
 
-      <McpSetupSnippets />
-    </section>
+      <McpSetupSnippets client={assistant} />
+    </>
+  )
+
+  return bare ? (
+    <div className='space-y-3'>
+      <div className='flex flex-wrap items-start justify-between gap-2'>
+        <div className='min-w-0'>
+          <h3 className='text-13 font-semibold text-gray-12'>{t`Create a key`}</h3>
+          <p className='text-12 text-gray-10'>{intro}</p>
+        </div>
+        {createButton}
+      </div>
+      {body}
+    </div>
+  ) : (
+    <McpSection
+      actions={createButton}
+      description={intro}
+      title={t`My MCP keys`}
+    >
+      {body}
+    </McpSection>
   )
 }

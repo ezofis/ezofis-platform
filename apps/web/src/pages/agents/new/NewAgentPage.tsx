@@ -1,7 +1,7 @@
 import { useLingui } from '@lingui/react/macro'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   type AgentAccepts,
   checkAgentImport,
@@ -16,27 +16,20 @@ import {
 import Alert from '@/components/base/Alert'
 import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
+import IconButton from '@/components/base/button/IconButton'
 import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
 import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
 import Skeleton from '@/components/base/Skeleton'
 import Title from '@/components/base/Title'
 import showToast from '@/components/base/toast/showToast'
+import useSettingsTopbar from '@/pages/settings/hooks/useSettingsTopbar'
 import useAgentsModule from '../useAgentsModule'
 
 export type NewAgentMode = 'blank' | 'import' | 'template'
 
 interface Props {
   mode?: NewAgentMode
-}
-
-const Back = () => {
-  const { t } = useLingui()
-  return (
-    <Link className='text-13 text-primary-11' to='/agents/new'>
-      ← {t`Back`}
-    </Link>
-  )
 }
 
 /** After any path: a draft on the detail page, never live. */
@@ -90,7 +83,7 @@ const BlankForm = () => {
     },
   })
   return (
-    <div className='max-w-xl space-y-4 rounded border border-gray-4 p-4'>
+    <div className='max-w-xl space-y-4 rounded-xl border border-gray-3 bg-surface p-4'>
       <InputText
         label={t`Name`}
         placeholder={t`For example: Supplier onboarding check`}
@@ -177,7 +170,7 @@ const ImportForm = () => {
     if (file) onText(await file.text())
   }
   return (
-    <div className='max-w-3xl space-y-3 rounded border border-gray-4 p-4'>
+    <div className='max-w-3xl space-y-3 rounded-xl border border-gray-3 bg-surface p-4'>
       <InputTextarea
         label={t`Definition (YAML or JSON)`}
         minRows={10}
@@ -306,7 +299,7 @@ const TemplateGallery = () => {
       <div className='grid gap-3 md:grid-cols-2'>
         {(templates.data ?? []).map((tpl) => (
           <div
-            className='space-y-3 rounded border border-gray-4 p-4'
+            className='space-y-3 rounded-xl border border-gray-3 bg-surface p-4'
             key={tpl.id}
           >
             <div className='flex items-center justify-between gap-2'>
@@ -383,26 +376,91 @@ const TemplateGallery = () => {
 
 const NewAgentPage = ({ mode }: Props) => {
   const { t } = useLingui()
+  const navigate = useNavigate()
   const { can, isLoading, visible } = useAgentsModule()
 
-  if (isLoading) return <Skeleton className='m-6 h-40' />
+  const modeTitles: Record<NewAgentMode, string> = {
+    blank: t`From blank`,
+    import: t`Import a definition`,
+    template: t`From a template`,
+  }
+  const modeHints: Record<NewAgentMode, string> = {
+    blank: t`Describe what it should do and add rules step by step.`,
+    import: t`Paste or upload a YAML or JSON definition exported from another agent.`,
+    template: t`Ready-made agents from EZOFIS with rules and test cases.`,
+  }
+  // "Agents > New agent (> how)" in the top bar.
+  const breadcrumbs = useMemo(
+    () => ({
+      items: [
+        { key: 'agents', label: t`Agents` },
+        ...(mode
+          ? [{ key: 'new', label: t`New agent` }, { label: modeTitles[mode] }]
+          : [{ label: t`New agent` }]),
+      ],
+      onNavigate: (key?: string) =>
+        void navigate({ to: key === 'new' ? '/agents/new' : '/agents' }),
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [mode, navigate, t],
+  )
+  useSettingsTopbar(breadcrumbs)
+
+  const goBack = () => void navigate({ to: mode ? '/agents/new' : '/agents' })
+
+  const header = (
+    <header className='flex flex-wrap items-center justify-between gap-3 border-b border-gray-3 bg-surface px-4 py-2.5 shadow-xs'>
+      <div className='flex min-w-0 flex-1 items-center gap-3'>
+        <IconButton
+          ariaLabel={mode ? t`Back` : t`Back to agents`}
+          color='gray'
+          icon='lucide:arrow-left'
+          size='sm'
+          title={mode ? t`Back` : t`Back to agents`}
+          variant='ghost'
+          onClick={goBack}
+        />
+        <div className='min-w-0 space-y-0.5'>
+          <Title level={3} title={mode ? modeTitles[mode] : t`New agent`} />
+          <p className='text-12 text-gray-11'>
+            {mode
+              ? modeHints[mode]
+              : t`Pick how you want to start. You can change everything later.`}
+          </p>
+        </div>
+      </div>
+    </header>
+  )
+
+  if (isLoading)
+    return (
+      <div>
+        {header}
+        <Skeleton className='m-4 h-40' />
+      </div>
+    )
   if (!visible)
     return (
-      <div className='p-6'>
-        <Alert
-          text={t`Agents are not enabled for your account.`}
-          variant='primary'
-        />
+      <div>
+        {header}
+        <div className='px-4 pt-3'>
+          <Alert
+            text={t`Agents are not enabled for your account.`}
+            variant='primary'
+          />
+        </div>
       </div>
     )
   if (!can('create'))
     return (
-      <div className='space-y-3 p-6'>
-        <Alert
-          text={t`You can see agents but not create them. Ask an administrator for access.`}
-          variant='primary'
-        />
-        <Back />
+      <div>
+        {header}
+        <div className='px-4 pt-3'>
+          <Alert
+            text={t`You can see agents but not create them. Ask an administrator for access.`}
+            variant='primary'
+          />
+        </div>
       </div>
     )
 
@@ -433,36 +491,30 @@ const NewAgentPage = ({ mode }: Props) => {
   ]
 
   return (
-    <div className='space-y-4 p-6'>
-      {!mode ? (
-        <Link className='text-13 text-primary-11 hover:underline' to='/agents'>
-          {t`← Back to agents`}
-        </Link>
-      ) : null}
-      <Title
-        description={t`Pick how you want to start. You can change everything later.`}
-        level={1}
-        title={t`New agent`}
-      />
-      {!mode && (
-        <div className='grid gap-3 md:grid-cols-3'>
-          {cards.map((c) => (
-            <Link
-              className='block rounded border border-gray-4 p-4 hover:bg-gray-2'
-              key={c.mode}
-              params={{ mode: c.mode }}
-              to='/agents/new/$mode'
-            >
-              <h3 className='text-15 font-semibold text-gray-13'>{c.title}</h3>
-              <p className='mt-1 text-13 text-gray-11'>{c.description}</p>
-            </Link>
-          ))}
-        </div>
-      )}
-      {mode && <Back />}
-      {mode === 'template' && <TemplateGallery />}
-      {mode === 'blank' && <BlankForm />}
-      {mode === 'import' && <ImportForm />}
+    <div>
+      {header}
+      <div className='space-y-3 px-4 pt-3 pb-6'>
+        {!mode && (
+          <div className='grid gap-3 md:grid-cols-3'>
+            {cards.map((c) => (
+              <Link
+                className='block rounded-xl border border-gray-3 bg-surface p-4 transition-colors hover:bg-gray-2'
+                key={c.mode}
+                params={{ mode: c.mode }}
+                to='/agents/new/$mode'
+              >
+                <h3 className='text-15 font-semibold text-gray-13'>
+                  {c.title}
+                </h3>
+                <p className='mt-1 text-13 text-gray-11'>{c.description}</p>
+              </Link>
+            ))}
+          </div>
+        )}
+        {mode === 'template' && <TemplateGallery />}
+        {mode === 'blank' && <BlankForm />}
+        {mode === 'import' && <ImportForm />}
+      </div>
     </div>
   )
 }

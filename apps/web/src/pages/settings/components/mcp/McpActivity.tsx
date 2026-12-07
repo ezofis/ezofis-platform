@@ -6,6 +6,7 @@ import Skeleton from '@/components/base/Skeleton'
 import Table from '@/components/base/table/Table'
 import Td from '@/components/base/table/Td'
 import Th from '@/components/base/table/Th'
+import McpSection from './McpSection'
 import useMcpLabels from './useMcpLabels'
 
 interface Props {
@@ -25,10 +26,12 @@ export default function McpActivity({ onOpenAudit }: Props) {
   const rows = activity.data ?? []
 
   return (
-    <section aria-label={t`Recent MCP activity`} className='space-y-2'>
-      <div className='flex flex-wrap items-center justify-between gap-2'>
-        <h2 className='text-14 font-semibold text-gray-12'>{t`Recent MCP activity`}</h2>
-        <div className='flex gap-2'>
+    <McpSection
+      description={t`Every call a coding assistant made to EZOFIS.`}
+      title={t`Recent MCP activity`}
+      flush
+      actions={
+        <>
           <Button
             color='gray'
             label={t`Refresh`}
@@ -41,20 +44,21 @@ export default function McpActivity({ onOpenAudit }: Props) {
               color='gray'
               label={t`Open Audit & Monitoring`}
               size='xs'
-              variant='ghost'
+              variant='outline'
               onClick={onOpenAudit}
             />
           ) : null}
-        </div>
-      </div>
+        </>
+      }
+    >
       {activity.isLoading ? (
         <Skeleton className='h-24' />
       ) : activity.isError ? (
-        <p className='text-13 text-gray-11'>{t`Could not load the activity.`}</p>
+        <p className='px-4 py-3 text-13 text-gray-11'>{t`Could not load the activity.`}</p>
       ) : rows.length === 0 ? (
-        <p className='text-13 text-gray-10'>{t`No MCP calls yet.`}</p>
+        <p className='px-4 py-3 text-13 text-gray-10'>{t`No MCP calls yet.`}</p>
       ) : (
-        <div className='max-h-96 overflow-auto rounded-xl border border-gray-4'>
+        <div className='max-h-96 overflow-auto'>
           <Table data-testid='mcp-activity'>
             <thead>
               <tr>
@@ -79,6 +83,6 @@ export default function McpActivity({ onOpenAudit }: Props) {
           </Table>
         </div>
       )}
-    </section>
+    </McpSection>
   )
 }
