@@ -5,9 +5,21 @@ import { useEdges, useStore } from '@xyflow/react'
 import { useRef, useState } from 'react'
 import type { PanelChrome, PanelIssue, PanelTab } from '../panel-shell/types'
 import { useSamplePreviewOn } from '../../stores/useSamplePreviewStore'
-import { SamplePreviewSwitch } from '../agent/SamplePreviews'
+import { ToolPermissionsPreview } from '../agent/AgentExtrasPreviews'
+import {
+  APAgentPreviews,
+  APBuiltInToolsPreview,
+  APOutputMappingPreview,
+  APSetupPreviews,
+} from '../agent/APAgentPreviews'
+import {
+  FailedChecksPreview,
+  McpServersPreview,
+  SamplePreviewSwitch,
+} from '../agent/SamplePreviews'
 import {
   CardFieldsPreview,
+  ReasonsPreview,
   RequestPagePicture,
 } from '../agent/UserViewPreviews'
 import NodePanelShell from '../panel-shell/NodePanelShell'
@@ -120,7 +132,9 @@ export default function APAgentPanel({
     >
       {activeTab === 'setup' && (
         <>
+          {previewOn && <APSetupPreviews />}
           <div className='flex flex-col gap-3'>{modeBody}</div>
+          {previewOn && <APOutputMappingPreview />}
           <ConnectionsRouting
             node={node}
             parts={{
@@ -129,30 +143,44 @@ export default function APAgentPanel({
               routing: false,
             }}
           />
+          <SamplePreviewSwitch />
         </>
       )}
 
-      {activeTab === 'agent' &&
-        (isPO ? (
-          <div className='flex flex-col gap-3'>{matchingBody}</div>
-        ) : (
-          nothingHere(
-            t`How the agent matches invoices to purchase orders. Shown when Processing Mode on Setup is PO Invoices.`,
-          )
-        ))}
+      {activeTab === 'agent' && (
+        <>
+          {previewOn && <APAgentPreviews />}
+          {isPO ? (
+            <div className='flex flex-col gap-3'>{matchingBody}</div>
+          ) : (
+            nothingHere(
+              t`How the agent matches invoices to purchase orders. Shown when Processing Mode on Setup is PO Invoices.`,
+            )
+          )}
+          <SamplePreviewSwitch />
+        </>
+      )}
 
-      {activeTab === 'tools' &&
-        (isNonPO ? (
-          <div className='flex flex-col gap-3'>{resourcesBody}</div>
-        ) : (
-          nothingHere(
-            t`The master forms the agent looks things up in. Shown when Processing Mode on Setup is Non-PO.`,
-          )
-        ))}
+      {activeTab === 'tools' && (
+        <>
+          {isNonPO ? (
+            <div className='flex flex-col gap-3'>{resourcesBody}</div>
+          ) : (
+            nothingHere(
+              t`The master forms the agent looks things up in. Shown when Processing Mode on Setup is Non-PO.`,
+            )
+          )}
+          {previewOn && <APBuiltInToolsPreview />}
+          {previewOn && <McpServersPreview />}
+          {previewOn && <ToolPermissionsPreview />}
+          <SamplePreviewSwitch />
+        </>
+      )}
 
       {activeTab === 'guardrails' && (
         <>
           <div className='flex flex-col gap-3'>{validationBody}</div>
+          {previewOn && <FailedChecksPreview />}
           <div className='flex flex-col gap-3'>{scoringBody}</div>
         </>
       )}
@@ -160,6 +188,7 @@ export default function APAgentPanel({
       {activeTab === 'page' && (
         <>
           <RequestPagePicture node={node} tabTitle={chrome.title} />
+          {previewOn && <ReasonsPreview />}
           <ConnectionsRouting
             node={node}
             parts={{
@@ -190,6 +219,7 @@ export default function APAgentPanel({
           />
         </PanelCard>
       )}
+      {activeTab === 'guardrails' && <SamplePreviewSwitch />}
     </NodePanelShell>
   )
 }
