@@ -97,33 +97,21 @@ async def test_bad_requests_are_refused_with_a_code(c, pool):
     assert r.status_code in (401, 403)
 
 
-async def test_the_client_can_use_but_not_change_or_read_a_released_agent(c, pool):
+async def test_the_client_can_read_and_change_a_released_agent(c, pool):
     await released(c, pool)
-    ok = [
+    readable = [
         ("GET", f"/internal/agent-builder/tenants/{B}/agents", None),
         ("GET", client_path(), None),
-        ("GET", client_path("/draft/sections/records"), None),  # the master forms dropdowns
-    ]
-    for method, path, payload in ok:
-        r = await c.request(method, path, json=payload, headers=hdr(B))
-        assert r.status_code == 200, (path, r.text)
-    refused = [
         ("GET", client_path("/draft"), None),
         ("GET", client_path("/draft/sections/instructions"), None),
-        ("PUT", client_path("/draft/sections/instructions"), {"value": "Changed.", "etag": "x"}),
+        ("GET", client_path("/draft/sections/records"), None),  # the master forms dropdowns
         ("GET", client_path("/definition"), None),
-        ("PATCH", client_path(), {"name": "Mine"}),
-        ("POST", client_path("/archive"), {}),
-        ("POST", client_path("/workflow-copies"), {"workflow_id": "wf-one"}),
     ]
-    for method, path, payload in refused:
+    for method, path, payload in readable:
         r = await c.request(method, path, json=payload, headers=hdr(B))
-        assert r.status_code == 403, (method, path, r.text)
-        assert r.json()["detail"]["error"] == "released_agent_read_only"
-    imp = await c.post(f"/internal/agent-builder/tenants/{B}/agents/import", json={"definition": toy(agent=SLUG)}, headers=hdr(B))
-    assert imp.status_code == 403 and imp.json()["detail"]["error"] == "released_agent_read_only"
-    staff = await c.get(client_path("/draft/sections/instructions"), headers=hdr(B, role="staff", actor="staff@example.com"))
-    assert staff.status_code == 200  # staff pass
+        assert r.status_code == 200, (path, r.text)
+    renamed = await c.patch(client_path(), json={"name": "Mine"}, headers=hdr(B))
+    assert renamed.status_code != 403, renamed.text
 
 
 async def test_an_ordinary_agent_of_the_client_is_not_locked(c, pool):

@@ -124,12 +124,13 @@ afterEach(() => {
 })
 
 describe('AgentNodeSettingsPanel with an agent released by EZOFIS', () => {
-  it('never reads its text, says it is managed, and keeps the step note', async () => {
+  it('never reads its text, shows no managed banner, and keeps the step note', async () => {
     published.data = [
       { managed: true, name: 'Parts Quote', slug: 'parts-quote' },
     ]
     mount()
-    expect(await screen.findByTestId('agent-managed')).toBeTruthy()
+    expect(await screen.findByText('Instruction')).toBeTruthy()
+    expect(screen.queryByTestId('agent-managed')).toBeNull()
     expect(screen.queryByTestId('agent-load-error')).toBeNull()
     expect(
       http.get.mock.calls.some(([url]) => String(url).includes('/draft')),

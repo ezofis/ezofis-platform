@@ -134,14 +134,6 @@ export default function AgentNodeSettingsPanel({ node }: { node: Node }) {
   return (
     <div className='h-full overflow-y-auto p-4' data-testid='agent-node-panel'>
       <div className='flex flex-col gap-1'>
-        {managed ? (
-          <div
-            className='mb-2 rounded-xl border border-blue-6 bg-blue-2 p-3 text-12 text-blue-11'
-            data-testid='agent-managed'
-          >
-            {t`Managed by EZOFIS. This agent is provided and updated by EZOFIS for every customer. Change how it works for this workflow here: a note for this step, master forms, check severity and outcome routes.`}
-          </div>
-        ) : null}
         {agent.agentSlug && !managed && editor.isError ? (
           <div
             className='mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-6 bg-red-2 p-3 text-12 text-red-11'
