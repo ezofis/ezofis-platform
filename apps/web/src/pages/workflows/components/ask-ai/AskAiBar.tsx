@@ -23,6 +23,7 @@ interface Answer {
   title: string
   /** Primary action; every one ends in the "not connected yet" toast. */
   applyLabel?: string
+  fixQuestion?: string
   /** A preview of where new steps would go. */
   flow?: { isNew: boolean; label: string }[]
 }
@@ -176,6 +177,7 @@ export default function AskAiBar() {
 
     return {
       done: totalIssues === 0,
+      fixQuestion: totalIssues ? fixChip : undefined,
       items: steps.map((node, i) => {
         const stepKind = getStepKind(node.data)
         const fix = countStepIssues(node, nodes, edges)
@@ -198,8 +200,6 @@ export default function AskAiBar() {
     }
   }
 
-  const answer = question ? buildAnswer(question) : null
-
   // One step with issues: name it, as in the design ("Fix 1 issue in 'AP Invoice'").
   const onlyIssueStep =
     issueSteps.length === 1 ? String(issueSteps[0].node.data?.label || '') : ''
@@ -214,6 +214,7 @@ export default function AskAiBar() {
     { label: t`Add a Slack alert when rejected` },
     { label: t`Post approved requests to SAP` },
   ]
+  const answer = question ? buildAnswer(question) : null
 
   return (
     <div className='pointer-events-none absolute inset-x-0 bottom-5 z-20 flex justify-center px-20'>
@@ -224,6 +225,7 @@ export default function AskAiBar() {
               <AnswerView
                 answer={answer}
                 question={question ?? ''}
+                onAsk={send}
                 onBack={reset}
                 onClose={close}
                 onOpenStep={openStep}
@@ -285,7 +287,7 @@ export default function AskAiBar() {
           </span>
           <input
             aria-label={t`Ask EZOFIS AI`}
-            className='h-9 min-w-0 flex-1 bg-transparent text-14 text-gray-13 outline-none placeholder:text-gray-9 focus-visible:outline-none'
+            className='h-9 min-w-0 flex-1 bg-transparent text-14 text-gray-13 outline-none placeholder:text-gray-9 focus-visible:shadow-none! focus-visible:outline-none'
             placeholder={t`Ask EZOFIS AI to add a step, connect an app, or explain this workflow…`}
             ref={inputRef}
             value={draft}
@@ -294,8 +296,9 @@ export default function AskAiBar() {
           />
           <IconButton
             ariaLabel={t`Send`}
-            className='bg-wf-ai-text text-white hover:bg-wf-ai-text/90'
+            className='bg-wf-ai-text text-white hover:bg-wf-ai-text/90 disabled:bg-wf-ai-text/35 disabled:text-white'
             color='primary'
+            disabled={!draft.trim()}
             icon='lucide:arrow-right'
             tooltip={t`Send`}
             type='submit'
@@ -329,12 +332,14 @@ export default function AskAiBar() {
 function AnswerView({
   answer,
   question,
+  onAsk,
   onBack,
   onClose,
   onOpenStep,
 }: {
   answer: Answer
   question: string
+  onAsk: (text: string) => void
   onBack: () => void
   onClose: () => void
   onOpenStep: (node: Node) => void
@@ -343,8 +348,8 @@ function AnswerView({
   return (
     <div className='flex flex-col gap-3'>
       <div className='flex items-center gap-2'>
-        <span className='min-w-0 flex-1 truncate rounded-lg bg-gray-2 px-2.5 py-1 text-12 text-gray-11'>
-          {question}
+        <span className='flex-1 text-11 font-bold tracking-wide text-wf-ai-text uppercase'>
+          {t`EZOFIS AI`}
         </span>
         <IconButton
           ariaLabel={t`Close Ask AI`}
@@ -356,11 +361,15 @@ function AnswerView({
         />
       </div>
 
+      <span className='max-w-[80%] self-end rounded-xl rounded-br-sm bg-primary-1 px-3 py-1.5 text-13 text-primary-11'>
+        {question}
+      </span>
+
       <div className='flex items-start gap-3'>
         <span
           className={cn(
-            'flex size-9 shrink-0 items-center justify-center rounded-xl',
-            answer.done ? 'bg-green-2 text-green-11' : 'bg-primary-2',
+            'flex size-8 shrink-0 items-center justify-center rounded-lg',
+            answer.done ? 'bg-green-2 text-green-11' : 'bg-wf-ai-tint',
           )}
         >
           {answer.done ? (
@@ -373,7 +382,7 @@ function AnswerView({
           <div className='flex flex-wrap gap-1.5'>
             {answer.meta.map((m) => (
               <span
-                className='rounded-full bg-gray-2 px-2 py-0.5 text-11 font-medium text-gray-11'
+                className='rounded-full border border-wf-ai/30 bg-wf-ai-tint px-2 py-0.5 text-11 font-medium text-wf-ai-text'
                 key={m}
               >
                 {m}
@@ -434,7 +443,7 @@ function AnswerView({
             >
               <span
                 className={cn(
-                  'flex size-6 shrink-0 items-center justify-center rounded-md text-12 font-bold',
+                  'flex size-6 shrink-0 items-center justify-center rounded-full text-12 font-semibold',
                   item.tone === 'warn' && 'bg-orange-3 text-orange-11',
                   item.tone === 'new' && 'bg-primary-2 text-primary-11',
                   item.tone === 'ok' && 'bg-green-2 text-green-11',
@@ -490,9 +499,10 @@ function AnswerView({
               </span>
               {item.node && (
                 <Button
-                  color='gray'
+                  className='shrink-0'
+                  color='primary'
                   size='xs'
-                  variant='subtle'
+                  variant='ghost'
                   onClick={() => item.node && onOpenStep(item.node)}
                 >
                   {t`Open`}
@@ -511,6 +521,19 @@ function AnswerView({
             </Button>
             <Button color='gray' size='sm' variant='outline' onClick={onBack}>
               {t`Not now`}
+            </Button>
+          </>
+        ) : answer.fixQuestion ? (
+          <>
+            <Button
+              color='primary'
+              size='sm'
+              onClick={() => answer.fixQuestion && onAsk(answer.fixQuestion)}
+            >
+              {t`Fix it`}
+            </Button>
+            <Button color='gray' size='sm' variant='outline' onClick={onClose}>
+              {t`Done`}
             </Button>
           </>
         ) : (

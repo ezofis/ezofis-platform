@@ -122,15 +122,16 @@ export default function StepAiBox<TabId extends string>({
           >
             <input
               aria-label={t`Ask AI to change this step`}
-              className='h-8 min-w-0 flex-1 bg-transparent text-13 text-gray-13 outline-none placeholder:text-gray-9 focus-visible:outline-none'
+              className='h-8 min-w-0 flex-1 bg-transparent text-13 text-gray-13 outline-none placeholder:text-gray-9 focus-visible:shadow-none! focus-visible:outline-none'
               placeholder={t`Ask AI to change this step, e.g. “make it due in 2 days”`}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
             />
             <IconButton
               ariaLabel={t`Send`}
-              className='bg-wf-ai-text text-white hover:bg-wf-ai-text/90'
+              className='bg-wf-ai-text text-white hover:bg-wf-ai-text/90 disabled:bg-wf-ai-text/35 disabled:text-white'
               color='primary'
+              disabled={!draft.trim()}
               icon='lucide:arrow-up'
               size='sm'
               tooltip={t`Send`}
