@@ -8,6 +8,9 @@ public sealed class WatchFoxOptions
 {
     public const string SectionName = "WatchFox";
 
+    /// <summary>WatchFox server address. Empty uses https://watchfox.run; set http://127.0.0.1:8787 for a local WatchFox.</summary>
+    public string BaseUrl { get; set; } = string.Empty;
+
     public string ApiKey { get; set; } = string.Empty;
 
     public string WebhookSecret { get; set; } = string.Empty;
