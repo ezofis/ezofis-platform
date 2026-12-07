@@ -398,7 +398,7 @@ const TableColumnFormatSettings = ({
         {limitType === 'MIN_DATE' && (
           <InputNumber
             description='Current date is the default minimum.'
-            label='Years from Current'
+            label='Days from today'
             value={validation?.minDateOffset ?? ''}
             onChange={(v) => onUpdate({ validation: { minDateOffset: v } })}
           />
@@ -406,7 +406,7 @@ const TableColumnFormatSettings = ({
         {limitType === 'MAX_DATE' && (
           <InputNumber
             description='Current date is the default maximum.'
-            label='Years from Current'
+            label='Days from today'
             value={validation?.maxDateOffset ?? ''}
             onChange={(v) => onUpdate({ validation: { maxDateOffset: v } })}
           />

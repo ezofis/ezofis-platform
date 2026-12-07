@@ -4980,8 +4980,8 @@ const QuestionSettings = ({
                     'MIN_DATE' && (
                     <div className='grid grid-cols-2 items-end gap-3'>
                       <SettingRow
-                        help='How many years from the current year. Use a negative number for before now.'
-                        label='Years from now'
+                        help='How many days from today. Use a negative number for before today.'
+                        label='Days from today'
                       >
                         <NumberInput
                           placeholder='0'
@@ -5005,8 +5005,8 @@ const QuestionSettings = ({
                     'MAX_DATE' && (
                     <div className='grid grid-cols-2 items-end gap-3'>
                       <SettingRow
-                        help='How many years from the current year. Use a negative number for before now.'
-                        label='Years from now'
+                        help='How many days from today. Use a negative number for before today.'
+                        label='Days from today'
                       >
                         <NumberInput
                           placeholder='0'
