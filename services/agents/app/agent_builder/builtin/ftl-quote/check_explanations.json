@@ -64,7 +64,7 @@
   "hash": "77acbc3af2dc"
  },
  "Q2-RESTRICTION-PER-OPERATOR": {
-  "text": "Every door operator needs exactly one zero-price 'car door restriction function' line.",
+  "text": "The quantity of the zero-price 'car door restriction function' line must equal the number of door operators.",
   "hash": "5666eab20321"
  },
  "Q2-ONE-PROGRAMMING-TOOL": {
