@@ -1,10 +1,18 @@
 import type { Node } from '@xyflow/react'
+import { useLingui } from '@lingui/react/macro'
 import { useNodes, useReactFlow } from '@xyflow/react'
 import { useMemo, useState } from 'react'
+import type { Option } from '@/types/option'
+import Badge from '@/components/base/Badge'
+import Icon from '@/components/base/icon/Icon'
+import InputCheckbox from '@/components/base/inputs/InputCheckbox'
 import InputRadioGroup from '@/components/base/inputs/InputRadioGroup'
+import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
+import cn from '@/utils/cn'
+import { useSamplePreviewOn } from '../../../stores/useSamplePreviewStore'
 import {
   getReprocessStageOptions,
   REPROCESS_AUDIENCE_OPTIONS,
@@ -41,7 +49,8 @@ export default function ReprocessSection({
     (option) => option.id === settings.targetBlockId,
   )
   const isStageMissing = Boolean(settings.targetBlockId) && !selectedStage
-  const audience = settings.audience === 'stages' ? 'stages' : 'all'
+  const audience: 'all' | 'stages' =
+    settings.audience === 'stages' ? 'stages' : 'all'
   // Same list as Restart From (End blocks left out, the start block marked).
   // Stages removed from the canvas drop out of the selection.
   const selectedAudienceStages = stageOptions.filter((option) =>
@@ -56,6 +65,16 @@ export default function ReprocessSection({
           : n,
       ),
     )
+
+  const designProps = {
+    audience,
+    isStageMissing,
+    selectedAudienceStages,
+    selectedStage,
+    stageOptions,
+    update,
+    settings,
+  }
 
   const body = (
     <div className='space-y-3 rounded-xl bg-surface p-4 shadow-sm'>
@@ -152,7 +171,7 @@ export default function ReprocessSection({
     </div>
   )
 
-  if (bare) return body
+  if (bare) return <RestartDesignBody {...designProps} />
 
   return (
     <SettingsSection
@@ -164,5 +183,168 @@ export default function ReprocessSection({
     >
       {body}
     </SettingsSection>
+  )
+}
+
+/** The tabbed panel's layout, as in the design: same settings, other words. */
+function RestartDesignBody({
+  audience,
+  isStageMissing,
+  selectedAudienceStages,
+  selectedStage,
+  stageOptions,
+  update,
+  settings,
+}: {
+  audience: 'all' | 'stages'
+  isStageMissing: boolean
+  selectedAudienceStages: Option[]
+  selectedStage?: Option
+  settings: ReprocessSettings
+  stageOptions: Option[]
+  update: (patch: Partial<ReprocessSettings>) => void
+}) {
+  const { t } = useLingui()
+  const previewOn = useSamplePreviewOn()
+  const [checks, setChecks] = useState<string[]>([])
+  const scopeOptions = [
+    { id: 'all', name: t`Everyone involved` },
+    { id: 'stages', name: t`Only some steps` },
+  ]
+  const chosen = new Set(selectedAudienceStages.map((o) => String(o.id)))
+  const startName =
+    stageOptions.find((o) => o.name.endsWith(' (Start)'))?.name ??
+    t`The start step`
+  const toggleStage = (id: string) => {
+    const next = chosen.has(id)
+      ? [...chosen].filter((x) => x !== id)
+      : [...chosen, id]
+    update({ audienceStageIds: next })
+  }
+  const previewChecks = [
+    { id: 'reason', label: t`Ask why they are restarting it` },
+    { id: 'keep', label: t`Keep what was already filled in` },
+  ]
+
+  return (
+    <div className='flex flex-col gap-3'>
+      <div className='flex items-center justify-between gap-3'>
+        <span className='text-13 font-medium text-gray-13'>
+          {t`Show the Re-initiate button`}
+        </span>
+        <InputSwitch
+          aria-label={t`Let people restart a finished request`}
+          checked={settings.enabled}
+          onChange={(checked) =>
+            update(
+              checked
+                ? { enabled: true }
+                : { enabled: false, targetBlockId: null },
+            )
+          }
+        />
+      </div>
+
+      {settings.enabled && (
+        <div className='animate-in fade-in slide-in-from-top-1 flex flex-col gap-4 rounded-lg border border-gray-3 p-3 duration-200'>
+          <div className='flex flex-col gap-2'>
+            <span className='text-13 font-medium text-gray-13'>
+              {t`Who sees the button?`}
+            </span>
+            <InputSegmentedControl
+              options={scopeOptions}
+              value={
+                scopeOptions.find((o) => o.id === audience) ?? scopeOptions[0]
+              }
+              onChange={(o) =>
+                update(
+                  o.id === 'stages'
+                    ? { audience: 'stages' }
+                    : { audience: 'all', audienceStageIds: [] },
+                )
+              }
+            />
+            <span className='text-12 text-gray-10'>
+              {audience === 'all'
+                ? t`The requester, everyone assigned, group members and whoever acted on it.`
+                : t`Only people who were assigned to or acted in these steps:`}
+            </span>
+            {audience === 'stages' && (
+              <div className='flex flex-wrap gap-1.5'>
+                {stageOptions.map((o) => {
+                  const id = String(o.id)
+                  const on = chosen.has(id)
+                  return (
+                    <button
+                      aria-checked={on}
+                      key={id}
+                      role='checkbox'
+                      type='button'
+                      className={cn(
+                        'flex items-center gap-1 rounded-full border px-2.5 py-1 text-12 font-medium transition-colors duration-150 active:scale-[0.97]',
+                        on
+                          ? 'border-primary-7 bg-primary-2 text-primary-11'
+                          : 'border-gray-4 bg-surface text-gray-11 hover:bg-gray-2',
+                      )}
+                      onClick={() => toggleStage(id)}
+                    >
+                      {on && <Icon className='size-3.5' name='lucide:check' />}
+                      {o.name}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            {audience === 'stages' && chosen.size === 0 && (
+              <span className='text-12 text-red-10' role='alert'>
+                {t`Pick at least one step, or nobody sees the button.`}
+              </span>
+            )}
+          </div>
+
+          <InputSelect
+            description={t`The request goes back to this step's inbox. Empty means ${startName}.`}
+            label={t`Send it back to`}
+            options={stageOptions}
+            placeholder={startName}
+            value={selectedStage ?? null}
+            clearable
+            searchable
+            error={
+              isStageMissing
+                ? t`This step is no longer in the workflow. Choose another one.`
+                : undefined
+            }
+            onChange={(option) =>
+              update({ targetBlockId: option ? String(option.id) : null })
+            }
+          />
+
+          {previewOn && (
+            <div className='flex flex-col gap-2 rounded-lg border border-dashed border-gold-7 p-2.5'>
+              <Badge
+                className='self-start'
+                color='gold'
+                label={t`Preview · not saved`}
+              />
+              {previewChecks.map((c) => (
+                <InputCheckbox
+                  checked={checks.includes(c.id)}
+                  key={c.id}
+                  label={c.label}
+                  onChange={() =>
+                    setChecks((x) =>
+                      x.includes(c.id)
+                        ? x.filter((y) => y !== c.id)
+                        : [...x, c.id],
+                    )
+                  }
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
