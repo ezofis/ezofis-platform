@@ -16,6 +16,34 @@ import PanelCard from '../panel-shell/PanelCard'
  * always marked as a preview. Nothing in these cards is saved.
  */
 
+export function PreviewBadge() {
+  const { t } = useLingui()
+  return <Badge color='gold' label={t`Preview · sample data`} />
+}
+
+export function PreviewCard({
+  children,
+  description,
+  icon,
+  title,
+}: {
+  children: React.ReactNode
+  description?: string
+  icon: string
+  title: string
+}) {
+  return (
+    <div className='flex flex-col gap-2 rounded-xl border border-dashed border-gold-7 p-1'>
+      <div className='flex justify-end px-1 pt-1'>
+        <PreviewBadge />
+      </div>
+      <PanelCard description={description} icon={icon} title={title}>
+        {children}
+      </PanelCard>
+    </div>
+  )
+}
+
 /** The switch that turns the sample previews on or off. */
 export function SamplePreviewSwitch() {
   const { t } = useLingui()
@@ -39,34 +67,6 @@ export function SamplePreviewSwitch() {
         checked={on}
         onChange={() => toggle()}
       />
-    </div>
-  )
-}
-
-function PreviewBadge() {
-  const { t } = useLingui()
-  return <Badge color='gold' label={t`Preview · sample data`} />
-}
-
-function PreviewCard({
-  children,
-  description,
-  icon,
-  title,
-}: {
-  children: React.ReactNode
-  description?: string
-  icon: string
-  title: string
-}) {
-  return (
-    <div className='flex flex-col gap-2 rounded-xl border border-dashed border-gold-7 p-1'>
-      <div className='flex justify-end px-1 pt-1'>
-        <PreviewBadge />
-      </div>
-      <PanelCard description={description} icon={icon} title={title}>
-        {children}
-      </PanelCard>
     </div>
   )
 }

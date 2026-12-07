@@ -4,10 +4,18 @@ import { useLingui } from '@lingui/react/macro'
 import { useEdges } from '@xyflow/react'
 import { useRef, useState } from 'react'
 import type { PanelChrome, PanelIssue, PanelTab } from '../panel-shell/types'
+import { useSamplePreviewOn } from '../../stores/useSamplePreviewStore'
+import { SamplePreviewSwitch } from '../agent/SamplePreviews'
 import NodePanelShell from '../panel-shell/NodePanelShell'
 import PanelCard from '../panel-shell/PanelCard'
 import PlainWords from '../panel-shell/PlainWords'
 import ConnectionsRouting from './common/ConnectionsRouting'
+import {
+  EmailConditionsPreview,
+  type EmailMode,
+  EmailModeChoice,
+  SendEmailPreview,
+} from './email/EmailStepPreviews'
 
 type EmailTab = 'data' | 'mailbox' | 'routes'
 
@@ -33,6 +41,10 @@ export default function EmailPanelShell({
   const { t } = useLingui()
   const liveEdges = useEdges()
   const [activeTab, setActiveTab] = useState<EmailTab>('mailbox')
+  const previewOn = useSamplePreviewOn()
+  // Only "read" is real; "send" is a preview and never saved.
+  const [pickedMode, setPickedMode] = useState<EmailMode>('read')
+  const mode: EmailMode = previewOn ? pickedMode : 'read'
   const data = (node.data || {}) as Record<string, any>
   const openedDataRef = useRef(JSON.stringify(data))
   const edited = JSON.stringify(data) !== openedDataRef.current
@@ -86,15 +98,38 @@ export default function EmailPanelShell({
       {activeTab === 'mailbox' && (
         <>
           <PanelCard
-            description={t`Every new email in this mailbox can start a request.`}
-            icon='lucide:mail'
-            title={t`Which mailbox?`}
+            description={t`Pick one. You can change it later.`}
+            icon='lucide:mail-question'
+            title={t`What should this step do?`}
           >
-            {connectionSetup}
-            <PlainWords>{summary}</PlainWords>
+            <EmailModeChoice
+              mode={mode}
+              previewOn={previewOn}
+              onChange={setPickedMode}
+            />
+            {mode === 'send' && (
+              <PlainWords>
+                {t`Sending is a preview. Nothing below is saved, and this step still reads incoming emails.`}
+              </PlainWords>
+            )}
           </PanelCard>
-          {triggerConditions}
-          {watchSection}
+          {mode === 'send' && <SendEmailPreview />}
+          {mode === 'read' && (
+            <>
+              <PanelCard
+                description={t`Every new email in this mailbox can start a request.`}
+                icon='lucide:mail'
+                title={t`Which mailbox?`}
+              >
+                {connectionSetup}
+                <PlainWords>{summary}</PlainWords>
+              </PanelCard>
+              {triggerConditions}
+              {previewOn && <EmailConditionsPreview />}
+              {watchSection}
+            </>
+          )}
+          <SamplePreviewSwitch />
         </>
       )}
 
