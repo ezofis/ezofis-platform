@@ -1580,14 +1580,17 @@ const FieldRendererBase = ({
       const timeFormat =
         field.settings?.validation?.timeFormat === '24' ? '24h' : '12h'
       return (
-        <InputTime
-          {...common}
-          format={timeFormat}
-          maxTime={maxTime}
-          minTime={minTime}
-          value={value ?? null}
-          onChange={onChange}
-        />
+        <>
+          {fillSync}
+          <InputTime
+            {...common}
+            format={timeFormat}
+            maxTime={maxTime}
+            minTime={minTime}
+            value={value ?? null}
+            onChange={onChange}
+          />
+        </>
       )
     }
 
