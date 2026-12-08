@@ -104,6 +104,41 @@ class ToolResult:
     error: Optional[str] = None
 
 
+_JSON_KINDS: dict[str, type] = {"object": dict, "array": list}
+
+
+def unwrap_json_text_args(parameters: dict[str, Any], args: dict[str, Any]) -> dict[str, str]:
+    """Some models (small self-hosted ones above all) send an object or list argument as JSON *text*, for example
+    ``{"output": "{\\"decision\\": ...}"}``. When a top-level argument's schema asks for an object (or a list) and the model sent
+    text that reads as exactly that, the parsed value replaces the text in ``args``. Anything else is left as it is for the
+    schema check: text that is not JSON, JSON of the other kind, and arguments whose schema allows text. Returns
+    {argument: "object" | "array"} for what was unwrapped."""
+    props = parameters.get("properties") if isinstance(parameters, dict) else None
+    if not isinstance(props, dict):
+        return {}
+    done: dict[str, str] = {}
+    for key, value in list(args.items()):
+        spec = props.get(key)
+        if not isinstance(value, str) or not isinstance(spec, dict):
+            continue
+        kinds = spec.get("type")
+        kinds = [kinds] if isinstance(kinds, str) else kinds
+        if not isinstance(kinds, list) or "string" in kinds:
+            continue
+        wanted = [k for k in kinds if k in _JSON_KINDS]
+        if not wanted:
+            continue
+        try:
+            parsed = json.loads(value)
+        except ValueError:
+            continue
+        kind = next((k for k in wanted if isinstance(parsed, _JSON_KINDS[k])), None)
+        if kind is not None:
+            args[key] = parsed
+            done[key] = kind
+    return done
+
+
 class ToolRegistry:
     def __init__(self, tools: list[Tool]):
         self._tools = {t.name: t for t in tools}
@@ -142,6 +177,11 @@ class ToolRegistry:
             return fail(f"arguments are not valid JSON: {exc.msg}")
         if not isinstance(args, dict):
             return fail("arguments must be a JSON object")
+        unwrapped = unwrap_json_text_args(tool.parameters, args)
+        if unwrapped:
+            ctx.events.append({"kind": "tool_call", "request": {"event": "json_text_arguments", "tool": name},
+                               "response": {"unwrapped": unwrapped,
+                                            "note": "sent as JSON text; read as " + ", ".join(f"{k} ({t})" for k, t in unwrapped.items())}})
         problems = sorted(
             f"{'.'.join(str(x) for x in e.absolute_path) or 'arguments'}: {e.message}"[:200]
             for e in Draft202012Validator(tool.parameters).iter_errors(args)
