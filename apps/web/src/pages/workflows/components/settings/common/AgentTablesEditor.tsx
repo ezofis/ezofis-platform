@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useContext, useEffect, useState } from 'react'
 import {
   agentDataApi,
   AgentDataIssues,
@@ -12,7 +12,7 @@ import { parsePasted } from '../../../utils/agentDataModel'
 import { type LoadStatus, StatusNote } from './AgentReadOnlySections'
 import AgentTableEditor from './AgentTableEditor'
 import SettingCard from './SettingCard'
-import SettingsSection from './SettingsSection'
+import SettingsSection, { SectionsOpenByDefault } from './SettingsSection'
 
 type NewKind = 'empty' | 'sheet' | 'template'
 
@@ -32,7 +32,8 @@ export default function AgentTablesEditor({
   onRetry,
 }: Props) {
   const { t } = useLingui()
-  const [isOpen, setIsOpen] = useState(false)
+  // Starts open where sections open by default (the Agents tabs), so the data loads without a click.
+  const [isOpen, setIsOpen] = useState(useContext(SectionsOpenByDefault))
   const [overview, setOverview] = useState<DataOverview | null>(null)
   const [failed, setFailed] = useState(false)
   const [openTable, setOpenTable] = useState<string | null>(null)
@@ -52,6 +53,7 @@ export default function AgentTablesEditor({
   }, [isOpen, overview, load, status])
 
   const tables = overview?.tables ?? []
+  const tableCount = tables.length
   return (
     <SettingsSection
       icon='lucide:table-2'
@@ -103,6 +105,15 @@ export default function AgentTablesEditor({
                 icon='lucide:table-2'
                 iconClassName='text-blue-10'
                 title={t`Tables`}
+                status={
+                  !overview
+                    ? undefined
+                    : tables.length === 0
+                      ? t`None yet`
+                      : tables.length === 1
+                        ? t`1 table`
+                        : t`${tableCount} tables`
+                }
               >
                 {overview && tables.length === 0 ? (
                   <p className='text-11 text-gray-9'>{t`This agent has no tables yet. A table is a list the agent looks things up in, such as a price book.`}</p>

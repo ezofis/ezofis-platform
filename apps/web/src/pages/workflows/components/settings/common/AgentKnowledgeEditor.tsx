@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useContext, useEffect, useState } from 'react'
 import {
   agentDataApi,
   AgentDataIssues,
@@ -10,7 +10,7 @@ import Button from '@/components/base/button/Button'
 import { type LoadStatus, StatusNote } from './AgentReadOnlySections'
 import AgentRulesEditor from './AgentRulesEditor'
 import SettingCard from './SettingCard'
-import SettingsSection from './SettingsSection'
+import SettingsSection, { SectionsOpenByDefault } from './SettingsSection'
 
 interface Props {
   slug: string
@@ -28,13 +28,16 @@ export default function AgentKnowledgeEditor({
   onRetry,
 }: Props) {
   const { t } = useLingui()
-  const [isOpen, setIsOpen] = useState(false)
+  // Starts open where sections open by default (the Agents tabs), so the data loads without a click.
+  const [isOpen, setIsOpen] = useState(useContext(SectionsOpenByDefault))
   const [overview, setOverview] = useState<DataOverview | null>(null)
   const [failed, setFailed] = useState(false)
   const [openRules, setOpenRules] = useState<string | null>(null)
   const [newName, setNewName] = useState<string | null>(null)
   const [problems, setProblems] = useState<string[]>([])
   const disabled = Boolean(disabledReason)
+  const ruleCount = overview?.rule_sets.length ?? 0
+  const docCount = overview?.documents.length ?? 0
 
   const load = useCallback(async () => {
     try {
@@ -111,6 +114,13 @@ export default function AgentKnowledgeEditor({
                   description={t`Rules the agent can look up by id. You write them here as rows.`}
                   icon='lucide:scroll-text'
                   title={t`Rule sets`}
+                  status={
+                    !overview
+                      ? undefined
+                      : overview.rule_sets.length === 0
+                        ? t`None yet`
+                        : t`${ruleCount} sets`
+                  }
                 >
                   {overview && overview.rule_sets.length === 0 ? (
                     <p className='text-11 text-gray-9'>{t`No rule sets yet.`}</p>
@@ -187,6 +197,13 @@ export default function AgentKnowledgeEditor({
                   icon='lucide:file-text'
                   iconClassName='text-blue-10'
                   title={t`Uploaded documents`}
+                  status={
+                    !overview
+                      ? undefined
+                      : overview.documents.length === 0
+                        ? t`None yet`
+                        : t`${docCount} documents`
+                  }
                 >
                   {overview && overview.documents.length === 0 ? (
                     <p className='text-11 text-gray-9'>{t`This agent has no uploaded documents yet.`}</p>

@@ -383,11 +383,52 @@ export default function TryItTab({ slug }: { slug: string }) {
           />
           <div className='flex-1 space-y-3 p-4'>
             {!last ? (
-              <p className='text-13 text-gray-10' data-testid='try-empty'>
-                {s.pending
-                  ? t`Running...`
-                  : t`The agent's answer and its checks show here.`}
-              </p>
+              s.pending ? (
+                <p className='text-13 text-gray-10' data-testid='try-empty'>
+                  {t`Running...`}
+                </p>
+              ) : (
+                <div className='space-y-3' data-testid='try-empty'>
+                  <p className='text-13 font-medium text-gray-12'>
+                    {t`Nothing has run yet.`}
+                  </p>
+                  {canRun ? (
+                    <p className='text-13 text-gray-10'>
+                      {ready
+                        ? t`Press Run to see what the agent does with this input.`
+                        : t`Add a message, a field or a file on the left, then press Run.`}
+                    </p>
+                  ) : null}
+                  <p className='text-12 text-gray-10'>{t`After a run, you will see:`}</p>
+                  <ul className='space-y-2'>
+                    {[
+                      {
+                        icon: 'lucide:message-square',
+                        text: t`The agent's answer, in plain words.`,
+                      },
+                      {
+                        icon: 'lucide:list-checks',
+                        text: t`Which checks passed and which did not.`,
+                      },
+                      {
+                        icon: 'lucide:route',
+                        text: t`The steps it took to get there.`,
+                      },
+                    ].map((row) => (
+                      <li
+                        className='flex items-center gap-2 text-13 text-gray-11'
+                        key={row.icon}
+                      >
+                        <Icon
+                          className='size-4 shrink-0 text-gray-9'
+                          name={row.icon}
+                        />
+                        {row.text}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )
             ) : (
               <>
                 {view === 'conversation' ? null : (

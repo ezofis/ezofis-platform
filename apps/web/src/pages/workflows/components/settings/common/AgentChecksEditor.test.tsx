@@ -136,7 +136,7 @@ describe('AgentChecksEditor', () => {
       outcome: 'published',
     })
     await screen.findByText('Ship-to present')
-    fireEvent.click(screen.getByText('Add advanced check'))
+    fireEvent.click(screen.getByText('Add a custom check'))
     const name = await screen.findByLabelText('Name')
     fireEvent.change(name, { target: { value: 'Freight set' } })
     fireEvent.change(screen.getByLabelText(/Expression/), {

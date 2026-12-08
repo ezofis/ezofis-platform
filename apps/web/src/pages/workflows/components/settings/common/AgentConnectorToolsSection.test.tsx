@@ -120,7 +120,7 @@ describe('web-service and agent tools in the Tools section', () => {
     await open()
     expect(
       screen.getByTestId('agent-http-exchange_rate').textContent,
-    ).toContain('Web service')
+    ).toContain('HTTP call')
     expect(
       screen.getByTestId('agent-http-exchange_rate').textContent,
     ).toContain('GET api.rates.example.com')

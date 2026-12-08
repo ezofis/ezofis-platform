@@ -13,7 +13,11 @@ import {
 import Button from '@/components/base/button/Button'
 import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
-import { overviewHeading, overviewSection } from './sectionStyle'
+import { overviewSection } from './sectionStyle'
+
+const manageHeading = 'text-14 font-semibold text-gray-13'
+const manageButton = 'rounded-lg px-3 text-12 font-semibold'
+const manageGray = `${manageButton} border-gray-5 text-gray-13`
 
 type Open = 'archive' | 'delete' | 'rename' | null
 
@@ -107,14 +111,14 @@ export default function ManageAgent({
   return (
     <section className={overviewSection} data-testid='agent-manage'>
       <div className='flex flex-wrap items-center justify-between gap-2'>
-        <h3 className={overviewHeading}>{t`Manage this agent`}</h3>
+        <h3 className={manageHeading}>{t`Manage this agent`}</h3>
         <div className='flex flex-wrap gap-2'>
           {canEdit ? (
             <Button
+              className={manageGray}
               color='gray'
-              icon='lucide:pencil'
               label={t`Rename`}
-              size='xs'
+              size='sm'
               variant='outline'
               onClick={() => {
                 setNewName(name)
@@ -125,31 +129,31 @@ export default function ManageAgent({
           ) : null}
           {canExport ? (
             <Button
+              className={manageGray}
               color='gray'
-              icon='lucide:download'
               label={t`Export`}
               loading={download.isPending}
-              size='xs'
+              size='sm'
               variant='outline'
               onClick={() => download.mutate()}
             />
           ) : null}
           {canDelete ? (
             <Button
+              className={manageGray}
               color='gray'
-              icon='lucide:archive'
               label={t`Archive`}
-              size='xs'
+              size='sm'
               variant='outline'
               onClick={() => setOpen(open === 'archive' ? null : 'archive')}
             />
           ) : null}
           {canDelete && canDeleteForGood ? (
             <Button
+              className={manageButton}
               color='red'
-              icon='lucide:trash-2'
               label={t`Delete`}
-              size='xs'
+              size='sm'
               variant='outline'
               onClick={() => setOpen(open === 'delete' ? null : 'delete')}
             />

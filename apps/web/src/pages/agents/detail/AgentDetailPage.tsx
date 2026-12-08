@@ -1,7 +1,7 @@
 import { useLingui } from '@lingui/react/macro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef } from 'react'
 import { getAgentsOverview, restoreAgent } from '@/api/v6/agentLifecycle'
 import { readinessKey } from '@/api/v6/agentReadiness'
 import Badge from '@/components/base/Badge'
@@ -321,25 +321,32 @@ export default function AgentDetailPage({ slug, tab }: Props) {
             onChange={(v) => v && goToTab(v)}
           >
             {AGENT_TABS.map((def) => (
-              <Tab
-                key={def.id}
-                value={def.id}
-                label={
+              <Fragment key={def.id}>
+                {def.id === 'evaluation' ? (
                   <span
-                    className={cn(
-                      'inline-flex items-center gap-1.5',
-                      needsFix.has(def.id) && 'text-orange-11',
-                    )}
-                  >
-                    {i18n._(def.label)}
-                    {needsFix.has(def.id) ? (
-                      <span className='rounded bg-orange-3 px-1.5 text-11 leading-4 font-medium text-orange-11'>
-                        {t`Fix`}
-                      </span>
-                    ) : null}
-                  </span>
-                }
-              />
+                    className='h-5 w-px shrink-0 self-center bg-gray-4'
+                    aria-hidden
+                  />
+                ) : null}
+                <Tab
+                  value={def.id}
+                  label={
+                    <span
+                      className={cn(
+                        'inline-flex items-center gap-1.5',
+                        needsFix.has(def.id) && 'text-orange-11',
+                      )}
+                    >
+                      {i18n._(def.label)}
+                      {needsFix.has(def.id) ? (
+                        <span className='rounded bg-orange-3 px-1.5 text-11 leading-4 font-medium text-orange-11'>
+                          {t`Fix`}
+                        </span>
+                      ) : null}
+                    </span>
+                  }
+                />
+              </Fragment>
             ))}
           </Tabs>
 

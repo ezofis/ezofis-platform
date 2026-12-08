@@ -77,6 +77,16 @@ export default function AgentToolsSection({ slug }: Props) {
     (o) => o.status === 'coming_soon',
   )
   const liveEnabled = data?.settings?.live_test_enabled ?? false
+  const toolCount = data
+    ? data.formula.length + (data.http ?? []).length + (data.agent ?? []).length
+    : 0
+  const toolsStatus = !data
+    ? undefined
+    : toolCount === 0
+      ? t`None yet`
+      : toolCount === 1
+        ? t`1 tool`
+        : t`${toolCount} tools`
 
   const setSwitch = async (body: {
     allow_insecure_http?: boolean
@@ -118,9 +128,10 @@ export default function AgentToolsSection({ slug }: Props) {
         {data ? (
           <>
             <SettingCard
-              description={t`Tools you define: small calculations, web services and other agents. The agent calls them by name, and every call shows in the run.`}
+              description={t`Actions the agent can take, like looking up live data. The agent calls them by name, and every call shows in the run.`}
               icon='lucide:function-square'
               iconClassName='text-green-10'
+              status={toolsStatus}
               title={t`Your tools`}
             >
               {data.formula.length +
@@ -134,7 +145,7 @@ export default function AgentToolsSection({ slug }: Props) {
                   description={f.description}
                   enabled={f.enabled !== false}
                   key={`formula-${f.name}`}
-                  kindLabel={t`Formula`}
+                  kindLabel={t`Calculation`}
                   name={f.name}
                   required={f.required}
                   summary={toolSummary(f)}
@@ -153,7 +164,7 @@ export default function AgentToolsSection({ slug }: Props) {
                   description={h.description}
                   enabled={h.enabled !== false}
                   key={`http-${h.name}`}
-                  kindLabel={t`Web service`}
+                  kindLabel={t`HTTP call`}
                   name={h.name}
                   required={h.required}
                   summary={httpSummary(h)}
@@ -204,7 +215,7 @@ export default function AgentToolsSection({ slug }: Props) {
                 <Button
                   data-testid='agent-formula-add'
                   icon='lucide:plus'
-                  label={t`Add tool`}
+                  label={t`Add a calculation`}
                   size='sm'
                   variant='outline'
                   onClick={() => setEditing('new')}
@@ -213,7 +224,7 @@ export default function AgentToolsSection({ slug }: Props) {
                   <Button
                     data-testid='agent-http-add'
                     icon='lucide:globe'
-                    label={t`Add web service`}
+                    label={t`Add an HTTP call`}
                     size='sm'
                     variant='outline'
                     onClick={() => setEditingHttp('new')}
@@ -223,7 +234,7 @@ export default function AgentToolsSection({ slug }: Props) {
                   <Button
                     data-testid='agent-agent-add'
                     icon='lucide:bot'
-                    label={t`Add agent tool`}
+                    label={t`Use another agent`}
                     size='sm'
                     variant='outline'
                     onClick={() => setEditingAgent('new')}
@@ -242,10 +253,10 @@ export default function AgentToolsSection({ slug }: Props) {
 
             {data.settings ? (
               <SettingCard
-                description={t`Rules for web service tools in this account. They apply to every agent.`}
+                description={t`Rules for HTTP call tools in this account. They apply to every agent.`}
                 icon='lucide:shield-check'
                 iconClassName='text-blue-10'
-                title={t`Web service settings`}
+                title={t`HTTP call settings`}
               >
                 <SettingSwitchRow
                   checked={data.settings.live_test_enabled}

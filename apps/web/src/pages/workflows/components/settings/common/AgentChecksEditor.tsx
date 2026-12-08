@@ -131,7 +131,7 @@ export default function AgentChecksEditor({
                   </span>
                   <Badge
                     color={c.severity === 'error' ? 'red' : 'yellow'}
-                    label={c.severity === 'error' ? t`Error` : t`Warning`}
+                    label={c.severity === 'error' ? t`Block` : t`Warn`}
                   />
                   {!c.builder ? (
                     <Badge color='gray' label={t`Advanced`} />
@@ -192,7 +192,7 @@ export default function AgentChecksEditor({
           onClick={() => add(false)}
         />
         <Button
-          label={t`Add advanced check`}
+          label={t`Add a custom check`}
           size='sm'
           variant='ghost'
           onClick={() => add(true)}
