@@ -568,6 +568,18 @@ const QuestionSettings = ({
       .filter((q) => q.id !== activeQuestion.id && q.type !== 'DIVIDER')
       .map((q) => ({ id: q.id, name: q.label || q.id })),
   ]
+  // "Make these fields required" / "Lock these fields" targets: a panel
+  // stands for every field in it (the rule engine expands it).
+  const requiredLockRuleTargets: Option[] = [
+    ...panels.map((p, i) => ({
+      description: 'Panel',
+      id: p.id,
+      name: p.settings?.title || `Section ${i + 1}`,
+    })),
+    ...allQuestions
+      .filter((q) => q.id !== activeQuestion.id && q.type !== 'DIVIDER')
+      .map((q) => ({ id: q.id, name: q.label || q.id })),
+  ]
   const panelActionOptions = [
     { id: 'SHOW', name: 'Show' },
     { id: 'HIDE', name: 'Hide' },
@@ -5683,27 +5695,15 @@ const QuestionSettings = ({
                             />
                           )}
                           <SettingRow
-                            help='These fields must be filled in when the rule matches.'
-                            label='Make these fields required:'
+                            help='These fields (and every field in these panels) must be filled in when the rule matches.'
+                            label='Make these fields or panels required:'
                           >
                             <InputSelectMultiple
+                              options={requiredLockRuleTargets}
                               placeholder='Select target controls'
-                              options={allQuestions
-                                .filter((q) => q.id !== activeQuestion.id)
-                                .map((q) => ({
-                                  id: q.id,
-                                  name: q.label || q.id,
-                                }))}
-                              value={allQuestions
-                                .filter(
-                                  (q) =>
-                                    q.id !== activeQuestion.id &&
-                                    (rule.controls || []).includes(q.id),
-                                )
-                                .map((q) => ({
-                                  id: q.id,
-                                  name: q.label || q.id,
-                                }))}
+                              value={requiredLockRuleTargets.filter((o) =>
+                                (rule.controls || []).includes(String(o.id)),
+                              )}
                               onChange={(vals) => {
                                 const current = [
                                   ...(activeQuestion.settings.validation
@@ -5874,26 +5874,14 @@ const QuestionSettings = ({
                           )}
                           <SettingRow
                             help="These fields can't be changed when the rule matches."
-                            label='Lock these fields:'
+                            label='Lock these fields or panels:'
                           >
                             <InputSelectMultiple
+                              options={requiredLockRuleTargets}
                               placeholder='Select target controls'
-                              options={allQuestions
-                                .filter((q) => q.id !== activeQuestion.id)
-                                .map((q) => ({
-                                  id: q.id,
-                                  name: q.label || q.id,
-                                }))}
-                              value={allQuestions
-                                .filter(
-                                  (q) =>
-                                    q.id !== activeQuestion.id &&
-                                    (rule.controls || []).includes(q.id),
-                                )
-                                .map((q) => ({
-                                  id: q.id,
-                                  name: q.label || q.id,
-                                }))}
+                              value={requiredLockRuleTargets.filter((o) =>
+                                (rule.controls || []).includes(String(o.id)),
+                              )}
                               onChange={(vals) => {
                                 const current = [
                                   ...(activeQuestion.settings.validation
