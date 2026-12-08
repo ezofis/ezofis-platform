@@ -186,8 +186,11 @@ class AgentRunner:
         if overrides:  # per-node note / validator severity (already validated by the caller): an in-memory copy, the version is untouched
             definition = apply_overrides(definition, overrides)
         definition = resolve_optional_records(definition)  # an optional master the workflow did not choose is not offered
+        names, model_inputs = None, inputs
         if definition.kind == chat.KIND:  # the form decides the output; checks inform and never retry
-            definition = chat.for_run(definition, inputs)
+            names = chat.model_names(chat.parse_form(inputs.get("form")))
+            model_inputs = names.inputs(inputs)  # the model works with readable field names, never the ids
+            definition = chat.for_run(definition, model_inputs)
         if budget_cap:  # a run asked by another agent starts with at most what is left of the asker's budget (tools/agent.py)
             definition = _with_budget_cap(definition, budget_cap)
         correlation_id = correlation_id or uuid.uuid4().hex
@@ -234,7 +237,7 @@ class AgentRunner:
         try:
             if resolution_error or resolved is None:
                 raise RunFailure("model_resolution", resolution_error or "no model resolved")
-            await self._execute(run["id"], version["agent_id"], definition, resolved, inputs, usage, revisions, stats,
+            await self._execute(run["id"], version["agent_id"], definition, resolved, model_inputs, usage, revisions, stats,
                                 cache_key=_cache_key(self.repo.tenant_id, agent["slug"], version["number"]), lineage=lineage,
                                 correlation_id=run.get("correlation_id") or correlation_id,
                                 ticket=(run.get("workflow_id") or workflow_id, run.get("instance_id") or instance_id))
@@ -249,6 +252,8 @@ class AgentRunner:
             logger.exception("agent_builder_run_crashed", extra={"run_id": run["id"]})
             status, outcome, output, error = "failed", None, None, f"internal_error: {type(exc).__name__}"
         latency_ms = int((time.monotonic() - t0) * 1000)
+        if names is not None:
+            output = names.answer(output, back=True)
         await self.repo.finish_run(
             run["id"], status=status, outcome=outcome, output=output, error=error, tokens_in=usage["in"], tokens_out=usage["out"],
             latency_ms=latency_ms, resource_revisions=revisions,

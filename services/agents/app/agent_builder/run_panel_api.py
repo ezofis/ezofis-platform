@@ -63,7 +63,7 @@ def _size(value: Any) -> int:
 def _clean_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
     """Only the shapes the panel stores: a message, sample file references (name + blob path), a ticket reference, typed fields. Anything
     else is refused so a case can never carry arbitrary payloads."""
-    allowed = {"message", "files", "ticket", "fields", "form", "today"}
+    allowed = {"message", "files", "ticket", "fields", "form", "today", "conversation"}
     extra = sorted(set(inputs) - allowed)
     if extra:
         raise HTTPException(status_code=422, detail=f"inputs may only contain {', '.join(sorted(allowed))} (got {', '.join(extra)})")
@@ -91,6 +91,11 @@ def _clean_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
             out["form"] = [f.model_dump(exclude_none=True) for f in chat.parse_form(inputs["form"])]
         except ValueError:
             raise HTTPException(status_code=422, detail="inputs.form is not a form description") from None
+    if inputs.get("conversation") is not None:  # a chat case saved after a follow-up keeps the earlier turns
+        turns = inputs["conversation"]
+        if not isinstance(turns, list) or len(turns) > 20 or not all(isinstance(t, dict) and isinstance(t.get("message"), str) for t in turns):
+            raise HTTPException(status_code=422, detail="inputs.conversation must be a list of {message, answer}")
+        out["conversation"] = [{"message": t["message"], "answer": t.get("answer")} for t in turns]
     if isinstance(inputs.get("today"), str):
         out["today"] = inputs["today"][:10]
     if _size(out) > MAX_INPUTS_BYTES:

@@ -19537,3 +19537,7 @@ msgstr "Working on it…"
 #: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:172
 msgid "Your message"
 msgstr "Your message"
+
+#: src/pages/agents/evaluation/EvalCases.tsx:351
+msgid "Expected form fields: {filled}"
+msgstr "Expected form fields: {filled}"

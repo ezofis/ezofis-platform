@@ -8,6 +8,7 @@ Built: the `chat` agent type, Try it and the runtime calls (below). Not built: p
 - Try it: the first turn takes `form` (the field list below). The answer adds `chat: {reply, values, missing, matches, notes, checks, follow_ups_left}`.
 - A test case saved from Try it keeps `form`, `today` and, after the first turn, `conversation`, so it can be run again. Its expected answer is `{values}`.
 - Evaluation judges such a case on the fields named in `expected.values`: choices, numbers, dates and table rows must match; a short text must keep at least half of the expected words; a long text only has to be filled.
+- Field ids are not shown to the model or to people. The model gets a plain name made from each label (`quantity`), mapped back to the id before the run is stored. Try it's `chat.expected`, save-case's `expected.values` and an evaluation's case explanation use the labels; stored cases use ids.
 
 ## Calls
 

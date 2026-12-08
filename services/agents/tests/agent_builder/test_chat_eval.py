@@ -3,6 +3,7 @@ import pytest
 
 pytest.importorskip("cel_expr_python")
 
+from app.agent_builder import chat  # noqa: E402
 from app.agent_builder.evaluation.scoring import evaluate_chat  # noqa: E402
 from tests.agent_builder.eval_support import tool_turn  # noqa: E402
 from tests.agent_builder.test_eval_api import AGENT, H, run_eval  # noqa: E402
@@ -86,3 +87,43 @@ def test_five_right_cases_pass_the_publish_gate(tryc):  # noqa: F811
     ready = c.get(AGENT + "/publish-readiness", headers=H)
     assert ready.status_code == 200, ready.text
     assert ready.json()["state"] == "passing" and ready.json()["can_publish"], ready.json()
+
+
+QTY = "f9dc6ac3-d206-4df2-af6a-ac23a4342d1b"
+TABLE = "8a47c2a0-78a3-4a28-838f-2081a8dfb9ae"
+COL = "d0e9ac15-0cc1-4f3c-acc4-8802b9721d44"
+ID_FORM = [
+    {"id": QTY, "label": "Quantity", "type": "number", "required": True},
+    {"id": "498fd46e-9d62-453c-a4e7-ac6c51665fdd", "label": "Quantity", "type": "number"},
+    {"id": TABLE, "label": "Items needed", "type": "table", "columns": [{"id": COL, "label": "Code"}]},
+]
+
+
+def test_names_are_readable_unique_and_reversible():
+    form = chat.parse_form(ID_FORM + [{"id": "note", "label": "Anything"}, {"id": "1-x", "label": "2nd Né date?"}])
+    model = chat.model_names(form)
+    assert list(model.fields.values()) == ["quantity", "quantity_2", "items_needed", "note", "field_2nd_ne_date"]
+    assert list(chat.display_names(form).fields.values())[:3] == ["Quantity", "Quantity (2)", "Items needed"]
+    answer = {"values": {QTY: 2, TABLE: [{COL: "L-1"}]}, "matches": [{"field": TABLE, "row": 0, "options": [{"label": "L", "values": {COL: "L-1"}}]}]}
+    seen = model.answer(answer)
+    assert seen["values"] == {"quantity": 2, "items_needed": [{"code": "L-1"}]} and seen["matches"][0]["options"][0]["values"] == {"code": "L-1"}
+    assert model.answer(seen, back=True) == answer
+
+
+def test_the_model_and_people_see_names_while_ids_are_stored(tryc):  # noqa: F811
+    filled = {"quantity": 2, "items_needed": [{"code": "L-1"}]}
+    c = _chat_world(tryc, [_fill(**filled), _fill(**filled), _fill(quantity=3)])
+    t = c.post(AGENT + "/draft/try", json={"message": "alpha request", "form": ID_FORM}, headers=EDITOR).json()["try"]
+    assert t["output"]["values"] == {QTY: 2, TABLE: [{COL: "L-1"}]}
+    assert t["chat"]["expected"] == {"values": {"Quantity": 2, "Items needed": [{"Code": "L-1"}]}}
+    c.post(f"{AGENT}/draft/try/{t['session']}/turns", json={"message": "alpha request again"}, headers=EDITOR)
+    edited = {"values": {"Quantity": 2}}
+    case = c.post(f"{AGENT}/draft/try/{t['session']}/save-case", json={"name": "two", "turn": 2, "expected": edited}, headers=EDITOR).json()["case"]
+    assert case["expected"] == {"values": {QTY: 2}} and case["inputs"]["conversation"]
+    tenant = AGENT.split("/agents/")[0]
+    changed = c.patch(f"{tenant}/test-cases/{case['id']}", json={"name": "renamed", "inputs": case["inputs"], "expected": case["expected"]}, headers=H)
+    assert changed.status_code == 200, changed.text
+
+    done = run_eval(c)  # the model answers 3 this time
+    why = c.get(f"{AGENT}/evaluations/{done['id']}/cases/{case['id']}", headers=H).json()
+    assert why["expected"] == {"values": {"Quantity": 2}} and why["got"] == {"values": {"Quantity": 3}}
