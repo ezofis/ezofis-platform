@@ -49,6 +49,7 @@ async def run_global_search(
     rag_limit: int = 10,
     include_comments_tickets: bool = False,
     tools: Optional[Sequence[str]] = None,
+    hydrate_tickets: bool = True,
 ) -> GlobalSearchResult:
     """Run GS tools in parallel and return a deduped flat result.
 
@@ -72,6 +73,9 @@ async def run_global_search(
     }
     doc_args = {**base_args}
     rag_args = {**doc_args, "limit": rag_limit}
+    if not hydrate_tickets:
+        # Looking up each file's workflow ticket is slow; callers that do not show it skip it.
+        doc_args["hydrate"] = False
     form_args = {"query": query, "tenant_id": tenant_id, "limit": limit}
     extra_args = {"query": query, "tenant_id": tenant_id, "limit": limit}
     workflow_args = {"query": query, "tenant_id": tenant_id, "limit": limit}
