@@ -985,6 +985,16 @@ const QuestionSettings = ({
           }
         />
       </SettingRow>
+      <SettingSwitchRow
+        help='When this master row is edited, requests still in progress get the new value. Completed requests never change.'
+        title='Update open requests when the master changes'
+        checked={Boolean(
+          activeQuestion.settings.specific.masterUpdateOpenRequests,
+        )}
+        onChange={(checked: boolean) =>
+          updateNested('specific', { masterUpdateOpenRequests: checked })
+        }
+      />
     </div>
   )
 

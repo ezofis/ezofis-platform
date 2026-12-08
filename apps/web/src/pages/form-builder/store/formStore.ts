@@ -347,6 +347,8 @@ export interface Question {
       masterPreselectEnabled?: boolean
       masterPreselectSourceFieldId?: string
       masterSyncField?: string
+      /** Master fill: open (not completed) requests get the new value when the master row changes. */
+      masterUpdateOpenRequests?: boolean
       matrixColumnLabels?: string[]
       matrixColumns?: string[]
       matrixRowLabels?: string[]

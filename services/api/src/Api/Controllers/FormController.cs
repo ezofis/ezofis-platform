@@ -44,6 +44,21 @@ public sealed class FormController : ControllerBase
     }
 
     /// <summary>
+    /// A master entry changed: open requests with fields filled from this form (opted in) get the new values.
+    /// Never fails the save.
+    /// </summary>
+    private async Task RefreshOpenRequestsAsync(string formId, CancellationToken cancellationToken)
+    {
+        if (HttpContext?.RequestServices.GetService(typeof(IMasterOpenRequestRefreshService)) is not IMasterOpenRequestRefreshService refresh)
+            return;
+        try { await refresh.RefreshAsync(formId, cancellationToken); }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            HttpContext.RequestServices.GetService<ILogger<FormController>>()?.LogWarning(ex, "Open-request refresh failed for master {FormId}", formId);
+        }
+    }
+
+    /// <summary>
     /// Upload master CSV/XLSX for a form (v5 POST /api/form/uploadMasterFile).
     /// Stores file in tenant blob, creates dbo.masterFileprocess + dbo.notification rows, enqueues Hangfire Python import.
     /// Response includes <c>pythonInput</c> — the JSON body posted to <c>ezDataImport</c>.
@@ -303,6 +318,8 @@ public sealed class FormController : ControllerBase
             if (await DenyUnlessAsync(id, a => a.CanAddEntries, CannotChangeEntriesMessage, cancellationToken) is { } denied)
                 return denied;
             var result = await _formEntryService.UpsertEntryAsync(id, entryId, body, cancellationToken);
+            if (result.Id is 1 or 2)
+                await RefreshOpenRequestsAsync(id, cancellationToken);
             return result.Id switch
             {
                 1 => StatusCode(StatusCodes.Status201Created, result),
@@ -617,6 +634,8 @@ public sealed class FormController : ControllerBase
                 request.ColumnValue ?? string.Empty,
                 new FormEntryUpsertRequest { Fields = request.Fields },
                 cancellationToken);
+            if (result.Status == FormEntryByColumnStatus.Found)
+                await RefreshOpenRequestsAsync(id, cancellationToken);
 
             return result.Status switch
             {
@@ -657,6 +676,8 @@ public sealed class FormController : ControllerBase
             if (await DenyUnlessAsync(id, a => a.CanAddEntries, CannotChangeEntriesMessage, cancellationToken) is { } denied)
                 return denied;
             var result = await _formEntryService.UpsertEntryByColumnsAsync(id, request, cancellationToken);
+            if (result.Status == FormEntryByColumnStatus.Found)
+                await RefreshOpenRequestsAsync(id, cancellationToken);
             return result.Status switch
             {
                 FormEntryByColumnStatus.Found => Ok(result),
