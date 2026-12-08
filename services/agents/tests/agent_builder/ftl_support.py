@@ -41,12 +41,17 @@ def insight(decision: str) -> str:
             "needs_review": "Review — project type unclear. Confirm before quoting."}[decision]
 
 
+NEWCON_EVIDENCE = {"doc_id": "email-att1", "page": 1, "quote": "PART 1 GENERAL - supply and install new passenger elevators"}
+
+
 def output(decision: str = "qualify", project_type: str = "modernization", items: Optional[list] = None, **over: Any) -> dict[str, Any]:
     o = {"decision": decision, "project_type": project_type, "matched_items": [item()] if items is None else items, "excluded_items": [],
          "requested_make": "", "unit_groups": [group()],
          "reasons": [{"text": "A grounded roller guide call-out settles it.", "rule_id": "QUAL-001"}], "rule_ids": ["QUAL-001"], "flags": [], "deadline": None,
          "project_name": "10 Example Street", "customer_name": "Example Elevator Co", "reasoning": "Roller guides are requested for car 1 in the schedule.",
          "confidence": 0.8, "missing_content": False, "ai_insight": insight(decision)}
+    if project_type == "new_construction":  # FTL-NEWCON-EVIDENCE: new construction comes with its proof
+        o["project_type_evidence"] = NEWCON_EVIDENCE
     o.update(over)
     return o
 

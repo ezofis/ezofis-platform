@@ -178,6 +178,38 @@
           ]
         }
       },
+      "project_type_evidence": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "doc_id",
+          "page",
+          "quote"
+        ],
+        "description": "The words of the documents that show the project type. Required for new_construction.",
+        "properties": {
+          "doc_id": {
+            "type": "string"
+          },
+          "page": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "quote": {
+            "type": "string",
+            "minLength": 3,
+            "description": "The exact words from the document."
+          }
+        },
+        "x-display": {
+          "section": "Decision",
+          "order": 6,
+          "label": "Project type evidence",
+          "layout": "kv"
+        }
+      },
       "requested_make": {
         "type": "string",
         "description": "One brand word: the make of the EXISTING equipment the request says it is for; '' when it does not say."
@@ -546,6 +578,12 @@
       "severity": "error",
       "applies_to": "decision",
       "message": "New-construction tenders are disqualified even when in-scope items are requested (Step 5: the project-type override wins over the item count). If you are not sure it is new construction, set project_type to unknown."
+    },
+    {
+      "id": "FTL-NEWCON-EVIDENCE",
+      "severity": "error",
+      "applies_to": "project_type",
+      "message": "new_construction needs proof: put the words of the documents that show an all-new installation (for example the PART 1 GENERAL / PART 2 PRODUCTS / PART 3 EXECUTION specification) in project_type_evidence. A project the email, subject or documents call a modernization is never new_construction; when the documents that would show it are unreadable, use unknown."
     },
     {
       "id": "FTL-UNKNOWN",

@@ -90,6 +90,29 @@ async def test_new_construction_must_disqualify_even_with_grounded_items():  # _
     assert await V.errors(F.output("disqualify", "new_construction")) == []
 
 
+async def test_new_construction_needs_a_quote_that_does_not_say_modernization():
+    # The shortcut seen on 8 Dec: a "modernization" RFQ with unreadable attachments labelled new_construction to disqualify it.
+    assert await V.errors(F.output("disqualify", "new_construction", project_type_evidence=None)) == ["FTL-NEWCON-EVIDENCE"]
+    no_proof = F.output("disqualify", "new_construction")
+    del no_proof["project_type_evidence"]
+    assert await V.errors(no_proof) == ["FTL-NEWCON-EVIDENCE"]
+    for quote in ("Please see the tender for the 10 Example Street elevator modernization project",
+                  "MODERNISATION OF TWO PASSENGER ELEVATORS"):
+        said_modern = F.output("disqualify", "new_construction", project_type_evidence={"doc_id": "email", "page": None, "quote": quote})
+        assert await V.errors(said_modern) == ["FTL-NEWCON-EVIDENCE"], quote
+    blank_doc = F.output("disqualify", "new_construction", project_type_evidence={**F.NEWCON_EVIDENCE, "doc_id": ""})
+    assert await V.errors(blank_doc) == ["FTL-NEWCON-EVIDENCE"]
+    assert await V.errors(F.output("disqualify", "new_construction")) == []  # a PART 1 GENERAL quote is proof
+    # the other project types do not need it
+    assert await V.errors(F.output("qualify", "modernization")) == []
+    assert await V.errors(F.output("needs_review", "unknown", project_type_evidence={"doc_id": "email", "page": None, "quote": "modernization"})) == []
+
+
+def test_instructions_ask_for_proof_of_new_construction():
+    text = F.definition().instructions
+    assert "project_type_evidence" in text and "never new_construction" in text and "use unknown" in text
+
+
 async def test_unknown_project_type_settles_the_decision_by_itself():  # _enforce_unknown_project_type_needs_review
     assert await V.errors(F.output("disqualify", "unknown")) == ["FTL-UNKNOWN"]  # grounded item => needs_review
     assert await V.errors(F.output("qualify", "unknown")) == ["FTL-UNKNOWN"]
