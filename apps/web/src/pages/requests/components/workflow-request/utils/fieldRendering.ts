@@ -2845,3 +2845,62 @@ export const isFieldFilled = (field: any, value: any): boolean => {
   }
   return value !== undefined && value !== null && String(value).trim() !== ''
 }
+
+// --- Shift windows ("Shift date" default, "Between two other Time fields") ---
+
+const toMinutes = (hhmm: unknown): null | number => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(hhmm ?? ''))
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null
+}
+
+/** True when `time` lies in start..end; a range ending before it starts runs overnight. */
+export const isTimeInRange = (
+  time: unknown,
+  start: unknown,
+  end: unknown,
+): boolean => {
+  const t = toMinutes(time)
+  const s = toMinutes(start)
+  const e = toMinutes(end)
+  if (t === null || s === null || e === null) return true
+  return s <= e ? t >= s && t <= e : t >= s || t <= e
+}
+
+/** The time range a field takes from two other Time fields, or null when not set up / not filled yet. */
+export const getTimeRangeFromFields = (
+  field: any,
+  formModel: Record<string, any> = {},
+): { end: string; overnight: boolean; start: string } | null => {
+  const v = field?.settings?.validation || {}
+  if (v.timeLimitType !== 'FROM_FIELDS') return null
+  const start = formModel[v.timeRangeStartFieldId]
+  const end = formModel[v.timeRangeEndFieldId]
+  const s = toMinutes(start)
+  const e = toMinutes(end)
+  if (s === null || e === null) return null
+  return {
+    end: String(end).slice(0, 5),
+    overnight: s > e,
+    start: String(start).slice(0, 5),
+  }
+}
+
+/**
+ * "Shift date" default: today, or yesterday while an overnight shift (start
+ * after end, e.g. 19:00–07:00) is still in its after-midnight part.
+ * Null until both shift times are known.
+ */
+export const getShiftDate = (
+  field: any,
+  formModel: Record<string, any> = {},
+  now = dayjs(),
+): null | string => {
+  const sp = field?.settings?.specific || {}
+  if (sp.dateDefaultValueType !== 'SHIFT_DATE') return null
+  const s = toMinutes(formModel[sp.shiftStartFieldId])
+  const e = toMinutes(formModel[sp.shiftEndFieldId])
+  if (s === null || e === null) return null
+  const n = now.hour() * 60 + now.minute()
+  const afterMidnight = s > e && n < e
+  return (afterMidnight ? now.subtract(1, 'day') : now).format('YYYY-MM-DD')
+}

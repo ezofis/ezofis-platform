@@ -272,7 +272,7 @@ export interface Question {
       currencyParentFieldId?: string
       customDefaultValue?: any
       customOptions?: string
-      dateDefaultValueType?: 'CUSTOM' | 'TODAY' | 'PARENT_FIELD'
+      dateDefaultValueType?: 'CUSTOM' | 'TODAY' | 'PARENT_FIELD' | 'SHIFT_DATE'
       decimalPrecision?: number
       defaultCountryCode?: string
       defaultValue?: string
@@ -378,6 +378,8 @@ export interface Question {
       rowsType?: 'ON_DEMAND' | 'FIXED' | 'FROM_FIELD'
       searchFormId?: string | number
       separateOptionsUsing?: string
+      shiftEndFieldId?: string
+      shiftStartFieldId?: string
       showAllData?: boolean
       showMiddle?: boolean
       showOptionsWrapper?: boolean
@@ -572,8 +574,10 @@ export interface Question {
       requiredValidation?: 'ANY' | 'ALL'
       // Time specific
       timeFormat?: '12' | '24'
-      timeLimitType?: 'NONE' | 'MIN_TIME' | 'MAX_TIME' | 'RANGE'
+      timeLimitType?: 'NONE' | 'MIN_TIME' | 'MAX_TIME' | 'RANGE' | 'FROM_FIELDS'
       timeRange?: string
+      timeRangeEndFieldId?: string
+      timeRangeStartFieldId?: string
       verificationRequired?: boolean
       // verificationRequired?: boolean
     }

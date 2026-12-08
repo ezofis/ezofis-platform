@@ -745,6 +745,10 @@ const QuestionSettings = ({
     { id: 'CUSTOM', name: 'A fixed date' },
     { id: 'TODAY', name: "Today's date" },
     { id: 'PARENT_FIELD', name: 'Copy from another field' },
+    {
+      id: 'SHIFT_DATE',
+      name: 'Shift date (yesterday for an overnight shift before it ends)',
+    },
   ]
 
   const dateLimitOptions = [
@@ -765,7 +769,28 @@ const QuestionSettings = ({
     { id: 'MIN_TIME', name: 'Minimum Time (Current)' },
     { id: 'MAX_TIME', name: 'Maximum Time (Current)' },
     { id: 'RANGE', name: 'Select Time Range' },
+    { id: 'FROM_FIELDS', name: 'Between two other Time fields' },
   ]
+  // Time fields that can bound another field ("Shift Start" / "Shift End",
+  // usually filled from a master table).
+  const otherTimeFieldOptions: Option[] = allQuestions
+    .filter((q) => q.id !== activeQuestion.id && q.type === 'TIME')
+    .map((q) => ({ id: q.id, name: q.label || q.id }))
+  const pickTimeField = (key: string, group: 'specific' | 'validation') => (
+    <InputSelect
+      options={otherTimeFieldOptions}
+      placeholder='Select a Time field'
+      searchable
+      value={
+        otherTimeFieldOptions.find(
+          (o) =>
+            o.id ===
+            (activeQuestion.settings[group] as Record<string, unknown>)?.[key],
+        ) || null
+      }
+      onChange={(val) => updateNested(group, { [key]: val ? val.id : '' })}
+    />
+  )
 
   const timeFormatOptions = [
     { label: '12 Hour', value: '12' },
@@ -3355,6 +3380,24 @@ const QuestionSettings = ({
                     </SettingRow>
 
                     {activeQuestion.settings.specific.dateDefaultValueType ===
+                      'SHIFT_DATE' && (
+                      <div className='grid grid-cols-2 gap-2 rounded-lg border border-gray-3 bg-surface p-3'>
+                        <SettingRow
+                          help='The Time field holding when the shift starts.'
+                          label='Shift start'
+                        >
+                          {pickTimeField('shiftStartFieldId', 'specific')}
+                        </SettingRow>
+                        <SettingRow
+                          help='The Time field holding when the shift ends.'
+                          label='Shift end'
+                        >
+                          {pickTimeField('shiftEndFieldId', 'specific')}
+                        </SettingRow>
+                      </div>
+                    )}
+
+                    {activeQuestion.settings.specific.dateDefaultValueType ===
                       'CUSTOM' && (
                       <div className='rounded-lg border border-gray-3 bg-surface p-3'>
                         <label className={settingLabelClass}>
@@ -5139,6 +5182,24 @@ const QuestionSettings = ({
                       <div className='pb-2 text-11 text-gray-9'>
                         Current time is default max.
                       </div>
+                    </div>
+                  )}
+
+                  {activeQuestion.settings.validation.timeLimitType ===
+                    'FROM_FIELDS' && (
+                    <div className='grid grid-cols-2 gap-2 rounded-lg border border-gray-3 bg-surface p-3'>
+                      <SettingRow
+                        help='The earliest time comes from this field. A range that ends before it starts runs overnight.'
+                        label='Earliest time from'
+                      >
+                        {pickTimeField('timeRangeStartFieldId', 'validation')}
+                      </SettingRow>
+                      <SettingRow
+                        help='The latest time comes from this field.'
+                        label='Latest time from'
+                      >
+                        {pickTimeField('timeRangeEndFieldId', 'validation')}
+                      </SettingRow>
                     </div>
                   )}
 

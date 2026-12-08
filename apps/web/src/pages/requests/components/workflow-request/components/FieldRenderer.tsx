@@ -61,9 +61,12 @@ import {
   getMasterFormInfo,
   getMasterTableParent,
   getParentMasterColumn,
+  getShiftDate,
+  getTimeRangeFromFields,
   isFieldReadOnly,
   isFieldRequired,
   isStructuredCurrencyValue,
+  isTimeInRange,
   normalizeScannedValue,
   normalizeStoredMultiSelectValue,
   pruneStaleSelectValue,
@@ -981,6 +984,34 @@ const EmailOtpVerification = ({
 // @/components/base input components. Field types outside the MVP set
 // (TABLE, MATRIX, SIGNATURE, ADDRESS, RATING, ...) render a labeled
 // placeholder instead of silently disappearing.
+// "Shift date" default: sets the date once both shift times are known, and
+// again when the shift changes, but never over a date the person picked.
+const ShiftDateSync = ({
+  field,
+  formModel,
+  readOnly,
+  value,
+  onChange,
+}: {
+  field: any
+  formModel?: Record<string, any>
+  readOnly: boolean
+  value: any
+  onChange: (value: any) => void
+}) => {
+  const shiftDate = getShiftDate(field, formModel || {})
+  const lastSet = useRef<null | string>(null)
+  useEffect(() => {
+    if (readOnly || !shiftDate) return
+    const current = value ? String(value).slice(0, 10) : ''
+    if (current && current !== lastSet.current) return
+    if (current === shiftDate) return
+    lastSet.current = shiftDate
+    onChange(shiftDate)
+  }, [shiftDate, readOnly, value, onChange])
+  return null
+}
+
 const FieldRendererBase = ({
   autoFillSuppressed,
   error,
@@ -1540,6 +1571,13 @@ const FieldRendererBase = ({
             onScan={onChange}
             onTriggerSearch={handleTriggerSearch}
           >
+            <ShiftDateSync
+              field={field}
+              formModel={formModel}
+              readOnly={Boolean(readOnly)}
+              value={value}
+              onChange={onChange}
+            />
             <InputDate
               {...common}
               loading={isMasterFilling}
@@ -1581,7 +1619,20 @@ const FieldRendererBase = ({
       )
     }
     case 'TIME': {
-      const { maxTime, minTime } = getDateTimeLimits(field)
+      const limits = getDateTimeLimits(field)
+      // "Between two other Time fields": a normal range limits the picker; an
+      // overnight one (19:00–07:00) cannot, so it is checked here instead.
+      const fieldRange = getTimeRangeFromFields(field, formModel || {})
+      const minTime =
+        fieldRange && !fieldRange.overnight ? fieldRange.start : limits.minTime
+      const maxTime =
+        fieldRange && !fieldRange.overnight ? fieldRange.end : limits.maxTime
+      const rangeError =
+        fieldRange &&
+        value &&
+        !isTimeInRange(value, fieldRange.start, fieldRange.end)
+          ? t`Pick a time between ${fieldRange.start} and ${fieldRange.end}.`
+          : undefined
       const timeFormat =
         field.settings?.validation?.timeFormat === '24' ? '24h' : '12h'
       return (
@@ -1589,6 +1640,7 @@ const FieldRendererBase = ({
           {fillSync}
           <InputTime
             {...common}
+            error={common.error || rangeError}
             format={timeFormat}
             maxTime={maxTime}
             minTime={minTime}
