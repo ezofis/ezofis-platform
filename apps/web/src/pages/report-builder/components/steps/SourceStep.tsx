@@ -19,6 +19,7 @@ import {
   mapPublishedBrowseResponseToOptions,
   workflowsApiV6,
 } from '@/api/v6/workflows'
+import { slaOverviewQueryOptions } from '@/api/v6/workflowSla'
 import { getWorkflowListQueryOptions } from '@/api/workflow/queries'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
@@ -381,10 +382,36 @@ const SourceStep = ({ onPlanGenerated, onProceedManual }: Props) => {
     void navigate({ params: { reportId: id }, to: '/reports/$reportId' })
   }
 
+  // Workflows with a response and/or resolution SLA get an "SLA report" idea (the
+  // report agent's SLA columns, from the SLA timers), like the agent activity ideas.
+  const { data: slaOverview } = useQuery({
+    ...slaOverviewQueryOptions(),
+    enabled: isWorkflowSource,
+  })
+  const slaExamples = useMemo(() => {
+    if (!isWorkflowSource) return []
+    const key = (id: unknown) =>
+      String(id ?? '')
+        .replace(/-/g, '')
+        .toLowerCase()
+    const sourceKey = key(draft.sourceId)
+    const hasSla = (slaOverview ?? []).some(
+      (row) =>
+        key(row.workflowId) === sourceKey && (row.response || row.resolution),
+    )
+    if (!hasSla) return []
+    return [
+      {
+        query: t`Show every SLA entry of each request, one row per response and resolution SLA: request number, SLA, SLA type, SLA stage, SLA status, SLA started at, SLA due at, SLA breached on and SLA notified to. Only rows where SLA Status is not empty, newest SLA due at first.`,
+        title: t`SLA report`,
+      },
+    ]
+  }, [draft.sourceId, isWorkflowSource, slaOverview, t])
+
   const promptExamples =
     draft.sourceType === 'Folder'
       ? PROMPT_EXAMPLES_FOLDER
-      : PROMPT_EXAMPLES_WORKFLOW
+      : [...PROMPT_EXAMPLES_WORKFLOW, ...slaExamples]
 
   // Same condition the "Build with AI" section renders under.
   const isAiBuilderMounted =
