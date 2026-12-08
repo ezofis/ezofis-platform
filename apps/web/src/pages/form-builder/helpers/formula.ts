@@ -572,6 +572,14 @@ export const evaluateFormula = (
       if (hasTableRowsWithCol) {
         return resolveTableSumByIds('', refId, values, fields)
       }
+      // An unfilled number counts as 0 (as in V5); a missing date / time
+      // can't be counted, so the result stays empty.
+      const missingType = (
+        meta.field?.type ||
+        meta.column?.type ||
+        ''
+      ).toUpperCase()
+      if (!['DATE', 'DATE_TIME', 'TIME'].includes(missingType)) return 0
       throw new Error('Missing field value')
     }
 
@@ -602,12 +610,12 @@ export const evaluateFormula = (
 
     const parsed = extractNumericValue(rawVal)
     if (parsed === null) {
-      // A blank Qty / Price / Discount is 0. Throwing here wipes the
-      // calculated Subtotal column back to "" on save.
+      // A blank number counts as 0 (as in V5), in table columns and on the
+      // form alike. Throwing here would leave the calculated field empty.
       const blank =
         rawVal == null ||
         (typeof rawVal === 'string' && rawVal.trim() === '')
-      if (blank && meta.isTableColumn) return 0
+      if (blank) return 0
       throw new Error('Missing or invalid field value')
     }
     return parsed
