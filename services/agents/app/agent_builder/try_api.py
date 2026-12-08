@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import replace
 from datetime import date
 from typing import Any, Optional
 
@@ -347,6 +348,12 @@ async def tryapi_save_case(tenant_id: str, slug: str, session_id: str, request: 
     inputs = _clean_inputs(turn.inputs)
     expected = _clean_expected(body.expected)
     answered = decision_value(turn.output) if isinstance(turn.output, dict) else None
+    if inputs.get("form"):  # a chat case: keep the earlier turns, and expect the fields filled in this one
+        earlier = conversation(replace(session, turns=session.turns[:n - 1]))
+        if earlier:
+            inputs["conversation"] = earlier
+        if expected is None and isinstance(turn.output, dict) and turn.output.get("values"):
+            expected = {"values": turn.output["values"]}
     if expected is None and isinstance(answered, str):
         expected = {"decision": answered}
     target = await store.find_test_set(str(agent["id"]), set_name)
