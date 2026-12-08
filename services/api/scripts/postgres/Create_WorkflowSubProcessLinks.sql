@@ -19,3 +19,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_sub_process_links_tenant_child
     ON workflow.sub_process_links (tenant_id, sub_process_id);
 CREATE INDEX IF NOT EXISTS ix_sub_process_links_tenant_parent
     ON workflow.sub_process_links (tenant_id, main_process_id);
+
+-- "Start a sub-workflow for each table row": the source row's key, so a row never starts two
+-- sub-requests. WorkflowRowSubWorkflowService adds this itself on first use.
+ALTER TABLE workflow.sub_process_links ADD COLUMN IF NOT EXISTS row_key text NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_sub_process_links_row
+    ON workflow.sub_process_links (tenant_id, main_process_id, sub_workflow_id, row_key)
+    WHERE row_key IS NOT NULL;

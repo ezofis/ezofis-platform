@@ -64,6 +64,7 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         // New services for full workflow creation
         services.AddScoped<IWorkflowJsonStorageService, WorkflowJsonStorageService>();
         services.AddScoped<IFormJsonStorageService, FormJsonStorageService>();
+        services.AddScoped<IWorkflowRowSubWorkflowService, WorkflowRowSubWorkflowService>();
         services.AddScoped<IFormService, FormService>();
         services.AddScoped<IFormDesignStore, FormDesignStore>();
         services.AddScoped<IFormDesignService, FormDesignService>();

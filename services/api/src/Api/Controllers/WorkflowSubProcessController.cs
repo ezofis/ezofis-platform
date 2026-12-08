@@ -27,6 +27,24 @@ public sealed class WorkflowSubProcessController : ControllerBase
         _tenantProvider = tenantProvider;
     }
 
+    /// <summary>
+    /// Starts the missing sub-requests for a step's "Start a sub-workflow for each table row" setting.
+    /// Safe to call again: rows that already started one are skipped.
+    /// </summary>
+    [HttpPost("rowSubWorkflows/{workflowId:guid}/{processId:guid}")]
+    [ProducesResponseType(typeof(WorkflowRowSubWorkflowResult), StatusCodes.Status200OK)]
+    public async Task<IActionResult> StartRowSubWorkflows(
+        Guid workflowId,
+        Guid processId,
+        [FromQuery] string? blockId,
+        [FromServices] IWorkflowRowSubWorkflowService rowSubWorkflows,
+        CancellationToken cancellationToken)
+    {
+        var result = await rowSubWorkflows.RunAsync(
+            RequireTenantId(), RequireUserId(), workflowId, processId, blockId, cancellationToken);
+        return Ok(result);
+    }
+
     /// <summary>Children of a request.</summary>
     [HttpGet("subWorkflow/{workflowId:guid}/{processId:guid}")]
     [ProducesResponseType(typeof(IReadOnlyList<WorkflowSubProcessRowDto>), StatusCodes.Status200OK)]
