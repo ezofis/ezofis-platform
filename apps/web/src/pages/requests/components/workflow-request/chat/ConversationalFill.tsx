@@ -4,6 +4,7 @@ import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import cn from '@/utils/cn'
+import NextQuestion from './NextQuestion'
 import useChatFill from './useChatFill'
 
 const MAX_FILES = 5
@@ -34,7 +35,8 @@ export default function ConversationalFill({ children, ...options }: Props) {
   const started = chat.turn !== null
   const left = chat.turn?.follow_ups_left
   const noMoreTurns = left === 0
-  const missing = chat.turn?.missing.map((m) => m.label).join(', ')
+  const current = chat.pending[0]
+  const after = chat.pending.length - 1
 
   // Marks the fields the chat filled.
   useEffect(() => {
@@ -143,8 +145,19 @@ export default function ConversationalFill({ children, ...options }: Props) {
               </div>
             ))}
 
-            {missing ? (
-              <p className='text-13 text-gray-11'>{t`Still needed: ${missing}`}</p>
+            {current && !chat.busy ? (
+              <NextQuestion
+                after={after}
+                key={current.field}
+                question={current}
+                onAnswer={(value, shown) =>
+                  chat.answer(value, shown, (next) =>
+                    next
+                      ? t`And what about “${next}”?`
+                      : t`Thank you. The form is ready to review.`,
+                  )
+                }
+              />
             ) : null}
 
             {chat.busy ? (

@@ -13,7 +13,7 @@ type Model = Record<string, any>
 
 const typeOf = (field: any) => String(field?.type || '').toUpperCase()
 
-const isEmpty = (value: unknown) =>
+export const isEmpty = (value: unknown) =>
   value === undefined ||
   value === null ||
   value === '' ||

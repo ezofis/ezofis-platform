@@ -94,4 +94,53 @@ describe('ConversationalFill', () => {
       'hello',
     )
   })
+
+  it('asks one field at a time and fills a tapped answer without the agent', async () => {
+    vi.mocked(chatFormsApi.start).mockClear()
+    vi.mocked(chatFormsApi.start).mockResolvedValue({
+      ask: 'category',
+      checks: [],
+      conversation: 'c1',
+      follow_ups_left: 3,
+      matches: [],
+      missing: [
+        {
+          field: 'category',
+          label: 'Category',
+          options: ['Hardware'],
+          type: 'choice',
+        },
+        { field: 'title', label: 'Title', type: 'text' },
+      ],
+      notes: [],
+      reply: 'Which category?',
+      status: 'done',
+      values: {},
+    })
+    const onFieldChange = vi.fn()
+    render(
+      <I18nProvider i18n={i18n}>
+        <MantineProvider>
+          <ConversationalFill
+            formModel={{}}
+            panels={[{ fields: [{ id: 'category', type: 'SHORT_TEXT' }] }]}
+            workflowId='w1'
+            onAttach={vi.fn()}
+            onFieldChange={onFieldChange}
+          >
+            <div>the form</div>
+          </ConversationalFill>
+        </MantineProvider>
+      </I18nProvider>,
+    )
+    say('I need a laptop')
+
+    await waitFor(() => expect(screen.getByText('Category')).toBeTruthy())
+    expect(screen.queryByText('Title')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Hardware' }))
+
+    expect(onFieldChange).toHaveBeenCalledWith('category', 'Hardware')
+    expect(screen.getByText('Title')).toBeTruthy()
+    expect(chatFormsApi.start).toHaveBeenCalledTimes(1)
+  })
 })
