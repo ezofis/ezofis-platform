@@ -76,8 +76,12 @@ import {
   updatePhoneFieldValue,
   withExtraFieldOptions,
 } from '../utils/fieldRendering'
-import ImageFileThumb, { isImageExtension } from './ImageFileThumb'
 import CompactDropzone from './CompactDropzone'
+import ImageFileThumb, {
+  getPickedImage,
+  isImageExtension,
+  rememberPickedImage,
+} from './ImageFileThumb'
 import MasterFillSync from './MasterFillSync'
 import MasterPreselectSync from './MasterPreselectSync'
 import TableFieldRenderer from './TableFieldRenderer'
@@ -2050,12 +2054,16 @@ const FieldRendererBase = ({
                   staged.fileId ||
                   '',
               )
+              const localImage =
+                (value?.rawFile instanceof Blob ? value.rawFile : undefined) ||
+                getPickedImage(field.id, stagedName)
               return field.settings?.specific?.showImageThumbnails &&
                 isImageExtension(ext) &&
-                thumbItemId ? (
+                (thumbItemId || localImage) ? (
                 <ImageFileThumb
                   fallback={iconBox}
                   itemId={thumbItemId}
+                  localFile={localImage}
                   name={stagedName}
                   repositoryId={String(
                     latestStaged?.repositoryId || staged.repositoryId || '',
@@ -2129,6 +2137,7 @@ const FieldRendererBase = ({
           return
         }
 
+        rememberPickedImage(field.id, file)
         const fileEntry = {
           fileName: file.name,
           ocrChecked: false,
