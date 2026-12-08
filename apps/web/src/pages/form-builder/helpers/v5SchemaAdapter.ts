@@ -313,8 +313,11 @@ export function convertV6TokensToV5Formula(
  * Maps V5 form layout ('CLASSIC' | 'CARD' | 'TAB') to V6 store layout ('CLASSIC' | 'SINGLE').
  * The Accordion layout was dropped: 'TAB' / 'ACCORDION' forms open as CLASSIC.
  */
-export function mapV5LayoutToV6(rawLayout?: string): 'CLASSIC' | 'SINGLE' {
+export function mapV5LayoutToV6(
+  rawLayout?: string,
+): 'CLASSIC' | 'CONVERSATIONAL' | 'SINGLE' {
   const upper = String(rawLayout || 'CLASSIC').toUpperCase()
+  if (upper === 'CONVERSATIONAL') return 'CONVERSATIONAL'
   if (
     upper === 'CARD' ||
     upper === 'SINGLE' ||
@@ -329,8 +332,11 @@ export function mapV5LayoutToV6(rawLayout?: string): 'CLASSIC' | 'SINGLE' {
 /**
  * Maps V6 store layout ('CLASSIC' | 'SINGLE' | 'ACCORDION' | 'CARD' | 'TAB') back to V5 formJson layout ('CLASSIC' | 'CARD' | 'TAB').
  */
-export function mapV6LayoutToV5(v6Layout?: string): 'CLASSIC' | 'CARD' | 'TAB' {
+export function mapV6LayoutToV5(
+  v6Layout?: string,
+): 'CLASSIC' | 'CARD' | 'CONVERSATIONAL' | 'TAB' {
   const upper = String(v6Layout || 'CLASSIC').toUpperCase()
+  if (upper === 'CONVERSATIONAL') return 'CONVERSATIONAL'
   if (
     upper === 'SINGLE' ||
     upper === 'CARD' ||
@@ -1760,6 +1766,7 @@ export function serializeFormPayload(state: any): Record<string, any> {
       ...(state.rawSettings || {}),
       general: {
         ...(state.rawSettingsGeneral || {}),
+        chatAgent: state.chatAgent || undefined,
         closedMessage: state.closedMessage,
         conversationalMode: state.conversationalMode,
         coordinator: state.coordinator || (state.superUser?.[0] ?? ''),
