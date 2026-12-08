@@ -145,11 +145,11 @@ export default function AgentKnowledgeEditor({
                   ))}
                   {newName === null ? (
                     <Button
+                      className='font-semibold'
                       color='gray'
                       data-testid='rules-new'
                       disabled={disabled}
-                      icon='lucide:plus'
-                      label={t`New rule set`}
+                      label={t`+ New rule set`}
                       size='xs'
                       variant='outline'
                       onClick={() => setNewName('')}

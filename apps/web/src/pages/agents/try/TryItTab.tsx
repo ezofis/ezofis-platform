@@ -23,6 +23,7 @@ import Tabs from '@/components/base/tabs/Tabs'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import { humanize } from '@/pages/requests/components/request/components/agent-result/agentResultModel'
 import AgentResultView from '@/pages/requests/components/request/components/agent-result/AgentResultView'
+import cn from '@/utils/cn'
 import type { AgentTabSearch } from './tryCaseSearch'
 import useAgentsModule from '../useAgentsModule'
 import { TryAdminFacts, TryChecks, TrySteps } from './TryChecks'
@@ -45,7 +46,14 @@ type View = 'conversation' | 'result'
  * `?case=<id>` fills the inputs from that test case (the Evaluation tab links
  * a failed case here); the case is read through the evaluation API.
  */
-export default function TryItTab({ slug }: { slug: string }) {
+export default function TryItTab({
+  docked = false,
+  slug,
+}: {
+  /** Shown in the side panel of the editing tabs: one column, no page-wide grid. */
+  docked?: boolean
+  slug: string
+}) {
   const { t } = useLingui()
   const module = useAgentsModule()
   // Running needs `create`; the draft text is involved, so viewers without
@@ -98,6 +106,10 @@ export default function TryItTab({ slug }: { slug: string }) {
     void s.send({ fields, message }, { files, target: to })
   }
 
+  // In the side panel the message box at the bottom is the one place to type: it continues the conversation once there is one.
+  const followMode =
+    docked && Boolean(last?.answer.followUpAllowed) && s.hasSession()
+
   const sendFollowUp = async () => {
     const text = followUp.trim()
     if (!text) return
@@ -131,6 +143,9 @@ export default function TryItTab({ slug }: { slug: string }) {
     { id: 'conversation', name: t`Conversation` },
   ]
 
+  // The side panel is a chat: the conversation only. The full Try it tab keeps Result and Conversation.
+  const shownView: View = docked ? 'conversation' : view
+
   const bannerText =
     last?.answer.ran.label ||
     (target === 'published'
@@ -138,19 +153,37 @@ export default function TryItTab({ slug }: { slug: string }) {
       : t`Runs on your draft only. It never touches live requests.`)
 
   return (
-    <div className='space-y-4' data-testid='try-it-tab'>
-      <div className='grid items-stretch gap-4 lg:grid-cols-2'>
-        <section aria-label={t`Input`} className={boxClass}>
-          <BoxHeader
-            title={t`Try it`}
-            subtitle={
-              <span data-testid='try-banner' role='note'>
-                {bannerText}
-              </span>
-            }
-          />
+    <div
+      className={cn(docked ? 'h-full' : 'space-y-4')}
+      data-testid='try-it-tab'
+    >
+      <div
+        className={cn(
+          docked
+            ? 'flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-gray-3 bg-surface'
+            : 'grid items-stretch gap-4 lg:grid-cols-2',
+        )}
+      >
+        <section
+          aria-label={t`Input`}
+          className={
+            docked
+              ? 'order-2 flex max-h-[60%] shrink-0 flex-col overflow-y-auto'
+              : boxClass
+          }
+        >
+          {docked ? null : (
+            <BoxHeader
+              title={t`Try it`}
+              subtitle={
+                <span data-testid='try-banner' role='note'>
+                  {bannerText}
+                </span>
+              }
+            />
+          )}
 
-          <div className='flex-1 space-y-3 p-4'>
+          <div className={cn('flex-1 space-y-3 p-4', docked && 'pt-0')}>
             {!canRun && !module.isLoading ? (
               <p className='text-13 text-gray-10' data-testid='try-read-only'>
                 {t`You can see this tab, but trying the agent needs permission to edit it.`}
@@ -286,26 +319,30 @@ export default function TryItTab({ slug }: { slug: string }) {
               </ul>
             ) : null}
             <InputTextarea
-              aria-label={t`Message`}
+              aria-label={followMode ? t`Follow up` : t`Message`}
               disabled={!canRun}
               minRows={3}
-              placeholder={t`Write what a person would send to the agent.`}
-              value={message}
+              value={followMode ? followUp : message}
               autosize
-              onChange={setMessage}
+              placeholder={
+                followMode
+                  ? t`Ask a follow-up question.`
+                  : t`Write what a person would send to the agent.`
+              }
+              onChange={followMode ? setFollowUp : setMessage}
             />
             <div className='flex items-center justify-between gap-2'>
               <div className='flex min-w-0 items-center gap-2'>
                 {acceptsFiles ? (
                   <>
                     <IconButton
-                      ariaLabel={t`Sample files`}
+                      ariaLabel={t`Attach files`}
                       color='gray'
                       disabled={!canRun}
                       icon='lucide:paperclip'
                       size='sm'
-                      title={t`Sample files`}
-                      variant='ghost'
+                      title={t`Attach files`}
+                      variant='outline'
                       onClick={() => fileInput.current?.click()}
                     />
                     <input
@@ -321,9 +358,6 @@ export default function TryItTab({ slug }: { slug: string }) {
                         setFiles(Array.from(e.target.files ?? []).slice(0, 25))
                       }
                     />
-                    <span className='truncate text-12 text-gray-9'>
-                      {t`Files are deleted when the session ends, unless you save the case.`}
-                    </span>
                   </>
                 ) : null}
               </div>
@@ -339,25 +373,42 @@ export default function TryItTab({ slug }: { slug: string }) {
                 />
                 <Button
                   color='primary'
-                  data-testid='try-run'
-                  disabled={!canRun || !ready || s.pending}
-                  icon='lucide:play'
-                  label={t`Run`}
-                  loading={s.pending && !s.turns.length}
+                  data-testid={followMode ? 'try-follow-up' : 'try-run'}
+                  icon={followMode ? 'lucide:send' : 'lucide:play'}
+                  label={followMode ? t`Send` : t`Run`}
                   size='sm'
-                  onClick={() => run()}
+                  disabled={
+                    followMode
+                      ? !canRun || !followUp.trim()
+                      : !canRun || !ready || s.pending
+                  }
+                  loading={
+                    followMode ? s.pending : s.pending && !s.turns.length
+                  }
+                  onClick={() => (followMode ? void sendFollowUp() : run())}
                 />
               </div>
             </div>
+            {acceptsFiles ? (
+              <p className='text-12 leading-4 text-gray-10'>
+                {t`Attached files are deleted when the session ends, unless you save the case.`}
+              </p>
+            ) : null}
           </div>
         </section>
 
-        <section aria-label={t`Answer`} className={boxClass}>
+        <section
+          aria-label={t`Answer`}
+          className={
+            docked
+              ? 'order-1 flex min-h-0 flex-1 flex-col overflow-y-auto'
+              : boxClass
+          }
+        >
           <BoxHeader
-            subtitle={t`What the agent decided, and which checks passed.`}
-            title={t`Result`}
+            title={docked ? t`Try it` : t`Result`}
             action={
-              last ? (
+              last && !docked ? (
                 <>
                   <Tabs
                     listClassName='gap-5'
@@ -380,6 +431,15 @@ export default function TryItTab({ slug }: { slug: string }) {
                 </>
               ) : null
             }
+            subtitle={
+              docked ? (
+                <span data-testid='try-banner' role='note'>
+                  {bannerText}
+                </span>
+              ) : (
+                t`What the agent decided, and which checks passed.`
+              )
+            }
           />
           <div className='flex-1 space-y-3 p-4'>
             {!last ? (
@@ -396,7 +456,9 @@ export default function TryItTab({ slug }: { slug: string }) {
                     <p className='text-13 text-gray-10'>
                       {ready
                         ? t`Press Run to see what the agent does with this input.`
-                        : t`Add a message, a field or a file on the left, then press Run.`}
+                        : docked
+                          ? t`Add a message, a field or a file above, then press Run.`
+                          : t`Add a message, a field or a file on the left, then press Run.`}
                     </p>
                   ) : null}
                   <p className='text-12 text-gray-10'>{t`After a run, you will see:`}</p>
@@ -431,7 +493,7 @@ export default function TryItTab({ slug }: { slug: string }) {
               )
             ) : (
               <>
-                {view === 'conversation' ? null : (
+                {shownView === 'conversation' ? null : (
                   <p
                     className='text-13 font-medium text-gray-12'
                     data-testid='try-summary'
@@ -448,7 +510,7 @@ export default function TryItTab({ slug }: { slug: string }) {
                   </p>
                 ) : null}
 
-                {view === 'result' ? (
+                {shownView === 'result' ? (
                   last.answer.status === 'failed' ? null : (
                     <AgentResultView
                       run={toEnvelope(slug, last.answer)}
@@ -488,7 +550,9 @@ export default function TryItTab({ slug }: { slug: string }) {
                   </ol>
                 )}
 
-                {view === 'conversation' && last.answer.followUpAllowed ? (
+                {!docked &&
+                shownView === 'conversation' &&
+                last.answer.followUpAllowed ? (
                   <div className='flex items-end gap-2'>
                     <InputTextarea
                       className='flex-1'
@@ -510,9 +574,41 @@ export default function TryItTab({ slug }: { slug: string }) {
                   </div>
                 ) : null}
 
+                {docked && last.answer.status !== 'failed' ? (
+                  <details className='rounded-lg border border-gray-4 bg-surface px-3 py-2'>
+                    <summary className='cursor-pointer text-13 font-medium text-gray-12'>
+                      {t`See the full result`}
+                    </summary>
+                    <div className='mt-2'>
+                      <AgentResultView
+                        run={toEnvelope(slug, last.answer)}
+                        schema={
+                          inputs.data?.outputSchema as Parameters<
+                            typeof AgentResultView
+                          >[0]['schema']
+                        }
+                        statusMap={
+                          (inputs.data?.display as { status_map?: StatusMap })
+                            ?.status_map
+                        }
+                      />
+                    </div>
+                  </details>
+                ) : null}
+
                 <TryChecks answer={last.answer} />
                 <TrySteps steps={last.answer.steps} />
                 <TryAdminFacts answer={last.answer} />
+                {docked ? (
+                  <Link
+                    className='text-13 text-primary-11 hover:underline'
+                    data-testid='try-run-all'
+                    params={{ slug, tab: 'evaluation' }}
+                    to='/agents/$slug/$tab'
+                  >
+                    {t`Run all cases`}
+                  </Link>
+                ) : null}
                 {canSave &&
                 s.hasSession() &&
                 last.answer.status !== 'failed' ? (

@@ -68,11 +68,15 @@ export default function SettingCard({
           </button>
           {action}
         </div>
-        <div className={cn('space-y-3 pt-3', open ? '' : 'hidden')}>
+        <div className='flex flex-col gap-3 pt-3'>
           {description ? (
             <p className='text-13 leading-snug text-gray-11'>{description}</p>
           ) : null}
-          {children ? <div className='space-y-2'>{children}</div> : null}
+          {children ? (
+            <div className={cn('space-y-2', open ? '' : 'hidden')}>
+              {children}
+            </div>
+          ) : null}
         </div>
       </div>
     )
