@@ -32,6 +32,7 @@ Response field: `chatbot_result` — `conversation`, `text.blocks`, `hits`, opti
 | Capability | Notes |
 | ---------- | ----- |
 | Search | Reuses Global Search tools + `search_comments` / `search_tickets` |
+| Records | `query_records` reads the form tables (`ezfb_*_items`) directly. An entry of a workflow's form is skipped when no ticket points to it (`process_form_*`, `workflow_instances_*`, `inbox_*`, `sent_*`, `completed_*`), unless it was saved in the last 15 minutes. Master forms are read as before |
 | Intent gate | Greeting / help / out-of-scope without DB |
 | Actions | Confirm before execute via `PendingActionStore` + `POST /actions/{id}/confirm` |
 | Models | Shared `LLMAdapter`; catalog slug `chatbot`. The question/search planner uses the preset `CHATBOT_KEYWORD_PRESET` (default `gpt-5.4-mini`); if that call fails or its reply is not JSON, it asks the default model again instead of falling back to a keyword search |
