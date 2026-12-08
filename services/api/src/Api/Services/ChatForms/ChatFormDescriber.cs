@@ -60,7 +60,8 @@ public static class ChatFormDescriber
                 if (fields.Count >= MaxFields)
                     break;
                 var id = RequestDesignRules.Str(field, "id");
-                if (id is null || !seen.Add(id) || RequestDesignRules.FieldLockReason(stage, field, id, userId) is not null)
+                // A field the form hides is not on screen, so the agent never fills it, even when the stage lists it as editable.
+                if (id is null || !seen.Add(id) || RequestDesignRules.FormHides(field) || RequestDesignRules.FieldLockReason(stage, field, id, userId) is not null)
                     continue;
                 if (Column(field, id) is not { } described)
                     continue;
