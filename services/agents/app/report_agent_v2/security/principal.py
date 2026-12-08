@@ -72,3 +72,6 @@ class TenantContext:
     user_display_name: str | None
     db_role: str
     is_admin: bool
+    # The caller's bearer token, for read-only V6 API lookups made on their behalf (e.g. a
+    # workflow's SLA rule names). Never logged or serialized.
+    access_token: str | None = field(default=None, repr=False, compare=False)

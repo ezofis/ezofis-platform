@@ -12,7 +12,6 @@ import {
   type WorkflowBrowsePayload,
 } from '@/api/v6/workflows'
 import workflowsApiV6 from '@/api/v6/workflows'
-import { slaOverviewQueryOptions } from '@/api/v6/workflowSla'
 import { getWorkflowListQueryOptions } from '@/api/workflow/queries'
 import IconButton from '@/components/base/button/IconButton'
 import ConfirmDialog from '@/components/base/ConfirmDialog'
@@ -43,9 +42,8 @@ import {
 } from '@/utils/filterUtils'
 import { isAdminRole } from '@/utils/sessionPermissions'
 import EmailActivityReport from './settings/EmailActivityReport'
-import WorkflowSlaReportModal from './WorkflowSlaReportModal'
 
-// Agent activity is now viewed as a report (Report Builder → Quick ideas), so the row icon is hidden.
+// Agent activity and SLA are now viewed as reports (Report Builder → Quick ideas), so the row icons are hidden.
 const SHOW_AGENT_ACTIVITY_ICON = false
 
 /** Workflow ids compare without dashes or case. */
@@ -68,10 +66,6 @@ const Table = ({ onCreate }: TableProps) => {
     : session?.email || '-'
   const [deletingWorkflow, setDeletingWorkflow] = useState<any | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
-  const [slaWorkflow, setSlaWorkflow] = useState<{
-    id: string
-    name: string
-  } | null>(null)
   // Mail Activity Report (admins): an icon on workflows that have a connected mailbox.
   const isAdmin = isAdminRole(session?.role)
   const [mailWorkflow, setMailWorkflow] = useState<{
@@ -119,16 +113,11 @@ const Table = ({ onCreate }: TableProps) => {
     [agentsByWorkflow, emailWorkflowIds],
   )
   const showMailIcons = isAdmin && mailWorkflowIds.size > 0
-  const { data: slaOverview } = useQuery(slaOverviewQueryOptions())
-  const slaWorkflowIds = useMemo(
-    () => new Set((slaOverview ?? []).map((row) => row.workflowId)),
-    [slaOverview],
-  )
 
   const columns: Column[] = useMemo(
     () => [
-      // Icon column (no header): View SLA and, for admins, View Mail Activity, side by side.
-      ...(slaWorkflowIds.size > 0 || showMailIcons
+      // Icon column (no header): for admins, View Mail Activity.
+      ...(SHOW_AGENT_ACTIVITY_ICON && showMailIcons
         ? [
             {
               className: 'p-1 first:pl-3',
@@ -138,29 +127,9 @@ const Table = ({ onCreate }: TableProps) => {
               isDisplayColumn: true,
               label: t`SLA`,
               showMenu: false,
-              size: slaWorkflowIds.size > 0 && showMailIcons ? 84 : 52,
+              size: 52,
               renderCell: (row: Record<string, unknown>) => (
                 <div className='flex items-center justify-center gap-1'>
-                  {slaWorkflowIds.has(String(row.id)) ? (
-                    <IconButton
-                      aria-label={t`View SLA`}
-                      className='text-accent-primary focus:outline-none'
-                      color='gray'
-                      icon='lucide:timer'
-                      size='sm'
-                      tooltip={t`View SLA`}
-                      variant='ghost'
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setSlaWorkflow({
-                          id: String(row.id),
-                          name: String(row.name),
-                        })
-                      }}
-                    />
-                  ) : showMailIcons && slaWorkflowIds.size > 0 ? (
-                    <span className='size-7 shrink-0' />
-                  ) : null}
                   {SHOW_AGENT_ACTIVITY_ICON &&
                   showMailIcons &&
                   mailWorkflowIds.has(idKey(row.id)) ? (
@@ -315,7 +284,6 @@ const Table = ({ onCreate }: TableProps) => {
       showMailIcons,
       navigate,
       setDeletingWorkflow,
-      slaWorkflowIds,
       t,
     ],
   )
@@ -724,12 +692,6 @@ const Table = ({ onCreate }: TableProps) => {
         totalItems={data?.meta?.totalItems || 0}
         onPageChange={setPage}
         onPageSizeChange={setPageSize}
-      />
-      <WorkflowSlaReportModal
-        opened={Boolean(slaWorkflow)}
-        workflowId={slaWorkflow?.id ?? null}
-        workflowName={slaWorkflow?.name}
-        onClose={() => setSlaWorkflow(null)}
       />
       {mailWorkflow ? (
         <EmailActivityReport

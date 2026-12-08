@@ -212,6 +212,7 @@ class TenantMiddleware(BaseHTTPMiddleware):
             user_display_name=user.get("DisplayName"),
             db_role=db_role,
             is_admin=is_admin,
+            access_token=(request.headers.get("Authorization", "")[7:].strip() or None),
         )
 
     @staticmethod
