@@ -480,7 +480,7 @@ const DashboardPage = () => {
                 <>
                   {isApSetUpCompleted && !isSetupStarted && (
                     <AnimateSlideUp delay={0.1}>
-                      <DashboardCharts />
+                      <DashboardCharts workflowId={activeWorkflowId} />
                     </AnimateSlideUp>
                   )}
                   <AccountsPayable />
