@@ -38,6 +38,7 @@ class TrySession:
     answer: Optional[dict[str, Any]] = None  # the answer of the last finished turn
     ran: Optional[dict[str, Any]] = None
     form: Optional[list[dict[str, Any]]] = None  # chat agents: the form this test fills
+    run_id: Optional[str] = None    # the run of the turn being worked on, once it exists (for its steps so far)
 
     @property
     def running(self) -> bool:
