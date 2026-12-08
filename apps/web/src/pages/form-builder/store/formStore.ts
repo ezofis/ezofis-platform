@@ -338,6 +338,7 @@ export interface Question {
       masterPreselectEnabled?: boolean
       masterPreselectSourceFieldId?: string
       masterSyncField?: string
+      showImageThumbnails?: boolean
       matrixColumnLabels?: string[]
       matrixColumns?: string[]
       matrixRowLabels?: string[]

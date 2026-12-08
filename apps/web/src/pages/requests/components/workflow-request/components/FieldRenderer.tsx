@@ -76,6 +76,7 @@ import {
   updatePhoneFieldValue,
   withExtraFieldOptions,
 } from '../utils/fieldRendering'
+import ImageFileThumb, { isImageExtension } from './ImageFileThumb'
 import CompactDropzone from './CompactDropzone'
 import MasterFillSync from './MasterFillSync'
 import MasterPreselectSync from './MasterPreselectSync'
@@ -2034,11 +2035,36 @@ const FieldRendererBase = ({
               )
             }
           >
-            <div
-              className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${styles.wrap}`}
-            >
-              <Icon className='size-4' name={icon} />
-            </div>
+            {(() => {
+              const iconBox = (
+                <div
+                  className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${styles.wrap}`}
+                >
+                  <Icon className='size-4' name={icon} />
+                </div>
+              )
+              const thumbItemId = String(
+                latestStaged?.itemId ||
+                  latestStaged?.id ||
+                  staged.itemId ||
+                  staged.fileId ||
+                  '',
+              )
+              return field.settings?.specific?.showImageThumbnails &&
+                isImageExtension(ext) &&
+                thumbItemId ? (
+                <ImageFileThumb
+                  fallback={iconBox}
+                  itemId={thumbItemId}
+                  name={stagedName}
+                  repositoryId={String(
+                    latestStaged?.repositoryId || staged.repositoryId || '',
+                  )}
+                />
+              ) : (
+                iconBox
+              )
+            })()}
             <div
               className='flex min-w-0 flex-1 items-center gap-1'
               title={stagedName}

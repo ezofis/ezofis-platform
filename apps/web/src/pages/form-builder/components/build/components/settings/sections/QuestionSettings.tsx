@@ -3548,6 +3548,16 @@ const QuestionSettings = ({
                   }
                 />
                 <SettingSwitchRow
+                  checked={Boolean(
+                    activeQuestion.settings.specific.showImageThumbnails,
+                  )}
+                  help='Show a small preview of an uploaded image, and a larger one on hover.'
+                  title='Show image thumbnails'
+                  onChange={(v) =>
+                    updateNested('specific', { showImageThumbnails: v })
+                  }
+                />
+                <SettingSwitchRow
                   title='Enable QR Upload'
                   checked={
                     activeQuestion.settings.specific.qrCodeEnabled !== false
