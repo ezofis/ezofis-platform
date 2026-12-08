@@ -1,6 +1,6 @@
 # Chat agents: conversational form filling
 
-Built: the `chat` agent type, Try it and the runtime calls (below). Not built: portals, the daily limit as a setting, saving check results on the request. Plan: `docs/plans/conversational-form-plan.md`.
+Built: the `chat` agent type, Try it and the runtime calls (below). Not built: portals, the daily limit as a setting, saving check results on the request. The Conversational layout and its in-app chat screen are in `apps/web`. Plan: `docs/plans/conversational-form-plan.md`.
 
 ## Agent type and Try it
 
