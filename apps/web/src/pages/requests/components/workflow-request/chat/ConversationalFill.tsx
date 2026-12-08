@@ -69,12 +69,12 @@ export default function ConversationalFill({ children, ...options }: Props) {
             'flex min-h-0 flex-col gap-3 p-4',
             started
               ? 'max-h-[55%] border-b border-gray-3 lg:max-h-none lg:w-2/5 lg:border-r lg:border-b-0'
-              : 'mx-auto w-full max-w-2xl flex-1 justify-center',
+              : 'mx-auto w-full max-w-2xl flex-1 justify-center-safe overflow-y-auto',
           )}
         >
           {started ? null : (
             <div className='flex flex-col items-center gap-2 text-center'>
-              <AiBrandIcon />
+              <AiBrandIcon className='size-10' />
               <p className='text-16 font-semibold text-gray-12'>
                 {t`Tell me what you need`}
               </p>
