@@ -56,7 +56,9 @@ public sealed class WorkflowRowSubWorkflowService : IWorkflowRowSubWorkflowServi
         var errors = new List<string>();
         int started = 0, skipped = 0;
 
-        var workflowJson = JsonNode.Parse(await _workflowJsons.GetWorkflowJsonAsync(workflowId, cancellationToken) ?? "{}");
+        // Stored JSON may be PascalCase (Blocks/Settings) or camelCase: read keys case-insensitively.
+        var workflowJson = JsonNode.Parse(await _workflowJsons.GetWorkflowJsonAsync(workflowId, cancellationToken) ?? "{}",
+            new JsonNodeOptions { PropertyNameCaseInsensitive = true });
         var settingsList = (workflowJson?["blocks"] as JsonArray ?? [])
             .OfType<JsonObject>()
             // No block given = the request was just started: only the Start block applies.
@@ -68,7 +70,8 @@ public sealed class WorkflowRowSubWorkflowService : IWorkflowRowSubWorkflowServi
             .Cast<JsonObject>()
             .ToList();
         if (settingsList.Count == 0)
-            return new WorkflowRowSubWorkflowResult(0, 0, errors);
+            return new WorkflowRowSubWorkflowResult(0, 0, errors); // this step has no row sub-workflow setting
+        _logger.LogInformation("Row sub-workflow: {Count} setting(s) for process {ProcessId}", settingsList.Count, processId);
 
         var identity = await _mailboxSync.TryGetProcessFormIdentityAsync(workflowId, processId, cancellationToken);
         if (string.IsNullOrWhiteSpace(identity?.FormId) || identity?.FormEntryId is not { } entryId || entryId == Guid.Empty)
@@ -86,8 +89,13 @@ public sealed class WorkflowRowSubWorkflowService : IWorkflowRowSubWorkflowServi
             }
             var tableFieldId = Str(setting, "tableFieldId");
             var mainTable = mainFields.FirstOrDefault(f => Str(f, "id") == tableFieldId);
-            if (mainTable is null || !values.TryGetValue(tableFieldId!, out var tableRaw))
+            if (mainTable is null)
+            {
+                errors.Add("The chosen table is not on the request form.");
                 continue;
+            }
+            if (!values.TryGetValue(tableFieldId!, out var tableRaw))
+                continue; // table left empty: nothing to start
 
             var subWorkflow = await _workflows.GetByIdAsync(subWorkflowId, cancellationToken);
             if (subWorkflow is null || string.IsNullOrWhiteSpace(subWorkflow.FormId))
@@ -104,15 +112,20 @@ public sealed class WorkflowRowSubWorkflowService : IWorkflowRowSubWorkflowServi
             var conditionColumn = Str(setting, "conditionColumnId");
             var conditionValue = Str(setting, "conditionValue")?.Trim();
             var keyColumn = Str(setting, "keyColumnId");
+            var mainCols = Columns(mainTable);
 
+            var rowNumber = 0;
             foreach (var row in rows.OfType<JsonObject>())
             {
+                rowNumber++;
                 if (!string.IsNullOrWhiteSpace(conditionColumn)
-                    && !string.Equals(CellText(row[conditionColumn]), conditionValue, StringComparison.OrdinalIgnoreCase))
+                    && !string.Equals(CellText(Cell(row, mainCols, conditionColumn)), conditionValue, StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                var rowKey = (!string.IsNullOrWhiteSpace(keyColumn) ? CellText(row[keyColumn]) : null)
-                    ?? CellText(row["_rowId"]);
+                // Key: key column value, else the row id, else the row's position in the table.
+                var rowKey = (!string.IsNullOrWhiteSpace(keyColumn) ? CellText(Cell(row, mainCols, keyColumn)) : null)
+                    ?? CellText(row["_rowId"])
+                    ?? "#" + rowNumber;
                 if (string.IsNullOrWhiteSpace(rowKey))
                 {
                     errors.Add("A matching row has no key, so it was not started.");
@@ -127,7 +140,7 @@ public sealed class WorkflowRowSubWorkflowService : IWorkflowRowSubWorkflowServi
                         continue;
                     }
 
-                    var formData = BuildSubFormData(mainFields, values, mainTable, row, subFields);
+                    var formData = BuildSubFormData(mainFields, values, mainTable, row, subFields, setting);
                     var result = await _mediator.Send(new StartWorkflowCommand(subWorkflowId, FormDataFields: formData), cancellationToken);
                     await _subProcesses.LinkAsync(tenantId, userId,
                         new WorkflowSubProcessLinkDto(workflowId, processId, subWorkflowId, result.InstanceId), cancellationToken);
@@ -145,11 +158,19 @@ public sealed class WorkflowRowSubWorkflowService : IWorkflowRowSubWorkflowServi
         return new WorkflowRowSubWorkflowResult(started, skipped, errors);
     }
 
-    /// <summary>Sub-request form data: same-label fields copied; the same-label table gets only this row.</summary>
+    /// <summary>Sub-request form data: same-label fields copied; the target table gets only this row.</summary>
     private static Dictionary<string, string> BuildSubFormData(
         List<JsonObject> mainFields, IReadOnlyDictionary<string, string> values,
-        JsonObject mainTable, JsonObject row, List<JsonObject> subFields)
+        JsonObject mainTable, JsonObject row, List<JsonObject> subFields, JsonObject setting)
     {
+        // Target table: subTableFieldId, else the same-label table, else the only table on the sub form.
+        var subTables = subFields.Where(f => Str(f, "type")?.ToUpperInvariant() is "TABLE" or "DYNAMIC_TABLE").ToList();
+        var targetId = Str(setting, "subTableFieldId");
+        var target = subTables.FirstOrDefault(f => !string.IsNullOrWhiteSpace(targetId) && Str(f, "id") == targetId)
+            ?? subTables.FirstOrDefault(f => string.Equals(Str(f, "label")?.Trim(), Str(mainTable, "label")?.Trim(), StringComparison.OrdinalIgnoreCase))
+            ?? (subTables.Count == 1 ? subTables[0] : null);
+        // columnMap: { subColumnId: mainColumnId } for columns whose names differ.
+        var columnMap = setting["columnMap"] as JsonObject;
         var data = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var mainByLabel = mainFields
             .Where(f => !string.IsNullOrWhiteSpace(Str(f, "label")))
@@ -161,18 +182,19 @@ public sealed class WorkflowRowSubWorkflowService : IWorkflowRowSubWorkflowServi
             var label = Str(sub, "label")?.Trim();
             var subId = Str(sub, "id");
             if (string.IsNullOrWhiteSpace(label) || string.IsNullOrWhiteSpace(subId)) continue;
-            var type = Str(sub, "type")?.ToUpperInvariant();
-
-            if ((type is "TABLE" or "DYNAMIC_TABLE") && string.Equals(label, Str(mainTable, "label")?.Trim(), StringComparison.OrdinalIgnoreCase))
+            if (target is not null && ReferenceEquals(sub, target))
             {
                 var mainCols = Columns(mainTable);
                 var subRow = new JsonObject();
                 foreach (var subCol in Columns(sub))
                 {
                     var name = (Str(subCol, "name") ?? Str(subCol, "label"))?.Trim();
-                    var mainCol = mainCols.FirstOrDefault(c =>
-                        string.Equals((Str(c, "name") ?? Str(c, "label"))?.Trim(), name, StringComparison.OrdinalIgnoreCase));
-                    var cell = mainCol is null ? null : row[Str(mainCol, "id") ?? ""];
+                    var mappedId = columnMap?[Str(subCol, "id") ?? ""]?.ToString();
+                    var mainCol = !string.IsNullOrWhiteSpace(mappedId)
+                        ? mainCols.FirstOrDefault(c => Str(c, "id") == mappedId)
+                        : mainCols.FirstOrDefault(c =>
+                            string.Equals((Str(c, "name") ?? Str(c, "label"))?.Trim(), name, StringComparison.OrdinalIgnoreCase));
+                    var cell = mainCol is null ? null : Cell(row, mainCols, Str(mainCol, "id"));
                     if (cell is not null) subRow[Str(subCol, "id")!] = cell.DeepClone();
                 }
                 data[subId] = new JsonArray(subRow).ToJsonString();
@@ -238,7 +260,11 @@ public sealed class WorkflowRowSubWorkflowService : IWorkflowRowSubWorkflowServi
     {
         try
         {
-            return (JsonNode.Parse(formJson ?? "{}")?["panels"] as JsonArray ?? [])
+            var options = new JsonNodeOptions { PropertyNameCaseInsensitive = true };
+            var root = JsonNode.Parse(formJson ?? "{}", options);
+            if (root is JsonValue v && v.TryGetValue<string>(out var inner)) // stored double-encoded
+                root = JsonNode.Parse(inner, options);
+            return (root?["panels"] as JsonArray ?? [])
                 .OfType<JsonObject>()
                 .SelectMany(p => (p["fields"] as JsonArray ?? []).OfType<JsonObject>())
                 .ToList();
@@ -248,6 +274,16 @@ public sealed class WorkflowRowSubWorkflowService : IWorkflowRowSubWorkflowServi
 
     private static List<JsonObject> Columns(JsonObject field) =>
         (field["settings"]?["specific"]?["tableColumns"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+
+    /// <summary>A row cell by column id, or by column name (saved rows are keyed by name).</summary>
+    private static JsonNode? Cell(JsonObject row, List<JsonObject> columns, string? columnId)
+    {
+        if (string.IsNullOrWhiteSpace(columnId)) return null;
+        if (row[columnId] is { } byId) return byId;
+        var column = columns.FirstOrDefault(c => Str(c, "id") == columnId);
+        var name = (column is null ? null : Str(column, "name") ?? Str(column, "label"))?.Trim();
+        return string.IsNullOrWhiteSpace(name) ? null : row[name];
+    }
 
     private static string? CellText(JsonNode? node) => node switch
     {

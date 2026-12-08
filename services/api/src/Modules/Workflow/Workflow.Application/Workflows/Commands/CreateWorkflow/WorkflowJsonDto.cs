@@ -155,7 +155,10 @@ public record WorkflowBlockSettingsDto(
     WorkflowSlaConfigurationDto? SlaSettings = null,
     /// <summary>Designer node kind (e.g. "manual_user", "gmail"); START blocks can be either a person or a trigger.</summary>
     [property: JsonPropertyName("toolType")]
-    string? ToolType = null
+    string? ToolType = null,
+    /// <summary>Start a sub-workflow for each matching table row (kept as raw JSON; read by the row sub-workflow service).</summary>
+    [property: JsonPropertyName("rowSubWorkflow")]
+    JsonElement? RowSubWorkflow = null
 );
 
 public record WorkflowEndSyncSettingsDto(
