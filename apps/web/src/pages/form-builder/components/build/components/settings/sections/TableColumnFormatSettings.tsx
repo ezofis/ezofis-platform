@@ -408,7 +408,7 @@ const TableColumnFormatSettings = ({
         )}
         {limitType === 'MAX_DATE' && (
           <InputNumber
-            description='Current date is the default maximum.'
+            description='1 allows today and tomorrow only. 0 or a negative number only sets the latest date; past dates stay open.'
             label='Days from today'
             value={validation?.maxDateOffset ?? ''}
             onChange={(v) => onUpdate({ validation: { maxDateOffset: v } })}

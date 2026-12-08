@@ -95,11 +95,15 @@ export const getDateTimeLimits = (field: any): DateTimeLimits => {
         .add(validation.minDateOffset || 0, 'day')
         .format('YYYY-MM-DD')
       break
-    case 'MAX_DATE':
-      limits.maxDate = dayjs()
-        .add(validation.maxDateOffset || 0, 'day')
-        .format('YYYY-MM-DD')
+    case 'MAX_DATE': {
+      const offset = Number(validation.maxDateOffset) || 0
+      limits.maxDate = dayjs().add(offset, 'day').format('YYYY-MM-DD')
+      // A positive number opens today up to that many days ahead only
+      // (1 = today and tomorrow). 0 or a negative number only caps the latest
+      // date, so past dates stay open (e.g. "no future dates").
+      if (offset > 0) limits.minDate = dayjs().format('YYYY-MM-DD')
       break
+    }
     case 'RANGE':
       if (validation.fixedStartDate) limits.minDate = validation.fixedStartDate
       if (validation.fixedEndDate) limits.maxDate = validation.fixedEndDate

@@ -5058,7 +5058,7 @@ const QuestionSettings = ({
                     'MAX_DATE' && (
                     <div className='grid grid-cols-2 items-end gap-3'>
                       <SettingRow
-                        help='How many days from today. Use a negative number for before today.'
+                        help='1 allows today and tomorrow only. 0 or a negative number only sets the latest date; past dates stay open.'
                         label='Days from today'
                       >
                         <NumberInput
