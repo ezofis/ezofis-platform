@@ -65,7 +65,7 @@ const ImageFileThumb = ({
       cancelled = true
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [repositoryId, itemId])
+  }, [localFile, repositoryId, itemId])
 
   if (!url) return <>{fallback}</>
   return (
