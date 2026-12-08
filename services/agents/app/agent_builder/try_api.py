@@ -155,9 +155,13 @@ async def _run_turn(request: Request, tenant_id: str, actor: Actor, store: Any, 
     body = RunBody(version_id=str(version["id"]), inputs=inputs, source=RUN_SOURCE)
     run_inputs, run_files, overrides, refs = await _prepare_run_inputs(request, tenant_id, body, version, actor)
     token = current_run_files.set(run_files)
+
+    def created(run: dict[str, Any], was_created: bool) -> None:
+        session.run_id = str(run["id"])
+
     try:
         env = await build_runner(request, repo).run_version(str(version["id"]), run_inputs, correlation_id=f"try-{session.id}", overrides=overrides,
-                                                            extra_refs=refs)
+                                                            extra_refs=refs, on_run_created=created)
     finally:
         current_run_files.reset(token)
     raw = env.get("status")
@@ -197,6 +201,17 @@ def _running_view(session: TrySession) -> dict[str, Any]:
             "follow_up_allowed": False, "expires_in_minutes": TTL_S // 60}
 
 
+async def _steps_so_far(store: Any, session: TrySession) -> list[str]:
+    """What the running turn has done, in plain sentences. Progress only: a read that fails just shows none."""
+    if not session.run_id:
+        return []
+    try:
+        steps = await store.list_run_steps(session.run_id)
+    except Exception:  # noqa: BLE001
+        return []
+    return [row["text"] for row in step_sentences.narrate(steps)][-40:]
+
+
 def _failed_view(session: TrySession, given: dict[str, Any], summary: str) -> dict[str, Any]:
     session.turns.append(Turn(inputs=given, output=None, status="failed"))
     return {**_running_view(session), "turn": len(session.turns), "status": "failed", "summary": summary,
@@ -209,6 +224,7 @@ async def _start_turn(request: Request, tenant_id: str, actor: Actor, store: Any
     A refusal or error within the wait is raised to the caller, as for any request."""
     sessions = sessions_for(request.app.state)
     session.ran = ran_view(session.target, version)
+    session.run_id = None
 
     async def turn() -> dict[str, Any]:
         try:
@@ -295,10 +311,13 @@ async def tryapi_turn(tenant_id: str, slug: str, session_id: str, request: Reque
 
 @router.get("/tenants/{tenant_id}/agents/{slug}/draft/try/{session_id}")
 async def tryapi_get(tenant_id: str, slug: str, session_id: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
-    await _agent_or_404(store_for(repo), slug)
+    store = store_for(repo)
+    await _agent_or_404(store, slug)
     session = _session_or_404(request, tenant_id, actor, slug, session_id)
     if session.running:
-        return {"try": _running_view(session)}
+        steps = await _steps_so_far(store, session)
+        if session.running:  # it may have finished while the steps were read
+            return {"try": {**_running_view(session), "steps": steps}}
     if session.answer is None:
         raise HTTPException(status_code=404, detail={"error": "session_expired", "detail": "This test session ended. Start a new one."})
     return {"try": session.answer}

@@ -24,6 +24,7 @@ import InputTextarea from '@/components/base/inputs/InputTextarea'
 import Tab from '@/components/base/tabs/Tab'
 import Tabs from '@/components/base/tabs/Tabs'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
+import AgentActivityList from '@/pages/requests/components/request/components/agent-result/AgentActivityList'
 import { humanize } from '@/pages/requests/components/request/components/agent-result/agentResultModel'
 import AgentResultView from '@/pages/requests/components/request/components/agent-result/AgentResultView'
 import type { AgentTabSearch } from './tryCaseSearch'
@@ -242,15 +243,6 @@ export default function TryItTab({ slug }: { slug: string }) {
               />
             ))}
 
-            {s.working ? (
-              <p
-                className='text-13 text-gray-11'
-                data-testid='try-working'
-                role='status'
-              >
-                {t`The agent is still working. Large files can take a few minutes. Keep this page open.`}
-              </p>
-            ) : null}
             {s.error ? (
               <div
                 className='space-y-2 rounded-md border border-red-4 bg-red-2 p-3 text-13 text-red-12'
@@ -435,12 +427,43 @@ export default function TryItTab({ slug }: { slug: string }) {
             }
           />
           <div className='flex-1 space-y-3 p-4'>
+            {s.pending ? (
+              <div className='space-y-3' data-testid='try-progress'>
+                <AgentActivityList
+                  icon='lucide:bot'
+                  key={s.progress.startedAt}
+                  name={t`The agent`}
+                  startedAt={s.progress.startedAt}
+                  steps={[
+                    ...s.progress.steps.map((label) => ({
+                      kind: 'done',
+                      label,
+                    })),
+                    {
+                      kind: 'current',
+                      label: s.progress.steps.length
+                        ? t`Working on the next step`
+                        : t`Reading what you sent`,
+                    },
+                  ]}
+                />
+                {s.working ? (
+                  <p
+                    className='text-12 text-gray-9'
+                    data-testid='try-working'
+                    role='status'
+                  >
+                    {t`Large files can take a few minutes. Keep this page open.`}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             {!last ? (
-              <p className='text-13 text-gray-10' data-testid='try-empty'>
-                {s.pending
-                  ? t`Running...`
-                  : t`The agent's answer and its checks show here.`}
-              </p>
+              s.pending ? null : (
+                <p className='text-13 text-gray-10' data-testid='try-empty'>
+                  {t`The agent's answer and its checks show here.`}
+                </p>
+              )
             ) : (
               <>
                 {view === 'conversation' ? null : (
