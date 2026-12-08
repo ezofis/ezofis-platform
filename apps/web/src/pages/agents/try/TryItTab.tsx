@@ -19,13 +19,11 @@ import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import InputSelect from '@/components/base/inputs/InputSelect'
-import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
 import Tab from '@/components/base/tabs/Tab'
 import Tabs from '@/components/base/tabs/Tabs'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import AgentActivityList from '@/pages/requests/components/request/components/agent-result/AgentActivityList'
-import { humanize } from '@/pages/requests/components/request/components/agent-result/agentResultModel'
 import AgentResultView from '@/pages/requests/components/request/components/agent-result/AgentResultView'
 import cn from '@/utils/cn'
 import type { AgentTabSearch } from './tryCaseSearch'
@@ -33,6 +31,7 @@ import useAgentsModule from '../useAgentsModule'
 import ChatAnswer from './ChatAnswer'
 import { toChatForm } from './chatForm'
 import { TryAdminFacts, TryChecks, TrySteps } from './TryChecks'
+import TryFields from './TryFields'
 import {
   fieldsFromValues,
   fieldsToShow,
@@ -183,6 +182,117 @@ export default function TryItTab({
       ? t`Runs the published version as a test. It never touches live requests.`
       : t`Runs on your draft only. It never touches live requests.`)
 
+  const inputFields = (
+    <div
+      data-testid='try-input-fields'
+      className={cn(
+        'space-y-3',
+        docked ? (last ? 'border-t border-gray-3 pt-3' : '') : 'flex-1 p-4',
+      )}
+    >
+      {!canRun && !module.isLoading ? (
+        <p className='text-13 text-gray-10' data-testid='try-read-only'>
+          {t`You can see this tab, but trying the agent needs permission to edit it.`}
+        </p>
+      ) : null}
+
+      {caseId && fromCase.isError ? (
+        <p
+          className='text-13 text-red-11'
+          data-testid='try-case-error'
+          role='alert'
+        >
+          {t`That test case could not be loaded. It may have been deleted.`}
+        </p>
+      ) : null}
+      {fromCase.data && filledFrom === fromCase.data.id ? (
+        <p
+          className='rounded-md border border-gray-4 bg-gray-2 p-2 text-13 text-gray-12'
+          data-testid='try-from-case'
+          role='status'
+        >
+          {t`Filled in from the test case "${caseName}". Change anything you like, then Run.`}
+          {caseUsesFiles
+            ? ` ${t`This case uses sample files: add them again below.`}`
+            : ''}
+        </p>
+      ) : null}
+
+      {isChat ? (
+        <InputSelect
+          disabled={!canRun}
+          label={t`Form to fill`}
+          loading={forms.isLoading || chatForm.isFetching}
+          placeholder={t`Choose a form`}
+          value={formChoice}
+          searchable
+          options={(forms.data ?? []).map((f) => ({
+            id: String(f.formId),
+            name: f.name,
+          }))}
+          onChange={(o) =>
+            setFormChoice(o ? { id: String(o.id), name: o.name } : null)
+          }
+        />
+      ) : null}
+      {isChat && chatForm.data && !chatForm.data.length ? (
+        <p className='text-13 text-red-11' role='alert'>
+          {t`This form has no fields a chat can fill.`}
+        </p>
+      ) : null}
+
+      <TryFields
+        disabled={!canRun}
+        docked={docked}
+        names={fieldNames}
+        values={values}
+        onChange={(name, v) => setValues((prev) => ({ ...prev, [name]: v }))}
+      />
+
+      {s.error ? (
+        <div
+          className='space-y-2 rounded-md border border-red-4 bg-red-2 p-3 text-13 text-red-12'
+          data-testid={`try-error-${s.error.code}`}
+          role='alert'
+        >
+          <p>{errorText[s.error.code]}</p>
+          {s.error.code === 'no_draft' ? (
+            <Button
+              color='gray'
+              data-testid='try-published'
+              disabled={!ready}
+              label={t`Try the published version`}
+              size='sm'
+              variant='outline'
+              onClick={() => run('published')}
+            />
+          ) : null}
+          {s.error.code === 'no_published_version' ? (
+            <Button
+              color='gray'
+              disabled={!ready}
+              label={t`Try your draft`}
+              size='sm'
+              variant='outline'
+              onClick={() => run('draft')}
+            />
+          ) : null}
+          {s.error.code === 'session_expired' ? (
+            <Button
+              color='gray'
+              data-testid='try-restart'
+              disabled={!ready}
+              label={t`Start a new session`}
+              size='sm'
+              variant='outline'
+              onClick={() => run()}
+            />
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  )
+
   return (
     <div
       className={cn(docked ? 'h-full' : 'space-y-4')}
@@ -197,11 +307,7 @@ export default function TryItTab({
       >
         <section
           aria-label={t`Input`}
-          className={
-            docked
-              ? 'order-2 flex max-h-[60%] shrink-0 flex-col overflow-y-auto'
-              : boxClass
-          }
+          className={docked ? 'order-2 flex shrink-0 flex-col' : boxClass}
         >
           {docked ? null : (
             <BoxHeader
@@ -214,112 +320,9 @@ export default function TryItTab({
             />
           )}
 
-          <div className={cn('flex-1 space-y-3 p-4', docked && 'pt-0')}>
-            {!canRun && !module.isLoading ? (
-              <p className='text-13 text-gray-10' data-testid='try-read-only'>
-                {t`You can see this tab, but trying the agent needs permission to edit it.`}
-              </p>
-            ) : null}
+          {docked ? null : inputFields}
 
-            {caseId && fromCase.isError ? (
-              <p
-                className='text-13 text-red-11'
-                data-testid='try-case-error'
-                role='alert'
-              >
-                {t`That test case could not be loaded. It may have been deleted.`}
-              </p>
-            ) : null}
-            {fromCase.data && filledFrom === fromCase.data.id ? (
-              <p
-                className='rounded-md border border-gray-4 bg-gray-2 p-2 text-13 text-gray-12'
-                data-testid='try-from-case'
-                role='status'
-              >
-                {t`Filled in from the test case "${caseName}". Change anything you like, then Run.`}
-                {caseUsesFiles
-                  ? ` ${t`This case uses sample files: add them again below.`}`
-                  : ''}
-              </p>
-            ) : null}
-
-            {isChat ? (
-              <InputSelect
-                disabled={!canRun}
-                label={t`Form to fill`}
-                loading={forms.isLoading || chatForm.isFetching}
-                placeholder={t`Choose a form`}
-                value={formChoice}
-                searchable
-                options={(forms.data ?? []).map((f) => ({
-                  id: String(f.formId),
-                  name: f.name,
-                }))}
-                onChange={(o) =>
-                  setFormChoice(o ? { id: String(o.id), name: o.name } : null)
-                }
-              />
-            ) : null}
-            {isChat && chatForm.data && !chatForm.data.length ? (
-              <p className='text-13 text-red-11' role='alert'>
-                {t`This form has no fields a chat can fill.`}
-              </p>
-            ) : null}
-
-            {fieldNames.map((name) => (
-              <InputText
-                disabled={!canRun}
-                key={name}
-                label={humanize(name)}
-                value={values[name] ?? ''}
-                onChange={(v) => setValues((prev) => ({ ...prev, [name]: v }))}
-              />
-            ))}
-
-            {s.error ? (
-              <div
-                className='space-y-2 rounded-md border border-red-4 bg-red-2 p-3 text-13 text-red-12'
-                data-testid={`try-error-${s.error.code}`}
-                role='alert'
-              >
-                <p>{errorText[s.error.code]}</p>
-                {s.error.code === 'no_draft' ? (
-                  <Button
-                    color='gray'
-                    data-testid='try-published'
-                    disabled={!ready}
-                    label={t`Try the published version`}
-                    size='sm'
-                    variant='outline'
-                    onClick={() => run('published')}
-                  />
-                ) : null}
-                {s.error.code === 'no_published_version' ? (
-                  <Button
-                    color='gray'
-                    disabled={!ready}
-                    label={t`Try your draft`}
-                    size='sm'
-                    variant='outline'
-                    onClick={() => run('draft')}
-                  />
-                ) : null}
-                {s.error.code === 'session_expired' ? (
-                  <Button
-                    color='gray'
-                    data-testid='try-restart'
-                    disabled={!ready}
-                    label={t`Start a new session`}
-                    size='sm'
-                    variant='outline'
-                    onClick={() => run()}
-                  />
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-
-          <div className='space-y-2 border-t border-gray-3 p-3'>
+          <div className='shrink-0 space-y-2 border-t border-gray-3 p-3'>
             {files.length > 0 ? (
               <ul
                 aria-label={t`Attached files`}
@@ -444,11 +447,7 @@ export default function TryItTab({
 
         <section
           aria-label={t`Answer`}
-          className={
-            docked
-              ? 'order-1 flex min-h-0 flex-1 flex-col overflow-y-auto'
-              : boxClass
-          }
+          className={docked ? 'order-1 flex min-h-0 flex-1 flex-col' : boxClass}
         >
           <BoxHeader
             title={docked ? t`Try it` : t`Result`}
@@ -486,7 +485,12 @@ export default function TryItTab({
               )
             }
           />
-          <div className='flex-1 space-y-3 p-4'>
+          <div
+            className={cn(
+              'flex-1 space-y-3 p-4',
+              docked && 'ez-scrollbar min-h-0 overflow-y-auto',
+            )}
+          >
             {s.pending ? (
               <div className='space-y-3' data-testid='try-progress'>
                 <AgentActivityList
@@ -522,45 +526,53 @@ export default function TryItTab({
               s.pending ? null : (
                 <div className='space-y-3' data-testid='try-empty'>
                   <p className='text-13 font-medium text-gray-12'>
-                    {t`Nothing has run yet.`}
+                    {docked && fieldNames.length && canRun
+                      ? t`Tell the agent what it needs.`
+                      : t`Nothing has run yet.`}
                   </p>
                   {canRun ? (
                     <p className='text-13 text-gray-10'>
                       {ready
                         ? t`Press Run to see what the agent does with this input.`
                         : docked
-                          ? t`Add a message, a field or a file above, then press Run.`
+                          ? fieldNames.length
+                            ? t`Fill in the details below, then press Run.`
+                            : t`Add a message, a field or a file above, then press Run.`
                           : t`Add a message, a field or a file on the left, then press Run.`}
                     </p>
                   ) : null}
-                  <p className='text-12 text-gray-10'>{t`After a run, you will see:`}</p>
-                  <ul className='space-y-2'>
-                    {[
-                      {
-                        icon: 'lucide:message-square',
-                        text: t`The agent's answer, in plain words.`,
-                      },
-                      {
-                        icon: 'lucide:list-checks',
-                        text: t`Which checks passed and which did not.`,
-                      },
-                      {
-                        icon: 'lucide:route',
-                        text: t`The steps it took to get there.`,
-                      },
-                    ].map((row) => (
-                      <li
-                        className='flex items-center gap-2 text-13 text-gray-11'
-                        key={row.icon}
-                      >
-                        <Icon
-                          className='size-4 shrink-0 text-gray-9'
-                          name={row.icon}
-                        />
-                        {row.text}
-                      </li>
-                    ))}
-                  </ul>
+                  {docked && fieldNames.length ? null : (
+                    <>
+                      <p className='text-12 text-gray-10'>{t`After a run, you will see:`}</p>
+                      <ul className='space-y-2'>
+                        {[
+                          {
+                            icon: 'lucide:message-square',
+                            text: t`The agent's answer, in plain words.`,
+                          },
+                          {
+                            icon: 'lucide:list-checks',
+                            text: t`Which checks passed and which did not.`,
+                          },
+                          {
+                            icon: 'lucide:route',
+                            text: t`The steps it took to get there.`,
+                          },
+                        ].map((row) => (
+                          <li
+                            className='flex items-center gap-2 text-13 text-gray-11'
+                            key={row.icon}
+                          >
+                            <Icon
+                              className='size-4 shrink-0 text-gray-9'
+                              name={row.icon}
+                            />
+                            {row.text}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
                 </div>
               )
             ) : (
@@ -700,6 +712,7 @@ export default function TryItTab({
                 ) : null}
               </>
             )}
+            {docked ? inputFields : null}
           </div>
         </section>
       </div>
