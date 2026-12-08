@@ -1,6 +1,6 @@
-# Chat agents: conversational form filling (proposed, phase 0)
+# Chat agents: conversational form filling
 
-Built: the `chat` agent type and Try it (below). Not built: the runtime calls. Plan: `docs/plans/conversational-form-plan.md`.
+Built: the `chat` agent type, Try it and the runtime calls (below). Not built: portals, the daily limit as a setting, saving check results on the request. Plan: `docs/plans/conversational-form-plan.md`.
 
 ## Agent type and Try it
 
@@ -14,7 +14,8 @@ All under the API, for the signed-in user (app or portal). The agent comes from 
 
 | Call | Does |
 |---|---|
-| `POST /api/chat-forms/{workflowId}/conversations` | First turn: `{message, files?}` |
+| `POST /api/chat-forms/files` | Upload up to 5 files of 20 MB; answers `{files: [{name, blobPath, size}]}` |
+| `POST /api/chat-forms/{workflowId}/conversations` | First turn: `{message?, files?, values?}` |
 | `POST /api/chat-forms/conversations/{id}/turns` | Next turn: `{message?, files?, values, edited[]}` |
 | `GET /api/chat-forms/conversations/{id}` | The current turn (`running`, `done` or `failed`) |
 
@@ -46,14 +47,16 @@ The output schema is generated from the form, so agents define none.
 
 ## What the API answers
 
-`{status, turn, followUpsLeft, reply, values, missing[], matches[], notes[], checks[]}`
+`{chat: {conversation, status, turn, follow_ups_left, reply, values, missing[], matches[], notes[], checks[]}}`
+
+Form settings: `settings.general.layout = "CONVERSATIONAL"` and `settings.general.chatAgent = <slug>`.
 
 - `missing` is computed by the server from the form and its rules, including empty required table cells. The model's own list is not used.
 - `values` that are not valid for the field (unknown option, bad date) are dropped.
-- `checks`: `{id, name, outcome: passed|failed|skipped|errored, severity, message}`. Only `passed` may be shown as passed; a check skipped for lack of data shows nothing.
+- `checks`: `{id, name, outcome: passed|failed|skipped|errored, message}`. Only `passed` may be shown as passed; a check skipped for lack of data shows nothing.
 - A failed business check never triggers an agent retry and never blocks submit. Retries are only for output that does not fit the schema.
 - On submit, the latest check results are saved on the request for approvers.
 
 ## Limits
 
-Follow-ups per conversation (agent setting, default 3), conversations per user per day, file count and size. Portal visitors: only the agent's tables, rule books and documents; every other data or outbound tool is refused by the server.
+Follow-ups per conversation (agent setting, default 3), 50 conversations per user per day, 5 files of 20 MB each. Portal visitors: only the agent's tables, rule books and documents; every other data or outbound tool is refused by the server.

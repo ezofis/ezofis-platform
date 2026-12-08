@@ -11,7 +11,7 @@ namespace SaaSApp.Api.Services;
 /// Who is calling, as computed by the API from the verified token and role data. The only source of the actor headers: nothing the
 /// browser sent is ever copied into a request to the agents service.
 /// </summary>
-public sealed record AgentBuilderCaller(Guid TenantId, string UserId, bool IsStaff, IReadOnlyCollection<string> Actions, string? CorrelationId, bool IsTenantAdmin = false);
+public sealed record AgentBuilderCaller(Guid TenantId, string UserId, bool IsStaff, IReadOnlyCollection<string> Actions, string? CorrelationId, bool IsTenantAdmin = false, bool AsEngine = false);
 
 /// <summary>What the agents service answered, already mapped for the browser. <c>ErrorCode</c> is set when the call did not reach a usable answer.</summary>
 public sealed record AgentBuilderReply(int Status, string Body, string? ErrorCode = null)
@@ -44,6 +44,7 @@ public sealed class AgentBuilderClient : IAgentBuilderClient
     public const string KeyHeader = "X-Gateway-Key";
     public const string RoleStaff = "staff";
     public const string RoleTenantUser = "tenant_user";
+    public const string RoleEngine = "workflow_engine";
 
     private readonly HttpClient _http;
     private readonly AgentBuilderOptions _options;
@@ -70,7 +71,8 @@ public sealed class AgentBuilderClient : IAgentBuilderClient
     /// tenant admins: the agents service gives <c>tenant_admin</c> every action regardless of the list, which would defeat removing an
     /// action from the Admin profile. What a person may do is the role data the permission list is computed from.
     /// </summary>
-    public static string RoleHeader(AgentBuilderCaller caller) => caller.IsStaff ? RoleStaff : RoleTenantUser;
+    public static string RoleHeader(AgentBuilderCaller caller) =>
+        caller.AsEngine ? RoleEngine : caller.IsStaff ? RoleStaff : RoleTenantUser;
 
     public static string PermsHeader(AgentBuilderCaller caller) =>
         string.Join(",", AgentActions.All.Where(a => caller.IsStaff || caller.Actions.Contains(a, StringComparer.OrdinalIgnoreCase)));
