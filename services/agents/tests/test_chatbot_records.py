@@ -637,3 +637,34 @@ async def test_request_details_are_read_from_the_requests_own_form():
     await enrich_request_details(Db(), [rec])
     assert rec.fields["Title"] == "82 Lorne St, Sudbury" and rec.vendor == "ATTA Elevators"
     assert list(rec.fields)[:3] == ["Title", "Stage", "Party"]
+
+
+async def test_supplier_is_found_on_the_form_even_when_the_wrong_workflow_was_guessed(monkeypatch):
+    from app.global_search import records as rec
+
+    def make(workflow, number, supplier):
+        r = rec.FormRecord(form=workflow, record_id=number, fields={}, number=number, workflow=workflow, suffix="s")
+        r._supplier = supplier
+        return r
+
+    async def fake_fetch(db, *, name_filter="", row_cap=500, table_limit=60):
+        rows = [make("Invoice Process", "REQ-1", "Acme"),
+                make("Accounts Payable (Generic)", "REQ-2", "EVEREST INDUSTRIAL SUPPLY LTD")]
+        rows = [r for r in rows if name_filter.casefold() in r.workflow.casefold()]
+        return rows, {r.workflow: 1 for r in rows}, False
+
+    async def fake_enrich(db, records):
+        for r in records:
+            r.search_text = r._supplier  # the supplier only exists on the request's form
+
+    monkeypatch.setattr(rec, "fetch_request_records", fake_fetch)
+    monkeypatch.setattr(rec, "enrich_request_details", fake_enrich)
+    flt = [RecordFilter("workflow", "contains", "Invoice Process"), RecordFilter("text", "contains", "everest")]
+    res = await rec.query_records(None, filters=flt, today=TODAY)
+    assert [r.number for r in res.records] == ["REQ-2"]
+    assert res.computed["searched_all_workflows"] is True
+    assert res.forms == ["Accounts Payable (Generic)"]
+    # a right guess stays inside that workflow
+    ok = [RecordFilter("workflow", "contains", "Accounts Payable"), RecordFilter("text", "contains", "everest")]
+    res = await rec.query_records(None, filters=ok, today=TODAY)
+    assert [r.number for r in res.records] == ["REQ-2"] and "searched_all_workflows" not in res.computed
