@@ -198,6 +198,10 @@ Not ported: `_enforce_wittur_allowed_operator_package` (dead code in the legacy 
 enum in the output), the code-computed "structure signal" (the model classifies; Document Preparation provides headings) and the quote-side
 companion logic. A validator with a `rule_id` reports that rule id (`RT-014`, `DET-002`).
 
+Added after the port: `FTL-NEWCON-EVIDENCE`. A `new_construction` answer must carry `project_type_evidence` (doc_id, page, the exact
+words that show an all-new installation), and that quote must not say modernization. It stops a "modernization" RFQ with unreadable
+attachments from being labelled new construction to disqualify it. The field is optional for the other project types.
+
 Offline evaluation without model credentials: `builtin/ftl_replay.py` turns RECORDED legacy runs into a `--fake-script` for the evaluation
 runner (what the new validators accept or reject); it does not measure a model.
 

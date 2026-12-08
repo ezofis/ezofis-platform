@@ -548,6 +548,12 @@
       "message": "New-construction tenders are disqualified even when in-scope items are requested (Step 5: the project-type override wins over the item count). If you are not sure it is new construction, set project_type to unknown."
     },
     {
+      "id": "FTL-NEWCON-EVIDENCE",
+      "severity": "error",
+      "applies_to": "project_type",
+      "message": "new_construction needs proof: put the words of the documents that show an all-new installation (for example the PART 1 GENERAL / PART 2 PRODUCTS / PART 3 EXECUTION specification) in project_type_evidence. A project the email, subject or documents call a modernization is never new_construction; when the documents that would show it are unreadable, use unknown."
+    },
+    {
       "id": "FTL-UNKNOWN",
       "severity": "error",
       "applies_to": "decision",

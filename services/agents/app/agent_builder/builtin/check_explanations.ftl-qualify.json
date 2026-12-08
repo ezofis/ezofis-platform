@@ -3,6 +3,10 @@
   "text": "A new-construction project must be disqualified.",
   "hash": "b64d9ac3606a"
  },
+ "FTL-NEWCON-EVIDENCE": {
+  "text": "A new-construction project needs a quote from the documents that shows it, and that quote must not call it a modernization.",
+  "hash": "f4eeb88d9ec6"
+ },
  "FTL-UNKNOWN": {
   "text": "When the project type is unknown, the decision follows the evidence: needs review if some item is clearly grounded or content is missing, otherwise disqualify.",
   "hash": "41b58ecbc5b5"
