@@ -573,6 +573,33 @@ export const getMasterFormInfo = (field: any): MasterFormInfo => {
   }
 }
 
+// The column of THIS field's master that the parent field's value is matched
+// against. A condition mapping for the parent wins; the parent's own master
+// column only applies when both fields read the same master (a column id from
+// another master, e.g. Plant's, never matches); otherwise the parent's label.
+export const getParentMasterColumn = (field: any, parentField: any): string => {
+  const mapped = (
+    field?.settings?.specific?.masterFormConditionColumn || []
+  ).find(
+    (c: any) =>
+      c?.masterColumn &&
+      (c.formField === parentField?.id || c.formColumn === parentField?.id),
+  )?.masterColumn
+  if (mapped) return String(mapped)
+  const own = getMasterFormInfo(field)
+  const parent = getMasterFormInfo(parentField)
+  const parentMasterId = String(
+    parentField?.settings?.specific?.masterFormId || '',
+  ).trim()
+  const sameMaster = !parentMasterId || parentMasterId === own.masterFormId
+  return (
+    (sameMaster ? parent.masterFormColumn : '') ||
+    parentField?.label ||
+    parentField?.id ||
+    ''
+  )
+}
+
 const normalizeDictList = (raw: any): any[] => {
   if (!raw) return []
   let item = raw

@@ -60,6 +60,7 @@ import {
   getFileExtension,
   getMasterFormInfo,
   getMasterTableParent,
+  getParentMasterColumn,
   isFieldReadOnly,
   isFieldRequired,
   isStructuredCurrencyValue,
@@ -1147,9 +1148,7 @@ const FieldRendererBase = ({
       : undefined
 
   const parentMasterColumn = parentField
-    ? getMasterFormInfo(parentField).masterFormColumn ||
-      parentField.label ||
-      parentField.id
+    ? getParentMasterColumn(field, parentField)
     : masterInfo.masterFormParentColumn
 
   const masterConditions = buildMasterConditions(field, formModel, allFields)
