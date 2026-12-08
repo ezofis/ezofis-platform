@@ -23,6 +23,7 @@ from app.agent_builder.api import RunBody, _body, _prepare_run_inputs, build_run
 from app.agent_builder.api_common import DEFAULT_ROUTE_ACTIONS, ENDPOINT_ROUTES, Actor
 from app.agent_builder.definition import definition_from_dict
 from app.agent_builder.eval_api import _agent_or_404, _clean_expected, _clean_notes, _fail, _log, _tags, case_view, store_for
+from app.agent_builder.evaluation.scoring import decision_value
 from app.agent_builder.files import current_run_files
 from app.agent_builder.run_panel_api import _clean_inputs, _clean_name
 from app.agent_builder.try_sessions import MAX_TURNS, TTL_S, Turn, TrySession, conversation, sessions_for
@@ -138,7 +139,7 @@ def checks_from_steps(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def _summary(status: str, output: Optional[dict[str, Any]], checks: list[dict[str, Any]]) -> str:
     if status == "failed":
         return "The agent could not finish this test. Nothing was changed. Try again."
-    decision = (output or {}).get("decision") if isinstance(output, dict) else None
+    decision = decision_value(output) if isinstance(output, dict) else None
     head = "The agent sent this to a person to review." if status == "needs_review" else (f"The agent answered: {decision}." if isinstance(decision, str) else "The agent answered.")
     bad = [c for c in checks if not c["ok"] and c["severity"] == "error"]
     return head + (f" {len(bad)} check{'s' if len(bad) != 1 else ''} failed." if bad else "")
@@ -326,8 +327,9 @@ async def tryapi_save_case(tenant_id: str, slug: str, session_id: str, request: 
     set_name = _clean_name(body.test_set or DEFAULT_SET, "test_set")
     inputs = _clean_inputs(turn.inputs)
     expected = _clean_expected(body.expected)
-    if expected is None and isinstance(turn.output, dict) and isinstance(turn.output.get("decision"), str):
-        expected = {"decision": turn.output["decision"]}
+    answered = decision_value(turn.output) if isinstance(turn.output, dict) else None
+    if expected is None and isinstance(answered, str):
+        expected = {"decision": answered}
     target = await store.find_test_set(str(agent["id"]), set_name)
     created = target is None
     if target is None:
