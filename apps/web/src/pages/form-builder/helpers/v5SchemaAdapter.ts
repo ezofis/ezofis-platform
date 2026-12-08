@@ -737,7 +737,9 @@ export function normalizeFieldSchema(
   // Date & Time defaults
   if (field.type === 'DATE' || field.type === 'DATE_TIME') {
     if (mode === 'save') {
-      if (spec.dateDefaultValueType === 'TODAY') {
+      if (spec.dateDefaultValueType === 'SHIFT_DATE') {
+        spec.defaultValue = 'SHIFT_DATE'
+      } else if (spec.dateDefaultValueType === 'TODAY') {
         spec.defaultValue =
           field.type === 'DATE_TIME' ? 'CURRENT_DATE_TIME' : 'CURRENT_DATE'
       } else if (spec.dateDefaultValueType === 'PARENT_FIELD') {
@@ -764,6 +766,12 @@ export function normalizeFieldSchema(
       }
     } else {
       if (
+        spec.dateDefaultValueType === 'SHIFT_DATE' ||
+        spec.defaultValue === 'SHIFT_DATE'
+      ) {
+        spec.dateDefaultValueType = 'SHIFT_DATE'
+        spec.defaultValue = 'SHIFT_DATE'
+      } else if (
         spec.defaultValue === 'CURRENT_DATE' ||
         spec.defaultValue === 'CURRENT_DATE_TIME'
       ) {
