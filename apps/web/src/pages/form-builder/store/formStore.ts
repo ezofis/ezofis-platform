@@ -373,6 +373,14 @@ export interface Question {
       prefixLabel?: string
       preventNegative?: boolean
       qrCodeEnabled?: boolean
+      /** What one scan fills: see parseQrScan (requests/.../utils/qrScanFormat.ts). */
+      qrScanFormat?: {
+        keys?: { fieldId: string; key: string }[]
+        keyValueSeparator?: string
+        pairSeparator?: string
+        secondFieldId?: string
+        splitOn?: string
+      }
       qrValue?: boolean
       repositoryField?: string
       repositoryFieldParent?: string

@@ -998,6 +998,115 @@ const QuestionSettings = ({
     </div>
   )
 
+  // What one scan fills (read by parseQrScan in the request form). JSON codes
+  // always fill fields by label; these settings handle plain-text codes.
+  const renderQrScanFormatConfig = () => {
+    const fmt = activeQuestion.settings.specific.qrScanFormat || {}
+    const keys = fmt.keys || []
+    const fieldOptions = allQuestions
+      .filter((q) => q.id !== activeQuestion.id)
+      .map((q) => ({ id: q.id, name: q.label || 'Untitled Field' }))
+    const setFmt = (patch: Partial<typeof fmt>) =>
+      updateNested('specific', { qrScanFormat: { ...fmt, ...patch } })
+    const setKey = (
+      index: number,
+      patch: Partial<{ fieldId: string; key: string }>,
+    ) =>
+      setFmt({
+        keys: keys.map((k, i) => (i === index ? { ...k, ...patch } : k)),
+      })
+    const splitOptions = [
+      { id: '', name: 'Do not split' },
+      { id: 'TAB', name: 'Tab' },
+      { id: 'SPACE', name: 'Space' },
+      { id: ',', name: 'Comma' },
+      { id: '|', name: 'Pipe ( | )' },
+    ]
+    return (
+      <div className='mt-3 space-y-3 rounded-lg border border-gray-3 bg-surface p-3'>
+        <div className='text-11 text-gray-9'>
+          A JSON code fills fields by their names. For plain-text codes, set
+          what each part fills below.
+        </div>
+        <div className='text-xs font-bold text-gray-13'>
+          Codes like B=123|E=Oil
+        </div>
+        <div className='grid grid-cols-2 gap-2'>
+          <InputText
+            label='Between pairs'
+            placeholder='|'
+            value={fmt.pairSeparator || ''}
+            onChange={(val: string) => setFmt({ pairSeparator: val })}
+          />
+          <InputText
+            label='Between key and value'
+            placeholder='='
+            value={fmt.keyValueSeparator || ''}
+            onChange={(val: string) => setFmt({ keyValueSeparator: val })}
+          />
+        </div>
+        {keys.map((k, i) => (
+          <div className='flex items-end gap-2' key={i}>
+            <div className='w-20 shrink-0'>
+              <InputText
+                label={i === 0 ? 'Key' : undefined}
+                placeholder='B'
+                value={k.key}
+                onChange={(val: string) => setKey(i, { key: val })}
+              />
+            </div>
+            <div className='min-w-0 flex-1'>
+              <InputSelect
+                label={i === 0 ? 'Fills' : undefined}
+                options={fieldOptions}
+                placeholder='Select a field'
+                value={fieldOptions.find((o) => o.id === k.fieldId) || null}
+                onChange={(val) => setKey(i, { fieldId: String(val?.id ?? '') })}
+              />
+            </div>
+            <IconButton
+              aria-label='Remove key'
+              color='gray'
+              icon='lucide:trash-2'
+              size='sm'
+              variant='ghost'
+              onClick={() => setFmt({ keys: keys.filter((_, j) => j !== i) })}
+            />
+          </div>
+        ))}
+        <button
+          className='text-xs font-medium text-primary-9 transition-colors hover:text-primary-10 active:text-primary-11'
+          type='button'
+          onClick={() => setFmt({ keys: [...keys, { fieldId: '', key: '' }] })}
+        >
+          + Add key
+        </button>
+        <div className='text-xs font-bold text-gray-13'>Other codes</div>
+        <div className='text-11 text-gray-9'>
+          The code goes into this field. Optionally split it and send the
+          second part to another field.
+        </div>
+        <div className='grid grid-cols-2 gap-2'>
+          <InputSelect
+            label='Split on'
+            options={splitOptions}
+            value={
+              splitOptions.find((o) => o.id === (fmt.splitOn || '')) || null
+            }
+            onChange={(val) => setFmt({ splitOn: String(val?.id ?? '') })}
+          />
+          <InputSelect
+            label='Second part fills'
+            options={fieldOptions}
+            placeholder='Select a field'
+            value={fieldOptions.find((o) => o.id === fmt.secondFieldId) || null}
+            onChange={(val) => setFmt({ secondFieldId: String(val?.id ?? '') })}
+          />
+        </div>
+      </div>
+    )
+  }
+
   const renderParentFieldFillConfig = (allowedTypes: string[]) => (
     <div>
       <label className={settingLabelClass}>
@@ -1718,6 +1827,8 @@ const QuestionSettings = ({
                     }
                   />
                 </div>
+                {activeQuestion.settings.specific.qrValue &&
+                  renderQrScanFormatConfig()}
               </div>
             )}
 
@@ -3196,6 +3307,9 @@ const QuestionSettings = ({
                             />
                           </div>
                         </div>
+                        {(activeQuestion.settings.specific.qrValue ||
+                          activeQuestion.settings.specific.qrCodeEnabled) &&
+                          renderQrScanFormatConfig()}
                       </>
                     )}
                   </>
