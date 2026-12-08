@@ -1,3 +1,4 @@
+using SaaSApp.Workflow.Application.Forms;
 using System.Text.Json;
 using MediatR;
 using Microsoft.Extensions.Logging;
@@ -30,6 +31,7 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
     private readonly IWorkflowConditionRouter _conditionRouter;
     private readonly IWorkflowConnectorRunner _connectorRunner;
     private readonly IWorkflowDynamicAssigneeService _dynamicAssignees;
+    private readonly IFormJsonStorageService? _formJsons;
     private readonly ILogger<StartWorkflowCommandHandler> _logger;
 
     public StartWorkflowCommandHandler(
@@ -53,8 +55,10 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
         IWorkflowDynamicAssigneeService dynamicAssignees,
         ILogger<StartWorkflowCommandHandler> logger,
         IAgentJobClient? agentJobClient = null,
-        SaaSApp.SharedKernel.Billing.ICreditGate? creditGate = null)
+        SaaSApp.SharedKernel.Billing.ICreditGate? creditGate = null,
+        IFormJsonStorageService? formJsons = null)
     {
+        _formJsons = formJsons;
         _creditGate = creditGate;
         _dynamicAssignees = dynamicAssignees;
         _repository = repository;
@@ -126,6 +130,15 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
             workflow.Steps.OrderBy(s => s.Order).ToList(),
             request.FormDataFields,
             cancellationToken);
+
+        // Times limited to "Between two other Time fields" (e.g. a shift window).
+        if (_formJsons != null && !string.IsNullOrWhiteSpace(workflow.FormId) && request.FormDataFields is { Count: > 0 })
+        {
+            var timeError = FormTimeRangeRules.FindViolation(
+                await _formJsons.GetFormJsonAsync(workflow.FormId, cancellationToken), request.FormDataFields);
+            if (timeError != null)
+                throw new WorkflowDynamicAssignmentException(timeError);
+        }
 
         var ticketNumber = await _ticketNumbers.AllocateNextAsync(
             workflow.Id, request.FormDataFields, workflow.FormId, cancellationToken);

@@ -1,3 +1,4 @@
+using SaaSApp.Workflow.Application.Forms;
 using MediatR;
 using Microsoft.Extensions.Logging;
 using SaaSApp.Workflow.Application.Contracts;
@@ -34,6 +35,8 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
     private readonly IWorkflowConnectorRunner _connectorRunner;
     private readonly ILogger<MoveToNextStepCommandHandler> _logger;
 
+    private readonly IFormJsonStorageService? _formJsons;
+
     public MoveToNextStepCommandHandler(
         IWorkflowRepository repository,
         IDynamicTableRepository dynamicTableRepository,
@@ -58,8 +61,10 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
         ILogger<MoveToNextStepCommandHandler> logger,
         IAgentJobClient? agentJobClient = null,
         IWorkflowAttachmentPdfConversionService? attachmentPdfConversion = null,
-        IWorkflowAttachmentSignGate? attachmentSignGate = null)
+        IWorkflowAttachmentSignGate? attachmentSignGate = null,
+        IFormJsonStorageService? formJsons = null)
     {
+        _formJsons = formJsons;
         _attachmentPdfConversion = attachmentPdfConversion;
         _attachmentSignGate = attachmentSignGate;
         _repository = repository;
@@ -149,6 +154,15 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
                     && fromProcess.Value.FormEntryId is { } processEntry && processEntry != Guid.Empty)
                     formEntryId = processEntry;
             }
+        }
+
+        // Times limited to "Between two other Time fields" (e.g. a shift window).
+        if (_formJsons != null && !string.IsNullOrWhiteSpace(formId) && request.FormDataFields is { Count: > 0 })
+        {
+            var timeError = FormTimeRangeRules.FindViolation(
+                await _formJsons.GetFormJsonAsync(formId, cancellationToken), request.FormDataFields);
+            if (timeError != null)
+                throw new WorkflowDynamicAssignmentException(timeError);
         }
 
         if (!string.IsNullOrWhiteSpace(formId)
