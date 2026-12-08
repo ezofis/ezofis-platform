@@ -115,7 +115,9 @@ public sealed class EzofisAuthService : IEzofisAuthService
         if (string.IsNullOrWhiteSpace(email))
             throw new ArgumentException("Email is required.");
 
-        var user = await _userRepository.GetByEmailAsync(email.Trim(), cancellationToken);
+        // The sign-in box takes an email or a username (the LoginName an admin gives a user).
+        var user = await _userRepository.GetByEmailAsync(email.Trim(), cancellationToken)
+                   ?? await _userRepository.GetByLoginNameAsync(email, cancellationToken);
         if (user == null)
             throw new UnauthorizedAccessException("Invalid email or password.");
 

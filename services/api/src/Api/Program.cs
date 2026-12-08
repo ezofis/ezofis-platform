@@ -177,6 +177,8 @@ builder.Services.AddSingleton<SaaSApp.Api.ErrorCapture.PostHogErrorReporter>();
 builder.Services.AddSingleton<SaaSApp.Api.ErrorCapture.IErrorReporter>(
     sp => sp.GetRequiredService<SaaSApp.Api.ErrorCapture.PostHogErrorReporter>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SaaSApp.Api.ErrorCapture.PostHogErrorReporter>());
+// Copies usernames to catalog.UserTenants once after start, for sign-in by username.
+builder.Services.AddHostedService<SaaSApp.Api.Services.UserTenantLoginNameBackfillService>();
 builder.Services.AddScoped<SupportTicketStore>();
 builder.Services.AddScoped<AgentActivityStore>();
 builder.Services.AddScoped<LoginHistoryStore>();

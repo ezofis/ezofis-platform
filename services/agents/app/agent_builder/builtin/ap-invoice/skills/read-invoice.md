@@ -6,7 +6,7 @@ description: "How to read the invoice header and its lines (ported from the AP a
 - `vendor` is the seller: the letterhead or "Bill From" / Supplier, never "Bill To" or "Ship To". When a "Bill From (Supplier)" block and a company letterhead both appear, take Bill From.
 - `invoice_number`: "Invoice #", "Invoice No", "Inv No". OCR may print the label and then the value later (for example INV-2026-6001).
 - `po_number`: "PO #", "PO Number", "Purchase Order", "Your Order". SAP supplier invoices often label the PO as "Reference" on the line above the number.
-- `invoice_date`: Invoice Date, Document Date, Inv Date, or a header line labelled Date. Never the Due Date.
+- `invoice_date`: Invoice Date, Document Date, Inv Date, or a header line labelled Date, exactly as printed. Never the Due Date. Every invoice has one: look at the whole header (it may sit beside the invoice number or under the logo).
 - `due_date` only when printed. When only terms are printed, leave it empty (the platform works it out from the terms).
 - `terms`: Payment Terms or Terms as printed (Net 30, Net One Month, 2/10 Net 30).
 - `total`: Invoice Total or Amount Due. `tax`: Sales Tax, GST, HST, VAT, Invoice Tax Amount, or "Tax (13%)": the tax amount, never a tax id. `subtotal`: the amount before tax when printed.
@@ -26,4 +26,4 @@ description: "How to read the invoice header and its lines (ported from the AP a
 - `item_no`: the row's item, part, SKU or product code (NET-SW-140, ICP1001); empty if none.
 - `quantity`: the Qty / Quantity / Qty Shipped / Qty Invoiced column, never Qty B/O (back-ordered). If a row has a rate and an amount but no printed quantity, quantity = line_amount / rate.
 - `rate`: the unit price. `line_amount`: the row total (Amount, Ext Price, Extended, Line Amount). `uom`: the unit (EA, BOX, HR) when printed.
-- Rows that are only subtotals, tax, freight summaries or notes are not lines. A freight or service charge printed as its own priced row is a line.
+- Rows that are only subtotals, tax, freight summaries or notes are not lines. A row with no quantity, no unit price and no amount (a heading, a project or "Supplier #" note) is not a line either. A freight or service charge printed as its own priced row is a line.

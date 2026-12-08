@@ -246,3 +246,17 @@ def test_run_variation_without_repeats_is_just_counts():
 def test_run_variation_line_sets():
     v = S.run_variation({"a": [{"lines": {"X": 1.0}}, {"lines": {"X": 2.0}}], "b": [{"lines": {"X": 1.0}}, {"lines": {"X": 1.0}}]})
     assert v["line_set_unstable_case_rate"] == 0.5
+
+
+@pytest.mark.parametrize("expected", [{"decision": "QUOTED"}, {"outcome": "QUOTED"}])
+def test_an_agent_that_answers_with_outcome_is_scored_on_it(expected):
+    ev = S.evaluate_qualifier(expected, {"outcome": "QUOTED", "quotes": []})
+    assert ev.metrics["decision_match"] is True
+    miss = S.evaluate_qualifier(expected, {"outcome": "NO_QUOTE"})
+    assert miss.metrics["decision_match"] is False
+    assert miss.details["decision"] == {"expected": "quoted", "actual": "no_quote"}
+
+
+def test_decision_wins_over_outcome():
+    assert S.decision_value({"decision": "approve", "outcome": "other"}) == "approve"
+    assert S.decision_value(None) is None

@@ -9,6 +9,7 @@ import Input from '@/components/base/inputs/InputText'
 import { mapV5LayoutToV6 } from '@/pages/form-builder/helpers/v5SchemaAdapter'
 import { useFormStore } from '@/pages/form-builder/store/formStore'
 import cn from '@/utils/cn'
+import ChatAgentPicker from './ChatAgentPicker'
 import MasterAccessSettings from './MasterAccessSettings'
 
 const FORM_TYPES: {
@@ -54,6 +55,12 @@ const LAYOUT_OPTIONS: {
     icon: 'tabler:layout-grid',
     name: 'Classic Grid',
     value: 'CLASSIC',
+  },
+  {
+    desc: 'Chat with an agent that fills the form',
+    icon: 'tabler:message-chatbot',
+    name: 'Conversational',
+    value: 'CONVERSATIONAL',
   },
 ]
 
@@ -204,6 +211,8 @@ const GeneralSettings = () => {
           })}
         </div>
       </div>
+
+      {layout === 'CONVERSATIONAL' && <ChatAgentPicker />}
 
       {/* 5. Publish Option */}
       <div className='flex flex-col gap-1.5 pt-1'>

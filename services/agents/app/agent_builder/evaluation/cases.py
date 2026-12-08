@@ -18,6 +18,7 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Optional
 
+from .scoring import decision_value
 from .split import SPLIT_FILE, SplitError, assignment as split_assignment, load_split
 
 KINDS = ("qualifier", "quote")
@@ -51,8 +52,7 @@ class EvalCase:
 
     @property
     def accepted_decision(self) -> Optional[str]:
-        a = self.expected_accepted or {}
-        return a.get("decision") or a.get("qualify") or None
+        return decision_value(self.expected_accepted)
 
     def content_hash(self) -> str:
         blob = json.dumps({"kind": self.kind, "inputs": self.inputs, "accepted": self.expected_accepted}, sort_keys=True, default=str)

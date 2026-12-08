@@ -1,34 +1,54 @@
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { Column } from '@/components/base/data-table/types'
+import type { ItemGroup } from '@/types/item'
 import { getAgentsOverview } from '@/api/v6/agentLifecycle'
 import Alert from '@/components/base/Alert'
 import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
+import IconButton from '@/components/base/button/IconButton'
+import TableExport from '@/components/base/data-table/actions/TableExport'
+import TableSearch from '@/components/base/data-table/actions/TableSearch'
+import DataTable from '@/components/base/data-table/DataTable'
+import useDataTable from '@/components/base/data-table/hooks/useDataTable'
+import useDataTableState from '@/components/base/data-table/hooks/useDataTableState'
 import EmptyState from '@/components/base/EmptyState'
-import InputText from '@/components/base/inputs/InputText'
+import Icon from '@/components/base/icon/Icon'
+import Menu from '@/components/base/menu/Menu'
+import MenuItem from '@/components/base/menu/MenuItem'
+import Pagination from '@/components/base/pagination/Pagination'
 import Skeleton from '@/components/base/Skeleton'
 import Title from '@/components/base/Title'
+import CustomFilter from '@/components/common/CustomFilter'
+import useSettingsOriginBreadcrumbs from '@/pages/settings/hooks/useSettingsOriginBreadcrumbs'
+import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
 import { isGuideDismissed, rememberGuideDismissed } from '../guide/guideModel'
 import useAgentGuide from '../guide/useAgentGuide'
 import useGuideDismissKey from '../guide/useGuideDismissKey'
 import useAgentsModule from '../useAgentsModule'
 import {
-  type AgentListFilter,
+  agentDisplayStatus,
+  agentType,
+  columnsWithData,
+  displayStatusColor,
   filterAgents,
-  FILTERS,
   formatReviewRate,
-  statusColor,
+  sortAgents,
 } from './agentListModel'
+
+const STORAGE_KEY = 'agents-list-table'
 
 const AgentsListPage = () => {
   const { t } = useLingui()
   const navigate = useNavigate()
+  useSettingsOriginBreadcrumbs(t`Agents`)
   const { can, isLoading: moduleLoading, visible } = useAgentsModule()
-  const [filter, setFilter] = useState<AgentListFilter>('all')
-  const [query, setQuery] = useState('')
+  const [activeFilters, setActiveFilters] = useState<Record<string, string>>({})
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
 
   const list = useQuery({
     enabled: visible,
@@ -53,19 +73,213 @@ const AgentsListPage = () => {
     if (!guide.open && !isGuideDismissed(guideKey)) guide.start()
   }, [canCreate, guide, guideKey, isEmpty])
 
-  const filterLabels: Record<AgentListFilter, string> = {
-    all: t`All`,
-    archived: t`Archived`,
-    attention: t`Needs attention`,
-    draft: t`Drafts`,
-    live: t`Live`,
-  }
+  const { searchState, sortState, setSearchState, ...restState } =
+    useDataTableState({ storageKey: STORAGE_KEY })
+
   const statusLabels = {
     archived: t`Archived`,
+    attention: t`Needs attention`,
     draft: t`Draft`,
     live: t`Live`,
-    live_changes_waiting: t`Live · changes not published`,
+    unpublished: t`Unpublished changes`,
   }
+  const typeLabels = { custom: t`Custom`, ezofis: t`EZOFIS` }
+
+  const all = useMemo(() => list.data ?? [], [list.data])
+  const present = useMemo(() => columnsWithData(all), [all])
+
+  const filtered = useMemo(
+    () =>
+      sortAgents(
+        filterAgents(all, activeFilters, searchState?.value ?? ''),
+        sortState.map(({ desc, id }) => ({ desc, id })),
+      ),
+    [activeFilters, all, searchState?.value, sortState],
+  )
+  const pageRows = useMemo(
+    () => filtered.slice((page - 1) * pageSize, page * pageSize),
+    [filtered, page, pageSize],
+  )
+
+  // One row per agent. Keys match the column ids; `id` is the slug.
+  const rows = useMemo(
+    () =>
+      pageRows.map((a) => ({
+        _agent: a,
+        description: a.purpose,
+        id: a.slug,
+        lastRun: a.lastRunAt ?? '',
+        name: a.name,
+        owner: a.owner ?? '',
+        reviewRate: a.reviewRate ?? '',
+        status: statusLabels[agentDisplayStatus(a)],
+        version: a.latestVersion ?? '',
+      })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pageRows, t],
+  )
+
+  const open = (slug: string, tab: string) =>
+    navigate({ params: { slug, tab }, to: '/agents/$slug/$tab' })
+
+  const columns: Column[] = useMemo(() => {
+    const cols: (Column | false)[] = [
+      {
+        id: 'name',
+        label: t`Name`,
+        size: 210,
+        exportValue: (row) => row.name,
+        renderCell: (row) => {
+          const a = row._agent
+          return (
+            <span className='flex flex-wrap items-center gap-2'>
+              <span
+                className='cursor-pointer font-medium hover:text-gray-13 hover:underline'
+                onClick={() => open(a.slug, 'overview')}
+              >
+                {a.name}
+              </span>
+              <Badge
+                color={agentType(a) === 'ezofis' ? 'violet' : 'blue'}
+                label={typeLabels[agentType(a)]}
+              />
+            </span>
+          )
+        },
+      },
+      {
+        id: 'status',
+        label: t`Status`,
+        size: 150,
+        exportValue: (row) => row.status,
+        renderCell: (row) => (
+          <Badge
+            color={displayStatusColor[agentDisplayStatus(row._agent)]}
+            label={row.status}
+          />
+        ),
+      },
+      present.version && {
+        id: 'version',
+        label: t`Version`,
+        size: 120,
+        exportValue: (row) => (row.version ? `v${row.version}` : ''),
+        renderCell: (row) => (row.version ? `v${row.version}` : '—'),
+      },
+      present.description && {
+        id: 'description',
+        label: t`Description`,
+        size: 200,
+        exportValue: (row) => row.description,
+        renderCell: (row) => (
+          <span className='text-gray-10'>{row.description || '—'}</span>
+        ),
+      },
+      present.reviewRate && {
+        id: 'reviewRate',
+        label: t`Review rate`,
+        size: 140,
+        exportValue: (row) => formatReviewRate(row._agent.reviewRate) ?? '',
+        renderCell: (row) => (
+          <span
+            title={t`Share of runs a person had to look at`}
+            className={cn(
+              row._agent.needsAttention && 'font-semibold text-red-11',
+            )}
+          >
+            {formatReviewRate(row._agent.reviewRate) ?? '—'}
+          </span>
+        ),
+      },
+      present.lastRun && {
+        id: 'lastRun',
+        label: t`Last run`,
+        size: 140,
+        exportValue: (row) =>
+          row.lastRun ? formatDatetime(row.lastRun as string) : '',
+        renderCell: (row) =>
+          row.lastRun ? formatDatetime(row.lastRun as string) : '—',
+      },
+      present.owner && {
+        id: 'owner',
+        label: t`Owner`,
+        size: 120,
+        exportValue: (row) => row.owner,
+        renderCell: (row) => row.owner || '—',
+      },
+      {
+        className: 'py-1 pl-5 last:pr-2',
+        enableSorting: false,
+        hideHeader: true,
+        id: 'actions',
+        isDisplayColumn: true,
+        label: t`Actions`,
+        showMenu: false,
+        size: 130,
+        renderCell: (row) => (
+          <div className='flex items-center justify-end'>
+            <div className='inline-flex h-7 items-center overflow-hidden rounded-md border border-gray-6'>
+              <button
+                className='inline-flex h-full items-center gap-1.5 border-r border-gray-6 px-2.5 text-13 font-medium whitespace-nowrap text-primary-11 transition-colors hover:bg-primary-4 hover:text-primary-12 active:scale-95'
+                type='button'
+                onClick={() => open(row.id, 'try')}
+              >
+                <Icon className='size-4' name='lucide:play' />
+                {t`Try it`}
+              </button>
+              <Menu
+                position='bottom-end'
+                width={170}
+                target={
+                  <IconButton
+                    ariaLabel={t`More actions`}
+                    className='shrink-0 rounded-none'
+                    color='gray'
+                    icon='lucide:more-vertical'
+                    size='sm'
+                    variant='ghost'
+                  />
+                }
+              >
+                <MenuItem
+                  icon='lucide:layout-dashboard'
+                  label={t`Overview`}
+                  onClick={() => open(row.id, 'overview')}
+                />
+                <MenuItem
+                  icon='lucide:clipboard-check'
+                  label={t`Evaluation`}
+                  onClick={() => open(row.id, 'evaluation')}
+                />
+                <MenuItem
+                  icon='lucide:rocket'
+                  label={t`Use it`}
+                  onClick={() => open(row.id, 'use')}
+                />
+              </Menu>
+            </div>
+          </div>
+        ),
+      },
+    ]
+    return cols.filter((c): c is Column => Boolean(c))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [present, t])
+
+  const { table } = useDataTable({
+    columns,
+    enableRowSelection: false,
+    rows: [
+      {
+        groupCount: rows.length,
+        groupId: 'all',
+        groupKey: '',
+        groupValue: '',
+        items: rows,
+      },
+    ] as unknown as ItemGroup[],
+    state: { ...restState, searchState, sortState, setSearchState },
+  })
 
   const header = (
     <div className='flex flex-wrap items-start justify-between gap-3'>
@@ -122,167 +336,210 @@ const AgentsListPage = () => {
     )
   }
 
-  const rows = list.data ? filterAgents(list.data, filter, query) : []
+  // Nothing to filter yet: loading, failed, or no agents at all.
+  if (!list.data || list.data.length === 0) {
+    return (
+      <div className='space-y-4 p-6'>
+        {header}
+
+        {list.isLoading && (
+          <div aria-busy='true' className='space-y-2'>
+            <Skeleton className='h-10' />
+            <Skeleton className='h-10' />
+            <Skeleton className='h-10' />
+          </div>
+        )}
+
+        {list.isError && (
+          <div className='space-y-2'>
+            <Alert
+              text={t`We could not load your agents. Nothing was changed. Check your connection and try again.`}
+              variant='red'
+            />
+            <Button
+              color='gray'
+              label={t`Try again`}
+              size='sm'
+              variant='outline'
+              onClick={() => list.refetch()}
+            />
+          </div>
+        )}
+
+        {list.data && list.data.length === 0 && (
+          <div className='flex justify-center py-10'>
+            <EmptyState
+              icon='lucide:bot'
+              title={t`No agents yet`}
+              description={
+                can('create')
+                  ? t`An agent reads a request, follows your instructions and rules, and gives a result your workflow can use. Start from a ready-made template, or let the guide take you through your first agent step by step.`
+                  : t`An agent reads a request, follows your instructions and rules, and gives a result your workflow can use. Nobody in your account has made one yet. Ask an administrator if you need one.`
+              }
+              primaryActionLabel={
+                can('create') ? t`Start from a template` : undefined
+              }
+              secondaryActionLabel={
+                can('create') && !guide.open
+                  ? t`Guide me through my first agent`
+                  : undefined
+              }
+              onPrimaryAction={() =>
+                navigate({
+                  params: { mode: 'template' },
+                  to: '/agents/new/$mode',
+                })
+              }
+              onSecondaryAction={startGuide}
+            />
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  const names = [...new Set(all.map((a) => a.name))]
+  const owners = [...new Set(all.flatMap((a) => (a.owner ? [a.owner] : [])))]
 
   return (
-    <div className='space-y-4 p-6'>
-      {header}
-
-      {list.isLoading && (
-        <div aria-busy='true' className='space-y-2'>
-          <Skeleton className='h-10' />
-          <Skeleton className='h-10' />
-          <Skeleton className='h-10' />
-        </div>
-      )}
-
-      {list.isError && (
-        <div className='space-y-2'>
-          <Alert
-            text={t`We could not load your agents. Nothing was changed. Check your connection and try again.`}
-            variant='red'
-          />
-          <Button
-            color='gray'
-            label={t`Try again`}
-            size='sm'
-            variant='outline'
-            onClick={() => list.refetch()}
-          />
-        </div>
-      )}
-
-      {list.data && list.data.length === 0 && (
-        <div className='flex justify-center py-10'>
-          <EmptyState
-            icon='lucide:bot'
-            title={t`No agents yet`}
-            description={
-              can('create')
-                ? t`An agent reads a request, follows your instructions and rules, and gives a result your workflow can use. Start from a ready-made template, or let the guide take you through your first agent step by step.`
-                : t`An agent reads a request, follows your instructions and rules, and gives a result your workflow can use. Nobody in your account has made one yet. Ask an administrator if you need one.`
-            }
-            primaryActionLabel={
-              can('create') ? t`Start from a template` : undefined
-            }
-            secondaryActionLabel={
-              can('create') && !guide.open
-                ? t`Guide me through my first agent`
-                : undefined
-            }
-            onPrimaryAction={() =>
-              navigate({
-                params: { mode: 'template' },
-                to: '/agents/new/$mode',
-              })
-            }
-            onSecondaryAction={startGuide}
-          />
-        </div>
-      )}
-
-      {list.data && list.data.length > 0 && (
-        <>
-          <div className='flex flex-wrap items-center gap-2'>
-            <InputText
-              className='w-72'
-              placeholder={t`Search agents`}
-              value={query}
-              onChange={setQuery}
+    <div className='flex h-full min-h-0 flex-col'>
+      <div className='flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-muted/50 p-4'>
+        <CustomFilter
+          activeFilters={activeFilters}
+          customSearchComponent={<TableSearch table={table} />}
+          searchPlaceholder={t`Search agents...`}
+          searchQuery=''
+          actionButtons={[
+            {
+              color: 'gray',
+              disabled: list.isFetching,
+              icon: 'tabler:refresh',
+              id: 'refresh',
+              isIconButton: true,
+              tooltip: t`Refresh`,
+              variant: 'outline',
+              onClick: () => list.refetch(),
+            },
+          ]}
+          filters={[
+            {
+              id: 'name',
+              label: t`Name`,
+              options: names.map((n) => ({ label: n, value: n })),
+              searchable: true,
+              searchPlaceholder: t`Search name...`,
+            },
+            {
+              id: 'status',
+              label: t`Status`,
+              options: (
+                [
+                  'live',
+                  'unpublished',
+                  'draft',
+                  'attention',
+                  'archived',
+                ] as const
+              ).map((s) => ({ label: statusLabels[s], value: s })),
+            },
+            {
+              id: 'type',
+              label: t`Type`,
+              options: [
+                { label: typeLabels.ezofis, value: 'ezofis' },
+                { label: typeLabels.custom, value: 'custom' },
+              ],
+            },
+          ]}
+          moreFilters={[
+            ...(owners.length > 0
+              ? [
+                  {
+                    id: 'owner',
+                    label: t`Owner`,
+                    options: owners.map((o) => ({ label: o, value: o })),
+                  },
+                ]
+              : []),
+            ...(present.lastRun
+              ? [{ dataType: 'date', id: 'lastRun', label: t`Last run` }]
+              : []),
+          ]}
+          showReset={
+            Object.keys(activeFilters).some((k) => activeFilters[k]) ||
+            !!searchState?.value
+          }
+          trailingActions={
+            <div className='flex items-center gap-2'>
+              <TableExport table={table} />
+              {can('create') ? (
+                <>
+                  {!guide.open && (
+                    <IconButton
+                      ariaLabel={t`Guided first agent`}
+                      color='gray'
+                      icon='lucide:map'
+                      tooltip={t`Guided first agent`}
+                      variant='outline'
+                      onClick={startGuide}
+                    />
+                  )}
+                  <Button
+                    color='primary'
+                    icon='lucide:plus'
+                    label={t`New Agent`}
+                    onClick={() => navigate({ to: '/agents/new' })}
+                  />
+                </>
+              ) : (
+                <Badge color='gray' label={t`View only`} />
+              )}
+            </div>
+          }
+          onFilterChange={(id, value) => {
+            setActiveFilters((prev) => ({ ...prev, [id]: value }))
+            setPage(1)
+          }}
+          onReset={() => {
+            setActiveFilters({})
+            setSearchState({ id: '', value: '' })
+            setPage(1)
+          }}
+          onSearchChange={() => {}}
+        />
+        <div className='mt-2 flex min-h-0 flex-1 flex-col'>
+          <div className='min-h-0 flex-1 overflow-hidden'>
+            <DataTable
+              emptyDescription={t`No agents match these filters.`}
+              emptyIcon='lucide:bot'
+              emptyTitle={t`No agents found`}
+              hideActionBar={true}
+              hideExport={true}
+              hideFilters={true}
+              hideGrouping={true}
+              hideGroupItemCountOnHover={true}
+              hideReload={true}
+              hideSearch={true}
+              isReLoading={list.isFetching}
+              isSticky={true}
+              pageSize={pageSize}
+              stickyHeader={true}
+              table={table}
+              onReload={() => list.refetch()}
             />
-            {FILTERS.map((f) => (
-              <Button
-                color={filter === f ? 'primary' : 'gray'}
-                key={f}
-                label={filterLabels[f]}
-                size='sm'
-                variant={filter === f ? 'subtle' : 'outline'}
-                onClick={() => setFilter(f)}
-              />
-            ))}
           </div>
-
-          <div className='overflow-x-auto rounded border border-gray-4'>
-            <table className='w-full text-left text-13'>
-              <thead className='bg-gray-2 text-gray-11'>
-                <tr>
-                  <th className='p-3'>{t`Agent`}</th>
-                  <th className='p-3'>{t`Status`}</th>
-                  <th className='p-3'>{t`Latest version`}</th>
-                  <th className='p-3'>{t`Last run`}</th>
-                  <th
-                    className='p-3'
-                    title={t`Share of runs a person had to look at`}
-                  >
-                    {t`Review rate`}
-                  </th>
-                  <th className='p-3'>{t`Owner`}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((a) => {
-                  const rate = formatReviewRate(a.reviewRate)
-                  return (
-                    <tr
-                      className='cursor-pointer border-t border-gray-4 hover:bg-gray-2'
-                      key={a.slug}
-                      onClick={() =>
-                        navigate({
-                          params: { slug: a.slug, tab: 'overview' },
-                          to: '/agents/$slug/$tab',
-                        })
-                      }
-                    >
-                      <td className='p-3'>
-                        <div className='font-semibold text-gray-13'>
-                          {a.name}
-                        </div>
-                        <div className='text-12 text-gray-11'>{a.purpose}</div>
-                      </td>
-                      <td className='p-3'>
-                        <Badge
-                          color={statusColor(a.status)}
-                          label={statusLabels[a.status]}
-                        />
-                      </td>
-                      <td className='p-3'>
-                        {a.latestVersion ? `v${a.latestVersion}` : '—'}
-                      </td>
-                      <td className='p-3'>
-                        {a.lastRunAt
-                          ? formatDatetime(a.lastRunAt)
-                          : t`No runs yet`}
-                      </td>
-                      <td className='p-3'>{rate ?? t`No runs yet`}</td>
-                      <td className='p-3'>{a.owner ?? '—'}</td>
-                    </tr>
-                  )
-                })}
-                {rows.length === 0 && (
-                  <tr>
-                    <td className='p-6 text-center text-gray-11' colSpan={6}>
-                      {t`No agents match these filters.`}{' '}
-                      <button
-                        className='text-primary-11 underline'
-                        type='button'
-                        onClick={() => {
-                          setFilter('all')
-                          setQuery('')
-                        }}
-                      >
-                        {t`Clear filters`}
-                      </button>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-          <p className='text-12 text-gray-11'>
-            {t`Review rate is the share of runs where a person had to step in. Lower is better.`}
-          </p>
-        </>
-      )}
+          <Pagination
+            className='mt-4 shrink-0'
+            itemLabel={t`Agents`}
+            page={page}
+            pageSize={pageSize}
+            showPageNumbers={false}
+            totalItems={filtered.length}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+          />
+        </div>
+      </div>
     </div>
   )
 }

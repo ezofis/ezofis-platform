@@ -17,6 +17,15 @@ public interface IUserRepository
     /// <summary>Get user by email (case-sensitive, trimmed).</summary>
     Task<User?> GetByEmailAsync(string email, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Get the user whose username (LoginName) is <paramref name="loginName"/>, case ignored. Null when none, or when more than
+    /// one user has it (sign-in must not guess between people).
+    /// </summary>
+    Task<User?> GetByLoginNameAsync(string loginName, CancellationToken cancellationToken = default);
+
+    /// <summary>True when another user (not <paramref name="exceptUserId"/>) already has this username, case ignored.</summary>
+    Task<bool> LoginNameInUseAsync(string loginName, Guid? exceptUserId, CancellationToken cancellationToken = default);
+
     /// <summary>Find a user by email or display name (email match preferred).</summary>
     Task<User?> FindByEmailOrDisplayNameAsync(string emailOrDisplayName, CancellationToken cancellationToken = default);
 

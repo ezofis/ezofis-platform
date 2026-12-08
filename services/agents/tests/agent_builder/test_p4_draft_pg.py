@@ -121,6 +121,15 @@ async def test_view_shape_equals_the_contract_fixture(c, pool):
     assert shape(await view(c)) == shape(json.loads((FIX / "draft.get.json").read_text()))
 
 
+async def test_a_chat_agent_can_be_stored_and_has_chat_settings(c, pool):
+    await make_live(pool, definition_dict=toy(kind="chat", chat={"max_follow_ups": 2}))
+    v = await view(c)
+    assert v["agent"]["kind"] == "chat" and v["sections"]["chat"] == {"max_follow_ups": 2} and "chat" in v["writable_sections"]
+    r = await put(c, "chat", {"max_follow_ups": 5}, v["etag"])
+    assert r.status_code == 200, r.text
+    assert (await view(c))["sections"]["chat"] == {"max_follow_ups": 5}
+
+
 # ------------------------------------------------------------------------------------------------------------ concurrency
 async def test_stale_etag_is_refused_and_nothing_is_written(c, pool):
     await make_live(pool)

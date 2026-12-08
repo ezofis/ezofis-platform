@@ -21,6 +21,11 @@ export const useTrySession = (slug: string) => {
   const [error, setError] = useState<null | TryError>(null)
   const [pending, setPending] = useState(false)
   const [working, setWorking] = useState(false)
+  // What the run in progress has done so far, and when it was sent.
+  const [progress, setProgress] = useState<{
+    startedAt: string
+    steps: string[]
+  }>({ startedAt: '', steps: [] })
   const session = useRef<null | string>(null)
   const alive = useRef(true)
 
@@ -49,6 +54,7 @@ export const useTrySession = (slug: string) => {
           const next = await agentTryApi.read(slug, id)
           if (!alive.current || session.current !== id) return null
           if (next.status !== 'running') return next
+          setProgress((prev) => ({ ...prev, steps: next.steps }))
           failures = 0
         } catch (e) {
           if (!alive.current || session.current !== id) return null
@@ -73,6 +79,7 @@ export const useTrySession = (slug: string) => {
     ) => {
       setPending(true)
       setError(null)
+      setProgress({ startedAt: new Date().toISOString(), steps: [] })
       try {
         const uploaded = opts.files?.length
           ? await agentTryApi.uploadFiles(opts.files)
@@ -131,6 +138,7 @@ export const useTrySession = (slug: string) => {
     clear,
     error,
     pending,
+    progress,
     send,
     turns,
     working,

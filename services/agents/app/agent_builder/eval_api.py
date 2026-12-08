@@ -23,9 +23,10 @@ from typing import Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.agent_builder import eval_jobs, readiness, step_sentences
+from app.agent_builder import chat, eval_jobs, readiness, step_sentences
 from app.agent_builder.api import _body, _uuid, build_runner, get_actor, get_repo
 from app.agent_builder.api_common import DEFAULT_ROUTE_ACTIONS, ENDPOINT_ROUTES, Actor
+from app.agent_builder.evaluation.scoring import decision_value
 from app.agent_builder.run_panel_api import MAX_EXPECTED_BYTES, _clean_inputs, _clean_name, _size
 from app.config import get_settings
 from app.llm.gateway_admin import require_key
@@ -493,8 +494,10 @@ async def _plan(store: Any, agent: dict[str, Any], body_sets: Optional[list[str]
     problems: list[str] = []
     if not rows:
         problems.append("There are no test cases to run. Add test cases first.")
-    elif not any(eval_jobs.has_expected_decision(c) for _s, c in runnable):
-        problems.append("None of the cases says what the right decision is. Give each case an expected decision.")
+    elif not any(eval_jobs.can_be_judged(c) for _s, c in runnable):
+        problems.append("None of the cases says which form fields the agent should fill. Save a case from Try it."
+                        if agent.get("kind") == "chat" else
+                        "None of the cases says what the right decision is. Give each case an expected decision.")
     if need_files:
         problems.append("These cases cannot be evaluated: they use a ticket, or a file that was not saved with the case: " + ", ".join(need_files[:10]) + ".")
     return {"version": version, "sets": sets, "runnable": runnable, "need_files": need_files, "problems": problems, "repeats": repeats,
@@ -649,9 +652,15 @@ async def evalapi_start(tenant_id: str, slug: str, request: Request, actor: Acto
 
 # ------------------------------------------------------------------ results
 def plain_case_line(result: str, scores: dict[str, Any], diff: Optional[dict[str, Any]], expected: Optional[dict[str, Any]]) -> str:
-    want = (expected or {}).get("decision") or (expected or {}).get("qualify")
+    want = decision_value(expected)
     got = (scores.get("signature") or {}).get("decision")
     d = (diff or {}).get("decision") or {}
+    if isinstance((expected or {}).get("values"), dict):  # a chat case
+        wrong = [str(f.get("field")) for f in (diff or {}).get("fields") or []]
+        if result == "right":
+            return "Filled the form as expected."
+        if result == "different":
+            return f"Filled differently: {', '.join(wrong[:5])}." if wrong else "The form was not filled as expected."
     if result == "right":
         return f"Decided {got}, as expected." if got else "Decided as expected."
     if result == "error":
@@ -825,8 +834,13 @@ async def evalapi_case_why(tenant_id: str, slug: str, eval_id: str, case_id: str
         reasons.append(f"It was right on {sum(1 for r in rows if r.get('passed'))} of {len(rows)} runs.")
     if result == "error":
         reasons.append("Nothing was wrong with the case itself; the run did not finish. Run the evaluation again.")
+    expected: Any = case.get("expected_accepted")
+    form = (case.get("inputs") or {}).get("form")
+    if form:  # a chat case: show the filled fields by their labels
+        names = chat.display_names(chat.parse_form(form))
+        expected, got = ({"values": names.values(x["values"])} if isinstance(x, dict) and isinstance(x.get("values"), dict) else x for x in (expected, got))
     body = {"case": {"id": cid, "name": case["name"], "important": readiness.is_important(case.get("tags"))}, "result": result,
-            "expected": case.get("expected_accepted"), "got": got, "summary": summary, "reasons": reasons,
+            "expected": expected, "got": got, "summary": summary, "reasons": reasons,
             "steps": [step_sentences.sentence_for_step(s) for s in steps if step_sentences.sentence_for_step(s)][:40], "suggestion": _suggestion(steps, result),
             "admin": {"run_id": str((shown or {}).get("run_id") or "") or None, "failures": scores.get("failures"), "usage": scores.get("usage"), "error": scores.get("error"),
                       "model": (run.get("model") if isinstance(run, dict) else None)}}

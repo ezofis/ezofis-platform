@@ -32436,3 +32436,60 @@ msgstr "Zoom avant"
 #: src/pages/workflows/components/settings/document-designer/DocumentTemplateDesigner.tsx:922
 msgid "Zoom out"
 msgstr "Zoom arrière"
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:208
+msgid "Attach"
+msgstr ""
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:244
+msgid "Back to chat"
+msgstr ""
+
+#: src/pages/form-builder/components/build/components/settings/sections/ChatAgentPicker.tsx:26
+msgid "Chat agent"
+msgstr ""
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:82
+msgid "Describe it or attach a file, and I will fill the form for you."
+msgstr ""
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:226
+msgid "Fill the form myself"
+msgstr ""
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:167
+msgid "No more questions in this chat. Complete the rest in the form."
+msgstr ""
+
+#: src/pages/form-builder/components/build/components/settings/sections/ChatAgentPicker.tsx:37
+msgid "No published chat agent yet. Create one in Agents and publish it."
+msgstr ""
+
+#: src/pages/agents/try/ChatAnswer.tsx:80
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:147
+msgid "Still needed: {missing}"
+msgstr ""
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:79
+msgid "Tell me what you need"
+msgstr ""
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:161
+msgid "The assistant could not answer. Try again or fill the form yourself."
+msgstr ""
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:175
+msgid "Type here…"
+msgstr ""
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:153
+msgid "Working on it…"
+msgstr ""
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:172
+msgid "Your message"
+msgstr ""
+
+#: src/pages/agents/evaluation/EvalCases.tsx:351
+msgid "Expected form fields: {filled}"
+msgstr ""

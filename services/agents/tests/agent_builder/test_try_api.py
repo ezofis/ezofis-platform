@@ -165,6 +165,20 @@ def test_a_slow_turn_answers_running_and_is_read_until_done(tryc, monkeypatch):
     assert c.post(f"{AGENT}/draft/try/{t['session']}/save-case", json={"name": "Slow"}, headers=EDITOR).status_code == 201
 
 
+def test_a_running_turn_lists_the_steps_done_so_far(tryc, monkeypatch):
+    c = tryc()
+    _slow(monkeypatch, 30)
+    t = c.post(AGENT + "/draft/try", json={"message": "alpha request"}, headers=EDITOR).json()["try"]
+
+    async def so_far(store, session):
+        return ["Looked up the request"]
+
+    monkeypatch.setattr(try_api, "_steps_so_far", so_far)
+    read = c.get(f"{AGENT}/draft/try/{t['session']}", headers=EDITOR).json()["try"]
+    assert read["status"] == "running" and read["steps"] == ["Looked up the request"] and "admin" not in read
+    c.delete(f"{AGENT}/draft/try/{t['session']}", headers=EDITOR)
+
+
 def test_running_turns_are_limited_stoppable_and_time_bounded(tryc, monkeypatch):
     c = tryc()
     _slow(monkeypatch, 30)

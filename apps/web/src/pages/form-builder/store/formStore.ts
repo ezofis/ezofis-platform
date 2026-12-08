@@ -33,6 +33,7 @@ export const generateId = () => {
 export type FormLayout =
   | 'SINGLE'
   | 'CLASSIC'
+  | 'CONVERSATIONAL'
   | 'ACCORDION'
   | 'CARD'
   | 'TAB'
@@ -44,6 +45,8 @@ export interface FormStore {
   activePanelId: string | null
   activeQuestionId: string | null
   addFieldPosition: { index: number; panelId: string } | null
+  /** Slug of the chat agent a Conversational form uses. */
+  chatAgent: string
   conversationalMode: boolean
   coordinator: string
   description: string
@@ -110,6 +113,7 @@ export interface FormStore {
   setActivePanelId: (id: string | null) => void
   setActiveQuestionId: (id: string | null) => void
   setAddFieldPosition: (pos: { index: number; panelId: string } | null) => void
+  setChatAgent: (chatAgent: string) => void
   setClosedMessage: (message: string) => void
   setConversationalMode: (enabled: boolean) => void
   setCoordinator: (coordinator: string) => void
@@ -664,6 +668,7 @@ const initialState = {
   activePanelId: null,
   activeQuestionId: null,
   addFieldPosition: null,
+  chatAgent: '',
   closedMessage: 'This form is currently closed.',
   conversationalMode: false,
   coordinator: '',
@@ -1094,6 +1099,7 @@ export const useFormStore = create<FormStore>()(
 
         set({
           activeQuestionId: null,
+          chatAgent: genSettings.chatAgent || '',
           closedMessage:
             genSettings.closedMessage ?? 'This form is currently closed.',
           conversationalMode: Boolean(genSettings.conversationalMode),
@@ -1365,6 +1371,7 @@ export const useFormStore = create<FormStore>()(
       // UI Selection Actions
       setActiveQuestionId: (activeQuestionId) => set({ activeQuestionId }),
       setAddFieldPosition: (addFieldPosition) => set({ addFieldPosition }),
+      setChatAgent: (chatAgent) => set({ chatAgent }),
       setClosedMessage: (closedMessage) => set({ closedMessage }),
       setConversationalMode: (conversationalMode) =>
         set({ conversationalMode }),
@@ -1391,8 +1398,8 @@ export const useFormStore = create<FormStore>()(
           showHeaderFooter: updates.show ?? state.showHeaderFooter,
         })),
       setIsBuilderMode: (isBuilderMode) => set({ isBuilderMode }),
-      setIsPreviewOpen: (isPreviewOpen) => set({ isPreviewOpen }),
 
+      setIsPreviewOpen: (isPreviewOpen) => set({ isPreviewOpen }),
       setLayout: (layout) => set({ layout }),
       setLeftSidebarCollapsed: (isLeftSidebarCollapsed) =>
         set({ isLeftSidebarCollapsed }),

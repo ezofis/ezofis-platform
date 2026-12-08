@@ -44,6 +44,7 @@ class BundleSpec:
     definition_text: Callable[[], str]
     series: tuple[SeriesSpec, ...] = ()
     notes: tuple[str, ...] = field(default=())
+    import_notes: tuple[str, ...] = field(default=())  # version notes the bundle's import command writes
 
 
 BUNDLES: dict[str, BundleSpec] = {
@@ -52,6 +53,7 @@ BUNDLES: dict[str, BundleSpec] = {
         resources=_quote.resource_specs, definition_text=_quote._default_definition_text,
         series=(SeriesSpec(name="EST", format="{name}-{n:000000}"),),
         notes=("Adding the Quote step to a workflow is a separate step.",),
+        import_notes=("FTL Quote import recipe",),
     ),
 }
 

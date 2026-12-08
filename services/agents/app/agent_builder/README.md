@@ -361,6 +361,5 @@ happen; states: missing, up_to_date, update_available, tenant_edited (kept; the 
 (the client's own agent, never taken over). A roll-back releases an earlier version as the client's next version. Version 1 releases
 agents without tables or rule books only. Staff routes in `staff_setup.py`; contract `contracts/agent-builder/releases-api.md`.
 
-A released agent is read-only for the client (`api.refuse_released_agent_access`, always on): it can be listed, run and used in workflows,
-and its draft section `records` stays readable (Master forms), but its instructions, skills, rules and checks are neither shown nor
-changed. The client tunes it in the workflow step's settings. Tests: `test_releases_unit.py` (no database), `test_releases_pg.py`.
+A released agent is open to the client like its own agents: it can be listed, run, used in workflows, read and changed. A later release
+that finds the client's changes keeps them and waits as a draft (`tenant_edited`). Tests: `test_releases_unit.py` (no database), `test_releases_pg.py`.

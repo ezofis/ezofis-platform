@@ -12,15 +12,19 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import replace
+from datetime import date
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.agent_builder import step_sentences
+from app.agent_builder import chat, step_sentences
 from app.agent_builder.api import RunBody, _body, _prepare_run_inputs, build_runner, get_actor, get_repo
 from app.agent_builder.api_common import DEFAULT_ROUTE_ACTIONS, ENDPOINT_ROUTES, Actor
+from app.agent_builder.definition import definition_from_dict
 from app.agent_builder.eval_api import _agent_or_404, _clean_expected, _clean_notes, _fail, _log, _tags, case_view, store_for
+from app.agent_builder.evaluation.scoring import decision_value
 from app.agent_builder.files import current_run_files
 from app.agent_builder.run_panel_api import _clean_inputs, _clean_name
 from app.agent_builder.try_sessions import MAX_TURNS, TTL_S, Turn, TrySession, conversation, sessions_for
@@ -48,6 +52,7 @@ class TryBody(BaseModel):
     fields: Optional[dict[str, Any]] = None
     files: Optional[list[dict[str, Any]]] = None
     target: str = "draft"
+    form: Optional[list[dict[str, Any]]] = Field(default=None, max_length=200)  # chat agents: the form to fill
 
 
 class TurnBody(BaseModel):
@@ -105,6 +110,17 @@ def ran_view(target: str, v: dict[str, Any]) -> dict[str, Any]:
     return {"target": target, "version": {"id": str(v["id"]), "number": n, "state": v["state"]}, "label": label}
 
 
+def _chat_form(raw: Optional[list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """The form a chat test fills, checked before anything runs."""
+    try:
+        form = chat.parse_form(raw)
+    except ValueError:
+        raise _fail(422, "invalid", "The form could not be read.") from None
+    if not form:
+        raise _fail(422, "invalid", "Choose a form for this chat agent to fill.")
+    return [f.model_dump(exclude_none=True) for f in form]
+
+
 def checks_from_steps(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The checks of the final attempt, one line each. Earlier attempts (before a repair) are not shown."""
     last = next((s for s in reversed(steps) if s.get("kind") == "validator"), None)
@@ -124,7 +140,7 @@ def checks_from_steps(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def _summary(status: str, output: Optional[dict[str, Any]], checks: list[dict[str, Any]]) -> str:
     if status == "failed":
         return "The agent could not finish this test. Nothing was changed. Try again."
-    decision = (output or {}).get("decision") if isinstance(output, dict) else None
+    decision = decision_value(output) if isinstance(output, dict) else None
     head = "The agent sent this to a person to review." if status == "needs_review" else (f"The agent answered: {decision}." if isinstance(decision, str) else "The agent answered.")
     bad = [c for c in checks if not c["ok"] and c["severity"] == "error"]
     return head + (f" {len(bad)} check{'s' if len(bad) != 1 else ''} failed." if bad else "")
@@ -132,15 +148,21 @@ def _summary(status: str, output: Optional[dict[str, Any]], checks: list[dict[st
 
 async def _run_turn(request: Request, tenant_id: str, actor: Actor, store: Any, repo: Any, session: TrySession, version: dict[str, Any],
                     given: dict[str, Any], agent: dict[str, Any]) -> dict[str, Any]:
+    if session.form is not None:  # kept with the turn, so a saved test case can be run again
+        given = {**given, "form": session.form, "today": date.today().isoformat()}
     inputs = dict(given)
     if session.turns:
         inputs["conversation"] = conversation(session)
     body = RunBody(version_id=str(version["id"]), inputs=inputs, source=RUN_SOURCE)
     run_inputs, run_files, overrides, refs = await _prepare_run_inputs(request, tenant_id, body, version, actor)
     token = current_run_files.set(run_files)
+
+    def created(run: dict[str, Any], was_created: bool) -> None:
+        session.run_id = str(run["id"])
+
     try:
         env = await build_runner(request, repo).run_version(str(version["id"]), run_inputs, correlation_id=f"try-{session.id}", overrides=overrides,
-                                                            extra_refs=refs)
+                                                            extra_refs=refs, on_run_created=created)
     finally:
         current_run_files.reset(token)
     raw = env.get("status")
@@ -159,18 +181,38 @@ async def _run_turn(request: Request, tenant_id: str, actor: Actor, store: Any, 
     summary = _summary(status, output, checks)
     if "token_budget_exceeded" in str(env.get("error") or ""):
         summary = "The agent reached its reading limit before it finished. Raise the reading limit on the Overview tab, then try again."
-    return {"session": session.id, "turn": len(session.turns), "ran": ran_view(session.target, version), "status": status,
+    answer = {"session": session.id, "turn": len(session.turns), "ran": ran_view(session.target, version), "status": status,
             "summary": summary, "output": output, "checks": checks,
             "steps": [x for x in (step_sentences.sentence_for_step(s) for s in steps) if x][:40],
             "follow_up_allowed": len(session.turns) < MAX_TURNS, "expires_in_minutes": TTL_S // 60,
             "admin": {"run_id": env.get("run_id"), "tokens_in": u.get("tokens_in"), "tokens_out": u.get("tokens_out"), "ms": u.get("latency_ms"),
                       "model": env.get("model")}}
+    if session.form is not None:
+        view = chat.turn_view(definition_from_dict(version["definition"]), chat.parse_form(session.form), output, steps, len(session.turns))
+        shown = chat.display_names(chat.parse_form(session.form))
+        view["expected"] = {"values": shown.values(view["values"])}  # what a person reads and corrects when saving a test case
+        answer["chat"] = view
+        answer["follow_up_allowed"] = answer["follow_up_allowed"] and view["follow_ups_left"] > 0
+        answer["checks"] = [{"text": c["message"] or c["name"], "ok": c["outcome"] == "passed", "severity": "warning"}
+                            for c in view["checks"] if c["outcome"] != "skipped"]
+    return answer
 
 
 def _running_view(session: TrySession) -> dict[str, Any]:
     return {"session": session.id, "turn": len(session.turns) + 1, "ran": session.ran, "status": "running",
             "summary": "The agent is still working on this. Large files can take a few minutes.", "output": None, "checks": [], "steps": [],
             "follow_up_allowed": False, "expires_in_minutes": TTL_S // 60}
+
+
+async def _steps_so_far(store: Any, session: TrySession) -> list[str]:
+    """What the running turn has done, in plain sentences. Progress only: a read that fails just shows none."""
+    if not session.run_id:
+        return []
+    try:
+        steps = await store.list_run_steps(session.run_id)
+    except Exception:  # noqa: BLE001
+        return []
+    return [row["text"] for row in step_sentences.narrate(steps)][-40:]
 
 
 def _failed_view(session: TrySession, given: dict[str, Any], summary: str) -> dict[str, Any]:
@@ -185,6 +227,7 @@ async def _start_turn(request: Request, tenant_id: str, actor: Actor, store: Any
     A refusal or error within the wait is raised to the caller, as for any request."""
     sessions = sessions_for(request.app.state)
     session.ran = ran_view(session.target, version)
+    session.run_id = None
 
     async def turn() -> dict[str, Any]:
         try:
@@ -225,11 +268,13 @@ async def tryapi_start(tenant_id: str, slug: str, request: Request, actor: Actor
         raise _fail(409, "archived", "This agent is archived.")
     given = _given(body.message, body.fields, body.files)
     version = await _target_version(store, agent, body.target)
+    form = _chat_form(body.form) if version["definition"].get("kind") == chat.KIND else None
     sessions = sessions_for(request.app.state)
     if sessions.full():
         raise HTTPException(status_code=429, detail={"error": "too_many_tries", "detail": "Too many tests are open. Try again in a minute."}, headers={"Retry-After": "30"})
     _check_capacity(sessions, tenant_id)
     session = sessions.start(tenant_id, actor.id, slug, body.target, str(version["id"]))
+    session.form = form
     try:
         return {"try": await _start_turn(request, tenant_id, actor, store, repo, session, version, given, agent)}
     except Exception:
@@ -269,10 +314,13 @@ async def tryapi_turn(tenant_id: str, slug: str, session_id: str, request: Reque
 
 @router.get("/tenants/{tenant_id}/agents/{slug}/draft/try/{session_id}")
 async def tryapi_get(tenant_id: str, slug: str, session_id: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
-    await _agent_or_404(store_for(repo), slug)
+    store = store_for(repo)
+    await _agent_or_404(store, slug)
     session = _session_or_404(request, tenant_id, actor, slug, session_id)
     if session.running:
-        return {"try": _running_view(session)}
+        steps = await _steps_so_far(store, session)
+        if session.running:  # it may have finished while the steps were read
+            return {"try": {**_running_view(session), "steps": steps}}
     if session.answer is None:
         raise HTTPException(status_code=404, detail={"error": "session_expired", "detail": "This test session ended. Start a new one."})
     return {"try": session.answer}
@@ -301,8 +349,17 @@ async def tryapi_save_case(tenant_id: str, slug: str, session_id: str, request: 
     set_name = _clean_name(body.test_set or DEFAULT_SET, "test_set")
     inputs = _clean_inputs(turn.inputs)
     expected = _clean_expected(body.expected)
-    if expected is None and isinstance(turn.output, dict) and isinstance(turn.output.get("decision"), str):
-        expected = {"decision": turn.output["decision"]}
+    answered = decision_value(turn.output) if isinstance(turn.output, dict) else None
+    if inputs.get("form"):  # a chat case: keep the earlier turns, and expect the fields filled in this one
+        if expected is not None and isinstance(expected.get("values"), dict):  # typed with field labels; stored by id
+            expected = {**expected, "values": chat.display_names(chat.parse_form(inputs["form"])).values(expected["values"], back=True)}
+        earlier = conversation(replace(session, turns=session.turns[:n - 1]))
+        if earlier:
+            inputs["conversation"] = earlier
+        if expected is None and isinstance(turn.output, dict) and turn.output.get("values"):
+            expected = {"values": turn.output["values"]}
+    if expected is None and isinstance(answered, str):
+        expected = {"decision": answered}
     target = await store.find_test_set(str(agent["id"]), set_name)
     created = target is None
     if target is None:

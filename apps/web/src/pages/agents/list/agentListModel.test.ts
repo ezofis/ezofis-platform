@@ -7,7 +7,14 @@ import {
   overviewFixture,
   templatesFixture,
 } from '../test-support/agentLifecycleFixtures'
-import { filterAgents, formatReviewRate, statusColor } from './agentListModel'
+import {
+  agentDisplayStatus,
+  columnsWithData,
+  displayStatusColor,
+  filterAgents,
+  formatReviewRate,
+  sortAgents,
+} from './agentListModel'
 
 const items = overviewFixture.agents.map(normalizeOverviewItem)
 
@@ -35,29 +42,54 @@ describe('normalizeOverviewItem', () => {
 })
 
 describe('filterAgents', () => {
-  it('hides archived under All and shows them under Archived', () => {
-    expect(filterAgents(items, 'all', '').map((a) => a.slug)).not.toContain(
+  it('hides archived unless the Status filter asks for them', () => {
+    expect(filterAgents(items, {}, '').map((a) => a.slug)).not.toContain(
       'old-invoice',
     )
-    expect(filterAgents(items, 'archived', '').map((a) => a.slug)).toEqual([
-      'old-invoice',
-    ])
+    expect(
+      filterAgents(items, { status: 'archived' }, '').map((a) => a.slug),
+    ).toEqual(['old-invoice'])
   })
-  it('Live includes live with waiting changes; Drafts only drafts', () => {
-    expect(filterAgents(items, 'live', '')).toHaveLength(2)
-    expect(filterAgents(items, 'draft', '').map((a) => a.slug)).toEqual([
-      'supplier-check',
-    ])
+  it('Draft keeps only drafts', () => {
+    expect(
+      filterAgents(items, { status: 'draft' }, '').map((a) => a.slug),
+    ).toEqual(['supplier-check'])
   })
   it('Needs attention uses the server flag only', () => {
-    expect(filterAgents(items, 'attention', '').map((a) => a.slug)).toEqual([
-      'purchase-triage',
-    ])
+    expect(
+      filterAgents(items, { status: 'attention' }, '').map((a) => a.slug),
+    ).toEqual(['purchase-triage'])
   })
   it('searches name and purpose', () => {
-    expect(filterAgents(items, 'all', 'FREIGHT').map((a) => a.slug)).toEqual([
+    expect(filterAgents(items, {}, 'FREIGHT').map((a) => a.slug)).toEqual([
       'quote-estimator',
     ])
+  })
+})
+
+describe('display status and sorting', () => {
+  it('shows one status per agent', () => {
+    const triage = items.find((a) => a.slug === 'purchase-triage')!
+    expect(agentDisplayStatus(triage)).toBe('attention')
+    expect(agentDisplayStatus({ ...triage, needsAttention: false })).toBe(
+      'unpublished',
+    )
+  })
+  it('sorts by name and puts empty values last', () => {
+    const byName = sortAgents(items, [{ desc: false, id: 'name' }])
+    expect(byName.map((a) => a.name)).toEqual(
+      [...items.map((a) => a.name)].sort((a, b) =>
+        a.toLowerCase() < b.toLowerCase() ? -1 : 1,
+      ),
+    )
+    const byRate = sortAgents(items, [{ desc: false, id: 'reviewRate' }])
+    expect(byRate.at(-1)!.reviewRate ?? null).toBeNull()
+  })
+  it('leaves out columns nobody has a value for', () => {
+    expect(
+      columnsWithData([{ ...items[0]!, reviewRate: null }]).reviewRate,
+    ).toBe(false)
+    expect(columnsWithData(items).description).toBe(true)
   })
 })
 
@@ -67,8 +99,9 @@ describe('formatting', () => {
     expect(formatReviewRate(null)).toBeNull()
   })
   it('colours statuses', () => {
-    expect(statusColor('live')).toBe('green')
-    expect(statusColor('draft')).toBe('orange')
+    expect(displayStatusColor.live).toBe('green')
+    expect(displayStatusColor.draft).toBe('orange')
+    expect(displayStatusColor.attention).toBe('red')
   })
 })
 

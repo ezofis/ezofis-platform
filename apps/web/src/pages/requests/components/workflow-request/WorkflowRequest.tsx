@@ -47,6 +47,7 @@ import DocumentFormUpload from '../request/components/newrequest/DocumentFormUpl
 import Header from '../request/components/newrequest/Header'
 import InitiateSubWorkflowButton from '../sub-workflow/InitiateSubWorkflowButton'
 import SubWorkflowRequest from '../sub-workflow/SubWorkflowRequest'
+import ConversationalSlot from './chat/ConversationalSlot'
 import AttachmentsPanel from './components/AttachmentsPanel'
 import CommentsPanel from './components/CommentsPanel'
 import MultiFormStartPanel from './components/MultiFormStartPanel'
@@ -1374,22 +1375,32 @@ const WorkflowRequest = ({
                     <div className='flex min-w-0 flex-1 flex-col overflow-hidden'>
                       {(() => {
                         const firstForm = (
-                          <WorkflowFormRenderer
-                            currentActivityId={currentActivityId}
+                          <ConversationalSlot
+                            enabled={formLayout === 'CONVERSATIONAL'}
                             formModel={formModel}
-                            hasAttemptedSubmit={hasAttemptedSubmit}
-                            hiddenFieldIds={stageHiddenFieldIds}
-                            layout={formLayout}
-                            missingMandatoryFieldIds={missingMandatoryFieldIds}
+                            key={workflow?.id}
                             panels={panels}
-                            readOnlyFieldIds={stageReadOnlyFieldIds}
-                            repoFieldHints={repoFieldHints}
-                            repositoryId={workflowRepositoryId}
-                            submitAttempt={submitAttempt}
-                            onAddAttachments={addAttachment}
+                            workflowId={String(workflow?.id)}
+                            onAttach={addAttachment}
                             onFieldChange={setFieldValue}
-                            onOcrFieldList={applyOcrFieldList}
-                          />
+                          >
+                            <WorkflowFormRenderer
+                              currentActivityId={currentActivityId}
+                              formModel={formModel}
+                              hasAttemptedSubmit={hasAttemptedSubmit}
+                              hiddenFieldIds={stageHiddenFieldIds}
+                              layout={formLayout}
+                              missingMandatoryFieldIds={missingMandatoryFieldIds}
+                              panels={panels}
+                              readOnlyFieldIds={stageReadOnlyFieldIds}
+                              repoFieldHints={repoFieldHints}
+                              repositoryId={workflowRepositoryId}
+                              submitAttempt={submitAttempt}
+                              onAddAttachments={addAttachment}
+                              onFieldChange={setFieldValue}
+                              onOcrFieldList={applyOcrFieldList}
+                            />
+                          </ConversationalSlot>
                         )
                         return connectedForms.enabled ? (
                           <MultiFormStartPanel

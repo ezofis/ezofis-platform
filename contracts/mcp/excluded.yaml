@@ -491,3 +491,16 @@ routes:
   - route: DELETE /api/oauth/connections/{id}
     include: false
     reason: A person approves or removes connected apps in the web app; an agent must not
+  # ChatFormsController
+  - route: POST /api/chat-forms/files
+    include: false
+    reason: A person chatting to fill a request form in the web app; assistants start requests with request_start
+  - route: POST /api/chat-forms/{workflowId}/conversations
+    include: false
+    reason: A person chatting to fill a request form in the web app; assistants start requests with request_start
+  - route: POST /api/chat-forms/conversations/{conversationId}/turns
+    include: false
+    reason: A person chatting to fill a request form in the web app; assistants start requests with request_start
+  - route: GET /api/chat-forms/conversations/{conversationId}
+    include: false
+    reason: A person chatting to fill a request form in the web app; assistants start requests with request_start

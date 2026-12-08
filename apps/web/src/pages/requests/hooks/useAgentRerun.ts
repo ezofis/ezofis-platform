@@ -9,6 +9,7 @@ import { useCallback } from 'react'
 import { type AgentRerunResponse, rerunAgent } from '@/api/v6/agentRuns'
 import showToast from '@/components/base/toast/showToast'
 import { rerunToast } from '../components/request/components/agent-result/agentResultModel'
+import { latestRun, waitForRerun } from './rerunWait'
 
 export const agentRerunKey = (
   instanceId: number | string | null | undefined,
@@ -27,7 +28,7 @@ type Input = {
   docs?: { excludeDocIds: string[]; newDocIds: string[] }
 }
 
-/** True while a re-run of this node is in flight anywhere in the page (cards, tab, other components): the request is synchronous (10 to 300 s). */
+/** True while a re-run of this node is in flight anywhere in the page (cards, tab, other components); large documents take minutes. */
 export const useAgentRerunRunning = (
   instanceId: number | string | null | undefined,
   activityId: string | null | undefined,
@@ -54,12 +55,33 @@ const useAgentRerun = (
   const mutation = useMutation<AgentRerunResponse, Error, Input>({
     mutationKey,
     mutationFn: async ({ confirmMove, docs }) => {
-      const { data, error } = await rerunAgent(workflowId, instanceId, {
-        activityId,
-        confirmMove,
-        excludeDocIds: docs?.excludeDocIds,
-        newDocIds: docs?.newDocIds,
-      })
+      // Read alongside the call, to tell the new run apart if the call is cut off. Undefined when it cannot be read.
+      const before = latestRun(workflowId, instanceId, activityId).catch(
+        () => undefined,
+      )
+      const { data, error, stillRunning } = await rerunAgent(
+        workflowId,
+        instanceId,
+        {
+          activityId,
+          confirmMove,
+          excludeDocIds: docs?.excludeDocIds,
+          newDocIds: docs?.newDocIds,
+        },
+      )
+      const earlier = stillRunning ? await before : undefined
+      if (earlier !== undefined) {
+        const late = await waitForRerun(
+          workflowId,
+          instanceId,
+          activityId,
+          earlier,
+        )
+        if (late) return late
+        throw new Error(
+          t`The agent has not finished yet. Reload this page later to see the result.`,
+        )
+      }
       if (error || !data)
         throw new Error(error || t`The agent could not be re-run.`)
       return data

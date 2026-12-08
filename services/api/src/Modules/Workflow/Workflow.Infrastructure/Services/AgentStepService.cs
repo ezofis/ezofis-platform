@@ -29,6 +29,8 @@ public sealed class AgentStepStoppedException : InvalidOperationException
 public sealed class AgentStepService : IAgentStepService
 {
     public const string AuthorName = "AI Agent";
+    /// <summary>A re-run is waited for at least this long: large documents take longer than the node's usual limit.</summary>
+    private const int RerunMinWaitSec = 900;
     private const string AgentLabel = "Agent";
     private static readonly HashSet<string> ReservedInputKeys = new(StringComparer.OrdinalIgnoreCase) { "files", "steps" };
 
@@ -104,7 +106,7 @@ public sealed class AgentStepService : IAgentStepService
 
         // Reruns are attempt 2+ by convention; the key carries a unique marker so each click is a new run, never the stored one.
         var keyPrefix = Guid.NewGuid().ToString("N"); // the re-run's unique marker; AgentRunKeys builds a valid key from it (the old instance:activity:rerun-guid:attempt was up to 102 characters and got a 422)
-        var run = await RunAsync(ctx, request.TenantId, request.WorkflowId, request.InstanceId, request.ActivityId, 2, null, "rerun", keyPrefix, request.NodeNote, request.ExcludeDocIds, cancellationToken);
+        var run = await RunAsync(ctx, request.TenantId, request.WorkflowId, request.InstanceId, request.ActivityId, 2, null, "rerun", keyPrefix, request.NodeNote, request.ExcludeDocIds, cancellationToken, RerunMinWaitSec);
         var env = run.Envelope;
         await RecordIncludedDocumentsAsync(request, cancellationToken);
 
@@ -221,7 +223,8 @@ public sealed class AgentStepService : IAgentStepService
         string? keyPrefix,
         string? nodeNoteOverride,
         IReadOnlyList<string>? excludeDocIds,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int minWaitSec = 5)
     {
         var settings = ctx.Settings;
         if (string.IsNullOrWhiteSpace(settings.AgentSlug))
@@ -237,7 +240,7 @@ public sealed class AgentStepService : IAgentStepService
             return new RunOutcome(Failed(settings, $"bad_input: {ex.Message}"), firstAttempt);
         }
 
-        var timeout = TimeSpan.FromSeconds(Math.Clamp(settings.TimeoutSec ?? _options.PollTimeoutSec, 5, 3600));
+        var timeout = TimeSpan.FromSeconds(Math.Clamp(settings.TimeoutSec ?? _options.PollTimeoutSec, minWaitSec, 3600));
         var attempt = firstAttempt;
         while (true)
         {

@@ -54,6 +54,30 @@ public sealed class UserRepository : IUserRepository
             .FirstOrDefaultAsync(u => u.Email.ToLower() == normalized, cancellationToken);
     }
 
+    public async Task<User?> GetByLoginNameAsync(string loginName, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(loginName)) return null;
+        var normalized = loginName.Trim().ToLower();
+        var matches = await Context.Users
+            .AsNoTracking()
+            .Where(u => u.LoginName != null && u.LoginName.ToLower() == normalized)
+            .Take(2)
+            .ToListAsync(cancellationToken);
+        return matches.Count == 1 ? matches[0] : null;
+    }
+
+    public async Task<bool> LoginNameInUseAsync(string loginName, Guid? exceptUserId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(loginName)) return false;
+        var normalized = loginName.Trim().ToLower();
+        return await Context.Users
+            .AsNoTracking()
+            .AnyAsync(
+                u => u.LoginName != null && u.LoginName.ToLower() == normalized
+                     && (exceptUserId == null || u.Id != exceptUserId),
+                cancellationToken);
+    }
+
     public async Task<User?> FindByEmailOrDisplayNameAsync(string emailOrDisplayName, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(emailOrDisplayName))

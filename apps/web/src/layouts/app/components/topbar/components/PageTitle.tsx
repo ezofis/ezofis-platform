@@ -189,6 +189,21 @@ const PageTitle = () => {
       )
     }
 
+    // Agent detail: "Agents > <agent name>" (the page sets it through the settings topbar store).
+    const isAgentDetailRoute =
+      routeId === '/_app/agents/$slug/$tab' ||
+      routeId === '/_app/agents/$slug/' ||
+      routeId === '/_app/agents/new/' ||
+      routeId === '/_app/agents/new/$mode'
+    if (isAgentDetailRoute && settingsBreadcrumbs.length > 1) {
+      return (
+        <SettingsBreadcrumbs
+          items={settingsBreadcrumbs}
+          onNavigate={settingsNavigate}
+        />
+      )
+    }
+
     if (isReportDetailRoute && reportDetail?.name) {
       return (
         <SettingsBreadcrumbs

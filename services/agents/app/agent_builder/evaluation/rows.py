@@ -95,6 +95,11 @@ def score_outcome(case: EvalCase, *, status: str, output: Optional[dict[str, Any
                     row.details["missing_items_vs_raw"] = rev.details["missing_items"]
                 if rev.details.get("extra_items"):
                     row.details["extra_items_vs_raw"] = rev.details["extra_items"]
+    elif case.kind == "chat":
+        actual = output if status in ("succeeded", REVIEW_STATUS) and output else {}
+        if case.expected_accepted:
+            ev = scoring.evaluate_chat(case.expected_accepted, actual, case.inputs.get("form"))
+            row.metrics, row.details, row.failures = ev.metrics, ev.details, ev.failures
     else:
         actual = output if status == "succeeded" and output else {}
         row.signature = scoring.quote_signature(actual)

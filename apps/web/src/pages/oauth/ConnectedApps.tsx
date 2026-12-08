@@ -6,6 +6,7 @@ import Td from '@/components/base/table/Td'
 import Th from '@/components/base/table/Th'
 import showToast from '@/components/base/toast/showToast'
 import McpRevokeButton from '@/pages/settings/components/mcp/McpRevokeButton'
+import McpSection from '@/pages/settings/components/mcp/McpSection'
 import useMcpLabels from '@/pages/settings/components/mcp/useMcpLabels'
 
 const KEY = ['oauth-connections']
@@ -39,17 +40,15 @@ export default function ConnectedApps() {
   if (!apps.data) return null
 
   return (
-    <section aria-label={t`Connected apps`} className='space-y-3'>
-      <div>
-        <h2 className='text-14 font-semibold text-gray-12'>{t`Connected apps`}</h2>
-        <p className='text-12 text-gray-10'>
-          {t`Coding assistants you connected by signing in. Disconnect any you do not use.`}
-        </p>
-      </div>
+    <McpSection
+      description={t`Coding assistants you connected by signing in. Disconnect any you do not use.`}
+      title={t`Connected apps`}
+      flush
+    >
       {apps.data.length === 0 ? (
-        <p className='text-13 text-gray-10'>{t`You have no connected apps.`}</p>
+        <p className='px-4 py-3 text-13 text-gray-10'>{t`You have no connected apps.`}</p>
       ) : (
-        <div className='overflow-x-auto rounded-xl border border-gray-4'>
+        <div className='overflow-x-auto'>
           <Table data-testid='oauth-connected-apps'>
             <thead>
               <tr>
@@ -85,6 +84,6 @@ export default function ConnectedApps() {
           </Table>
         </div>
       )}
-    </section>
+    </McpSection>
   )
 }
