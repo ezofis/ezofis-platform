@@ -235,6 +235,7 @@ class ChatbotAgent:
             limit=self._limit,
             rag_limit=self._rag_limit,
             tools=tools_for_plan(plan),
+            hydrate_tickets=False,
         )
         formatted = format_search_blocks(
             result,
@@ -404,6 +405,7 @@ class ChatbotAgent:
                     limit=self._limit,
                     rag_limit=self._rag_limit,
                     tools=("search_repo_metadata", "search_repo_rag"),
+                    hydrate_tickets=False,
                 )
             except ValueError:
                 return []

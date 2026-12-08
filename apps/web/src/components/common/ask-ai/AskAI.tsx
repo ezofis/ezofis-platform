@@ -992,17 +992,11 @@ const AskAI = () => {
     setView('chat')
 
     try {
-      // Keep loading (border loop) for at least 4s so answers are not instant
-      const answer = await Promise.all([
-        fetchAskAIAnswer(
-          text,
-          resolvedPageContext,
-          currentHistoryId || chatSessionRef.current,
-        ),
-        new Promise<void>((resolve) => {
-          window.setTimeout(resolve, 4000)
-        }),
-      ]).then(([result]) => result)
+      const answer = await fetchAskAIAnswer(
+        text,
+        resolvedPageContext,
+        currentHistoryId || chatSessionRef.current,
+      )
 
       const blocks = Array.isArray(answer.text?.blocks)
         ? answer.text.blocks
