@@ -54,6 +54,12 @@ def canon_decision(value: Any) -> Optional[str]:
     return _DECISION_ALIASES.get(s, s)
 
 
+def decision_value(d: Any) -> Any:
+    """What an answer (or an expected answer) decided: ``qualify``, ``decision`` or ``outcome`` (some agents answer with ``outcome``)."""
+    d = d or {}
+    return d.get("qualify") or d.get("decision") or d.get("outcome") or None
+
+
 def code_key(code: Any) -> str:
     """Normalised product code: upper-case alphanumerics only, trailing hand suffix ``LH``/``RH`` folded to ``L``/``R``."""
     c = re.sub(r"[^A-Z0-9]+", "", str(code or "").upper())
@@ -159,7 +165,7 @@ def _qualifier_view(obj: Any) -> dict[str, Any]:
 
 
 def _decision_of(d: dict[str, Any]) -> Optional[str]:
-    return canon_decision(d.get("qualify") or d.get("decision"))
+    return canon_decision(decision_value(d))
 
 
 @dataclass
@@ -385,12 +391,83 @@ def quote_signature(actual: Any) -> dict[str, Any]:
     return {"lines": {c: float(l["qty"]) for c, l in sorted(lines.items())}, "total": to_cents(v1.get("total")), "variants": sorted(quote_variants(actual))}
 
 
+# ----------------------------------------------------------------------- chat
+def _blank(value: Any) -> bool:
+    return value is None or value == [] or (isinstance(value, str) and not value.strip())
+
+
+def _words(value: Any) -> set[str]:
+    return set(re.findall(r"[^\W_]+", str(value).casefold()))
+
+
+def _text(value: Any) -> str:
+    return " ".join(str(value).split()).casefold()
+
+
+def _value_matches(field_: dict[str, Any], expected: Any, actual: Any) -> bool:
+    """Is a filled value right? Free text is never written the same way twice, so a long text only has to be filled and a short
+    text has to keep at least half of the expected words. Everything else must be equal."""
+    if _blank(expected) or _blank(actual):
+        return _blank(expected) and _blank(actual)
+    kind = field_.get("type") or "text"
+    if kind == "long_text":
+        return True
+    if kind == "text":
+        want = _words(expected)
+        return len(want & _words(actual)) * 2 >= len(want) if want else _text(expected) == _text(actual)
+    if kind == "number":
+        return _dec(expected) == _dec(actual)
+    if kind == "multi_choice" and isinstance(expected, list) and isinstance(actual, list):
+        return sorted(map(_text, expected)) == sorted(map(_text, actual))
+    if kind == "table" and isinstance(expected, list) and isinstance(actual, list):
+        return _rows_match(field_.get("columns") or [], expected, actual)
+    return _text(expected) == _text(actual)
+
+
+def _rows_match(columns: list[dict[str, Any]], expected: list, actual: list) -> bool:
+    """The same number of rows, and every expected row is found once (in any order) on the columns it names."""
+    if len(expected) != len(actual):
+        return False
+    by_id = {c.get("id"): c for c in columns}
+    left = [r for r in actual if isinstance(r, dict)]
+    for want in expected:
+        if not isinstance(want, dict):
+            return False
+        found = next((r for r in left if all(_value_matches(by_id.get(k) or {}, v, r.get(k)) for k, v in want.items())), None)
+        if found is None:
+            return False
+        left.remove(found)
+    return True
+
+
+def evaluate_chat(expected: Any, actual: Any, form: Any) -> Evaluation:
+    """A chat agent is judged on the form fields it filled. ``expected`` / ``actual`` carry ``values`` keyed by field id; only the
+    fields ``expected`` names are scored."""
+    ev = Evaluation()
+    want = (expected or {}).get("values")
+    if not isinstance(want, dict) or not want:
+        return ev
+    got = (actual or {}).get("values")
+    got = got if isinstance(got, dict) else {}
+    fields_ = {f.get("id"): f for f in (form or []) if isinstance(f, dict)}
+    wrong = [{"field": str((fields_.get(k) or {}).get("label") or k), "expected": v, "actual": got.get(k)}
+             for k, v in want.items() if not _value_matches(fields_.get(k) or {}, v, got.get(k))]
+    ev.metrics["fields_match"] = not wrong
+    ev.metrics["field_match_rate"] = round((len(want) - len(wrong)) / len(want), 3)
+    if wrong:
+        ev.details["fields"] = wrong
+        ev.failures.append("wrong_field")
+    return ev
+
+
 # ------------------------------------------------------------ critical metrics
 def critical_pass(kind: str, metrics: dict[str, Any]) -> Optional[bool]:
     """The gate metric of a case: qualifier = decision match; quote = exact line set AND arithmetic consistency (when
     the quote states totals). None when the case cannot be judged (no label / no expected estimate)."""
     if kind == "qualifier":
         return metrics.get("decision_match")
+    if kind == "chat":
+        return metrics.get("fields_match")
     if kind == "quote":
         if "exact_line_set" not in metrics:
             return None

@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useSearch } from '@tanstack/react-router'
 import { type ChangeEvent, useRef, useState } from 'react'
 import type { StatusMap } from '@/pages/requests/components/request/components/agent-result/agentResultModel'
+import formApi from '@/api/form/form'
+import { getPublishedFormsByType } from '@/api/form/queries'
 import {
   agentEvaluationApi,
   agentEvaluationKeys,
@@ -16,16 +18,20 @@ import {
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
+import InputSelect from '@/components/base/inputs/InputSelect'
 import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
 import Tab from '@/components/base/tabs/Tab'
 import Tabs from '@/components/base/tabs/Tabs'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
+import AgentActivityList from '@/pages/requests/components/request/components/agent-result/AgentActivityList'
 import { humanize } from '@/pages/requests/components/request/components/agent-result/agentResultModel'
 import AgentResultView from '@/pages/requests/components/request/components/agent-result/AgentResultView'
 import cn from '@/utils/cn'
 import type { AgentTabSearch } from './tryCaseSearch'
 import useAgentsModule from '../useAgentsModule'
+import ChatAnswer from './ChatAnswer'
+import { toChatForm } from './chatForm'
 import { TryAdminFacts, TryChecks, TrySteps } from './TryChecks'
 import {
   fieldsFromValues,
@@ -73,6 +79,26 @@ export default function TryItTab({
   const [view, setView] = useState<View>('result')
   const [target, setTarget] = useState<TryTarget>('draft')
   const fileInput = useRef<HTMLInputElement>(null)
+  const [formChoice, setFormChoice] = useState<null | {
+    id: string
+    name: string
+  }>(null)
+
+  // A chat agent fills a form, so its test needs one.
+  const isChat = Boolean(inputs.data?.chat)
+  const forms = useQuery({
+    ...getPublishedFormsByType('WORKFLOW'),
+    enabled: isChat,
+  })
+  const chatForm = useQuery({
+    enabled: isChat && Boolean(formChoice),
+    queryKey: ['agent-try-form', formChoice?.id],
+    queryFn: async () => {
+      const { data, error } = await formApi.getFormDataById(formChoice!.id)
+      if (error) throw new Error(error)
+      return toChatForm(data?.formJson ?? data)
+    },
+  })
 
   // A case's inputs are the draft's test data: reading them needs `edit`.
   const search = useSearch({ strict: false }) as AgentTabSearch
@@ -96,14 +122,19 @@ export default function TryItTab({
   )
 
   const fields = fieldsFromValues(values)
-  const ready = hasInput({ fields, files: files.length, message })
+  const ready =
+    hasInput({ fields, files: files.length, message }) &&
+    (!isChat || Boolean(chatForm.data?.length))
   const last = s.turns[s.turns.length - 1]
   const fieldNames = fieldsToShow(inputs.data?.fields ?? [], values)
   const acceptsFiles = inputs.data?.acceptsFiles ?? false
 
   const run = (to: TryTarget = target) => {
     setTarget(to)
-    void s.send({ fields, message }, { files, target: to })
+    void s.send(
+      { fields, form: isChat ? chatForm.data : undefined, message },
+      { files, target: to },
+    )
   }
 
   // In the side panel the message box at the bottom is the one place to type: it continues the conversation once there is one.
@@ -212,6 +243,29 @@ export default function TryItTab({
               </p>
             ) : null}
 
+            {isChat ? (
+              <InputSelect
+                disabled={!canRun}
+                label={t`Form to fill`}
+                loading={forms.isLoading || chatForm.isFetching}
+                placeholder={t`Choose a form`}
+                value={formChoice}
+                searchable
+                options={(forms.data ?? []).map((f) => ({
+                  id: String(f.formId),
+                  name: f.name,
+                }))}
+                onChange={(o) =>
+                  setFormChoice(o ? { id: String(o.id), name: o.name } : null)
+                }
+              />
+            ) : null}
+            {isChat && chatForm.data && !chatForm.data.length ? (
+              <p className='text-13 text-red-11' role='alert'>
+                {t`This form has no fields a chat can fill.`}
+              </p>
+            ) : null}
+
             {fieldNames.map((name) => (
               <InputText
                 disabled={!canRun}
@@ -222,15 +276,6 @@ export default function TryItTab({
               />
             ))}
 
-            {s.working ? (
-              <p
-                className='text-13 text-gray-11'
-                data-testid='try-working'
-                role='status'
-              >
-                {t`The agent is still working. Large files can take a few minutes. Keep this page open.`}
-              </p>
-            ) : null}
             {s.error ? (
               <div
                 className='space-y-2 rounded-md border border-red-4 bg-red-2 p-3 text-13 text-red-12'
@@ -442,12 +487,39 @@ export default function TryItTab({
             }
           />
           <div className='flex-1 space-y-3 p-4'>
+            {s.pending ? (
+              <div className='space-y-3' data-testid='try-progress'>
+                <AgentActivityList
+                  icon='lucide:bot'
+                  key={s.progress.startedAt}
+                  name={t`The agent`}
+                  startedAt={s.progress.startedAt}
+                  steps={[
+                    ...s.progress.steps.map((label) => ({
+                      kind: 'done',
+                      label,
+                    })),
+                    {
+                      kind: 'current',
+                      label: s.progress.steps.length
+                        ? t`Working on the next step`
+                        : t`Reading what you sent`,
+                    },
+                  ]}
+                />
+                {s.working ? (
+                  <p
+                    className='text-12 text-gray-9'
+                    data-testid='try-working'
+                    role='status'
+                  >
+                    {t`Large files can take a few minutes. Keep this page open.`}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             {!last ? (
-              s.pending ? (
-                <p className='text-13 text-gray-10' data-testid='try-empty'>
-                  {t`Running...`}
-                </p>
-              ) : (
+              s.pending ? null : (
                 <div className='space-y-3' data-testid='try-empty'>
                   <p className='text-13 font-medium text-gray-12'>
                     {t`Nothing has run yet.`}
@@ -511,7 +583,12 @@ export default function TryItTab({
                 ) : null}
 
                 {shownView === 'result' ? (
-                  last.answer.status === 'failed' ? null : (
+                  last.answer.status === 'failed' ? null : last.answer.chat ? (
+                    <ChatAnswer
+                      form={s.turns[0].input.form ?? []}
+                      view={last.answer.chat}
+                    />
+                  ) : (
                     <AgentResultView
                       run={toEnvelope(slug, last.answer)}
                       schema={
@@ -543,7 +620,7 @@ export default function TryItTab({
                           ) : null}
                         </div>
                         <div className='w-fit max-w-[85%] rounded-2xl rounded-bl-sm bg-gray-3 px-3 py-2 text-13 text-gray-12'>
-                          {turn.answer.summary}
+                          {turn.answer.chat?.reply || turn.answer.summary}
                         </div>
                       </li>
                     ))}
@@ -551,7 +628,7 @@ export default function TryItTab({
                 )}
 
                 {!docked &&
-                shownView === 'conversation' &&
+                (shownView === 'conversation' || last.answer.chat) &&
                 last.answer.followUpAllowed ? (
                   <div className='flex items-end gap-2'>
                     <InputTextarea
@@ -574,7 +651,9 @@ export default function TryItTab({
                   </div>
                 ) : null}
 
-                {docked && last.answer.status !== 'failed' ? (
+                {docked &&
+                !last.answer.chat &&
+                last.answer.status !== 'failed' ? (
                   <details className='rounded-lg border border-gray-4 bg-surface px-3 py-2'>
                     <summary className='cursor-pointer text-13 font-medium text-gray-12'>
                       {t`See the full result`}
@@ -596,7 +675,7 @@ export default function TryItTab({
                   </details>
                 ) : null}
 
-                <TryChecks answer={last.answer} />
+                {last.answer.chat ? null : <TryChecks answer={last.answer} />}
                 <TrySteps steps={last.answer.steps} />
                 <TryAdminFacts answer={last.answer} />
                 {docked ? (

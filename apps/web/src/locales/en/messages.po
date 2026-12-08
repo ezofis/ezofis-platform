@@ -19484,3 +19484,90 @@ msgstr "Zoom in"
 #: src/pages/folders/components/DocumentSigningPage.tsx:2852
 msgid "Zoom out"
 msgstr "Zoom out"
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:208
+msgid "Attach"
+msgstr "Attach"
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:244
+msgid "Back to chat"
+msgstr "Back to chat"
+
+#: src/pages/form-builder/components/build/components/settings/sections/ChatAgentPicker.tsx:26
+msgid "Chat agent"
+msgstr "Chat agent"
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:82
+msgid "Describe it or attach a file, and I will fill the form for you."
+msgstr "Describe it or attach a file, and I will fill the form for you."
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:226
+msgid "Fill the form myself"
+msgstr "Fill the form myself"
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:167
+msgid "No more questions in this chat. Complete the rest in the form."
+msgstr "No more questions in this chat. Complete the rest in the form."
+
+#: src/pages/form-builder/components/build/components/settings/sections/ChatAgentPicker.tsx:37
+msgid "No published chat agent yet. Create one in Agents and publish it."
+msgstr "No published chat agent yet. Create one in Agents and publish it."
+
+#: src/pages/agents/try/ChatAnswer.tsx:80
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:147
+msgid "Still needed: {missing}"
+msgstr "Still needed: {missing}"
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:79
+msgid "Tell me what you need"
+msgstr "Tell me what you need"
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:161
+msgid "The assistant could not answer. Try again or fill the form yourself."
+msgstr "The assistant could not answer. Try again or fill the form yourself."
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:175
+msgid "Type here…"
+msgstr "Type here…"
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:153
+msgid "Working on it…"
+msgstr "Working on it…"
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:172
+msgid "Your message"
+msgstr "Your message"
+
+#: src/pages/agents/evaluation/EvalCases.tsx:351
+msgid "Expected form fields: {filled}"
+msgstr "Expected form fields: {filled}"
+
+#: src/pages/requests/components/workflow-request/chat/NextQuestion.tsx:120
+msgid "{after} more after this"
+msgstr "{after} more after this"
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:156
+msgid "And what about “{next}”?"
+msgstr "And what about “{next}”?"
+
+#: src/pages/requests/components/workflow-request/chat/NextQuestion.tsx:114
+msgid "Choose one"
+msgstr "Choose one"
+
+#: src/pages/requests/components/workflow-request/chat/NextQuestion.tsx:73
+#: src/pages/requests/components/workflow-request/chat/NextQuestion.tsx:76
+msgid "In a week"
+msgstr "In a week"
+
+#: src/pages/requests/components/workflow-request/chat/NextQuestion.tsx:79
+#: src/pages/requests/components/workflow-request/chat/NextQuestion.tsx:82
+msgid "In two weeks"
+msgstr "In two weeks"
+
+#: src/pages/requests/components/workflow-request/chat/NextQuestion.tsx:86
+msgid "Pick a date"
+msgstr "Pick a date"
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:157
+msgid "Thank you. The form is ready to review."
+msgstr "Thank you. The form is ready to review."

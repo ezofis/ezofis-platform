@@ -252,12 +252,14 @@ function CaseEditor({ original, slug, setId, onDone }: FormProps) {
           {t`Write each field as "name: value".`}
         </p>
       ) : null}
-      <InputText
-        description={t`What a person expects the agent to decide, for example "approve".`}
-        label={t`Expected decision`}
-        value={form.decision}
-        onChange={set('decision')}
-      />
+      {original?.inputs.form ? null : (
+        <InputText
+          description={t`What a person expects the agent to decide, for example "approve".`}
+          label={t`Expected decision`}
+          value={form.decision}
+          onChange={set('decision')}
+        />
+      )}
       <InputCheckbox
         checked={form.important}
         label={t`Important case (it must always be right)`}
@@ -331,6 +333,9 @@ function CaseLine({
     )
   const decision =
     item.expected?.decision == null ? null : String(item.expected.decision)
+  const values = item.expected?.values
+  const filled =
+    values && typeof values === 'object' ? Object.keys(values).length : 0
   const files = 'files' in item.inputs || 'ticket' in item.inputs
   return (
     <li className='space-y-2 p-3' data-testid={`eval-case-${item.id}`}>
@@ -351,7 +356,9 @@ function CaseLine({
           <p className='mt-0.5 text-12 leading-4 text-gray-10'>
             {decision != null
               ? t`Expects: ${decision}`
-              : t`No expected decision yet`}
+              : filled
+                ? t`Expected form fields: ${filled}`
+                : t`No expected decision yet`}
           </p>
         </div>
         {canEdit && mode === 'view' ? (

@@ -1,0 +1,20 @@
+# V7 group: every unit group is decided, and operator quantities follow the car door sides of the quoted groups.
+validators:
+- id: Q7-UNITS-LISTED
+  severity: error
+  when: "quotes[0].lines.exists(l, l.category == 'door_operator')"
+  expect: "dyn(unit_groups) != null && size(unit_groups) > 0"
+  message: "List in unit_groups every unit group of the request, quoted or not_included, when Quote 1 has a door operator."
+  applies_to: unit_groups
+- id: Q7-UNITS-REASON
+  severity: error
+  when: "dyn(unit_groups) != null"
+  expect: "unit_groups.all(g, size(g.reason) > 0)"
+  message: "Every unit_groups entry needs its reason."
+  applies_to: unit_groups
+- id: Q7-UNITS-DOOR-SIDES
+  severity: error
+  when: "dyn(unit_groups) != null && size(unit_groups) > 0 && quotes[0].lines.exists(l, l.category == 'door_operator')"
+  expect: "sum_by(quotes[0].lines.filter(l, l.category == 'door_operator'), 'qty') == sum_by(unit_groups.filter(g, g.result == 'quoted'), 'door_sides')"
+  message: "Quote 1 door operator quantity must equal the door_sides total of the quoted groups (2 cars with front and rear doors = 4). Fix the quantity or the group list; never shrink door_sides below what the schedule shows."
+  applies_to: unit_groups

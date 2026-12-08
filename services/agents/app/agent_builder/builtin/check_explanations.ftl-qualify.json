@@ -46,5 +46,21 @@
  "FTL-RULE-IDS": {
   "text": "Every rule id cited must exist in the rule books.",
   "hash": "f189fdedbc38"
+ },
+ "FTL-UNITS-LISTED": {
+  "text": "A qualified request must list the elevator groups the documents describe.",
+  "hash": "f8928a50e1bc"
+ },
+ "FTL-UNITS-ITEM": {
+  "text": "Every matched item must belong to an elevator group the request asks for.",
+  "hash": "d3001ab743be"
+ },
+ "FTL-UNITS-MAKE": {
+  "text": "When the request names a make of existing equipment, only groups that have it may be marked as requested.",
+  "hash": "799a8dc89e95"
+ },
+ "FTL-UNITS-UNCLEAR": {
+  "text": "When it is unclear which elevators are meant, the result must be flagged for a person to confirm.",
+  "hash": "8ca0b0bf84c0"
  }
 }

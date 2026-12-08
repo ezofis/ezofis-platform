@@ -13,6 +13,7 @@
         "category": "governor",
         "match": "exact",
         "catalog_ref": "WG_TEST_GOVERNOR_LH",
+        "unit_group": "all units",
         "needs_engineering_review": false,
         "note": "Schedule row 3.",
         "evidence": {
@@ -26,6 +27,7 @@
         "category": "roller_guide",
         "match": "ambiguous",
         "catalog_ref": null,
+        "unit_group": "all units",
         "needs_engineering_review": true,
         "note": "Size not stated.",
         "evidence": {
@@ -35,6 +37,8 @@
         }
       }
     ],
+    "requested_make": "",
+    "unit_groups": [{"name": "all units", "existing_equipment": "", "door_type": "", "entrances": "", "doc_id": "email-att1", "page": 3, "requested": "yes", "reason": "The request covers every unit."}],
     "excluded_items": [
       {
         "item": "Cab interior finishes",

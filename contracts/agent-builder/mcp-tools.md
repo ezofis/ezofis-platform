@@ -37,7 +37,7 @@ MCP-ready tools) and 5 (permissions). Every route below was checked against `ori
 
 | Topic | Rule |
 |---|---|
-| Base path | `{EZOFIS base URL}/api/agent-builder/` + the route in the catalogue. `{slug}`, `{id}`, `{name}`, `{kind}` path parts come from the tool input of the same name (`kind: table` -> `tables`, `kind: rules` -> `rules`). Inputs listed under `query_params` in the JSON go to the query string; everything else, except `confirm`, `slug`/ids used in the path and `etag`, is the JSON body |
+| Base path | `{EZOFIS base URL}/api/agent-builder/` + the route in the catalogue. `{slug}`, `{id}`, `{name}`, `{kind}` path parts come from the tool input of the same name (`kind: table` -> `tables`, `kind: rules` -> `rules`). Inputs listed under `query_params` in the JSON go to the query string; everything else, except `confirm`, `slug`/ids used in the path and `etag`, is the JSON body. An input named `body` is not nested: its fields are body fields, next to any other body input such as `note` |
 | ETags | Definition writes need the head ETag (`v<n>-<hex>`, from `agent_draft_get` or the last save answer); table and rule-set writes need `r<n>`. The tool takes it as `etag` and the server sends it as `If-Match` (DELETE: also `?etag=` for data routes). The server **never** fetches a fresh ETag by itself to make a write go through: a `409 stale_etag` means someone else saved, and the client must re-read and merge |
 | Casing | Answers are passed through unchanged. Most are snake_case (agents service bodies). camelCase: `agents_list`, `agent_versions`, `agent_test_run`, `agent_run_history`, the three `use` tools, and the workflow-copy routes. Tool **inputs** use the casing of the route body (so `agent_use_attach` takes `workflowId`) |
 | Result | Success: MCP `structuredContent` = the API body, `content` = one short text line (the `headline`, `summary` or `ran.label` when the body has one, else "Done."). Error: `isError: true`, `structuredContent` = `{status, error, ...body}` (section 8). Errors are tool results, not protocol errors, so the coding agent can read and recover |
@@ -199,7 +199,7 @@ specific ones; every tool can also return the common errors of section 8.
 ### 7.2 Lifecycle and templates (outputs: [`lifecycle-api.md`](lifecycle-api.md), fixtures `lifecycle/*`)
 | Tool | Route | Action | Safety | Input | Output | Specific errors |
 |---|---|---|---|---|---|---|
-| `agent_create` | `POST agents` | create | draft | `name`, `purpose?`, `accepts?` | `201 {agent, version, etag}` | 409 `slug_exists` (+ `suggested_slug`), 422 `invalid` |
+| `agent_create` | `POST agents` | create | draft | `name`, `purpose?`, `accepts?`, `kind?` | `201 {agent, version, etag}` | 409 `slug_exists` (+ `suggested_slug`), 422 `invalid` |
 | `agent_import_check` | `POST agents/import?check=true` | create | read | `definition`, `format?` | `{ok, found, slug_taken, suggested_slug, issues, warnings}` | 422 `invalid` (bad body only) |
 | `agent_import` | `POST agents/import` | create | draft | `definition`, `format?` | `201 {agent, version, etag, warnings}` | 409 `slug_exists`, 422 `invalid_definition` (+ `issues`) |
 | `agent_export` | `GET agents/{slug}/definition` | export | read | `slug`, `version?`, `format?` | `{slug, version, format, filename, content}` | 404 |
@@ -276,7 +276,7 @@ All go through the .NET catch-all `agents/{slug}/data/{**rest}` with its allow-l
 ### 7.7 Try it, sample files and test runs (outputs: [`evaluation-api.md`](evaluation-api.md) "Try it", [`run-panel-api.md`](run-panel-api.md), [`run-visibility.md`](run-visibility.md))
 | Tool | Route | Action | Safety | Input | Output | Specific errors |
 |---|---|---|---|---|---|---|
-| `agent_try` | `POST agents/{slug}/draft/try` | create | test (tokens) | `slug`, `message?`, `fields?`, `files?`, `target?` | `{try: {session, turn, ran: {target, version, label}, status, summary, output, checks, steps, follow_up_allowed, expires_in_minutes, admin?}}` | 409 `no_draft`, 409 `no_published_version`, 422 `invalid`, 429 `too_many_tries` |
+| `agent_try` | `POST agents/{slug}/draft/try` | create | test (tokens) | `slug`, `message?`, `fields?`, `files?`, `target?`, `form?` (chat agents, see chat-api.md) | `{try: {session, turn, ran: {target, version, label}, status, summary, output, checks, steps, follow_up_allowed, expires_in_minutes, admin?}}` | 409 `no_draft`, 409 `no_published_version`, 422 `invalid`, 429 `too_many_tries` |
 | `agent_try_turn` | `POST agents/{slug}/draft/try/{session}/turns` | create | test (tokens) | `slug`, `session`, `message?`, `fields?`, `files?` | `{try}` | 404 `session_expired` |
 | `agent_try_get` | `GET agents/{slug}/draft/try/{session}` | create | test | `slug`, `session` | `{try}` (`running`, or the answer) | 404 `session_expired` |
 | `agent_try_end` | `DELETE agents/{slug}/draft/try/{session}` | create | test | `slug`, `session` | `{ended: true}` | 404 `session_expired` |

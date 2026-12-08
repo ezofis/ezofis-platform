@@ -4,7 +4,7 @@ validators:
 - id: Q2-RESTRICTION-PER-OPERATOR
   severity: error
   expect: quotes.all(q, sum_by(q.lines.filter(l, l.category == 'door_operator'), 'qty') == sum_by(q.lines.filter(l, l.category == 'restriction_function'), 'qty'))
-  message: "One $0.00 \"SGV2 Car Door Restriction Function - Included\" line (SGV2_CAR_DOOR_RESTRICTOR) per SGV2 operator."
+  message: "In each quote, the SGV2_CAR_DOOR_RESTRICTOR quantity must EQUAL the total door operator quantity (2 operators = qty 2, not 1). Send it as one line: category restriction_function (not the price book's 'other'), unit_price 0.00, description \"SGV2 Car Door Restriction Function - Included\". Never remove the line to clear this error."
   applies_to: quotes
 - id: Q2-ONE-PROGRAMMING-TOOL
   severity: error

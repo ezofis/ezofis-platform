@@ -524,7 +524,7 @@ def test_documents_in_6001_searches_when_the_model_asks_for_a_repository(client,
     ) in called
 
 
-def test_keyword_extraction_uses_gpt5_nano(client, monkeypatch):
+def test_keyword_extraction_uses_gpt54_mini(client, monkeypatch):
     monkeypatch.setenv("CHATBOT_SEARCH_LLM", "true")
     dispatcher = client.app.state.dispatcher
     seen = {}
@@ -537,12 +537,12 @@ def test_keyword_extraction_uses_gpt5_nano(client, monkeypatch):
     monkeypatch.setattr(
         "app.chatbot.search_plan.resolve_preset_overrides",
         lambda preset_id: {
-            "model": "azure/gpt-5-nano",
+            "model": "azure/gpt-5.4-mini",
             "api_base": "https://example.openai.azure.com",
             "api_key": "test-key",
             "api_version": "2025-01-01-preview",
         }
-        if preset_id == "gpt-5-nano"
+        if preset_id == "gpt-5.4-mini"
         else None,
     )
 
@@ -570,7 +570,7 @@ def test_keyword_extraction_uses_gpt5_nano(client, monkeypatch):
         },
     )
     assert response.status_code == 200, response.text
-    assert seen["model"] == "azure/gpt-5-nano"
+    assert seen["model"] == "azure/gpt-5.4-mini"
     assert "APEX" in response.json()["reply"]
 
 

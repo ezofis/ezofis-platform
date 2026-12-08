@@ -365,6 +365,79 @@
         "label": "Customer"
       }
     },
+    "unit_groups": {
+      "type": "array",
+      "description": "Every unit group of the request: quoted or not_included, with the reason.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "result",
+          "door_sides",
+          "page",
+          "reason"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "quoted",
+              "not_included"
+            ]
+          },
+          "door_sides": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Car door sides over all cars of the group (front only 1 per car, front and rear 2 per car)."
+          },
+          "page": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "x-display": {
+        "section": "Elevator groups",
+        "order": 7,
+        "layout": "table",
+        "label": "Elevator groups",
+        "columns": [
+          {
+            "path": "name",
+            "label": "Group"
+          },
+          {
+            "path": "result",
+            "label": "Result",
+            "format": "status"
+          },
+          {
+            "path": "door_sides",
+            "label": "Car door sides",
+            "format": "integer"
+          },
+          {
+            "path": "page",
+            "label": "Page",
+            "format": "integer"
+          },
+          {
+            "path": "reason",
+            "label": "Why"
+          }
+        ]
+      }
+    },
     "hold_items": {
       "type": "array",
       "items": {

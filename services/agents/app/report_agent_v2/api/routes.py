@@ -39,6 +39,7 @@ from app.report_agent_v2.domain.executor import run_compiled, run_error, shape_r
 from app.report_agent_v2.domain.source_catalog import SourceCatalog
 from app.report_agent_v2.domain.spec import ReportSpec
 from app.report_agent_v2.errors import (
+    AppError,
     BadRequestError,
     ConflictError,
     ForbiddenError,
@@ -146,6 +147,40 @@ def _definition_dto(row: dict, access: ReportAccess, *, spec_version: int | None
 async def list_workflows(ctx: TenantContext = Depends(tenant_user), conn: AsyncConnection = Depends(tenant_connection)) -> list[dict]:
     rows = await source_catalog.list_workflows(conn, ctx.tenant_id)
     return [{"workflowId": str(r["Id"]), "name": r["Name"], "formId": r["FormId"], "description": r["Description"]} for r in rows]
+
+
+@router.get("/agent-activity-report")
+async def get_agent_activity_report(
+    workflow_id: uuid.UUID = Query(alias="workflowId"),
+    ctx: TenantContext = Depends(tenant_user),
+    conn: AsyncConnection = Depends(tenant_connection),
+) -> dict:
+    """The saved agent activity report of a workflow, if one was created and the caller may see it ({"id": null} if not)."""
+    report_id = await store.find_agent_activity_report(conn, tenant_id=ctx.tenant_id, workflow_id=workflow_id)
+    if report_id is not None:
+        try:
+            await load_report_for_user(conn, ctx, report_id)
+        except AppError:
+            report_id = None
+    return {"id": str(report_id) if report_id else None}
+
+
+@router.post("/agent-activity-report")
+async def create_agent_activity_report(
+    workflow_id: uuid.UUID = Query(alias="workflowId"),
+    ctx: TenantContext = Depends(tenant_user),
+    conn: AsyncConnection = Depends(tenant_connection),
+) -> dict:
+    """Create the workflow's agent activity report (fixed columns, no LLM), or return the one that exists.
+    Run it with GET /reports/{id}/execute."""
+    names = {r["Id"]: r["Name"] for r in await source_catalog.list_workflows(conn, ctx.tenant_id)}
+    match = next((n for i, n in names.items() if str(i).lower() == str(workflow_id).lower()), None)
+    if match is None:
+        raise NotFoundError("Workflow not found.")
+    report_id, created = await store.create_agent_activity_report(
+        conn, tenant_id=ctx.tenant_id, user_id=ctx.user_id, workflow_id=workflow_id, workflow_name=match,
+        template=system_reports.ON_DEMAND_TEMPLATES[system_reports.AGENT_ACTIVITY_KEY])
+    return {"id": str(report_id), "created": created}
 
 
 @router.get("/sources/fields")

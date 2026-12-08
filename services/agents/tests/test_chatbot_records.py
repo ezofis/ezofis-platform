@@ -397,7 +397,7 @@ def test_how_many_invoices_without_the_model_counts_invoices_not_a_keyword():
 async def test_planner_retries_on_the_default_model_when_the_keyword_preset_fails(monkeypatch):
     from app.chatbot import search_plan as sp
 
-    monkeypatch.setattr(sp, "resolve_preset_overrides", lambda _id: {"model": "azure/gpt-5-nano"})
+    monkeypatch.setattr(sp, "resolve_preset_overrides", lambda _id: {"model": "azure/gpt-5.4-mini"})
     calls = []
 
     class Llm:
@@ -408,7 +408,53 @@ async def test_planner_retries_on_the_default_model_when_the_keyword_preset_fail
             return {"content": "{}", "usage": None}
 
     out = await sp.chat_with_keyword_preset(Llm(), [{"role": "user", "content": "x"}], event="t")
-    assert out["content"] == "{}" and calls == ["azure/gpt-5-nano", None]
+    assert out["content"] == "{}" and calls == ["azure/gpt-5.4-mini", None]
+
+
+async def test_planner_retries_on_the_default_model_when_the_preset_reply_is_not_json(monkeypatch):
+    # Nonprod 7 Dec: the preset was missing, the gateway answered from a backup model in prose,
+    # and "list the 4 Verifier invoices" became a keyword search that found RFQ tickets.
+    from app.chatbot import search_plan as sp
+
+    monkeypatch.setattr(sp, "resolve_preset_overrides", lambda _id: {"model": "azure/gpt-5.4-mini"})
+    calls = []
+
+    class Llm:
+        async def chat_completion(self, messages, **kw):
+            calls.append(kw.get("model"))
+            if kw.get("model"):
+                return {"content": "Sure, here are the invoices you asked about.", "usage": None}
+            return {"content": '{"mode": "records"}', "usage": None}
+
+    out = await sp.chat_with_keyword_preset(Llm(), [{"role": "user", "content": "x"}], event="t")
+    assert out["content"] == '{"mode": "records"}' and calls == ["azure/gpt-5.4-mini", None]
+
+
+async def test_planner_keeps_a_json_preset_reply_without_a_second_call(monkeypatch):
+    from app.chatbot import search_plan as sp
+
+    monkeypatch.setattr(sp, "resolve_preset_overrides", lambda _id: {"model": "azure/gpt-5.4-mini"})
+    calls = []
+
+    class Llm:
+        async def chat_completion(self, messages, **kw):
+            calls.append(kw.get("model"))
+            return {"content": '```json\n{"mode": "chat"}\n```', "usage": None}
+
+    out = await sp.chat_with_keyword_preset(Llm(), [], event="t")
+    assert "chat" in out["content"] and calls == ["azure/gpt-5.4-mini"]
+
+
+def test_keyword_preset_defaults_to_gpt_5_4_mini(monkeypatch):
+    import importlib
+
+    from app.chatbot import search_plan as sp
+
+    monkeypatch.delenv("CHATBOT_KEYWORD_PRESET", raising=False)
+    try:
+        assert importlib.reload(sp).KEYWORD_PRESET_ID == "gpt-5.4-mini"
+    finally:
+        importlib.reload(sp)
 
 
 async def test_planner_raises_only_when_the_default_model_fails_too(monkeypatch):
@@ -591,3 +637,87 @@ async def test_request_details_are_read_from_the_requests_own_form():
     await enrich_request_details(Db(), [rec])
     assert rec.fields["Title"] == "82 Lorne St, Sudbury" and rec.vendor == "ATTA Elevators"
     assert list(rec.fields)[:3] == ["Title", "Stage", "Party"]
+
+
+async def test_supplier_is_found_on_the_form_even_when_the_wrong_workflow_was_guessed(monkeypatch):
+    from app.global_search import records as rec
+
+    def make(workflow, number, supplier):
+        r = rec.FormRecord(form=workflow, record_id=number, fields={}, number=number, workflow=workflow, suffix="s")
+        r._supplier = supplier
+        return r
+
+    async def fake_fetch(db, *, name_filter="", row_cap=500, table_limit=60):
+        rows = [make("Invoice Process", "REQ-1", "Acme"),
+                make("Accounts Payable (Generic)", "REQ-2", "EVEREST INDUSTRIAL SUPPLY LTD")]
+        rows = [r for r in rows if name_filter.casefold() in r.workflow.casefold()]
+        return rows, {r.workflow: 1 for r in rows}, False
+
+    async def fake_enrich(db, records):
+        for r in records:
+            r.search_text = r._supplier  # the supplier only exists on the request's form
+
+    monkeypatch.setattr(rec, "fetch_request_records", fake_fetch)
+    monkeypatch.setattr(rec, "enrich_request_details", fake_enrich)
+    flt = [RecordFilter("workflow", "contains", "Invoice Process"), RecordFilter("text", "contains", "everest")]
+    res = await rec.query_records(None, filters=flt, today=TODAY)
+    assert [r.number for r in res.records] == ["REQ-2"]
+    assert res.computed["searched_all_workflows"] is True
+    assert res.forms == ["Accounts Payable (Generic)"]
+    # a right guess stays inside that workflow
+    ok = [RecordFilter("workflow", "contains", "Accounts Payable"), RecordFilter("text", "contains", "everest")]
+    res = await rec.query_records(None, filters=ok, today=TODAY)
+    assert [r.number for r in res.records] == ["REQ-2"] and "searched_all_workflows" not in res.computed
+
+
+class _LeftoverDb:
+    """One workflow form (ezfb_6e45749f) and one master form (ezfb_aaaa1111); one ticket link table."""
+
+    def __init__(self, workflow_cols=("FormId",)):
+        self.workflow_cols = workflow_cols
+        self.form_reads: dict[str, str] = {}
+
+    async def fetch(self, sql, *args):
+        if "information_schema.columns" in sql and "Workflows" in sql:
+            return [{"column_name": c} for c in self.workflow_cols]
+        if 'FROM workflow."Workflows"' in sql:
+            return [{"fid": "6e45749f00000000000000000000aaaa"}]
+        if "information_schema.tables" in sql:
+            if "process_form_" in sql.lower():
+                return [{"table_schema": "workflow", "table_name": "process_form_4d70140a"}]
+            return [{"table_schema": "dbo", "table_name": "ezfb_6e45749f_items"},
+                    {"table_schema": "dbo", "table_name": "ezfb_aaaa1111_items"}]
+        if "information_schema.columns" in sql:
+            cols = ["form_entry_id", "workflow_instance_id"] if args[1].startswith("process_form") \
+                else ["item_id", "invoice_no", "created_at", "is_deleted"]
+            return [{"column_name": c, "data_type": "text", "udt_name": "text"} for c in cols]
+        for table in ("ezfb_6e45749f_items", "ezfb_aaaa1111_items"):
+            if f'"{table}"' in sql and sql.lstrip().upper().startswith("SELECT *"):
+                self.form_reads[table] = sql
+                return []
+        return []
+
+    async def fetchrow(self, sql, *args):
+        return None
+
+
+async def test_workflow_form_entries_without_a_ticket_are_not_read():
+    # 8 Dec 2026: a ticket wipe left INV-2026-6001 form entries without tickets; the chat kept listing them.
+    from app.global_search.records import fetch_form_records
+
+    db = _LeftoverDb()
+    await fetch_form_records(db)
+    workflow_form = db.form_reads["ezfb_6e45749f_items"]
+    assert 'IN (SELECT e FROM (SELECT lower(replace(CAST("form_entry_id" AS text)' in workflow_form
+    assert '"workflow"."process_form_4d70140a"' in workflow_form
+    assert "interval '15 minutes'" in workflow_form  # an entry saved just before its ticket still shows
+    # A master form (no workflow uses it) has no tickets by design: read as before.
+    assert "SELECT e FROM" not in db.form_reads["ezfb_aaaa1111_items"]
+
+
+async def test_without_ticket_link_information_every_row_is_read_as_before():
+    from app.global_search.records import fetch_form_records
+
+    db = _LeftoverDb(workflow_cols=())
+    await fetch_form_records(db)
+    assert all("SELECT e FROM" not in sql for sql in db.form_reads.values())

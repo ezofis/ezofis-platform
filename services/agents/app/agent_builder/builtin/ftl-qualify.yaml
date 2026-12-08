@@ -39,6 +39,7 @@ instructions: |-
      - no grounded item and content is missing or unreadable (an attachment is referenced but was not provided or could not be read, the text is cut off; set missing_content true) -> NEEDS_REVIEW.
   **needs_review is only for missing or unreadable content, or an unclear project type.** It is never a hedge for a short RFQ, an unstated variant, or a hard-to-read reasoning chain.
 
+  **Several unit groups.** A document may describe more than one group of units, each with its own schedule. Before grounding items, find EVERY group (search for each schedule; do not stop at the first) and list each in unit_groups. requested is yes only when the request points at that group: it names the group, or names existing equipment that only that group has. A group the request does not point at is no, with the reason. If you cannot tell, use unclear and add the flag `confirm_units`. Put the make of existing equipment the request names in requested_make. Ground items on requested (or unclear) groups only.
   ## How you work
   - Read the documents in the input (use read_document for long ones). Do not guess content that could not be read.
   - FTL's catalogue is the price book: search_memory (collection `ftl-price-book`) finds items, lookup (table `ftl-price-book`) fetches a code exactly. low_confidence means the result is only the closest entry, not a match. catalog_ref is a price-book code or null; never invent one.
@@ -62,6 +63,7 @@ skills:
     Fields of the output (the schema below has the exact types):
     - decision, project_type, reasoning (specific: which items and signals drove it, and what you excluded and why), confidence 0 to 1, missing_content (true when an attachment or section is missing, unreadable or the text is cut off).
     - matched_items: each with category (roller_guide, governor, car_safety, clutch, car_door_panel, door_operator, detector, power_supply, other), match exact or ambiguous, catalog_ref (price-book code or null), needs_engineering_review (true for every ambiguous item; car safeties are always ambiguous), a note, and evidence = doc_id, page (null if none) and the exact words of the document that request the item. No evidence, no item.
+    - requested_make, unit_groups (see 'Several unit groups'; always send them when you qualify); each matched item carries unit_group, the name of its group.
     - excluded_items: dropped candidates with the reason. reasons: the few reasons that settle the decision, each with a rule id (QUAL-001 is the general one, RT-018 an incomplete survey; null if none) and optionally a reference (doc_id, page, quote). rule_ids: every id you cite.
     - flags, deadline (as written or null), project_name, customer_name (the company that sent the RFQ; empty if not stated).
     - ai_insight: one sentence for the inbox row, about 100 characters, starting with Pursue (qualify), Skip (disqualify) or Review (needs_review), then the product(s) that decide it and the next step. No lists, no prices.
@@ -496,6 +498,7 @@ output:
               - string
               - 'null'
               description: Price-book code, or null.
+            unit_group: {"type": "string", "description": "name of the unit_groups entry this item is for."}
             needs_engineering_review:
               type: boolean
             note:
@@ -544,6 +547,8 @@ output:
           - path: note
             label: Note
             width: 15
+      requested_make: {"type": "string", "description": "One brand word: the make of the EXISTING equipment the request says it is for; '' when it does not say."}
+      unit_groups: {"type": "array", "description": "Every unit group the documents describe, requested or not.", "items": {"type": "object", "additionalProperties": false, "required": ["name", "existing_equipment", "door_type", "entrances", "doc_id", "page", "requested", "reason"], "properties": {"name": {"type": "string", "minLength": 1, "description": "The group as the documents name it, with its unit numbers; 'all units' when the documents do not split them."}, "existing_equipment": {"type": "string", "description": "Make and model of the EXISTING door operator and car-door equipment of this group, as its schedule states it; '' when not stated."}, "door_type": {"type": "string"}, "entrances": {"type": "string", "description": "Front and rear entrances as the schedule lists them."}, "doc_id": {"type": "string"}, "page": {"type": ["integer", "null"]}, "requested": {"type": "string", "enum": ["yes", "no", "unclear"]}, "reason": {"type": "string", "description": "The words or facts that settle requested."}}}, "x-display": {"section": "Elevator groups", "order": 1, "layout": "table", "label": "Elevator groups", "columns": [{"path": "name", "label": "Group"}, {"path": "requested", "label": "Requested", "format": "status"}, {"path": "existing_equipment", "label": "Existing equipment"}, {"path": "door_type", "label": "Door type"}, {"path": "entrances", "label": "Entrances"}, {"path": "page", "label": "Page", "format": "integer"}, {"path": "reason", "label": "Why"}]}}
       excluded_items:
         type: array
         items:
@@ -757,6 +762,30 @@ validators:
     3 and 4). Qualify needs a roller guide, governor, car safety, clutch, car door panel, or a cleanly
     matched operator plus detector pair.
   applies_to: decision
+- id: FTL-UNITS-LISTED
+  severity: error
+  when: "decision == 'qualify'"
+  expect: "dyn(unit_groups) != null && size(unit_groups) > 0"
+  message: "List every unit group the documents describe in unit_groups (use one entry 'all units' when they are not split)."
+  applies_to: unit_groups
+- id: FTL-UNITS-ITEM
+  severity: error
+  when: "dyn(unit_groups) != null && size(unit_groups) > 0"
+  expect: "matched_items.all(m, has(m.unit_group) && unit_groups.exists(g, g.name == m.unit_group && g.requested != 'no'))"
+  message: "Every matched item needs unit_group, naming a unit_groups entry whose requested is yes or unclear. An item of a group the request does not ask for belongs in excluded_items."
+  applies_to: unit_groups
+- id: FTL-UNITS-MAKE
+  severity: error
+  when: "dyn(unit_groups) != null && dyn(requested_make) != null && requested_make != '' && unit_groups.exists(g, g.existing_equipment.matches('(?i)' + requested_make))"
+  expect: "unit_groups.all(g, g.requested != 'yes' || g.existing_equipment.matches('(?i)' + requested_make))"
+  message: "The request names existing equipment of one make (requested_make). A group without that make cannot be requested 'yes': use no, or unclear if the request points at it for another reason. Do not change existing_equipment to clear this error."
+  applies_to: unit_groups
+- id: FTL-UNITS-UNCLEAR
+  severity: error
+  when: "dyn(unit_groups) != null && unit_groups.exists(g, g.requested == 'unclear')"
+  expect: "flags.exists(f, f == 'confirm_units')"
+  message: "A group with requested 'unclear' needs the flag confirm_units so a person confirms which units are meant."
+  applies_to: unit_groups
 - id: FTL-INSIGHT
   severity: error
   expect: 'size(ai_insight) <= 400 && ai_insight.startsWith(decision == ''qualify'' ? ''Pursue'' : decision

@@ -56,6 +56,7 @@ export interface CreateAgentInput {
   accepts: AgentAccepts
   name: string
   purpose: string
+  kind?: 'chat'
 }
 
 export interface CreatedAgent {
@@ -198,11 +199,18 @@ export const getAgentsOverview = async (): Promise<AgentOverviewItem[]> => {
   return (rows as Raw[]).map(normalizeOverviewItem)
 }
 
+// The screen's choice as the API takes it: a list of "text" and "documents".
+const ACCEPTED: Record<AgentAccepts, string[]> = {
+  both: ['text', 'documents'],
+  documents: ['documents'],
+  form: ['text'],
+}
+
 export const createAgent = async (
   input: CreateAgentInput,
 ): Promise<CreatedAgent> => {
   const { data } = await axiosV6({
-    data: input,
+    data: { ...input, accepts: ACCEPTED[input.accepts] },
     headers: tenantHeaders(),
     method: 'POST',
     url: `${BASE}/agents`,

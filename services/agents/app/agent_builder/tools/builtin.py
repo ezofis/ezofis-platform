@@ -85,6 +85,9 @@ async def submit_output(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
     errors = [i for i in issues if i.severity == "error"]
     warns = [i for i in issues if i.severity == "warn"]
     ctx.events.append({"kind": "validator", "response": {"accepted": not errors, "issues": [i.to_dict() for i in issues]}})
+    report = getattr(ctx.validator, "run_report", None)
+    if ctx.definition.kind == "chat" and not errors and report is not None:  # the screen needs passed apart from skipped
+        ctx.events[-1]["response"]["results"] = [r.to_dict() for r in (await report(final, ctx.validation_context())).results]
     if errors:
         return _reject(ctx, errors, warns)
     if final is not output:

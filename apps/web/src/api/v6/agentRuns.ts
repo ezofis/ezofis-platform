@@ -146,11 +146,13 @@ export const getInstanceAgentRuns = async (
   workflowId: number | string,
   instanceId: number | string,
   activityId?: string,
+  options?: { skipCancellation?: boolean },
 ): Promise<InstanceAgentRun[]> => {
   const { data } = await axiosV6({
     headers: tenantHeaders(),
     method: 'GET',
     params: activityId ? { activityId } : undefined,
+    skipCancellation: options?.skipCancellation,
     url: `/Workflows/${workflowId}/instances/${instanceId}/agent-runs`,
   })
   return Array.isArray(data?.runs) ? data.runs : []
@@ -235,10 +237,16 @@ export const rerunAgent = async (
     newDocIds?: string[]
   },
 ) => {
-  const out: { data: AgentRerunResponse | null; error: string } = {
+  const out: {
+    data: AgentRerunResponse | null
+    error: string
+    /** The connection gave up before an answer came; the re-run goes on in the API. */
+    stillRunning?: boolean
+  } = {
     data: null,
     error: '',
   }
+  const startedAt = Date.now()
   try {
     const { data } = await axiosV6({
       data: JSON.stringify(payload),
@@ -250,6 +258,10 @@ export const rerunAgent = async (
     out.data = data
   } catch (e) {
     out.error = errorText(e, 'The agent could not be re-run.')
+    const status = (e as { response?: { status?: number } })?.response?.status
+    // A gateway timeout, or a long call that was cut without any answer.
+    out.stillRunning =
+      status === 504 || (!status && Date.now() - startedAt > 30_000)
   }
   return out
 }

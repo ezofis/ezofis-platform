@@ -625,6 +625,38 @@ public class AgentBuilderControllerTests
     }
 
     [Fact]
+    public async Task DraftGet_CountsAWorkflowWhoseConversationalFormNamesTheAgent()
+    {
+        var chat = SaaSApp.Workflow.Domain.Entities.Workflow.Create(Tenant, "Purchase chat", null, SaaSApp.Workflow.Domain.Enums.TriggerType.Manual, UserId);
+        var plainForm = SaaSApp.Workflow.Domain.Entities.Workflow.Create(Tenant, "Classic form", null, SaaSApp.Workflow.Domain.Enums.TriggerType.Manual, UserId);
+        var broken = SaaSApp.Workflow.Domain.Entities.Workflow.Create(Tenant, "Broken form", null, SaaSApp.Workflow.Domain.Enums.TriggerType.Manual, UserId);
+        chat.SetInitiateLinks(null, "chat", UserId);
+        plainForm.SetInitiateLinks(null, "classic", UserId);
+        broken.SetInitiateLinks(null, "broken", UserId);
+        var form = (string layout) => "{\"settings\":{\"general\":{\"layout\":\"" + layout + "\",\"chatAgent\":\"Purchase-Chat\"}}}";
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection()
+            .AddSingleton(StubProxy.Create<IWorkflowRepository>((name, _) => name == "ListAsync"
+                ? Task.FromResult<IReadOnlyList<SaaSApp.Workflow.Domain.Entities.Workflow>>(new[] { broken, chat, plainForm }) : throw new NotSupportedException(name)))
+            .AddSingleton(StubProxy.Create<IWorkflowJsonStorageService>((name, _) => name == "GetWorkflowJsonAsync"
+                ? Task.FromResult<string?>("{\"Blocks\":[]}") : throw new NotSupportedException(name)))
+            .AddSingleton(StubProxy.Create<IFormJsonStorageService>((_, args) => (string)args[0]! switch
+            {
+                "chat" => Task.FromResult<string?>(form("CONVERSATIONAL")),
+                "classic" => Task.FromResult<string?>(form("CLASSIC")),
+                _ => throw new InvalidOperationException("storage down"),
+            }))
+            .BuildServiceProvider();
+        var client = new RecordingClient { Respond = _ => new AgentBuilderReply(200, "{\"etag\":\"v1-aa\"}") };
+        var content = Assert.IsType<ContentResult>(await Controller(client, new FakeAuthorizer(false, "edit"), services: services).DraftGet("purchase-chat", default));
+        using var doc = JsonDocument.Parse(content.Content!);
+        var used = doc.RootElement.GetProperty("used_by");
+        Assert.Equal(1, used.GetProperty("count").GetInt32());
+        var item = Assert.Single(used.GetProperty("items").EnumerateArray());
+        Assert.Equal("Purchase chat", item.GetProperty("workflow_name").GetString());
+        Assert.Equal("Conversational form", item.GetProperty("node_name").GetString());
+    }
+
+    [Fact]
     public async Task DraftGet_WithoutWorkflowServicesOrWhenTheyFail_UsedByIsNullAndTheViewStillAnswers()
     {
         var client = new RecordingClient { Respond = _ => new AgentBuilderReply(200, "{\"etag\":\"v1-aa\"}") };

@@ -64,14 +64,26 @@ def _canonical(definition: dict[str, Any]) -> dict[str, Any]:
     return d
 
 
-def shipped_definition(slug: str) -> dict[str, Any] | None:
-    from app.agent_builder.builtin import builtin_path
-    from app.agent_builder.catalog_api import STARTER_SLUGS
-    from app.agent_builder.definition import load_definition
+def _bundle(slug: str):
+    """The Staff console bundle that installs this agent, if any."""
+    from app.agent_builder.builtin.bundles import BUNDLES
 
-    if slug not in STARTER_SLUGS:
+    return next((b for b in BUNDLES.values() if b.agent_slug == slug), None)
+
+
+def _install_notes(slug: str) -> frozenset[str]:
+    """The version notes that mark a version as a copy EZOFIS installed: a catalogue starter, or a bundle (Staff console or its command)."""
+    bundle = _bundle(slug)
+    return frozenset({INSTALL_NOTE, *([f"{bundle.label} install", *bundle.import_notes] if bundle else [])})
+
+
+def shipped_definition(slug: str) -> dict[str, Any] | None:
+    from app.agent_builder.builtin import builtin_definition
+    from app.agent_builder.catalog_api import STARTER_SLUGS
+
+    if slug not in STARTER_SLUGS and _bundle(slug) is None:
         return None
-    d = load_definition(builtin_path(slug).read_text(encoding="utf-8"), "yaml").to_dict()
+    d = builtin_definition(slug).to_dict()  # a built-in may be one file or a directory
     d.pop("version", None)
     return d
 
@@ -83,24 +95,23 @@ async def _taken(repo: Any, agent_id: str) -> list[dict[str, Any]]:
     return value if isinstance(value, list) else []
 
 
-async def _base(repo: Any, agent_id: str) -> dict[str, Any] | None:
-    """The newest taken update that has since gone live, else the newest installed starter version."""
+async def _base(repo: Any, agent_id: str, slug: str) -> dict[str, Any] | None:
+    """What the tenant last got from EZOFIS: the newer of the last taken update that has since gone live and the last install."""
     versions = await repo.list_versions(agent_id)
     published = [v["number"] for v in versions if v["state"] in ("published", "retired")]
-    for entry in reversed(await _taken(repo, agent_id)):
-        if any(n >= entry["version"] for n in published):
-            return entry["definition"]
-    for v in sorted(versions, key=lambda x: x["number"], reverse=True):
-        if v.get("note") == INSTALL_NOTE:
-            return (await repo.get_version(str(v["id"])))["definition"]
-    return None
+    taken = next((e for e in reversed(await _taken(repo, agent_id)) if any(n >= e["version"] for n in published)), None)
+    notes = _install_notes(slug)
+    installed = max((v for v in versions if v.get("note") in notes), key=lambda v: v["number"], default=None)
+    if installed is not None and (taken is None or installed["number"] > taken["version"]):
+        return (await repo.get_version(str(installed["id"])))["definition"]
+    return taken["definition"] if taken else None
 
 
 async def compare(repo: Any, agent: dict[str, Any], head_definition: dict[str, Any], take: frozenset[str] = frozenset()) -> tuple[Any, dict[str, Any]]:
     """(merged definition or None, the view of the section)."""
     view: dict[str, Any] = {"available": False, "changes": [], "conflicts": []}
     shipped = shipped_definition(agent["slug"])
-    base = await _base(repo, str(agent["id"])) if shipped is not None else None
+    base = await _base(repo, str(agent["id"]), agent["slug"]) if shipped is not None else None
     if shipped is None or base is None:
         return None, view
     merged, changes, conflicts = merge(_canonical(base), _canonical(head_definition), shipped, take)

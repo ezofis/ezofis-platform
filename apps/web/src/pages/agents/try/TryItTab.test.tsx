@@ -381,11 +381,25 @@ describe('TryItTab', () => {
       mocks.api.start.mockResolvedValue(
         answer({ output: null, status: 'running' }),
       )
-      mocks.api.read.mockResolvedValue(answer({ summary: 'Finished now.' }))
+      mocks.api.read
+        .mockResolvedValueOnce(
+          answer({
+            output: null,
+            status: 'running',
+            steps: ['Looked up the order'],
+          }),
+        )
+        .mockResolvedValue(answer({ summary: 'Finished now.' }))
       renderTab()
       typeMessage('Hello.')
       await run()
       expect(screen.getByTestId('try-working')).toBeTruthy()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3000)
+      })
+      expect(screen.getByTestId('try-progress').textContent).toContain(
+        'Looked up the order',
+      )
       await act(async () => {
         await vi.advanceTimersByTimeAsync(3000)
       })

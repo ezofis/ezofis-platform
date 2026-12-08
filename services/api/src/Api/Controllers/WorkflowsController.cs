@@ -513,9 +513,11 @@ public sealed partial class WorkflowsController : ControllerBase
 
         try
         {
+            // Not the request's token: a gateway gives up on a long call after a few minutes, and the re-run must still finish and be
+            // saved on the request. The service bounds its own wait; the page picks the result up from the request's agent runs.
             var result = await _agentSteps.RerunAsync(
                 new AgentRerunRequest(tenantId.Value, userId.Value, workflowId, instanceId, request.ActivityId.Trim(), request.ConfirmMove, request.Overrides?.NodeNote, request.ExcludeDocIds, request.NewDocIds),
-                cancellationToken);
+                CancellationToken.None);
             if (!await CanSeeRunInternalsAsync(cancellationToken))
                 return Ok(AgentRunVisibility.RerunForViewer(result));
             return Ok(result);

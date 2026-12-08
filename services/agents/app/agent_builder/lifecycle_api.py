@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -56,6 +56,7 @@ class CreateBody(BaseModel):
     name: str
     purpose: str = ""
     accepts: list[str] = Field(default_factory=lambda: ["text"])
+    kind: Literal["decide", "chat"] = "decide"
 
 
 class ImportBody(BaseModel):
@@ -210,6 +211,19 @@ def blank_definition(slug: str, name: str, purpose: str, accepts: list[str]) -> 
     }
 
 
+def blank_chat_definition(slug: str, name: str, purpose: str) -> dict[str, Any]:
+    """A new chat agent: the platform supplies the filling instructions and the output, the builder says what the form is for."""
+    job = purpose or "Help the person raise a request."
+    return {
+        "agent": slug, "name": name, "description": purpose, "kind": "chat",
+        "model": {"source": "tenant_default", "params": {"temperature": 0, "max_tool_rounds": 6, "timeout_s": 90, "reasoning_effort": "low"}},
+        "instructions": f"Your job: {job}\n",
+        "tools": ["submit_output"],
+        "chat": {"max_follow_ups": 3},
+        "on_failure": {"max_repairs": 1, "outcome": "needs_review", "reason": "validator_errors"},
+    }
+
+
 def definition_counts(d: Any) -> dict[str, int]:
     return {"skills": len(d.skills), "rules": len(d.rules), "checks": len(d.validators),
             "tools": len(d.tools) + len(d.custom_tools or []) + len(d.http_tools or []) + len(d.agent_tools or []),
@@ -236,7 +250,8 @@ async def agent_create(tenant_id: str, request: Request, actor: Actor = Depends(
     wanted = slugify(name)
     slug = await free_slug(repo, wanted)
     try:
-        definition = load_definition(blank_definition(slug, name, purpose, accepts))
+        blank = blank_chat_definition(slug, name, purpose) if body.kind == "chat" else blank_definition(slug, name, purpose, accepts)
+        definition = load_definition(blank)
     except DefinitionError as exc:  # a name the definition format refuses: say which part
         raise refuse(422, "invalid", issues=definition_issues(exc)) from None
     agent, version = await create_with_draft(repo, actor, definition, name=name, purpose=purpose, note="Created")

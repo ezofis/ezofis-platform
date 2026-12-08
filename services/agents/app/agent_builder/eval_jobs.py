@@ -18,11 +18,14 @@ from typing import Any, Optional
 
 from app.agent_builder.evaluation.cases import EvalCase
 from app.agent_builder.evaluation.runner import EvalRunner, EvalSettings
+from app.agent_builder.evaluation.scoring import decision_value
 
 logger = logging.getLogger("orchestrator.agent_builder")
 
 EVAL_KIND = "qualifier"  # generic decision cases are scored by comparing the decision (scoring.evaluate_qualifier)
-RUN_INPUT_KEYS = ("message", "fields", "files")  # what a case may hand to the agent; tickets are not evaluated yet
+# What a case may hand to the agent; tickets are not evaluated yet. The last three belong to chat cases: the form to fill, the day
+# "next Friday" was said on, and the earlier turns.
+RUN_INPUT_KEYS = ("message", "fields", "files", "form", "today", "conversation")
 # Only files uploaded as sample files (the shape the API issues): a case can never make an evaluation read another document of the tenant.
 TEST_FILE_PATH_RE = re.compile(r"^agent-test/\d{4}/\d{2}/\d{2}/[0-9a-f]{32}_[A-Za-z0-9._\- ]{1,120}$")
 STALE_AFTER_S = 3 * 3600  # a "running" evaluation older than this is shown as stopped (its process most likely went away)
@@ -31,7 +34,7 @@ RUN_TIMEOUT_S = 900.0     # one run of one case; large documents take minutes
 
 
 def case_to_eval_case(row: dict[str, Any], set_name: str) -> EvalCase:
-    return EvalCase(case_id=str(row["id"]), kind=EVAL_KIND, inputs={k: v for k, v in (row.get("inputs") or {}).items() if k in RUN_INPUT_KEYS},
+    return EvalCase(case_id=str(row["id"]), kind=case_kind(row), inputs=prepare_case_inputs(row.get("inputs") or {}),
                     expected_accepted=row.get("expected_accepted") or None, tags=[str(t) for t in (row.get("tags") or [])], split="dev", set_name=set_name)
 
 
@@ -82,9 +85,16 @@ class FileCaseRunner:
             current_ocr.reset(ocr_token)
 
 
-def has_expected_decision(row: dict[str, Any]) -> bool:
-    e = row.get("expected_accepted") or {}
-    return bool(e.get("decision") or e.get("qualify"))
+def case_kind(row: dict[str, Any]) -> str:
+    """A case that carries a form is a chat case: it is judged on the fields filled, not on a decision."""
+    return "chat" if (row.get("inputs") or {}).get("form") else EVAL_KIND
+
+
+def can_be_judged(row: dict[str, Any]) -> bool:
+    expected = row.get("expected_accepted")
+    if case_kind(row) == "chat":
+        return isinstance(expected, dict) and isinstance(expected.get("values"), dict) and bool(expected["values"])
+    return bool(decision_value(expected))
 
 
 def prepare_case_inputs(inputs: dict[str, Any]) -> dict[str, Any]:

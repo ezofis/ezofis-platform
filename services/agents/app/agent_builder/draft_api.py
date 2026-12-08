@@ -38,8 +38,8 @@ logger = logging.getLogger("orchestrator.agent_builder")
 
 router = APIRouter(prefix="/internal/agent-builder", tags=["agent-builder-drafts"], dependencies=[Depends(require_key)])
 
-READ_SECTIONS = ("instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records", "limits", "starter_update")
-WRITE_SECTIONS = ("instructions", "skills", "rules", "checks", "formula_tools", "limits", "starter_update")
+READ_SECTIONS = ("instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records", "limits", "starter_update", "chat")
+WRITE_SECTIONS = ("instructions", "skills", "rules", "checks", "formula_tools", "limits", "starter_update", "chat")
 # "Reading limit": the token budget of one run, offered as named levels (smallest first). The highest a save may pick is the server's
 # ``agent_builder_max_reading_level``.
 READING_LEVELS = {"standard": 120_000, "large": 300_000, "very_large": 600_000}
@@ -211,6 +211,8 @@ async def section_value(repo: Any, version: dict[str, Any], section: str) -> Any
         return (await starter_updates.compare(repo, agent, version["definition"]))[1]
     if section == "limits":
         return limits_view(d.model.params.token_budget)
+    if section == "chat":
+        return d.chat.model_dump() if d.chat else {"max_follow_ups": 3} if d.kind == "chat" else None
     if section == "instructions":
         return {"text": d.instructions, "chars": len(d.instructions), "tokens_estimate": _tokens(d.instructions)}
     if section == "skills":
@@ -304,6 +306,11 @@ def build_candidate(head_definition: dict[str, Any], section: str, value: Any) -
         params["token_budget"] = READING_LEVELS[level]
         model["params"] = params
         raw["model"] = model
+    elif section == "chat":
+        n = value.get("max_follow_ups") if isinstance(value, dict) and set(value) == {"max_follow_ups"} else None
+        if raw.get("kind") != "chat" or not isinstance(n, int) or isinstance(n, bool) or not 0 <= n <= 10:
+            raise _refuse(422, "invalid", issues=[_issue("chat.max_follow_ups", "a chat agent takes 0 to 10 follow-up questions")])
+        raw["chat"] = {"max_follow_ups": n}
     elif section == "checks":  # the Checks editor (P4-4): checks_model.prepare_save recompiles builder checks and runs the import's static checks
         from app.agent_builder.checks_model import prepare_save
 
@@ -391,9 +398,13 @@ async def _editor_view(repo: Any, agent: dict[str, Any]) -> dict[str, Any]:
     head = await drafts.head(str(agent["id"]))
     live = await repo.get_version(str(agent["current_version_id"])) if agent.get("current_version_id") else None
     sections = {s: await section_value(repo, head, s) for s in READ_SECTIONS}
+    writable = list(WRITE_SECTIONS)
+    if sections["chat"] is None:  # only a chat agent has chat settings
+        del sections["chat"]
+        writable.remove("chat")
     return {"agent": {"slug": agent["slug"], "name": agent["name"], "kind": agent["kind"]}, "etag": etag_of(head),
             "head": _version_view(head, agent.get("current_version_id")), "live": _version_view(live, agent.get("current_version_id")) if live else None,
-            "pending_draft": head["state"] == "draft", "save": await save_mode(repo, agent), "writable_sections": list(WRITE_SECTIONS), "sections": sections}
+            "pending_draft": head["state"] == "draft", "save": await save_mode(repo, agent), "writable_sections": writable, "sections": sections}
 
 
 @router.get("/tenants/{tenant_id}/agents/{slug}/draft")

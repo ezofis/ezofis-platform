@@ -13,7 +13,8 @@ model:
     max_tool_rounds: 12
     timeout_s: 600
     # Output cap per call (reasoning tokens count against it). Three variants with line tables are the largest output.
-    max_tokens: 32000
+    # 16k leaves about 41k for input on a self-hosted model with a 57k context.
+    max_tokens: 16000
     # A run that has used this many tokens without an accepted output ends as a review. Estimate: 220k central, 400k high (large spec).
     token_budget: 450000
     # Cached input tokens (the fixed prompt re-sent every round, ~90% of the input) count a quarter towards the budget; the raw total is
