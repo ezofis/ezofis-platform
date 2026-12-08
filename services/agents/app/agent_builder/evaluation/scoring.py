@@ -54,6 +54,12 @@ def canon_decision(value: Any) -> Optional[str]:
     return _DECISION_ALIASES.get(s, s)
 
 
+def decision_value(d: Any) -> Any:
+    """What an answer (or an expected answer) decided: ``qualify``, ``decision`` or ``outcome`` (some agents answer with ``outcome``)."""
+    d = d or {}
+    return d.get("qualify") or d.get("decision") or d.get("outcome") or None
+
+
 def code_key(code: Any) -> str:
     """Normalised product code: upper-case alphanumerics only, trailing hand suffix ``LH``/``RH`` folded to ``L``/``R``."""
     c = re.sub(r"[^A-Z0-9]+", "", str(code or "").upper())
@@ -159,7 +165,7 @@ def _qualifier_view(obj: Any) -> dict[str, Any]:
 
 
 def _decision_of(d: dict[str, Any]) -> Optional[str]:
-    return canon_decision(d.get("qualify") or d.get("decision"))
+    return canon_decision(decision_value(d))
 
 
 @dataclass

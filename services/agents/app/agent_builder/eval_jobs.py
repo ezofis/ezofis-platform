@@ -18,6 +18,7 @@ from typing import Any, Optional
 
 from app.agent_builder.evaluation.cases import EvalCase
 from app.agent_builder.evaluation.runner import EvalRunner, EvalSettings
+from app.agent_builder.evaluation.scoring import decision_value
 
 logger = logging.getLogger("orchestrator.agent_builder")
 
@@ -83,8 +84,7 @@ class FileCaseRunner:
 
 
 def has_expected_decision(row: dict[str, Any]) -> bool:
-    e = row.get("expected_accepted") or {}
-    return bool(e.get("decision") or e.get("qualify"))
+    return bool(decision_value(row.get("expected_accepted")))
 
 
 def prepare_case_inputs(inputs: dict[str, Any]) -> dict[str, Any]:

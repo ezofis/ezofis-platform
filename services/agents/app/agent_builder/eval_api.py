@@ -26,6 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.agent_builder import eval_jobs, readiness, step_sentences
 from app.agent_builder.api import _body, _uuid, build_runner, get_actor, get_repo
 from app.agent_builder.api_common import DEFAULT_ROUTE_ACTIONS, ENDPOINT_ROUTES, Actor
+from app.agent_builder.evaluation.scoring import decision_value
 from app.agent_builder.run_panel_api import MAX_EXPECTED_BYTES, _clean_inputs, _clean_name, _size
 from app.config import get_settings
 from app.llm.gateway_admin import require_key
@@ -649,7 +650,7 @@ async def evalapi_start(tenant_id: str, slug: str, request: Request, actor: Acto
 
 # ------------------------------------------------------------------ results
 def plain_case_line(result: str, scores: dict[str, Any], diff: Optional[dict[str, Any]], expected: Optional[dict[str, Any]]) -> str:
-    want = (expected or {}).get("decision") or (expected or {}).get("qualify")
+    want = decision_value(expected)
     got = (scores.get("signature") or {}).get("decision")
     d = (diff or {}).get("decision") or {}
     if result == "right":
