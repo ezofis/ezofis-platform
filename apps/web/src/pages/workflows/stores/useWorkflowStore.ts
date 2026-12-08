@@ -23,6 +23,10 @@ import {
   isFilledValue,
   type WorkflowValidationErrors,
 } from '../utils/validateWorkflowSettings'
+import {
+  type ListReportButton,
+  parseListReportButtons,
+} from '../utils/listReportButtons'
 import { normalizeWorkflowUserIds } from '../utils/workflowRoles'
 
 export type PrefixSegment = { id: string; key: string; value: string | number }
@@ -109,6 +113,8 @@ type Store = {
   prefixSegments: PrefixSegment[]
   previewValues: string[]
   requestTabs: RequestTabConfig[]
+  /** `settings.general.listReportButtons`: report buttons on this workflow's request list. */
+  listReportButtons: ListReportButton[]
   requestTitleField: string | null
   /** Request title fields in order; the first one with a value is used. `requestTitleField` is the first. */
   requestTitleFields: string[]
@@ -163,6 +169,7 @@ type Store = {
   setPrefixSegments: (segments: PrefixSegment[]) => void
   setPreviewValues: (values: string[]) => void
   setRequestTabs: (tabs: RequestTabConfig[]) => void
+  setListReportButtons: (buttons: ListReportButton[]) => void
   setRequestTitleField: (field: string | null) => void
   setRequestTitleFields: (fields: string[]) => void
   setRequestTitleMode: (mode: RequestTitleMode) => void
@@ -206,6 +213,7 @@ const useWorkflowStore = create<Store>()((set) => ({
   multiForm: EMPTY_MULTI_FORM,
   prefixSegments: defaultPrefixSegments,
   previewValues: [],
+  listReportButtons: [],
   requestTabs: [],
   requestTitleField: null,
   requestTitleFields: [],
@@ -294,6 +302,10 @@ const useWorkflowStore = create<Store>()((set) => ({
       requestTabs = []
     }
 
+    const listReportButtons = parseListReportButtons(
+      legacyJson.settings?.general?.listReportButtons,
+    )
+
     const rawStatus =
       apiData?.publishOption ||
       apiData?.status ||
@@ -353,6 +365,7 @@ const useWorkflowStore = create<Store>()((set) => ({
       ),
       prefixSegments,
       previewValues,
+      listReportButtons,
       requestTabs,
       requestTitleField:
         requestTitleFieldsOf(legacyJson.settings?.general)[0] ?? null,
@@ -411,7 +424,8 @@ const useWorkflowStore = create<Store>()((set) => ({
       multiForm: EMPTY_MULTI_FORM,
       prefixSegments: defaultPrefixSegments,
       previewValues: [],
-      requestTabs: [],
+      listReportButtons: [],
+  requestTabs: [],
       requestTitleField: null,
       requestTitleFields: [],
       requestTitleMode: 'FIRST',
@@ -478,6 +492,7 @@ const useWorkflowStore = create<Store>()((set) => ({
     }),
   setPrefixSegments: (segments) => set({ prefixSegments: segments }),
   setPreviewValues: (values) => set({ previewValues: values }),
+  setListReportButtons: (buttons) => set({ listReportButtons: buttons }),
   setRequestTabs: (tabs) => set({ requestTabs: tabs }),
   setRequestTitleField: (field) =>
     set({ requestTitleField: field, requestTitleFields: field ? [field] : [] }),

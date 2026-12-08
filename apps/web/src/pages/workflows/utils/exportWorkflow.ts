@@ -544,6 +544,7 @@ export const exportWorkflow = (nodes: Node[], edges: Edge[]) => {
           credit: 0,
           required: false,
         },
+        listReportButtons: storeState.listReportButtons || [],
         previewValues: storeState.previewValues,
         processNumberPrefix: JSON.stringify(storeState.prefixSegments),
         requestTabs: storeState.requestTabs || [],
