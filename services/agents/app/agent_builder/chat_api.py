@@ -129,6 +129,7 @@ async def _run_turn(request: Request, tenant_id: str, actor: Actor, repo: Any, r
     kept = {k: v for k, v in ((output or {}).get("values") or {}).items() if k in known and k not in edited}
     shown = chat.turn_view(definition, form, {**(output or {}), "values": kept}, steps, max(answered, 1))
     shown["missing"] = chat.missing_fields(form, {**values, **kept})  # what the person already typed is not missing
+    shown["ask"] = chat.next_ask(shown["missing"], (output or {}).get("ask"))
     shown.pop("follow_ups_left")
     return turn, _view(row["id"], "done", number, left, **shown)
 

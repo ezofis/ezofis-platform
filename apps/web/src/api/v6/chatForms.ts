@@ -28,12 +28,22 @@ export interface ChatMessage {
   values?: Record<string, unknown>
 }
 
+export interface ChatMissing {
+  field: string
+  label: string
+  options?: string[]
+  row?: number
+  type?: string
+}
+
 export interface ChatTurn {
+  /** The one field the agent is asking for now. */
+  ask?: string | null
   checks: ChatCheck[]
   conversation: string
   follow_ups_left: number
   matches: ChatMatch[]
-  missing: { field: string; label: string }[]
+  missing: ChatMissing[]
   notes: { source?: string; text: string }[]
   reply: string
   status: 'done' | 'failed' | 'running'

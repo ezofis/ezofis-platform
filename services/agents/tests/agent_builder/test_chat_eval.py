@@ -127,3 +127,16 @@ def test_the_model_and_people_see_names_while_ids_are_stored(tryc):  # noqa: F81
     done = run_eval(c)  # the model answers 3 this time
     why = c.get(f"{AGENT}/evaluations/{done['id']}/cases/{case['id']}", headers=H).json()
     assert why["expected"] == {"values": {"Quantity": 2}} and why["got"] == {"values": {"Quantity": 3}}
+
+
+def test_one_field_is_asked_at_a_time_and_tappable_ones_first():
+    form = chat.parse_form([
+        {"id": "t", "label": "Title", "required": True},
+        {"id": "c", "label": "Category", "type": "choice", "options": ["A"], "required": True},
+    ])
+    missing = chat.missing_fields(form, {})
+    assert [m["field"] for m in missing] == ["c", "t"]
+    assert missing[0]["options"] == ["A"]
+    assert chat.next_ask(missing, "t") == "t"
+    assert chat.next_ask(missing, "gone") == "c"
+    assert chat.next_ask([], "t") is None
