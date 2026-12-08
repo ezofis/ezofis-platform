@@ -3548,11 +3548,11 @@ const QuestionSettings = ({
                   }
                 />
                 <SettingSwitchRow
+                  help='Show a small preview of an uploaded image, and a larger one on hover.'
+                  title='Show image thumbnails'
                   checked={Boolean(
                     activeQuestion.settings.specific.showImageThumbnails,
                   )}
-                  help='Show a small preview of an uploaded image, and a larger one on hover.'
-                  title='Show image thumbnails'
                   onChange={(v) =>
                     updateNested('specific', { showImageThumbnails: v })
                   }
@@ -4854,13 +4854,10 @@ const QuestionSettings = ({
                       </div>
                       <InputSwitch
                         checked={
-                          activeQuestion.settings.validation
-                            .isCalculationEnabled !== false
+                          activeQuestion.settings.specific.liveFormula !== false
                         }
                         onChange={(checked) =>
-                          updateNested('validation', {
-                            isCalculationEnabled: checked,
-                          })
+                          updateNested('specific', { liveFormula: checked })
                         }
                       />
                     </div>

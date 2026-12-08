@@ -393,9 +393,11 @@ export const formatCalculatedResult = (
   )
 }
 
+// The builder's "Live Formula" switch (on unless switched off). The old
+// `isCalculationEnabled` key is not read: V5 forms carry it as `false` on every
+// field, which left their calculated fields empty in V6.
 const isCalculationEnabled = (field: Question): boolean =>
-  field.settings?.validation?.isCalculationEnabled !== false &&
-  field.settings?.specific?.isCalculationEnabled !== false
+  field.settings?.specific?.liveFormula !== false
 
 const getDecimalPrecision = (field: FormulaFieldRef): number | undefined => {
   const specific = field.settings?.specific?.decimalPrecision
@@ -613,8 +615,7 @@ export const evaluateFormula = (
       // A blank number counts as 0 (as in V5), in table columns and on the
       // form alike. Throwing here would leave the calculated field empty.
       const blank =
-        rawVal == null ||
-        (typeof rawVal === 'string' && rawVal.trim() === '')
+        rawVal == null || (typeof rawVal === 'string' && rawVal.trim() === '')
       if (blank) return 0
       throw new Error('Missing or invalid field value')
     }
@@ -876,8 +877,10 @@ const formulaQuoteScope = (label: string) => {
 const formulaBaseLabel = (label: string) => {
   let compact = compactFormulaLabel(label)
   if (compact.startsWith('quote3')) compact = compact.slice('quote3'.length)
-  else if (compact.startsWith('quote2')) compact = compact.slice('quote2'.length)
-  else if (compact.startsWith('optional')) compact = compact.slice('optional'.length)
+  else if (compact.startsWith('quote2'))
+    compact = compact.slice('quote2'.length)
+  else if (compact.startsWith('optional'))
+    compact = compact.slice('optional'.length)
   else if (compact.startsWith('opt')) compact = compact.slice('opt'.length)
   else if (compact.startsWith('alternative'))
     compact = compact.slice('alternative'.length)

@@ -315,6 +315,8 @@ export interface Question {
       isSameMaster?: boolean
       isSearchField?: 'YES' | 'NO'
       listUsersByGroup?: string | string[]
+      /** Calculated field "Live Formula": recalculated as its sources change (on unless false). */
+      liveFormula?: boolean
       loginType?: string
       lookupMaster?: string
       masterFormColumn?: string
@@ -338,7 +340,6 @@ export interface Question {
       masterPreselectEnabled?: boolean
       masterPreselectSourceFieldId?: string
       masterSyncField?: string
-      showImageThumbnails?: boolean
       matrixColumnLabels?: string[]
       matrixColumns?: string[]
       matrixRowLabels?: string[]
@@ -382,6 +383,7 @@ export interface Question {
       shiftEndFieldId?: string
       shiftStartFieldId?: string
       showAllData?: boolean
+      showImageThumbnails?: boolean
       showMiddle?: boolean
       showOptionsWrapper?: boolean
       showStatusIndicator?: boolean
@@ -505,9 +507,10 @@ export interface Question {
               value: string
             }>
             timeFormat?: '12' | '24'
-            timeLimitType?: 'FROM_FIELDS' | 'MAX_TIME' | 'MIN_TIME' | 'NONE' | 'RANGE'
-            timeRangeStartFieldId?: string
+            timeLimitType?:
+              'FROM_FIELDS' | 'MAX_TIME' | 'MIN_TIME' | 'NONE' | 'RANGE'
             timeRangeEndFieldId?: string
+            timeRangeStartFieldId?: string
             verificationRequired?: boolean
           }
         }
