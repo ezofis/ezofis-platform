@@ -6106,6 +6106,12 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            },
+            "x-ezofis-lookup": {
+              "list": "/api/workflows",
+              "value": "id",
+              "label": "name",
+              "items": "items"
             }
           },
           {
