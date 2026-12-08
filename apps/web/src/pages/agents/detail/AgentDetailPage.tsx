@@ -1,7 +1,15 @@
 import { useLingui } from '@lingui/react/macro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import {
+  type CSSProperties,
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { getAgentsOverview, restoreAgent } from '@/api/v6/agentLifecycle'
 import { readinessKey } from '@/api/v6/agentReadiness'
 import Badge from '@/components/base/Badge'
@@ -21,6 +29,7 @@ import { agentBuilderKeys } from '@/pages/workflows/hooks/useAgentBuilder'
 import { agentDraftKey } from '@/pages/workflows/hooks/useAgentDraftEditor'
 import cn from '@/utils/cn'
 import { statusColor } from '../list/agentListModel'
+import TryItTab from '../try/TryItTab'
 import useAgentsModule from '../useAgentsModule'
 import {
   AgentDetailContext,
@@ -37,6 +46,16 @@ interface Props {
   slug: string
   tab: string
 }
+
+/** The tabs where you change the agent: a Try it panel sits beside them on wide screens. */
+const DOCK_TABS = new Set([
+  'instructions',
+  'skills',
+  'tables',
+  'checks',
+  'tools',
+])
+const DOCK_KEY = 'agent-try-dock'
 
 /**
  * Agent detail (`/agents/$slug/$tab`, design 3.3): header, publish-gate bar,
@@ -98,6 +117,69 @@ export default function AgentDetailPage({ slug, tab }: Props) {
   const gate = useAgentPublish(slug, afterPublish)
 
   const active = findAgentTab(tab)
+  const [dockOpen, setDockOpen] = useState(
+    () => localStorage.getItem(DOCK_KEY) !== 'closed',
+  )
+  // With the side panel open, the tab and the panel share one fixed-height row that fits the screen: the tab scrolls inside it, the panel stays put.
+  const dockRef = useRef<HTMLDivElement | null>(null)
+  const [dockHeight, setDockHeight] = useState<number>()
+  const toggleDock = useCallback(() => {
+    setDockOpen((open) => {
+      localStorage.setItem(DOCK_KEY, open ? 'closed' : 'open')
+      return !open
+    })
+  }, [])
+  const wantsDock =
+    dockOpen &&
+    Boolean(
+      active &&
+      DOCK_TABS.has(active.id) &&
+      (active.needs !== 'edit' || canEdit),
+    )
+  useEffect(() => {
+    if (!wantsDock) return
+    const fit = () => {
+      const el = dockRef.current
+      if (!el) return
+      // Fit inside the page's own scroll area (not the window), so the page never scrolls as well.
+      let scroller: HTMLElement | null = el.parentElement
+      while (
+        scroller &&
+        !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)
+      ) {
+        scroller = scroller.parentElement
+      }
+      const rect = el.getBoundingClientRect()
+      if (!scroller) {
+        setDockHeight(
+          Math.max(340, Math.round(window.innerHeight - rect.top - 16)),
+        )
+        return
+      }
+      const box = scroller.getBoundingClientRect()
+      const offset = rect.top - box.top + scroller.scrollTop
+      // Space the page keeps under the row (padding/margins of everything up to the scroll area).
+      let padBottom = 0
+      for (let n: HTMLElement | null = el; n; n = n.parentElement) {
+        const cs = getComputedStyle(n)
+        padBottom +=
+          (n === el ? 0 : parseFloat(cs.paddingBottom) || 0) +
+          (parseFloat(cs.marginBottom) || 0)
+        if (n === scroller) break
+      }
+      setDockHeight(
+        Math.max(340, Math.floor(scroller.clientHeight - padBottom - offset)),
+      )
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    // Banners above the tabs load later and push the panel down; re-fit when they do.
+    const timer = window.setInterval(fit, 400)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('resize', fit)
+    }
+  }, [wantsDock])
   const goToTab = useCallback(
     (next: string) =>
       void navigate({
@@ -221,6 +303,8 @@ export default function AgentDetailPage({ slug, tab }: Props) {
     needsFix.add('instructions')
   const TabBody = active?.Component
   const needsEdit = active?.needs === 'edit' && !canEdit
+  const dockable = Boolean(active && DOCK_TABS.has(active.id) && !needsEdit)
+  const docked = dockable && dockOpen
 
   return (
     <AgentDetailContext.Provider value={context}>
@@ -314,57 +398,113 @@ export default function AgentDetailPage({ slug, tab }: Props) {
           ) : null}
           <DraftBanners session={session} />
 
-          <Tabs
-            listClassName='flex-nowrap overflow-x-auto'
-            tabClassName='h-9'
-            value={active?.id ?? DEFAULT_AGENT_TAB}
-            onChange={(v) => v && goToTab(v)}
-          >
-            {AGENT_TABS.map((def) => (
-              <Tab
-                key={def.id}
-                value={def.id}
-                label={
-                  <span
-                    className={cn(
-                      'inline-flex items-center gap-1.5',
-                      needsFix.has(def.id) && 'text-orange-11',
-                    )}
-                  >
-                    {i18n._(def.label)}
-                    {needsFix.has(def.id) ? (
-                      <span className='rounded bg-orange-3 px-1.5 text-11 leading-4 font-medium text-orange-11'>
-                        {t`Fix`}
-                      </span>
-                    ) : null}
-                  </span>
-                }
-              />
-            ))}
-          </Tabs>
-
-          <div data-testid={`agent-tab-${active?.id ?? DEFAULT_AGENT_TAB}`}>
-            {needsEdit ? (
-              <EmptyState
-                description={t`You can see the results, not the text. Ask for edit rights to change this agent.`}
-                icon='lucide:eye'
-                title={t`View only`}
-              />
-            ) : TabBody ? (
-              <TabErrorBoundary
-                key={active.id}
-                fallback={
-                  <p className='p-4 text-13 text-red-11' role='alert'>
-                    {t`This tab could not be shown. The rest of the page still works. Reload the page to try again.`}
-                  </p>
-                }
+          <div className='flex items-center gap-3'>
+            <div className='min-w-0 flex-1'>
+              <Tabs
+                listClassName='flex-nowrap overflow-x-auto'
+                tabClassName='h-9'
+                value={active?.id ?? DEFAULT_AGENT_TAB}
+                onChange={(v) => v && goToTab(v)}
               >
-                <SectionsOpenByDefault.Provider value>
-                  <SectionsFlat.Provider value>
-                    <TabBody slug={slug} />
-                  </SectionsFlat.Provider>
-                </SectionsOpenByDefault.Provider>
-              </TabErrorBoundary>
+                {AGENT_TABS.map((def) => (
+                  <Fragment key={def.id}>
+                    {def.id === 'evaluation' ? (
+                      <span
+                        className='h-5 w-px shrink-0 self-center bg-gray-4'
+                        aria-hidden
+                      />
+                    ) : null}
+                    <Tab
+                      value={def.id}
+                      label={
+                        <span
+                          className={cn(
+                            'inline-flex items-center gap-1.5',
+                            needsFix.has(def.id) && 'text-orange-11',
+                          )}
+                        >
+                          {i18n._(def.label)}
+                          {needsFix.has(def.id) ? (
+                            <span className='rounded bg-orange-3 px-1.5 text-11 leading-4 font-medium text-orange-11'>
+                              {t`Fix`}
+                            </span>
+                          ) : null}
+                        </span>
+                      }
+                    />
+                  </Fragment>
+                ))}
+              </Tabs>
+            </div>
+            {dockable ? (
+              <Button
+                className='hidden shrink-0 xl:inline-flex'
+                color='gray'
+                data-testid='try-dock-toggle'
+                label={dockOpen ? t`Hide Try it` : t`Show Try it`}
+                size='xs'
+                variant='outline'
+                icon={
+                  dockOpen
+                    ? 'lucide:panel-right-close'
+                    : 'lucide:panel-right-open'
+                }
+                onClick={toggleDock}
+              />
+            ) : null}
+          </div>
+
+          <div
+            ref={dockRef}
+            className={cn(
+              docked &&
+                'xl:grid xl:h-[var(--dock-h)] xl:grid-cols-[minmax(0,1fr)_26rem] xl:items-stretch xl:gap-4',
+            )}
+            style={
+              docked && dockHeight
+                ? ({ '--dock-h': `${dockHeight}px` } as CSSProperties)
+                : undefined
+            }
+          >
+            <div
+              data-testid={`agent-tab-${active?.id ?? DEFAULT_AGENT_TAB}`}
+              className={cn(
+                'min-w-0',
+                docked &&
+                  'ez-scrollbar xl:h-full xl:min-h-0 xl:overflow-y-auto xl:pr-1',
+              )}
+            >
+              {needsEdit ? (
+                <EmptyState
+                  description={t`You can see the results, not the text. Ask for edit rights to change this agent.`}
+                  icon='lucide:eye'
+                  title={t`View only`}
+                />
+              ) : TabBody ? (
+                <TabErrorBoundary
+                  key={active.id}
+                  fallback={
+                    <p className='p-4 text-13 text-red-11' role='alert'>
+                      {t`This tab could not be shown. The rest of the page still works. Reload the page to try again.`}
+                    </p>
+                  }
+                >
+                  <SectionsOpenByDefault.Provider value>
+                    <SectionsFlat.Provider value>
+                      <TabBody slug={slug} />
+                    </SectionsFlat.Provider>
+                  </SectionsOpenByDefault.Provider>
+                </TabErrorBoundary>
+              ) : null}
+            </div>
+            {docked ? (
+              <aside
+                aria-label={t`Try it`}
+                className='mt-3 hidden min-h-0 xl:mt-0 xl:block'
+                data-testid='try-dock'
+              >
+                <TryItTab slug={slug} docked />
+              </aside>
             ) : null}
           </div>
         </div>

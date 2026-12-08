@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { useRef, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 import type { AgentTextItem, AgentTextMode } from '@/api/v6/agentDraft'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
@@ -18,6 +18,7 @@ import {
   newItem,
   parseMarkdownItem,
 } from '../../../utils/agentDraftModel'
+import { SectionsFlat } from './SettingsSection'
 
 interface Props {
   items: AgentTextItem[]
@@ -39,6 +40,10 @@ export default function AgentTextList({
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [importNote, setImportNote] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
+  // In the Agents tabs the card is the whole section: a plain form adds an item, and the list stays quiet.
+  const flat = useContext(SectionsFlat)
+  const [formOpen, setFormOpen] = useState(items.length === 0)
+  const [draft, setDraft] = useState({ body: '', name: '', when: '' })
   const noun = kind === 'skill' ? t`skill` : t`rule`
 
   const modeOptions: Array<{ id: AgentTextMode; name: string }> = [
@@ -59,6 +64,23 @@ export default function AgentTextList({
     const item = newItem(items, kind === 'skill' ? 'new-skill' : 'new-rule')
     onChange([...items, item])
     setOpenId(item.id)
+  }
+
+  const submitForm = () => {
+    const base = newItem(items, kind === 'skill' ? 'new-skill' : 'new-rule')
+    const when = draft.when.trim()
+    onChange([
+      ...items,
+      {
+        ...base,
+        body: draft.body.trim(),
+        description: when,
+        mode: kind === 'skill' && when ? 'on_demand' : 'always',
+        name: draft.name.trim(),
+      },
+    ])
+    setDraft({ body: '', name: '', when: '' })
+    setFormOpen(false)
   }
 
   const importFiles = async (files: FileList | null) => {
@@ -87,7 +109,7 @@ export default function AgentTextList({
 
   return (
     <div className='space-y-2' data-testid={`agent-${kind}-list`}>
-      {items.length === 0 ? (
+      {items.length === 0 && !flat ? (
         <p className='text-11 text-gray-9'>
           {kind === 'skill'
             ? t`No skills yet. A skill is a how-to the agent can follow.`
@@ -108,20 +130,19 @@ export default function AgentTextList({
               !item.enabled && 'opacity-70',
             )}
           >
-            <div className='flex items-center gap-2 px-2.5 py-1.5'>
+            <div className='flex items-center gap-2 px-3 py-2'>
               <button
                 aria-expanded={open}
-                className='flex min-w-0 flex-1 flex-col items-start text-left'
+                className='flex min-w-0 flex-1 flex-col items-start gap-0.5 text-left'
                 type='button'
                 onClick={() => setOpenId(open ? null : item.id)}
               >
-                <span className='max-w-full truncate text-12 font-medium text-gray-12'>
+                <span className='max-w-full truncate text-13 leading-5 font-medium text-gray-13'>
                   {item.name || t`(no name)`}
                 </span>
-                <span className='max-w-full truncate text-11 text-gray-9'>
+                <span className='max-w-full truncate text-12 leading-4 text-gray-10'>
                   {modeOptions.find((m) => m.id === item.mode)?.name}
-                  {' · '}
-                  {itemTokens(item)} {t`tokens`}
+                  {flat ? null : ` · ${itemTokens(item)} ${t`tokens`}`}
                   {item.description ? ` · ${item.description}` : ''}
                 </span>
               </button>
@@ -243,21 +264,82 @@ export default function AgentTextList({
         )
       })}
 
+      {flat && formOpen ? (
+        <div className='space-y-3' data-testid={`agent-${kind}-form`}>
+          <InputText
+            disabled={disabled}
+            label={kind === 'skill' ? t`Skill name` : t`Rule name`}
+            value={draft.name}
+            placeholder={
+              kind === 'skill'
+                ? t`e.g. Contracts in another language`
+                : t`e.g. Never guess a date`
+            }
+            onChange={(value) => setDraft((d) => ({ ...d, name: value }))}
+          />
+          {kind === 'skill' ? (
+            <InputText
+              disabled={disabled}
+              label={t`When to use it`}
+              placeholder={t`e.g. The contract is not in English`}
+              value={draft.when}
+              onChange={(value) => setDraft((d) => ({ ...d, when: value }))}
+            />
+          ) : null}
+          <InputTextarea
+            disabled={disabled}
+            label={kind === 'skill' ? t`Steps` : t`The rule`}
+            minRows={4}
+            resize='vertical'
+            value={draft.body}
+            autosize
+            placeholder={
+              kind === 'skill'
+                ? t`1. Translate the key clauses
+2. Then follow the normal rules`
+                : t`e.g. If the effective date is missing, send the contract to a person.`
+            }
+            onChange={(value) => setDraft((d) => ({ ...d, body: value }))}
+          />
+        </div>
+      ) : null}
+
       <div className='flex flex-wrap gap-2'>
+        {flat && formOpen ? (
+          <>
+            <Button
+              data-testid={`agent-${kind}-submit`}
+              disabled={disabled || !draft.name.trim() || !draft.body.trim()}
+              label={kind === 'skill' ? t`Add skill` : t`Add rule`}
+              size='sm'
+              onClick={submitForm}
+            />
+            {items.length > 0 ? (
+              <Button
+                color='gray'
+                label={t`Cancel`}
+                size='sm'
+                variant='ghost'
+                onClick={() => setFormOpen(false)}
+              />
+            ) : null}
+          </>
+        ) : (
+          <Button
+            color='gray'
+            disabled={disabled}
+            label={kind === 'skill' ? t`+ Add skill` : t`+ Add rule`}
+            size='sm'
+            variant='outline'
+            onClick={flat ? () => setFormOpen(true) : add}
+          />
+        )}
         <Button
           color='gray'
           disabled={disabled}
-          label={kind === 'skill' ? t`+ Add skill` : t`+ Add rule`}
+          label={flat ? t`Import` : t`Import from files`}
           size='sm'
-          variant='outline'
-          onClick={add}
-        />
-        <Button
-          color='gray'
-          disabled={disabled}
-          label={t`Import from files`}
-          size='sm'
-          variant='ghost'
+          variant={flat ? 'outline' : 'ghost'}
           onClick={() => fileRef.current?.click()}
         />
         <input

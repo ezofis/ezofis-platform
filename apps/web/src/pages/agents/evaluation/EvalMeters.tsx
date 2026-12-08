@@ -10,6 +10,11 @@ interface MeterProps {
   ok: boolean
   testId: string
   value: string
+  /** Where the meter is now and where it has to be (0..1); only for share meters. */
+  measure?: {
+    needed: null | number | undefined
+    value: null | number | undefined
+  }
 }
 
 /**
@@ -41,6 +46,10 @@ export default function EvalMeters({
         ok={m.correctDecisions.ok}
         testId='eval-meter-correct'
         value={percent(m.correctDecisions.value)}
+        measure={{
+          needed: m.correctDecisions.threshold,
+          value: m.correctDecisions.value,
+        }}
       />
       <Meter
         detail={t`${importantNeeded} needed, ${importantCount} important cases`}
@@ -48,6 +57,10 @@ export default function EvalMeters({
         ok={m.importantCases.ok}
         testId='eval-meter-important'
         value={percent(m.importantCases.value)}
+        measure={{
+          needed: m.importantCases.threshold,
+          value: m.importantCases.value,
+        }}
       />
       <Meter
         detail={t`At least ${minimum} for a first version`}
@@ -60,28 +73,67 @@ export default function EvalMeters({
   )
 }
 
-function Meter({ detail, label, ok, testId, value }: MeterProps) {
+function Meter({ detail, label, measure, ok, testId, value }: MeterProps) {
+  const { t } = useLingui()
+  // A share that was never measured is not a failure: show it as waiting, not red.
+  const waiting = measure ? measure.value == null : false
+  const fill = Math.min(100, Math.max(0, (measure?.value ?? 0) * 100))
+  const mark = measure?.needed == null ? null : measure.needed * 100
   return (
     <div
       data-ok={ok}
       data-testid={testId}
       className={cn(
-        'space-y-1 rounded-xl border p-3',
-        ok ? 'border-green-4 bg-green-2' : 'border-red-4 bg-red-2',
+        'flex flex-col gap-1 rounded-xl border p-3',
+        waiting
+          ? 'border-gray-4 bg-gray-2'
+          : ok
+            ? 'border-green-4 bg-green-2'
+            : 'border-red-4 bg-red-2',
       )}
     >
-      <div className='flex items-center gap-1.5 text-12 text-gray-11'>
+      <div className='flex items-center gap-1.5 text-12 font-medium text-gray-11'>
         <Icon
-          name={ok ? 'lucide:circle-check' : 'lucide:circle-x'}
           className={cn(
             'size-4 shrink-0',
-            ok ? 'text-green-11' : 'text-red-11',
+            waiting ? 'text-gray-9' : ok ? 'text-green-11' : 'text-red-11',
           )}
+          name={
+            waiting
+              ? 'lucide:circle-dashed'
+              : ok
+                ? 'lucide:circle-check'
+                : 'lucide:circle-x'
+          }
         />
         <span>{label}</span>
       </div>
-      <div className='text-20 font-semibold text-gray-12'>{value}</div>
-      <div className='text-12 text-gray-10'>{detail}</div>
+      <div className='text-20 leading-7 font-semibold text-gray-13'>
+        {value}
+      </div>
+      {measure ? (
+        <div
+          className='relative h-1.5 overflow-hidden rounded-full bg-gray-4'
+          aria-hidden
+        >
+          <div
+            style={{ width: `${fill}%` }}
+            className={cn(
+              'h-full rounded-full',
+              ok ? 'bg-green-9' : 'bg-red-9',
+            )}
+          />
+          {mark != null ? (
+            <div
+              className='absolute inset-y-0 w-0.5 bg-gray-12'
+              style={{ left: `${mark}%` }}
+            />
+          ) : null}
+        </div>
+      ) : null}
+      <div className='text-12 leading-4 text-gray-10'>
+        {waiting ? t`Measured after a run. ${detail}` : detail}
+      </div>
     </div>
   )
 }

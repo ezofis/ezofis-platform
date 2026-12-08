@@ -15,6 +15,7 @@ vi.mock('@/components/base/icon/Icon', () => ({ default: () => null }))
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
   useNavigate: () => mocks.navigate,
+  useSearch: () => ({}),
 }))
 vi.mock('../useAgentsModule', () => ({
   default: () => ({ can: mocks.can, isLoading: false, visible: true }),
