@@ -45,7 +45,7 @@ from app.global_search.sql_search import (
 
 logger = logging.getLogger("orchestrator.global_search.records")
 
-DEFAULT_TABLE_LIMIT = 12
+DEFAULT_TABLE_LIMIT = 80  # a tenant with many workflows has many form tables
 DEFAULT_ROW_CAP = 500
 
 _EZFB_RE = re.compile(r"^ezfb_(.+)_items$", re.I)
@@ -98,6 +98,7 @@ class FormRecord:
     status_label: str = ""
     workflow: str = ""  # set for workflow requests (tickets)
     suffix: str = ""  # workflow table suffix (requests only)
+    search_text: str = ""  # every value on the request's form, for text and vendor filters
 
     def details(self, limit: int = 40) -> dict[str, str]:
         """A few labelled fields so the answer can speak to dates, terms, etc."""
@@ -266,6 +267,8 @@ def _matches(rec: FormRecord, flt: RecordFilter, today: date) -> bool:
         "vendor": rec.vendor,
         "text": " ".join(str(v) for v in rec.fields.values() if v not in (None, "")),
     }[flt.field].casefold()
+    if flt.field in {"text", "vendor"} and rec.search_text:
+        haystack = f"{haystack} {rec.search_text.casefold()}"
     needle = value.casefold()
     if not needle:
         return True
@@ -745,7 +748,7 @@ async def enrich_request_details(db: Any, records: list[FormRecord]) -> None:
             by_suffix.setdefault(r.suffix, {})[r.record_id.replace("-", "").lower()] = r
     if not by_suffix:
         return
-    ezfb = {name.lower(): (schema, name) for schema, name in await find_ezfb_tables(db, limit=60)}
+    ezfb = {name.lower(): (schema, name) for schema, name in await find_ezfb_tables(db, limit=200)}
     for suffix, wanted in by_suffix.items():
         located = await find_table(db, (f"process_form_{suffix}",), prefer_schemas=("workflow", "dbo", "public"))
         if located is None:
@@ -799,6 +802,7 @@ async def enrich_request_details(db: Any, records: list[FormRecord]) -> None:
                 labelled = {
                     labels.get(str(c).lower(), str(c)): v for c, v in data.items() if str(c).lower() not in _SYSTEM_COLUMNS
                 }
+                rec.search_text = " ".join(str(v) for v in labelled.values() if v not in (None, ""))
                 _apply_highlights(rec, pick_highlights(labelled))
 
 
@@ -893,17 +897,34 @@ async def query_records(
         reqs, totals, req_capped = await fetch_request_records(
             db, name_filter=workflow_filters[0].value, row_cap=row_cap
         )
+        # A supplier, amount or due date lives on the request's form, so read the forms before filtering on them.
+        needs_form = any(f.field not in {"workflow", "status"} for f in filters)
+        if needs_form:
+            await enrich_request_details(db, reqs)
         matched = apply_filters(reqs, filters, today)
+        widened = False
+        if needs_form and not matched:
+            # The workflow was probably a guess ("invoice" is not one workflow's name): look in all of them.
+            others = [f for f in filters if f.field != "workflow"]
+            all_reqs, all_totals, all_capped = await fetch_request_records(db, row_cap=row_cap)
+            await enrich_request_details(db, all_reqs)
+            found = apply_filters(all_reqs, others, today)
+            if found:
+                reqs, totals, req_capped, matched, filters, widened = all_reqs, all_totals, all_capped, found, others, True
         matched.sort(key=lambda r: (r.created_sort(), r.number), reverse=True)
         shown = matched[: max(1, limit)]
-        await enrich_request_details(db, shown)
+        if not needs_form:
+            await enrich_request_details(db, shown)
         computed = summarize(matched, reqs, filters, today)
         only_workflow = all(f.field == "workflow" for f in filters)
         if only_workflow and totals:
             computed["count"] = sum(totals.values())  # exact, not limited by the row cap
         computed["by_workflow"] = totals
+        if widened:
+            computed["searched_all_workflows"] = True
+        names = sorted({r.workflow for r in matched}) if widened else sorted(totals)
         return RecordQueryResult(
-            records=shown, scanned=len(reqs), with_due_date=0, forms=sorted(totals),
+            records=shown, scanned=len(reqs), with_due_date=0, forms=names,
             capped=req_capped and not only_workflow, computed=computed, filters=list(filters),
         )
     all_records, forms, capped = await fetch_form_records(db, table_limit=table_limit, row_cap=row_cap)
