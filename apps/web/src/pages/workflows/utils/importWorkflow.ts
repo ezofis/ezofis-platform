@@ -451,6 +451,7 @@ export const importWorkflow = (
           const initiator = readInitiatorSettings(block.settings)
           return {
             ...initiator,
+            rowSubWorkflow: block.settings?.rowSubWorkflow,
             subWorkflowName: initiator.workflowInitiator
               ? String(block.settings?.subWorkflowName || '')
               : '',

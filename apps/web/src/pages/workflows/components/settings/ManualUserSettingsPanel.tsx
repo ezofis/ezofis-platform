@@ -161,6 +161,10 @@ export default function ManualUserSettingsPanel({
   const [fieldOptions, setFieldOptions] = useState<Option[]>([])
   const previewOn = useSamplePreviewOn()
   const workflowId = useWorkflowStore((s) => s.workflowId)
+  // Table fields and their columns, for "Start a sub-workflow for each row".
+  const [tableOptions, setTableOptions] = useState<
+    (Option & { columns: Option[] })[]
+  >([])
   // Form panels (sections) and their fields, so Security rules can pick a whole panel.
   const [panelOptions, setPanelOptions] = useState<PanelOption[]>([])
   // The subset of fields that can hold assignee emails, for dynamic-user routing.
@@ -190,6 +194,7 @@ export default function ManualUserSettingsPanel({
         const panelList: PanelOption[] = []
         const emailOptions: Option[] = []
         const noEmailOptionIds: string[] = []
+        const tables: (Option & { columns: Option[] })[] = []
         panels.forEach((panel: any, panelIndex: number) => {
           const fieldIds: string[] = []
           ;(panel?.fields || []).forEach((field: any) => {
@@ -202,6 +207,14 @@ export default function ManualUserSettingsPanel({
               name: field.label || field.type,
             }
             options.push(option)
+            if (['TABLE', 'DYNAMIC_TABLE'].includes(String(field.type))) {
+              tables.push({
+                ...option,
+                columns: (field.settings?.specific?.tableColumns || []).map(
+                  (c: any) => ({ id: String(c.id), name: c.name || c.label || c.id }),
+                ),
+              })
+            }
             // Dynamic User lists every field that holds a value, hidden ones
             // included: a hidden or plain text field can carry the email too.
             if (
@@ -222,6 +235,7 @@ export default function ManualUserSettingsPanel({
         })
         if (!cancelled) {
           setFieldOptions(options)
+          setTableOptions(tables)
           setPanelOptions(panelList)
           setEmailFieldOptions(emailOptions)
           setNoEmailOptionFieldIds(noEmailOptionIds)
@@ -462,7 +476,11 @@ export default function ManualUserSettingsPanel({
     />
   )
   const workflowInitiatorTab = (
-    <WorkflowInitiatorTab nodeData={nodeData} updateNodeData={updateNodeData} />
+    <WorkflowInitiatorTab
+      nodeData={nodeData}
+      tableOptions={tableOptions}
+      updateNodeData={updateNodeData}
+    />
   )
   const generatePdfTemplate = (
     <div className='space-y-3 rounded-xl bg-surface p-4 shadow-sm'>
