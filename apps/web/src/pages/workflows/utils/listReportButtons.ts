@@ -21,7 +21,8 @@ export const parseListReportButtons = (raw: unknown): ListReportButton[] => {
   }
   if (!Array.isArray(list)) return []
   return list
-    .map((entry: any, index): ListReportButton | null => {
+    .map((raw: unknown, index): ListReportButton | null => {
+      const entry = (raw ?? {}) as Record<string, unknown>
       const label = String(entry?.label ?? '').trim()
       const reportId = String(entry?.reportId ?? '').trim()
       if (!label || !reportId) return null
