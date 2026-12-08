@@ -12,7 +12,8 @@ pnpm dev              # vite dev server on port 3000 (alias: pnpm start)
 pnpm build            # vite build && tsc
 pnpm serve            # preview a production build
 pnpm test             # vitest run (no test files currently exist in src/)
-pnpm type-check        # tsc -b
+pnpm type-check        # tsc -b (full check, ~5 min locally; no cache) — CI runs this
+pnpm type-check:fast   # incremental, cached in node_modules/.cache (~25 s when little changed, ~3 min cold)
 pnpm lint             # eslint . --fix
 pnpm format           # prettier . --write
 pnpm pre-commit       # type-check + lint + format, in order
@@ -23,6 +24,8 @@ pnpm scan             # npx react-scan against localhost:3000 (must be already r
 ```
 
 To run a single test file: `pnpm exec vitest run path/to/file.test.ts`.
+
+**Do not run `type-check` / `tsc` after each edit** — it is too slow for the dev loop. While iterating, rely on the editor/Vite, `pnpm exec eslint <changed files>` and the single related test. Run `pnpm type-check:fast` once, only when the user says the work is ready for a PR (CI `tsc -b` is the final gate before merge).
 
 ## Architecture
 
