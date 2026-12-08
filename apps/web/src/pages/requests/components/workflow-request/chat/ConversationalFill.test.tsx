@@ -104,7 +104,12 @@ describe('ConversationalFill', () => {
       follow_ups_left: 3,
       matches: [],
       missing: [
-        { field: 'category', label: 'Category', options: ['Hardware'], type: 'choice' },
+        {
+          field: 'category',
+          label: 'Category',
+          options: ['Hardware'],
+          type: 'choice',
+        },
         { field: 'title', label: 'Title', type: 'text' },
       ],
       notes: [],

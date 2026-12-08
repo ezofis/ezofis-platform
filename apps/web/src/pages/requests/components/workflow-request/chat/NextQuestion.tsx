@@ -47,16 +47,46 @@ export default function NextQuestion({ after, question, onAnswer }: Props) {
       <div className='flex flex-wrap gap-2'>
         {type === 'boolean' ? (
           <>
-            <Button label={t`Yes`} size='sm' variant='outline' onClick={() => onAnswer(true, t`Yes`)} />
-            <Button label={t`No`} size='sm' variant='outline' onClick={() => onAnswer(false, t`No`)} />
+            <Button
+              label={t`Yes`}
+              size='sm'
+              variant='outline'
+              onClick={() => onAnswer(true, t`Yes`)}
+            />
+            <Button
+              label={t`No`}
+              size='sm'
+              variant='outline'
+              onClick={() => onAnswer(false, t`No`)}
+            />
           </>
         ) : null}
         {type === 'date' ? (
           <>
-            <Button label={t`Tomorrow`} size='sm' variant='outline' onClick={() => onAnswer(inDays(1), t`Tomorrow`)} />
-            <Button label={t`In a week`} size='sm' variant='outline' onClick={() => onAnswer(inDays(7), t`In a week`)} />
-            <Button label={t`In two weeks`} size='sm' variant='outline' onClick={() => onAnswer(inDays(14), t`In two weeks`)} />
-            <InputDate aria-label={label} placeholder={t`Pick a date`} value={null} onChange={pickDate} />
+            <Button
+              label={t`Tomorrow`}
+              size='sm'
+              variant='outline'
+              onClick={() => onAnswer(inDays(1), t`Tomorrow`)}
+            />
+            <Button
+              label={t`In a week`}
+              size='sm'
+              variant='outline'
+              onClick={() => onAnswer(inDays(7), t`In a week`)}
+            />
+            <Button
+              label={t`In two weeks`}
+              size='sm'
+              variant='outline'
+              onClick={() => onAnswer(inDays(14), t`In two weeks`)}
+            />
+            <InputDate
+              aria-label={label}
+              placeholder={t`Pick a date`}
+              value={null}
+              onChange={pickDate}
+            />
           </>
         ) : null}
         {options.length <= MAX_BUTTONS || many
@@ -71,15 +101,19 @@ export default function NextQuestion({ after, question, onAnswer }: Props) {
             ))
           : null}
         {picked.length ? (
-          <Button label={t`Done`} size='sm' onClick={() => onAnswer(picked, picked.join(', '))} />
+          <Button
+            label={t`Done`}
+            size='sm'
+            onClick={() => onAnswer(picked, picked.join(', '))}
+          />
         ) : null}
       </div>
       {options.length > MAX_BUTTONS && !many ? (
         <InputSelect
-          options={options.map((name) => ({ id: name, label: name, name, value: name }) as any)}
+          options={options.map((name) => ({ id: name, name }))}
           placeholder={t`Choose one`}
           value={null}
-          onChange={(option: any) => option && choose(String(option.id))}
+          onChange={(option) => option && choose(option.name)}
         />
       ) : null}
       {after > 0 ? (

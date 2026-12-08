@@ -170,7 +170,9 @@ export default function useChatFill(options: Options) {
         m.row === undefined &&
         isEmpty(latest.current.formModel[m.field] ?? filled.current[m.field]),
     )
-    .sort((a, b) => Number(b.field === turn?.ask) - Number(a.field === turn?.ask))
+    .sort(
+      (a, b) => Number(b.field === turn?.ask) - Number(a.field === turn?.ask),
+    )
 
   /** A tapped answer fills the field at once, without asking the agent. */
   const answer = (
