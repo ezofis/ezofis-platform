@@ -7,11 +7,13 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using SaaSApp.Api.AgentBuilder;
 using SaaSApp.Api.Services;
+using SaaSApp.Api.Services.ChatForms;
 using SaaSApp.BlobStorage;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Security;
 using SaaSApp.Workflow.Application.Contracts;
 using SaaSApp.Workflow.Application.Workflows;
+using SaaSApp.Workflow.Application.Workflows.AgentUse;
 
 namespace SaaSApp.Api.Controllers;
 
@@ -665,8 +667,30 @@ public sealed partial class AgentBuilderController : ControllerBase
     [GeneratedRegex(@"^v\d{1,9}-[0-9a-f]{0,16}$")]
     private static partial Regex EtagPattern();
 
+    private const string ChatFormStepName = "Conversational form";
+
     /// <summary>
-    /// Workflows with an Agent node on this agent (counted per workflow). Null when it could not be read (the panel then says so rather than
+    /// True when the workflow's start form has the Conversational layout and names this agent. A form that cannot be read counts as not
+    /// using it, so one bad form does not hide the agent steps of every workflow.
+    /// </summary>
+    private async Task<bool> ChatFormUsesAsync(string? formId, string slug, CancellationToken cancellationToken)
+    {
+        var forms = _services.GetService<IFormJsonStorageService>();
+        if (forms == null || string.IsNullOrWhiteSpace(formId))
+            return false;
+        try
+        {
+            return string.Equals(ChatFormDescriber.AgentOf(await forms.GetFormJsonAsync(formId, cancellationToken)), slug, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Agent Builder: could not read form {FormId} to see whether it uses agent {Slug}", formId, slug);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Workflows with an Agent node on this agent, or a conversational start form that names it (counted per workflow). Null when it could not be read (the panel then says so rather than
     /// showing 0). Reads the stored designer JSON of each workflow of the tenant, at most <see cref="UsedByMaxWorkflows"/>; the list shows
     /// <see cref="UsedByMaxItems"/> items, the count is exact within that limit.
     /// </summary>
@@ -685,11 +709,26 @@ public sealed partial class AgentBuilderController : ControllerBase
                 var json = await storage.GetWorkflowJsonAsync(workflow.Id, cancellationToken);
                 var nodes = WorkflowAgentNodeJson.ReadAll(json)
                     .Where(n => string.Equals(n.Value.AgentSlug, slug, StringComparison.OrdinalIgnoreCase)).ToList();
-                if (nodes.Count == 0)
+                var chatForm = nodes.Count == 0 && await ChatFormUsesAsync(workflow.FormId, slug, cancellationToken);
+                if (nodes.Count == 0 && !chatForm)
                     continue;
                 count++;
                 if (items.Count >= UsedByMaxItems)
                     continue;
+                if (chatForm)
+                {
+                    // A conversational form always runs the published version.
+                    items.Add(new JsonObject
+                    {
+                        ["workflow_id"] = workflow.Id.ToString("D"),
+                        ["workflow_name"] = workflow.Name,
+                        ["node_name"] = ChatFormStepName,
+                        ["version_policy"] = AgentVersionPolicies.Latest,
+                        ["pinned_version"] = null,
+                    });
+                    continue;
+                }
+
                 var first = nodes[0];
                 items.Add(new JsonObject
                 {

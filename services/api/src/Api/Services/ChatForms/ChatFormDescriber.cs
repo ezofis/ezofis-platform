@@ -38,13 +38,20 @@ public static class ChatFormDescriber
         ["MULTI_SELECT"] = "multi_choice", ["MULTIPLE_CHOICE"] = "multi_choice", ["TABLE"] = "table", ["DYNAMIC_TABLE"] = "table",
     };
 
+    /// <summary>The chat agent a stored form names, or null when it does not use the Conversational layout or names none.</summary>
+    public static string? AgentOf(string? formJson)
+    {
+        var general = (Unwrap(Parse(formJson))?["settings"] as JsonObject)?["general"] as JsonObject;
+        return string.Equals(RequestDesignRules.Str(general, "layout"), Layout, StringComparison.OrdinalIgnoreCase)
+            ? RequestDesignRules.Str(general, "chatAgent")
+            : null;
+    }
+
     /// <summary>Null when the form does not use the Conversational layout, names no agent or has nothing to fill.</summary>
     public static ChatFormDescription? Describe(string? formJson, string? workflowJson, Guid userId)
     {
         var form = Unwrap(Parse(formJson));
-        var general = (form?["settings"] as JsonObject)?["general"] as JsonObject;
-        var slug = RequestDesignRules.Str(general, "chatAgent");
-        if (slug is null || !string.Equals(RequestDesignRules.Str(general, "layout"), Layout, StringComparison.OrdinalIgnoreCase))
+        if (AgentOf(formJson) is not { } slug)
             return null;
 
         var start = Objects(RequestDesignRules.Root(workflowJson)?["blocks"])
