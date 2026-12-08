@@ -294,6 +294,10 @@ required_tools: [derive_variant]     # optional, default []
 - `submit_output` is refused until every listed tool has returned a result (not an error) at least once in the run. The tool result says which tools are missing and what to do; the trace shows a step with `request.event = "required_tools"` (`missing`, `called`). The system prompt tells the model about the gate.
 - A refusal is NOT a repair round (the repair budget is for bad outputs). It is bounded instead: after `2 + len(required_tools)` refusals the run ends in `review` with reason `required_tools_missing`. On the last forced round the missing tools are still offered together with `submit_output`.
 
+## Object arguments sent as JSON text
+
+Some models (small self-hosted ones above all) send an object or list argument as JSON *text*, e.g. `{"output": "{\"decision\": ...}"}`. Before the schema check, `ToolRegistry.execute` reads such a top-level argument as the object (or list) when its schema asks for that kind and does not allow a string, and the text parses as exactly that kind (`unwrap_json_text_args` in `tools/base.py`). It applies to every tool, `submit_output` included, so it no longer costs a repair round. Text that is not JSON, JSON of the other kind, and arguments whose schema allows a string are left for the schema check as before. Each unwrap is recorded as a trace step (`request.event = "json_text_arguments"`, `response.unwrapped = {argument: "object" | "array"}`).
+
 ## Platform-computed fields in a submission
 
 A property marked `computed` in the output schema (any depth) is filled by the platform, so it is not shown to the model in the output contract, is not required, and is silently dropped if the model sends it anyway (trace step `request.event = "computed_fields_ignored"`, with the paths). Unknown fields still fail the schema check. The platform fills the computed fields before the validators run, so validators can read them. Exception: a computed field whose expression reads itself (`clip(note, 120)`) is model input that the platform adjusts, so it stays in the contract.
