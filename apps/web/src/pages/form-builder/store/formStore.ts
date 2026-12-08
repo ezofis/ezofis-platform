@@ -504,7 +504,9 @@ export interface Question {
               value: string
             }>
             timeFormat?: '12' | '24'
-            timeLimitType?: 'MAX_TIME' | 'MIN_TIME' | 'NONE' | 'RANGE'
+            timeLimitType?: 'FROM_FIELDS' | 'MAX_TIME' | 'MIN_TIME' | 'NONE' | 'RANGE'
+            timeRangeStartFieldId?: string
+            timeRangeEndFieldId?: string
             verificationRequired?: boolean
           }
         }

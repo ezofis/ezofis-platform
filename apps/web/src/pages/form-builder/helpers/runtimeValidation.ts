@@ -2,7 +2,11 @@
 import dayjs from 'dayjs'
 import isSameOrAfter from 'dayjs/plugin/isSameOrAfter'
 import isSameOrBefore from 'dayjs/plugin/isSameOrBefore'
-import { getDateTimeLimits } from '@/pages/requests/components/workflow-request/utils/fieldRendering'
+import {
+  getDateTimeLimits,
+  getTimeRangeFromFields,
+  isTimeInRange,
+} from '@/pages/requests/components/workflow-request/utils/fieldRendering'
 import {
   extractCurrencyCode,
   extractCurrencyNumericValue,
@@ -558,7 +562,7 @@ export function validateFieldValue(
           }
 
           // At most one format/range error per cell
-          const cellError = getTableCellConstraintError(col, colVal, row)
+          const cellError = getTableCellConstraintError(col, colVal, row, formModel)
           if (cellError) {
             errors.push(`Row ${rowIdx + 1}: ${colLabel} ${cellError}`)
           }
@@ -693,6 +697,7 @@ function getTableCellConstraintError(
   col: any,
   value: any,
   row?: Record<string, any>,
+  formModel: Record<string, any> = {},
 ): string | undefined {
   const validation = col.settings?.validation || {}
   const colType = String(col.type || '').toUpperCase()
@@ -737,6 +742,12 @@ function getTableCellConstraintError(
     return undefined
   }
   if (colType === 'TIME') {
+    const fieldRange = getTimeRangeFromFields(col, formModel)
+    if (fieldRange) {
+      return isTimeInRange(value, fieldRange.start, fieldRange.end)
+        ? undefined
+        : `should be between ${fieldRange.start} and ${fieldRange.end}`
+    }
     const { maxTime, minTime } = getDateTimeLimits(col)
     const time = String(value).trim().slice(0, 5)
     if (minTime && time < minTime) {

@@ -122,6 +122,8 @@ import {
   shouldShowTableSummaryRow,
   updateCurrencyFieldValue,
   updatePhoneFieldValue,
+  getTimeRangeFromFields,
+  isTimeInRange,
 } from '@/pages/requests/components/workflow-request/utils/fieldRendering'
 import { getWorkflowRepositoryId } from '@/pages/requests/components/workflow-request/utils/gmailFormAttachment'
 import {
@@ -229,7 +231,9 @@ export interface TableColumn {
         value: string
       }>
       timeFormat?: '12' | '24'
-      timeLimitType?: 'MAX_TIME' | 'MIN_TIME' | 'NONE' | 'RANGE'
+      timeLimitType?: 'FROM_FIELDS' | 'MAX_TIME' | 'MIN_TIME' | 'NONE' | 'RANGE'
+      timeRangeStartFieldId?: string
+      timeRangeEndFieldId?: string
     }
   }
 }
@@ -643,6 +647,8 @@ export { ApiCatalogSelect }
 
 interface CellActions {
   siblingColumns: TableColumn[]
+  /** The whole form's values, for columns limited by other form fields. */
+  formModel?: Record<string, any>
   /** Label of the row's file column the cell waits on (disabled until then). */
   awaitingFile?: string
   /** The row's file is being read by OCR; the cell stays disabled until it is filled. */
@@ -1653,10 +1659,20 @@ const renderCellInput = (
     }
 
     case 'TIME': {
-      const { maxTime, minTime } = getDateTimeLimits(col)
+      const limits = getDateTimeLimits(col)
+      const fieldRange = getTimeRangeFromFields(col, actions?.formModel || {})
+      const minTime =
+        fieldRange && !fieldRange.overnight ? fieldRange.start : limits.minTime
+      const maxTime =
+        fieldRange && !fieldRange.overnight ? fieldRange.end : limits.maxTime
+      const rangeError =
+        fieldRange && val && !isTimeInRange(val, fieldRange.start, fieldRange.end)
+          ? `${fieldRange.start}–${fieldRange.end}`
+          : undefined
       return (
         <InputTime
           className='w-full'
+          error={rangeError}
           format={col.settings?.validation?.timeFormat === '24' ? '24h' : '12h'}
           maxTime={maxTime}
           minTime={minTime}
@@ -4024,7 +4040,8 @@ const TableFieldRenderer = ({
                                         rowIndex,
                                       ),
                                       row: resolvedRow,
-                                      siblingColumns: tableColumns,
+                                      formModel,
+ siblingColumns: tableColumns,
                                       onFilesAdded: (files) =>
                                         handleFilesAdded(rowIndex, col, files),
                                       onRowPatch: (patch) =>
@@ -4350,7 +4367,8 @@ const TableFieldRenderer = ({
                                   rowIndex,
                                 ),
                                 row: resolvedRow,
-                                siblingColumns: tableColumns,
+                                formModel,
+ siblingColumns: tableColumns,
                                 onFilesAdded: (files) =>
                                   handleFilesAdded(rowIndex, col, files),
                                 onRowPatch: (patch) =>
