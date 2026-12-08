@@ -30,6 +30,7 @@ describe('buildSections (ftl-qualify fixtures)', () => {
     expect(titles).toEqual([
       'Decision',
       'Matched items',
+      'Elevator groups',
       'Excluded items',
       'Reasoning',
       'Request',
