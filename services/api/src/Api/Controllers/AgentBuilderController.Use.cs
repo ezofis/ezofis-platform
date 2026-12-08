@@ -269,7 +269,7 @@ public sealed partial class AgentBuilderController
         });
     }
 
-    /// <summary>Every agent step that runs this agent or a workflow's own copy of it: workflow, step, version policy, shared or own copy.</summary>
+    /// <summary>Every agent step (and conversational start form) that runs this agent or a workflow's own copy of it: workflow, step, version policy, shared or own copy.</summary>
     [HttpGet("agents/{slug}/use/where-used")]
     public async Task<IActionResult> UseWhereUsed(string slug, CancellationToken cancellationToken)
     {
@@ -284,7 +284,11 @@ public sealed partial class AgentBuilderController
 
         var rows = new List<AgentUseWhereUsedRow>();
         foreach (var workflow in await store.ListWorkflowsAsync(WhereUsedMaxWorkflows, cancellationToken))
+        {
             rows.AddRange(AgentUseBuilder.WhereUsed(workflow.Id, workflow.Name, workflow.Live, workflow.Json, slug));
+            if (await ChatFormUsesAsync(workflow.FormId, slug, cancellationToken))
+                rows.Add(new AgentUseWhereUsedRow(workflow.Id, workflow.Name, workflow.Live, "chat-form", ChatFormStepName, AgentVersionPolicies.Latest, null, "shared", null));
+        }
 
         return Ok(new
         {

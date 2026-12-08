@@ -13,7 +13,7 @@ namespace SaaSApp.Workflow.Application.Workflows.AgentUse;
 public sealed record AgentUseFormCreated(string? FormId, bool NameTaken);
 
 /// <summary>A workflow as the Use-it routes see it: id, name, live, the stored designer JSON (null when none is stored).</summary>
-public sealed record AgentUseWorkflowRecord(Guid Id, string Name, bool Live, string? Json);
+public sealed record AgentUseWorkflowRecord(Guid Id, string Name, bool Live, string? Json, string? FormId = null);
 
 /// <summary>
 /// Reads and saves workflows and forms for the Use-it routes through the same commands and services the editors use (form designer
@@ -75,7 +75,7 @@ public sealed class AgentUseWorkflowStore : IAgentUseWorkflowStore
     {
         var result = new List<AgentUseWorkflowRecord>();
         foreach (var workflow in (await _workflows.ListAsync(cancellationToken)).Where(w => !w.IsDeleted).Take(max))
-            result.Add(new AgentUseWorkflowRecord(workflow.Id, workflow.Name, workflow.Status == WorkflowStatus.Active, await _json.GetWorkflowJsonAsync(workflow.Id, cancellationToken)));
+            result.Add(new AgentUseWorkflowRecord(workflow.Id, workflow.Name, workflow.Status == WorkflowStatus.Active, await _json.GetWorkflowJsonAsync(workflow.Id, cancellationToken), workflow.FormId));
         return result;
     }
 
