@@ -178,6 +178,38 @@
           ]
         }
       },
+      "project_type_evidence": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "doc_id",
+          "page",
+          "quote"
+        ],
+        "description": "The words of the documents that show the project type. Required for new_construction.",
+        "properties": {
+          "doc_id": {
+            "type": "string"
+          },
+          "page": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "quote": {
+            "type": "string",
+            "minLength": 3,
+            "description": "The exact words from the document."
+          }
+        },
+        "x-display": {
+          "section": "Decision",
+          "order": 6,
+          "label": "Project type evidence",
+          "layout": "kv"
+        }
+      },
       "requested_make": {
         "type": "string",
         "description": "One brand word: the make of the EXISTING equipment the request says it is for; '' when it does not say."
