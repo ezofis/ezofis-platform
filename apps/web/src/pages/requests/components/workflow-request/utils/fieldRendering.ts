@@ -763,6 +763,15 @@ export const buildMasterConditions = (
       (pField.label ? model?.[pField.label] : undefined) ??
       (pField.name ? model?.[pField.name] : undefined)
 
+    // A parent that reads another master (e.g. Plant from the Machine Master
+    // while this field reads the Plant User master): its column ids belong to
+    // that master, and so do its own parents. The direct parent is already
+    // matched by the parent filter (getParentMasterColumn) or an explicit
+    // mapping, so the chain stops here.
+    const ownMasterId = String(getMasterFormInfo(field).masterFormId || '')
+    const parentMasterId = String(getMasterFormInfo(pField).masterFormId || '')
+    if (ownMasterId && parentMasterId && parentMasterId !== ownMasterId) break
+
     const masterCol =
       getMasterFormInfo(pField).masterFormColumn ||
       pField.settings?.specific?.masterFormColumn ||
