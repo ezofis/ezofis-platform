@@ -214,5 +214,17 @@
  "Q4-REMARKS-STANDARD": {
   "text": "Quote 1 should carry the standard remarks: survey to be completed once the order is confirmed and door handing confirmation per car (a warning only).",
   "hash": "6d3fb76f43f3"
+ },
+ "Q7-UNITS-LISTED": {
+  "text": "A quote with door operators must list the elevator groups it covers and leaves out.",
+  "hash": "887f45f61b45"
+ },
+ "Q7-UNITS-REASON": {
+  "text": "Every elevator group must say why it is quoted or left out.",
+  "hash": "9dd7a5ef8a7e"
+ },
+ "Q7-UNITS-DOOR-SIDES": {
+  "text": "The number of door operators in the first quote must equal the car door sides of the groups quoted.",
+  "hash": "5f88e20ebeca"
  }
 }
