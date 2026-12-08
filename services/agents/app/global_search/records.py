@@ -339,6 +339,64 @@ def _col(by_lower: dict[str, str], *keys: str) -> Optional[str]:
     return next((by_lower[k] for k in keys if k in by_lower), None)
 
 
+_TICKET_LINK_PREFIXES = ("process_form_", "workflow_instances_", "inbox_", "sent_", "completed_")
+_TICKET_GRACE = "15 minutes"  # a form entry is saved a moment before its ticket
+
+
+async def _ticket_link_filter(db: Any) -> tuple[set[str], str]:
+    """Which form tables belong to a workflow, and SQL listing every form entry a ticket points to.
+
+    A workflow form entry whose ticket is gone (wiped, deleted) is a leftover: the app
+    no longer shows it, so the assistant must not either. Returns (first 8 hex chars of
+    each workflow form id, a `SELECT e ...` of linked entry ids). Best effort: on any
+    problem it returns nothing and every row is read as before.
+    """
+    try:
+        form_cols = await db.fetch(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_schema = 'workflow' AND table_name = 'Workflows' "
+            "AND lower(column_name) IN ('formid', 'form_id', 'wformid')"
+        )
+        form_col = str(row_get(form_cols[0], "column_name") or "") if form_cols else ""
+        if not form_col:
+            return set(), ""
+        rows = await db.fetch(
+            f"SELECT DISTINCT lower(replace(CAST({quote_ident(form_col)} AS text), '-', '')) AS fid "
+            f'FROM workflow."Workflows" WHERE {quote_ident(form_col)} IS NOT NULL'
+        )
+        forms = {str(row_get(r, "fid") or "")[:8] for r in rows or []}
+        forms.discard("")
+        parts: list[str] = []
+        for schema, table in await _find_tables_by_prefixes(db, _TICKET_LINK_PREFIXES, limit=400):
+            by_lower, _t = await fetch_columns(db, schema, table)
+            col = _col(by_lower, "form_entry_id", "formentryid")
+            if col:
+                parts.append(
+                    f"SELECT lower(replace(CAST({quote_ident(col)} AS text), '-', '')) AS e "
+                    f"FROM {qualified(schema, table)} WHERE {quote_ident(col)} IS NOT NULL"
+                )
+    except Exception:
+        logger.warning("records_ticket_links_failed")
+        return set(), ""
+    if not forms or not parts:
+        return set(), ""
+    return forms, " UNION ".join(parts)
+
+
+def _has_ticket_sql(item_col: str, created_col: Optional[str], links: str) -> str:
+    """WHERE part: the entry has a ticket, or was saved in the last few minutes."""
+    linked = (
+        f"lower(replace(CAST({quote_ident(item_col)} AS text), '-', '')) "
+        f"IN (SELECT e FROM ({links}) links WHERE e IS NOT NULL)"
+    )
+    if not created_col:
+        return linked
+    return (
+        f"({linked} OR CAST({quote_ident(created_col)} AS timestamptz) "
+        f"> now() - interval '{_TICKET_GRACE}')"
+    )
+
+
 async def fetch_form_records(
     db: Any,
     *,
@@ -350,6 +408,7 @@ async def fetch_form_records(
     forms: list[str] = []
     capped = False
     form_cache: dict[str, dict[str, str]] = {}
+    workflow_forms, ticket_links = await _ticket_link_filter(db)
     for schema, table in await find_ezfb_tables(db, limit=table_limit):
         match = _EZFB_RE.match(table)
         token = match.group(1) if match else table
@@ -360,11 +419,16 @@ async def fetch_form_records(
         deleted = pick_deleted_column(by_lower)
         order_col = by_lower.get("created_at") or by_lower.get("modified_at")
         sql = f"SELECT * FROM {qualified(schema, table)}"
+        where: list[str] = []
         if deleted:
-            sql += (
-                f" WHERE lower(COALESCE(CAST({quote_ident(deleted)} AS text), '0'))"
+            where.append(
+                f"lower(COALESCE(CAST({quote_ident(deleted)} AS text), '0'))"
                 " NOT IN ('1', 'true', 't', 'yes', 'y')"
             )
+        if ticket_links and token.lower() in workflow_forms and by_lower.get("item_id"):
+            where.append(_has_ticket_sql(by_lower["item_id"], by_lower.get("created_at"), ticket_links))
+        if where:
+            sql += " WHERE " + " AND ".join(where)
         if order_col:
             sql += f" ORDER BY {quote_ident(order_col)} DESC"
         sql += f" LIMIT {int(row_cap) + 1}"

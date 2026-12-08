@@ -668,3 +668,56 @@ async def test_supplier_is_found_on_the_form_even_when_the_wrong_workflow_was_gu
     ok = [RecordFilter("workflow", "contains", "Accounts Payable"), RecordFilter("text", "contains", "everest")]
     res = await rec.query_records(None, filters=ok, today=TODAY)
     assert [r.number for r in res.records] == ["REQ-2"] and "searched_all_workflows" not in res.computed
+
+
+class _LeftoverDb:
+    """One workflow form (ezfb_6e45749f) and one master form (ezfb_aaaa1111); one ticket link table."""
+
+    def __init__(self, workflow_cols=("FormId",)):
+        self.workflow_cols = workflow_cols
+        self.form_reads: dict[str, str] = {}
+
+    async def fetch(self, sql, *args):
+        if "information_schema.columns" in sql and "Workflows" in sql:
+            return [{"column_name": c} for c in self.workflow_cols]
+        if 'FROM workflow."Workflows"' in sql:
+            return [{"fid": "6e45749f00000000000000000000aaaa"}]
+        if "information_schema.tables" in sql:
+            if "process_form_" in sql.lower():
+                return [{"table_schema": "workflow", "table_name": "process_form_4d70140a"}]
+            return [{"table_schema": "dbo", "table_name": "ezfb_6e45749f_items"},
+                    {"table_schema": "dbo", "table_name": "ezfb_aaaa1111_items"}]
+        if "information_schema.columns" in sql:
+            cols = ["form_entry_id", "workflow_instance_id"] if args[1].startswith("process_form") \
+                else ["item_id", "invoice_no", "created_at", "is_deleted"]
+            return [{"column_name": c, "data_type": "text", "udt_name": "text"} for c in cols]
+        for table in ("ezfb_6e45749f_items", "ezfb_aaaa1111_items"):
+            if f'"{table}"' in sql and sql.lstrip().upper().startswith("SELECT *"):
+                self.form_reads[table] = sql
+                return []
+        return []
+
+    async def fetchrow(self, sql, *args):
+        return None
+
+
+async def test_workflow_form_entries_without_a_ticket_are_not_read():
+    # 8 Dec 2026: a ticket wipe left INV-2026-6001 form entries without tickets; the chat kept listing them.
+    from app.global_search.records import fetch_form_records
+
+    db = _LeftoverDb()
+    await fetch_form_records(db)
+    workflow_form = db.form_reads["ezfb_6e45749f_items"]
+    assert 'IN (SELECT e FROM (SELECT lower(replace(CAST("form_entry_id" AS text)' in workflow_form
+    assert '"workflow"."process_form_4d70140a"' in workflow_form
+    assert "interval '15 minutes'" in workflow_form  # an entry saved just before its ticket still shows
+    # A master form (no workflow uses it) has no tickets by design: read as before.
+    assert "SELECT e FROM" not in db.form_reads["ezfb_aaaa1111_items"]
+
+
+async def test_without_ticket_link_information_every_row_is_read_as_before():
+    from app.global_search.records import fetch_form_records
+
+    db = _LeftoverDb(workflow_cols=())
+    await fetch_form_records(db)
+    assert all("SELECT e FROM" not in sql for sql in db.form_reads.values())

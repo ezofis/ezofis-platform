@@ -1,20 +1,27 @@
 #!/usr/bin/env python3
-"""Stand-alone wipe for EZOFIS workflow tickets on postgrev6southinddb.
+"""Stand-alone wipe for EZOFIS workflow tickets (default host: Non-prod).
 
 Prompts for DB password (does not use stale .env password unless you pass it).
 
-One workflow (AP Agent or any other). Preview, then execute:
-  py -3 scripts/run_wipe_ezofis_tickets.py --tenant-id <tenant-guid> --workflow-id <workflow-guid>
+One workflow (AP Agent, FTL or any other), by name or id. Preview, then execute:
+  py -3 scripts/run_wipe_ezofis_tickets.py --tenant-id <tenant-guid> --workflow-name "Quote Request Process"
   py -3 scripts/run_wipe_ezofis_tickets.py --tenant-id <tenant-guid> --workflow-id <workflow-guid> --execute
+
+Per-workflow options:
+  --include-ap-history  also empty public.ap_runs / ap_skill_artifacts / ap_credit_ledger
+                        (AP Agent duplicate-check history; never touched without this flag)
+  --all-repo-files      when other workflows share the repository, delete every file in it
+                        (default: only files linked to this workflow's tickets)
+  --catalog-db NAME     catalog database (default: auto-detect ezofis_catalog* on the server)
 
 Whole AP tenant (original wipe, every workflow table):
   py -3 scripts/run_wipe_ezofis_tickets.py
   py -3 scripts/run_wipe_ezofis_tickets.py --execute
 
 Optional env:
-  PGUSER=postgrev6southindadmin
+  PGUSER=ezofisadmin
   PGPASSWORD=<your password>
-  PGHOST=postgrev6southinddb.postgres.database.azure.com
+  PGHOST=ezofis-nonprod-pg.postgres.database.azure.com
 """
 from __future__ import annotations
 
@@ -33,9 +40,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 TENANT = "b843b988-00ec-44e3-aca2-b8470133ef63"
-DEFAULT_HOST = "postgrev6southinddb.postgres.database.azure.com"
-DEFAULT_USER = "v6dbadmin"
-CATALOG_DB = "ezofis_catalog_new"
+DEFAULT_HOST = "ezofis-nonprod-pg.postgres.database.azure.com"
+DEFAULT_USER = "ezofisadmin"
+CATALOG_DB_PREFIX = "ezofis_catalog"
+PREFERRED_CATALOG_DB = "ezofis_catalog_new"
 AP_TENANT_DB = "ezofis_Tenant_b843b988"
 # Accounts Payable form / repo (from live tickets)
 REPO_ITEMS = "items_a6169a5c"
@@ -134,6 +142,96 @@ def qident(name: str) -> str:
     if not _IDENT_RE.match(name or ""):
         raise SystemExit(f"refusing unsafe SQL identifier: {name!r}")
     return '"' + name + '"'
+
+
+def pick_catalog_db(names: list[str]) -> str:
+    """One ezofis_catalog* database on the server; prefer ezofis_catalog_new when several."""
+    found = sorted(n for n in names if (n or "").lower().startswith(CATALOG_DB_PREFIX))
+    if not found:
+        raise SystemExit(
+            f"No {CATALOG_DB_PREFIX}* database on this server. Pass --catalog-db NAME. Nothing deleted."
+        )
+    if len(found) == 1:
+        return found[0]
+    if PREFERRED_CATALOG_DB in found:
+        return PREFERRED_CATALOG_DB
+    raise SystemExit(
+        "Several catalog databases found: " + ", ".join(found)
+        + ". Pass --catalog-db NAME. Nothing deleted."
+    )
+
+
+async def detect_catalog_db(host: str, user: str, password: str, explicit: str) -> str:
+    if explicit:
+        return explicit
+    conn = await connect(host, user, password, "postgres")
+    try:
+        rows = await conn.fetch(
+            "SELECT datname FROM pg_database WHERE NOT datistemplate ORDER BY datname"
+        )
+    finally:
+        await conn.close()
+    db = pick_catalog_db([str(r["datname"]) for r in rows])
+    print(f"catalog DB (auto-detected): {db}")
+    return db
+
+
+def _norm_name(value: str) -> str:
+    return " ".join((value or "").split()).lower()
+
+
+def choose_workflow(workflows: list[dict], name: str) -> str:
+    """Workflow id whose name matches (case and extra spaces ignored); stop on 0 or 2+ matches."""
+    wanted = _norm_name(name)
+    if not wanted:
+        raise SystemExit("--workflow-name is empty")
+    matches = [w for w in workflows if _norm_name(w.get("name", "")) == wanted]
+    if len(matches) == 1:
+        return str(matches[0]["id"])
+    if not matches:
+        listing = "\n".join(
+            f"  {w.get('name', '')}  ({w['id']})"
+            for w in sorted(workflows, key=lambda w: _norm_name(w.get("name", "")))
+        ) or "  (none)"
+        raise SystemExit(
+            f"No workflow named {name!r} in this tenant. Nothing deleted.\nWorkflows:\n{listing}"
+        )
+    listing = "\n".join(f"  {w['id']}" for w in matches)
+    raise SystemExit(
+        f"{len(matches)} workflows are named {name!r}. Re-run with --workflow-id. "
+        f"Nothing deleted.\n{listing}"
+    )
+
+
+def repository_mode(link: dict | None, all_repo_files: bool) -> str:
+    """'all' clears the whole repository; 'match' only rows linked to this workflow."""
+    if not link:
+        return "match"
+    if int(link.get("other_workflows") or 0) > 0 and not all_repo_files:
+        return "match"
+    return "all"
+
+
+async def list_workflows(conn: asyncpg.Connection) -> list[dict]:
+    """Live (not deleted) rows of workflow.Workflows as {id, name}."""
+    if not await table_exists(conn, "workflow", "Workflows"):
+        raise SystemExit("workflow.Workflows missing in this tenant DB. Nothing deleted.")
+    cols = await _column_map(conn, "workflow", "Workflows")
+    id_col = _pick_column(cols, "id")
+    name_col = _pick_column(cols, "name")
+    if not id_col or not name_col:
+        raise SystemExit("workflow.Workflows has no Id/Name column. Use --workflow-id. Nothing deleted.")
+    deleted = _pick_column(cols, "isdeleted", "is_deleted")
+    where = ""
+    if deleted:
+        where = (
+            f" WHERE lower(COALESCE({qident(deleted)}::text, 'false')) NOT IN ('1', 'true', 't')"
+        )
+    rows = await conn.fetch(
+        f"SELECT {qident(id_col)}::text AS id, {qident(name_col)}::text AS name "
+        f"FROM workflow.{qident('Workflows')}{where}"
+    )
+    return [{"id": str(r["id"]), "name": str(r["name"] or "")} for r in rows]
 
 
 async def list_wipe_tables(conn: asyncpg.Connection) -> list[tuple[str, str]]:
@@ -483,6 +581,50 @@ async def _collect_instance_ids(conn: asyncpg.Connection, workflow_id: str) -> l
     return ids
 
 
+_FORM_ENTRY_LINK_PREFIXES = ("process_form_", "inbox_", "sent_", "completed_")
+
+
+async def _collect_form_entry_ids(conn: asyncpg.Connection, workflow_id: str) -> list[str]:
+    """Form entry ids (dbo.ezfb_<form>_items.item_id) that this workflow's tickets point to.
+
+    Read before the ticket tables are truncated. Used when the workflow's form is
+    shared with another workflow: only these entries are deleted from the form.
+    """
+    short, full = workflow_suffixes(workflow_id)
+    ids: list[str] = []
+    seen: set[str] = set()
+    for prefix in _FORM_ENTRY_LINK_PREFIXES:
+        for suffix in (short, full):
+            name = prefix + suffix
+            if not await table_exists(conn, "workflow", name):
+                continue
+            columns = await _column_map(conn, "workflow", name)
+            entry_col = _pick_column(columns, "form_entry_id", "formentryid")
+            if not entry_col:
+                continue
+            rows = await conn.fetch(
+                f"SELECT {qident(entry_col)}::text AS id FROM workflow.{qident(name)} "
+                f"WHERE {qident(entry_col)} IS NOT NULL"
+            )
+            for row in rows:
+                compact = compact_guid(str(row["id"] or ""))
+                if compact and compact not in seen:
+                    seen.add(compact)
+                    ids.append(compact)
+    return ids
+
+
+def form_entry_target_mode(other_form_workflows: int, entry_ids: list[str]) -> str:
+    """How the workflow's form data table is cleared.
+
+    'all' when no other workflow uses the form, 'match' (only this workflow's
+    entries) when it is shared, '' (left alone) when shared and nothing links to it.
+    """
+    if int(other_form_workflows or 0) == 0:
+        return "all"
+    return "match" if entry_ids else ""
+
+
 def _repository_match_where(
     columns: dict[str, str],
     *,
@@ -522,8 +664,15 @@ def _repository_match_where(
     return " WHERE " + " OR ".join(clauses), args
 
 
-async def repository_file_targets(conn: asyncpg.Connection, workflow_id: str) -> list[dict]:
-    """Files to clear: the workflow's repository, plus attachment item ids."""
+async def repository_file_targets(
+    conn: asyncpg.Connection, workflow_id: str, all_repo_files: bool = False
+) -> list[dict]:
+    """Files to clear: the workflow's repository, plus attachment item ids.
+
+    When other workflows use the same repository, only rows linked to this
+    workflow (instance, workflow id or attachment item) are cleared unless
+    all_repo_files is set.
+    """
     link = await resolve_workflow_repository(conn, workflow_id)
     attachments = await _collect_attachment_items(conn, workflow_id)
     instance_ids = await _collect_instance_ids(conn, workflow_id)
@@ -550,15 +699,29 @@ async def repository_file_targets(conn: asyncpg.Connection, workflow_id: str) ->
         )
 
     if link and link.get("table"):
-        # AP invoice files are the rows in the workflow's repository. Ticket
-        # tables do not keep a per-file key once they are truncated, so the
-        # whole linked library is cleared.
+        # Own repository: ticket tables do not keep a per-file key once they
+        # are truncated, so the whole linked library is cleared. Shared
+        # repository: only rows linked to this workflow are cleared.
+        mode = repository_mode(link, all_repo_files)
+        link_items = [
+            item
+            for item, repo in attachments
+            if not repo or repo == link.get("repository_compact")
+        ]
         family = await _item_family(conn, link["schema"], link["table"])
         for schema, table in family:
-            add_family(schema, table, "all", [])
-    if link and link.get("form_table") and int(link.get("other_form_workflows") or 0) == 0:
-        for schema, table in await _item_family(conn, link["form_schema"], link["form_table"]):
-            add_family(schema, table, "all", [])
+            add_family(schema, table, mode, link_items if mode == "match" else [])
+    if link and link.get("form_table"):
+        # A form shared with another workflow keeps that workflow's entries: only the
+        # entries this workflow's tickets point to are deleted. Leaving the whole form
+        # in place (the old behaviour) left entries without tickets that the chat
+        # assistant still listed.
+        entry_ids = await _collect_form_entry_ids(conn, workflow_id)
+        mode = form_entry_target_mode(int(link.get("other_form_workflows") or 0), entry_ids)
+        link["form_entry_count"] = len(entry_ids)
+        if mode:
+            for schema, table in await _item_family(conn, link["form_schema"], link["form_table"]):
+                add_family(schema, table, mode, entry_ids if mode == "match" else [])
 
     extra_repos = {
         repo
@@ -611,8 +774,10 @@ async def _repository_target_count(conn: asyncpg.Connection, target: dict) -> in
     return int(await conn.fetchval(f"SELECT count(*) FROM {qualified}{where}", *args) or 0)
 
 
-async def preview_repository_files(conn: asyncpg.Connection, workflow_id: str) -> list[dict]:
-    targets = await repository_file_targets(conn, workflow_id)
+async def preview_repository_files(
+    conn: asyncpg.Connection, workflow_id: str, all_repo_files: bool = False
+) -> list[dict]:
+    targets = await repository_file_targets(conn, workflow_id, all_repo_files)
     print("\n=== Repository files linked to this workflow ===")
     if not targets:
         print("  no repository items table linked to this workflow")
@@ -622,10 +787,15 @@ async def preview_repository_files(conn: asyncpg.Connection, workflow_id: str) -
         label = link.get("repository_name") or link.get("repository_id") or ""
         others = int(link.get("other_workflows") or 0)
         scope = "all files in this workflow's repository will be deleted"
-        if others:
+        if others and all_repo_files:
             scope = (
                 f"WARNING: {others} other workflow(s) use this repository. "
-                "All files in it will still be deleted."
+                "All files in it will still be deleted (--all-repo-files)."
+            )
+        elif others:
+            scope = (
+                f"{others} other workflow(s) use this repository. Only files linked to "
+                "this workflow will be deleted (use --all-repo-files to delete all)."
             )
         print(f"  repository {label} ({link.get('repository_id')})")
         if link.get("workflow_name"):
@@ -635,8 +805,13 @@ async def preview_repository_files(conn: asyncpg.Connection, workflow_id: str) -
             form_note = f"  form {link['form_schema']}.{link['form_table']}"
             if int(link.get("other_form_workflows") or 0) == 0:
                 form_note += " — all rows will be deleted"
+            elif int(link.get("form_entry_count") or 0):
+                form_note += (
+                    f" — shared with another workflow: only the {link['form_entry_count']} "
+                    "entries of this workflow's tickets will be deleted"
+                )
             else:
-                form_note += " — left in place (shared with another workflow)"
+                form_note += " — left in place (shared with another workflow, no entries linked to this workflow)"
             print(form_note)
     for target in targets:
         count = await _repository_target_count(conn, target)
@@ -648,8 +823,10 @@ async def preview_repository_files(conn: asyncpg.Connection, workflow_id: str) -
     return targets
 
 
-async def delete_repository_files(conn: asyncpg.Connection, workflow_id: str) -> None:
-    targets = await repository_file_targets(conn, workflow_id)
+async def delete_repository_files(
+    conn: asyncpg.Connection, workflow_id: str, all_repo_files: bool = False
+) -> None:
+    targets = await repository_file_targets(conn, workflow_id, all_repo_files)
     if not targets:
         print("  no repository files linked to this workflow")
         return
@@ -698,7 +875,13 @@ async def delete_ap_history(conn: asyncpg.Connection) -> None:
         await truncate(conn, "public", name)
 
 
-async def preview_one_workflow(conn: asyncpg.Connection, workflow_id: str) -> list[tuple[str, str]]:
+async def preview_one_workflow(
+    conn: asyncpg.Connection,
+    workflow_id: str,
+    *,
+    include_ap_history: bool = False,
+    all_repo_files: bool = False,
+) -> list[tuple[str, str]]:
     db = await conn.fetchval("SELECT current_database()")
     short, _full = workflow_suffixes(workflow_id)
     print(f"\n=== PREVIEW workflow {workflow_id} (suffix {short}) on {db} ===")
@@ -721,15 +904,27 @@ async def preview_one_workflow(conn: asyncpg.Connection, workflow_id: str) -> li
             compact_guid(workflow_id),
         )
         print(f"  workflow.{name}.{col} matching rows={count}")
-    await preview_repository_files(conn, workflow_id)
-    await preview_ap_history(conn)
+    await preview_repository_files(conn, workflow_id, all_repo_files)
+    if include_ap_history:
+        await preview_ap_history(conn)
+    else:
+        print(
+            "\n=== AP run history ===\n"
+            "  left untouched (add --include-ap-history for AP Agent workflows)"
+        )
     return tables
 
 
-async def wipe_one_workflow(conn: asyncpg.Connection, workflow_id: str) -> None:
+async def wipe_one_workflow(
+    conn: asyncpg.Connection,
+    workflow_id: str,
+    *,
+    include_ap_history: bool = False,
+    all_repo_files: bool = False,
+) -> None:
     db = await conn.fetchval("SELECT current_database()")
     tables = await list_workflow_tables(conn, workflow_id)
-    repo_targets = await repository_file_targets(conn, workflow_id)
+    repo_targets = await repository_file_targets(conn, workflow_id, all_repo_files)
     if not tables and not repo_targets:
         raise SystemExit(
             f"No workflow tables or repository files matched {workflow_id} on {db}. Nothing deleted."
@@ -737,8 +932,9 @@ async def wipe_one_workflow(conn: asyncpg.Connection, workflow_id: str) -> None:
     print(f"\n=== Wiping workflow {workflow_id} on {db} ===")
     compact = compact_guid(workflow_id)
     async with conn.transaction():
-        await delete_repository_files(conn, workflow_id)
-        await delete_ap_history(conn)
+        await delete_repository_files(conn, workflow_id, all_repo_files)
+        if include_ap_history:
+            await delete_ap_history(conn)
         for schema, name in tables:
             await truncate(conn, schema, name)
         for name in ("WorkflowInstanceLookup", "WorkflowApprovals", "ApAgentJobProgress", "jiraCreateIssue"):
@@ -853,6 +1049,20 @@ async def main() -> int:
     parser.add_argument("--password", default=os.environ.get("PGPASSWORD", ""))
     parser.add_argument("--tenant-id", default="", help="Tenant guid. With --workflow-id, only that workflow is cleared.")
     parser.add_argument("--workflow-id", default="", help="Workflow guid. Clears only that workflow's ticket tables.")
+    parser.add_argument("--workflow-name", default="", help="Workflow name (instead of --workflow-id).")
+    parser.add_argument(
+        "--catalog-db",
+        default=os.environ.get("CATALOG_DB", ""),
+        help="Catalog database; auto-detected (ezofis_catalog*) when empty.",
+    )
+    parser.add_argument(
+        "--include-ap-history", action="store_true", help="Also empty public.ap_* run history (AP Agent)."
+    )
+    parser.add_argument(
+        "--all-repo-files",
+        action="store_true",
+        help="Delete every file in a repository shared with other workflows.",
+    )
     args = parser.parse_args()
 
     password = args.password
@@ -861,19 +1071,25 @@ async def main() -> int:
 
     tenant_id = (args.tenant_id or TENANT).strip()
     workflow_id = (args.workflow_id or "").strip()
-    one_workflow = bool(workflow_id)
+    workflow_name = (args.workflow_name or "").strip()
+    if workflow_id and workflow_name:
+        raise SystemExit("Use --workflow-id or --workflow-name, not both")
+    one_workflow = bool(workflow_id or workflow_name)
     if one_workflow and not args.tenant_id.strip():
-        raise SystemExit("--tenant-id is required with --workflow-id")
+        raise SystemExit("--tenant-id is required with --workflow-id / --workflow-name")
 
     print(f"host={args.host}")
     print(f"user={args.user}")
     print(f"tenant={tenant_id}")
-    if one_workflow:
+    if workflow_id:
         print(f"workflow={workflow_id}")
+    if workflow_name:
+        print(f"workflow name={workflow_name}")
     print(f"mode={'EXECUTE' if args.execute else 'PREVIEW'}")
 
     fallback_db = AP_TENANT_DB if tenant_id == TENANT else ""
-    catalog = await connect(args.host, args.user, password, CATALOG_DB)
+    catalog_db = await detect_catalog_db(args.host, args.user, password, args.catalog_db.strip())
+    catalog = await connect(args.host, args.user, password, catalog_db)
     try:
         app_db = await resolve_app_database(catalog, args.host, tenant_id, fallback_db or AP_TENANT_DB)
         if not one_workflow:
@@ -887,9 +1103,16 @@ async def main() -> int:
     app = await connect(args.host, args.user, password, app_db)
     try:
         if one_workflow:
-            await preview_one_workflow(app, workflow_id)
+            if workflow_name:
+                workflow_id = choose_workflow(await list_workflows(app), workflow_name)
+                print(f"workflow {workflow_name!r} -> {workflow_id}")
+            options = {
+                "include_ap_history": args.include_ap_history,
+                "all_repo_files": args.all_repo_files,
+            }
+            await preview_one_workflow(app, workflow_id, **options)
             if args.execute:
-                await wipe_one_workflow(app, workflow_id)
+                await wipe_one_workflow(app, workflow_id, **options)
         else:
             await preview(app, "APP")
             if args.execute:
@@ -933,8 +1156,8 @@ if __name__ == "__main__":
     except asyncpg.InvalidPasswordError:
         print(
             "ERROR: password rejected.\n"
-            "Try:  $env:PGUSER='postgrev6southindadmin'\n"
-            "Then run again, or reset the flexible-server admin password in Azure.",
+            "Check $env:PGUSER / $env:PGPASSWORD for this host and run again,\n"
+            "or reset the flexible-server admin password in Azure.",
             file=sys.stderr,
         )
         raise SystemExit(2)
