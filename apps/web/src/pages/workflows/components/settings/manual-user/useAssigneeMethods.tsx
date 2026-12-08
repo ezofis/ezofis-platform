@@ -5,6 +5,7 @@ import type { Option } from '@/types/option'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputText from '@/components/base/inputs/InputText'
 import type { HumanTaskSectionProps } from './GeneralTab'
+import useWorkflowStore from '../../../stores/useWorkflowStore'
 import OptionChipPicker from '../common/OptionChipPicker'
 import {
   type DynamicUserFieldProblem,
@@ -52,6 +53,19 @@ export default function useAssigneeMethods({
     : []
   const selectedGroups: Option[] = Array.isArray(nodeData.selectedGroups)
     ? nodeData.selectedGroups
+    : []
+  // Step coordinators: picked from the workflow's General coordinators when any
+  // are set there, otherwise from every user. Stored as user ids.
+  const workflowCoordinators = useWorkflowStore((s) => s.coordinators)
+  const coordinatorOptions: Option[] = workflowCoordinators.length
+    ? userOptions.filter((o) => workflowCoordinators.includes(String(o.id)))
+    : userOptions
+  const selectedCoordinators: Option[] = Array.isArray(
+    nodeData.selectedCoordinators,
+  )
+    ? coordinatorOptions.filter((o) =>
+        nodeData.selectedCoordinators.includes(String(o.id)),
+      )
     : []
   const dynamicUserFieldId = nodeData.dynamicUserField
     ? String(nodeData.dynamicUserField)
@@ -239,6 +253,20 @@ export default function useAssigneeMethods({
       setEnabled: (on) => updateNodeData('isActedActivityEnabled', on),
     },
     {
+      content: (
+        <OptionChipPicker
+          addLabel={t`+ Add coordinator`}
+          icon='lucide:shield'
+          options={coordinatorOptions}
+          value={selectedCoordinators}
+          onChange={(val) =>
+            updateNodeData(
+              'selectedCoordinators',
+              val.map((o) => String(o.id)),
+            )
+          }
+        />
+      ),
       description: t`The coordinators set in Workflow settings`,
       enabled: !!nodeData.isCoordinatorEnabled,
       icon: 'lucide:shield',
