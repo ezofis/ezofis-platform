@@ -199,7 +199,7 @@ specific ones; every tool can also return the common errors of section 8.
 ### 7.2 Lifecycle and templates (outputs: [`lifecycle-api.md`](lifecycle-api.md), fixtures `lifecycle/*`)
 | Tool | Route | Action | Safety | Input | Output | Specific errors |
 |---|---|---|---|---|---|---|
-| `agent_create` | `POST agents` | create | draft | `name`, `purpose?`, `accepts?` | `201 {agent, version, etag}` | 409 `slug_exists` (+ `suggested_slug`), 422 `invalid` |
+| `agent_create` | `POST agents` | create | draft | `name`, `purpose?`, `accepts?`, `kind?` | `201 {agent, version, etag}` | 409 `slug_exists` (+ `suggested_slug`), 422 `invalid` |
 | `agent_import_check` | `POST agents/import?check=true` | create | read | `definition`, `format?` | `{ok, found, slug_taken, suggested_slug, issues, warnings}` | 422 `invalid` (bad body only) |
 | `agent_import` | `POST agents/import` | create | draft | `definition`, `format?` | `201 {agent, version, etag, warnings}` | 409 `slug_exists`, 422 `invalid_definition` (+ `issues`) |
 | `agent_export` | `GET agents/{slug}/definition` | export | read | `slug`, `version?`, `format?` | `{slug, version, format, filename, content}` | 404 |
@@ -276,7 +276,7 @@ All go through the .NET catch-all `agents/{slug}/data/{**rest}` with its allow-l
 ### 7.7 Try it, sample files and test runs (outputs: [`evaluation-api.md`](evaluation-api.md) "Try it", [`run-panel-api.md`](run-panel-api.md), [`run-visibility.md`](run-visibility.md))
 | Tool | Route | Action | Safety | Input | Output | Specific errors |
 |---|---|---|---|---|---|---|
-| `agent_try` | `POST agents/{slug}/draft/try` | create | test (tokens) | `slug`, `message?`, `fields?`, `files?`, `target?` | `{try: {session, turn, ran: {target, version, label}, status, summary, output, checks, steps, follow_up_allowed, expires_in_minutes, admin?}}` | 409 `no_draft`, 409 `no_published_version`, 422 `invalid`, 429 `too_many_tries` |
+| `agent_try` | `POST agents/{slug}/draft/try` | create | test (tokens) | `slug`, `message?`, `fields?`, `files?`, `target?`, `form?` (chat agents, see chat-api.md) | `{try: {session, turn, ran: {target, version, label}, status, summary, output, checks, steps, follow_up_allowed, expires_in_minutes, admin?}}` | 409 `no_draft`, 409 `no_published_version`, 422 `invalid`, 429 `too_many_tries` |
 | `agent_try_turn` | `POST agents/{slug}/draft/try/{session}/turns` | create | test (tokens) | `slug`, `session`, `message?`, `fields?`, `files?` | `{try}` | 404 `session_expired` |
 | `agent_try_get` | `GET agents/{slug}/draft/try/{session}` | create | test | `slug`, `session` | `{try}` (`running`, or the answer) | 404 `session_expired` |
 | `agent_try_end` | `DELETE agents/{slug}/draft/try/{session}` | create | test | `slug`, `session` | `{ended: true}` | 404 `session_expired` |
