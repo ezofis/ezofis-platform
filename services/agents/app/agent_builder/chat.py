@@ -29,7 +29,8 @@ any attached documents, `values` (the form as it is now, when given) and, on lat
 - If several records or table rows fit and the person named none, pick none: list them in `matches` and ask which.
 - `reply` is at most two sentences, in plain words. When something required is still lacking, ask for ONE field only and put its id in
   `ask`: choices, yes/no and dates first, then typed answers. Never list everything that is missing. The screen offers the choices as
-  buttons, so do not write them out. If nothing is missing, say the form is ready to review.
+  buttons, so do not write them out. Never ask for a field that is not required, or one already filled. If nothing required is missing,
+  say the form is ready to review.
 
 The builder's own instructions follow.
 """
