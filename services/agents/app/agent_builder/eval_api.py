@@ -494,8 +494,10 @@ async def _plan(store: Any, agent: dict[str, Any], body_sets: Optional[list[str]
     problems: list[str] = []
     if not rows:
         problems.append("There are no test cases to run. Add test cases first.")
-    elif not any(eval_jobs.has_expected_decision(c) for _s, c in runnable):
-        problems.append("None of the cases says what the right decision is. Give each case an expected decision.")
+    elif not any(eval_jobs.can_be_judged(c) for _s, c in runnable):
+        problems.append("None of the cases says which form fields the agent should fill. Save a case from Try it."
+                        if agent.get("kind") == "chat" else
+                        "None of the cases says what the right decision is. Give each case an expected decision.")
     if need_files:
         problems.append("These cases cannot be evaluated: they use a ticket, or a file that was not saved with the case: " + ", ".join(need_files[:10]) + ".")
     return {"version": version, "sets": sets, "runnable": runnable, "need_files": need_files, "problems": problems, "repeats": repeats,
@@ -653,6 +655,12 @@ def plain_case_line(result: str, scores: dict[str, Any], diff: Optional[dict[str
     want = decision_value(expected)
     got = (scores.get("signature") or {}).get("decision")
     d = (diff or {}).get("decision") or {}
+    if isinstance((expected or {}).get("values"), dict):  # a chat case
+        wrong = [str(f.get("field")) for f in (diff or {}).get("fields") or []]
+        if result == "right":
+            return "Filled the form as expected."
+        if result == "different":
+            return f"Filled differently: {', '.join(wrong[:5])}." if wrong else "The form was not filled as expected."
     if result == "right":
         return f"Decided {got}, as expected." if got else "Decided as expected."
     if result == "error":

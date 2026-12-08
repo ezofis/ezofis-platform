@@ -6,7 +6,8 @@ Built: the `chat` agent type, Try it and the runtime calls (below). Not built: p
 
 - `kind: chat`, with `chat.max_follow_ups` (0 to 10, default 3). `POST /agent-builder/agents` takes `kind: "chat"`; the draft section `chat` reads and writes `{max_follow_ups}`.
 - Try it: the first turn takes `form` (the field list below). The answer adds `chat: {reply, values, missing, matches, notes, checks, follow_ups_left}`.
-- A test case saved from Try it keeps `form` and `today`, so it can be run again.
+- A test case saved from Try it keeps `form`, `today` and, after the first turn, `conversation`, so it can be run again. Its expected answer is `{values}`.
+- Evaluation judges such a case on the fields named in `expected.values`: choices, numbers, dates and table rows must match; a short text must keep at least half of the expected words; a long text only has to be filled.
 
 ## Calls
 
