@@ -10,6 +10,7 @@ import {
 import Button from '@/components/base/button/Button'
 import { parsePasted } from '../../../utils/agentDataModel'
 import { type LoadStatus, StatusNote } from './AgentReadOnlySections'
+import { AgentEmpty } from './AgentStates'
 import AgentTableEditor from './AgentTableEditor'
 import SettingCard from './SettingCard'
 import SettingsSection, { SectionsOpenByDefault } from './SettingsSection'
@@ -101,7 +102,7 @@ export default function AgentTablesEditor({
               />
             ) : (
               <SettingCard
-                description={t`Lists the agent looks things up in, such as a price book.`}
+                description={t`Lists the agent can look things up in.`}
                 icon='lucide:table-2'
                 iconClassName='text-blue-10'
                 title={t`Tables`}
@@ -116,20 +117,20 @@ export default function AgentTablesEditor({
                 }
               >
                 {overview && tables.length === 0 ? (
-                  <p className='text-11 text-gray-9'>{t`This agent has no tables yet. A table is a list the agent looks things up in, such as a price book.`}</p>
+                  <AgentEmpty icon='lucide:table'>{t`This agent has no tables yet. A table is a list the agent looks things up in, such as a price book.`}</AgentEmpty>
                 ) : null}
                 {tables.map((tb) => (
                   <button
-                    className='flex w-full items-center justify-between gap-3 rounded-lg border border-gray-3 px-2.5 py-1.5 text-left hover:bg-surface-hover'
+                    className='flex w-full items-center justify-between gap-3 rounded-lg border border-gray-3 px-3 py-2.5 text-left hover:bg-surface-hover'
                     data-testid={`agent-table-${tb.name}`}
                     key={tb.name}
                     type='button'
                     onClick={() => setOpenTable(tb.name)}
                   >
-                    <span className='min-w-0 truncate text-12 font-medium text-gray-12'>
+                    <span className='min-w-0 truncate text-13 font-medium text-gray-13'>
                       {tb.name}
                     </span>
-                    <span className='shrink-0 text-11 text-gray-9'>
+                    <span className='shrink-0 text-12 text-gray-10'>
                       {tb.rows} {t`rows`}
                       {tb.has_draft ? ` · ${t`draft waiting`}` : ''}
                       {!tb.declared ? ` · ${t`not used by this agent`}` : ''}
@@ -137,11 +138,11 @@ export default function AgentTablesEditor({
                   </button>
                 ))}
                 <Button
+                  className='font-semibold'
                   color='gray'
                   data-testid='table-new'
                   disabled={disabled}
-                  icon='lucide:plus'
-                  label={t`New table`}
+                  label={t`+ New table`}
                   size='xs'
                   variant='outline'
                   onClick={() => setCreating(true)}

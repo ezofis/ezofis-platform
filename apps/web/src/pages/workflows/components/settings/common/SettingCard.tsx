@@ -1,4 +1,4 @@
-import { type ReactNode, useContext } from 'react'
+import { type ReactNode, useContext, useState } from 'react'
 import Icon from '@/components/base/icon/Icon'
 import cn from '@/utils/cn'
 import { SectionsFlat } from './SettingsSection'
@@ -33,32 +33,47 @@ export default function SettingCard({
   title,
 }: Props) {
   const tile = useContext(SectionsFlat)
+  const [open, setOpen] = useState(true)
   if (tile)
     return (
       <div
-        className='animate-in fade-in space-y-3 rounded-xl border border-gray-3 bg-surface p-4'
+        className='animate-in fade-in rounded-xl border border-gray-3 bg-surface p-4'
         data-testid={testId}
       >
         <div className='flex items-center justify-between gap-3'>
-          <div className='flex min-w-0 items-center gap-3'>
-            <span className='flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-3 text-primary-11'>
+          <button
+            aria-expanded={open}
+            className='group flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-primary-7'
+            type='button'
+            onClick={() => setOpen((v) => !v)}
+          >
+            <span className='flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-3 text-primary-11 transition-colors group-hover:bg-primary-4'>
               <Icon className='size-4' name={icon} />
             </span>
-            <div className='flex min-w-0 flex-col'>
+            <span className='flex min-w-0 flex-1 flex-col'>
               <span className='text-14 font-semibold text-gray-13'>
                 {title}
               </span>
               {status ? (
                 <span className='text-12 text-gray-10'>{status}</span>
               ) : null}
-            </div>
-          </div>
+            </span>
+            <Icon
+              name='lucide:chevron-down'
+              className={cn(
+                'size-4 shrink-0 text-gray-9 transition-transform duration-200 group-hover:text-gray-12',
+                open ? 'rotate-180' : '',
+              )}
+            />
+          </button>
           {action}
         </div>
-        {description ? (
-          <p className='text-13 leading-snug text-gray-11'>{description}</p>
-        ) : null}
-        {children ? <div className='space-y-2'>{children}</div> : null}
+        <div className={cn('space-y-3 pt-3', open ? '' : 'hidden')}>
+          {description ? (
+            <p className='text-13 leading-snug text-gray-11'>{description}</p>
+          ) : null}
+          {children ? <div className='space-y-2'>{children}</div> : null}
+        </div>
       </div>
     )
   return (

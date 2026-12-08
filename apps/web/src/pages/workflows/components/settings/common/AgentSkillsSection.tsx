@@ -58,7 +58,7 @@ export default function AgentSkillsSection({
         ) : (
           <>
             <SettingCard
-              description={t`A skill handles one special case, with its own steps. Changes apply to every workflow that uses this agent.`}
+              description={t`A skill handles one special case, with its own steps.`}
               icon='lucide:wand-sparkles'
               title={t`Skills`}
               status={countStatus(

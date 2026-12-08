@@ -9,6 +9,7 @@ import {
 import Button from '@/components/base/button/Button'
 import { type LoadStatus, StatusNote } from './AgentReadOnlySections'
 import AgentRulesEditor from './AgentRulesEditor'
+import { AgentEmpty } from './AgentStates'
 import SettingCard from './SettingCard'
 import SettingsSection, { SectionsOpenByDefault } from './SettingsSection'
 
@@ -123,20 +124,20 @@ export default function AgentKnowledgeEditor({
                   }
                 >
                   {overview && overview.rule_sets.length === 0 ? (
-                    <p className='text-11 text-gray-9'>{t`No rule sets yet.`}</p>
+                    <AgentEmpty icon='lucide:list-checks'>{t`No rule sets yet.`}</AgentEmpty>
                   ) : null}
                   {overview?.rule_sets.map((r) => (
                     <button
-                      className='flex w-full items-center justify-between gap-3 rounded-lg border border-gray-3 px-2.5 py-1.5 text-left hover:bg-surface-hover'
+                      className='flex w-full items-center justify-between gap-3 rounded-lg border border-gray-3 px-3 py-2.5 text-left hover:bg-surface-hover'
                       data-testid={`agent-rules-${r.name}`}
                       key={r.name}
                       type='button'
                       onClick={() => setOpenRules(r.name)}
                     >
-                      <span className='min-w-0 truncate text-12 font-medium text-gray-12'>
+                      <span className='min-w-0 truncate text-13 font-medium text-gray-13'>
                         {r.name}
                       </span>
-                      <span className='shrink-0 text-11 text-gray-9'>
+                      <span className='shrink-0 text-12 text-gray-10'>
                         {r.rows} {t`rules`}
                         {r.has_draft ? ` · ${t`draft waiting`}` : ''}
                       </span>
@@ -206,23 +207,23 @@ export default function AgentKnowledgeEditor({
                   }
                 >
                   {overview && overview.documents.length === 0 ? (
-                    <p className='text-11 text-gray-9'>{t`This agent has no uploaded documents yet.`}</p>
+                    <AgentEmpty icon='lucide:file-text'>{t`This agent has no uploaded documents yet.`}</AgentEmpty>
                   ) : null}
                   {overview?.documents.map((d) => (
                     <div
-                      className='rounded-lg border border-gray-3 px-2.5 py-1.5'
+                      className='rounded-lg border border-gray-3 px-3 py-2'
                       data-testid={`agent-doc-${d.name}`}
                       key={d.name}
                     >
                       <div className='flex items-center justify-between gap-3'>
-                        <span className='min-w-0 truncate text-12 font-medium text-gray-12'>
+                        <span className='min-w-0 truncate text-13 font-medium text-gray-13'>
                           {d.name}
                         </span>
-                        <span className='shrink-0 text-11 text-gray-9'>
+                        <span className='shrink-0 text-12 text-gray-10'>
                           {d.revisions} {t`revisions`} · {stateLabel(d)}
                         </span>
                       </div>
-                      <div className='text-11 text-gray-9'>
+                      <div className='mt-0.5 text-12 leading-4 text-gray-10'>
                         {d.newest.file ?? ''}
                         {d.live_revision
                           ? ` · ${t`revision ${d.live_revision} is in use`}`

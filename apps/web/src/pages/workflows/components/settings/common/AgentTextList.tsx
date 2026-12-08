@@ -130,17 +130,17 @@ export default function AgentTextList({
               !item.enabled && 'opacity-70',
             )}
           >
-            <div className='flex items-center gap-2 px-2.5 py-1.5'>
+            <div className='flex items-center gap-2 px-3 py-2'>
               <button
                 aria-expanded={open}
-                className='flex min-w-0 flex-1 flex-col items-start text-left'
+                className='flex min-w-0 flex-1 flex-col items-start gap-0.5 text-left'
                 type='button'
                 onClick={() => setOpenId(open ? null : item.id)}
               >
-                <span className='max-w-full truncate text-12 font-medium text-gray-12'>
+                <span className='max-w-full truncate text-13 leading-5 font-medium text-gray-13'>
                   {item.name || t`(no name)`}
                 </span>
-                <span className='max-w-full truncate text-11 text-gray-9'>
+                <span className='max-w-full truncate text-12 leading-4 text-gray-10'>
                   {modeOptions.find((m) => m.id === item.mode)?.name}
                   {flat ? null : ` · ${itemTokens(item)} ${t`tokens`}`}
                   {item.description ? ` · ${item.description}` : ''}
