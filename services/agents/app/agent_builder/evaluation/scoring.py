@@ -55,7 +55,7 @@ def canon_decision(value: Any) -> Optional[str]:
 
 
 def decision_value(d: Any) -> Any:
-    """What an answer (or an expected answer) decided: ``qualify``, ``decision`` or ``outcome`` (FTL Quote answers with ``outcome``)."""
+    """What an answer (or an expected answer) decided: ``qualify``, ``decision`` or ``outcome`` (some agents answer with ``outcome``)."""
     d = d or {}
     return d.get("qualify") or d.get("decision") or d.get("outcome") or None
 
