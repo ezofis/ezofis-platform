@@ -1,7 +1,7 @@
 // Filling a request form by chat (contracts/agent-builder/chat-api.md).
 import { axiosV6 } from '@/api/axios'
 
-const BASE = '/api/chat-forms'
+const BASE = '/chat-forms' // axiosV6 already adds /api
 
 export interface ChatCheck {
   id: string
