@@ -2808,6 +2808,44 @@ const TableFieldRenderer = ({
   const rowsRef = useRef(rows)
   rowsRef.current = rows
 
+  // A locked dropdown column filtered by another column of the same master
+  // (e.g. "Action Type" read from the row picked in "Action") never shows its
+  // picker, so the single-option auto-select there can't run: fill it here
+  // once the parent leaves exactly one option. A view-only table is left as is.
+  useEffect(() => {
+    if (readOnly || isMasterCascadedFetching) return
+    let changed = false
+    const next = rows.map((row) => {
+      let updated = row
+      for (const col of masterCascadeColumns) {
+        if (!isColumnReadOnly(col) && !isCellRuleReadOnly(col, row)) continue
+        if (col.settings?.specific?.optionalChoice === true) continue
+        const type = resolveRuntimeFieldType(col)
+        const isMulti = type === 'MULTI_SELECT' || type === 'MULTIPLE_CHOICE'
+        if (!isMulti && type !== 'SINGLE_SELECT' && type !== 'SINGLE_CHOICE') {
+          continue
+        }
+        const current = row[col.id] ?? (col.name ? row[col.name] : undefined)
+        const isEmpty =
+          current === undefined ||
+          current === null ||
+          current === '' ||
+          (Array.isArray(current) && current.length === 0)
+        if (!isEmpty) continue
+        const options = getLookupOptionsForCell(col, row)
+        if (options?.length !== 1) continue
+        updated = {
+          ...updated,
+          [col.id]: isMulti ? [options[0].id] : options[0].id,
+        }
+        changed = true
+      }
+      return updated
+    })
+    if (changed) onChange(next)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, masterCascadedOptions, isMasterCascadedFetching, readOnly])
+
   // Applies several cell values to one row at once (an address pick fills
   // the address cell and the chosen sibling cells together), merged into the
   // latest rows so nothing typed in the meantime is lost.

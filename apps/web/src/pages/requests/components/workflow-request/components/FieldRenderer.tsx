@@ -1218,8 +1218,20 @@ const FieldRendererBase = ({
   const runtimeType = resolveRuntimeFieldType(field)
   const effectiveLabel = getEffectiveFieldLabel(field)
 
+  const masterDepValues = [
+    parentValue,
+    ...masterConditions.map((c) => c.value),
+  ].filter((v) => v !== undefined && v !== null && v !== '')
+  // A master select that follows a parent / condition field (e.g. a locked
+  // "IDCode" read from the same master row as "ID CODE") is filled like a
+  // Fill Value field: even when locked, unless the whole form is view-only.
+  const followsMaster = masterInfo.enabled && masterDepValues.length > 0
+  const autoPickBlocked = followsMaster
+    ? Boolean(syncReadOnly ?? readOnly)
+    : readOnly || ruleLocked
+
   useEffect(() => {
-    if (readOnly || ruleLocked || autoFillSuppressed) return
+    if (autoPickBlocked || autoFillSuppressed) return
     if (
       (runtimeType === 'SINGLE_SELECT' || runtimeType === 'MULTI_SELECT') &&
       selectOptions.length === 1
@@ -1243,8 +1255,7 @@ const FieldRendererBase = ({
     runtimeType,
     selectOptions,
     value,
-    readOnly,
-    ruleLocked,
+    autoPickBlocked,
     autoFillSuppressed,
     onChange,
   ])
@@ -1253,10 +1264,6 @@ const FieldRendererBase = ({
   // changes (not on first load) and the new options arrive, a pick that is no
   // longer offered is cleared, so the stale value stops showing and the
   // single-option auto-select above can fill the new one.
-  const masterDepValues = [
-    parentValue,
-    ...masterConditions.map((c) => c.value),
-  ].filter((v) => v !== undefined && v !== null && v !== '')
   const masterDepKey = masterInfo.enabled
     ? JSON.stringify([parentValue ?? '', masterConditionsKey])
     : ''
@@ -1278,7 +1285,7 @@ const FieldRendererBase = ({
   useEffect(() => {
     if (!masterDepChanged.current || isMasterLoading) return
     masterDepChanged.current = false
-    if (readOnly || ruleLocked || autoFillSuppressed) return
+    if (autoPickBlocked || autoFillSuppressed) return
     if (runtimeType !== 'SINGLE_SELECT' && runtimeType !== 'MULTI_SELECT') {
       return
     }
@@ -1293,8 +1300,7 @@ const FieldRendererBase = ({
     isMasterLoading,
     masterFieldOptions,
     value,
-    readOnly,
-    ruleLocked,
+    autoPickBlocked,
     autoFillSuppressed,
     runtimeType,
     onChange,
