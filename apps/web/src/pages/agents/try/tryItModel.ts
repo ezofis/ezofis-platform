@@ -59,7 +59,7 @@ export const checkCounts = (a: TryAnswer) => ({
 
 /** What to prefill as the expected answer: the agent's answer, or empty. */
 export const expectedDraft = (a: TryAnswer) =>
-  JSON.stringify(a.output ?? {}, null, 2)
+  JSON.stringify(a.chat?.expected ?? a.output ?? {}, null, 2)
 
 /** Errors that end the session: the next Run starts a new one. */
 export const endsSession = (code: TryErrorCode) => code === 'session_expired'

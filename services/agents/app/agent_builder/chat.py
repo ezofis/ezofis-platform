@@ -6,7 +6,9 @@ inform the person without making the agent retry. What is still missing is worke
 """
 from __future__ import annotations
 
-from typing import Any, Literal, Optional
+import re
+import unicodedata
+from typing import Any, Callable, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -44,6 +46,123 @@ class FormColumn(BaseModel):
 class FormField(FormColumn):
     help: Optional[str] = Field(default=None, max_length=500)
     columns: Optional[list[FormColumn]] = Field(default=None, max_length=50)
+
+
+class Names:
+    """The form's fields under other names, both ways. Field ids are often long random codes: a model that has to copy one back gets a
+    character wrong now and then, and a person cannot read them. Table columns are renamed too. Unknown keys are left as they are."""
+
+    def __init__(self, form: list[FormField], name: Callable[[FormColumn, set[str]], str]):
+        self.form = form
+        self.fields = self._map(form, name)
+        self.columns = {f.id: self._map(f.columns or [], name) for f in form if f.type == "table"}
+
+    @staticmethod
+    def _map(fields: list[Any], name: Callable[[FormColumn, set[str]], str]) -> dict[str, str]:
+        out: dict[str, str] = {}
+        taken: set[str] = set()
+        for f in fields:
+            out[f.id] = name(f, taken)
+            taken.add(out[f.id])
+        return out
+
+    def _field_id(self, key: Any) -> Any:
+        return next((i for i, n in self.fields.items() if n == key), key)
+
+    def values(self, values: Any, *, back: bool = False) -> Any:
+        """``values`` keyed by id, renamed; with ``back`` the other way round."""
+        if not isinstance(values, dict):
+            return values
+        table = {n: i for i, n in self.fields.items()} if back else self.fields
+        out = {}
+        for key, value in values.items():
+            field_id = self._field_id(key) if back else key
+            if field_id in self.columns and isinstance(value, list):
+                value = [self.row(field_id, r, back=back) for r in value]
+            out[table.get(key, key)] = value
+        return out
+
+    def row(self, field_id: str, row: Any, *, back: bool = False) -> Any:
+        if not isinstance(row, dict):
+            return row
+        columns = self.columns.get(field_id) or {}
+        table = {n: i for i, n in columns.items()} if back else columns
+        return {table.get(k, k): v for k, v in row.items()}
+
+    def _matches(self, matches: Any, *, back: bool) -> Any:
+        if not isinstance(matches, list):
+            return matches
+        out = []
+        for m in matches:
+            if not isinstance(m, dict):
+                out.append(m)
+                continue
+            field_id = self._field_id(m.get("field")) if back else m.get("field")
+            options = []
+            for o in m.get("options") or []:
+                if isinstance(o, dict) and isinstance(o.get("values"), dict):
+                    keyed = self.row(field_id, o["values"], back=back) if m.get("row") is not None else self.values(o["values"], back=back)
+                    o = {**o, "values": keyed}
+                options.append(o)
+            out.append({**m, "field": field_id if back else self.fields.get(field_id, field_id), "options": options})
+        return out
+
+    def answer(self, output: Any, *, back: bool = False) -> Any:
+        """An agent answer (``values`` and ``matches``), renamed."""
+        if not isinstance(output, dict):
+            return output
+        out = dict(output)
+        if "values" in out:
+            out["values"] = self.values(out["values"], back=back)
+        if "matches" in out:
+            out["matches"] = self._matches(out["matches"], back=back)
+        return out
+
+    def inputs(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        """The inputs of one run as the model sees them."""
+        if not self.form:
+            return inputs
+        out = dict(inputs)
+        out["form"] = [{**f.model_dump(exclude_none=True), "id": self.fields[f.id],
+                        **({"columns": [{**c.model_dump(exclude_none=True), "id": self.columns[f.id][c.id]} for c in f.columns]} if f.columns else {})}
+                       for f in self.form]
+        if "values" in out:
+            out["values"] = self.values(out["values"])
+        if isinstance(out.get("conversation"), list):
+            out["conversation"] = [{**t, "answer": self.answer(t.get("answer"))} if isinstance(t, dict) else t for t in out["conversation"]]
+        return out
+
+
+_PLAIN_ID = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,39}")
+
+
+def _unique(base: str, taken: set[str], suffix: str) -> str:
+    name, n = base, 1
+    while name in taken:
+        n += 1
+        name = base + suffix.format(n)
+    return name
+
+
+def model_names(form: list[FormField]) -> Names:
+    """Names for the model: an id that is already a short word stays; any other becomes one made from the label (``needed_by``)."""
+    kept = {c.id for f in form for c in [f, *(f.columns or [])] if _PLAIN_ID.fullmatch(c.id)}
+
+    def name(f: FormColumn, taken: set[str]) -> str:
+        if f.id in kept:
+            return f.id
+        plain = unicodedata.normalize("NFKD", f.label).encode("ascii", "ignore").decode()
+        base = "_".join(re.findall(r"[a-z0-9]+", plain.lower()))[:40] or "field"
+        if base[0].isdigit():
+            base = f"field_{base}"
+        return _unique(base, taken | kept, "_{}")
+
+    return Names(form, name)
+
+
+def display_names(form: list[FormField]) -> Names:
+    """Names for people: the field labels."""
+    return Names(form, lambda f, taken: _unique(f.label, taken, " ({})"))
 
 
 def _value_schema(f: FormColumn) -> dict[str, Any]:

@@ -23,7 +23,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.agent_builder import eval_jobs, readiness, step_sentences
+from app.agent_builder import chat, eval_jobs, readiness, step_sentences
 from app.agent_builder.api import _body, _uuid, build_runner, get_actor, get_repo
 from app.agent_builder.api_common import DEFAULT_ROUTE_ACTIONS, ENDPOINT_ROUTES, Actor
 from app.agent_builder.evaluation.scoring import decision_value
@@ -834,8 +834,13 @@ async def evalapi_case_why(tenant_id: str, slug: str, eval_id: str, case_id: str
         reasons.append(f"It was right on {sum(1 for r in rows if r.get('passed'))} of {len(rows)} runs.")
     if result == "error":
         reasons.append("Nothing was wrong with the case itself; the run did not finish. Run the evaluation again.")
+    expected: Any = case.get("expected_accepted")
+    form = (case.get("inputs") or {}).get("form")
+    if form:  # a chat case: show the filled fields by their labels
+        names = chat.display_names(chat.parse_form(form))
+        expected, got = ({"values": names.values(x["values"])} if isinstance(x, dict) and isinstance(x.get("values"), dict) else x for x in (expected, got))
     body = {"case": {"id": cid, "name": case["name"], "important": readiness.is_important(case.get("tags"))}, "result": result,
-            "expected": case.get("expected_accepted"), "got": got, "summary": summary, "reasons": reasons,
+            "expected": expected, "got": got, "summary": summary, "reasons": reasons,
             "steps": [step_sentences.sentence_for_step(s) for s in steps if step_sentences.sentence_for_step(s)][:40], "suggestion": _suggestion(steps, result),
             "admin": {"run_id": str((shown or {}).get("run_id") or "") or None, "failures": scores.get("failures"), "usage": scores.get("usage"), "error": scores.get("error"),
                       "model": (run.get("model") if isinstance(run, dict) else None)}}

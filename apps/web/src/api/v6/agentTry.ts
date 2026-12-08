@@ -38,6 +38,8 @@ export interface ChatFormField extends ChatFormColumn {
 
 /** What a chat turn filled and found, worked out by the server. */
 export interface ChatView {
+  /** The filled values by field label, to start a test case from. */
+  expected?: Record<string, unknown>
   checks: Array<{
     id: string
     message: string
@@ -222,6 +224,7 @@ const chatView = (raw: unknown): ChatView | undefined => {
       text: str(x.text),
     })),
     reply: str(c.reply),
+    expected: Object.keys(rec(c.expected)).length ? rec(c.expected) : undefined,
     values: rec(c.values),
   }
 }

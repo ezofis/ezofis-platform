@@ -189,6 +189,8 @@ async def _run_turn(request: Request, tenant_id: str, actor: Actor, store: Any, 
                       "model": env.get("model")}}
     if session.form is not None:
         view = chat.turn_view(definition_from_dict(version["definition"]), chat.parse_form(session.form), output, steps, len(session.turns))
+        shown = chat.display_names(chat.parse_form(session.form))
+        view["expected"] = {"values": shown.values(view["values"])}  # what a person reads and corrects when saving a test case
         answer["chat"] = view
         answer["follow_up_allowed"] = answer["follow_up_allowed"] and view["follow_ups_left"] > 0
         answer["checks"] = [{"text": c["message"] or c["name"], "ok": c["outcome"] == "passed", "severity": "warning"}
@@ -349,6 +351,8 @@ async def tryapi_save_case(tenant_id: str, slug: str, session_id: str, request: 
     expected = _clean_expected(body.expected)
     answered = decision_value(turn.output) if isinstance(turn.output, dict) else None
     if inputs.get("form"):  # a chat case: keep the earlier turns, and expect the fields filled in this one
+        if expected is not None and isinstance(expected.get("values"), dict):  # typed with field labels; stored by id
+            expected = {**expected, "values": chat.display_names(chat.parse_form(inputs["form"])).values(expected["values"], back=True)}
         earlier = conversation(replace(session, turns=session.turns[:n - 1]))
         if earlier:
             inputs["conversation"] = earlier
