@@ -250,6 +250,7 @@ const startWorkflow = async (workflowId: string, formData: FormData) => {
     })
     if (status !== 200 && status !== 201) throw new Error('invalid status code')
     response.data = data
+    runRowSubWorkflows(data?.instanceId ?? data?.id)
   } catch (e: unknown) {
     console.error(e)
     const err = e as { message?: string; response?: { data?: string } }
@@ -298,6 +299,7 @@ const startWorkflowJson = async (
     })
     if (status !== 200 && status !== 201) throw new Error('invalid status code')
     response.data = data
+    runRowSubWorkflows(data?.instanceId ?? data?.id)
   } catch (e: unknown) {
     console.error(e)
     const err = e as {
@@ -534,6 +536,20 @@ const deleteWorkflow = async (workflowId: string) => {
   return response
 }
 
+// "Start a sub-workflow for each table row": after a start or an action, ask
+// the API to start the missing sub-requests. It skips rows that already have
+// one, so a repeat call is harmless; failures never affect the action itself.
+const runRowSubWorkflows = (processId?: string, blockId?: string) => {
+  if (!processId) return
+  axiosV6({
+    headers: getTenantHeaders(),
+    method: 'POST',
+    params: blockId ? { blockId } : undefined,
+    skipCancellation: true,
+    url: `/workflow/rowSubWorkflows/${processId}`,
+  } as any).catch(() => undefined)
+}
+
 const moveNext = async (instanceId: string, payload: any) => {
   const response: { data: any; error: string } = { data: null, error: '' }
   try {
@@ -546,6 +562,7 @@ const moveNext = async (instanceId: string, payload: any) => {
     if (status !== 200 && status !== 201 && status !== 204)
       throw new Error('invalid status code')
     response.data = data
+    runRowSubWorkflows(instanceId, payload?.activityId)
   } catch (e: unknown) {
     console.error(e)
     const err = e as { message?: string; response?: { data?: string } }

@@ -59,7 +59,10 @@ public sealed class WorkflowRowSubWorkflowService : IWorkflowRowSubWorkflowServi
         var workflowJson = JsonNode.Parse(await _workflowJsons.GetWorkflowJsonAsync(workflowId, cancellationToken) ?? "{}");
         var settingsList = (workflowJson?["blocks"] as JsonArray ?? [])
             .OfType<JsonObject>()
-            .Where(b => string.IsNullOrWhiteSpace(blockId) || Str(b, "id") == blockId)
+            // No block given = the request was just started: only the Start block applies.
+            .Where(b => string.IsNullOrWhiteSpace(blockId)
+                ? string.Equals(Str(b, "type"), "START", StringComparison.OrdinalIgnoreCase)
+                : Str(b, "id") == blockId)
             .Select(b => b["settings"]?["rowSubWorkflow"] as JsonObject)
             .Where(s => s is not null && Bool(s, "enabled"))
             .Cast<JsonObject>()
