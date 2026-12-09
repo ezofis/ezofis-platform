@@ -1,12 +1,18 @@
 import { useLingui } from '@lingui/react/macro'
-import { useState } from 'react'
+import { useEdges, useNodes } from '@xyflow/react'
+import { useEffect, useRef, useState } from 'react'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import cn from '@/utils/cn'
 import type { PanelIssue } from '../panel-shell/types'
+import useWorkflowStore from '../../stores/useWorkflowStore'
 import showNotConnected from './showNotConnected'
+import BuilderConfirm from './BuilderConfirm'
+import LoadingLine from './LoadingLine'
+import useApplyAnswer from './useApplyAnswer'
+import useAssistantChat, { type ChatTurn } from './useAssistantChat'
 
 interface Props<TabId extends string> {
   /** Hidden ones stay hidden until the panel is opened again. */
@@ -38,9 +44,33 @@ export default function StepAiBox<TabId extends string>({
     .slice(0, 2)
   const suggestionCount = suggestions.length
 
+  const nodes = useNodes()
+  const workflowId = useWorkflowStore((s) => s.workflowId)
+  const stepId = useWorkflowStore((s) => s.selectedNode?.id)
+  // This step's conversation; turns EZOFIS AI couldn't answer are left out, with the old "not connected yet" toast.
+  const edges = useEdges()
+  const chat = useAssistantChat({
+    edges,
+    nodes,
+    stepId,
+    window: 'step',
+    workflowId,
+  })
+  const turns = chat.turns.filter((turn) => !turn.failed)
+  const failedCount = chat.turns.length - turns.length
+  useEffect(() => {
+    if (failedCount) showNotConnected()
+  }, [failedCount])
+  const endRef = useRef<HTMLDivElement>(null)
+  const lastDone = !!turns.at(-1)?.answer
+  useEffect(() => {
+    const box = endRef.current
+    if (box) box.scrollTo({ behavior: 'smooth', top: box.scrollHeight })
+  }, [turns.length, lastDone])
+
   const send = () => {
     if (!draft.trim()) return
-    showNotConnected()
+    chat.ask(draft.trim())
     setDraft('')
   }
 
@@ -113,6 +143,20 @@ export default function StepAiBox<TabId extends string>({
             </span>
           )}
 
+          {turns.length > 0 && (
+            <div className='flex flex-col gap-2'>
+              {/* One scrolling conversation; the newest answer at the bottom. */}
+              <div
+                className='flex max-h-60 flex-col gap-3 overflow-y-auto rounded-lg border border-wf-ai/30 bg-wf-ai-tint/40 p-2.5'
+                ref={endRef}
+              >
+                {turns.map((turn) => (
+                  <StepTurn key={turn.id} turn={turn} />
+                ))}
+              </div>
+            </div>
+          )}
+
           <form
             className='flex items-center gap-1.5 rounded-lg border border-wf-input bg-surface py-1 pr-1 pl-2.5 focus-within:border-wf-label/50'
             onSubmit={(e) => {
@@ -127,6 +171,18 @@ export default function StepAiBox<TabId extends string>({
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
             />
+            {turns.length > 0 && (
+              <IconButton
+                ariaLabel={t`New conversation`}
+                color='gray'
+                icon='lucide:plus'
+                size='sm'
+                tooltip={t`New conversation`}
+                type='button'
+                variant='outline'
+                onClick={chat.reset}
+              />
+            )}
             <IconButton
               ariaLabel={t`Send`}
               className='bg-wf-ai-text text-white hover:bg-wf-ai-text/90 disabled:bg-wf-ai-text/35 disabled:text-white'
@@ -142,5 +198,95 @@ export default function StepAiBox<TabId extends string>({
         </div>
       )}
     </section>
+  )
+}
+
+/** One question and EZOFIS AI's answer, with its own Apply. */
+function StepTurn({ turn }: { turn: ChatTurn }) {
+  const { t } = useLingui()
+  const applier = useApplyAnswer()
+  const answer = turn.answer
+  return (
+    <div className='flex flex-col gap-1.5'>
+      <span className='self-end text-11 font-semibold text-gray-9'>{t`You`}</span>
+      <span className='self-end rounded-lg bg-primary-1 px-2 py-1 text-12 text-primary-11'>
+        {turn.question}
+      </span>
+      <span className='mt-1 text-11 font-bold tracking-wide text-wf-ai-text uppercase'>
+        {t`EZOFIS AI`}
+      </span>
+      {!answer ? (
+        <LoadingLine
+          loop
+          steps={[
+            t`Reading this step`,
+            t`Asking EZOFIS AI`,
+            t`Writing the answer`,
+          ]}
+        />
+      ) : (
+        <>
+          {answer.title && (
+            <span className='text-13 font-semibold text-gray-13'>
+              {answer.title}
+            </span>
+          )}
+          {answer.lead && (
+            <span className='text-12 leading-relaxed text-gray-11'>
+              {answer.lead}
+            </span>
+          )}
+          {answer.items.map((item) => (
+            <span
+              key={item.key}
+              className={cn(
+                'flex flex-col gap-0.5 rounded-md border px-2 py-1.5 text-12',
+                item.tone === 'warn'
+                  ? 'border-orange-6 bg-orange-1'
+                  : 'border-gray-3 bg-surface',
+              )}
+            >
+              <span className='font-semibold text-gray-13'>{item.title}</span>
+              {item.text && <span className='text-gray-10'>{item.text}</span>}
+              {item.fixes?.map((fix) => (
+                <span className='text-gray-11' key={fix.setting}>
+                  {fix.setting}: {fix.old} → {fix.next}
+                </span>
+              ))}
+            </span>
+          ))}
+          {answer.builder && (
+            <BuilderConfirm builder={answer.builder} size='xs' />
+          )}
+          {!answer.builder && answer.applyLabel && (
+            <Button
+              className='self-start'
+              color='primary'
+              disabled={applier.applying || applier.done}
+              leftSection={
+                <Icon
+                  className={cn('size-3.5', applier.applying && 'animate-spin')}
+                  name={
+                    applier.done
+                      ? 'lucide:check'
+                      : applier.applying
+                        ? 'lucide:loader-circle'
+                        : 'lucide:check-check'
+                  }
+                />
+              }
+              size='xs'
+              onClick={() => answer && applier.apply(answer)}
+            >
+              {applier.done
+                ? t`Applied`
+                : applier.applying
+                  ? t`Applying…`
+                  : t`Apply`}
+            </Button>
+          )}
+        </>
+      )}
+    </div>
   )
 }

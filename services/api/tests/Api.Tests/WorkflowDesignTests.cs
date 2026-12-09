@@ -183,6 +183,41 @@ public sealed class WorkflowDesignTests
     }
 
     [Fact]
+    public async Task Changes_keep_the_positions_the_user_gave_the_steps()
+    {
+        var (id, etag) = await NewFormWorkflowAsync();
+        var added = await AddApprovalAsync(id, etag);
+
+        // The user arranges the steps in the editor.
+        var root = JsonNode.Parse(_store.Workflows[id].Json!)!.AsObject();
+        var spots = new Dictionary<string, (int, int)> { ["start"] = (37, 501), ["manager_approval"] = (612, 77), ["end"] = (990, 333) };
+        foreach (var block in root["blocks"]!.AsArray())
+        {
+            var (l, t) = spots[block!["id"]!.GetValue<string>()];
+            block["left"] = l;
+            block["top"] = t;
+        }
+        _store.Workflows[id] = _store.Workflows[id] with { Json = root.ToJsonString() };
+        var current = (await _service.GetAsync(id)).ETag!;
+
+        Dictionary<string, (int, int)> Spots() => JsonNode.Parse(_store.Workflows[id].Json!)!["blocks"]!.AsArray()
+            .ToDictionary(x => x!["id"]!.GetValue<string>(), x => (x!["left"]!.GetValue<int>(), x["top"]!.GetValue<int>()));
+
+        var renamed = await _service.UpdateStepAsync(id, current, "manager_approval", new DesignStepUpdateRequest("Finance check"));
+        Assert.Equal(200, renamed.Status);
+        Assert.Equal(spots, Spots());
+
+        // A new step goes right of the one it follows; only what comes after it moves, one column right.
+        var second = await AddApprovalAsync(id, renamed.ETag!, "Second", "manager_approval");
+        Assert.Equal(200, second.Status);
+        var after = Spots();
+        Assert.Equal((37, 501), after["start"]);
+        Assert.Equal((612, 77), after["manager_approval"]);
+        Assert.Equal((1012, 77), after["second"]);
+        Assert.Equal((1390, 333), after["end"]);
+    }
+
+    [Fact]
     public async Task A_condition_reads_form_fields_by_label()
     {
         var (id, etag) = await NewFormWorkflowAsync();

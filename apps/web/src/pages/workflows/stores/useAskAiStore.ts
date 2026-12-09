@@ -3,6 +3,8 @@ import useBuildWithCodeStore from './useBuildWithCodeStore'
 
 /** Whether the canvas ask bar is open, and the question it is answering. */
 interface AskAiStore {
+  /** Goes up on every question, so asking the same words again asks again. */
+  askId: number
   isOpen: boolean
   question: null | string
   ask: (question: string) => void
@@ -13,11 +15,12 @@ interface AskAiStore {
 }
 
 const useAskAiStore = create<AskAiStore>()((set) => ({
+  askId: 0,
   isOpen: false,
   question: null,
   ask: (question) => {
     useBuildWithCodeStore.getState().close()
-    set({ isOpen: true, question })
+    set((s) => ({ askId: s.askId + 1, isOpen: true, question }))
   },
   close: () => set({ isOpen: false, question: null }),
   open: () => {

@@ -3,7 +3,11 @@ using static SaaSApp.Workflow.Application.Workflows.AgentUse.AgentUseJson;
 
 namespace SaaSApp.Workflow.Application.Design;
 
-/// <summary>Places the steps left to right by their distance from the start, so the workflow editor shows a tidy graph.</summary>
+/// <summary>
+/// Places steps for the workflow editor. A workflow nobody has placed yet (a new one) is laid out left to right by distance from
+/// the start. Once steps have positions they are kept, as the user arranged them: only a step without one (just added) is
+/// placed, one column right of the step that leads to it, and the steps after it move one column right to make room.
+/// </summary>
 public static class WorkflowDesignLayout
 {
     private const int Left = 80;
@@ -12,6 +16,69 @@ public static class WorkflowDesignLayout
     private const int Row = 180;
 
     public static void Apply(WorkflowDesignDocument document)
+    {
+        var blocks = document.Blocks.Where(b => Id(b) != null).ToList();
+        if (!blocks.Any(IsPlaced))
+        {
+            LayoutAll(document);
+            return;
+        }
+
+        foreach (var block in blocks.Where(b => !IsPlaced(b)).ToList())
+            PlaceNew(document, blocks, block);
+        Set(document.Root, "layoutVersion", 2);
+    }
+
+    private static double Num(JsonObject block, string name) =>
+        double.TryParse(block[name]?.ToString(), System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : 0;
+
+    /// <summary>The API adds steps at 0,0; anything else was placed by the editor or by an earlier layout.</summary>
+    private static bool IsPlaced(JsonObject block) => Num(block, "left") != 0 || Num(block, "top") != 0;
+
+    private static void PlaceAt(JsonObject block, double left, double top)
+    {
+        Set(block, "left", (int)Math.Round(left));
+        Set(block, "top", (int)Math.Round(top));
+    }
+
+    private static void PlaceNew(WorkflowDesignDocument document, List<JsonObject> blocks, JsonObject block)
+    {
+        var id = Id(block)!;
+        var before = document.Rules.Where(r => SameId(RuleTo(r), id))
+            .Select(r => document.FindBlock(RuleFrom(r)))
+            .FirstOrDefault(b => b != null && IsPlaced(b));
+        if (before == null)
+        {
+            // Nothing placed leads here: below everything, in the first column.
+            PlaceAt(block, Left, blocks.Where(IsPlaced).Max(b => Num(b, "top")) + Row);
+            return;
+        }
+
+        var left = Num(before, "left") + Column;
+        var top = Num(before, "top");
+
+        // Make room: the placed steps this one leads to (and the ones after them) move one column right.
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { id };
+        var queue = new Queue<string>(new[] { id });
+        while (queue.Count > 0)
+        {
+            foreach (var to in document.Outgoing(queue.Dequeue()).Select(RuleTo))
+            {
+                var next = document.FindBlock(to);
+                if (to == null || next == null || !seen.Add(to))
+                    continue;
+                queue.Enqueue(to);
+                if (IsPlaced(next) && Num(next, "left") >= left - Column / 2)
+                    PlaceAt(next, Num(next, "left") + Column, Num(next, "top"));
+            }
+        }
+
+        PlaceAt(block, left, top);
+    }
+
+    /// <summary>Every step left to right by its distance from the start.</summary>
+    private static void LayoutAll(WorkflowDesignDocument document)
     {
         var blocks = document.Blocks.Where(b => Id(b) != null).ToList();
         var depth = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);

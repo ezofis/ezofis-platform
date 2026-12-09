@@ -12,10 +12,14 @@ import useWorkflowStore from '../../stores/useWorkflowStore'
 import { orderSteps, routeAskQuestion } from '../../utils/askAi'
 import { countStepIssues, getStepKind } from '../../utils/stepIssues'
 import useStepKindHints from '../nodes/useStepKindHints'
-import showNotConnected from './showNotConnected'
+import type { BuilderAction } from './builderActions'
+import BuilderConfirm from './BuilderConfirm'
+import LoadingLine from './LoadingLine'
+import useApplyAnswer from './useApplyAnswer'
+import useAssistantChat, { type ChatTurn } from './useAssistantChat'
 import useStepFixes, { type StepFix } from './useStepFixes'
 
-interface Answer {
+export interface Answer {
   done: boolean
   items: AnswerItem[]
   lead: string
@@ -25,12 +29,19 @@ interface Answer {
   title: string
   /** Primary action; every one ends in the "not connected yet" toast. */
   applyLabel?: string
+  /** EZOFIS AI's changes behind applyLabel, and the design version they were made on. */
+  changes?: Record<string, unknown>[]
+  /** Canvas changes EZOFIS AI proposes; run after the user confirms. */
+  builder?: { actions: BuilderAction[]; danger: boolean; title: string }
+  /** The API's check refused the suggested change; the reason is in the items. */
+  blocked?: boolean
+  etag?: string
   fixQuestion?: string
   /** A preview of where new steps would go. */
   flow?: { isNew: boolean; label: string }[]
 }
 
-interface AnswerItem {
+export interface AnswerItem {
   key: string
   mark: string
   text: string
@@ -43,7 +54,7 @@ interface AnswerItem {
   tag?: string
 }
 
-type Tone = 'new' | 'ok' | 'plain' | 'warn'
+export type Tone = 'new' | 'ok' | 'plain' | 'warn'
 
 const stepName = (node: Node) =>
   String(node.data?.label || node.data?.name || node.id)
@@ -89,7 +100,7 @@ export default function AskAiBar() {
   }
   const stepFixes = useStepFixes()
   const workflowName = useWorkflowStore((s) => s.workflowName)
-  const { ask, close, isOpen, open, question, reset } = useAskAiStore()
+  const { close, isOpen, open, question } = useAskAiStore()
   const [draft, setDraft] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -110,7 +121,8 @@ export default function AskAiBar() {
   const send = (text: string) => {
     const q = text.trim()
     if (!q) return
-    ask(q)
+    open()
+    chat.ask(q)
     setDraft('')
   }
 
@@ -263,22 +275,67 @@ export default function AskAiBar() {
     { label: t`Add a Slack alert when rejected` },
     { label: t`Post approved requests to SAP` },
   ]
-  const answer = question ? buildAnswer(question) : null
+  const workflowId = useWorkflowStore((s) => s.workflowId)
+  // The conversation with EZOFIS AI; a turn it couldn't answer shows the canvas-built answer as before.
+  const chat = useAssistantChat({
+    edges,
+    nodes,
+    window: 'bottom',
+    workflowId,
+  })
+  const endRef = useRef<HTMLDivElement>(null)
+  const turnCount = chat.turns.length
+  const lastDone = !!chat.turns.at(-1)?.answer || !!chat.turns.at(-1)?.failed
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  }, [turnCount, lastDone])
+  const thinking: Answer = {
+    done: false,
+    items: [],
+    lead: '',
+    meta: [],
+    ops: [t`Reading this workflow`, t`Asking EZOFIS AI`, t`Writing the answer`],
+    title: '',
+  }
+  const answerOf = (turn: ChatTurn): Answer =>
+    turn.answer
+      ? { ...turn.answer, ops: [] }
+      : turn.failed
+        ? buildAnswer(turn.question)
+        : thinking
 
   return (
     <div className='pointer-events-none absolute inset-x-0 bottom-5 z-20 flex justify-center px-20'>
       <div className='pointer-events-auto flex w-full max-w-[660px] flex-col overflow-hidden rounded-2xl border border-wf-line bg-surface shadow-lg'>
         {isOpen && (
           <div className='animate-in fade-in slide-in-from-bottom-2 flex max-h-[min(460px,55vh)] flex-col gap-3 overflow-y-auto border-b border-gray-3 p-4 duration-200'>
-            {answer ? (
-              <AnswerView
-                answer={answer}
-                question={question ?? ''}
-                onAsk={send}
-                onBack={reset}
-                onClose={close}
-                onOpenStep={openStep}
-              />
+            {turnCount ? (
+              <>
+                <div className='flex items-center gap-2'>
+                  <span className='flex-1 text-11 font-bold tracking-wide text-wf-ai-text uppercase'>
+                    {t`EZOFIS AI`}
+                  </span>
+                  <IconButton
+                    ariaLabel={t`Close Ask AI`}
+                    color='gray'
+                    icon='lucide:x'
+                    tooltip={t`Close`}
+                    variant='ghost'
+                    onClick={close}
+                  />
+                </div>
+                {chat.turns.map((turn) => (
+                  <AnswerView
+                    key={`${turn.id}-${turn.answer || turn.failed ? 'done' : 'wait'}`}
+                    waiting={!turn.answer && !turn.failed}
+                    answer={answerOf(turn)}
+                    question={turn.question}
+                    onAsk={send}
+                    onOpenStep={openStep}
+                  />
+                ))}
+                <div ref={endRef} />
+              </>
             ) : (
               <>
                 <div className='flex items-start gap-3'>
@@ -343,6 +400,17 @@ export default function AskAiBar() {
             onChange={(e) => setDraft(e.target.value)}
             onFocus={open}
           />
+          {turnCount > 0 && (
+            <IconButton
+              ariaLabel={t`New conversation`}
+              color='gray'
+              icon='lucide:plus'
+              tooltip={t`New conversation`}
+              type='button'
+              variant='outline'
+              onClick={chat.reset}
+            />
+          )}
           <IconButton
             ariaLabel={t`Send`}
             className='bg-wf-ai-text text-white hover:bg-wf-ai-text/90 disabled:bg-wf-ai-text/35 disabled:text-white'
@@ -382,16 +450,15 @@ function AnswerView({
   answer,
   question,
   onAsk,
-  onBack,
-  onClose,
   onOpenStep,
+  waiting = false,
 }: {
   answer: Answer
   question: string
   onAsk: (text: string) => void
-  onBack: () => void
-  onClose: () => void
   onOpenStep: (node: Node) => void
+  /** EZOFIS AI is still answering: keep the working lines on screen. */
+  waiting?: boolean
 }) {
   const { t } = useLingui()
   // Show the AI working through its steps first, then the answer.
@@ -399,59 +466,34 @@ function AnswerView({
   useEffect(() => {
     setPhase(0)
     const id = setInterval(
-      () => setPhase((p) => Math.min(p + 1, answer.ops.length)),
+      () => setPhase((p) => (waiting ? p : Math.min(p + 1, answer.ops.length))),
       420,
     )
     return () => clearInterval(id)
     // Restart only for a new question.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [question])
-  const working = phase < answer.ops.length
+  const applier = useApplyAnswer()
+  const working = waiting || phase < answer.ops.length
   return (
     <div className='flex flex-col gap-3'>
-      <div className='flex items-center gap-2'>
-        <span className='flex-1 text-11 font-bold tracking-wide text-wf-ai-text uppercase'>
-          {t`EZOFIS AI`}
-        </span>
-        <IconButton
-          ariaLabel={t`Close Ask AI`}
-          color='gray'
-          icon='lucide:x'
-          tooltip={t`Close`}
-          variant='ghost'
-          onClick={onClose}
-        />
-      </div>
-
-      <span className='max-w-[80%] self-end rounded-xl rounded-br-sm bg-primary-1 px-3 py-1.5 text-13 text-primary-11'>
+      <span className='self-end text-11 font-semibold text-gray-9'>{t`You`}</span>
+      <span className='-mt-2 max-w-[80%] self-end rounded-xl rounded-br-sm bg-primary-1 px-3 py-1.5 text-13 text-primary-11'>
         {question}
+      </span>
+      <span className='text-11 font-bold tracking-wide text-wf-ai-text uppercase'>
+        {t`EZOFIS AI`}
       </span>
 
       {working && (
-        <ul aria-live='polite' className='flex flex-col gap-1 pl-9'>
-          {answer.ops.slice(0, phase + 1).map((op, i) => {
-            const isDone = i < phase
-            return (
-              <li
-                className='animate-in fade-in slide-in-from-left-1 flex items-center gap-2 text-12 text-gray-10 duration-200'
-                key={op}
-              >
-                {isDone ? (
-                  <Icon
-                    className='size-3.5 text-green-10'
-                    name='lucide:check'
-                  />
-                ) : (
-                  <Icon
-                    className='size-3.5 animate-spin text-wf-ai-text'
-                    name='lucide:loader-circle'
-                  />
-                )}
-                <span className={cn(!isDone && 'text-gray-12')}>{op}</span>
-              </li>
-            )
-          })}
-        </ul>
+        // One line, its text moving on step by step: while EZOFIS AI answers, and for the canvas-built answer.
+        <div className='pl-1'>
+          <LoadingLine
+            every={waiting ? 2200 : 420}
+            loop={waiting}
+            steps={answer.ops.length ? answer.ops : ['…']}
+          />
+        </div>
       )}
 
       {!working && (
@@ -609,23 +651,38 @@ function AnswerView({
             </ul>
           )}
 
-          <div className='flex flex-wrap gap-2'>
-            {answer.applyLabel ? (
-              <>
-                <Button color='primary' size='sm' onClick={showNotConnected}>
-                  {answer.applyLabel}
-                </Button>
+          {answer.builder && <BuilderConfirm builder={answer.builder} />}
+          {!answer.builder && (answer.applyLabel || answer.fixQuestion) && (
+            <div className='flex flex-wrap gap-2'>
+              {answer.applyLabel ? (
                 <Button
-                  color='gray'
+                  color='primary'
+                  disabled={applier.applying || applier.done}
+                  leftSection={
+                    <Icon
+                      className={cn(
+                        'size-4',
+                        applier.applying && 'animate-spin',
+                      )}
+                      name={
+                        applier.done
+                          ? 'lucide:check'
+                          : applier.applying
+                            ? 'lucide:loader-circle'
+                            : 'lucide:check-check'
+                      }
+                    />
+                  }
                   size='sm'
-                  variant='outline'
-                  onClick={onBack}
+                  onClick={() => applier.apply(answer)}
                 >
-                  {t`Not now`}
+                  {applier.done
+                    ? t`Applied`
+                    : applier.applying
+                      ? t`Applying…`
+                      : t`Apply`}
                 </Button>
-              </>
-            ) : answer.fixQuestion ? (
-              <>
+              ) : (
                 <Button
                   color='primary'
                   size='sm'
@@ -635,31 +692,9 @@ function AnswerView({
                 >
                   {t`Fix it`}
                 </Button>
-                <Button
-                  color='gray'
-                  size='sm'
-                  variant='outline'
-                  onClick={onClose}
-                >
-                  {t`Done`}
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button color='primary' size='sm' onClick={onClose}>
-                  {t`Done`}
-                </Button>
-                <Button
-                  color='gray'
-                  size='sm'
-                  variant='outline'
-                  onClick={onBack}
-                >
-                  {t`Ask something else`}
-                </Button>
-              </>
-            )}
-          </div>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>
