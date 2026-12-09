@@ -80,6 +80,11 @@ TEMPLATES: list[dict[str, Any]] = [
                 {"name": "op", "type": "choice", "choices": ["lte", "lt", "gte", "gt", "eq"], "default": "lte", "optional": True}]},
     {"id": "text_not_empty", "title": "Text is not empty", "sentence": "{field} must not be empty",
      "params": [{"name": "field", "type": "field"}]},
+    {"id": "whole_documents_read", "title": "The whole document was read", "sentence": "every page of the documents must have been read",
+     "params": []},
+    {"id": "terms_addressed", "title": "Named items are addressed", "sentence": "everything the documents name must be matched or ruled out",
+     "params": [{"name": "terms", "type": "list"}, {"name": "matched_list", "type": "field", "lists": True},
+                {"name": "ruled_out_list", "type": "field", "lists": True}]},
 ]
 _TEMPLATE_IDS = {t["id"] for t in TEMPLATES}
 
@@ -361,6 +366,17 @@ def compile_builder(builder: Any, schema: Optional[OutputSchema] = None) -> dict
         expect = f"{mc} {_CMP[op]} {lit(p.get('max'), 'params.max')}"
         parts.append((mw, mc))
         sentence = f"{mw} must {_CMP_WORDS[op]} {p.get('max')}"
+    elif tid == "whole_documents_read":
+        expect = "whole_documents_read()"
+        sentence = "every page of the documents must have been read"
+    elif tid == "terms_addressed":
+        terms = p.get("terms")
+        words = lit_list(terms, "params.terms")
+        matched = _array_ref(p.get("matched_list"), "params.matched_list", scope)
+        out = _array_ref(p.get("ruled_out_list"), "params.ruled_out_list", scope)
+        expect = f"terms_addressed({words}, {matched.cel}, {out.cel})"
+        names = ", ".join(str(t).partition(":")[0].strip().replace("_", " ") for t in terms)
+        sentence = f"whatever the documents name of {names} must be in {matched.label} or in {out.label}"
     else:  # text_not_empty
         f = parse_ref(p.get("field"), "params.field", scope)
         expect = _text_present(f)

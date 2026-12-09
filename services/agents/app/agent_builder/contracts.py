@@ -36,6 +36,7 @@ class ValidationContext:
     lookup: Optional[Callable[[str, Any], Awaitable[Optional[dict[str, Any]]]]] = None
     # additive, filled by the runner for engines that need them
     tenant_id: Optional[str] = None
+    run: Any = None  # run_facts.RunFacts: what the agent has read, for the checks that ask; None outside a run
     rule_ids: Optional[Collection[str]] = None  # rule_keys of the agent's rule books (None = not known)
     tables: Optional[Collection[str]] = None  # lookup tables available to the run (None = not known)
 
