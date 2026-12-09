@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react'
+import { plural } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import type { Option } from '@/types/option'
 import InputSelect from '@/components/base/inputs/InputSelect'
-import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
 import InputText from '@/components/base/inputs/InputText'
 import type { HumanTaskSectionProps } from './GeneralTab'
+import OptionChipPicker from '../common/OptionChipPicker'
 import {
   type DynamicUserFieldProblem,
   getDynamicUserFieldProblem,
@@ -22,6 +23,8 @@ export interface AssigneeMethod {
   title: string
   /** Its settings, shown while it is on. */
   content?: ReactNode
+  /** For a list (people, groups) once added: how many are picked, shown in place of the description. */
+  countLabel?: string
   setEnabled: (enabled: boolean) => void
 }
 
@@ -86,115 +89,100 @@ export default function useAssigneeMethods({
   const methods: (AssigneeMethod | null)[] = [
     {
       content: (
-        <InputSelectMultiple
-          className='bg-surface'
+        <OptionChipPicker
+          addLabel={t`+ Add person`}
+          icon='lucide:user'
           options={userOptions}
-          placeholder='Select users...'
           value={selectedUsers}
-          clearable
-          searchable
           onChange={(val) => updateNodeData('selectedUsers', val)}
         />
       ),
-      description: 'Assign specific users manually',
+      countLabel: selectedUsers.length
+        ? plural(selectedUsers.length, { other: '# people', one: '# person' })
+        : t`None picked yet`,
+      description: t`Pick people by name`,
       enabled: !!nodeData.isUserEnabled,
       icon: 'lucide:user',
       iconClassName: 'text-purple-10 h-4 w-4 stroke-[2]',
       key: 'isUserEnabled',
-      summary: userNames ? userNames : t`the users you pick (none yet)`,
-      title: 'Users',
+      summary: userNames ? userNames : t`the people you pick`,
+      title: t`Specific people`,
       setEnabled: (on) => updateNodeData('isUserEnabled', on),
     },
     isStart
       ? {
-          description: 'Any signed-in portal user can start this workflow',
+          description: t`Any signed-in portal user can start this workflow`,
           enabled: !!nodeData.allowPortalUsers,
           icon: 'lucide:globe',
           iconClassName: 'text-teal-10 h-4 w-4 stroke-[2]',
           key: 'allowPortalUsers',
           summary: t`any signed-in portal user`,
-          title: 'Portal Users',
+          title: t`Any portal user`,
           setEnabled: (on) => updateNodeData('allowPortalUsers', on),
         }
       : null,
     {
       content: (
-        <InputSelectMultiple
-          className='bg-surface'
+        <OptionChipPicker
+          addLabel={t`+ Add group`}
+          icon='lucide:users'
           options={groupOptions}
-          placeholder='Select groups...'
           value={selectedGroups}
-          clearable
-          searchable
           onChange={(val) => updateNodeData('selectedGroups', val)}
         />
       ),
-      description: 'Assign specific user groups',
+      countLabel: selectedGroups.length
+        ? plural(selectedGroups.length, { other: '# groups', one: '# group' })
+        : t`None picked yet`,
+      description: t`Everyone in the group gets it`,
       enabled: !!nodeData.isGroupEnabled,
       icon: 'lucide:users-2',
       iconClassName: 'text-blue-10 h-4 w-4 stroke-[2]',
       key: 'isGroupEnabled',
-      summary: groupNames
-        ? t`everyone in ${groupNames}`
-        : t`the groups you pick (none yet)`,
-      title: 'Groups',
+      summary: groupNames ? t`everyone in ${groupNames}` : t`a group`,
+      title: t`A group`,
       setEnabled: (on) => updateNodeData('isGroupEnabled', on),
     },
     {
-      description: "Route to the requester's direct manager",
+      description: t`Their direct manager, from the org chart`,
       enabled: !!nodeData.isManagerEnabled,
       icon: 'lucide:user-check',
       iconClassName: 'text-green-10 h-4 w-4 stroke-[2]',
       key: 'isManagerEnabled',
       summary: t`the requester's manager`,
-      title: 'Manager',
+      title: t`The requester's manager`,
       setEnabled: (on) => updateNodeData('isManagerEnabled', on),
     },
     {
-      description: 'Route back to the workflow initiator',
+      description: t`The person who started the request`,
       enabled: !!nodeData.isToRequesterEnabled,
       icon: 'lucide:corner-up-left',
       iconClassName: 'text-orange-10 h-4 w-4 stroke-[2]',
       key: 'isToRequesterEnabled',
       summary: t`the requester`,
-      title: 'To Requester',
+      title: t`The requester`,
       setEnabled: (on) => updateNodeData('isToRequesterEnabled', on),
     },
     {
       content: (
-        <div className='space-y-3'>
-          <div className='space-y-1'>
-            <div className='text-12 font-medium text-gray-12'>
-              {t`Assign User Based on Form Field`}
-            </div>
-            <div className='text-11 leading-tight text-gray-9'>
-              {t`The request will go to the email address selected in this field.`}
-            </div>
-          </div>
-          <div className='space-y-1.5'>
-            <InputSelect
-              className='bg-surface'
-              label={t`Select Email Field`}
-              options={emailFieldOptions}
-              placeholder={t`Choose a field from the form...`}
-              value={dynamicUserField}
-              searchable
-              error={
-                dynamicUserFieldProblem
-                  ? dynamicUserFieldErrors[dynamicUserFieldProblem]
-                  : undefined
-              }
-              onChange={(val) =>
-                updateNodeData('dynamicUserField', val ? String(val.id) : null)
-              }
-            />
-            <div className='text-11 leading-tight text-gray-9'>
-              {t`The selected field can contain one or more email addresses.`}
-            </div>
-          </div>
-        </div>
+        <InputSelect
+          className='bg-surface'
+          label={t`Form field`}
+          options={emailFieldOptions}
+          placeholder={t`Choose a field from the form`}
+          value={dynamicUserField}
+          searchable
+          error={
+            dynamicUserFieldProblem
+              ? dynamicUserFieldErrors[dynamicUserFieldProblem]
+              : undefined
+          }
+          onChange={(val) =>
+            updateNodeData('dynamicUserField', val ? String(val.id) : null)
+          }
+        />
       ),
-      description: 'Assignee is read from a form field at runtime',
+      description: t`Read from a form field when the request arrives`,
       enabled: !!nodeData.isDynamicUserEnabled,
       icon: 'lucide:zap',
       iconClassName: 'text-yellow-10 h-4 w-4 stroke-[2]',
@@ -202,20 +190,19 @@ export default function useAssigneeMethods({
       summary: fieldName
         ? t`the people in the form field "${fieldName}"`
         : t`the people in a form field (not chosen yet)`,
-      title: 'Dynamic User (Form Input)',
+      title: t`Person named in the form`,
       setEnabled: (on) => updateNodeData('isDynamicUserEnabled', on),
     },
     {
       content: (
-        <div className='space-y-2'>
-          <InputText
-            placeholder='Master table column name'
-            value={nodeData.masterUserColumn || ''}
-            onChange={(val) => updateNodeData('masterUserColumn', val)}
-          />
-        </div>
+        <InputText
+          label={t`Column with the person`}
+          placeholder={t`Master table column name`}
+          value={nodeData.masterUserColumn || ''}
+          onChange={(val) => updateNodeData('masterUserColumn', val)}
+        />
       ),
-      description: 'Look up the assignee from a master table column',
+      description: t`Find the person in a table column`,
       enabled: !!nodeData.isMasterUserEnabled,
       icon: 'lucide:table',
       iconClassName: 'text-cyan-600 h-4 w-4 stroke-[2]',
@@ -223,15 +210,16 @@ export default function useAssigneeMethods({
       summary: masterColumn
         ? t`the person in the master table column "${masterColumn}"`
         : t`the person in a master table column (not set yet)`,
-      title: 'User from Master Table',
+      title: t`Look up in a table`,
       setEnabled: (on) => updateNodeData('isMasterUserEnabled', on),
     },
     {
       content: (
         <InputSelect
           className='bg-surface'
+          label={t`Earlier step`}
           options={actorNodeOptions}
-          placeholder='Select a prior step...'
+          placeholder={t`Choose an earlier step`}
           value={actedStep}
           searchable
           onChange={(val) =>
@@ -239,7 +227,7 @@ export default function useAssigneeMethods({
           }
         />
       ),
-      description: 'Route to whoever acted on a prior step',
+      description: t`The same person who handled that step`,
       enabled: !!nodeData.isActedActivityEnabled,
       icon: 'lucide:history',
       iconClassName: 'text-pink-10 h-4 w-4 stroke-[2]',
@@ -247,17 +235,17 @@ export default function useAssigneeMethods({
       summary: actedStepName
         ? t`whoever acted on "${actedStepName}"`
         : t`whoever acted on an earlier step (not chosen yet)`,
-      title: 'Acted Activity',
+      title: t`Whoever acted on an earlier step`,
       setEnabled: (on) => updateNodeData('isActedActivityEnabled', on),
     },
     {
-      description: 'Assign to designated workflow coordinators',
+      description: t`The coordinators set in Workflow settings`,
       enabled: !!nodeData.isCoordinatorEnabled,
       icon: 'lucide:shield',
       iconClassName: 'text-indigo-10 h-4 w-4 stroke-[2]',
       key: 'isCoordinatorEnabled',
       summary: t`the workflow coordinators`,
-      title: 'Coordinator',
+      title: t`The workflow coordinators`,
       setEnabled: (on) => updateNodeData('isCoordinatorEnabled', on),
     },
   ]

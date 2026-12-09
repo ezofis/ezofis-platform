@@ -1,5 +1,4 @@
 import { useLingui } from '@lingui/react/macro'
-import { useState } from 'react'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
@@ -7,33 +6,75 @@ import type { HumanTaskSectionProps } from './GeneralTab'
 import PlainWords from '../../panel-shell/PlainWords'
 import useAssigneeMethods from './useAssigneeMethods'
 
+/** "a, b and c", as the design's plain-words line joins them. */
+const joinWho = (parts: string[], and: string) =>
+  parts.length > 1
+    ? `${parts.slice(0, -1).join(', ')} ${and} ${parts[parts.length - 1]}`
+    : (parts[0] ?? '')
+
+/** The design's "+ Add who" button, for the card header; hidden while the chooser is open or nothing is left to add. */
+export function AddWhoButton({
+  choosing,
+  onChoose,
+  ...props
+}: HumanTaskSectionProps & { choosing: boolean; onChoose: () => void }) {
+  const { t } = useLingui()
+  const methods = useAssigneeMethods(props)
+  if (choosing || methods.every((m) => m.enabled)) return null
+  return (
+    <Button
+      className='border-primary-4 bg-primary-1'
+      color='primary'
+      icon='lucide:plus'
+      label={t`Add who`}
+      size='sm'
+      variant='outline'
+      onClick={onChoose}
+    />
+  )
+}
+
 /**
  * "Who should get this task?" in the tabbed panel: the ways already in use as
  * cards, and an "Add who" chooser for the rest. Adding or removing one turns
- * its switch on or off, exactly as the switch list does.
+ * its switch on or off, exactly as the switch list does. The "Add who" button
+ * itself sits in the card header (AddWhoButton), so the chooser's open state
+ * comes from the panel.
  */
 export default function AssigneePicker({
+  choosing,
   isStart = false,
+  onChoosingChange,
   ...props
 }: HumanTaskSectionProps & {
+  choosing: boolean
   /** On the start step, the people found can start a request. */
   isStart?: boolean
+  onChoosingChange: (choosing: boolean) => void
 }) {
   const { t } = useLingui()
   const methods = useAssigneeMethods(props)
   const added = methods.filter((m) => m.enabled)
   const available = methods.filter((m) => !m.enabled)
-  const [choosing, setChoosing] = useState(false)
+  const setChoosing = onChoosingChange
 
-  const who = added.map((m) => m.summary).join('; ')
+  const who = joinWho(
+    added.map((m) => m.summary),
+    t`and`,
+  )
+  // Our own phrases start lower-case ("the requester"); people's names stay as they are.
+  const Who =
+    added[0]?.key === 'isUserEnabled'
+      ? who
+      : who.charAt(0).toUpperCase() + who.slice(1)
   const summary =
     added.length === 0
       ? isStart
         ? t`Nobody can start this workflow yet.`
-        : t`Nobody gets this task yet.`
+        : t`Nobody will get this task yet.`
       : isStart
         ? t`A request can be started by ${who}.`
-        : t`The task goes to ${who}.`
+        : t`${Who} will get this task.`
 
   return (
     <div className='flex flex-col gap-3'>
@@ -45,15 +86,15 @@ export default function AssigneePicker({
             key={method.key}
           >
             <div className='flex items-center gap-2.5'>
-              <span className='flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-2'>
-                <Icon className={method.iconClassName} name={method.icon} />
+              <span className='flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-2 text-wf-brand'>
+                <Icon className='size-4' name={method.icon} />
               </span>
               <span className='flex min-w-0 flex-1 flex-col'>
                 <span className='text-13 font-semibold text-gray-13'>
                   {method.title}
                 </span>
                 <span className='text-12 text-gray-10'>
-                  {method.description}
+                  {method.countLabel ?? method.description}
                 </span>
               </span>
               <IconButton
@@ -80,8 +121,8 @@ export default function AssigneePicker({
         </div>
       )}
 
-      {choosing ? (
-        <div className='animate-in fade-in slide-in-from-top-1 flex flex-col gap-2 rounded-xl border border-primary-9 bg-primary-1 p-3 duration-200'>
+      {choosing && (
+        <div className='animate-in fade-in slide-in-from-top-1 flex flex-col gap-2 rounded-xl border-[1.5px] border-primary-9 bg-primary-1 p-3 duration-200'>
           <div className='flex items-center'>
             <span className='flex-1 text-13 font-semibold text-gray-13'>
               {t`How should we pick the person?`}
@@ -111,10 +152,9 @@ export default function AssigneePicker({
                     setChoosing(false)
                   }}
                 >
-                  <Icon
-                    className={`mt-px shrink-0 ${method.iconClassName}`}
-                    name={method.icon}
-                  />
+                  <span className='flex size-7 shrink-0 items-center justify-center rounded-md bg-primary-2 text-wf-brand'>
+                    <Icon className='size-3.5' name={method.icon} />
+                  </span>
                   <span className='flex flex-col gap-0.5'>
                     <span className='text-12 font-semibold text-gray-13'>
                       {method.title}
@@ -128,19 +168,6 @@ export default function AssigneePicker({
             </div>
           )}
         </div>
-      ) : (
-        available.length > 0 && (
-          <Button
-            className='self-start'
-            color='primary'
-            icon='lucide:plus'
-            size='sm'
-            variant='outline'
-            onClick={() => setChoosing(true)}
-          >
-            {t`Add who`}
-          </Button>
-        )
       )}
 
       <PlainWords>{summary}</PlainWords>

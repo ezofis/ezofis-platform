@@ -44,7 +44,7 @@ import SLAConfiguration from './common/SLAConfiguration'
 import EmailTicketSettings from './EmailTicketSettings'
 import AiHelpPreview from './manual-user/AiHelpPreview'
 import ApprovalRuleCards from './manual-user/ApprovalRuleCards'
-import AssigneePicker from './manual-user/AssigneePicker'
+import AssigneePicker, { AddWhoButton } from './manual-user/AssigneePicker'
 import ChecklistTab from './manual-user/ChecklistTab'
 import EmailOwnerPreview from './manual-user/EmailOwnerPreview'
 import FieldAccessGrid from './manual-user/FieldAccessGrid'
@@ -513,6 +513,7 @@ export default function ManualUserSettingsPanel({
 
   // --- Tabbed panel shell (Human task) ---
   const isStart = !isManualUser
+  const [choosingWho, setChoosingWho] = useState(false)
   const [activeTab, setActiveTab] = useState<HumanTaskTab>(
     isStart ? 'start' : 'people',
   )
@@ -727,6 +728,13 @@ export default function ManualUserSettingsPanel({
           <>
             <PanelCard
               icon='lucide:users'
+              action={
+                <AddWhoButton
+                  {...sectionProps}
+                  choosing={choosingWho}
+                  onChoose={() => setChoosingWho(true)}
+                />
+              }
               description={
                 isStart
                   ? t`Add one or more ways to pick who can start a request.`
@@ -736,7 +744,12 @@ export default function ManualUserSettingsPanel({
                 isStart ? t`Who can start it?` : t`Who should get this task?`
               }
             >
-              <AssigneePicker {...sectionProps} isStart={isStart} />
+              <AssigneePicker
+                {...sectionProps}
+                choosing={choosingWho}
+                isStart={isStart}
+                onChoosingChange={setChoosingWho}
+              />
             </PanelCard>
             <PanelCard
               description={t`Decide how many of them must act before the request moves on.`}
