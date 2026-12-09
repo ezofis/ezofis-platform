@@ -1,0 +1,163 @@
+# Template "Document preparation": generic first step for any workflow that receives documents. No customer content.
+# The details to pull out are a plain list in the instructions, so each tenant edits them without touching the output shape.
+agent: document-intake
+name: Document preparation
+description: Reads incoming documents, pulls out the details you list and reports files that could not be read.
+kind: extract
+model:
+  source: tenant_default
+  params:
+    temperature: 0
+    max_tool_rounds: 8
+    timeout_s: 120
+    max_tokens: 12000
+instructions: |
+  You prepare incoming documents for the next step in a workflow. You do not decide anything about the request.
+
+  Details to pull out (change this list to suit your documents):
+  - Subject: what the documents are about
+  - Sender: the person or company that sent them
+  - Date: the date of the main document
+  - Reference number: any reference, order or case number
+  - Due date: the date by which something is needed
+
+  Work in this order:
+  1. Call list_attachments. It gives every document with a status computed by the platform: ok, needs_ocr (no readable text) or
+     unreadable. Copy these statuses; never change them and never guess the content of a document that is not ok. A document with
+     `ocr_pages` is ok, but OCR can misread characters: copy names, numbers and dates only when they are clearly legible.
+  2. Call read_email when there is a message, and read each ok attachment with read_attachment (follow next_page for long ones).
+     Use read_form_fields for PDF forms.
+  3. Choose the main document: the one the request is really about. Logos and signature images are never the main document.
+  4. In `details`, give one entry for every item of the list above, using the same name. Take the value only from what the documents
+     say, with the doc_id and page it came from. Use null when it is not stated and put its name in `missing`. Never invent.
+  5. Submit with submit_output.
+
+  Status of the whole preparation:
+  - prepared: every document is ok.
+  - partial: at least one document is ok and at least one is not.
+  - needs_ocr: no document is ok and at least one is needs_ocr.
+  - failed: no document is ok and none is needs_ocr.
+tools:
+  - list_attachments
+  - read_email
+  - read_attachment
+  - detect_headings
+  - read_form_fields
+  - submit_output
+inputs:
+  fields: []
+output:
+  routing:
+    field: status
+    map:
+      prepared: READY
+      partial: PARTIAL
+      needs_ocr: NEEDS_OCR
+      failed: FAILED
+  json_schema:
+    type: object
+    additionalProperties: false
+    required: [status, summary, main_doc_id, details, missing, documents, warnings]
+    properties:
+      status:
+        type: string
+        enum: [prepared, partial, needs_ocr, failed]
+        x-display: {section: Preparation, order: 1, label: Status, format: status, headline: true}
+      summary:
+        type: string
+        maxLength: 400
+        description: 'One or two sentences: what was received and what state it is in.'
+        x-display: {section: Preparation, order: 2, label: Summary, layout: text}
+      main_doc_id:
+        type: [string, 'null']
+        description: doc_id of the main document, null when none is readable.
+      details:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [name, value, doc_id, page]
+          properties:
+            name: {type: string}
+            value: {type: [string, 'null'], description: As written in the document.}
+            doc_id: {type: [string, 'null']}
+            page: {type: [integer, 'null']}
+        x-display:
+          section: Details
+          order: 1
+          label: Details
+          layout: table
+          columns:
+            - {path: name, label: Detail, width: 35}
+            - {path: value, label: Value, width: 55}
+            - {path: page, label: Page, format: integer, width: 10}
+      missing:
+        type: array
+        items: {type: string}
+        description: Names of the listed details that the documents do not state.
+        x-display: {section: Attention, order: 1, label: Not found, layout: chips, warning: true}
+      documents:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [doc_id, name, kind, status, reason, page_count]
+          properties:
+            doc_id: {type: string}
+            name: {type: string}
+            kind: {type: string, enum: [email_body, pdf, docx, text, image, email, other]}
+            status: {type: string, enum: [ok, needs_ocr, unreadable]}
+            reason: {type: [string, 'null']}
+            page_count: {type: [integer, 'null']}
+        x-display:
+          section: Documents
+          order: 1
+          layout: table
+          columns:
+            - {path: name, label: Document, width: 40}
+            - {path: kind, label: Kind, width: 15}
+            - {path: status, label: Status, format: status, width: 15}
+            - {path: page_count, label: Pages, format: integer, width: 10}
+            - {path: reason, label: Reason, width: 20}
+      warnings:
+        type: array
+        items: {type: string}
+        x-display: {section: Attention, order: 2, label: Warnings, layout: list, warning: true}
+validators:
+  - id: DI-DOCUMENTS
+    applies_to: documents
+    expect: size(documents) > 0
+    message: 'documents is empty: list every document returned by list_attachments'
+  - id: DI-PREPARED
+    applies_to: status
+    when: status == 'prepared'
+    expect: documents.all(d, d.status == 'ok')
+    message: status 'prepared' requires every document to be ok
+  - id: DI-PARTIAL
+    applies_to: status
+    when: status == 'partial'
+    expect: documents.exists(d, d.status == 'ok') && documents.exists(d, d.status != 'ok')
+    message: status 'partial' means at least one document is ok and at least one is not
+  - id: DI-NOT-READ
+    applies_to: status
+    when: status == 'needs_ocr' || status == 'failed'
+    expect: '!documents.exists(d, d.status == ''ok'')'
+    message: needs_ocr and failed mean that no document is ok
+  - id: DI-MAIN
+    applies_to: main_doc_id
+    when: status == 'prepared' || status == 'partial'
+    expect: main_doc_id != null && documents.exists(d, d.doc_id == main_doc_id && d.status == 'ok')
+    message: main_doc_id must be the doc_id of a readable (ok) document
+on_failure:
+  max_repairs: 2
+  outcome: needs_review
+  reason: validator_errors
+display:
+  tab_title: Documents
+  insight_field: summary
+  summary_field: summary
+  status_map:
+    READY: {label: Ready, tone: success}
+    PARTIAL: {label: Partly readable, tone: warning}
+    NEEDS_OCR: {label: Needs OCR, tone: warning}
+    FAILED: {label: Failed, tone: danger}

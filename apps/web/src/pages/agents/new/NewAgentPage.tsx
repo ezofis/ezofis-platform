@@ -304,7 +304,10 @@ const TemplateGallery = () => {
           >
             <div className='flex items-center justify-between gap-2'>
               <h3 className='text-15 font-semibold text-gray-13'>{tpl.name}</h3>
-              {tpl.tag && <Badge color='violet' label={tpl.tag} />}
+              <div className='flex gap-2'>
+                {tpl.installed && <Badge color='gray' label={t`Already added`} />}
+                {tpl.tag && <Badge color='violet' label={tpl.tag} />}
+              </div>
             </div>
             <p className='text-13 text-gray-11'>{tpl.description}</p>
             {tpl.givesBack && tpl.givesBack.length > 0 && (
