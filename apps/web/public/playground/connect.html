@@ -21,7 +21,7 @@
                 <p>Let Claude, Cursor, Codex or Copilot work with EZOFIS through our MCP server.
                     <button type="button" class="ii" aria-label="About MCP" data-tip="MCP is how AI tools call other apps. The tool acts as you, with only the access you give it.">i</button></p>
             </div>
-            <div style="min-width:220px">
+            <div style="min-width:220px" id="progressBox">
                 <div class="row tiny" style="justify-content:space-between"><span class="muted">Progress</span><b id="progressText">0 of 4 done</b></div>
                 <div class="meter brand" style="margin-top:6px"><span id="progressBar" style="width:0"></span></div>
             </div>
@@ -29,6 +29,11 @@
 
         <div class="note info" id="localNote" hidden style="margin-bottom:16px">This is your local copy of EZOFIS, which has no MCP server. The setup below connects your AI tool to the <b>dev</b> MCP server: sign in with your dev.ezofis.com account, or make the MCP key on <a href="https://dev.ezofis.com/playground/connect.html" target="_blank" rel="noopener">dev.ezofis.com</a>. Keys made here only exist in your local database.</div>
         <div class="banner" id="planNote" hidden style="margin-bottom:16px"></div>
+        <div class="card" id="mcpGate" hidden style="margin-bottom:16px">
+            <h3 style="margin:0 0 6px" id="mcpGateTitle">MCP is not switched on</h3>
+            <p class="small muted" style="margin:0 0 14px" id="mcpGateText"></p>
+            <div class="btn-row" id="mcpGateActions"></div>
+        </div>
 
         <ol class="steps" id="steps">
             <li class="step" id="st1">
@@ -241,15 +246,50 @@
 
     if (PS.current().state !== 'signed-in') keySignedOut(PS.current().state);
 
-    M.server().then((s) => {
+    // The server address and steps show only once MCP is on for this organization (Sandbox or Live) and this person.
+    const signedIn = PS.current().state === 'signed-in';
+    Promise.all([
+        M.server(),
+        signedIn ? PS.apiFetch('/api/playground/mcp').catch(() => null) : Promise.resolve(null)
+    ]).then(([s, res]) => {
+        const status = res && res.ok ? res.data : null;
         oauthOn = s.signIn;
-        serverUrl = s.url;
-        if (s.localServer) {
-            $('localNote').innerHTML = 'You are using the MCP server on this machine (<span class="mono">' + D.esc(s.url) + '</span>). Start it with the <b>platform-mcp</b> launch entry, make an MCP key below and put it in <span class="mono">EZOFIS_MCP_KEY</span>. Sign-in with EZOFIS needs OAuth, which is off locally.';
-        }
+        serverUrl = (status && status.serverUrl) || s.url;
         $('localNote').hidden = !s.local;
+        if (status && !status.ready) {
+            showGate(status);
+            return;
+        }
         render();
     });
+
+    function showGate(status) {
+        const where = status.environment === 'sandbox' ? 'Sandbox' : 'Live';
+        const badge = status.environment === 'sandbox' ? '<span class="pill teal">Sandbox</span>' : '<span class="pill dark">Live</span>';
+        let title = 'MCP is not switched on for this ' + where;
+        let text = 'An EZOFIS admin switches MCP on for each organization, Sandbox and Live separately, in Settings › MCP. Once it is on, the EZOFIS server address and the setup show here.';
+        let actions = '<a class="btn" href="/settings?page=mcp">Open Settings › MCP</a>';
+        if (!status.platformEnabled) {
+            title = 'MCP is switched off in EZOFIS';
+            text = 'MCP is switched off for every organization at the moment. Try again later.';
+            actions = '';
+        } else if (status.organizationEnabled && !status.canUse) {
+            title = 'Your role can’t use MCP';
+            text = 'MCP is on for this ' + where + ', but your role does not have the "Use MCP" permission. Ask your EZOFIS admin to add it in Settings › MCP.';
+            actions = '';
+        } else if (status.organizationEnabled && !status.keysAllowed) {
+            // The plan banner explains it (Live without a paid plan).
+            title = 'Live needs a paid plan';
+            text = 'MCP is on, but a Live App connects AI tools only once it is paid. Use your Sandbox to try it now.';
+            actions = '<a class="btn" href="/upgrade">Buy a plan</a>';
+        }
+        $('mcpGateTitle').innerHTML = D.esc(title) + ' ' + badge;
+        $('mcpGateText').textContent = text;
+        $('mcpGateActions').innerHTML = actions;
+        $('mcpGate').hidden = false;
+        $('steps').hidden = true;
+        $('progressBox').hidden = true;
+    }
 
     // Live App without a paid plan: its keys and sign-ins don't work (the API refuses them).
     if (PS.current().state === 'signed-in') {

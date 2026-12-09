@@ -113,6 +113,51 @@ public sealed class PlaygroundController : ControllerBase
         return Ok(new { apiKey = created.ApiKey, key = created.Key, message = "Copy this key now. It is not shown again." });
     }
 
+    /// <summary>
+    /// Whether AI tools can connect to this organization (Sandbox or Live) through MCP: MCP is on in EZOFIS, the
+    /// organization's admin switched it on (Settings › MCP), and the caller's role has "Use MCP". Only then does the
+    /// playground show the MCP server address.
+    /// </summary>
+    [HttpGet("mcp")]
+    [Authorize(Policy = AuthorizationPolicies.TenantUser)]
+    public async Task<IActionResult> McpStatus(CancellationToken cancellationToken)
+    {
+        var (caller, denied) = await CallerAsync(cancellationToken);
+        if (denied is not null)
+            return denied;
+
+        var mcp = Mcp();
+        var plan = await Plans().GetAsync(caller!.TenantId, cancellationToken);
+        var platform = mcp.PlatformEnabled;
+        var org = false;
+        var allowed = false;
+        var readOnly = false;
+        if (platform)
+        {
+            await McpStore.EnsureSchemaAsync(caller.TenantId, caller.ConnectionString, cancellationToken);
+            var settings = await McpStore.GetSettingsAsync(caller.ConnectionString, cancellationToken);
+            org = settings.Enabled;
+            readOnly = settings.ReadOnlyKeys;
+            allowed = org && await McpStore.HasPermissionAsync(caller.ConnectionString, caller.Email, cancellationToken);
+        }
+
+        var oauth = HttpContext.RequestServices.GetService<Microsoft.Extensions.Options.IOptions<SaaSApp.Api.Services.OAuth.OAuthOptions>>()?.Value;
+        // "ready": the AI tool can connect now. The server address is given only then.
+        var ready = platform && org && allowed && plan.KeysAllowed;
+        return Ok(new
+        {
+            environment = plan.Environment,
+            platformEnabled = platform,
+            organizationEnabled = org,
+            canUse = allowed,
+            readOnlyKeys = readOnly,
+            keysAllowed = plan.KeysAllowed,
+            ready,
+            serverUrl = ready ? McpServerUrl() : null,
+            signIn = ready && oauth?.Configured == true
+        });
+    }
+
     /// <summary>Your active keys in this organization (only a hint of each key is shown), with when each was last used.</summary>
     [HttpGet("keys")]
     [Authorize(Policy = AuthorizationPolicies.TenantUser)]

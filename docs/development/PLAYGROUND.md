@@ -47,13 +47,14 @@ Keys can call only public endpoints, and only those are listed in the playground
 Normal signed-in calls are not affected. An endpoint is public when:
 
 - it is marked `[PublicApi]` (`services/api/src/Api/Swagger/PublicApiAttribute.cs`), on the action or the controller; or
-- it is in the MCP route catalogue (`contracts/mcp/toolsets/*.yaml`, generated into `services/api/src/Api/Services/Mcp/routes.json`)
-  in a public toolset: requests, workflow_design, documents, forms, connectors, reports, sign, portals, agents
-  (`Swagger/PublicApiRoutes.cs`). The admin and account toolsets are never public. These endpoints take the catalogue's
-  title and description as their name, and its toolset as their group in the Console and the Reference (Workflows,
-  Workflow builder, Folders, Forms, Integrations, Reports, E-sign, Portals, AI agents). A read-only key may also call a
-  catalogue route whose safety is `read` (for example a POST search). Adding a route to a public toolset makes it public:
-  review it as you would a `[PublicApi]` endpoint.
+- it is one of the everyday calls listed by tool name in `services/api/src/Api/Swagger/PublicApiRoutes.cs` (`Tools`),
+  taken from the MCP route catalogue (`contracts/mcp/toolsets/*.yaml`, generated into
+  `services/api/src/Api/Services/Mcp/routes.json`): Workflows (requests, My Inbox, approve and move on, comments,
+  attachments), Folders (repositories, documents, search, fields, versions, indexing), Forms (forms and entries) and
+  Integrations (connectors, mail, email intake). These take the catalogue's title and description as their name and its
+  toolset as their group. Builder, admin, retention, security, reports, e-sign, portals and agent calls stay private. A
+  read-only key may also call a listed route whose catalogue safety is `read` (for example a POST search). Adding a tool
+  name makes it public: review it as you would a `[PublicApi]` endpoint.
 
 To make an endpoint public: add `[PublicApi]`, and add it to `ExpectedPublic` in
 `services/api/tests/Api.Tests/PlaygroundPublicApiTests.cs` in the same PR (the test fails otherwise, so the public

@@ -67,6 +67,8 @@
     let tool = 'claude-code';
     let serverUrl = M.SERVER_URL;
     let oauthOn = false;
+    // MCP status of this organization (GET /api/playground/mcp); the server address shows only when ready.
+    let mcpStatus = null;
     let ran = null;
 
     D.mount('start');
@@ -103,7 +105,12 @@
         const st = states(done);
         const tabs = M.TOOLS.map((t) => '<button type="button" class="tab" role="tab" data-tool="' + t.id + '" aria-selected="' + (t.id === tool) + '">' + esc(t.name) + '</button>').join('');
         const useKey = !oauthOn || !M.tool(tool).oauth;
-        const connectBody = st[0] === 'done' && !mcpCall ? '' : '<div class="card card-pad">'
+        const mcpOff = mcpStatus && !mcpStatus.ready;
+        const connectBody = mcpOff
+            ? '<div class="card card-pad"><p class="small" style="margin:0 0 12px">AI tools can connect once MCP is switched on for this '
+                + (mcpStatus.environment === 'sandbox' ? 'Sandbox' : 'Live') + ' organization and your role may use it. The EZOFIS server address shows here then.</p>'
+                + '<div class="row"><a class="btn ghost" href="connect.html">See what is missing</a></div></div>'
+            : st[0] === 'done' && !mcpCall ? '' : '<div class="card card-pad">'
             + '<div class="tool-tabs" role="tablist" aria-label="Tool">' + tabs + '</div>'
             + '<div class="small" style="color:#3f3f46;margin-bottom:6px">' + esc(M.tool(tool).where) + '</div>'
             + '<div class="code-wrap"><pre class="code" id="toolCode">' + esc(M.snippet(tool, serverUrl, useKey)) + '</pre><button type="button" class="copy" data-copy="toolCode">Copy</button></div>'
@@ -230,7 +237,15 @@
             console.error('Playground: loading your progress failed', e);
             $('activity').innerHTML = '<tr><td class="empty">Your activity could not be loaded.</td></tr>';
         });
-        M.server().then((s) => { oauthOn = s.signIn; serverUrl = s.url; render(); });
+        Promise.all([
+            M.server(),
+            PS.current().state === 'signed-in' ? PS.apiFetch('/api/playground/mcp').catch(() => null) : Promise.resolve(null)
+        ]).then(([s, res]) => {
+            mcpStatus = res && res.ok ? res.data : null;
+            oauthOn = s.signIn;
+            serverUrl = (mcpStatus && mcpStatus.serverUrl) || s.url;
+            render();
+        });
     }
 })();
 </script>

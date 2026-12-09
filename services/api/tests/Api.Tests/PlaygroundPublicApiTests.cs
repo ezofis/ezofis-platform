@@ -57,8 +57,11 @@ public class PlaygroundPublicApiTests
         Assert.DoesNotContain(publicRoutes, r => r.Toolset is "admin" or "account");
         Assert.DoesNotContain(publicRoutes, r => SaaSApp.Api.Middleware.PlaygroundApiKeyMiddleware.IsBlocked(
             new Microsoft.AspNetCore.Http.PathString(r.Route), r.Method));
-        // Most routes carry the catalogue's name; the rest keep the code's summary.
-        Assert.True(publicRoutes.Count(r => !string.IsNullOrWhiteSpace(r.Title)) > publicRoutes.Count / 2);
+        Assert.All(publicRoutes, r => Assert.False(string.IsNullOrWhiteSpace(r.Title), r.Method + " " + r.Route + " has no name"));
+        // Every listed tool is still in the catalogue (a renamed tool would quietly drop out of the public API).
+        var tools = catalogue.SelectMany(r => r.Tools).ToHashSet();
+        Assert.All(SaaSApp.Api.Swagger.PublicApiRoutes.Tools, name => Assert.Contains(name, tools));
+        Assert.Equal(SaaSApp.Api.Swagger.PublicApiRoutes.Tools.Count, publicRoutes.Count);
         // Admin routes stay private even though MCP keys may call them.
         Assert.Contains(catalogue, r => r.Toolset == "admin");
         Assert.All(catalogue.Where(r => r.Toolset is "admin" or "account"),
