@@ -47,7 +47,8 @@ CI (`pr-checks.yml`) runs only for changed parts; `CI gate` is the required chec
 - Known risks, outdated deps, NuGet advisories: `docs/operations/risks-and-upgrades.md`
 - Release flow: `docs/decisions/0002-branching-and-releases.md`, `docs/devops/CUTOVER.md`
 - Avoid reading `docs/architecture/mcp-server-design.md` in full (~180 KB); grep it.
+- Code graph (Graphify, manual `/graphify` only, code-only, local): `docs/development/GRAPHIFY.md`
 
 ## Saving tokens
 - Search with Grep/Glob before opening files; read line ranges of big files.
-- Skip `node_modules`, `dist`, `.tanstack/`, `.vite/`, `apps/web/src/routeTree.gen.ts`, locale `messages.*`, and the tracked logs in `apps/web` (`*-errors.txt`, `*.log`, `tsc_out.txt`).
+- Skip `node_modules`, `dist`, `graphify-out/`, `.tanstack/`, `.vite/`, `apps/web/src/routeTree.gen.ts`, locale `messages.*`, and the tracked logs in `apps/web` (`*-errors.txt`, `*.log`, `tsc_out.txt`).

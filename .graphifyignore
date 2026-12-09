@@ -1,0 +1,39 @@
+# Files Graphify skips when building the code graph (.gitignore is also honoured).
+# Build: graphify extract . --code-only    Refresh: graphify update .
+
+# Build output and dependencies
+node_modules/
+dist/
+bin/
+obj/
+.tanstack/
+.vite/
+
+# Generated code (noise in the graph)
+apps/web/src/routeTree.gen.ts
+apps/web/src/locales/
+*.Designer.cs
+*ModelSnapshot.cs
+
+# Logs and tool output tracked in apps/web
+apps/web/*-errors.txt
+apps/web/*.log
+apps/web/tsc_out.txt
+
+# Docs, images and other non-code files: we graph source code only, so even a
+# full `/graphify .` run never sends these to a model.
+docs/
+*.md
+*.mdc
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.svg
+*.webp
+*.html
+*.po
+
+# Graphify's own output
+graphify-out/
