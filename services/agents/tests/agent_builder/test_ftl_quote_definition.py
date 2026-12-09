@@ -238,6 +238,26 @@ async def test_valid_output_passes_every_validator_and_computed_fields_agree():
     assert (await V.finalized(done))["release_status"] == "REVIEW"
 
 
+@pytest.mark.parametrize("sent", [None, True, False])
+async def test_aligned_is_set_by_the_platform_from_the_alignment_items(sent):
+    # The model kept getting this flag wrong (Q1-ALIGNED-FLAG used up the repairs): it is computed, whatever the model sends.
+    s = definition().output.json_schema["properties"]["estimator_alignment"]
+    assert s["properties"]["aligned"].get("computed") and "aligned" not in s["required"]
+    out = valid_output()
+    if sent is None:
+        del out["estimator_alignment"]["aligned"]
+    else:
+        out["estimator_alignment"]["aligned"] = sent
+    done = await V.finalized(out)
+    assert done["estimator_alignment"]["aligned"] is True  # one item quoted, one held: none dropped
+    assert "Q1-ALIGNED-FLAG" not in await V.errors(done)
+
+    out["estimator_alignment"]["items"][1].update(result="dropped")
+    done = await V.finalized(out)
+    assert done["estimator_alignment"]["aligned"] is False
+    assert "Q1-ALIGNED-FLAG" not in await V.errors(done)
+
+
 async def test_nested_computed_fields_replace_the_models_figures():
     out = valid_output()
     q = out["quotes"][0]
