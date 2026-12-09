@@ -5,6 +5,7 @@ import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import InputCheckbox from '@/components/base/inputs/InputCheckbox'
 import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
+import InputText from '@/components/base/inputs/InputText'
 import cn from '@/utils/cn'
 import {
   type FieldAccess,
@@ -37,6 +38,12 @@ export default function FieldAccessGrid({
   const grid = readFieldAccess(nodeData, fieldIds)
   const people = personRuleCount(nodeData)
   const [showPeople, setShowPeople] = useState(people > 0)
+  const [query, setQuery] = useState('')
+  const q = query.trim().toLowerCase()
+  const shown = q
+    ? fieldOptions.filter((f) => String(f.name).toLowerCase().includes(q))
+    : fieldOptions
+  const shownIds = new Set(shown.map((f) => String(f.id)))
 
   const accessOptions: { id: FieldAccess; name: string }[] = [
     { id: 'view', name: t`View only` },
@@ -53,9 +60,12 @@ export default function FieldAccessGrid({
   const setAll = (access: FieldAccess) =>
     save(
       Object.fromEntries(
+        // While searching, "Set all" changes only the fields found.
         fieldIds.map((id) => [
           id,
-          { access, required: access === 'edit' && grid[id].required },
+          shownIds.has(id)
+            ? { access, required: access === 'edit' && grid[id].required }
+            : grid[id],
         ]),
       ),
     )
@@ -69,8 +79,20 @@ export default function FieldAccessGrid({
 
   return (
     <div className='flex flex-col gap-3'>
+      <InputText
+        aria-label={t`Search fields`}
+        placeholder={t`Search fields`}
+        value={query}
+        clearable
+        leftSection={
+          <Icon className='size-4 text-gray-9' name='lucide:search' />
+        }
+        onChange={setQuery}
+      />
       <div className='flex flex-wrap items-center gap-1.5'>
-        <span className='text-12 text-gray-10'>{t`Set all to:`}</span>
+        <span className='text-12 text-gray-10'>
+          {q ? t`Set these ${shown.length} to:` : t`Set all to:`}
+        </span>
         {accessOptions.map((o) => (
           <Button
             color='gray'
@@ -84,13 +106,19 @@ export default function FieldAccessGrid({
         ))}
       </div>
 
-      <div className='flex flex-col overflow-hidden rounded-lg border border-gray-3'>
-        <div className='grid grid-cols-[minmax(0,1fr)_auto_64px] items-center gap-2 bg-gray-2 px-3 py-2 text-11 font-semibold tracking-wide text-gray-10 uppercase'>
+      {/* Long forms scroll inside the table; the column titles stay on top. */}
+      <div className='flex max-h-[420px] flex-col overflow-y-auto rounded-lg border border-gray-3'>
+        <div className='sticky top-0 z-30 grid grid-cols-[minmax(0,1fr)_auto_64px] items-center gap-2 bg-gray-2 px-3 py-2 text-11 font-semibold tracking-wide text-gray-10 uppercase'>
           <span>{t`Field`}</span>
           <span>{t`Access`}</span>
           <span className='text-center'>{t`Required`}</span>
         </div>
-        {fieldOptions.map((f) => {
+        {shown.length === 0 && (
+          <p className='border-t border-gray-3 px-3 py-4 text-center text-12 text-gray-10'>
+            {t`No field matches "${query}".`}
+          </p>
+        )}
+        {shown.map((f) => {
           const id = String(f.id)
           const row = grid[id]
           const name = f.name
