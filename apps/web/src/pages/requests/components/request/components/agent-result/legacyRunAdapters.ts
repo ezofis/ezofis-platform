@@ -145,6 +145,33 @@ export const qualifyRunToLegacyResult = (output: unknown): Out => {
   return out
 }
 
+const STANDARD_REQUEST_FIELDS = [
+  'contact_email',
+  'contact_name',
+  'contact_phone',
+  'customer_name',
+  'deadline',
+  'project_name',
+  'request_summary',
+  'site_address',
+]
+const STANDARD_OUTPUT_KEYS = [
+  'spec_doc_id',
+  'status',
+  'summary',
+  // shown by their own rows or not at all
+  'documents',
+  'headings',
+  'needs_ocr',
+  'rfq',
+  'unreadable',
+  'warnings',
+]
+const shown = (value: unknown) =>
+  typeof value === 'boolean' ? yesNo(value) : value
+const fieldLabel = (key: string) =>
+  key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, ' ')
+
 /**
  * Document preparation output (the request details read from the RFQ, the documents received, warnings, OCR / unreadable lists) -> the
  * same flat dictionary, so it is drawn with the legacy result layout.
@@ -186,6 +213,15 @@ export const documentPrepRunToLegacyResult = (output: unknown): Out => {
       ),
     ),
   )
+  // Fields added in the Output fields editor: shown by their names, after the standard ones.
+  for (const [key, value] of Object.entries(rfq))
+    if (!STANDARD_REQUEST_FIELDS.includes(key)) put(out, fieldLabel(key), shown(value))
+  for (const [key, value] of Object.entries(o))
+    if (
+      !STANDARD_OUTPUT_KEYS.includes(key) &&
+      ['boolean', 'number', 'string'].includes(typeof value)
+    )
+      put(out, fieldLabel(key), shown(value))
   return out
 }
 

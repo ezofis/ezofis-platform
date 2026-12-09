@@ -441,7 +441,7 @@ public class AgentBuilderControllerTests
     {
         var client = new RecordingClient();
         var controller = Controller(client, new FakeAuthorizer(true));
-        foreach (var section in new[] { "knowledge", "tables", "tools", "output" })
+        foreach (var section in new[] { "knowledge", "tables", "tools", "records" })
             Assert.Equal(422, StatusOf(await controller.DraftSectionPut("ftl-qualify", section, new(Json("[]"), null, "v1-a"), default)));
         Assert.Equal(404, StatusOf(await controller.DraftSectionPut("ftl-qualify", "nope", new(Json("[]"), null, "v1-a"), default)));
         Assert.Equal(404, StatusOf(await controller.DraftSectionPut("Bad Slug!", "skills", new(Json("[]"), null, "v1-a"), default)));

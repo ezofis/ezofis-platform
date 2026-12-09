@@ -413,7 +413,7 @@ export const agentDraftApi = {
   /** Saves one section. `unchanged` means the server found nothing to write. */
   async saveSection(
     slug: string,
-    section: AgentSection | 'chat' | 'limits' | 'starter_update',
+    section: AgentSection | 'chat' | 'limits' | 'output' | 'starter_update',
     value: unknown,
     etag: string,
   ): Promise<AgentSaveResult & { unchanged: boolean }> {
