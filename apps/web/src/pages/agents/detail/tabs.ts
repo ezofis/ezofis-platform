@@ -40,8 +40,8 @@ export const AGENT_TABS: AgentTabDef[] = [
   { Component: TablesTab, icon: 'lucide:table-2', id: 'tables', label: msg`Tables`, needs: 'edit' },
   { Component: ChecksTab, icon: 'lucide:shield-check', id: 'checks', label: msg`Guardrails`, needs: 'edit' },
   { Component: ToolsTab, icon: 'lucide:wrench', id: 'tools', label: msg`Tools`, needs: 'edit' },
-  { Component: VersionsTab, icon: 'lucide:history', id: 'versions', label: msg`Versions`, needs: 'edit' },
   { Component: EvaluationTab, icon: 'lucide:clipboard-check', id: 'evaluation', label: msg`Evaluation`, needs: 'view' },
+  { Component: VersionsTab, icon: 'lucide:history', id: 'versions', label: msg`Versions`, needs: 'edit' },
   { Component: UseItTab, icon: 'lucide:rocket', id: 'use', label: msg`Use it`, needs: 'view' },
 ]
 

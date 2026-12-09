@@ -106,7 +106,12 @@ const CHART_COLORS = [
   '#847C93',
 ]
 
-export default function DashboardCharts() {
+/** `workflowId`: the selected workflow; the API then counts only that workflow's invoices. */
+export default function DashboardCharts({
+  workflowId,
+}: {
+  workflowId?: string
+}) {
   const { t } = useLingui()
   const {
     currency,
@@ -387,6 +392,9 @@ export default function DashboardCharts() {
         payload.poAmountTier = cleanPoAmount
       }
 
+      // Without it the API adds up every workflow's agent data.
+      if (workflowId) payload.workflowId = workflowId
+
       // Insights run in parallel, so a slow language model never delays the numbers.
       setIsInsightsLoading(true)
       const insightsPayload = { ...payload, includeInvoiceDetails: false }
@@ -470,6 +478,7 @@ export default function DashboardCharts() {
     requestStatus,
     poAmountTier,
     refreshKey,
+    workflowId,
   ])
 
   const filteredInvoices = React.useMemo(() => {

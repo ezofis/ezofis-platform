@@ -37,6 +37,21 @@ public class ChatFormDescriberTests
     }
 
     [Fact]
+    public void AFieldTheFormBuilderMarksRequiredIsRequired()
+    {
+        const string form = """
+        {"settings":{"general":{"layout":"CONVERSATIONAL","chatAgent":"buyer"}},
+         "panels":[{"fields":[
+           {"id":"need","label":"Needed by","type":"DATE","settings":{"validation":{"fieldRule":"REQUIRED"}}},
+           {"id":"why","label":"Why","type":"LONG_TEXT","settings":{"validation":{"fieldRule":"OPTIONAL"}}}
+         ]}]}
+        """;
+        var described = ChatFormDescriber.Describe(form, null, Guid.NewGuid())!;
+
+        Assert.Equal([true, false], described.Fields.Select(f => f.Required));
+    }
+
+    [Fact]
     public void AStageThatNamesTheEditableFieldsLimitsWhatIsDescribed() =>
         Assert.Equal(["dept", "items"], ChatFormDescriber.Describe(Form, Workflow, Guid.NewGuid())!.Fields.Select(f => f.Id));
 

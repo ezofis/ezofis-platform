@@ -73,6 +73,15 @@ class SourceCatalog:
     has_users: bool = False  # users."Users" exists: user ids can be shown as emails
     # ai.agent_request_logs is readable: AI usage per ticket/file can be joined (alias "al").
     has_ai_log: bool = False
+    # workflow.sla_timers is readable: SLA per ticket can be joined (alias "sl").
+    has_sla: bool = False
+    has_sla_breached_on: bool = False  # sla_timers.processed_at_utc (when a rule fired)
+    has_sla_outbox: bool = False  # workflow.sla_notification_outbox with the address each notification went to
+    has_sla_snapshot: bool = False  # sla_timers.snapshot_json (Advanced / SLA form timers keep their rule name)
+    has_sla_started_at: bool = False  # sla_timers.created_at_utc (when the SLA started)
+    has_sla_stage: bool = False  # the response SLA's step (transaction) has a stage name
+    # SLA rule id -> name from the workflow definition (V6 API). Empty when it could not be read.
+    sla_rule_names: dict[str, str] = field(default_factory=dict)
     tenant_id: uuid.UUID | None = None
     fields: dict[str, FieldDef] = field(default_factory=dict)
 
@@ -295,6 +304,7 @@ async def load_workflow_catalog(
 
     catalog.has_users = {"Id", "Email"} <= (await _columns(conn, "users", "Users")).keys()
     _add_workflow_system_fields(catalog)
+    await _add_sla_fields(conn, catalog)
     await _add_ai_usage_fields(conn, catalog, tenant_id)
     return catalog
 
@@ -375,6 +385,119 @@ async def _add_ai_usage_fields(conn: AsyncConnection, c: SourceCatalog, tenant_i
             id=fid, label=label, kind="system", data_type=dtype, alias="al", system=system,
             requires=frozenset({"ailog"}), pg_type="numeric" if dtype == "number" else "text",
         )
+
+
+# SLA entries, from the V6 SLA timers (workflow.sla_timers, written by WorkflowSlaTimerService): one row
+# per SLA of a request -- each stage's response SLA and the request's resolution SLA, each rule (level)
+# on its own row, as the workflow list's SLA report showed them. A report that uses any of these columns
+# lists SLA entries; a request without an SLA keeps one row with them empty.
+# Status labels: Breached (the rule fired), In Progress, Met (handled in time), Skipped (late), Failed,
+# Cancelled. Only offered when the timers table is readable.
+SLA_FIELDS = (
+    ("sys.sla_name", "SLA", "text", "sla_name"),
+    ("sys.sla_type", "SLA Type", "text", "sla_type"),
+    ("sys.sla_status", "SLA Status", "text", "sla_status"),
+    ("sys.sla_due", "SLA Due At", "date", "sla_due"),
+)
+SLA_STAGE_FIELD = ("sys.sla_stage", "SLA Stage", "text", "sla_stage")
+SLA_STARTED_FIELD = ("sys.sla_started_at", "SLA Started At", "date", "sla_started_at")
+SLA_BREACHED_ON_FIELD = ("sys.sla_breached_on", "SLA Breached On", "date", "sla_breached_on")
+SLA_NOTIFIED_FIELD = ("sys.sla_notified", "SLA Notified To", "text", "sla_notified")
+SLA_TIMER_COLUMNS = {"id", "workflow_instance_id", "scope", "status", "outcome", "due_at_utc", "rule_id"}
+
+
+async def _add_sla_fields(conn: AsyncConnection, c: SourceCatalog) -> None:
+    # Timers are per workflow instance: needs the process form (form entry -> instance).
+    if c.source_type != "Workflow" or not c.process_form_table:
+        return
+    timer_cols = await _columns(conn, "workflow", "sla_timers")
+    if not SLA_TIMER_COLUMNS <= timer_cols.keys():
+        return
+    c.has_sla = True
+    c.has_sla_breached_on = "processed_at_utc" in timer_cols
+    c.has_sla_snapshot = "snapshot_json" in timer_cols
+    c.has_sla_started_at = "created_at_utc" in timer_cols
+    c.has_sla_stage = "transaction_id" in timer_cols and bool(c.transaction_table) and {
+        "id", "stage_name"} <= c.transaction_columns.keys()
+    c.has_sla_outbox = {"timer_id", "status", "address"} <= (
+        await _columns(conn, "workflow", "sla_notification_outbox")).keys()
+    fields = list(SLA_FIELDS)
+    if c.has_sla_stage:
+        fields.insert(2, SLA_STAGE_FIELD)
+    if c.has_sla_started_at:
+        fields.append(SLA_STARTED_FIELD)
+    if c.has_sla_breached_on:
+        fields.append(SLA_BREACHED_ON_FIELD)
+    if c.has_sla_outbox:
+        fields.append(SLA_NOTIFIED_FIELD)
+    for fid, label, dtype, system in fields:
+        c.fields[fid] = FieldDef(
+            id=fid, label=label, kind="system", data_type=dtype, alias="sl", system=system,
+            requires=frozenset({"sla"}),
+            pg_type="numeric" if dtype == "number" else "timestamptz" if dtype == "date" else "text",
+        )
+
+
+def _get_ci(node: dict, key: str) -> object:
+    """node[key], matching the key without regard to case."""
+    if key in node:
+        return node[key]
+    low = key.lower()
+    return next((v for k, v in node.items() if isinstance(k, str) and k.lower() == low), None)
+
+
+def sla_rule_names_from_workflow(doc: object) -> dict[str, str]:
+    """Rule id -> name of every SLA in a workflow definition (workflow and stage slaSettings.rules)."""
+    names: dict[str, str] = {}
+
+    def walk(node: object) -> None:
+        if isinstance(node, str) and node.lstrip().startswith("{"):
+            try:
+                node = json.loads(node)  # workflowJson can arrive as a JSON string
+            except ValueError:
+                return
+        if isinstance(node, dict):
+            # Saved as "SlaSettings" (designer casing); API responses may camel-case it.
+            sla = _get_ci(node, "slaSettings")
+            if isinstance(sla, dict):
+                for rule in _get_ci(sla, "rules") or []:
+                    if isinstance(rule, dict):
+                        rid = str(_get_ci(rule, "id") or "").strip()
+                        name = str(_get_ci(rule, "name") or "").strip()
+                        if rid and name:
+                            names.setdefault(rid, name)
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(doc)
+    return names
+
+
+async def fetch_sla_rule_names(v6_api_base: str | None, access_token: str | None, tenant_id: uuid.UUID,
+                               workflow_id: uuid.UUID | None) -> dict[str, str]:
+    """SLA rule names of one workflow, read through the V6 API with the caller's own token.
+
+    The rules live in the workflow definition (blob storage), not in the tenant database. Any
+    failure returns {} and the SLA column falls back to "Response SLA" / "Resolution SLA".
+    """
+    base = (v6_api_base or "").strip().rstrip("/")
+    if not (base and access_token and workflow_id):
+        return {}
+    import httpx  # local: only SLA reports need it
+
+    headers = {"Authorization": f"Bearer {access_token}", "Accept": "application/json",
+               "X-Tenant-Id": str(tenant_id)}
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            resp = await client.get(f"{base}/workflows/{workflow_id}", headers=headers)
+        if resp.status_code != 200:
+            return {}
+        return sla_rule_names_from_workflow(resp.json())
+    except (httpx.HTTPError, ValueError):
+        return {}
 
 
 # ---------------------------------------------------------------------------------------------

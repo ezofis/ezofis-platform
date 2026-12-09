@@ -61,4 +61,4 @@ Form settings: `settings.general.layout = "CONVERSATIONAL"` and `settings.genera
 
 ## Limits
 
-Follow-ups per conversation (agent setting, default 3), 50 conversations per user per day, 5 files of 20 MB each. Portal visitors: only the agent's tables, rule books and documents; every other data or outbound tool is refused by the server.
+Follow-ups per conversation (agent setting, default 3), 50 conversations per user per day, 5 files of 20 MB each. Portal visitors: only the agent's tables, rule books and documents; every other data or outbound tool is refused by the server.\n\n## Asking for what is missing\n\nThe answer carries `ask`, the one required field to ask for now (null when none). `missing[]` entries add `type` and `options`, with choices, yes/no and dates first. The screen offers those as buttons or a date picker; a tapped answer fills the form without a turn, so it does not use a follow-up.\n

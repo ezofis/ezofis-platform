@@ -4,6 +4,7 @@ import {
   chatPatch,
   editedFieldIds,
   flatFields,
+  isEmpty,
   screenValues,
   toStoredValue,
 } from './chatValues'
@@ -40,6 +41,8 @@ export default function useChatFill(options: Options) {
   const [error, setError] = useState<string | null>(null)
   const [filledIds, setFilledIds] = useState<string[]>([])
   const conversation = useRef<string | null>(null)
+  // Set when the screen, not the agent, asked the last question.
+  const asked = useRef<string | null>(null)
 
   useEffect(() => {
     closed.current = false
@@ -72,6 +75,9 @@ export default function useChatFill(options: Options) {
   /** Answers true when the message was taken, so the box can be cleared. */
   const send = async (message: string, files: File[]): Promise<boolean> => {
     keepStart()
+    // The agent did not see that question, so the answer carries its field.
+    const told =
+      message && asked.current ? `${asked.current}: ${message}` : message
     setBusy(true)
     setError(null)
     const mine = [message, ...files.map((f) => f.name)]
@@ -84,7 +90,7 @@ export default function useChatFill(options: Options) {
         : undefined
       const body = {
         files: uploaded,
-        message: message || undefined,
+        message: told || undefined,
         values: screenValues(latest.current.panels, latest.current.formModel),
       }
       let answer = conversation.current
@@ -111,6 +117,7 @@ export default function useChatFill(options: Options) {
       )
       // The files the agent read also go with the request.
       if (files.length) latest.current.onAttach(files)
+      asked.current = null
       setTurn(answer)
       setLines((prev) => [...prev, { from: 'agent', text: answer.reply }])
       return true
@@ -156,5 +163,50 @@ export default function useChatFill(options: Options) {
     })
   }
 
-  return { busy, error, filledIds, keepStart, lines, pick, send, turn }
+  /** Missing fields that are still empty in the form, the asked one first. */
+  const pending = (turn?.missing || [])
+    .filter(
+      (m) =>
+        m.row === undefined &&
+        isEmpty(latest.current.formModel[m.field] ?? filled.current[m.field]),
+    )
+    .sort(
+      (a, b) => Number(b.field === turn?.ask) - Number(a.field === turn?.ask),
+    )
+
+  /** A tapped answer fills the field at once, without asking the agent. */
+  const answer = (
+    value: unknown,
+    shown: string,
+    question: (next?: string) => string,
+  ) => {
+    const [current, next] = pending
+    if (!current || !turn) return
+    const { formModel, panels } = latest.current
+    apply(chatPatch(panels, formModel, { [current.field]: value }, []))
+    asked.current = next?.label ?? null
+    setLines((prev) => [
+      ...prev,
+      { from: 'me', text: shown },
+      { from: 'agent', text: question(next?.label) },
+    ])
+    setTurn({
+      ...turn,
+      ask: next?.field ?? null,
+      missing: turn.missing.filter((m) => m.field !== current.field),
+    })
+  }
+
+  return {
+    answer,
+    busy,
+    error,
+    filledIds,
+    keepStart,
+    lines,
+    pending,
+    pick,
+    send,
+    turn,
+  }
 }

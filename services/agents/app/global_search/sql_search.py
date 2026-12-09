@@ -819,6 +819,7 @@ async def _search_table(
     repo_name_cache: Optional[dict[str, str]] = None,
     workflow_name_cache: Optional[dict[str, str]] = None,
     form_meta_cache: Optional[dict[str, dict[str, str]]] = None,
+    hydrate_tickets: bool = True,
 ) -> list[SearchHit]:
     try:
         by_lower, types_by_lower = await fetch_columns(db, schema, table)
@@ -1014,7 +1015,7 @@ async def _search_table(
             inst = _str(row_get(row, "instance_id"))
             req = _str(row_get(row, "request_no"))
             wf_name = ""
-            if not (wf_id and inst and req):
+            if hydrate_tickets and not (wf_id and inst and req):
                 if link_tables is None:
                     link_tables = await _find_tables_by_prefixes(
                         db,
@@ -1256,6 +1257,7 @@ async def search_document_metadata(
     specific_id: str = "",
     workspace_id: str = "",
     limit: int = DEFAULT_LIMIT,
+    hydrate_tickets: bool = True,
 ) -> list[SearchHit]:
     _ = workspace_id
     from app.ap_skills.tenant_db import repository_items_table
@@ -1323,6 +1325,7 @@ async def search_document_metadata(
             ),
             repo_name_cache=repo_cache,
             workflow_name_cache=wf_cache,
+            hydrate_tickets=hydrate_tickets,
         )
         for hit in part:
             if specific_id and hit.id is not None and not hit.id.get("repositoryId"):

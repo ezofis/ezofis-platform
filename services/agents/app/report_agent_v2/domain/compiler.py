@@ -81,6 +81,27 @@ _AI_USAGE_SQL = {
     "ai_runs": "(al.runs)::numeric",
 }
 
+# SLA entry columns over the "sl" join: one workflow.sla_timers row (see _Compiler._sla_expr). Fixed SQL.
+# A cancelled timer met its SLA only when the request was handled in time (WorkflowSlaTimerService outcomes);
+# a rule reached long after its due time (the SLA job was not running) was skipped and notified nobody.
+_SLA_STATUS = (
+    "(CASE sl.status WHEN 1 THEN 'Breached' WHEN 0 THEN 'In Progress' WHEN 4 THEN 'In Progress' WHEN 3 THEN 'Failed' "
+    "ELSE CASE WHEN sl.outcome LIKE 'ticket was already acted on%%' OR sl.outcome LIKE 'ticket is already resolved%%' "
+    "THEN 'Met' WHEN sl.outcome LIKE 'skipped:%%' THEN 'Skipped (late)' ELSE 'Cancelled' END END)"
+)
+_SLA_SQL = {
+    "sla_type": "(CASE WHEN sl.scope LIKE '%%response' THEN 'Response' WHEN sl.scope IS NOT NULL THEN 'Resolution' END)",
+    "sla_status": _SLA_STATUS,
+    "sla_due": "sl.due_at_utc",
+    "sla_started_at": "sl.created_at_utc",
+    "sla_breached_on": "(CASE WHEN sl.status = 1 THEN sl.processed_at_utc END)",
+    "sla_notified": (
+        "(SELECT string_agg(DISTINCT NULLIF(btrim(o.address), ''), ', ') FROM workflow.sla_notification_outbox o "
+        "WHERE o.timer_id = sl.id AND o.status = 1)"
+    ),
+}
+
+
 def _ident(*parts: str) -> sql.Composable:
     return sql.SQL(".").join(sql.Identifier(p) for p in parts)
 
@@ -224,6 +245,15 @@ class _Compiler:
             return Expr(self._coalesce_inbox(["started_at_utc", "created_at_utc", "transaction_created_at"], "date"), "date")
         if f.system in _AI_USAGE_SQL:
             return Expr(sql.SQL(_AI_USAGE_SQL[f.system]), f.data_type)
+        if f.system in _SLA_SQL:
+            return Expr(sql.SQL(_SLA_SQL[f.system]), f.data_type)
+        if f.system == "sla_name":
+            return Expr(self._sla_name(), "text")
+        if f.system == "sla_stage":
+            # The response SLA's stage (its step); a resolution SLA covers the whole request.
+            return Expr(sql.SQL(
+                "(CASE WHEN sl.scope LIKE '%%response' THEN (SELECT x.stage_name::text FROM {} x "
+                "WHERE x.id = sl.transaction_id LIMIT 1) END)").format(_ident("workflow", c.transaction_table)), "text")
         raise SpecValidationError([f"Field '{f.id}' cannot be compiled."])
 
     def _coalesce_inbox(self, columns: list[str], want: str) -> sql.Composable:
@@ -549,7 +579,38 @@ class _Compiler:
             )
         if "ailog" in self.requires and c.has_ai_log:
             parts.append(self._ai_log_join())
+        if "sla" in self.requires and c.has_sla and c.process_form_table:
+            parts.append(self._sla_join())
         return sql.SQL(" ").join(parts), base_where
+
+    def _sla_join(self) -> sql.Composable:
+        """One row per SLA timer of the ticket (a ticket without an SLA keeps one row, empty)."""
+        c = self.catalog
+        if c.process_form_columns.get("workflow_instance_id") == "uuid":
+            on = sql.SQL("sl.workflow_instance_id = pf.workflow_instance_id")
+        else:
+            on = sql.SQL("(sl.workflow_instance_id)::text = (pf.workflow_instance_id)::text")
+        return sql.SQL("LEFT JOIN workflow.sla_timers sl ON {}").format(on)
+
+    def _sla_name(self) -> sql.Composable:
+        """The SLA's name, as the workflow list's SLA report showed it: the name an Advanced / SLA form
+        timer kept, else the rule's name in the workflow definition, else the rule was removed since."""
+        c = self.catalog
+        names: list[sql.Composable] = []
+        if c.has_sla_snapshot:
+            for key in ("entryName", "ruleName"):
+                names.append(sql.SQL("NULLIF(btrim(substring(sl.snapshot_json from {})), '')").format(
+                    self.bind(rf'"{key}"\s*:\s*"([^"]*)"')))
+        if c.sla_rule_names:
+            values = sql.SQL(", ").join(
+                sql.SQL("({}, {})").format(self.bind(rid), self.bind(name)) for rid, name in c.sla_rule_names.items())
+            names.append(sql.SQL("(SELECT v.n FROM (VALUES {}) v(i, n) WHERE v.i = (sl.rule_id)::text)").format(values))
+            names.append(sql.SQL("(CASE WHEN sl.id IS NOT NULL THEN 'SLA (rule removed)' END)"))
+        else:
+            # Rule names could not be read (no caller token, e.g. a scheduled run): name the scope.
+            names.append(sql.SQL(
+                "(CASE WHEN sl.scope LIKE '%%response' THEN 'Response SLA' WHEN sl.scope IS NOT NULL THEN 'Resolution SLA' END)"))
+        return sql.SQL("COALESCE({})").format(sql.SQL(", ").join(names))
 
     def _ai_log_join(self) -> sql.Composable:
         """One summary row of ai.agent_request_logs per ticket/file (latest run + totals)."""

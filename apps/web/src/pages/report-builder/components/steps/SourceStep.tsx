@@ -1,17 +1,16 @@
 import { useLingui } from '@lingui/react/macro'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Option } from '@/types/option'
 import { getRepositoriesQueryOptions } from '@/api/folders/queries'
+import { listAgentWorkflows } from '@/api/v6/agentActivity'
 import {
-  agentDisplayName,
-  listAgentWorkflows,
-  sortAgents,
-} from '@/api/v6/agentActivity'
-import {
+  createAgentActivityReport,
   createReportAgentSessionId,
   generateReportAiPrompt,
+  getAgentActivityReportId,
   isLegacyReportSpec,
   runReportAiReport,
 } from '@/api/v6/reportAgent'
@@ -20,6 +19,7 @@ import {
   mapPublishedBrowseResponseToOptions,
   workflowsApiV6,
 } from '@/api/v6/workflows'
+import { slaOverviewQueryOptions } from '@/api/v6/workflowSla'
 import { getWorkflowListQueryOptions } from '@/api/workflow/queries'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
@@ -346,28 +346,72 @@ const SourceStep = ({ onPlanGenerated, onProceedManual }: Props) => {
     retry: false,
     staleTime: 5 * 60 * 1000,
   })
-  const agentExamples = useMemo(() => {
+  const workflowKey = String(draft.sourceId || '').toLowerCase()
+  const hasAgentRuns = Boolean(
+    isWorkflowSource &&
+    agentWorkflows?.some(
+      (item) => item.workflowId.toLowerCase() === workflowKey,
+    ),
+  )
+  // Agent activity is a fixed report (no AI): created on the first click,
+  // opened on every later click, so it is never generated twice.
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const agentReportKey = ['agent-activity-report', workflowKey]
+  const { data: agentReportId } = useQuery({
+    enabled: hasAgentRuns,
+    queryKey: agentReportKey,
+    retry: false,
+    queryFn: () => getAgentActivityReportId(String(draft.sourceId)),
+  })
+  const openAgentActivity = async () => {
+    if (isThinking) return
+    let id = agentReportId || ''
+    if (!id) {
+      setIsThinking(true)
+      setGenerateError('')
+      const result = await createAgentActivityReport(String(draft.sourceId))
+      setIsThinking(false)
+      if (!result.id) {
+        setGenerateError(result.error || t`Failed to generate the report`)
+        return
+      }
+      id = result.id
+      queryClient.setQueryData(agentReportKey, id)
+    }
+    void navigate({ params: { reportId: id }, to: '/reports/$reportId' })
+  }
+
+  // Workflows with a response and/or resolution SLA get an "SLA report" idea (the
+  // report agent's SLA columns, from the SLA timers), like the agent activity ideas.
+  const { data: slaOverview } = useQuery({
+    ...slaOverviewQueryOptions(),
+    enabled: isWorkflowSource,
+  })
+  const slaExamples = useMemo(() => {
     if (!isWorkflowSource) return []
-    const summary = agentWorkflows?.find(
-      (item) =>
-        item.workflowId.toLowerCase() === String(draft.sourceId).toLowerCase(),
+    const key = (id: unknown) =>
+      String(id ?? '')
+        .replace(/-/g, '')
+        .toLowerCase()
+    const sourceKey = key(draft.sourceId)
+    const hasSla = (slaOverview ?? []).some(
+      (row) =>
+        key(row.workflowId) === sourceKey && (row.response || row.resolution),
     )
-    if (!summary) return []
-    return sortAgents(summary.agents.map((agent) => agent.agentName)).map(
-      (agentName) => {
-        const label = agentDisplayName(agentName)
-        return {
-          query: t`Show the ${label} agent activity for each request: request number, AI agent, AI model, AI status, AI duration, AI tokens, AI cost and AI runs. Only rows where AI Agent is "${agentName}", newest first.`,
-          title: t`${label} agent activity`,
-        }
+    if (!hasSla) return []
+    return [
+      {
+        query: t`Show every SLA entry of each request, one row per response and resolution SLA: request number, SLA, SLA type, SLA stage, SLA status, SLA started at, SLA due at, SLA breached on and SLA notified to. Only rows where SLA Status is not empty, newest SLA due at first.`,
+        title: t`SLA report`,
       },
-    )
-  }, [agentWorkflows, draft.sourceId, isWorkflowSource, t])
+    ]
+  }, [draft.sourceId, isWorkflowSource, slaOverview, t])
 
   const promptExamples =
     draft.sourceType === 'Folder'
       ? PROMPT_EXAMPLES_FOLDER
-      : [...PROMPT_EXAMPLES_WORKFLOW, ...agentExamples]
+      : [...PROMPT_EXAMPLES_WORKFLOW, ...slaExamples]
 
   // Same condition the "Build with AI" section renders under.
   const isAiBuilderMounted =
@@ -617,6 +661,24 @@ const SourceStep = ({ onPlanGenerated, onProceedManual }: Props) => {
                     <span>{example.title}</span>
                   </button>
                 ))}
+                {hasAgentRuns && (
+                  <button
+                    className='inline-flex items-center gap-1.5 rounded-full border border-gray-3 bg-gray-1/50 px-3 py-1 text-12 text-gray-11 transition-all duration-200 hover:scale-[1.02] hover:border-primary-6 hover:bg-primary-1/30 hover:text-primary-11 active:scale-95 disabled:pointer-events-none disabled:opacity-50'
+                    disabled={isThinking}
+                    type='button'
+                    onClick={() => void openAgentActivity()}
+                  >
+                    <AiBrandIcon
+                      className='size-3 shrink-0'
+                      variant='outline-purple'
+                    />
+                    <span>
+                      {agentReportId
+                        ? t`Open agent activity`
+                        : t`Agent activity`}
+                    </span>
+                  </button>
+                )}
               </div>
 
               {/* Suggested report card with smooth entrance animation and live agent preview */}

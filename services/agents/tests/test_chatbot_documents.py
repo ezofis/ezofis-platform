@@ -149,3 +149,23 @@ def test_ask_fallback_uses_metadata_when_no_text():
 
     docs = [{"name": "Active.pdf", "has_text": False, "metadata": {"Responsible Lawyer": "T.SHANMUGAM"}}]
     assert "Responsible Lawyer: T.SHANMUGAM" in casual_ask_fallback([], docs, "Active.pdf")
+
+
+def test_chat_document_search_skips_the_slow_ticket_lookup(client):
+    d = client.app.state.dispatcher
+    seen = {}
+
+    async def meta(**kw):
+        seen.update(kw)
+        return []
+
+    async def none(**kw):
+        return []
+
+    for name in ("search_repo_rag", "search_tickets", "search_comments"):
+        d._implementations[name] = none
+    d._implementations["search_repo_metadata"] = meta
+    r = client.post("/chat", json={"session_id": "s-speed", "intent": "chatbot", "message": "find documents from APEX",
+                                   "payload": {"tenantId": TENANT}})
+    assert r.status_code == 200, r.text
+    assert seen["hydrate"] is False

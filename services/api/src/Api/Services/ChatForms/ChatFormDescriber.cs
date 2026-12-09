@@ -112,7 +112,7 @@ public static class ChatFormDescriber
         var validation = settings?["validation"] as JsonObject;
         return True(general, "required") || True(validation, "required") || True(field, "required") || True(field, "isRequired") || True(field, "isMandatory")
             || (RequestDesignRules.Str(general, "visibility")?.StartsWith("REQUIRE", StringComparison.OrdinalIgnoreCase) ?? false)
-            || string.Equals(RequestDesignRules.Str(validation, "fieldRule"), "MANDATORY", StringComparison.OrdinalIgnoreCase);
+            || RequestDesignRules.Str(validation, "fieldRule")?.ToUpperInvariant() is "REQUIRED" or "MANDATORY"; // the form builder saves REQUIRED
     }
 
     /// <summary>The listed choices; null when the form fetches them itself, so any text is accepted.</summary>

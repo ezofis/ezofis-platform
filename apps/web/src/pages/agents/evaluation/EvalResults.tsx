@@ -66,56 +66,68 @@ export default function EvalResults({
   return (
     <ul
       aria-label={t`Results per case`}
-      className='divide-y divide-gray-4 rounded-xl border border-gray-4'
+      className='divide-y divide-gray-4 border-t border-gray-4'
       data-testid='eval-results'
     >
       {rows.map((row) => (
         <li
-          className='space-y-2 p-3'
+          className='py-3'
           data-result={row.result}
           data-testid={`eval-row-${row.caseId}`}
           key={row.caseId}
         >
-          <div className='flex flex-wrap items-center gap-2'>
+          <div className='flex items-start gap-3'>
             <Badge color={colors[row.result]} label={labels[row.result]} />
-            <span className='text-13 font-medium text-gray-12'>{row.name}</span>
-            {row.important ? (
-              <Badge color='violet' label={t`Important`} />
-            ) : null}
-            <span className='flex-1 text-12 text-gray-10'>
-              {row.whyShort}
-              {runsText(row) ? ` · ${runsText(row)}` : ''}
-            </span>
-            {row.result !== 'not_run' ? (
-              <Button
-                color='gray'
-                data-testid={`eval-why-toggle-${row.caseId}`}
-                label={open === row.caseId ? t`Hide` : t`Why?`}
-                size='xs'
-                variant='outline'
-                onClick={() =>
-                  setOpen((v) => (v === row.caseId ? null : row.caseId))
-                }
-              />
-            ) : null}
-            {isFailedRow(row) ? (
-              <Link
-                className='text-12 text-primary-11 hover:underline'
-                data-testid={`eval-try-${row.caseId}`}
-                params={{ slug, tab: 'try' }}
-                search={{ case: row.caseId }}
-                to='/agents/$slug/$tab'
-              >
-                {t`Try it`}
-              </Link>
-            ) : null}
+            <div className='min-w-0 flex-1'>
+              <div className='flex flex-wrap items-center gap-x-2 gap-y-1'>
+                <span className='text-13 leading-5 font-medium text-gray-13'>
+                  {row.name}
+                </span>
+                {row.important ? (
+                  <Badge color='violet' label={t`Important`} />
+                ) : null}
+              </div>
+              {open === row.caseId ? null : (
+                <p className='mt-0.5 text-12 leading-4 text-gray-10'>
+                  {row.whyShort}
+                  {runsText(row) ? ` � ${runsText(row)}` : ''}
+                </p>
+              )}
+            </div>
+            <div className='flex shrink-0 items-center gap-3'>
+              {isFailedRow(row) ? (
+                <Link
+                  className='text-12 text-primary-11 hover:underline'
+                  data-testid={`eval-try-${row.caseId}`}
+                  params={{ slug, tab: 'try' }}
+                  search={{ case: row.caseId }}
+                  to='/agents/$slug/$tab'
+                >
+                  {t`Try it`}
+                </Link>
+              ) : null}
+              {row.result !== 'not_run' ? (
+                <Button
+                  color='gray'
+                  data-testid={`eval-why-toggle-${row.caseId}`}
+                  label={open === row.caseId ? t`Hide` : t`Why?`}
+                  size='xs'
+                  variant='outline'
+                  onClick={() =>
+                    setOpen((v) => (v === row.caseId ? null : row.caseId))
+                  }
+                />
+              ) : null}
+            </div>
           </div>
           {open === row.caseId ? (
-            <CaseWhy
-              caseId={row.caseId}
-              evaluationId={evaluation.id}
-              slug={slug}
-            />
+            <div className='mt-3 rounded-lg border border-gray-4 bg-gray-2 p-3'>
+              <CaseWhy
+                caseId={row.caseId}
+                evaluationId={evaluation.id}
+                slug={slug}
+              />
+            </div>
           ) : null}
         </li>
       ))}
@@ -151,7 +163,7 @@ function CaseWhy({
   const tab = w.suggestion?.tab ?? ''
   return (
     <div className='space-y-2 text-13' data-testid={`eval-why-${caseId}`}>
-      <p className='font-medium text-gray-12'>{w.summary}</p>
+      <p className='font-medium text-gray-13'>{w.summary}</p>
       {w.reasons.filter((r) => r !== w.summary).length ? (
         <ul className='list-disc space-y-0.5 pl-5 text-gray-11'>
           {w.reasons
@@ -165,7 +177,7 @@ function CaseWhy({
         const plain = plainAnswer(w.got)
         return plain.summary || plain.reasons.length ? (
           <div
-            className='space-y-1 rounded-md bg-gray-2 p-2 text-12 text-gray-12'
+            className='space-y-1 rounded-md border border-gray-4 bg-surface p-2 text-12 text-gray-12'
             data-testid='eval-why-plain'
           >
             <div className='text-gray-10'>{t`What the agent said`}</div>
@@ -187,13 +199,13 @@ function CaseWhy({
         <div className='mt-1 grid gap-2 sm:grid-cols-2'>
           <div>
             <div className='text-12 text-gray-10'>{t`Expected`}</div>
-            <pre className='rounded-md bg-gray-2 p-2 text-12 whitespace-pre-wrap text-gray-12'>
+            <pre className='rounded-md border border-gray-4 bg-surface p-2 text-12 whitespace-pre-wrap text-gray-12'>
               {show(w.expected)}
             </pre>
           </div>
           <div>
             <div className='text-12 text-gray-10'>{t`The agent answered`}</div>
-            <pre className='rounded-md bg-gray-2 p-2 text-12 whitespace-pre-wrap text-gray-12'>
+            <pre className='rounded-md border border-gray-4 bg-surface p-2 text-12 whitespace-pre-wrap text-gray-12'>
               {show(w.got)}
             </pre>
           </div>

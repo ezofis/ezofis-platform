@@ -7,6 +7,11 @@
   "output": {
     "decision": "disqualify",
     "project_type": "new_construction",
+    "project_type_evidence": {
+      "doc_id": "f1-spec",
+      "page": 2,
+      "quote": "PART 1 - GENERAL: New 12-stop traction elevator installation."
+    },
     "matched_items": [],
     "excluded_items": [
       {

@@ -52,6 +52,10 @@ Reply with ONLY one JSON object (no markdown):
   (aggregate count for "how many", list otherwise). Add a `status` filter if the
   user also names a stage or status. Only use a name that exists in `catalog`.
   Never assume the tenant runs invoices: use the workflow the user is asking about.
+- A general noun is not a workflow name. "any invoice from Everest?" asks about a
+  supplier, whatever workflow holds it: use only the `text` filter ("Everest"),
+  with no `workflow` filter. Add a `workflow` filter only when the user names that
+  workflow, or asks for everything in it ("how many enquiries?").
 - `lookup` = the user wants to find a named thing (file name, ticket number,
   vendor name, phrase inside a document). `keyword` is ONLY that value
   ("Apex", "INV-2026-6001"). Never put question words in `keyword`.

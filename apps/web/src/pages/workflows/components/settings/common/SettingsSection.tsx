@@ -47,7 +47,12 @@ export default function SettingsSection({
     onToggle()
   }
   if (flat)
-    return <div className={cn('space-y-3.5', className)}>{children}</div>
+    // The card wrapper inside is `gap-2.5 py-1`; in the Agents tabs every card sits 12px apart.
+    return (
+      <div className={cn('[&>div]:gap-3 [&>div]:py-0', className)}>
+        {children}
+      </div>
+    )
 
   return (
     <div className={cn('flex flex-col gap-1', open && 'mb-2.5', className)}>

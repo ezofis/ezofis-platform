@@ -71,6 +71,8 @@ class _Ctx:
     params: dict
     # Credits charged through V6 billing (catalog DB): (activity, sub activity, credit, created_at, remarks, identify)
     billing: list = field(default_factory=list)
+    # On-demand per-workflow reports (agent activity): the workflow the report is for.
+    workflow_id: uuid.UUID | None = None
 
     def bind(self, value: object, cast: str | None = None) -> sql.Composable:
         name = f"p{len(self.params)}"
@@ -1031,16 +1033,117 @@ TEMPLATES: dict[str, Template] = {t.key: t for t in (
 )}
 
 
+# -- on-demand reports ---------------------------------------------------------------------
+# Same fixed, no-LLM templates, but created only when a user asks (Report Builder quick idea),
+# once per workflow. Never installed as tenant defaults.
+
+_AGENT_COLS = (Col("Started", "date", "value"), Col("Request No"), Col("AI Agent"), Col("Workflow Step"),
+               Col("Result"), Col("Moved To"), Col("Completed At", "date", "value"),
+               Col("Duration (s)", "number", "measure"),
+               Col("Status", colors=(("Succeeded", "green"), ("Success", "green"), ("Failed", "red")),
+                   color_default="gray"),
+               Col("Error")) + _REQUEST_LINKS
+
+# Workflow step types each agent runs as (same as the API's AgentActivityStore.StageTypesOfAgent).
+# Any other agent: the nearest step whose type contains AGENT.
+_AGENT_STAGE_TYPES = {"classification": ["CLASSIFICATION_AGENT"], "ocr": ["OCR", "OCR_AGENT"],
+                      "ramco_ocr": ["OCR", "OCR_AGENT"], "ftp": ["FTP_AGENT", "FTP"]}
+
+
+def _agent_stage_match(type_expr: str) -> sql.Composable:
+    """SQL: the step type (upper-cased) belongs to al.agent_name's step."""
+    cases = " ".join(
+        "WHEN '{}' THEN ARRAY[{}]".format(agent, ", ".join(f"'{t}'" for t in types))
+        for agent, types in _AGENT_STAGE_TYPES.items())
+    known = ", ".join(f"'{a}'" for a in _AGENT_STAGE_TYPES)
+    return sql.SQL(
+        f"(upper(coalesce({type_expr}, '')) = ANY(CASE lower(al.agent_name) {cases} ELSE ARRAY[]::text[] END)"
+        f" OR (lower(al.agent_name) NOT IN ({known}) AND upper(coalesce({type_expr}, '')) LIKE '%%AGENT%%'))")
+
+
+async def _workflow_agent_activity(ctx: _Ctx) -> tuple[sql.Composable, list[str]]:
+    """Every AI agent run of one workflow, newest first, with what the request's history says about it
+    (the step it ran as, that step's result, where the request went next) -- the Agent Activity popup's view."""
+    if ctx.workflow_id is None:
+        return _empty(_AGENT_COLS), ["No workflow selected."]
+    log_cols = await _columns(ctx.conn, "ai", "agent_request_logs")
+    if not {"workflow_id", "instance_id", "agent_name", "started_at_utc"} <= log_cols:
+        return _empty(_AGENT_COLS), ["No AI agent activity has been recorded yet."]
+    suffix = str(ctx.workflow_id).replace("-", "")[:8].lower()
+    ok = bool(_TABLE_SUFFIX.match(suffix))
+    instances, transactions, validation = (f"workflow_instances_{suffix}", f"transaction_{suffix}",
+                                           f"agent_data_validation_{suffix}")
+
+    request_no = sql.SQL("NULL::text")
+    if ok and {"id", "reference_number"} <= await _columns(ctx.conn, "workflow", instances):
+        request_no = sql.SQL("(SELECT wi.reference_number::text FROM {} wi WHERE wi.id = al.instance_id LIMIT 1)").format(
+            _t("workflow", instances))
+
+    step_join = sql.SQL("LEFT JOIN LATERAL (SELECT NULL::bigint AS id, NULL::text AS stage_name, NULL::text AS review) st ON true "
+                        "LEFT JOIN LATERAL (SELECT NULL::text AS stage_name) nx ON true")
+    if ok and {"id", "workflow_instance_id", "created_at", "stage_name", "stage_type", "review"} <= await _columns(
+            ctx.conn, "workflow", transactions):
+        tx = _t("workflow", transactions)
+        step_join = sql.SQL(
+            """LEFT JOIN LATERAL (
+                 SELECT t.id, t.stage_name::text AS stage_name, NULLIF(btrim(t.review::text), '') AS review FROM {tx} t
+                 WHERE t.workflow_instance_id = al.instance_id AND {match}
+                 ORDER BY abs(extract(epoch FROM (t.created_at::timestamptz - al.started_at_utc))) LIMIT 1) st ON true
+               LEFT JOIN LATERAL (
+                 SELECT t2.stage_name::text AS stage_name FROM {tx} t2
+                 WHERE t2.workflow_instance_id = al.instance_id AND t2.id > st.id ORDER BY t2.id LIMIT 1) nx ON true"""
+        ).format(tx=tx, match=_agent_stage_match("t.stage_type"))
+
+    error = sql.SQL("al.error_type")
+    v_cols = await _columns(ctx.conn, "workflow", validation) if ok else set()
+    if {"id", "process_id", "type", "agent_response"} <= v_cols:
+        live = sql.SQL("AND NOT coalesce(v.is_deleted, false)") if "is_deleted" in v_cols else sql.SQL("")
+        # The error the agent saved ("ERROR" / "ERROR CODE"), read as text so a bad JSON value cannot fail the report.
+        error = sql.SQL(
+            r"""COALESCE((SELECT NULLIF(btrim(substring(v.agent_response::text FROM '"ERROR(?: CODE)?"\s*:\s*"([^"]*)"')), '')
+                FROM {v} v WHERE v.process_id = al.instance_id AND {match} {live}
+                ORDER BY v.id DESC LIMIT 1), al.error_type)"""
+        ).format(v=_t("workflow", validation), match=_agent_stage_match("v.type"), live=live)
+
+    q = sql.SQL(
+        """SELECT al.started_at_utc AS c0, {request_no} AS c1, al.agent_name AS c2, st.stage_name AS c3,
+                  st.review AS c4, nx.stage_name AS c5, al.finished_at_utc AS c6,
+                  ROUND((al.duration_ms)::numeric / 1000, 2) AS c7, al.status AS c8, {error} AS c9,
+                  (al.instance_id)::text AS c10, (al.workflow_id)::text AS c11
+           FROM ai.agent_request_logs al
+           {step_join}
+           WHERE al.tenant_id = {tid} AND al.workflow_id = {wf}
+           ORDER BY al.started_at_utc DESC LIMIT {limit}"""
+    ).format(request_no=request_no, step_join=step_join, error=error, tid=ctx.bind(ctx.tenant_id),
+             wf=ctx.bind(ctx.workflow_id), limit=sql.Literal(ctx.limit))
+    return q, []
+
+
+AGENT_ACTIVITY_KEY = "workflow_agent_activity"
+ON_DEMAND_TEMPLATES: dict[str, Template] = {t.key: t for t in (
+    Template(AGENT_ACTIVITY_KEY, "Agent Activity",
+             "Every AI agent run in this workflow: when it started, request number, agent, the workflow step it ran as, "
+             "its result, where the request moved to, completion time, duration, status and error, newest first.", "workflow", 0, _AGENT_COLS, _workflow_agent_activity),
+)}
+
+
+def find_template(key: str) -> Template | None:
+    return TEMPLATES.get(key) or ON_DEMAND_TEMPLATES.get(key)
+
+
 async def compile_system_report(
     conn: AsyncConnection, tenant_id: uuid.UUID, key: str, *, as_of: date, limit: int,
     billing_loader: Callable[[datetime, datetime], Awaitable[list]] | None = None,
+    workflow_id: uuid.UUID | None = None,
 ) -> CompiledQuery:
     """billing_loader(since, until) returns V6 billing charges from the catalog DB (credit report only)."""
-    template = TEMPLATES[key]
+    template = find_template(key)
+    if template is None:
+        raise KeyError(key)
     until = datetime.combine(as_of + timedelta(days=1), time.min, tzinfo=timezone.utc)
     since = until - timedelta(days=template.window_days) if template.window_days else datetime(1970, 1, 1, tzinfo=timezone.utc)
     billing = list(await billing_loader(since, until)) if billing_loader and key == "ai_credit_consumption" else []
     ctx = _Ctx(conn=conn, tenant_id=tenant_id, since=since, until=until, as_of=as_of, limit=max(1, limit), params={},
-               billing=billing)
+               billing=billing, workflow_id=workflow_id)
     query, warnings = await template.build(ctx)
     return CompiledQuery(query=query, params=ctx.params, columns=template.column_meta(), referenced_fields=set(), warnings=warnings)

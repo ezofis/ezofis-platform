@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 KIND = "chat"
 DEFAULT_FOLLOW_UPS = 3
 MAX_FOLLOW_UPS = 10
+TAP_TYPES = ("choice", "multi_choice", "boolean", "date")
 
 FieldType = Literal["text", "long_text", "number", "date", "date_time", "time", "boolean", "choice", "multi_choice", "table"]
 
@@ -26,7 +27,9 @@ any attached documents, `values` (the form as it is now, when given) and, on lat
 - Choose a listed option when the person's words point to it. Write short titles, summaries and descriptions yourself from what was said.
 - Never invent facts the person did not give: names, numbers, codes, prices or dates. Turn relative dates into real ones using `today`.
 - If several records or table rows fit and the person named none, pick none: list them in `matches` and ask which.
-- `reply` is at most two sentences, in plain words, asking at once for everything required that you still lack. If nothing is missing,
+- `reply` is at most two sentences, in plain words. When something required is still lacking, ask for ONE field only and put its id in
+  `ask`: choices, yes/no and dates first, then typed answers. Never list everything that is missing. The screen offers the choices as
+  buttons, so do not write them out. Never ask for a field that is not required, or one already filled. If nothing required is missing,
   say the form is ready to review.
 
 The builder's own instructions follow.
@@ -116,6 +119,8 @@ class Names:
             out["values"] = self.values(out["values"], back=back)
         if "matches" in out:
             out["matches"] = self._matches(out["matches"], back=back)
+        if isinstance(out.get("ask"), str):
+            out["ask"] = self._field_id(out["ask"]) if back else self.fields.get(out["ask"], out["ask"])
         return out
 
     def inputs(self, inputs: dict[str, Any]) -> dict[str, Any]:
@@ -189,6 +194,7 @@ def output_schema(form: list[FormField]) -> dict[str, Any]:
         "required": ["reply", "values"],
         "properties": {
             "reply": {"type": "string"},
+            "ask": {"type": "string"},
             "values": {"type": "object", "additionalProperties": False, "properties": {f.id: _value_schema(f) for f in form}},
             "matches": {"type": "array", "items": {"type": "object", "required": ["field", "options"], "properties": {
                 "field": {"type": "string"},
@@ -224,18 +230,24 @@ def _empty(value: Any) -> bool:
 
 
 def missing_fields(form: list[FormField], values: dict[str, Any]) -> list[dict[str, Any]]:
-    """Required fields, and required table cells, that have no value."""
+    """Required fields, and required table cells, that have no value. Those answered with a tap come first."""
     missing: list[dict[str, Any]] = []
     for f in form:
         value = values.get(f.id)
         if f.required and _empty(value):
-            missing.append({"field": f.id, "label": f.label})
+            missing.append({"field": f.id, "label": f.label, "type": f.type, **({"options": f.options} if f.options else {})})
         elif f.type == "table" and isinstance(value, list):
             for i, row in enumerate(value):
                 for c in f.columns or []:
                     if c.required and _empty((row or {}).get(c.id)):
                         missing.append({"field": f.id, "label": f"{f.label}, row {i + 1}: {c.label}", "row": i, "column": c.id})
-    return missing
+    return sorted(missing, key=lambda m: m.get("type") not in TAP_TYPES)  # stable: form order within each group
+
+
+def next_ask(missing: list[dict[str, Any]], wanted: Any) -> Optional[str]:
+    """The one field to ask for now: the agent's own choice when it is still missing, else the first one."""
+    fields = [m["field"] for m in missing if "row" not in m]
+    return wanted if wanted in fields else next(iter(fields), None)
 
 
 def check_view(definition: Any, steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -252,6 +264,7 @@ def turn_view(definition: Any, form: list[FormField], output: Optional[dict[str,
     out = output or {}
     values = out.get("values") if isinstance(out.get("values"), dict) else {}
     limit = definition.chat.max_follow_ups if definition.chat else DEFAULT_FOLLOW_UPS
-    return {"reply": out.get("reply") or "", "values": values, "missing": missing_fields(form, values),
+    missing = missing_fields(form, values)
+    return {"reply": out.get("reply") or "", "values": values, "missing": missing, "ask": next_ask(missing, out.get("ask")),
             "matches": out.get("matches") or [], "notes": out.get("notes") or [], "checks": check_view(definition, steps),
             "follow_ups_left": max(limit - (turn - 1), 0)}

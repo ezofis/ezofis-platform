@@ -8,6 +8,7 @@
     "serve": "vite preview",
     "test": "vitest run",
     "type-check": "tsc -b",
+    "type-check:fast": "tsc -p tsconfig.json --noEmit --incremental --tsBuildInfoFile node_modules/.cache/dev.tsbuildinfo",
     "lint": "eslint . --fix",
     "format": "prettier . --write",
     "scan": "npx react-scan@latest localhost:3000",

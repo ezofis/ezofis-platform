@@ -4,6 +4,7 @@ import type { AgentHistoryItem, AgentVersionDiff } from '@/api/v6/agentDraft'
 import Button from '@/components/base/button/Button'
 import ConfirmDialog from '@/components/base/ConfirmDialog'
 import cn from '@/utils/cn'
+import { AgentEmpty } from './AgentStates'
 import { AgentUnifiedDiff } from './AgentTextDiff'
 
 interface Props {
@@ -44,22 +45,22 @@ export default function AgentVersionsPanel({
   return (
     <div className='space-y-2' data-testid='agent-versions'>
       {versions.length === 0 ? (
-        <p className='text-11 text-gray-9'>{t`No versions yet.`}</p>
+        <AgentEmpty icon='lucide:history'>{t`No versions yet.`}</AgentEmpty>
       ) : (
-        <ul className='max-h-40 space-y-1 overflow-auto'>
+        <ul className='max-h-96 space-y-1.5 overflow-auto'>
           {versions.map((v) => (
             <li key={v.id}>
               <button
                 data-testid={`agent-version-${v.number}`}
                 type='button'
                 className={cn(
-                  'flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-12 transition-colors hover:bg-surface-hover',
+                  'flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left text-13 transition-colors hover:bg-surface-hover',
                   picked?.id === v.id ? 'border-primary-8' : 'border-gray-3',
                 )}
                 onClick={() => void pick(v)}
               >
-                <span className='font-medium text-gray-12'>v{v.number}</span>
-                <span className='truncate text-11 text-gray-9'>
+                <span className='font-medium text-gray-13'>v{v.number}</span>
+                <span className='truncate text-12 text-gray-10'>
                   {v.live ? t`Live` : v.state}
                   {v.note ? ` · ${v.note}` : ''}
                   {v.savedBy ? ` · ${v.savedBy}` : ''}

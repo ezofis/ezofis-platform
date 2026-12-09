@@ -198,6 +198,10 @@ Not ported: `_enforce_wittur_allowed_operator_package` (dead code in the legacy 
 enum in the output), the code-computed "structure signal" (the model classifies; Document Preparation provides headings) and the quote-side
 companion logic. A validator with a `rule_id` reports that rule id (`RT-014`, `DET-002`).
 
+Added after the port: `FTL-NEWCON-EVIDENCE`. A `new_construction` answer must carry `project_type_evidence` (doc_id, page, the exact
+words that show an all-new installation), and that quote must not say modernization. It stops a "modernization" RFQ with unreadable
+attachments from being labelled new construction to disqualify it. The field is optional for the other project types.
+
 Offline evaluation without model credentials: `builtin/ftl_replay.py` turns RECORDED legacy runs into a `--fake-script` for the evaluation
 runner (what the new validators accept or reject); it does not measure a model.
 
@@ -293,6 +297,10 @@ required_tools: [derive_variant]     # optional, default []
 - Each name must be in the agent's `tools` (not `submit_output`); checked when the definition loads and at publish.
 - `submit_output` is refused until every listed tool has returned a result (not an error) at least once in the run. The tool result says which tools are missing and what to do; the trace shows a step with `request.event = "required_tools"` (`missing`, `called`). The system prompt tells the model about the gate.
 - A refusal is NOT a repair round (the repair budget is for bad outputs). It is bounded instead: after `2 + len(required_tools)` refusals the run ends in `review` with reason `required_tools_missing`. On the last forced round the missing tools are still offered together with `submit_output`.
+
+## Object arguments sent as JSON text
+
+Some models (small self-hosted ones above all) send an object or list argument as JSON *text*, e.g. `{"output": "{\"decision\": ...}"}`. Before the schema check, `ToolRegistry.execute` reads such a top-level argument as the object (or list) when its schema asks for that kind and does not allow a string, and the text parses as exactly that kind (`unwrap_json_text_args` in `tools/base.py`). It applies to every tool, `submit_output` included, so it no longer costs a repair round. Text that is not JSON, JSON of the other kind, and arguments whose schema allows a string are left for the schema check as before. Each unwrap is recorded as a trace step (`request.event = "json_text_arguments"`, `response.unwrapped = {argument: "object" | "array"}`).
 
 ## Platform-computed fields in a submission
 

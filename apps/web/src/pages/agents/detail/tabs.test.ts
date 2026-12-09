@@ -29,8 +29,8 @@ describe('agent detail tab registry', () => {
       'tables',
       'checks',
       'tools',
-      'versions',
       'evaluation',
+      'versions',
       'use',
     ])
     expect(new Set(AGENT_TABS.map((t) => t.id)).size).toBe(AGENT_TABS.length)

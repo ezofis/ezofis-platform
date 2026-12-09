@@ -32493,3 +32493,33 @@ msgstr ""
 #: src/pages/agents/evaluation/EvalCases.tsx:351
 msgid "Expected form fields: {filled}"
 msgstr ""
+
+#: src/pages/requests/components/workflow-request/chat/NextQuestion.tsx:120
+msgid "{after} more after this"
+msgstr ""
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:156
+msgid "And what about “{next}”?"
+msgstr ""
+
+#: src/pages/requests/components/workflow-request/chat/NextQuestion.tsx:114
+msgid "Choose one"
+msgstr ""
+
+#: src/pages/requests/components/workflow-request/chat/NextQuestion.tsx:73
+#: src/pages/requests/components/workflow-request/chat/NextQuestion.tsx:76
+msgid "In a week"
+msgstr ""
+
+#: src/pages/requests/components/workflow-request/chat/NextQuestion.tsx:79
+#: src/pages/requests/components/workflow-request/chat/NextQuestion.tsx:82
+msgid "In two weeks"
+msgstr ""
+
+#: src/pages/requests/components/workflow-request/chat/NextQuestion.tsx:86
+msgid "Pick a date"
+msgstr ""
+
+#: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:157
+msgid "Thank you. The form is ready to review."
+msgstr ""
