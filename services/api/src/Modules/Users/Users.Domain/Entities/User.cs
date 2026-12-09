@@ -323,6 +323,18 @@ public sealed class User : Entity<Guid>, ITenantEntity
         ModifiedAtUtc = DateTime.UtcNow;
     }
 
+    /// <summary>
+    /// Drop an authenticator secret that can no longer be read; 2FA stays on with the authenticator method,
+    /// so the next sign-in shows a new QR code to link the app again.
+    /// </summary>
+    public void ResetAuthenticatorSecret()
+    {
+        TotpSecretEncrypted = null;
+        TwoFactorAuthentication = true;
+        MfaMethods = MfaMethodAuthenticatorOtp;
+        ModifiedAtUtc = DateTime.UtcNow;
+    }
+
     /// <summary>Enable 2FA with a code sent by email at sign-in (drops any authenticator secret).</summary>
     public void EnableEmailTwoFactor()
     {
