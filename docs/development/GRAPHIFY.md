@@ -84,6 +84,107 @@ If a name is used in many places (for example `GetAsync`), Graphify lists them. 
 **Weak at:** broad questions like `graphify query "how does AP supplier checking work"`. Use normal search and
 the docs for those.
 
+## Real-life examples
+
+The task texts below are examples, not real bugs. The graph outputs are real outputs from our repo.
+
+### Example 1: a plain-English bug report
+
+You type, as usual:
+
+> Portal page shows another company's data, need to fix this issue.
+
+What Claude does:
+
+| Step | Without the graph | With the graph |
+|---|---|---|
+| 1. Find the area | grep "portal" → hundreds of lines | one short search finds `PortalService.GetAsync` |
+| 2. Who uses it? | grep `GetAsync(` → 137 lines from many classes, then open files to check | `graphify callers PortalService.GetAsync` → 2 lines |
+| 3. Read code | whole controller + service files | only `PortalsController.Get()` and `PortalService.GetAsync` |
+| 4. Fix and test | — same — | — same — |
+
+The real graph answer for step 2:
+
+```text
+services/api/src/Api/Controllers/PortalsController.cs:51  PortalsController.Get()
+services/api/tests/Api.Tests/PortalServiceTests.cs:121  PortalServiceTests.Changes_need_the_current_etag_and_stay_inside_the_organization()
+```
+
+So Claude knows there is **one** endpoint to fix and **one** test to extend, before it has read any code.
+
+### Example 2: "check this log"
+
+You paste an error and ask:
+
+> Check this log, why is it failing?
+> `System.NullReferenceException ... at SaaSApp.Api.Services.Portals.PortalService.GetAsync(...)`
+
+The stack trace already names the method, so Claude skips searching: `graphify def PortalService.GetAsync`
+→ goes straight to the method, then `graphify callers` to see which request path got there.
+**Tip:** always paste the stack trace, not only the message. The method names in it are what makes this fast.
+
+### Example 3: "is it safe to change this?"
+
+> I want to change how supplier names are compared in the AP agent. What could break?
+
+Claude runs `graphify callers _with_supplier_verdict --depth 2` and gets, in a few lines:
+
+```text
+services/agents/app/ap_skills/po_match.py:249  run()
+  services/agents/app/ap_skills/runner.py:104  ap_skills/runner.py
+  services/agents/tests/test_ap_po_auto_master.py:128  test_sandbox_missing_po_is_added_and_matched()
+  services/agents/tests/test_ap_text_compare.py:129  test_one_llm_call_matches_a_run_together_supplier_and_pairs_lines()
+  ...
+```
+
+That is the full list of code paths and tests to check. Claude then runs only those tests, not the whole suite.
+
+### Example 4: "explain this big file"
+
+> What does po_match.py do? Just the main parts.
+
+`graphify outline services/agents/app/ap_skills/po_match.py` lists every function with its line (`run()` at 81,
+`_with_supplier_verdict()` at 365, `build_po_row()` at 548, ...). Claude reads only the 2–3 functions that
+matter instead of the whole file (~5,600 tokens).
+
+### Example 5: before moving or renaming a file
+
+> I want to move the axios client file into a new folder. Which files need updating?
+
+`graphify importers apps/web/src/api/axios.ts` lists every file that imports it (about 100, each with its line,
+e.g. `apps/web/src/api/auth.ts:6`), so nothing is missed.
+
+### Example 6: a new developer
+
+> I'm new. Where is the code for portals, and which tests cover it?
+
+Claude uses `graphify def`, `callers` and `tests` to show the controller, service and tests with file:line links.
+That's a quick, accurate first map. For the big picture, also read `docs/architecture/ARCHITECTURE.md`.
+
+### How much it saves
+
+Measured on our repo (tokens estimated as characters ÷ 4; "normal" = grep plus opening the files found):
+
+| Task | With graph | Normal way |
+|---|---|---|
+| Who calls `_with_supplier_verdict` (2 levels) | ~430 | ~76,000 |
+| Who calls `PortalService.GetAsync` | ~60 | ~19,000 |
+| What is in `po_match.py` | ~200 | ~5,600 |
+| Where is `_supplier_validation` defined | ~40 | ~750 |
+
+Claude often reads only parts of files, so real savings are smaller, but still large for "where / who calls"
+questions. Fewer tokens also means faster answers and less "context full" in long sessions.
+
+## Habits that get the most out of it
+
+1. **Refresh after pulling:** `git pull` then `graphify update .` (~1 min). An old graph misses new code.
+2. **Describe the problem in your own words.** You don't need to know function names; Claude finds them.
+3. **Paste full stack traces** with logs; the method names in them make lookups instant.
+4. **Name the class when you know it:** "PortalService.GetAsync" is better than "GetAsync".
+5. **One task per session.** Start a new session for a new task so old context isn't carried along.
+6. **Broad "how does X work" questions** still need normal search or the docs; the graph is for exact lookups.
+7. **Run lookups yourself** in a terminal (`graphify callers X`): it costs zero Claude tokens.
+
 ## Remove it
 
 ```bash
