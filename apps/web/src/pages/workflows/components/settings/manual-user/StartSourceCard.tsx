@@ -134,7 +134,7 @@ export default function StartSourceCard() {
         icon='lucide:settings-2'
         size='sm'
         variant='outline'
-        onClick={openSettings}
+        onClick={() => openSettings()}
       >
         {t`Change in workflow settings`}
       </Button>

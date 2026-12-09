@@ -666,7 +666,7 @@ export default function ManualUserSettingsPanel({
                 />
               </div>
             </PanelCard>
-            {previewOn && <RequestNumberPreview />}
+            <RequestNumberPreview />
             <button
               aria-expanded={startMoreOpen}
               className='flex items-center gap-1.5 self-start rounded-lg py-1 text-13 font-medium text-gray-11 transition-colors hover:text-primary-9 active:scale-[0.98]'

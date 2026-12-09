@@ -150,7 +150,10 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
   // Each time the panel opens it starts on General.
   useEffect(() => {
     if (!isSettingsOpen) return
-    setActiveTab('general')
+    setActiveTab(
+      (useWorkflowStore.getState().settingsTab as null | SettingsTab) ??
+        'general',
+    )
     setShowBusinessHoursErrors(false)
     // Workflow SLA and business hours as they were when the panel opened;
     // Cancel restores them.
