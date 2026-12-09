@@ -1,7 +1,7 @@
 import { useLingui } from '@lingui/react/macro'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
-import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
+import talkToSales from '@/components/common/ask-ai/talkToSales'
 import { formatPlanMoney, useStarterPlan } from '@/features/license/api'
 
 /** Systems named on the Business & Enterprise card (product names are not translated). */
@@ -13,7 +13,15 @@ const ENTERPRISE_SYSTEMS = ['SAP', 'Oracle', 'Microsoft Dynamics', 'Salesforce']
  */
 export default function UpgradePlans({ yearly }: { yearly: boolean }) {
   const { t } = useLingui()
-  const talkToSales = useAskAIStore((s) => s.open)
+  // Business and Enterprise are quoted by EZOFIS: Talk to sales opens the AI Assistant with the question in its box.
+  const askAboutPlans = () =>
+    talkToSales(
+      t`I'd like to talk to sales about a Business or Enterprise plan.`,
+    )
+  const askAboutMoreUsers = () =>
+    talkToSales(
+      t`We need more users than Starter includes. What are our options?`,
+    )
   // Price, users and credits as Stripe holds them (api/license/billing/plan).
   const plan = useStarterPlan(true)
   const sp = plan.data
@@ -70,7 +78,11 @@ export default function UpgradePlans({ yearly }: { yearly: boolean }) {
                 ? t`per user / month, billed yearly`
                 : t`per user / month, billed monthly`}
             </span>
-            <button className='pln-link' type='button' onClick={talkToSales}>
+            <button
+              className='pln-link'
+              type='button'
+              onClick={askAboutMoreUsers}
+            >
               {sp ? t`Need more than ${users} users?` : t`Need more users?`}
             </button>
           </div>
@@ -100,7 +112,7 @@ export default function UpgradePlans({ yearly }: { yearly: boolean }) {
             icon='lucide:phone'
             label={t`Talk to sales`}
             size='md'
-            onClick={talkToSales}
+            onClick={askAboutPlans}
           />
         </div>
         <ul className='pln-chips'>

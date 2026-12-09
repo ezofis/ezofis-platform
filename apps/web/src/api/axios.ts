@@ -7,6 +7,10 @@ import {
   isCreditsExhausted,
   showCreditsExhausted,
 } from '../features/credits/creditsExhausted'
+import {
+  isSandboxLocked,
+  showSandboxLocked,
+} from '../features/sandbox/sandboxLocked'
 import { isAuthEntryPath, reloadToSignIn } from '../lib/branding/session'
 import usePortalSessionStore, {
   getActivePortalAccessToken,
@@ -156,6 +160,12 @@ const handleResponseError = (error: AxiosError) => {
   // Hard block at 0 credits (uploads, workflow starts, AI): one app-wide dialog. The caller still gets the error.
   if (isCreditsExhausted(error.response?.status, error.response?.data)) {
     showCreditsExhausted(error.response?.data)
+  }
+
+  // Trial ended (view only): the API refuses every write. No message (in view only nothing the person can click
+  // writes); if this page did not know the trial had ended, the trial-ended screen covers it.
+  if (isSandboxLocked(error.response?.status, error.response?.data)) {
+    showSandboxLocked()
   }
 
   if (error.response?.status === 401) {

@@ -17,6 +17,7 @@ import Table from '@/components/base/table/Table'
 import Td from '@/components/base/table/Td'
 import Th from '@/components/base/table/Th'
 import showToast from '@/components/base/toast/showToast'
+import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import copyText from './copyText'
 import { MCP_KEY_ENV, type McpClient } from './mcpModel'
 import McpRevokeButton from './McpRevokeButton'
@@ -41,6 +42,8 @@ export default function McpMyKeys({
   bare?: boolean
 } = {}) {
   const { t } = useLingui()
+  // Trial ended (view only): Create key shows, disabled.
+  const viewOnly = useIsViewOnly()
   const labels = useMcpLabels()
   const client = useQueryClient()
   const keys = useQuery({
@@ -138,6 +141,8 @@ export default function McpMyKeys({
   const createButton = !creating ? (
     <Button
       data-testid='mcp-create-show'
+      data-view-only={viewOnly || undefined}
+      disabled={viewOnly}
       label={t`Create key`}
       size='sm'
       onClick={() => setCreating(true)}

@@ -26,6 +26,7 @@ import CustomFilter from '@/components/common/CustomFilter'
 import FormStatusBadge from '@/components/common/FormStatusBadge'
 import FormTypeBadge from '@/components/common/FormTypeBadge'
 import PushToAppMenuItem from '@/features/sandbox/PushToAppMenuItem'
+import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import {
   type FormType,
   useFormStore,
@@ -103,6 +104,8 @@ function getStoredState() {
 
 const FormsPage = () => {
   const { t } = useLingui()
+  // Trial ended: view only, so New Form shows disabled.
+  const viewOnly = useIsViewOnly()
   const navigate = useNavigate()
   useSettingsOriginBreadcrumbs(t`Forms`)
   const queryClient = useQueryClient()
@@ -724,6 +727,8 @@ const FormsPage = () => {
               <TableExport table={table as any} />
               <Button
                 color='primary'
+                data-view-only={viewOnly || undefined}
+                disabled={viewOnly}
                 icon='lucide:plus'
                 label={t`New Form`}
                 onClick={() => setShowAiBuilder(true)}
