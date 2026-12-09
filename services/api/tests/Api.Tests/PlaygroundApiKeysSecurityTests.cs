@@ -11,6 +11,7 @@ using Microsoft.OpenApi.Any;
 using Microsoft.OpenApi.Models;
 using SaaSApp.Api.Controllers.Auth;
 using SaaSApp.Api.Controllers.Playground;
+using SaaSApp.Api.Services.Playground;
 using SaaSApp.Api.Swagger;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Playground.Infrastructure;
@@ -268,8 +269,28 @@ public class PlaygroundApiKeysSecurityTests
         return item;
     }
 
-    private static PlaygroundController Controller(FakeKeys keys, string? email)
+    [Fact]
+    public async Task An_unpaid_live_app_cannot_create_or_rotate_keys()
     {
+        var keys = new FakeKeys();
+        var controller = Controller(keys, "me@example.com", PlaygroundPlanGate.Decide("live", "trial"));
+
+        var created = await controller.CreateKey(new PlaygroundCreateKeyRequest("Script", 30, "read"), CancellationToken.None);
+        var rotated = await controller.RotateKey(Guid.NewGuid(), CancellationToken.None);
+
+        foreach (var result in new[] { created, rotated })
+        {
+            var refused = Assert.IsType<ObjectResult>(result);
+            Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
+            Assert.Contains(PlaygroundKeyPlan.BlockedCode, System.Text.Json.JsonSerializer.Serialize(refused.Value));
+        }
+    }
+
+    private static PlaygroundController Controller(FakeKeys keys, string? email, PlaygroundKeyPlan? plan = null)
+    {
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<IPlaygroundPlanGate>(
+            services, new FixedPlan(plan ?? PlaygroundPlanGate.Decide("sandbox", "trial")));
         var tenancy = new FakeTenancy();
         var claims = email is null ? Array.Empty<Claim>() : new[] { new Claim("email", email) };
         var configuration = new ConfigurationBuilder().Build();
@@ -284,9 +305,18 @@ public class PlaygroundApiKeysSecurityTests
         {
             ControllerContext = new ControllerContext
             {
-                HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(claims, "test")) }
+                HttpContext = new DefaultHttpContext
+                {
+                    User = new ClaimsPrincipal(new ClaimsIdentity(claims, "test")),
+                    RequestServices = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services)
+                }
             }
         };
+    }
+
+    private sealed class FixedPlan(PlaygroundKeyPlan plan) : IPlaygroundPlanGate
+    {
+        public Task<PlaygroundKeyPlan> GetAsync(Guid tenantId, CancellationToken cancellationToken = default) => Task.FromResult(plan);
     }
 
     private sealed class FakeTenancy : ITenantProvider, ITenantConnectionProvider, ITenantConnectionStringResolver

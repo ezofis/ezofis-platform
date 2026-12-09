@@ -18,7 +18,7 @@
         <div class="page-head">
             <div>
                 <h1>Keys &amp; access</h1>
-                <p>One key per app or AI tool. Give each only what it needs.</p>
+                <p>One key per app or AI tool. Give each only what it needs. <span id="envLine"></span></p>
             </div>
             <button type="button" class="btn" id="createOpen" hidden>+ Create key</button>
         </div>
@@ -33,6 +33,14 @@
                 <span class="small">Active keys <b id="stActive">–</b></span>
                 <span class="small">Limit <b id="stLimit">–</b> calls a minute per key
                     <button type="button" class="ii" aria-label="About the limit" data-tip="Each key may make this many calls a minute. Over it, the API answers 429 with Retry-After.">i</button></span>
+            </div>
+
+            <div class="banner" id="planBanner" hidden style="background:var(--err-soft)">
+                <span id="planText"></span>
+                <span class="row" style="margin-left:auto">
+                    <button type="button" class="btn ghost sm" id="toSandbox" hidden>Use my Sandbox</button>
+                    <a class="btn sm" href="/upgrade">Buy a plan</a>
+                </span>
             </div>
 
             <div class="banner" id="unusedBanner" hidden>
@@ -72,7 +80,7 @@
 <div class="scrim" id="createScrim" hidden></div>
 <form class="modal" id="createForm" hidden novalidate aria-labelledby="createTitle">
     <h2 id="createTitle">Create a key</h2>
-    <p class="small muted" style="margin:0 0 18px">For one app, script or AI tool. You can rotate or revoke it any time.</p>
+    <p class="small muted" style="margin:0 0 18px">For one app, script or AI tool. You can rotate or revoke it any time. <span id="createEnv"></span></p>
     <div class="stack" style="gap:16px">
         <label class="field"><span class="lbl">Name</span>
             <input class="input" id="keyName" maxlength="100" placeholder="e.g. ERP invoice sync" autocomplete="off">
@@ -122,6 +130,7 @@
     const DISMISS_KEY = 'pgUnusedDismissed';
     let keys = [];
     let kind = 'api';
+    let plan = { environment: 'live', keysAllowed: true };
 
     D.mount('keys');
 
@@ -141,7 +150,9 @@
                     ? '<span class="pill err">Expired</span>'
                     : (k.expiresAtUtc ? esc(D.day(k.expiresAtUtc)) : 'Never');
                 return '<tr>'
-                    + '<td><b style="font-weight:600">' + (esc(k.keyLabel) || '<span class="muted">(no name)</span>') + '</b><br><span class="mono tiny muted">' + esc(k.keyHint) + '</span></td>'
+                    + '<td><b style="font-weight:600">' + (esc(k.keyLabel) || '<span class="muted">(no name)</span>') + '</b>'
+                    + (plan.keysAllowed ? '' : ' <span class="pill err" title="Live keys need a paid plan">Paused</span>')
+                    + '<br><span class="mono tiny muted">' + esc(k.keyHint) + '</span></td>'
                     + '<td>' + (mcp ? '<span class="pill soft">AI tool (MCP)</span>' : '<span class="pill dark">API key</span>') + '</td>'
                     + '<td>' + esc(D.scopeLabel(k.scope)) + '</td>'
                     + '<td>' + (k.lastUsedAtUtc ? '<span title="' + esc(D.dateTime(k.lastUsedAtUtc)) + '">' + esc(D.ago(k.lastUsedAtUtc)) + '</span>' : '<span class="muted">Never</span>') + '</td>'
@@ -177,6 +188,8 @@
             return;
         }
         keys = (res.data && res.data.keys) || [];
+        plan = { environment: res.data.environment || 'live', keysAllowed: res.data.keysAllowed !== false, blocked: res.data.keysBlocked };
+        renderPlan();
         renderKeys();
     }
 
@@ -192,6 +205,30 @@
         $('stToday').textContent = (day.requests || 0).toLocaleString();
         $('stErrors').textContent = (day.failedRequests || 0).toLocaleString();
     }
+
+    /** Sandbox keys always work; Live keys only once the App is paid. */
+    function renderPlan() {
+        const sandbox = plan.environment === 'sandbox';
+        const badge = sandbox ? '<span class="pill teal">Sandbox</span>' : '<span class="pill dark">Live</span>';
+        $('envLine').innerHTML = 'You are in ' + badge + (sandbox ? ': keys use sample data.' : ': keys use real data.');
+        $('createEnv').innerHTML = 'It works in ' + badge + (sandbox ? ' (sample data).' : ' (real data).');
+        $('createOpen').disabled = !plan.keysAllowed;
+        $('createOpen').title = plan.keysAllowed ? '' : 'Live keys need a paid plan';
+        $('planBanner').hidden = plan.keysAllowed;
+        $('planText').innerHTML = '<b>Live keys need a paid plan.</b> ' + (keys.length ? 'Your Live keys are paused until you buy one. ' : '') + 'Test with your Sandbox in the meantime.';
+        D.environment().then((s) => {
+            const hasSandbox = !!(s && s.canSwitch && s.pairedTenantId);
+            $('toSandbox').hidden = !(s && s.environment === 'live' && hasSandbox);
+            if (s && !hasSandbox && !plan.keysAllowed) {
+                $('planText').innerHTML = '<b>Live keys need a paid plan.</b> ' + (keys.length ? 'Your Live keys are paused until you buy one. ' : '') + 'To test for free, open a Sandbox in EZOFIS.';
+            }
+        });
+    }
+    $('toSandbox').addEventListener('click', async () => {
+        $('toSandbox').disabled = true;
+        const error = await PS.switchEnvironment();
+        if (error) { $('toSandbox').disabled = false; D.toast(error, 'error'); }
+    });
 
     function showNewKey(apiKey, title, scope) {
         const mcp = D.isMcpScope(scope);

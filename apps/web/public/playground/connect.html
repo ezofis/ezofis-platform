@@ -27,6 +27,9 @@
             </div>
         </div>
 
+        <div class="note info" id="localNote" hidden style="margin-bottom:16px">This is your local copy of EZOFIS, which has no MCP server. The setup below connects your AI tool to the <b>dev</b> MCP server: sign in with your dev.ezofis.com account, or make the MCP key on <a href="https://dev.ezofis.com/playground/connect.html" target="_blank" rel="noopener">dev.ezofis.com</a>. Keys made here only exist in your local database.</div>
+        <div class="banner" id="planNote" hidden style="margin-bottom:16px"></div>
+
         <ol class="steps" id="steps">
             <li class="step" id="st1">
                 <div class="step-rail"><span class="step-dot">1</span><span class="step-line"></span></div>
@@ -238,11 +241,25 @@
 
     if (PS.current().state !== 'signed-in') keySignedOut(PS.current().state);
 
-    M.signInUrl().then((url) => {
-        oauthOn = !!url;
-        if (url) serverUrl = url;
+    M.server().then((s) => {
+        oauthOn = s.signIn;
+        serverUrl = s.url;
+        $('localNote').hidden = !s.local;
         render();
     });
+
+    // Live App without a paid plan: its keys and sign-ins don't work (the API refuses them).
+    if (PS.current().state === 'signed-in') {
+        PS.apiFetch('/api/playground/keys').then((res) => {
+            if (!res.ok || !res.data || res.data.keysAllowed !== false) return;
+            $('planNote').innerHTML = '<span><b>You are in Live, without a paid plan.</b> AI tools can connect to your Sandbox now; Live works once you buy a plan.</span>'
+                + '<a class="btn sm" href="/upgrade" style="margin-left:auto">Buy a plan</a>';
+            $('planNote').hidden = false;
+            $('keyForm').hidden = true;
+            $('keyError').textContent = res.data.keysBlocked || 'Live keys need a paid plan.';
+            $('keyError').hidden = false;
+        }).catch(() => { /* the form stays; the API refuses anyway */ });
+    }
     render();
 })();
 </script>

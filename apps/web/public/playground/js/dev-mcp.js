@@ -5,6 +5,8 @@
  */
 (function () {
     const SERVER_URL = 'https://mcp.ezofis.com/mcp';
+    /** The pilot server of dev.ezofis.com (docs/development/MCP.md). */
+    const NONPROD_URL = 'https://mcp-nonprod.ezofis.com/mcp';
     const KEY_ENV = 'EZOFIS_MCP_KEY';
 
     const TOOLS = [
@@ -18,6 +20,31 @@
         { id: 'opencode', name: 'OpenCode', kind: 'Terminal agent', mark: 'OC', oauth: true, where: 'Add this to opencode.json in your project.' },
         { id: 'codex', name: 'Codex', kind: 'Terminal agent', mark: 'Cx', oauth: false, where: 'Add this to ~/.codex/config.toml.' }
     ];
+
+    /** True on a developer's own machine, where no MCP server runs: setup points at dev, keys come from dev. */
+    const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(window.location.hostname) || /\.(localhost|test)$/i.test(window.location.hostname);
+
+    /**
+     * The MCP server and sign-in for this site, from /api/playground/info (the API's Mcp:OAuth:Resource) or the OAuth
+     * metadata; else by host name: production (cloud.ezofis.com) uses mcp.ezofis.com, everything else the nonprod server.
+     * Resolves to { url, signIn, local }.
+     */
+    async function server() {
+        let info = null;
+        try {
+            const res = await fetch('/api/playground/info');
+            info = res.ok ? await res.json() : null;
+        } catch (e) {
+            info = null;
+        }
+        const metaUrl = await signInUrl();
+        const byHost = /(^|\.)cloud\.ezofis\.com$/i.test(window.location.hostname) ? SERVER_URL : NONPROD_URL;
+        return {
+            url: (info && info.mcpServerUrl) || metaUrl || byHost,
+            signIn: !!((info && info.mcpSignIn) || metaUrl) || isLocal,
+            local: isLocal
+        };
+    }
 
     function tool(id) {
         return TOOLS.find((t) => t.id === id) || TOOLS[0];
@@ -70,5 +97,5 @@
         }
     }
 
-    window.DevMcp = { SERVER_URL: SERVER_URL, KEY_ENV: KEY_ENV, TOOLS: TOOLS, tool: tool, snippet: snippet, envSnippet: envSnippet, signInUrl: signInUrl };
+    window.DevMcp = { server: server, isLocal: isLocal, SERVER_URL: SERVER_URL, KEY_ENV: KEY_ENV, TOOLS: TOOLS, tool: tool, snippet: snippet, envSnippet: envSnippet, signInUrl: signInUrl };
 })();

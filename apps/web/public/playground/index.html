@@ -230,7 +230,7 @@
             console.error('Playground: loading your progress failed', e);
             $('activity').innerHTML = '<tr><td class="empty">Your activity could not be loaded.</td></tr>';
         });
-        M.signInUrl().then((url) => { oauthOn = !!url; if (url) serverUrl = url; render(); });
+        M.server().then((s) => { oauthOn = s.signIn; serverUrl = s.url; render(); });
     }
 })();
 </script>

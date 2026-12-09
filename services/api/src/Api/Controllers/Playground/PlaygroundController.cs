@@ -71,6 +71,10 @@ public sealed class PlaygroundController : ControllerBase
         mcpScopes = new[] { PlaygroundKeyScope.Mcp, PlaygroundKeyScope.McpRead },
         mcpMaxDaysValid = _configuration.GetValue<int?>("Mcp:KeyMaxDays") ?? 90,
         maxDaysValid = 365,
+        // The EZOFIS MCP server for this site (e.g. https://mcp-nonprod.ezofis.com/mcp on dev) and whether AI tools can
+        // sign in with EZOFIS (OAuth). Null address: not set for this site; the pages fall back by host name.
+        mcpServerUrl = McpServerUrl(),
+        mcpSignIn = HttpContext.RequestServices.GetService<Microsoft.Extensions.Options.IOptions<SaaSApp.Api.Services.OAuth.OAuthOptions>>()?.Value.Configured == true,
         rateLimitPerMinute = int.TryParse(_configuration["Playground:RateLimitPerMinute"], out var perMinute)
             ? perMinute
             : PlaygroundRateLimiter.DefaultPerMinute
@@ -94,6 +98,8 @@ public sealed class PlaygroundController : ControllerBase
         var (caller, denied) = await CallerAsync(cancellationToken);
         if (denied is not null)
             return denied;
+        if (await LiveNeedsPlanAsync(caller!.TenantId, cancellationToken) is { } needsPlan)
+            return needsPlan;
 
         if (PlaygroundKeyScope.IsMcp(request!.Scope)
             && await Mcp().CheckKeyCreationAsync(caller!.TenantId, caller.ConnectionString, caller.Email, request.Scope!, request.DaysValid, cancellationToken)
@@ -117,7 +123,17 @@ public sealed class PlaygroundController : ControllerBase
             return denied;
 
         var keys = await _keys.ListAsync(caller!.TenantId, caller.ConnectionString, caller.Email, cancellationToken);
-        return Ok(new { totalKeys = keys.Count, keys });
+        var plan = await Plans().GetAsync(caller.TenantId, cancellationToken);
+        // environment / keysAllowed: Sandbox keys always work; Live keys only once the App is paid.
+        return Ok(new
+        {
+            totalKeys = keys.Count,
+            keys,
+            environment = plan.Environment,
+            subscriptionStatus = plan.SubscriptionStatus,
+            keysAllowed = plan.KeysAllowed,
+            keysBlocked = plan.Blocked
+        });
     }
 
     /// <summary>
@@ -131,6 +147,9 @@ public sealed class PlaygroundController : ControllerBase
         var (caller, denied) = await CallerAsync(cancellationToken);
         if (denied is not null)
             return denied;
+
+        if (await LiveNeedsPlanAsync(caller!.TenantId, cancellationToken) is { } needsPlan)
+            return needsPlan;
 
         var keys = await _keys.ListAsync(caller!.TenantId, caller.ConnectionString, caller.Email, cancellationToken);
         var old = keys.FirstOrDefault(k => k.Id == id);
@@ -231,6 +250,14 @@ public sealed class PlaygroundController : ControllerBase
             return PublicApiDocument.Strip(FilteredOpenApiJson(swagger.GetSwagger("v1")));
         })!;
 
+    /// <summary>The MCP server address: the OAuth resource when set (<c>Mcp:OAuth:Resource</c>), else <c>Mcp:PublicUrl</c>.</summary>
+    private string? McpServerUrl()
+    {
+        var oauth = HttpContext.RequestServices.GetService<Microsoft.Extensions.Options.IOptions<SaaSApp.Api.Services.OAuth.OAuthOptions>>()?.Value;
+        var url = oauth?.ResourceUri ?? _configuration["Mcp:PublicUrl"]?.Trim().TrimEnd('/');
+        return Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps ? url : null;
+    }
+
     /// <summary>The site the caller used, e.g. https://dev.ezofis.com (nginx and Azure pass the scheme in X-Forwarded-Proto).</summary>
     private string SiteUrl()
     {
@@ -275,6 +302,17 @@ public sealed class PlaygroundController : ControllerBase
         if (request!.DaysValid is < 0 or > 365)
             return BadRequest(new { error = "daysValid must be between 0 (no expiry) and 365." });
         return null;
+    }
+
+    private IPlaygroundPlanGate Plans() => HttpContext.RequestServices.GetRequiredService<IPlaygroundPlanGate>();
+
+    /// <summary>403 <c>live_needs_plan</c> when this is a Live App that is not paid; null when keys may be made.</summary>
+    private async Task<IActionResult?> LiveNeedsPlanAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var plan = await Plans().GetAsync(tenantId, cancellationToken);
+        return plan.KeysAllowed
+            ? null
+            : StatusCode(StatusCodes.Status403Forbidden, new { error = plan.Blocked, code = PlaygroundKeyPlan.BlockedCode, message = plan.Blocked });
     }
 
     /// <summary>MCP key checks; only resolved when an MCP key is made or rotated.</summary>

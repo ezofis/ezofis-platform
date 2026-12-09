@@ -75,6 +75,8 @@ builder.Services.AddCatalog(builder.Configuration);
 // API Playground: key storage (module) plus the X-API-Key check that lets a key call any endpoint.
 builder.Services.AddPlaygroundInfrastructure();
 builder.Services.AddScoped<SaaSApp.Api.Services.Playground.IPlaygroundKeyGate, SaaSApp.Api.Services.Playground.PlaygroundKeyGate>();
+// Sandbox/Live rule for keys: Live keys only for a paid App.
+builder.Services.AddSingleton<SaaSApp.Api.Services.Playground.IPlaygroundPlanGate, SaaSApp.Api.Services.Playground.PlaygroundPlanGate>();
 builder.Services.AddSingleton(sp => new SaaSApp.Api.Services.Playground.PlaygroundRateLimiter(sp.GetRequiredService<IConfiguration>()));
 // MCP keys (ezm_…): the MCP branch of the key middleware, MCP settings and session routes (docs/architecture/mcp-server-design.md).
 builder.Services.AddMcpAccess(builder.Configuration);

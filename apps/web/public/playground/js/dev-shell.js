@@ -74,6 +74,7 @@
             + '<div class="dv-menu-sep"></div>'
             + '<button type="button" role="menuitem" class="dv-menu-item" id="dvCopyDocs"><span class="dv-menu-ico">⧉</span><span>Copy the llms.txt link</span></button>'
             + '</div></div>'
+            + (signedIn ? '<div class="dv-menu-wrap" id="dvOrgWrap" hidden></div>' : '')
             + (signedIn
                 ? '<div class="dv-menu-wrap">'
                 + '<button type="button" class="dv-avatar" id="dvUserBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Signed in as ' + esc(me.name || me.email) + '">' + esc(initials(me.name || me.email)) + '</button>'
@@ -94,6 +95,57 @@
             const count = p.id === 'start' && progress ? '<span class="nv-count">' + esc(progress) + '</span>' : '';
             return '<a class="nv" href="' + p.href + '"' + (p.id === current ? ' aria-current="page"' : '') + '>' + esc(p.label) + count + '</a>';
         }).join('') + '<div class="dv-nav-foot">API v1 · <a href="' + esc(openApiUrl) + '" target="_blank" rel="noopener">openapi.json</a></div>';
+    }
+
+    // ---- organization and Sandbox / Live ----
+
+    const envReady = (window.PlaygroundSession && PlaygroundSession.current().state === 'signed-in')
+        ? PlaygroundSession.apiFetch('/api/sandbox/status').then((r) => (r.ok ? r.data : null)).catch(() => null)
+        : Promise.resolve(null);
+
+    function envBadge(env) {
+        return env === 'sandbox' ? '<span class="pill teal">Sandbox</span>' : '<span class="pill dark">Live</span>';
+    }
+
+    /** The organization chip (as in the design): name, Sandbox or Live, and a menu to switch between them. */
+    function renderOrg(s) {
+        const wrap = $('dvOrgWrap');
+        if (!wrap || !s) return;
+        const env = s.environment === 'sandbox' ? 'sandbox' : 'live';
+        const paid = s.subscriptionStatus === 'paid';
+        const canSwitch = !!(s.canSwitch && s.pairedTenantId);
+        const row = (target, label, text, enabled) => '<button type="button" role="menuitemradio" class="dv-menu-item" data-env="' + target + '"'
+            + ' aria-checked="' + (env === target) + '"' + (enabled ? '' : ' disabled style="opacity:.55;cursor:not-allowed"') + '>'
+            + envBadge(target) + '<span style="flex:1;font-size:13px;color:#3f3f46">' + esc(text) + '</span><span>' + (env === target ? '✓' : '') + '</span></button>';
+        const liveText = env === 'live'
+            ? (paid ? 'Real data. Live keys work.' : 'Real data. Keys need a paid plan.')
+            : (canSwitch ? 'Real data. Keys need a paid plan.' : 'No App yet.');
+        const sandboxText = env === 'sandbox' || canSwitch ? 'Sample data. Safe to test.' : 'No sandbox yet. Open one in EZOFIS.';
+        wrap.innerHTML = '<button type="button" class="dv-org" id="dvOrgBtn" aria-haspopup="menu" aria-expanded="false">'
+            + '<span>' + esc(s.tenantName || 'Organization') + '</span>' + envBadge(env)
+            + '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>'
+            + '<div class="dv-menu" id="dvOrgMenu" role="menu" hidden style="width:320px">'
+            + '<div class="lbl" style="padding:6px 8px">Organisation</div>'
+            + '<div class="dv-menu-item" style="background:var(--line-soft);cursor:default;justify-content:space-between"><span>' + esc(s.tenantName || '') + '</span><span>✓</span></div>'
+            + '<div class="lbl" style="padding:10px 8px 6px;border-top:1px solid var(--line);margin-top:6px">Environment</div>'
+            + row('sandbox', 'Sandbox', sandboxText, env === 'sandbox' || canSwitch)
+            + row('live', 'Live', liveText, env === 'live' || canSwitch)
+            + (env === 'live' && !paid ? '<a class="dv-menu-item" href="/upgrade" style="color:var(--brand-text);font-weight:500">Buy a plan to use Live keys</a>' : '')
+            + '<div class="dv-menu-note" id="dvEnvError" hidden style="color:var(--err)"></div>'
+            + '</div>';
+        wrap.hidden = false;
+        wireMenu('dvOrgBtn', 'dvOrgMenu');
+        wrap.querySelectorAll('[data-env]').forEach((b) => b.addEventListener('click', async () => {
+            if (b.disabled || b.dataset.env === env) return;
+            b.disabled = true;
+            toast('Switching to ' + (b.dataset.env === 'sandbox' ? 'Sandbox' : 'Live') + '…');
+            const error = await PlaygroundSession.switchEnvironment();
+            if (error) {
+                b.disabled = false;
+                $('dvEnvError').textContent = error;
+                $('dvEnvError').hidden = false;
+            }
+        }));
     }
 
     function wireMenu(buttonId, menuId) {
@@ -121,6 +173,7 @@
             wireMenu('dvUserBtn', 'dvUserMenu');
             const copy = $('dvCopyDocs');
             if (copy) copy.addEventListener('click', () => { copyText(llmsUrl, 'Link copied.'); $('dvDocsMenu').hidden = true; });
+            envReady.then(renderOrg);
         }
         if (n) {
             n.className = 'dv-nav';
@@ -240,6 +293,8 @@
 
     window.DevShell = {
         mount: mount,
+        /** Resolves to the organization's /api/sandbox/status (environment, tenantName, subscriptionStatus…) or null. */
+        environment: () => envReady,
         setProgress: setProgress,
         toast: toast,
         copyText: copyText,

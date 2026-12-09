@@ -99,9 +99,20 @@ left menu on every page, in the layout of the design "EZOFIS Developers — Live
 Old addresses (`usage-report.html`, `ai.html`, `workflow-start.html`, `move-next.html`, `upload-file.html`,
 `playground-documentation.html`) are small redirects to their new page, so bookmarks and old links keep working.
 
-Not built yet, because the API has nothing behind them: the "Ask EZOFIS AI" assistant, a Sandbox/Live switch and live
-keys, organization-wide token and credit meters, the AI steps and approvals of an agent's call in Logs, choosing MCP
-tools per person, the organization switcher and the header search.
+**Sandbox and Live.** The header shows the organization with a Sandbox or Live badge (`GET /api/sandbox/status`); its menu
+switches to the paired organization the same way the app does (`POST /api/sandbox/switch`), then reloads the page. Keys
+belong to the organization they were made in. A Sandbox may always make and use keys. A Live App may only once it is paid
+(`Tenants.SubscriptionStatus = paid`): until then the API refuses to create or rotate keys and refuses every call with an
+existing key, API, MCP key or MCP sign-in alike, with 403 `code: live_needs_plan` (`PlaygroundPlanGate`, cached one
+minute). `GET /api/playground/keys` returns `environment` and `keysAllowed` so Keys & access can show it.
+
+**Connect an AI tool.** The server address comes from `GET /api/playground/info` (`mcpServerUrl`, from `Mcp:OAuth:Resource`
+or `Mcp:PublicUrl`), then the OAuth metadata, then the host name (cloud.ezofis.com: `https://mcp.ezofis.com/mcp`; anything
+else: `https://mcp-nonprod.ezofis.com/mcp`). On localhost there is no MCP server, so the page points at dev and says so.
+
+Not built yet, because the API has nothing behind them: the "Ask EZOFIS AI" assistant, organization-wide token and
+credit meters, the AI steps and approvals of an agent's call in Logs, choosing MCP tools per person, the organization
+switcher and the header search.
 
 **Name dropdowns.** An input with `x-ezofis-lookup` gets a searchable list in the Console: it calls the list endpoint with your key when you click the box, shows names and sends the id. Typing an id by hand always works. A list that needs another input (the files of a repository) waits until that input is filled.
 
