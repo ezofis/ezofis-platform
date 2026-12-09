@@ -118,11 +118,20 @@
 
     // ---- endpoints ----
 
+    // Groups start closed: only the headings show until one is opened (a search opens the ones that match).
+    const opened = {};
+
     function renderList() {
         const groups = api.groups($('filter').value);
-        $('list').innerHTML = groups.map((g) => '<div class="lbl" style="padding:14px 8px 4px">' + esc(g.label) + '</div>'
-            + g.items.map((e) => '<button type="button" class="ep" data-id="' + esc(e.id) + '"><span class="m m-' + e.method.toLowerCase() + '">' + e.method + '</span><span>' + esc(e.summary) + '</span></button>').join('')).join('')
-            || '<p class="small muted" style="padding:8px">Nothing matches.</p>';
+        const filtering = !!$('filter').value.trim();
+        $('list').innerHTML = groups.map((g) => {
+            const closed = !opened[g.tag] && !filtering;
+            return '<button type="button" class="ep-group" data-group="' + esc(g.tag) + '" aria-expanded="' + !closed + '" style="width:100%;border:0;background:none;cursor:pointer;text-align:left;font-family:inherit">'
+                + '<span>' + esc(g.label) + (g.hint ? '<small>' + esc(g.hint) + '</small>' : '') + '</span>'
+                + '<span class="row" style="gap:8px;flex-wrap:nowrap;flex-shrink:0"><span class="cnt">' + g.items.length + '</span>'
+                + '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="transform:rotate(' + (closed ? '0' : '180') + 'deg)"><path d="m6 9 6 6 6-6"/></svg></span></button>'
+                + (closed ? '' : g.items.map((e) => '<button type="button" class="ep" data-id="' + esc(e.id) + '"><span class="m m-' + e.method.toLowerCase() + '">' + e.method + '</span><span>' + esc(e.summary) + '</span></button>').join(''));
+        }).join('') || '<p class="small muted" style="padding:8px">Nothing matches.</p>';
         markCurrent();
     }
 
@@ -196,6 +205,8 @@
     }
 
     $('list').addEventListener('click', (event) => {
+        const group = event.target.closest('[data-group]');
+        if (group) { opened[group.dataset.group] = !opened[group.dataset.group]; return renderList(); }
         const b = event.target.closest('[data-id]');
         if (b) { show(api.find(b.dataset.id)); if (window.innerWidth < 800) $('doc').scrollIntoView({ behavior: 'smooth' }); }
     });

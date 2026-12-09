@@ -103,7 +103,8 @@
     let api = null;
     let current = null;
     let lang = 'curl';
-    const collapsed = {};
+    // Groups start closed: only the headings show until one is opened (a search opens the ones that match).
+    const opened = {};
     const lookupCache = {};
 
     D.mount('console');
@@ -130,10 +131,11 @@
             return;
         }
         $('list').innerHTML = groups.map((g) => {
-            const closed = collapsed[g.tag] && !filtering;
+            const closed = !opened[g.tag] && !filtering;
             return '<div><button type="button" class="ep-group" data-group="' + esc(g.tag) + '" aria-expanded="' + !closed + '" style="width:100%;border:0;background:none;cursor:pointer;text-align:left;font-family:inherit">'
                 + '<span>' + esc(g.label) + (g.hint ? '<small>' + esc(g.hint) + '</small>' : '') + '</span>'
-                + '<span class="cnt">' + g.items.length + '</span></button>'
+                + '<span class="row" style="gap:8px;flex-wrap:nowrap;flex-shrink:0"><span class="cnt">' + g.items.length + '</span>'
+                + '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="transition:transform .15s;transform:rotate(' + (closed ? '0' : '180') + 'deg)"><path d="m6 9 6 6 6-6"/></svg></span></button>'
                 + (closed ? '' : g.items.map((e) => '<button type="button" class="ep" data-id="' + esc(e.id) + '" aria-current="' + (e === current) + '">'
                     + '<span class="m m-' + e.method.toLowerCase() + '">' + e.method + '</span><span>' + esc(e.summary) + '</span></button>').join(''))
                 + '</div>';
@@ -142,7 +144,7 @@
 
     $('list').addEventListener('click', (event) => {
         const group = event.target.closest('[data-group]');
-        if (group) { collapsed[group.dataset.group] = !collapsed[group.dataset.group]; return renderList(); }
+        if (group) { opened[group.dataset.group] = !opened[group.dataset.group]; return renderList(); }
         const ep = event.target.closest('[data-id]');
         if (ep) select(api.find(ep.dataset.id));
     });
