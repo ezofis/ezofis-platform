@@ -129,6 +129,22 @@ public sealed class WorkflowEmailIngestLinker : IWorkflowEmailIngestLinker
         if (code is not ("GMAIL" or "OUTLOOK"))
             throw new InvalidOperationException("emailConnectorId must be a GMAIL or OUTLOOK connector.");
 
+        // A disconnected (revoked or deleted) mailbox stays disconnected: the workflow JSON can still name its id, and
+        // linking it again would bring back a mailbox the user removed, shown as Live while it cannot read mail.
+        if (connector.IsDeleted || string.Equals(connector.OAuthStatus, "Revoked", StringComparison.OrdinalIgnoreCase))
+        {
+            if (existing is { IsEnabled: true } && existing.ConnectorId == connector.Id)
+            {
+                await _emailIngest.UpdateMailboxAsync(existing.Id, ToUpsert(existing, isEnabled: false), cancellationToken);
+            }
+
+            _logger.LogInformation(
+                "Skipping email ingest mailbox link for workflow {WorkflowId}: connector {ConnectorId} is disconnected.",
+                workflowId,
+                connector.Id);
+            return new WorkflowEmailIngestLinkResult(existing?.Id, existing?.ConnectorId, false);
+        }
+
         var masterConnectorId = options?.MasterConnectorId ?? existing?.MasterConnectorId;
         var masterSource = options?.MasterSource
             ?? existing?.MasterSource
