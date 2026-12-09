@@ -373,8 +373,8 @@ async def test_rollback_with_an_open_draft_needs_the_discard_flag(c, pool):
     assert after["pending_draft"] is False and after["sections"]["instructions"]["text"].startswith("You qualify")
 
 
-async def test_discarding_a_draft_that_has_runs_keeps_the_runs(c, pool):
-    """A Try it or evaluation run points at the draft's version row; deleting it failed with a foreign-key error."""
+async def test_discarding_a_draft_that_has_runs_removes_them_with_it(c, pool):
+    """A Try it or evaluation run points at the draft's version row; deleting only the row failed with a foreign-key error."""
     await make_live(pool)
     v = await view(c)
     await put(c, "instructions", "Live two.", v["etag"])
@@ -384,8 +384,8 @@ async def test_discarding_a_draft_that_has_runs_keeps_the_runs(c, pool):
     await pool.execute("INSERT INTO agents.run (tenant_id, agent_version_id, status, started_at) VALUES ($1, $2::uuid, 'running', now())", A, draft_id)
     r = await c.post(base() + "/rollback", json={"version": 1, "etag": d.json()["etag"], "discard_pending_draft": True}, headers=hdr())
     assert r.status_code == 200 and r.json()["version"]["number"] == 3
-    assert await pool.fetchval("SELECT state FROM agents.agent_version WHERE id = $1::uuid", draft_id) == "retired"
-    assert await pool.fetchval("SELECT count(*) FROM agents.run WHERE agent_version_id = $1::uuid", draft_id) == 1
+    assert await pool.fetchval("SELECT count(*) FROM agents.agent_version WHERE id = $1::uuid", draft_id) == 0
+    assert await pool.fetchval("SELECT count(*) FROM agents.run WHERE agent_version_id = $1::uuid", draft_id) == 0
     assert (await view(c))["pending_draft"] is False
 
 
