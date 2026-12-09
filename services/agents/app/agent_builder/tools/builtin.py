@@ -8,6 +8,7 @@ from typing import Any, Optional
 
 from jsonschema import Draft202012Validator
 
+from app.agent_builder import disqualify_gate
 from app.agent_builder.contracts import ValidationIssue, rule_is_active
 from app.agent_builder.paging import fit_pages
 from app.agent_builder.tools import calculate as calc
@@ -60,6 +61,11 @@ async def submit_output(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
     output = args.get("output")
     if not isinstance(output, dict):
         raise ToolError("call submit_output with {\"output\": {...}} where output is a JSON object")
+    held = disqualify_gate.check(ctx.definition.agent, output, ctx.documents, ctx.by_reference, ctx.pages_read)
+    if held:
+        ctx.events.append({"kind": "tool_call", "request": {"event": disqualify_gate.GATE},
+                           "response": {"gate": disqualify_gate.GATE, "checks": [e["id"] for e in held], "errors": held}})
+        return {"accepted": False, "gate": disqualify_gate.GATE, "errors": held, "instruction": " ".join(e["message"] for e in held)}
     output, dropped = drop_computed_values(ctx.output_schema, output)
     if dropped:  # the platform computes these; sending them is harmless and not an error
         ctx.events.append({"kind": "tool_call", "request": {"event": "computed_fields_ignored"},
@@ -261,7 +267,12 @@ async def read_document(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
             chosen = [p for p in sorted(pages) if lo <= p <= hi]
             if not chosen:
                 raise ToolError(f"no pages in range {lo}-{hi}; the document has pages {min(pages)}-{max(pages)}")
-            return {"doc_id": doc_id, **fit_pages([(p, pages[p]) for p in chosen], MAX_DOC_CHARS), "page_count": len(pages)}
+            got = fit_pages([(p, pages[p]) for p in chosen], MAX_DOC_CHARS)
+            first, last = got["pages"]
+            ctx.pages_read.setdefault(doc_id, set()).update(p for p in chosen if first <= p <= last)
+            return {"doc_id": doc_id, **got, "page_count": len(pages)}
+    if not pages:
+        ctx.pages_read.setdefault(doc_id, set())
     truncated = len(text) > MAX_DOC_CHARS
     return {"doc_id": doc_id, **label, "text": text[:MAX_DOC_CHARS], "truncated": truncated,
             "page_count": len(pages) or None}

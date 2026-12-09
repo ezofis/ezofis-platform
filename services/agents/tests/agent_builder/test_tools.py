@@ -177,6 +177,17 @@ async def test_read_document_returns_whole_pages_and_says_what_is_left():
     assert rest["pages"] == [5, 6] and rest["truncated"] is False and "next_page" not in rest
 
 
+async def test_a_qualify_disqualify_waits_until_every_page_has_been_read():
+    doc = {"pages": [{"page": n, "text": str(n) * 7000} for n in range(1, 4)]}
+    ctx = make_ctx(documents={"s": doc}, by_reference={"s"}, defn={"agent": "ftl-qualify"})
+    answer = {"output": {"decision": "disqualify", "project_type": "modernization"}}
+    await call(ctx, "read_document", {"doc_id": "s", "page_start": 1, "page_end": 3})  # only pages 1-2 fit
+    held = (await call(ctx, "submit_output", answer)).content
+    assert held["accepted"] is False and held["gate"] == "disqualify_check" and "s page 3" in held["errors"][0]["message"]
+    await call(ctx, "read_document", {"doc_id": "s", "page": 3})
+    assert (await call(ctx, "submit_output", answer)).content.get("gate") is None
+
+
 async def test_read_document_truncates_large_pages():
     big = {"pages": [{"page": 1, "text": "y" * 50000}]}
     res = await call(make_ctx(documents={"b": big}), "read_document", {"doc_id": "b"})

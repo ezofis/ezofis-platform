@@ -384,6 +384,7 @@ class AgentRunner:
 
         system = build_system_prompt(definition, ctx.rulebooks, rb_rows, ctx.output_schema)
         user, notes = build_user_message(definition, inputs, ctx.documents, has_read_document="read_document" in definition.tools)
+        ctx.by_reference = set(notes["by_reference"])
         messages: list[dict[str, Any]] = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         if any(notes.values()):
             await self.repo.add_run_step(run_id, kind="tool_call", request={"event": "input_notes"}, response=notes)
@@ -494,11 +495,12 @@ class AgentRunner:
                 if tc.name == "submit_output":
                     if ctx.accepted_output is not None:
                         raise _Done("succeeded", outcome=self._route(definition, ctx.accepted_output), output=ctx.accepted_output)
-                    if result.content.get("gate") == "required_tools":
+                    gate = result.content.get("gate")  # not accepted yet, and not a repair of the output
+                    if gate:
                         gate_rejects += 1
                         if gate_rejects > max_gate_rejects:
                             raise _Done("review", outcome=review_outcome, error=_j({
-                                "reason": "required_tools_missing", "repairs": repairs, "errors": result.content.get("errors", [])[:10]})[:1900])
+                                "reason": "required_tools_missing" if gate == "required_tools" else gate, "repairs": repairs, "errors": result.content.get("errors", [])[:10]})[:1900])
                         continue
                     repairs += 1
                     stats["repairs"] += 1
