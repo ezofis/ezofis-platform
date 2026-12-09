@@ -261,7 +261,12 @@ async def read_document(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
             chosen = [p for p in sorted(pages) if lo <= p <= hi]
             if not chosen:
                 raise ToolError(f"no pages in range {lo}-{hi}; the document has pages {min(pages)}-{max(pages)}")
-            return {"doc_id": doc_id, **fit_pages([(p, pages[p]) for p in chosen], MAX_DOC_CHARS), "page_count": len(pages)}
+            got = fit_pages([(p, pages[p]) for p in chosen], MAX_DOC_CHARS)
+            first, last = got["pages"]
+            ctx.pages_read.setdefault(doc_id, set()).update(p for p in chosen if first <= p <= last)
+            return {"doc_id": doc_id, **got, "page_count": len(pages)}
+    if not pages:
+        ctx.pages_read.setdefault(doc_id, set())
     truncated = len(text) > MAX_DOC_CHARS
     return {"doc_id": doc_id, **label, "text": text[:MAX_DOC_CHARS], "truncated": truncated,
             "page_count": len(pages) or None}

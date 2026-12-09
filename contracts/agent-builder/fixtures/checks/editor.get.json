@@ -308,6 +308,33 @@
           "type": "field"
         }
       ]
+    },
+    {
+      "id": "whole_documents_read",
+      "title": "The whole document was read",
+      "sentence": "every page of the documents must have been read",
+      "params": []
+    },
+    {
+      "id": "terms_addressed",
+      "title": "Named items are addressed",
+      "sentence": "everything the documents name must be matched or ruled out",
+      "params": [
+        {
+          "name": "terms",
+          "type": "list"
+        },
+        {
+          "name": "matched_list",
+          "type": "field",
+          "lists": true
+        },
+        {
+          "name": "ruled_out_list",
+          "type": "field",
+          "lists": true
+        }
+      ]
     }
   ],
   "operators": [

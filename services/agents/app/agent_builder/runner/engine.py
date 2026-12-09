@@ -384,6 +384,7 @@ class AgentRunner:
 
         system = build_system_prompt(definition, ctx.rulebooks, rb_rows, ctx.output_schema)
         user, notes = build_user_message(definition, inputs, ctx.documents, has_read_document="read_document" in definition.tools)
+        ctx.by_reference = set(notes["by_reference"])
         messages: list[dict[str, Any]] = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         if any(notes.values()):
             await self.repo.add_run_step(run_id, kind="tool_call", request={"event": "input_notes"}, response=notes)

@@ -555,7 +555,7 @@ async def apply_starter_update(repo: Any, agent: dict[str, Any], head: dict[str,
     version = result["version"]
     if result["outcome"] != "unchanged":
         await starter_updates.record_taken(repo, str(agent["id"]), version["number"], actor=actor.id, actor_role=actor.role,
-                                           shipped=starter_updates.shipped_definition(agent["slug"]))
+                                           shipped=await starter_updates.shipped_for(repo, agent))
     logger.info("agent_starter_update_taken", extra={"tenant_id": tenant_id, "agent": slug, "agent_version": version["number"], "actor": actor.id})
     agent = await repo.get_agent(str(agent["id"]))
     return {"etag": etag_of(version), "outcome": result["outcome"], "version": _version_view(version, agent.get("current_version_id")),

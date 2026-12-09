@@ -57,6 +57,8 @@ class EvalContext:
     tenant_id: Optional[str] = None
     lookup_tables: LookupSource = None
     rule_ids: Optional[Collection[str]] = None
+    run: Any = None  # app.agent_builder.run_facts.RunFacts; None outside a run (tester, replay): the run functions then pass
+    notes: list[str] = field(default_factory=list)  # what the run functions found, added to the failing check's message
 
 
 class Deadline:

@@ -97,7 +97,7 @@ Needs `export`. The definition of version number `version` (default: the newest)
 
 ## `GET templates`, `GET templates/{id}`, `POST templates/{id}/install`
 
-* **List** (view): `{ templates: [{ id, title, summary, category, accepts, gives_back }] }`. Templates are EZOFIS-written generic samples (sample data only, no customer content). Fixture: `templates.get.json`.
+* **List** (view): `{ templates: [{ id, title, summary, category, accepts, gives_back, installed? }] }`. `installed: true` appears when an agent already has the template's own short name. Templates are EZOFIS-written generic samples (sample data only, no customer content). Fixture: `templates.get.json`.
 * **Preview** (view): the same plus `what_it_does`, `instructions` (sample text), `counts` of what it brings, `suggested_slug`. `sample_content` is always true. Fixture: `template.get.json`.
 * **Install** (create): `{ name?, slug? }` (defaults: the template's title). Makes a **draft copy owned by the tenant**; later template updates are offered with a diff, never pushed. A template's invented sample data comes with it: its sample tables (stored active, because the agent cannot run without the tables it declares) and its sample test cases (test set "Examples"). 201 `{ agent, version, etag, template: { id, samples: { tables: [names], test_cases: n } } }`; `409 slug_exists` when the slug is taken (never overwrites); 404 `template_not_found`. Fixtures: `template.install.request.json`, `template.install.response.json`.
 

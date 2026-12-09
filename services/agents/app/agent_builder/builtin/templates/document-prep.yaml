@@ -1,0 +1,409 @@
+# Template "Document preparation": generic first step for any workflow that receives documents. No customer content.
+# It gives the same output as the built-in document-preparation starter (a test keeps the two equal), plus `other_details`
+# for whatever a tenant lists in its own instructions.
+agent: document-prep
+name: Document preparation
+description: Prepares an incoming message and its attachments for the next step, pulls out the request details and reports files that could not be read.
+kind: extract
+model:
+  source: tenant_default
+  params:
+    temperature: 0
+    max_tool_rounds: 8
+    timeout_s: 120
+    # The output is a small structured JSON (status per document + header fields). Without a cap the request carries the model's own
+    # (very large) default maximum, which counts against the deployment's tokens-per-minute limit when Azure admits the request.
+    max_tokens: 12000
+    # Preparation copies platform-computed statuses and extracts header fields; it does not need to reason (about a quarter of the tokens of a ticket).
+    reasoning_effort: none
+instructions: |
+  You prepare incoming documents for the next agent in a workflow. You do not decide anything about the business request.
+
+  Work in this order:
+  1. Call list_attachments. It gives every document with a status computed by the platform: ok, needs_ocr (no readable text: a scan
+     or an image that OCR could not read, or OCR is off for this step) or unreadable (broken, protected, unsupported). Copy these
+     statuses; never change them and never guess the content of a document that is not ok. A document with `ocr_pages` is ok: those
+     pages were read by OCR. Use their text, but OCR can misread characters: copy names, numbers, emails and dates only when they are
+     clearly legible, otherwise use null and add a warning.
+  2. Call read_email for the message text. Read each ok attachment with read_attachment (a page range for long ones) and use
+     detect_headings to find where the specification starts. Use read_form_fields for PDF forms.
+  3. Choose the specification document: the attachment that holds the technical request (prefer PDF or DOCX over the message body).
+     If the attachment is thin or missing, say so in warnings; the message body may be the only text.
+  4. Extract the RFQ header fields only from what the documents say: project name, customer (the company that sent the request),
+     contact name, email and phone, deadline, site address and a one-sentence summary. Use null for anything not stated. Never invent.
+  5. Submit the PreparedDocument with submit_output.
+
+  Extra details (add your own below, one per line; leave the list empty for none):
+  For each extra detail listed here, add an entry to `other_details` with its name and the value the documents state (null when
+  they do not). When none is listed, leave `other_details` out.
+
+  Status of the whole preparation (set it exactly like this):
+  A PDF or DOCX attachment is the specification. If there is at least one and NONE of them is ok, the specification could not be
+  read, whatever the message says: report needs_ocr (when one of them is needs_ocr) or failed. Otherwise:
+  - prepared: every document is ok.
+  - partial: at least one document is ok and at least one is needs_ocr or unreadable (for example a readable specification plus a
+    scanned drawing, or a readable message plus a photo).
+  - needs_ocr: no document is ok and at least one needs_ocr, or the PDF/DOCX attachments are all unreadable and one needs_ocr.
+    Say in the summary that OCR could not read those files (or that OCR is off for this step), using the reason from the platform.
+  - failed: no document is ok (or the PDF/DOCX attachments are all unreadable) and none can be fixed with OCR.
+  List every document that needs OCR in `needs_ocr` and every unreadable one in `unreadable`, each with the reason from the platform.
+skills:
+- name: choose-the-specification
+  mode: on_demand
+  description: How to pick the specification among several attachments.
+  body: |
+    Prefer, in this order: a PDF or DOCX whose headings look like a technical specification or a schedule (PART 1 / PART 2,
+    SECTION numbers, equipment schedules); then the longest readable PDF or DOCX; then the message body. Drawings, photos,
+    logos and signature images are not the specification. When two documents look like specifications, choose the longer one
+    and add the other one to warnings.
+tools:
+- list_attachments
+- read_email
+- read_attachment
+- detect_headings
+- read_form_fields
+- load_skill
+- submit_output
+inputs:
+  fields: []
+output:
+  routing:
+    field: status
+    map:
+      prepared: READY
+      partial: PARTIAL
+      needs_ocr: NEEDS_OCR
+      failed: FAILED
+  json_schema:
+    type: object
+    additionalProperties: false
+    required:
+    - status
+    - documents
+    - spec_doc_id
+    - rfq
+    - needs_ocr
+    - unreadable
+    - warnings
+    - summary
+    properties:
+      status:
+        type: string
+        enum:
+        - prepared
+        - partial
+        - needs_ocr
+        - failed
+        x-display:
+          section: Preparation
+          order: 1
+          label: Status
+          format: status
+          headline: true
+      summary:
+        type: string
+        maxLength: 400
+        description: 'One or two sentences: what was received and what state it is in.'
+        x-display:
+          section: Preparation
+          order: 2
+          label: Summary
+          layout: text
+      spec_doc_id:
+        type:
+        - string
+        - 'null'
+        description: doc_id of the specification document
+        null when none is readable.: null
+      documents:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - doc_id
+          - name
+          - kind
+          - status
+          - reason
+          - page_count
+          - role
+          properties:
+            doc_id:
+              type: string
+            name:
+              type: string
+            kind:
+              type: string
+              enum:
+              - email_body
+              - pdf
+              - docx
+              - text
+              - image
+              - email
+              - other
+            status:
+              type: string
+              enum:
+              - ok
+              - needs_ocr
+              - unreadable
+            reason:
+              type:
+              - string
+              - 'null'
+            page_count:
+              type:
+              - integer
+              - 'null'
+            role:
+              type: string
+              enum:
+              - specification
+              - message
+              - schedule
+              - supporting
+              - other
+              description: What the document is for.
+        x-display:
+          section: Documents
+          order: 1
+          layout: table
+          columns:
+          - path: name
+            label: Document
+            width: 35
+          - path: kind
+            label: Kind
+            width: 15
+          - path: status
+            label: Status
+            format: status
+            width: 15
+          - path: role
+            label: Role
+            width: 15
+          - path: page_count
+            label: Pages
+            format: integer
+            width: 10
+          - path: reason
+            label: Reason
+            width: 10
+      rfq:
+        type: object
+        additionalProperties: false
+        required:
+        - project_name
+        - customer_name
+        - contact_name
+        - contact_email
+        - contact_phone
+        - deadline
+        - site_address
+        - request_summary
+        properties:
+          project_name:
+            type:
+            - string
+            - 'null'
+          customer_name:
+            type:
+            - string
+            - 'null'
+          contact_name:
+            type:
+            - string
+            - 'null'
+          contact_email:
+            type:
+            - string
+            - 'null'
+          contact_phone:
+            type:
+            - string
+            - 'null'
+          deadline:
+            type:
+            - string
+            - 'null'
+            description: As written in the document.
+          site_address:
+            type:
+            - string
+            - 'null'
+          request_summary:
+            type:
+            - string
+            - 'null'
+            maxLength: 300
+        x-display:
+          section: Request
+          order: 1
+          label: Request details
+          layout: kv
+      headings:
+        type: array
+        description: A few headings that locate the specification (page and text).
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - doc_id
+          - page
+          - text
+          properties:
+            doc_id:
+              type: string
+            page:
+              type:
+              - integer
+              - 'null'
+            text:
+              type: string
+      other_details:
+        type: array
+        description: The extra details listed in the instructions.
+        items:
+          type: object
+          additionalProperties: false
+          required:
+          - name
+          - value
+          properties:
+            name:
+              type: string
+            value:
+              type:
+              - string
+              - 'null'
+        x-display:
+          section: Request
+          order: 2
+          label: Other details
+          layout: table
+          columns:
+          - path: name
+            label: Detail
+            width: 40
+          - path: value
+            label: Value
+            width: 60
+      needs_ocr:
+        type: array
+        items:
+          type: string
+        description: Names of the documents with status needs_ocr.
+        x-display:
+          section: Attention
+          order: 1
+          label: Needs OCR (not read)
+          layout: chips
+          warning: true
+      unreadable:
+        type: array
+        items:
+          type: string
+        description: Names of the documents with status unreadable.
+        x-display:
+          section: Attention
+          order: 2
+          label: Unreadable
+          layout: chips
+          warning: true
+      warnings:
+        type: array
+        items:
+          type: string
+        x-display:
+          section: Attention
+          order: 3
+          label: Warnings
+          layout: list
+          warning: true
+validators:
+- id: DP-NO-DOCS
+  applies_to: documents
+  expect: size(documents) > 0
+  message: 'documents is empty: list every document returned by list_attachments'
+- id: DP-PREPARED
+  applies_to: status
+  when: status == 'prepared'
+  expect: documents.all(d, d.status == 'ok')
+  message: status 'prepared' requires every document to be ok; use 'partial' when some need OCR or are
+    unreadable
+- id: DP-PARTIAL
+  applies_to: status
+  when: status == 'partial'
+  expect: 'documents.exists(d, d.status == ''ok'') && documents.exists(d, d.status != ''ok'') && (!documents.exists(d, (d.kind == ''pdf'' || d.kind == ''docx'')) || documents.exists(d, (d.kind == ''pdf'' || d.kind == ''docx'') && d.status == ''ok''))'
+  message: >-
+    status 'partial' means at least one document is ok and at least one is not, and not every PDF/DOCX attachment is unreadable (then the specification could not be read: use needs_ocr or failed)
+
+- id: DP-NEEDS-OCR
+  applies_to: status
+  when: status == 'needs_ocr'
+  expect: '(documents.exists(d, (d.kind == ''pdf'' || d.kind == ''docx'')) && !documents.exists(d, (d.kind == ''pdf'' || d.kind == ''docx'') && d.status == ''ok'')) ? documents.exists(d, (d.kind == ''pdf'' || d.kind == ''docx'') && d.status == ''needs_ocr'') : (!documents.exists(d, d.status == ''ok'') && documents.exists(d, d.status == ''needs_ocr''))'
+  message: >-
+    status 'needs_ocr' means the PDF/DOCX attachments are all unreadable and one of them has no usable text layer, or no document is ok and at least one has no usable text layer
+
+- id: DP-FAILED
+  applies_to: status
+  when: status == 'failed'
+  expect: '(documents.exists(d, (d.kind == ''pdf'' || d.kind == ''docx'')) && !documents.exists(d, (d.kind == ''pdf'' || d.kind == ''docx'') && d.status == ''ok'')) ? !documents.exists(d, (d.kind == ''pdf'' || d.kind == ''docx'') && d.status == ''needs_ocr'') : !documents.exists(d, d.status == ''ok'' || d.status == ''needs_ocr'')'
+  message: >-
+    status 'failed' is only for the case where the specification (or everything) is unreadable and no document can be fixed with OCR
+
+- id: DP-OCR-LIST
+  applies_to: needs_ocr
+  expect: size(needs_ocr) == size(documents.filter(d, d.status == 'needs_ocr')) && documents.filter(d,
+    d.status == 'needs_ocr').all(d, d.name in needs_ocr)
+  message: needs_ocr must list exactly the documents whose status is needs_ocr
+- id: DP-UNREADABLE-LIST
+  applies_to: unreadable
+  expect: size(unreadable) == size(documents.filter(d, d.status == 'unreadable')) && documents.filter(d,
+    d.status == 'unreadable').all(d, d.name in unreadable)
+  message: unreadable must list exactly the documents whose status is unreadable
+- id: DP-REASON
+  applies_to: documents
+  expect: documents.all(d, d.status == 'ok' || (d.reason != null && size(d.reason) > 0))
+  message: every document that is not ok needs the reason given by the platform
+- id: DP-SPEC
+  applies_to: spec_doc_id
+  when: status == 'prepared' || status == 'partial'
+  expect: spec_doc_id != null && documents.exists(d, d.doc_id == spec_doc_id && d.status == 'ok')
+  message: spec_doc_id must be the doc_id of a readable (ok) document
+- id: DP-SPEC-NONE
+  applies_to: spec_doc_id
+  when: status == 'needs_ocr' || status == 'failed'
+  expect: spec_doc_id == null
+  message: 'no specification can be chosen when nothing is readable: spec_doc_id must be null'
+- id: DP-FIELDS
+  severity: warn
+  applies_to: rfq
+  when: status == 'prepared' || status == 'partial'
+  expect: rfq.project_name != null && rfq.customer_name != null
+  message: project name or customer could not be found in the documents; check the message and the specification
+on_failure:
+  max_repairs: 2
+  outcome: needs_review
+  reason: validator_errors
+display:
+  tab_title: Documents
+  insight_field: summary
+  summary_field: summary
+  project_field: rfq.project_name
+  party_field: rfq.customer_name
+  status_map:
+    READY:
+      label: Ready
+      tone: success
+    PARTIAL:
+      label: Partly readable
+      tone: warning
+    NEEDS_OCR:
+      label: Needs OCR
+      tone: warning
+    FAILED:
+      label: Failed
+      tone: danger

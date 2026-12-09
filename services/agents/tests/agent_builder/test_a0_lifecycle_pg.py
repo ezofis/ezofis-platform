@@ -305,6 +305,40 @@ async def test_templates_list_preview_install(c, pool):
     assert [x["action"] for x in await audit_rows(pool)] == ["install_template", "install_template"]
 
 
+async def test_document_preparation_template_marks_installed_and_offers_updates(c, pool, monkeypatch):
+    from app.agent_builder import starter_updates
+
+    i = await c.post(f"{ROOT}/{A}/templates/document-prep/install", json={"name": "Our intake", "slug": "document-prep"}, headers=hdr())
+    assert i.status_code == 201, i.text
+    rows = {t["id"]: t for t in (await c.get(f"{ROOT}/{A}/templates", headers=hdr())).json()["templates"]}
+    assert rows["document-prep"]["installed"] is True and "installed" not in rows["message-triage"]
+
+    repo = AgentBuilderRepository(pool, A)
+    agent = await repo.find_agent_by_slug("document-prep")
+    head = (await repo.get_version(i.json()["version"]["id"]))["definition"]
+    assert (await starter_updates.compare(repo, agent, head))[1]["available"] is False  # nothing newer ships
+
+    real = templates_api.load_template
+    monkeypatch.setattr(templates_api, "load_template", lambda t: {**real(t), "instructions": "Newer instructions."})
+    merged, view = await starter_updates.compare(repo, agent, head)
+    assert view == {"available": True, "changes": ["instructions"], "conflicts": []}
+    assert merged["name"] == "Our intake" and merged["instructions"] == "Newer instructions."  # the copy keeps its own name
+
+
+def test_document_preparation_template_gives_the_starters_output():
+    from app.agent_builder.builtin import builtin_definition
+    from app.agent_builder.definition import load_definition
+
+    old = builtin_definition("document-preparation").to_dict()
+    new = load_definition(templates_api.load_template("document-prep")).to_dict()
+    for key in ("kind", "model", "tools", "skills", "inputs", "validators", "on_failure", "display"):
+        assert new.get(key) == old.get(key), key
+    schema = new["output"]["json_schema"]
+    assert schema["properties"].pop("other_details")["type"] == "array" and "other_details" not in schema["required"]
+    assert new["output"] == old["output"]
+    assert all(line in new["instructions"] for line in old["instructions"].splitlines())
+
+
 def test_every_template_loads_and_ships_no_customer_content():
     from app.agent_builder.definition import load_definition
 
