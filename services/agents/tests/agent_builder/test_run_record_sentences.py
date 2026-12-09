@@ -32,8 +32,6 @@ ERR = {"id": "RT-009", "message": "shipping not allowed", "severity": "error", "
 CASES = [
     (tool("read_document", {"doc_id": "doc-1", "page": 3}), "Read doc-1 (page 3)"),
     (tool("read_attachment", {"name": "spec.pdf"}), "Read spec.pdf"),
-    (event("disqualify_check", checks=["READ-ALL", "PRODUCT-MENTIONS"]),
-     "Answer not accepted yet: not every page was read and some products named in the documents were not addressed"),
     (tool("read_document", {"doc_id": "doc-1", "page_start": 10, "page_end": 26}, pages=[10, 16], next_page=17),
      "Read doc-1 (page 10-16 only; page 17 onwards was too much for one read)"),
     (tool("read_email"), "Read the email"),

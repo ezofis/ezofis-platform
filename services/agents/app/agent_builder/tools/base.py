@@ -34,9 +34,6 @@ class ToolContext:
     rule_ids: Optional[frozenset] = None  # rule_keys of the resolved rule books
     # filled by tools
     called_tools: set[str] = field(default_factory=set)  # tools that returned a result (not an error) in this run
-    # Documents listed in the prompt but not included, and the pages read_document has returned of each (see disqualify_gate)
-    by_reference: set[str] = field(default_factory=set)
-    pages_read: dict[str, set[int]] = field(default_factory=dict)
     # What each tool returned in this run (results, not errors; newest last, at most TOOL_RESULTS_KEPT per tool): read by
     # submit_output to fill output fields marked ``from_tool`` (see schema_info.from_tool_fields).
     tool_results: dict[str, list[dict[str, Any]]] = field(default_factory=dict)

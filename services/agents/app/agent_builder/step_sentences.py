@@ -222,10 +222,6 @@ register_kind_sentence("agent", _asked_agent)
 # ------------------------------------------------------------------ events (bookkeeping rows recorded as tool_call with request.event)
 def _event_sentence(f: StepFacts) -> Optional[str]:
     event = f.request.get("event")
-    if event == "disqualify_check":
-        ids = f.response.get("checks") or []
-        why = " and ".join(w for k, w in (("READ-ALL", "not every page was read"), ("PRODUCT-MENTIONS", "some products named in the documents were not addressed")) if k in ids)
-        return f"Answer not accepted yet: {why or 'look again'}"
     if event == "required_tools":
         missing = f.response.get("missing")
         names = ", ".join(str(m).replace("_", " ") for m in (missing or [])[:4])
