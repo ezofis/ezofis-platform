@@ -21,6 +21,10 @@ public sealed class TwoFactorService : ITwoFactorService
     private static readonly TimeSpan EmailCodeExpiry = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan EmailCodeResendWait = TimeSpan.FromSeconds(30);
 
+    /// <summary>Shown when a saved authenticator secret cannot be read and was reset.</summary>
+    public const string AuthenticatorResetMessage =
+        "Your authenticator app needs to be linked again. Go back to sign in, then scan the new QR code.";
+
     private readonly IUserRepository _userRepository;
     private readonly IServiceProvider _services;
     private readonly ILoginEmailOtpService _loginEmailOtp;
@@ -265,7 +269,21 @@ public sealed class TwoFactorService : ITwoFactorService
             return false;
 
         var protector = _dataProtection.CreateProtector("Ezofis.Totp");
-        var decrypted = protector.Unprotect(user.TotpSecretEncrypted);
+        string decrypted;
+        try
+        {
+            decrypted = protector.Unprotect(user.TotpSecretEncrypted);
+        }
+        catch (CryptographicException ex)
+        {
+            // Saved with an encryption key this server no longer has: the secret is lost for good.
+            // Clear it so the next sign-in links the authenticator app again with a new QR code.
+            _logger.LogWarning(ex, "Authenticator secret for user {UserId} cannot be read; it was reset so the app can be linked again", user.Id);
+            user.ResetAuthenticatorSecret();
+            _userRepository.Update(user);
+            await SaveAsync(cancellationToken);
+            throw new UnauthorizedAccessException(AuthenticatorResetMessage);
+        }
         var secretBytes = Convert.FromBase64String(decrypted);
         var totp = new Totp(secretBytes, step: 30);
         return totp.VerifyTotp(code.Trim().Replace(" ", ""), out _, new VerificationWindow(1, 1));
