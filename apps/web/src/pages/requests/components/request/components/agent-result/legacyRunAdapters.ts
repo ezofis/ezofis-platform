@@ -167,8 +167,8 @@ const STANDARD_OUTPUT_KEYS = [
   'unreadable',
   'warnings',
 ]
-const yesNo = (value: unknown) =>
-  typeof value === 'boolean' ? (value ? 'Yes' : 'No') : value
+const shown = (value: unknown) =>
+  typeof value === 'boolean' ? yesNo(value) : value
 const fieldLabel = (key: string) =>
   key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, ' ')
 
@@ -213,13 +213,13 @@ export const documentPrepRunToLegacyResult = (output: unknown): Out => {
   )
   // Fields added in the Output fields editor: shown by their names, after the standard ones.
   for (const [key, value] of Object.entries(rfq))
-    if (!STANDARD_REQUEST_FIELDS.includes(key)) put(out, fieldLabel(key), yesNo(value))
+    if (!STANDARD_REQUEST_FIELDS.includes(key)) put(out, fieldLabel(key), shown(value))
   for (const [key, value] of Object.entries(o))
     if (
       !STANDARD_OUTPUT_KEYS.includes(key) &&
       ['boolean', 'number', 'string'].includes(typeof value)
     )
-      put(out, fieldLabel(key), yesNo(value))
+      put(out, fieldLabel(key), shown(value))
   return out
 }
 
