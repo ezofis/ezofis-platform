@@ -35,14 +35,7 @@ uv tool install graphifyy --python 3.12
 
 Check it: `graphify --version`.
 
-**Windows note:** if `uv tool install` fails with `Missing expected target directory for Python minor version link`,
-point it at the Python uv already downloaded:
-
-```powershell
-uv tool install graphifyy --python "$env:APPDATA\uv\python\cpython-3.12.16-windows-x86_64-none\python.exe"
-```
-
-(Use the folder name you see under `%APPDATA%\uv\python`.)
+If `graphify` is "not recognized" right after install, open a new terminal (uv adds its folder to PATH).
 
 The skill itself is already in the repo (`.claude/skills/graphify/`). Do **not** run `graphify install`:
 it would add hooks and always-on rules to `CLAUDE.md` and `.claude/settings.json`.
