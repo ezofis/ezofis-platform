@@ -56,6 +56,7 @@ export type AgentRunEnvelope = {
   } | null
   error: string | null
   insight?: string | null
+  model_params?: Record<string, unknown>
   model_ref?: string
   outcome: string | null
   output: Record<string, unknown> | null

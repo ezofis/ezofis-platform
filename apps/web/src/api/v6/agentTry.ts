@@ -1,4 +1,5 @@
 import { axiosV6 } from '../axios'
+import { describeRunLimits } from './agentRunLimits'
 
 /**
  * Try it (contracts/agent-builder/evaluation-api.md, "Try it"): run the agent
@@ -70,11 +71,13 @@ export interface SaveTryCaseBody {
 }
 
 export interface TryAdmin {
+  limits: string
   model: string
   ms: null | number
   runId: string
   tokensIn: null | number
   tokensOut: null | number
+  version: null | number
 }
 
 export interface TryAnswer {
@@ -245,11 +248,13 @@ export const normalizeTryAnswer = (raw: unknown): TryAnswer => {
   return {
     admin: Object.keys(admin).length
       ? {
+          limits: describeRunLimits(admin.limits),
           model: str(admin.model),
           ms: num(admin.ms),
           runId: str(admin.run_id ?? admin.runId),
           tokensIn: num(admin.tokens_in ?? admin.tokensIn),
           tokensOut: num(admin.tokens_out ?? admin.tokensOut),
+          version: num(admin.version),
         }
       : undefined,
     chat: chatView(t.chat),

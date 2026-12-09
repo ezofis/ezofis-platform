@@ -2,6 +2,7 @@ import type { Node } from '@xyflow/react'
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
+import { describeRunLimits } from '@/api/v6/agentRunLimits'
 import type { StatusMap } from '@/pages/requests/components/request/components/agent-result/agentResultModel'
 import {
   type AgentRunEnvelope,
@@ -238,6 +239,18 @@ export default function AgentRunPanel({ node }: { node: Node }) {
                 <>
                   <dt>{t`Model`}</dt>
                   <dd className='break-all'>{String(technical.model_ref)}</dd>
+                </>
+              ) : null}
+              {technical.agent_version ? (
+                <>
+                  <dt>{t`Version`}</dt>
+                  <dd>{String(technical.agent_version)}</dd>
+                </>
+              ) : null}
+              {describeRunLimits(technical.model_params) ? (
+                <>
+                  <dt>{t`Limits`}</dt>
+                  <dd>{describeRunLimits(technical.model_params)}</dd>
                 </>
               ) : null}
               {technical.usage ? (
