@@ -967,3 +967,151 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---------- Payment in progress, inline on the Plan step (Stripe runs in its own tab) ---------- */
+.pay-inline {
+  display: grid;
+  gap: 16px;
+}
+.pay-status {
+  position: relative;
+  transition:
+    background-color 0.4s,
+    border-color 0.4s;
+}
+.pay-status.wait {
+  border-color: var(--primary-5);
+  background: var(--primary-2);
+}
+.pay-status.wait .pln-active-ic {
+  background: var(--surface, #fff);
+  box-shadow: inset 0 0 0 1px var(--primary-5);
+}
+.pay-status.wait .pln-status-next,
+.pay-status.wait .pln-status-foot {
+  border-color: var(--primary-4);
+}
+.pay-status.bad {
+  border-color: var(--orange-5);
+  background: var(--orange-2);
+}
+.pay-status.bad .pln-active-ic {
+  background: var(--orange-9);
+}
+.pay-status.bad .pln-status-next,
+.pay-status.bad .pln-status-foot {
+  border-color: var(--orange-4);
+}
+.pay-status.ok .pln-active-ic {
+  animation: pay-pop 0.35s ease-out;
+}
+.pay-status .pln-status-next h3 {
+  font-variant-numeric: tabular-nums;
+}
+/* Thin moving bar along the top edge while Stripe has not answered. */
+.pay-status-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  overflow: hidden;
+  background: var(--primary-4);
+}
+.pay-status-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 35%;
+  border-radius: 99px;
+  background: var(--primary-9);
+  animation: pay-slide 1.4s ease-in-out infinite;
+}
+@keyframes pay-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
+@keyframes pay-pop {
+  0% {
+    transform: scale(0.6);
+  }
+  70% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+
+.pay-status .pln-status-foot {
+  padding-left: 20px;
+}
+.pay-secure-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--gray-10);
+}
+.pay-secure-inline svg {
+  flex: none;
+  font-size: 14px;
+}
+.pay-status-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* The paid Plan page's cards, greyed out until the plan is active. */
+.pay-preview .pln-meter {
+  transition: opacity 0.4s;
+}
+.pay-preview.wait .pln-meter,
+.pay-preview.bad .pln-meter {
+  opacity: 0.55;
+}
+.pay-sk {
+  display: block;
+  height: 10px;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--gray-3) 25%,
+    var(--gray-2) 50%,
+    var(--gray-3) 75%
+  );
+  background-size: 200% 100%;
+  animation: pay-shimmer 1.4s linear infinite;
+}
+.pln-meter-value .pay-sk {
+  height: 14px;
+  margin-top: 5px;
+}
+.pay-sk.w60 {
+  width: 60%;
+}
+.pay-sk.w40 {
+  width: 40%;
+  margin-top: auto;
+}
+@keyframes pay-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .pay-status-bar::after,
+  .pay-sk,
+  .pay-status.ok .pln-active-ic {
+    animation: none;
+  }
+}

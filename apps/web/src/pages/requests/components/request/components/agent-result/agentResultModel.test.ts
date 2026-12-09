@@ -41,6 +41,8 @@ describe('buildSections (ftl-qualify fixtures)', () => {
       'project_type',
       'confidence',
       'missing_content',
+      // Added to the FTL Qualify contract by #1033 (proof for the project type).
+      'project_type_evidence',
     ])
     // ai_insight is hidden; missing_content=false is a warning flag but is a
     // value, not empty, so it stays (false is shown as "No").
