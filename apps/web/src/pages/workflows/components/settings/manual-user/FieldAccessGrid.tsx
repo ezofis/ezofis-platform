@@ -79,31 +79,41 @@ export default function FieldAccessGrid({
 
   return (
     <div className='flex flex-col gap-3'>
-      <InputText
-        aria-label={t`Search fields`}
-        placeholder={t`Search fields`}
-        value={query}
-        clearable
-        leftSection={
-          <Icon className='size-4 text-gray-9' name='lucide:search' />
-        }
-        onChange={setQuery}
-      />
-      <div className='flex flex-wrap items-center gap-1.5'>
-        <span className='text-12 text-gray-10'>
-          {q ? t`Set these ${shown.length} to:` : t`Set all to:`}
-        </span>
-        {accessOptions.map((o) => (
-          <Button
-            color='gray'
-            key={o.id}
-            size='xs'
-            variant='outline'
-            onClick={() => setAll(o.id)}
-          >
-            {o.name}
-          </Button>
-        ))}
+      {/* As in the design: the search and the "set all" buttons share one row. */}
+      <div className='flex flex-wrap items-center gap-2'>
+        <InputText
+          aria-label={t`Search fields`}
+          className='min-w-[160px] flex-1 [&_input]:h-9 [&_input]:rounded-lg'
+          placeholder={t`Search fields`}
+          value={query}
+          clearable
+          leftSection={
+            <Icon className='size-4 text-gray-9' name='lucide:search' />
+          }
+          onChange={setQuery}
+        />
+        <div className='flex shrink-0 items-center gap-1.5'>
+          <span className='sr-only'>
+            {q ? t`Set these ${shown.length} to:` : t`Set all to:`}
+          </span>
+          {accessOptions.map((o) => (
+            <Button
+              className='h-9 rounded-lg px-3 text-13'
+              color='gray'
+              key={o.id}
+              size='sm'
+              variant='outline'
+              title={
+                q
+                  ? t`Set the ${shown.length} fields found to ${o.name}`
+                  : t`Set every field to ${o.name}`
+              }
+              onClick={() => setAll(o.id)}
+            >
+              {o.name}
+            </Button>
+          ))}
+        </div>
       </div>
 
       {/* Long forms scroll inside the table; the column titles stay on top. */}

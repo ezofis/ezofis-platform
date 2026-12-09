@@ -6,6 +6,7 @@ import InputSelect from '@/components/base/inputs/InputSelect'
 import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
 import InputText from '@/components/base/inputs/InputText'
+import cn from '@/utils/cn'
 import PeopleChipPicker from '../common/PeopleChipPicker'
 import SettingsSection from '../common/SettingsSection'
 import useAssigneeMethods from './useAssigneeMethods'
@@ -31,9 +32,10 @@ interface RowProps {
   checked: boolean
   description: string
   icon: string
-  iconClassName: string
   title: string
   children?: React.ReactNode
+  /** Ignored: as in the design, the icon is black, and purple once the row is on. */
+  iconClassName?: string
   onChange: (checked: boolean) => void
 }
 
@@ -356,7 +358,6 @@ function AssigneeRow({
   children,
   description,
   icon,
-  iconClassName,
   title,
   onChange,
 }: RowProps) {
@@ -364,7 +365,13 @@ function AssigneeRow({
     <div className='space-y-3 rounded-xl bg-surface p-4 shadow-sm'>
       <div className='flex items-center justify-between'>
         <div className='flex items-center gap-2.5'>
-          <Icon className={iconClassName} name={icon} />
+          <Icon
+            name={icon}
+            className={cn(
+              'size-4 shrink-0 stroke-[2] transition-colors duration-150',
+              checked ? 'text-wf-brand' : 'text-wf-ink',
+            )}
+          />
           <div className='flex flex-col space-y-1'>
             <span className='text-13 font-medium text-gray-12'>{title}</span>
             <span className='text-11 leading-tight text-gray-9'>

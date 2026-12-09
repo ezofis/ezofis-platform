@@ -152,7 +152,7 @@ export default function AssigneePicker({
                     setChoosing(false)
                   }}
                 >
-                  <span className='flex size-7 shrink-0 items-center justify-center rounded-md bg-primary-2 text-wf-brand'>
+                  <span className='flex size-7 shrink-0 items-center justify-center rounded-md bg-gray-2 text-wf-ink'>
                     <Icon className='size-3.5' name={method.icon} />
                   </span>
                   <span className='flex flex-col gap-0.5'>
