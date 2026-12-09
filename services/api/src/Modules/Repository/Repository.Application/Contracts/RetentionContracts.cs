@@ -386,7 +386,12 @@ public sealed record RetentionAiDraftRequest(
 /// <summary>One AI draft, already checked against the folder. It is never saved by the AI and arrives turned off.</summary>
 public sealed record RetentionAiDraft(RetentionPolicyUpsertRequest Policy, string Reason, double Confidence, int MatchCount);
 
-public sealed record RetentionAiDraftResult(IReadOnlyList<RetentionAiDraft> Drafts, string? Question, IReadOnlyList<string> Warnings);
+public sealed record RetentionAiDraftResult(IReadOnlyList<RetentionAiDraft> Drafts, string? Question, IReadOnlyList<string> Warnings)
+{
+    /// <summary>Tokens the AI used for these drafts, for the credit charge; never sent to the browser.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public AiTokenUsage? Usage { get; init; }
+}
 
 /// <summary>Thrown when AI drafting is turned off or the agents service cannot answer; the API returns 503.</summary>
 /// <summary>Restore was asked for a document a person binned: restore only covers what retention binned, so nothing changed.</summary>

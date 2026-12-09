@@ -1,11 +1,13 @@
-"""Credits for Agent Builder runs (app/agent_builder/credits.py): 1 credit per finished run, off unless the runner has a charger.
+"""Credits for Agent Builder runs (app/agent_builder/credits.py): 1 credit per 2,000 tokens (1 per run on the tenant's own model),
+off unless the runner has a charger.
 
 Charged: succeeded and review. Not charged: failed, an idempotent repeat, a run asked by another agent. A charging problem never fails a
 run. No network, no LLM: a fake model script and a fake charger."""
 import asyncio
 from types import SimpleNamespace
 
-from app.agent_builder.credits import ACTIVITY_TYPE, ezofis_credit_charger
+from app.agent_builder.credits import ACTIVITY_TYPE, ezofis_credit_charger, run_credits
+from app.core.credit_rule import credits_for_tokens, total_tokens
 from app.agent_builder.runner import error_turn
 from app.agent_builder.tools.services import Lineage
 from tests.agent_builder.runner_support import GOOD, MemoryRepo, RuleValidator, definition, err, make_runner, submit
@@ -99,12 +101,44 @@ def test_the_charger_uses_activity_AGENT_BUILDER_one_credit_and_the_ticket_as_id
     ez = FakeEzofis()
     charge = ezofis_credit_charger(ez)
     asyncio.run(charge(tenant_id="t-1", agent="ap-generic", run_id="run-9", status="succeeded", instance_id="inst-1", tokens_in=10, tokens_out=5))
-    asyncio.run(charge(tenant_id="t-1", agent="ap-generic", run_id="run-10", status="review"))
+    asyncio.run(charge(tenant_id="t-1", agent="ap-generic", run_id="run-10", status="review", tokens_in=100))
     first, second = ez.calls
     assert first["activity_type"] == ACTIVITY_TYPE == "AGENT_BUILDER"
     assert first["skill_id"] == "ap-generic" and first["credit"] == 1 and first["identify"] == "inst-1"
     assert first["usage"] == {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
     assert second["identify"] == "run-10"  # Try it / test runs have no ticket
+
+
+def test_one_credit_per_2000_tokens_rounded_up():
+    ez = FakeEzofis()
+    charge = ezofis_credit_charger(ez)
+    for tokens_in, tokens_out in ((1500, 500), (1500, 501), (12000, 3173), (200000, 27704)):
+        asyncio.run(charge(tenant_id="t-1", agent="a", run_id="r", status="succeeded", tokens_in=tokens_in, tokens_out=tokens_out))
+    assert [c["credit"] for c in ez.calls] == [1, 2, 8, 114]
+
+
+def test_a_run_with_no_tokens_is_not_charged():
+    ez = FakeEzofis()
+    asyncio.run(ezofis_credit_charger(ez)(tenant_id="t-1", agent="a", run_id="r", status="succeeded"))
+    assert ez.calls == []
+
+
+def test_a_run_on_the_tenants_own_model_is_one_credit_whatever_its_size():
+    ez = FakeEzofis()
+    charge = ezofis_credit_charger(ez)
+    asyncio.run(charge(tenant_id="t-1", agent="a", run_id="r", status="succeeded", tokens_in=300000, tokens_out=2000,
+                       model_ref="tenant_byo:my-gpt"))
+    asyncio.run(charge(tenant_id="t-1", agent="a", run_id="r2", status="succeeded", tokens_in=300000, tokens_out=2000,
+                       model_ref="tenant_default:gpt-6-luna"))
+    assert [c["credit"] for c in ez.calls] == [1, 151]
+    assert run_credits(0, 0, "tenant_byo:x") == 1
+
+
+def test_credit_rule_helpers():
+    assert [credits_for_tokens(t) for t in (0, -5, 1, 2000, 2001, 4000, 4001)] == [0, 0, 1, 1, 2, 2, 3]
+    assert total_tokens({"total_tokens": 3145}) == 3145
+    assert total_tokens({"prompt_tokens": 1000, "completion_tokens": 200}) == 1200
+    assert total_tokens(None) == 0
 
 
 def test_a_refused_charge_is_only_logged():

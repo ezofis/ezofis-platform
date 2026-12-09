@@ -2,6 +2,22 @@
 import json
 from datetime import datetime, timezone
 
+import pytest
+
+# Tests that bill with the real rule (1 credit per 2,000 tokens, a step with no AI call is free). Every other test here checks
+# the runner's charging flow (which steps ran, no double charge, a failed ledger write), so each step is given 2,000 tokens =
+# 1 credit there.
+REAL_TOKEN_RULE_TESTS = {
+    "test_steps_without_ai_are_not_charged",
+    "test_extract_invoice_llm_token_usage_is_captured_and_billed",
+}
+
+
+@pytest.fixture(autouse=True)
+def _one_credit_per_step(request, monkeypatch):
+    if request.node.name not in REAL_TOKEN_RULE_TESTS:
+        monkeypatch.setattr("app.ap_skills.runner.total_tokens", lambda usage: 2000)
+
 SAMPLE_INVOICE = {
     "invoice_number": "INV-100",
     "vendor": "ACME Supplies",
@@ -1505,9 +1521,27 @@ def test_extract_invoice_llm_token_usage_is_captured_and_billed(client, monkeypa
 
     extract_charge = next(c for c in charge_calls if c["skill_id"] == "extract_invoice")
     assert extract_charge["usage"] == {"prompt_tokens": 123, "completion_tokens": 45, "total_tokens": 168}
-    # Skills that made no LLM call bill no tokens.
-    other_charge = next(c for c in charge_calls if c["skill_id"] == "po_match")
-    assert other_charge["usage"] is None
+    # 168 tokens = 1 credit (1 per 2,000, rounded up); skills that made no LLM call are not charged.
+    assert extract_charge["credit"] == 1
+    assert [c["skill_id"] for c in charge_calls] == ["extract_invoice"]
+    assert result["credits_charged"] == 1
+
+
+def test_steps_without_ai_are_not_charged(client, monkeypatch):
+    """1 credit per 2,000 tokens: with the invoice already read (no LLM call), no step used tokens, so nothing is charged."""
+    charges = []
+
+    async def tracking_charge(self, **kwargs):
+        charges.append(kwargs)
+        return {"status": "mocked", "mock": True}
+
+    monkeypatch.setattr("app.integrations.ezofis_client.EzofisClient.charge_activity_credit", tracking_charge)
+    response = client.post("/chat", json={"session_id": "s-ap-free", "intent": "ap", "payload": _ap_payload(item_id="doc-free")})
+    assert response.status_code == 200, response.text
+    result = response.json()["ap_result"]
+    assert result["status"] == "completed"
+    assert charges == []
+    assert result["credits_charged"] == 0
 
 
 def test_credit_ledger_write_failure_does_not_abort_the_run(client, monkeypatch):

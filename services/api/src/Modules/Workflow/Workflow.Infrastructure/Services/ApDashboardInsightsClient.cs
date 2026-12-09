@@ -32,18 +32,18 @@ public sealed class ApDashboardInsightsClient : IApDashboardInsightsClient
         _logger = logger;
     }
 
-    public async Task<IReadOnlyList<string>> GetInsightsAsync(
+    public async Task<ApDashboardInsightsAnswer> GetInsightsAsync(
         ApDashboardResult dashboard,
         CancellationToken cancellationToken = default)
     {
         if (!ApDashboardInsightsDefaults.Enabled)
-            return Array.Empty<string>();
+            return ApDashboardInsightsAnswer.None;
 
         var apiUrl = _agentsChat.ResolveChatUrl();
         if (string.IsNullOrWhiteSpace(apiUrl))
         {
             _logger.LogWarning("Agents:ChatUrl is not configured; skipping insights.");
-            return Array.Empty<string>();
+            return ApDashboardInsightsAnswer.None;
         }
 
         try
@@ -61,20 +61,20 @@ public sealed class ApDashboardInsightsClient : IApDashboardInsightsClient
                     "AP dashboard insights API returned {StatusCode}: {Body}",
                     (int)response.StatusCode,
                     Truncate(body, 500));
-                return Array.Empty<string>();
+                return ApDashboardInsightsAnswer.None;
             }
 
             if (string.IsNullOrWhiteSpace(body))
             {
                 _logger.LogWarning("AP dashboard insights API returned an empty body.");
-                return Array.Empty<string>();
+                return ApDashboardInsightsAnswer.None;
             }
 
             using var doc = JsonDocument.Parse(body);
             if (!TryGetInsightsArray(doc.RootElement, out var insightsEl))
             {
                 _logger.LogWarning("AP dashboard /chat response missing insight_result.insights array.");
-                return Array.Empty<string>();
+                return ApDashboardInsightsAnswer.None;
             }
 
             var list = new List<string>();
@@ -88,12 +88,12 @@ public sealed class ApDashboardInsightsClient : IApDashboardInsightsClient
                 }
             }
 
-            return list;
+            return new ApDashboardInsightsAnswer(list, body);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning(ex, "AP dashboard insights API call failed; returning dashboard without insights.");
-            return Array.Empty<string>();
+            return ApDashboardInsightsAnswer.None;
         }
     }
 

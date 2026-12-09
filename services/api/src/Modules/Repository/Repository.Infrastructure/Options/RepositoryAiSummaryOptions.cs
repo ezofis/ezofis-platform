@@ -4,7 +4,6 @@ namespace SaaSApp.Repository.Infrastructure.Options;
 public static class RepositoryAiSummaryDefaults
 {
     public const int TimeoutMinutes = 5;
-    public const int Credit = 1;
     public const int KeyFactsCount = 6;
     public const string PageNo = "1";
 }

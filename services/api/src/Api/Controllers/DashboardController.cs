@@ -529,7 +529,7 @@ public sealed class DashboardController : ControllerBase
     }
 
     /// <summary>
-    /// 1 credit (<see cref="ActivityCreditTypes.DefaultCredit"/>) once the dashboard agent answered. A shared dashboard is charged
+    /// 1 credit per 2,000 tokens (<see cref="ActivityCreditTypes.CreditsForTokens"/>) once the dashboard agent answered. A shared dashboard is charged
     /// to the workspace that owns it (the request's tenant). A failed call is free.
     /// </summary>
     private async Task ChargeAsync(
@@ -548,7 +548,7 @@ public sealed class DashboardController : ControllerBase
             ActivityCreditTypes.DashboardActivity,
             subActivity,
             $"AI dashboard {subActivity.ToLowerInvariant()}",
-            ActivityCreditTypes.DefaultCredit,
+            AiTokenUsage.FromAgentJson(result.Body),
             workflowId is { } wf ? $"workflow/{wf:D}" : ActivityCreditTypes.RepositoryItem(repositoryId),
             cancellationToken);
     }

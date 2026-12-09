@@ -63,7 +63,7 @@ public sealed class OcrExtractionService : IOcrExtractionService
             string.IsNullOrWhiteSpace(filename) ? "(none)" : filename.Trim(),
             fileBytes.Length);
 
-        var rawJson = await PostMultipartAsync(
+        var (rawJson, usage) = await PostMultipartAsync(
             apiUrl,
             fileBytes,
             parameters,
@@ -79,7 +79,7 @@ public sealed class OcrExtractionService : IOcrExtractionService
             && !string.Equals(resolvedOcrType, "tesseract", StringComparison.OrdinalIgnoreCase))
         {
             _logger.LogInformation("OCR returned no text; retrying with ocrtype=tesseract for {FileName}", filename);
-            rawJson = await PostMultipartAsync(
+            (rawJson, var retryUsage) = await PostMultipartAsync(
                 apiUrl,
                 fileBytes,
                 parameters,
@@ -89,14 +89,15 @@ public sealed class OcrExtractionService : IOcrExtractionService
                 resolvedValidateType,
                 filename,
                 cancellationToken);
+            usage = AiTokenUsage.Add(usage, retryUsage);
         }
 
         var fieldList = OcrResultParser.TryParseFieldList(rawJson);
         var ocrText = OcrResultParser.TryParseOcrText(rawJson);
-        return new OcrExtractionResult(rawJson, fieldList, ocrText);
+        return new OcrExtractionResult(rawJson, fieldList, ocrText, usage);
     }
 
-    private async Task<string> PostMultipartAsync(
+    private async Task<(string Payload, AiTokenUsage? Usage)> PostMultipartAsync(
         string apiUrl,
         byte[] fileBytes,
         IReadOnlyList<string> parameters,
@@ -140,7 +141,7 @@ public sealed class OcrExtractionService : IOcrExtractionService
                 $"OCR API failed ({(int)response.StatusCode}): {Truncate(rawJson, 500)}");
         }
 
-        return ExtractOcrPayload(rawJson);
+        return (ExtractOcrPayload(rawJson), AiTokenUsage.FromAgentJson(rawJson));
     }
 
     /// <summary>

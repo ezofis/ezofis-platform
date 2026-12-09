@@ -168,7 +168,7 @@ public sealed class StaticMetadataOcrClient : IStaticMetadataOcrClient
         var output = new JsonObject { ["ocrResult"] = fields };
         if (includeTables && ocr["tableResult"] is JsonArray { Count: > 0 } tables)
             output["tableResult"] = tables.DeepClone();
-        return Json(200, output);
+        return Json(200, output) with { Usage = AiTokenUsage.FromAgentJson(chatJson) };
     }
 
     private static string? ReadAgentError(string body)

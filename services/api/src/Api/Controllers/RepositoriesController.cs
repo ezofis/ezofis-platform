@@ -934,7 +934,11 @@ public sealed class RepositoriesController : ControllerBase
                                 ActivityCreditTypes.RepositoryItem(repositoryId, itemId),
                                 0,
                                 $"AI summary for item {itemId}",
-                                RepositoryAiSummaryDefaults.Credit)),
+                                // 1 credit per 2,000 tokens the summary agent used.
+                                ActivityCreditTypes.CreditsForTokens(summary.Usage),
+                                InputTokens: summary.Usage?.InputTokens,
+                                OutputTokens: summary.Usage?.OutputTokens,
+                                TotalTokens: summary.Usage?.Tokens)),
                         cancellationToken);
                     creditConsumed = creditResult.Status == CreditUpdateStatus.Success;
                 }
