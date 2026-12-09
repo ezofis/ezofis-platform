@@ -20,4 +20,11 @@ const useSamplePreviewStore = create<SamplePreviewState>()(
 
 export default useSamplePreviewStore
 
-export const useSamplePreviewOn = () => useSamplePreviewStore((s) => s.on)
+/**
+ * Sample previews are made-up front-end data with no API behind them, so they only ever show on a local dev server
+ * (vite dev), never on a deployed build.
+ */
+export const SAMPLE_PREVIEWS_ALLOWED = import.meta.env.DEV
+
+export const useSamplePreviewOn = () =>
+  useSamplePreviewStore((s) => SAMPLE_PREVIEWS_ALLOWED && s.on)

@@ -5,7 +5,9 @@ import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
 import cn from '@/utils/cn'
-import useSamplePreviewStore from '../../stores/useSamplePreviewStore'
+import useSamplePreviewStore, {
+  SAMPLE_PREVIEWS_ALLOWED,
+} from '../../stores/useSamplePreviewStore'
 import showNotConnected from '../ask-ai/showNotConnected'
 import PanelCard from '../panel-shell/PanelCard'
 
@@ -48,6 +50,7 @@ export function PreviewCard({
 export function SamplePreviewSwitch() {
   const { t } = useLingui()
   const { on, toggle } = useSamplePreviewStore()
+  if (!SAMPLE_PREVIEWS_ALLOWED) return null
   return (
     <div className='flex items-center gap-3 rounded-xl border border-gray-3 bg-surface px-4 py-3'>
       <Icon
