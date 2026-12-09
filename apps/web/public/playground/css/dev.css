@@ -35,7 +35,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 /* ---- shell: header, sidebar, main ---- */
 .dv-header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 12px 24px; border-bottom: 1px solid var(--line); background: #fff; position: sticky; top: 0; z-index: 40; }
 .dv-brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
-.dv-brand img { height: 28px; width: auto; }
+.dv-brand img { height: 26px; width: auto; display: block; }
 .dv-brand span { font-size: 14px; font-weight: 600; color: var(--ink); border-left: 1px solid #d4d4d8; padding-left: 10px; }
 .dv-tools { display: flex; align-items: center; gap: 10px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
 .dv-menu-wrap { position: relative; }

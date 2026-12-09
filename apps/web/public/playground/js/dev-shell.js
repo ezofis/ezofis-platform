@@ -58,7 +58,7 @@
         const signedIn = me.state === 'signed-in';
         const rules = 'data:text/markdown;charset=utf-8,' + encodeURIComponent(rulesFile());
         return ''
-            + '<a class="dv-brand" href="index.html"><img src="ezofis-logo.png?v=20260716" alt="EZOFIS"><span>Developers</span></a>'
+            + '<a class="dv-brand" href="index.html"><img src="ezofis-full.png?v=20261209" alt="EZOFIS"><span>Developers</span></a>'
             + '<div class="dv-tools">'
             + '<div class="dv-menu-wrap">'
             + '<button type="button" class="btn ghost" id="dvDocsBtn" aria-haspopup="menu" aria-expanded="false" style="border-color:#d4d4d8">Docs for AI '
