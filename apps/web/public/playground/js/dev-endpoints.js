@@ -8,10 +8,29 @@
 
     /** Friendlier names for the API's tags, like the app's menus. */
     const GROUPS = {
-        Workflows: { label: 'Workflows', hint: 'Requests and My Inbox' },
-        Repositories: { label: 'Folders', hint: 'Repositories and files' },
-        UploadAndIndex: { label: 'Documents', hint: 'Read a document (OCR)' }
+        requests: { label: 'Workflows', hint: 'Requests, My Inbox and history' },
+        workflow_design: { label: 'Workflow builder', hint: 'Create, change and publish workflows' },
+        documents: { label: 'Folders', hint: 'Repositories, files and documents' },
+        forms: { label: 'Forms', hint: 'Forms, fields and entries' },
+        connectors: { label: 'Integrations', hint: 'Connectors and connections' },
+        reports: { label: 'Reports', hint: 'Reports and dashboards' },
+        sign: { label: 'E-sign', hint: 'Signature requests' },
+        portals: { label: 'Portals', hint: 'Public portals' },
+        agents: { label: 'AI agents', hint: 'Agents and their runs' }
     };
+
+    /** Shown first in their group, in this order. */
+    const FIRST = [
+        'GET /api/workflows', 'GET /api/workflows/{id}', 'POST /api/workflows/{id}/start', 'POST /api/workflows/{id}/start/json',
+        'GET /api/workflows/inbox', 'POST /api/workflows/instances/{instanceid}/move-next',
+        'GET /api/repositories', 'GET /api/repositories/{id}', 'GET /api/repositories/{id}/items',
+        'POST /api/repositories/{id}/items/query', 'POST /api/repositories/{id}/items/upload', 'GET /api/repositories/{id}/items/{itemid}/file',
+        'GET /api/form/all', 'GET /api/form/{id}', 'POST /api/form/{id}/entry/all', 'POST /api/form/{id}/entry/{entryid}',
+        'GET /api/connector/all', 'GET /api/connector/{id}'
+    ];
+
+    /** The older [PublicApi] endpoints have no catalogue group: their controller decides. */
+    const TAG_GROUP = { Workflows: 'requests', Repositories: 'documents', UploadAndIndex: 'documents' };
 
     function create(spec) {
         function resolve(schema) {
@@ -62,7 +81,7 @@
                     id: m.toUpperCase() + ' ' + path,
                     method: m.toUpperCase(),
                     path: path,
-                    tag: (op.tags && op.tags[0]) || 'Other',
+                    tag: op['x-ezofis-group'] || TAG_GROUP[op.tags && op.tags[0]] || (op.tags && op.tags[0]) || 'Other',
                     summary: op.summary || path.replace(/^\/api\//i, ''),
                     hasSummary: !!op.summary,
                     description: (op.description || '').replace(/\*\*/g, '').replace(/`/g, ''),
@@ -78,7 +97,9 @@
                 });
             });
         });
-        endpoints.sort((a, b) => a.tag.localeCompare(b.tag) || a.path.localeCompare(b.path)
+        // The everyday calls first (the first public API), then by path.
+        const firstRank = (e) => { const i = FIRST.indexOf(e.method + ' ' + e.path.toLowerCase()); return i < 0 ? FIRST.length : i; };
+        endpoints.sort((a, b) => a.tag.localeCompare(b.tag) || firstRank(a) - firstRank(b) || a.path.localeCompare(b.path)
             || METHODS.indexOf(a.method.toLowerCase()) - METHODS.indexOf(b.method.toLowerCase()));
 
         function groups(filter) {

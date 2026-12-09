@@ -276,7 +276,20 @@ public sealed class PlaygroundController : ControllerBase
             foreach (var type in item.Operations.Keys.ToList())
             {
                 if (IsHiddenPath(path) || !item.Operations[type].Extensions.ContainsKey(PublicApiOperationFilter.Extension))
+                {
                     item.Operations.Remove(type);
+                    continue;
+                }
+
+                // Catalogue routes: its reviewed name and description read better than the code's comments.
+                if (PublicApiRoutes.Find(type.ToString(), path) is { } route)
+                {
+                    var operation = item.Operations[type];
+                    if (!string.IsNullOrWhiteSpace(route.Title))
+                        operation.Summary = route.Title;
+                    if (!string.IsNullOrWhiteSpace(route.Description))
+                        operation.Description = route.Description;
+                }
             }
 
             if (item.Operations.Count == 0)

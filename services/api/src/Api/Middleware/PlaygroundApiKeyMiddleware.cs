@@ -127,7 +127,7 @@ public sealed class PlaygroundApiKeyMiddleware
             return;
         }
 
-        if (!IsPublicEndpoint(context.GetEndpoint(), path))
+        if (!IsPublicEndpoint(context.GetEndpoint(), path, method))
         {
             await WriteErrorAsync(context, StatusCodes.Status403Forbidden,
                 "This endpoint is not part of the public API, so API keys can't call it.");
@@ -135,7 +135,7 @@ public sealed class PlaygroundApiKeyMiddleware
             return;
         }
 
-        if (!PlaygroundKeyScope.Allows(pass.Key.Scope, method))
+        if (!PlaygroundKeyScope.Allows(pass.Key.Scope, method) && !PublicApiRoutes.ReadsOnly(method, context.GetEndpoint()))
         {
             await WriteErrorAsync(context, StatusCodes.Status403Forbidden,
                 $"This API key is read-only, so it can't call {method} endpoints. Create a read-write key for that.");
@@ -254,7 +254,7 @@ public sealed class PlaygroundApiKeyMiddleware
     /// playground's own key endpoints. No matched endpoint (unknown path) is let through, so the caller gets the
     /// normal 404 instead of a misleading 403.
     /// </summary>
-    public static bool IsPublicEndpoint(Endpoint? endpoint, PathString path)
+    public static bool IsPublicEndpoint(Endpoint? endpoint, PathString path, string? method = null)
     {
         if (endpoint is null)
             return true;
@@ -263,7 +263,8 @@ public sealed class PlaygroundApiKeyMiddleware
 
         var action = endpoint.Metadata.GetMetadata<ControllerActionDescriptor>();
         return endpoint.Metadata.GetMetadata<PublicApiAttribute>() is not null
-               || PublicApiOperationFilter.IsPublic(action?.MethodInfo);
+               || PublicApiOperationFilter.IsPublic(action?.MethodInfo)
+               || PublicApiRoutes.Find(method, endpoint) is not null;
     }
 
     /// <summary>

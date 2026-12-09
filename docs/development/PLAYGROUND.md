@@ -43,9 +43,17 @@ takes effect within a minute.
 
 ## The public API
 
-Keys can call only endpoints marked `[PublicApi]` (`services/api/src/Api/Swagger/PublicApiAttribute.cs`), on the
-action or on the whole controller. Only those are listed in the playground reference (`/api/playground/endpoints`).
-Normal signed-in calls are not affected.
+Keys can call only public endpoints, and only those are listed in the playground reference (`/api/playground/endpoints`).
+Normal signed-in calls are not affected. An endpoint is public when:
+
+- it is marked `[PublicApi]` (`services/api/src/Api/Swagger/PublicApiAttribute.cs`), on the action or the controller; or
+- it is in the MCP route catalogue (`contracts/mcp/toolsets/*.yaml`, generated into `services/api/src/Api/Services/Mcp/routes.json`)
+  in a public toolset: requests, workflow_design, documents, forms, connectors, reports, sign, portals, agents
+  (`Swagger/PublicApiRoutes.cs`). The admin and account toolsets are never public. These endpoints take the catalogue's
+  title and description as their name, and its toolset as their group in the Console and the Reference (Workflows,
+  Workflow builder, Folders, Forms, Integrations, Reports, E-sign, Portals, AI agents). A read-only key may also call a
+  catalogue route whose safety is `read` (for example a POST search). Adding a route to a public toolset makes it public:
+  review it as you would a `[PublicApi]` endpoint.
 
 To make an endpoint public: add `[PublicApi]`, and add it to `ExpectedPublic` in
 `services/api/tests/Api.Tests/PlaygroundPublicApiTests.cs` in the same PR (the test fails otherwise, so the public
