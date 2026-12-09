@@ -32,7 +32,7 @@
         <div class="card" id="mcpGate" hidden style="margin-bottom:16px">
             <h3 style="margin:0 0 6px" id="mcpGateTitle">MCP is not switched on</h3>
             <p class="small muted" style="margin:0 0 14px" id="mcpGateText"></p>
-            <div class="btn-row" id="mcpGateActions"></div>
+            <div class="row" id="mcpGateActions"></div>
         </div>
 
         <ol class="steps" id="steps">
@@ -287,6 +287,7 @@
         $('mcpGateText').textContent = text;
         $('mcpGateActions').innerHTML = actions;
         $('mcpGate').hidden = false;
+        $('localNote').hidden = true;
         $('steps').hidden = true;
         $('progressBox').hidden = true;
     }
