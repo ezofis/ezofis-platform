@@ -487,7 +487,7 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
   )
 
   return (
-    <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
+    <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,40vw)] min-w-[560px] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
       <PanelResizeHandle />
       {/* Header, tabs, cards and footer drawn like a step's panel (NodePanelShell). */}
       <header className='flex shrink-0 items-center gap-3 px-5 pt-4.5 pb-3.5'>
@@ -517,7 +517,7 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
         <Tabs
           color='primary'
           listClassName='flex-nowrap gap-1 overflow-x-auto px-3 [scrollbar-width:none]'
-          tabClassName='h-11 !px-2.5 whitespace-nowrap text-wf-body data-[active]:!text-wf-brand data-[active]:font-semibold'
+          tabClassName='h-11 !px-2.5 whitespace-nowrap !text-wf-ink data-[active]:!text-wf-brand data-[active]:font-semibold'
           value={activeTab}
           onChange={(value) => value && setActiveTab(value as SettingsTab)}
         >

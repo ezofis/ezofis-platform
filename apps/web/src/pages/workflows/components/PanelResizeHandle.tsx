@@ -1,8 +1,11 @@
 import { type KeyboardEvent, type PointerEvent, useState } from 'react'
 import cn from '@/utils/cn'
 
-/** The panel's default width, which is also the narrowest it can go. */
+/** The narrowest the panel can be dragged to. */
 export const PANEL_MIN_WIDTH = 560
+/** The panel opens at 40% of the window, so it grows and shrinks with the screen. */
+const DEFAULT_SHARE = 0.4
+const DEFAULT_CSS = `max(${PANEL_MIN_WIDTH}px, ${DEFAULT_SHARE * 100}vw)`
 const CSS_VARIABLE = '--workflow-panel-width'
 const STORAGE_KEY = 'workflow-panel-width'
 const KEY_STEP = 40
@@ -13,6 +16,8 @@ const maxWidth = () =>
 
 export const clampPanelWidth = (width: number) =>
   Math.min(maxWidth(), Math.max(PANEL_MIN_WIDTH, Math.round(width)))
+
+const defaultWidth = () => clampPanelWidth(window.innerWidth * DEFAULT_SHARE)
 
 const readSaved = () => {
   try {
@@ -25,23 +30,37 @@ const readSaved = () => {
 
 const save = (width: number) => {
   try {
-    if (width === PANEL_MIN_WIDTH) localStorage.removeItem(STORAGE_KEY)
-    else localStorage.setItem(STORAGE_KEY, String(width))
+    localStorage.setItem(STORAGE_KEY, String(width))
   } catch {
     // The width just is not remembered.
   }
 }
 
-let currentWidth = PANEL_MIN_WIDTH
+/** A width the person dragged to, in pixels; null while the panel follows the window. */
+let draggedWidth: number | null = null
+const currentWidth = () => draggedWidth ?? defaultWidth()
 
 const applyWidth = (width: number) => {
-  currentWidth = clampPanelWidth(width)
-  document.documentElement.style.setProperty(CSS_VARIABLE, `${currentWidth}px`)
-  return currentWidth
+  draggedWidth = clampPanelWidth(width)
+  document.documentElement.style.setProperty(CSS_VARIABLE, `${draggedWidth}px`)
+  return draggedWidth
+}
+
+/** Back to 40% of the window, and forget any dragged width. */
+const resetWidth = () => {
+  draggedWidth = null
+  document.documentElement.style.setProperty(CSS_VARIABLE, DEFAULT_CSS)
+  try {
+    localStorage.removeItem(STORAGE_KEY)
+  } catch {
+    // Nothing was saved.
+  }
 }
 
 // Every panel reads the same width, so it stays when moving between blocks.
-applyWidth(readSaved() ?? PANEL_MIN_WIDTH)
+const saved = readSaved()
+if (saved === null) resetWidth()
+else applyWidth(saved)
 
 /** Sits on a side panel's left edge. Drag left to widen; double-click to reset. */
 export default function PanelResizeHandle() {
@@ -52,7 +71,7 @@ export default function PanelResizeHandle() {
     const handle = event.currentTarget
     const startX = event.clientX
     const startWidth =
-      handle.parentElement?.getBoundingClientRect().width || currentWidth
+      handle.parentElement?.getBoundingClientRect().width || currentWidth()
     const pointerId = event.pointerId
     handle.setPointerCapture?.(pointerId)
     document.body.style.userSelect = 'none'
@@ -67,7 +86,7 @@ export default function PanelResizeHandle() {
       handle.releasePointerCapture?.(pointerId)
       document.body.style.userSelect = ''
       setDragging(false)
-      save(currentWidth)
+      save(currentWidth())
     }
     handle.addEventListener('pointermove', onMove)
     handle.addEventListener('pointerup', onEnd)
@@ -79,7 +98,7 @@ export default function PanelResizeHandle() {
     event.preventDefault()
     save(
       applyWidth(
-        currentWidth + (event.key === 'ArrowLeft' ? KEY_STEP : -KEY_STEP),
+        currentWidth() + (event.key === 'ArrowLeft' ? KEY_STEP : -KEY_STEP),
       ),
     )
   }
@@ -94,7 +113,7 @@ export default function PanelResizeHandle() {
       className={cn(
         'group/rz absolute inset-y-0 -left-1.25 z-20 flex w-2.5 cursor-col-resize touch-none items-center justify-center outline-none',
       )}
-      onDoubleClick={() => save(applyWidth(PANEL_MIN_WIDTH))}
+      onDoubleClick={resetWidth}
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
     >

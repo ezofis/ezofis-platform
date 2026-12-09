@@ -341,7 +341,7 @@ function PropertiesPanel({
     }
 
     return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
+      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,40vw)] min-w-[560px] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
         <PanelResizeHandle />
         {/* Header */}
         <div className='flex items-center justify-between border-b border-gray-2 px-4 py-3'>
@@ -580,7 +580,7 @@ function PropertiesPanel({
     onSave: handleSave,
   }
   const shellPanel = (content: React.ReactNode) => (
-    <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
+    <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,40vw)] min-w-[560px] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
       <PanelResizeHandle />
       <div className='min-h-0 flex-1'>
         <Suspense
@@ -769,7 +769,7 @@ function PropertiesPanel({
   }
 
   return (
-    <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
+    <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,40vw)] min-w-[560px] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
       <PanelResizeHandle />
       {NodeHeader}
 
