@@ -166,6 +166,17 @@ async def test_read_document_pages_and_sections():
     assert first.content["pages"] == [1, 1]
 
 
+async def test_read_document_returns_whole_pages_and_says_what_is_left():
+    # 6 pages of 7,000 characters against the 20,000 limit: two fit, and the result must not claim the other four
+    doc = {"pages": [{"page": n, "text": str(n) * 7000} for n in range(1, 7)]}
+    ctx = make_ctx(documents={"s": doc})
+    res = (await call(ctx, "read_document", {"doc_id": "s", "page_start": 1, "page_end": 6})).content
+    assert res["pages"] == [1, 2] and res["next_page"] == 3 and res["truncated"] is True
+    assert "[page 2]" in res["text"] and "[page 3]" not in res["text"] and "NOT been read" in res["note"]
+    rest = (await call(ctx, "read_document", {"doc_id": "s", "page_start": 5, "page_end": 6})).content
+    assert rest["pages"] == [5, 6] and rest["truncated"] is False and "next_page" not in rest
+
+
 async def test_read_document_truncates_large_pages():
     big = {"pages": [{"page": 1, "text": "y" * 50000}]}
     res = await call(make_ctx(documents={"b": big}), "read_document", {"doc_id": "b"})
