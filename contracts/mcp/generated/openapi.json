@@ -4655,7 +4655,7 @@
         "tags": [
           "AiGateway"
         ],
-        "summary": "Install the starter agents (Document Preparation, FTL Qualify) for the customer. Safe to repeat; the answer lists installed, skipped and issues.",
+        "summary": "Install the starter agents (Document Preparation) for the customer. Safe to repeat; the answer lists installed, skipped and issues.",
         "parameters": [
           {
             "name": "tenantId",
