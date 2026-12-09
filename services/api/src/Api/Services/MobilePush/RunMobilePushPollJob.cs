@@ -49,7 +49,10 @@ public sealed class RunMobilePushPollJob
 
         var devices = await _store.ListAsync(CancellationToken.None);
         var sent = 0;
-        foreach (var user in devices.GroupBy(d => (d.TenantId, d.UserId)))
+        List<IGrouping<(Guid TenantId, Guid UserId), MobilePushDevice>> users;
+        using (var scope = _scopeFactory.CreateScope())
+            users = await UsersToCheckAsync(scope.ServiceProvider.GetRequiredService<ITenantLockCheck>(), devices, _logger);
+        foreach (var user in users)
         {
             try
             {
@@ -64,6 +67,12 @@ public sealed class RunMobilePushPollJob
         if (sent > 0)
             _logger.LogInformation("Mobile push: sent {Sent} notification(s) to {Users} user(s) with phones", sent, devices.Select(d => d.UserId).Distinct().Count());
     }
+
+    /// <summary>Phones grouped per user, without tenants whose trial has ended (locked, logged once per run).</summary>
+    internal static Task<List<IGrouping<(Guid TenantId, Guid UserId), MobilePushDevice>>> UsersToCheckAsync(
+        ITenantLockCheck lockCheck, IEnumerable<MobilePushDevice> devices, ILogger logger) =>
+        lockCheck.WithoutLockedAsync(
+            devices.GroupBy(d => (d.TenantId, d.UserId)), g => g.Key.TenantId, logger, "Mobile push", CancellationToken.None);
 
     private async Task<int> CheckUserAsync(Guid tenantId, Guid userId, IReadOnlyList<MobilePushDevice> phones)
     {

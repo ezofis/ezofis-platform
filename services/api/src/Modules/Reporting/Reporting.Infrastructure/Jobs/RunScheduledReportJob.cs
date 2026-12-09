@@ -29,6 +29,10 @@ public sealed class RunScheduledReportJob
     [JobDisplayName("Report delivery ┬╖ {0} ┬╖ {1}")]
     public async Task Execute(Guid tenantId, Guid reportId, PerformContext? context)
     {
+        // Trial ended (locked): no report mail. The schedule stays, so delivery resumes after an upgrade.
+        if (await _scopeFactory.SkipIfTenantLockedAsync(tenantId, _logger, $"Scheduled report {reportId}"))
+            return;
+
         var connectionString = await _connectionStringResolver.GetConnectionStringAsync(tenantId);
         if (string.IsNullOrWhiteSpace(connectionString))
         {

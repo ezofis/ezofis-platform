@@ -28,6 +28,10 @@ public sealed class RunFtlAgentJob
     [JobDisplayName("FTL Agent · {0}")]
     public async Task Execute(string tenantDisplay, FtlAgentJobArgs args, PerformContext? context)
     {
+        // Trial ended (locked): the tenant is view only, so the step does not run (and is not retried).
+        if (await _scopeFactory.SkipIfTenantLockedAsync(args.TenantId, _logger, "FTL Agent job"))
+            return;
+
         var jobId = context?.BackgroundJob.Id
             ?? throw new InvalidOperationException("Hangfire PerformContext is required for FTL Agent jobs.");
 

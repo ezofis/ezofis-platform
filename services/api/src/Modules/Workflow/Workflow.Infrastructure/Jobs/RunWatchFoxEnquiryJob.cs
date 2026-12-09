@@ -51,6 +51,10 @@ public sealed class RunWatchFoxEnquiryJob
     public async Task Execute(WatchFoxEnquiryJobArgs args, PerformContext? context)
     {
         _ = context;
+        // Trial ended (locked): the email is ignored, it never starts a ticket.
+        if (await _scopes.SkipIfTenantLockedAsync(args.TenantId, _logger, "WatchFox enquiry job"))
+            return;
+
         if (!await TryClaimAsync(args.EventKey))
         {
             _logger.LogInformation("WatchFox enquiry {EventKey} already started a ticket.", args.EventKey);

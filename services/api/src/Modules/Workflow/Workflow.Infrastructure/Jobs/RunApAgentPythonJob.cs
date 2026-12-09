@@ -31,6 +31,10 @@ public sealed class RunApAgentPythonJob
     [JobDisplayName("AP Agent · {0}")]
     public async Task Execute(string tenantDisplay, ApAgentPythonJobArgs args, PerformContext? context)
     {
+        // Trial ended (locked): the tenant is view only, so the step does not run (and is not retried).
+        if (await _scopeFactory.SkipIfTenantLockedAsync(args.TenantId, _logger, "AP Agent job"))
+            return;
+
         var jobId = context?.BackgroundJob.Id
             ?? throw new InvalidOperationException("Hangfire PerformContext is required for AP Agent jobs.");
 
