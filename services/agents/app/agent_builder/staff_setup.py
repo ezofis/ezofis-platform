@@ -2,7 +2,7 @@
 Tenants and models). Same family and protection as the other staff tenant routes: ``/internal/gateway/tenants/...`` behind the shared
 gateway key (``require_key``); the browser never reaches them.
 
-    POST /internal/gateway/tenants/{tenant}/agent-builder/starter-agents/install   Document Preparation + FTL Qualify (idempotent; issues listed)
+    POST /internal/gateway/tenants/{tenant}/agent-builder/starter-agents/install   Document Preparation (idempotent; issues listed)
     POST /internal/gateway/tenants/{tenant}/agent-builder/ftl-import               multipart: rulebook, overrides, price_book (+ embedder, publish)
     POST /internal/gateway/tenants/{tenant}/agent-builder/bundles/{bundle}/install  json {apply, overwrite_tenant_edits}: dry run, then apply
     POST /internal/gateway/tenants/{tenant}/agent-builder/releases/install          release an agent of the EZOFIS tenant into this client
@@ -41,6 +41,8 @@ FTL_FILES = {
     "price_book": ("ftl-price-book", "ftl-price-book-2026-09.xlsx"),
 }
 STAFF_ACTOR = Actor(id="staff-console", role="staff")
+# What the Staff console button installs. Agents made for one customer are built and published in Agent Builder, not pushed from here.
+STAFF_INSTALL_SLUGS = ("document-preparation",)
 
 
 async def _pool(request: Request, tenant_id: str) -> tuple[Any, str]:
@@ -54,7 +56,7 @@ async def install_starter_agents(tenant_id: str, request: Request) -> dict[str, 
     from app.agent_builder.store import AgentBuilderRepository
 
     pool, tid = await _pool(request, tenant_id)
-    out = await install_starters(AgentBuilderRepository(pool, tid), STAFF_ACTOR)
+    out = await install_starters(AgentBuilderRepository(pool, tid), STAFF_ACTOR, STAFF_INSTALL_SLUGS)
     logger.info("staff_starter_agents_installed", extra={"tenant_id": tid, "installed": [i["slug"] for i in out["installed"]],
                                                         "skipped": [i["slug"] for i in out["skipped"]]})
     return out
