@@ -163,6 +163,8 @@ export const documentPrepRunToLegacyResult = (output: unknown): Out => {
   put(out, 'Status', words(o.status))
   put(out, 'Specification', o.spec_doc_id)
   put(out, 'Request Summary', rfq.request_summary)
+  for (const d of Array.isArray(o.other_details) ? o.other_details : [])
+    put(out, String(obj(d).name ?? ''), obj(d).value)
   put(out, 'Summary', o.summary)
   put(out, 'Warnings', list(o.warnings))
   put(out, 'Needs OCR', list(o.needs_ocr))

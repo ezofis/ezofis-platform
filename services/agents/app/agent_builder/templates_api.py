@@ -55,12 +55,12 @@ TEMPLATES: dict[str, dict[str, Any]] = {
         "summary": "Summarises a document in a few sentences.",
         "what_it_does": "Reads the document or message and writes a short summary. When the text is empty or unreadable, it says so.",
     },
-    "document-intake": {
+    "document-prep": {
         "title": "Document preparation", "category": "Documents", "accepts": ["documents"],
-        "gives_back": ["The details you list", "A short summary", "Files that could not be read"],
-        "summary": "Reads incoming documents, pulls out the details you list and reports files it could not read.",
-        "what_it_does": "Use it as the first step of a workflow that receives documents. It reads the email and attachments, pulls out the details "
-                        "named in its instructions, and says which files could not be read. It decides nothing about the request.",
+        "gives_back": ["The request details", "The specification document", "Files that could not be read"],
+        "summary": "Reads incoming documents, pulls out the request details and reports files it could not read.",
+        "what_it_does": "Use it as the first step of a workflow that receives documents. It reads the email and attachments, picks the specification, "
+                        "pulls out the request details (and any you add to its instructions), and says which files could not be read. It decides nothing.",
     },
     "purchase-triage": {
         "title": "Purchase request triage", "category": "Purchasing", "accepts": ["text"],
