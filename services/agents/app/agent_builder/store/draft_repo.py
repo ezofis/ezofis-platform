@@ -158,7 +158,8 @@ class DraftRepository:
         discard_pending_draft: bool = False,
     ) -> dict[str, Any]:
         """Re-publish an earlier version as a NEW version (history stays linear). Earlier versions passed the gate when they were
-        published, so this is not gated again. An open draft blocks it unless ``discard_pending_draft`` (the draft is deleted)."""
+        published, so this is not gated again. An open draft blocks it unless ``discard_pending_draft``: the draft is then retired, not deleted, because Try it runs, evaluation runs and the audit
+        trail may still point at it (deleting it failed with a foreign-key error once a run existed)."""
         await self._repo.get_agent(agent_id)
         async with self._pool.acquire() as conn:
             async with conn.transaction():
@@ -178,7 +179,7 @@ class DraftRepository:
                 if head["state"] == "draft":
                     if not discard_pending_draft:
                         raise PendingDraftError()
-                    await conn.execute("DELETE FROM agents.agent_version WHERE id = $1::uuid", head["id"])
+                    await conn.execute("UPDATE agents.agent_version SET state = 'retired', retired_at = now() WHERE id = $1::uuid", head["id"])
                 number = await conn.fetchval("SELECT COALESCE(MAX(number), 0) + 1 FROM agents.agent_version WHERE agent_id = $1::uuid", agent_id)
                 definition = _doc(src["definition"])
                 definition["version"] = number
