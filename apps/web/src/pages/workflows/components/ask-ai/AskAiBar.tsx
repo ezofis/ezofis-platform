@@ -311,12 +311,13 @@ export default function AskAiBar() {
         {isOpen && turnCount > 0 && (
           <div className='animate-in fade-in slide-in-from-bottom-2 flex max-h-[min(460px,55vh)] flex-col border-b border-gray-3 duration-200'>
             {/* One title for the conversation, as in the design; answers carry no title of their own. */}
-            <div className='flex items-center gap-2.5 border-b border-wf-brand/20 bg-wf-brand-tint/40 py-2.5 pr-2.5 pl-4'>
-              <div className='flex min-w-0 flex-1 flex-col'>
-                <span className='text-14 font-semibold text-gray-13'>
+            {/* Same header spacing as the step's EZOFIS AI box: 13px title, 11px line under it, 1px apart. */}
+            <div className='flex items-center gap-2.5 border-b border-wf-brand/20 bg-wf-brand-tint/40 py-2.5 pr-2.5 pl-3.5'>
+              <div className='flex min-w-0 flex-1 flex-col gap-px'>
+                <span className='text-13 font-semibold text-gray-13'>
                   {t`EZOFIS AI`}
                 </span>
-                <span className='truncate text-12 text-gray-10'>
+                <span className='truncate text-11 text-wf-brand-deep'>
                   {t`Knows this workflow · ${name}`}
                 </span>
               </div>

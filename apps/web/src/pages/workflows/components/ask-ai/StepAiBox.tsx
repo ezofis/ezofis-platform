@@ -78,18 +78,18 @@ export default function StepAiBox<TabId extends string>({
     <section className='flex shrink-0 flex-col overflow-hidden rounded-xl border border-wf-brand/30 bg-surface'>
       <button
         aria-expanded={isOpen}
-        className='flex items-center gap-2.5 bg-wf-brand-tint/60 px-3.5 py-2.5 text-left transition-colors duration-150 hover:bg-wf-brand-tint active:bg-wf-brand-tint'
+        className='flex items-center gap-2.5 bg-wf-brand-tint/60 py-2.5 pr-2.5 pl-3.5 text-left transition-colors duration-150 hover:bg-wf-brand-tint active:bg-wf-brand-tint'
         type='button'
         onClick={onToggle}
       >
         <span className='flex size-6 shrink-0 items-center justify-center'>
           <AiBrandIcon className='size-5' variant='outline-purple' />
         </span>
-        <span className='flex min-w-0 flex-1 flex-col'>
+        <span className='flex min-w-0 flex-1 flex-col gap-px'>
           <span className='text-13 font-semibold text-gray-13'>
             {t`EZOFIS AI`}
           </span>
-          <span className='truncate text-12 text-wf-brand-deep'>
+          <span className='truncate text-11 text-wf-brand-deep'>
             {suggestions.length
               ? suggestions.length === 1
                 ? t`1 suggestion for this step`
