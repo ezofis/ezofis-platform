@@ -16,6 +16,44 @@ How we use it in this repo:
   branch and nobody gets merge conflicts on it.
 - Do **not** use Graphify Cloud or the hosted MCP (`api.graphify.com`). They would send our code outside.
 
+## Quick start: what you need to do
+
+**Already done for you (comes with `git pull` on `main`):** the `/graphify` skill, the rule in `CLAUDE.md`,
+`.graphifyignore` and the `.gitignore` entry. Nothing to configure.
+
+**Once per machine (~5 min):**
+
+1. Install the tool: see [One-time setup](#one-time-setup) below (`uv` + `uv tool install graphifyy --python 3.12`).
+2. Check it: open a new terminal and run `graphify --version`.
+
+**Once per checkout (~3 min):** in the repo root, build your graph:
+
+```bash
+cd ezofis-platform                  # the repo root, NOT its parent folder
+git switch main
+git pull
+graphify extract . --code-only
+```
+
+Each git worktree is its own checkout, so it needs its own build. Running it in a parent folder maps every
+copy of the code and gives useless, duplicated answers.
+
+**Every day (~1 min):** after `git pull`, refresh it: `graphify update .`
+
+**Then just work as usual.** Start Claude Code in the repo root and type your tasks in plain English. Claude
+uses the graph by itself. You don't need to type `/graphify`.
+
+**Check it works:** `graphify callers PortalService.GetAsync` should print `PortalsController.cs:51`.
+
+| Problem | Fix |
+|---|---|
+| `graphify` is "not recognized" | Open a new terminal. Still failing → rerun `uv tool install graphifyy --python 3.12 --force` |
+| `uv trampoline failed to canonicalize script path` | Same: rerun the install with `--force` in your normal terminal |
+| Claude doesn't use the graph | Is `graphify-out/graph.json` in the repo root? Is the Claude session opened in the repo root? |
+| Answers miss new code | Run `graphify update .` |
+| Long "rg found … graph-miss" list after an answer | Normal for common names like `GetAsync`: the lines above it are the real answer. Use `Class.Method` |
+| Message about Graphify Pro / 25k limit | Advert only. The local tool has no limit; ignore it |
+
 ## One-time setup
 
 Needs Python **3.11.5 – 3.14**. The easiest way is `uv`, which brings its own Python and leaves yours alone.
@@ -53,7 +91,8 @@ graphify cluster-only .            # optional: GRAPH_REPORT.md + graph.html
 graphify update .                  # after git pull or bigger changes: ~1 min
 ```
 
-On Windows set `$env:GRAPHIFY_BACKEND = "none"` first. That makes sure no AI model is used, even by mistake.
+Optional safety switch: set `GRAPHIFY_BACKEND=none` first (PowerShell: `$env:GRAPHIFY_BACKEND = "none"`).
+That makes sure no AI model is used, even by mistake. `--code-only` and `update` don't use one anyway.
 
 ## Use it in Claude Code
 
