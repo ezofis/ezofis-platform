@@ -2301,7 +2301,7 @@ const Request = ({
   const headerActions = useMemo(
     () =>
       trialViewOnly
-        ? stageActions.map((a) => ({
+        ? stageActions.map((a: any) => ({
             ...a,
             disabled: true,
             // Hovering says why (the app-wide View only note).
