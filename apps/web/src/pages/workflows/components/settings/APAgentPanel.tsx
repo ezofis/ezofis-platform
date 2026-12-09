@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { useEdges, useStore } from '@xyflow/react'
 import { useRef, useState } from 'react'
+import Button from '@/components/base/button/Button'
 import type { PanelChrome, PanelIssue, PanelTab } from '../panel-shell/types'
 import { useSamplePreviewOn } from '../../stores/useSamplePreviewStore'
 import { ToolPermissionsPreview } from '../agent/AgentExtrasPreviews'
@@ -25,8 +26,12 @@ import {
 import NodePanelShell from '../panel-shell/NodePanelShell'
 import PanelCard from '../panel-shell/PanelCard'
 import ConnectionsRouting from './common/ConnectionsRouting'
+import AgentRunPanel from './common/run-panel/AgentRunPanel'
 
-type APTab = 'agent' | 'guardrails' | 'page' | 'setup' | 'tools'
+type APTab = 'agent' | 'guardrails' | 'page' | 'setup' | 'test' | 'tools'
+
+/** The agent builder's built-in AP Invoice agent, which the Test button tries. */
+const AP_INVOICE_AGENT = 'ap-invoice'
 
 interface Props {
   chrome: PanelChrome
@@ -78,6 +83,7 @@ export default function APAgentPanel({
   const edited = JSON.stringify(data) !== openedDataRef.current
   const routeCount = liveEdges.filter((e) => e.source === node.id).length
   const { isThresholdInvalid, totalWeight, weightCount } = scoringIssues
+  const isTest = activeTab === 'test'
 
   const issues: PanelIssue<APTab>[] = []
   if (weightCount > 0 && totalWeight !== 100)
@@ -103,7 +109,8 @@ export default function APAgentPanel({
     { id: 'setup', label: t`Setup`, state: syncOn ? 'done' : undefined },
     { id: 'agent', label: t`Agent` },
     { id: 'tools', label: t`Tools` },
-    { count: routeCount, id: 'guardrails', label: t`Guardrails` },
+    // No route count here: as in the design, Guardrails only gets a badge when something needs fixing.
+    { id: 'guardrails', label: t`Guardrails` },
     { id: 'page', label: t`User view` },
   ]
   const previousStep = useStore((state) => {
@@ -128,8 +135,28 @@ export default function APAgentPanel({
       issues={issues}
       subtitle={subtitle}
       tabs={tabs}
+      footerActions={
+        <Button
+          color='gray'
+          icon='lucide:flask-conical'
+          variant='outline'
+          onClick={() => setActiveTab(isTest ? 'setup' : 'test')}
+        >
+          {isTest ? t`Back to settings` : t`Test`}
+        </Button>
+      }
       onTabChange={setActiveTab}
     >
+      {isTest && (
+        <PanelCard
+          description={t`Runs the AP Invoice agent from the agent builder on a sample invoice. Nothing is saved or sent.`}
+          icon='lucide:flask-conical'
+          title={t`Try it on a document`}
+        >
+          <AgentRunPanel agentSlug={AP_INVOICE_AGENT} node={node} />
+        </PanelCard>
+      )}
+
       {activeTab === 'setup' && (
         <>
           {previewOn && <APSetupPreviews />}

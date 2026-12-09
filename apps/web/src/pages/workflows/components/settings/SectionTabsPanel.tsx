@@ -113,7 +113,8 @@ export default function SectionTabsPanel({
     { id: 'setup', label: t`Setup`, state: syncOn ? 'done' : undefined },
     { id: 'agent', label: t`Agent` },
     { id: 'tools', label: t`Tools` },
-    { count: routeCount, id: 'guardrails', label: t`Guardrails` },
+    // No route count here: as in the design, Guardrails only gets a badge when something needs fixing.
+    { id: 'guardrails', label: t`Guardrails` },
     { id: 'page', label: t`User view` },
   ]
   const openSections = agentTabs
