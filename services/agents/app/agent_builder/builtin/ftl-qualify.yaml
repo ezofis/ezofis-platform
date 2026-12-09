@@ -843,7 +843,7 @@ validators:
     or get_rule, or leave the list out.
   applies_to: rule_ids
 on_failure:
-  max_repairs: 2
+  max_repairs: 3
   outcome: needs_review
   reason: validator_errors
 display:
