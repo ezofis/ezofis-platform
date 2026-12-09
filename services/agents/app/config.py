@@ -245,7 +245,7 @@ class Settings(BaseSettings):
     # they edit an own copy for the workflow instead. Staff are exempt. Default False (nothing changes) until the web app offers the copy.
     agent_builder_shared_agents_read_only: bool = False
     # Credits: when true, every finished Agent Builder run (succeeded or review; workflow, Try it, test case and evaluation runs alike) is
-    # charged 1 credit through the API's credit ledger (POST /billing/credits/update, activity AGENT_BUILDER, sub-activity = the agent).
+    # charged 1 credit per 2,000 tokens (1 per run on the tenant's own model) through the API's credit ledger (POST /billing/credits/update, activity AGENT_BUILDER, sub-activity = the agent).
     # Failed runs, idempotent repeats and runs asked by another agent (part of the asking run) are not charged. On by default
     # (flat 1 credit per AI action until the token-based rule is agreed); set AGENT_BUILDER_CHARGE_CREDITS=false to stop charging.
     agent_builder_charge_credits: bool = True
