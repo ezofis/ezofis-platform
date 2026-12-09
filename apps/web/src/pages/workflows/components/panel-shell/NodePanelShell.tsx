@@ -29,8 +29,12 @@ interface Props<TabId extends string> {
   /** One line under the step name, such as the step type. */
   subtitle: string
   tabs: PanelTab<TabId>[]
+  /** A view of its own (the agent's Test view): no tabs and no AI box, as in the design. */
+  focused?: boolean
   /** Extra footer buttons, before Cancel (for example, Test). */
   footerActions?: ReactNode
+  /** Colours the header icon square by outcome (End steps: completed green, rejected red) instead of the step colour. */
+  iconTone?: 'green' | 'red'
   onTabChange: (tab: TabId) => void
 }
 
@@ -44,7 +48,9 @@ export default function NodePanelShell<TabId extends string>({
   children,
   chrome,
   edited,
+  focused = false,
   footerActions,
+  iconTone,
   issues,
   subtitle,
   tabs,
@@ -67,7 +73,11 @@ export default function NodePanelShell<TabId extends string>({
     <div className='flex h-full min-h-0 flex-col font-inter text-gray-12'>
       <header className='flex shrink-0 flex-col gap-3.5 px-5 pt-4.5 pb-3.5'>
         <div className='flex items-center gap-3'>
-          <StepIcon icon={chrome.icon} iconColor={chrome.iconColor} />
+          <StepIcon
+            icon={chrome.icon}
+            iconColor={chrome.iconColor}
+            tone={iconTone}
+          />
           <div className='flex min-w-0 flex-1 flex-col gap-0.5'>
             <div className='flex min-w-0 items-center gap-1.5'>
               <StepTitle title={chrome.title} onRename={chrome.onRename} />
@@ -141,7 +151,9 @@ export default function NodePanelShell<TabId extends string>({
         ) : null}
       </header>
 
-      <div className='shrink-0 border-b border-gray-3'>
+      <div
+        className={cn('shrink-0 border-b border-gray-3', focused && 'hidden')}
+      >
         <Tabs
           color='primary'
           listClassName='flex-nowrap gap-1 overflow-x-auto px-3 [scrollbar-width:none]'
@@ -185,7 +197,7 @@ export default function NodePanelShell<TabId extends string>({
         role='tabpanel'
       >
         <NewStepCard />
-        {ASK_AI_ENABLED && (
+        {ASK_AI_ENABLED && !focused && (
           <StepAiBox
             dismissed={aiDismissed}
             isOpen={aiOpen}
@@ -225,8 +237,29 @@ export default function NodePanelShell<TabId extends string>({
   )
 }
 
-function StepIcon({ icon, iconColor }: { icon: string; iconColor?: string }) {
+function StepIcon({
+  icon,
+  iconColor,
+  tone,
+}: {
+  icon: string
+  iconColor?: string
+  tone?: 'green' | 'red'
+}) {
   const isLogo = icon.startsWith('logos:')
+  if (tone)
+    return (
+      <div
+        className={cn(
+          'flex size-11 shrink-0 items-center justify-center rounded-xl',
+          tone === 'green'
+            ? 'bg-green-2 text-green-11'
+            : 'bg-red-2 text-red-11',
+        )}
+      >
+        <Icon className='size-5' name={icon} />
+      </div>
+    )
   return (
     <div
       className={cn(

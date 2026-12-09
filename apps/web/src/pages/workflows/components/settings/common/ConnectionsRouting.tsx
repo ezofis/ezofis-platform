@@ -551,368 +551,384 @@ function ConnectionsRoutingParts({
     <div className='flex flex-col gap-2.5 py-1'>
       {/* Generic Agent: which route each outcome (and a failure) follows. */}
       {isGenericAgent ? <AgentOutcomeRouting node={node} /> : null}
-      {connections.length > 0 ? (
-        <DndContext
-          collisionDetection={closestCenter}
-          modifiers={[restrictToVerticalAxis, restrictToParentElement]}
-          sensors={sensors}
-          onDragEnd={onReorder}
-        >
-          <SortableContext
-            items={connections.map((conn) => conn.edgeId)}
-            strategy={verticalListSortingStrategy}
-          >
-            <div className='flex flex-col gap-2.5'>
-              {connections.map((conn) => (
-                <SortableConnectionCard
-                  disabled={connections.length < 2}
-                  id={conn.edgeId}
-                  key={conn.edgeId}
-                >
-                  {(dragHandle) => (
-                    <>
-                      <div className='flex items-center gap-2.5'>
-                        {dragHandle}
-                        <span
-                          className={cn(
-                            'max-w-[45%] shrink-0 truncate rounded-lg px-3 py-1.5 text-13 font-semibold text-white',
-                            [
-                              ...BUTTON_COLOR_OPTIONS,
-                              ...LEGACY_BUTTON_COLORS,
-                            ].find(
-                              (o) => o.id === (conn.buttonColor || 'primary'),
-                            )?.swatchClass,
-                          )}
-                        >
-                          {conn.action || 'Action'}
-                        </span>
-                        <Icon
-                          className='size-4 shrink-0 text-gray-8'
-                          name='lucide:arrow-right'
-                        />
-                        <div className='flex min-w-0 flex-1 flex-col'>
-                          <span className='truncate text-13 font-semibold text-gray-13'>
-                            {conn.targetLabel}
-                          </span>
-                          <span className='truncate text-11 text-gray-9'>
-                            {conn.targetKind || getTargetDescription(conn)}
-                          </span>
-                        </div>
-                        <IconButton
-                          ariaLabel='Edit action button'
-                          color='gray'
-                          size='xs'
-                          tooltip={editingId === conn.edgeId ? 'Close' : 'Edit'}
-                          type='button'
-                          variant='ghost'
-                          icon={
-                            editingId === conn.edgeId
-                              ? 'lucide:chevron-up'
-                              : 'lucide:pencil'
-                          }
-                          onClick={() =>
-                            setEditingId(
-                              editingId === conn.edgeId ? null : conn.edgeId,
-                            )
-                          }
-                        />
-                        <IconButton
-                          ariaLabel='Delete connection route'
-                          className='text-red-9'
-                          color='red'
-                          icon='lucide:trash-2'
-                          size='xs'
-                          tooltip='Remove this action button'
-                          type='button'
-                          variant='ghost'
-                          onClick={() => onDeleteEdge(conn.edgeId)}
-                        />
-                      </div>
-
-                      {(conn.remarks ||
-                        conn.confirm ||
-                        conn.passwordAccess ||
-                        conn.signature) &&
-                      editingId !== conn.edgeId ? (
-                        <div className='flex flex-wrap gap-1.5'>
-                          {conn.confirm && <RouteTag label='Asks to confirm' />}
-                          {conn.remarks && (
-                            <RouteTag label='Asks for remarks' />
-                          )}
-                          {conn.passwordAccess && (
-                            <RouteTag label='Asks for password' />
-                          )}
-                          {conn.signature && (
-                            <RouteTag label='Asks for signature' />
-                          )}
-                        </div>
-                      ) : null}
-
-                      {editingId === conn.edgeId && (
+      {/* An agent step has no buttons: its routes follow its outcomes, so only the outcome routes above show. */}
+      {!isGenericAgent && (
+        <>
+          {connections.length > 0 ? (
+            <DndContext
+              collisionDetection={closestCenter}
+              modifiers={[restrictToVerticalAxis, restrictToParentElement]}
+              sensors={sensors}
+              onDragEnd={onReorder}
+            >
+              <SortableContext
+                items={connections.map((conn) => conn.edgeId)}
+                strategy={verticalListSortingStrategy}
+              >
+                <div className='flex flex-col gap-2.5'>
+                  {connections.map((conn) => (
+                    <SortableConnectionCard
+                      disabled={connections.length < 2}
+                      id={conn.edgeId}
+                      key={conn.edgeId}
+                    >
+                      {(dragHandle) => (
                         <>
-                          <div className='animate-in fade-in slide-in-from-top-1 grid grid-cols-2 gap-3 pt-1 duration-300'>
-                            <div className='space-y-1.5'>
-                              <div className='text-12 font-medium text-gray-12'>
-                                Action Button Label
-                              </div>
-                              <InputSelect
-                                className='bg-surface'
-                                options={dynamicActions}
-                                placeholder='Select or type action...'
-                                rightSectionIcon='lucide:chevrons-up-down'
-                                searchable
-                                creatable={
-                                  !isQualifyAgent &&
-                                  !isConditionNode &&
-                                  !isApAgent &&
-                                  !isFtpAgent
-                                }
-                                value={
-                                  dynamicActions.find(
-                                    (o) => o.name === conn.action,
-                                  ) ||
-                                  (conn.action
-                                    ? { id: -1, name: conn.action }
-                                    : null)
-                                }
-                                onChange={(val) => {
-                                  if (val) {
-                                    onUpdateAction(conn.edgeId, val.name)
-                                  }
-                                }}
-                              />
+                          <div className='flex items-center gap-2.5'>
+                            {dragHandle}
+                            <span
+                              className={cn(
+                                'max-w-[45%] shrink-0 truncate rounded-lg px-3 py-1.5 text-13 font-semibold text-white',
+                                [
+                                  ...BUTTON_COLOR_OPTIONS,
+                                  ...LEGACY_BUTTON_COLORS,
+                                ].find(
+                                  (o) =>
+                                    o.id === (conn.buttonColor || 'primary'),
+                                )?.swatchClass,
+                              )}
+                            >
+                              {conn.action || 'Action'}
+                            </span>
+                            <Icon
+                              className='size-4 shrink-0 text-gray-8'
+                              name='lucide:arrow-right'
+                            />
+                            <div className='flex min-w-0 flex-1 flex-col'>
+                              <span className='truncate text-13 font-semibold text-gray-13'>
+                                {conn.targetLabel}
+                              </span>
+                              <span className='truncate text-11 text-gray-9'>
+                                {conn.targetKind || getTargetDescription(conn)}
+                              </span>
                             </div>
-
-                            <div className='space-y-1.5'>
-                              <div className='text-12 font-medium text-gray-12'>
-                                Target Destination Step
-                              </div>
-                              <InputSelect
-                                className='bg-surface'
-                                options={targetNodeOptions}
-                                placeholder='Select target step...'
-                                rightSectionIcon='lucide:chevrons-up-down'
-                                searchable
-                                value={
-                                  targetNodeOptions.find(
-                                    (o) =>
-                                      String(o.id) === String(conn.targetId),
-                                  ) || null
-                                }
-                                onChange={(val) => {
-                                  if (val) {
-                                    onUpdateTarget(conn.edgeId, String(val.id))
-                                  }
-                                }}
-                              />
-                            </div>
-                          </div>
-
-                          <ButtonColorPicker
-                            value={conn.buttonColor || 'primary'}
-                            onChange={(color) =>
-                              onUpdateColor(conn.edgeId, color)
-                            }
-                          />
-
-                          {isManualUser && (
-                            <FlagTiles
-                              values={conn}
-                              onChange={(flag, checked) =>
-                                onUpdateFlag(conn.edgeId, flag, checked)
+                            <IconButton
+                              ariaLabel='Edit action button'
+                              color='gray'
+                              size='xs'
+                              type='button'
+                              variant='ghost'
+                              icon={
+                                editingId === conn.edgeId
+                                  ? 'lucide:chevron-up'
+                                  : 'lucide:pencil'
+                              }
+                              tooltip={
+                                editingId === conn.edgeId ? 'Close' : 'Edit'
+                              }
+                              onClick={() =>
+                                setEditingId(
+                                  editingId === conn.edgeId
+                                    ? null
+                                    : conn.edgeId,
+                                )
                               }
                             />
+                            <IconButton
+                              ariaLabel='Delete connection route'
+                              className='text-red-9'
+                              color='red'
+                              icon='lucide:trash-2'
+                              size='xs'
+                              tooltip='Remove this action button'
+                              type='button'
+                              variant='ghost'
+                              onClick={() => onDeleteEdge(conn.edgeId)}
+                            />
+                          </div>
+
+                          {(conn.remarks ||
+                            conn.confirm ||
+                            conn.passwordAccess ||
+                            conn.signature) &&
+                          editingId !== conn.edgeId ? (
+                            <div className='flex flex-wrap gap-1.5'>
+                              {conn.confirm && (
+                                <RouteTag label='Asks to confirm' />
+                              )}
+                              {conn.remarks && (
+                                <RouteTag label='Asks for remarks' />
+                              )}
+                              {conn.passwordAccess && (
+                                <RouteTag label='Asks for password' />
+                              )}
+                              {conn.signature && (
+                                <RouteTag label='Asks for signature' />
+                              )}
+                            </div>
+                          ) : null}
+
+                          {editingId === conn.edgeId && (
+                            <>
+                              <div className='animate-in fade-in slide-in-from-top-1 grid grid-cols-2 gap-3 pt-1 duration-300'>
+                                <div className='space-y-1.5'>
+                                  <div className='text-12 font-medium text-gray-12'>
+                                    Action Button Label
+                                  </div>
+                                  <InputSelect
+                                    className='bg-surface'
+                                    options={dynamicActions}
+                                    placeholder='Select or type action...'
+                                    rightSectionIcon='lucide:chevrons-up-down'
+                                    searchable
+                                    creatable={
+                                      !isQualifyAgent &&
+                                      !isConditionNode &&
+                                      !isApAgent &&
+                                      !isFtpAgent
+                                    }
+                                    value={
+                                      dynamicActions.find(
+                                        (o) => o.name === conn.action,
+                                      ) ||
+                                      (conn.action
+                                        ? { id: -1, name: conn.action }
+                                        : null)
+                                    }
+                                    onChange={(val) => {
+                                      if (val) {
+                                        onUpdateAction(conn.edgeId, val.name)
+                                      }
+                                    }}
+                                  />
+                                </div>
+
+                                <div className='space-y-1.5'>
+                                  <div className='text-12 font-medium text-gray-12'>
+                                    Target Destination Step
+                                  </div>
+                                  <InputSelect
+                                    className='bg-surface'
+                                    options={targetNodeOptions}
+                                    placeholder='Select target step...'
+                                    rightSectionIcon='lucide:chevrons-up-down'
+                                    searchable
+                                    value={
+                                      targetNodeOptions.find(
+                                        (o) =>
+                                          String(o.id) ===
+                                          String(conn.targetId),
+                                      ) || null
+                                    }
+                                    onChange={(val) => {
+                                      if (val) {
+                                        onUpdateTarget(
+                                          conn.edgeId,
+                                          String(val.id),
+                                        )
+                                      }
+                                    }}
+                                  />
+                                </div>
+                              </div>
+
+                              <ButtonColorPicker
+                                value={conn.buttonColor || 'primary'}
+                                onChange={(color) =>
+                                  onUpdateColor(conn.edgeId, color)
+                                }
+                              />
+
+                              {isManualUser && (
+                                <FlagTiles
+                                  values={conn}
+                                  onChange={(flag, checked) =>
+                                    onUpdateFlag(conn.edgeId, flag, checked)
+                                  }
+                                />
+                              )}
+                            </>
                           )}
                         </>
                       )}
-                    </>
-                  )}
-                </SortableConnectionCard>
-              ))}
-            </div>
-          </SortableContext>
-        </DndContext>
-      ) : (
-        <div className='py-4 text-center'>
-          <p className='text-12 text-gray-8 italic'>
-            No outgoing connections from this node.
-          </p>
-        </div>
-      )}
-
-      <div>
-        {!isAddingRoute ? (
-          <button
-            className='flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-gray-5 text-13 font-medium text-primary-10 transition-colors hover:border-primary-6 hover:bg-primary-1 active:bg-primary-2'
-            type='button'
-            onClick={() => setIsAddingRoute(true)}
-          >
-            <Icon className='size-4' name='lucide:plus' />
-            Add action button
-          </button>
-        ) : (
-          <div className='animate-in fade-in space-y-3 rounded-xl border border-gray-4 bg-surface p-4 shadow-sm duration-200'>
-            <div className='flex items-center justify-between text-14 font-semibold text-gray-13'>
-              <span>New action button</span>
-              <IconButton
-                ariaLabel='Cancel'
-                color='gray'
-                icon='lucide:x'
-                size='xs'
-                type='button'
-                variant='ghost'
-                onClick={() => setIsAddingRoute(false)}
-              />
-            </div>
-
-            <div className='space-y-1.5'>
-              <div className='text-12 font-medium text-gray-12'>
-                1. Button text
-              </div>
-              <InputSelect
-                className='bg-surface'
-                options={dynamicActions}
-                placeholder='Select or type action (e.g. Approve, Reject)...'
-                rightSectionIcon='lucide:chevrons-up-down'
-                creatable
-                searchable
-                value={
-                  dynamicActions.find((o) => o.name === newAction) ||
-                  (newAction ? { id: -1, name: newAction } : null)
-                }
-                onChange={(val) => {
-                  if (val) setNewAction(val.name)
-                }}
-              />
-            </div>
-
-            <div className='space-y-1.5'>
-              <div className='text-12 font-medium text-gray-12'>
-                2. Button style
-              </div>
-              <ButtonColorPicker value={newColor} onChange={setNewColor} />
-            </div>
-
-            <div className='space-y-1.5'>
-              <div className='text-12 font-medium text-gray-12'>
-                3. Send the request to
-              </div>
-              <InputSelect
-                className='bg-surface'
-                options={targetNodeOptions}
-                placeholder='Select target step...'
-                rightSectionIcon='lucide:chevrons-up-down'
-                searchable
-                value={
-                  targetNodeOptions.find(
-                    (o) => String(o.id) === String(newTargetId),
-                  ) || null
-                }
-                onChange={(val) => {
-                  if (val) setNewTargetId(String(val.id))
-                }}
-              />
-            </div>
-
-            {isManualUser && (
-              <div className='space-y-1.5'>
-                <div className='text-12 font-medium text-gray-12'>
-                  4. When they press it, ask for
+                    </SortableConnectionCard>
+                  ))}
                 </div>
-                <FlagTiles
-                  values={newFlags}
-                  onChange={(flag, checked) =>
-                    setNewFlags((prev) => ({ ...prev, [flag]: checked }))
-                  }
-                />
+              </SortableContext>
+            </DndContext>
+          ) : (
+            <div className='py-4 text-center'>
+              <p className='text-12 text-gray-8 italic'>
+                No outgoing connections from this node.
+              </p>
+            </div>
+          )}
+
+          <div>
+            {!isAddingRoute ? (
+              <button
+                className='flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-gray-5 text-13 font-medium text-primary-10 transition-colors hover:border-primary-6 hover:bg-primary-1 active:bg-primary-2'
+                type='button'
+                onClick={() => setIsAddingRoute(true)}
+              >
+                <Icon className='size-4' name='lucide:plus' />
+                Add action button
+              </button>
+            ) : (
+              <div className='animate-in fade-in space-y-3 rounded-xl border border-gray-4 bg-surface p-4 shadow-sm duration-200'>
+                <div className='flex items-center justify-between text-14 font-semibold text-gray-13'>
+                  <span>New action button</span>
+                  <IconButton
+                    ariaLabel='Cancel'
+                    color='gray'
+                    icon='lucide:x'
+                    size='xs'
+                    type='button'
+                    variant='ghost'
+                    onClick={() => setIsAddingRoute(false)}
+                  />
+                </div>
+
+                <div className='space-y-1.5'>
+                  <div className='text-12 font-medium text-gray-12'>
+                    1. Button text
+                  </div>
+                  <InputSelect
+                    className='bg-surface'
+                    options={dynamicActions}
+                    placeholder='Select or type action (e.g. Approve, Reject)...'
+                    rightSectionIcon='lucide:chevrons-up-down'
+                    creatable
+                    searchable
+                    value={
+                      dynamicActions.find((o) => o.name === newAction) ||
+                      (newAction ? { id: -1, name: newAction } : null)
+                    }
+                    onChange={(val) => {
+                      if (val) setNewAction(val.name)
+                    }}
+                  />
+                </div>
+
+                <div className='space-y-1.5'>
+                  <div className='text-12 font-medium text-gray-12'>
+                    2. Button style
+                  </div>
+                  <ButtonColorPicker value={newColor} onChange={setNewColor} />
+                </div>
+
+                <div className='space-y-1.5'>
+                  <div className='text-12 font-medium text-gray-12'>
+                    3. Send the request to
+                  </div>
+                  <InputSelect
+                    className='bg-surface'
+                    options={targetNodeOptions}
+                    placeholder='Select target step...'
+                    rightSectionIcon='lucide:chevrons-up-down'
+                    searchable
+                    value={
+                      targetNodeOptions.find(
+                        (o) => String(o.id) === String(newTargetId),
+                      ) || null
+                    }
+                    onChange={(val) => {
+                      if (val) setNewTargetId(String(val.id))
+                    }}
+                  />
+                </div>
+
+                {isManualUser && (
+                  <div className='space-y-1.5'>
+                    <div className='text-12 font-medium text-gray-12'>
+                      4. When they press it, ask for
+                    </div>
+                    <FlagTiles
+                      values={newFlags}
+                      onChange={(flag, checked) =>
+                        setNewFlags((prev) => ({ ...prev, [flag]: checked }))
+                      }
+                    />
+                  </div>
+                )}
+
+                {
+                  <div className='animate-in fade-in flex items-center gap-2.5 rounded-xl bg-gray-1 px-3 py-2.5 text-13 duration-200'>
+                    <span className='text-gray-10'>Preview:</span>
+                    <span
+                      className={cn(
+                        'max-w-[40%] truncate rounded-lg px-3 py-1 font-semibold text-white',
+                        BUTTON_COLOR_OPTIONS.find((o) => o.id === newColor)
+                          ?.swatchClass,
+                      )}
+                    >
+                      {newAction || 'Action'}
+                    </span>
+                    <Icon
+                      className='size-4 shrink-0 text-gray-8'
+                      name='lucide:arrow-right'
+                    />
+                    <span className='min-w-0 truncate font-semibold text-gray-13'>
+                      {(() => {
+                        const target = nodes.find((n) => n.id === newTargetId)
+                        const kind = getStepKind(target?.data)
+                        const name = String(target?.data?.label || '')
+                        if (!name) return 'Choose a step'
+                        return kind && kindLabels[kind]
+                          ? `${name} (${kindLabels[kind]})`
+                          : name
+                      })()}
+                    </span>
+                  </div>
+                }
+
+                <div className='flex items-center justify-end gap-2 pt-1'>
+                  <Button
+                    color='gray'
+                    size='md'
+                    variant='outline'
+                    onClick={() => setIsAddingRoute(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    color='primary'
+                    disabled={!newTargetId || !newAction}
+                    size='md'
+                    variant='solid'
+                    onClick={() => {
+                      if (!newTargetId || !newAction) return
+                      const targetNode = nodes.find((n) => n.id === newTargetId)
+                      const handles = computeHandlesForNodes(node, targetNode)
+                      const edgeId = `e-${node.id}-${newTargetId}-${Date.now()}`
+                      updateEdges((eds) => [
+                        ...eds,
+                        {
+                          data: {
+                            action: newAction,
+                            proceedAction: newAction,
+                            // Same keys the route card edits; unset color means Primary.
+                            ...(newColor !== 'primary' && {
+                              buttonColor: newColor,
+                            }),
+                            ...(isManualUser &&
+                              Object.fromEntries(
+                                Object.entries(newFlags).filter(([, on]) => on),
+                              )),
+                          },
+                          id: edgeId,
+                          source: node.id,
+                          sourceHandle: handles.sourceHandle,
+                          target: newTargetId,
+                          targetHandle: handles.targetHandle,
+                          type: 'custom',
+                        },
+                      ])
+                      setIsAddingRoute(false)
+                      setNewAction('Submit')
+                      setNewTargetId('')
+                      setNewColor('primary')
+                      setNewFlags(NO_ROUTE_FLAGS)
+                    }}
+                  >
+                    Add button
+                  </Button>
+                </div>
               </div>
             )}
-
-            {
-              <div className='animate-in fade-in flex items-center gap-2.5 rounded-xl bg-gray-1 px-3 py-2.5 text-13 duration-200'>
-                <span className='text-gray-10'>Preview:</span>
-                <span
-                  className={cn(
-                    'max-w-[40%] truncate rounded-lg px-3 py-1 font-semibold text-white',
-                    BUTTON_COLOR_OPTIONS.find((o) => o.id === newColor)
-                      ?.swatchClass,
-                  )}
-                >
-                  {newAction || 'Action'}
-                </span>
-                <Icon
-                  className='size-4 shrink-0 text-gray-8'
-                  name='lucide:arrow-right'
-                />
-                <span className='min-w-0 truncate font-semibold text-gray-13'>
-                  {(() => {
-                    const target = nodes.find((n) => n.id === newTargetId)
-                    const kind = getStepKind(target?.data)
-                    const name = String(target?.data?.label || '')
-                    if (!name) return 'Choose a step'
-                    return kind && kindLabels[kind]
-                      ? `${name} (${kindLabels[kind]})`
-                      : name
-                  })()}
-                </span>
-              </div>
-            }
-
-            <div className='flex items-center justify-end gap-2 pt-1'>
-              <Button
-                color='gray'
-                size='md'
-                variant='outline'
-                onClick={() => setIsAddingRoute(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                color='primary'
-                disabled={!newTargetId || !newAction}
-                size='md'
-                variant='solid'
-                onClick={() => {
-                  if (!newTargetId || !newAction) return
-                  const targetNode = nodes.find((n) => n.id === newTargetId)
-                  const handles = computeHandlesForNodes(node, targetNode)
-                  const edgeId = `e-${node.id}-${newTargetId}-${Date.now()}`
-                  updateEdges((eds) => [
-                    ...eds,
-                    {
-                      data: {
-                        action: newAction,
-                        proceedAction: newAction,
-                        // Same keys the route card edits; unset color means Primary.
-                        ...(newColor !== 'primary' && {
-                          buttonColor: newColor,
-                        }),
-                        ...(isManualUser &&
-                          Object.fromEntries(
-                            Object.entries(newFlags).filter(([, on]) => on),
-                          )),
-                      },
-                      id: edgeId,
-                      source: node.id,
-                      sourceHandle: handles.sourceHandle,
-                      target: newTargetId,
-                      targetHandle: handles.targetHandle,
-                      type: 'custom',
-                    },
-                  ])
-                  setIsAddingRoute(false)
-                  setNewAction('Submit')
-                  setNewTargetId('')
-                  setNewColor('primary')
-                  setNewFlags(NO_ROUTE_FLAGS)
-                }}
-              >
-                Add button
-              </Button>
-            </div>
           </div>
-        )}
-      </div>
+        </>
+      )}
     </div>
   )
 

@@ -162,8 +162,10 @@ export default function AgentChecksEditor({
               ) : null}
               <IconButton
                 ariaLabel={t`Delete check`}
+                color='primary'
                 icon='lucide:trash-2'
                 size='sm'
+                variant='ghost'
                 onClick={() => setDeleteIndex(i)}
               />
             </div>

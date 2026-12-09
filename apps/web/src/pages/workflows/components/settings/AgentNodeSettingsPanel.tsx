@@ -51,6 +51,7 @@ import AgentToolsSection from './common/AgentToolsSection'
 import AgentVersionsPanel from './common/AgentVersionsPanel'
 import ConnectionsRouting from './common/ConnectionsRouting'
 import AgentRunPanel from './common/run-panel/AgentRunPanel'
+import AgentTestView from './common/run-panel/AgentTestView'
 import SettingCard from './common/SettingCard'
 import SettingsSection from './common/SettingsSection'
 
@@ -702,19 +703,22 @@ export default function AgentNodeSettingsPanel({
         activeTab={activeTab}
         chrome={chrome}
         edited={edited}
+        focused={isTest}
         issues={issuesForShell}
         subtitle={subtitle}
         tabs={tabs}
         footerActions={
-          <Button
-            color='gray'
-            disabled={!agent.agentSlug}
-            icon='lucide:flask-conical'
-            variant='outline'
-            onClick={() => setActiveTab(isTest ? 'setup' : 'test')}
-          >
-            {isTest ? t`Back to settings` : t`Test`}
-          </Button>
+          // In the Test view "Back to settings" sits at the top of the body, as in the design.
+          isTest ? undefined : (
+            <Button
+              color='gray'
+              disabled={!agent.agentSlug}
+              icon='lucide:flask-conical'
+              label={t`Test`}
+              variant='outline'
+              onClick={() => setActiveTab('test')}
+            />
+          )
         }
         onTabChange={setActiveTab}
       >
@@ -881,13 +885,7 @@ export default function AgentNodeSettingsPanel({
         )}
 
         {isTest && (
-          <PanelCard
-            description={t`Uses your unsaved changes. Nothing is saved or sent.`}
-            icon='lucide:flask-conical'
-            title={t`Try it on a document`}
-          >
-            <AgentRunPanel node={node} />
-          </PanelCard>
+          <AgentTestView node={node} onBack={() => setActiveTab('setup')} />
         )}
       </NodePanelShell>
     )

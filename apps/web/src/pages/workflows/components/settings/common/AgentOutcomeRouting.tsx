@@ -89,7 +89,7 @@ export function AgentOutcomeRoutingView({
             {t`Outcome routes`}
           </span>
           <span className='text-11 leading-tight text-gray-9'>
-            {t`Pick the route each agent result follows. Add routes in the list below first.`}
+            {t`Pick the route each agent result follows. Connect this step to the next steps on the canvas first.`}
           </span>
         </div>
       </div>
@@ -99,7 +99,7 @@ export function AgentOutcomeRoutingView({
           className='rounded-lg bg-orange-2 px-3 py-2 text-12 text-orange-11'
           data-testid='agent-no-routes'
         >
-          {t`This step has no outgoing routes yet.`}
+          {t`This step has no outgoing routes yet. Connect it to the next step on the canvas.`}
         </p>
       ) : null}
 
