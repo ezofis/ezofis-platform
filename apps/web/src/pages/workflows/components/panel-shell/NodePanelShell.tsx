@@ -69,7 +69,19 @@ export default function NodePanelShell<TabId extends string>({
         <div className='flex items-center gap-3'>
           <StepIcon icon={chrome.icon} iconColor={chrome.iconColor} />
           <div className='flex min-w-0 flex-1 flex-col gap-0.5'>
-            <StepTitle title={chrome.title} onRename={chrome.onRename} />
+            <div className='flex min-w-0 items-center gap-1.5'>
+              <StepTitle title={chrome.title} onRename={chrome.onRename} />
+              {/* Ready is a small badge by the title; only problems get the full-width banner. */}
+              {!firstIssue && (
+                <span
+                  className='animate-in fade-in flex shrink-0 items-center gap-1 rounded-full border border-green-6 bg-green-2 px-2 py-0.5 text-12 font-medium text-green-11'
+                  title={t`This step is ready to run`}
+                >
+                  <Icon className='size-3.5' name='lucide:circle-check' />
+                  {t`Ready`}
+                </span>
+              )}
+            </div>
             <span className='truncate text-12 text-gray-10'>{subtitle}</span>
           </div>
           <div className='flex shrink-0 items-center gap-0.5'>
@@ -126,12 +138,7 @@ export default function NodePanelShell<TabId extends string>({
             <span className='flex-1'>{issueText}</span>
             <span className='font-semibold underline'>{t`Fix it`}</span>
           </button>
-        ) : (
-          <div className='animate-in fade-in flex items-center gap-2.5 rounded-lg border border-green-6 bg-green-2 px-3 py-2.5 text-13 font-medium text-green-11'>
-            <Icon className='size-4.5 shrink-0' name='lucide:circle-check' />
-            <span>{t`This step is ready to run`}</span>
-          </div>
-        )}
+        ) : null}
       </header>
 
       <div className='shrink-0 border-b border-gray-3'>
