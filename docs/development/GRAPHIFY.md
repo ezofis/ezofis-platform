@@ -8,7 +8,10 @@ How we use it in this repo:
 
 - **Source code only.** Code is parsed locally with tree-sitter. Nothing is sent to any API, and no key is needed.
   `.graphifyignore` also skips docs, images and generated files.
-- **Manual only.** Claude uses the graph only when you type `/graphify …`. There are no hooks and no always-on rules.
+- **Claude uses it for lookups by itself.** A rule in `CLAUDE.md` tells Claude to run `graphify def / callers /
+  outline / importers / tests` before grep when it needs to find code, so you can keep typing tasks in plain
+  English ("fix this issue", "check this log"). There are no hooks and nothing is blocked: if your graph is
+  missing, Claude just searches as usual. The `/graphify` skill itself stays manual.
 - **Each developer builds their own graph.** `graphify-out/` is in `.gitignore`, so your graph matches your
   branch and nobody gets merge conflicts on it.
 - Do **not** use Graphify Cloud or the hosted MCP (`api.graphify.com`). They would send our code outside.
@@ -54,7 +57,11 @@ On Windows set `$env:GRAPHIFY_BACKEND = "none"` first. That makes sure no AI mod
 
 ## Use it in Claude Code
 
-Type `/graphify` with a question, for example:
+Just give your task as usual, for example "Portal page shows another company's data, please fix" or paste an
+error log. When Claude needs to find code, it uses the graph first (see the rule in `CLAUDE.md`). Keep the graph
+fresh with `graphify update .` after `git pull`, or Claude will miss new code.
+
+You can also ask directly with `/graphify` and a question:
 
 - `/graphify who calls _with_supplier_verdict`
 - `/graphify where is PortalService.GetAsync defined`
