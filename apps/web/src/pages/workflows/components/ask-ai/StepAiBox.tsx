@@ -8,9 +8,9 @@ import AiBrandIcon from '@/components/common/AiBrandIcon'
 import cn from '@/utils/cn'
 import type { PanelIssue } from '../panel-shell/types'
 import useWorkflowStore from '../../stores/useWorkflowStore'
-import showNotConnected from './showNotConnected'
 import BuilderConfirm from './BuilderConfirm'
 import LoadingLine from './LoadingLine'
+import showNotConnected from './showNotConnected'
 import useApplyAnswer from './useApplyAnswer'
 import useAssistantChat, { type ChatTurn } from './useAssistantChat'
 
@@ -82,7 +82,7 @@ export default function StepAiBox<TabId extends string>({
         type='button'
         onClick={onToggle}
       >
-        <span className='flex size-7 shrink-0 items-center justify-center rounded-lg border border-wf-ai/30 bg-surface'>
+        <span className='flex size-8 shrink-0 items-center justify-center rounded-lg border border-wf-ai/30 bg-wf-ai-tint'>
           <AiBrandIcon className='size-4' variant='outline-teal' />
         </span>
         <span className='flex min-w-0 flex-1 flex-col'>
@@ -108,46 +108,41 @@ export default function StepAiBox<TabId extends string>({
 
       {isOpen && (
         <div className='animate-in fade-in flex flex-col gap-2.5 border-t border-wf-ai/20 px-3.5 py-3 duration-200'>
-          {suggestions.length ? (
-            suggestions.map((issue) => (
-              <div
-                className='flex flex-col gap-2 rounded-lg border border-orange-6 bg-orange-1 p-2.5'
-                key={issue.message}
-              >
-                <span className='text-13 text-gray-12 first-letter:uppercase'>
-                  {issue.message}
-                </span>
-                <div className='flex gap-2'>
-                  <Button
-                    className='bg-wf-ai-text hover:bg-wf-ai-text/90'
-                    color='primary'
-                    size='xs'
-                    onClick={() => onFix(issue.tab)}
-                  >
-                    {t`Show me`}
-                  </Button>
-                  <Button
-                    color='gray'
-                    size='xs'
-                    variant='ghost'
-                    onClick={() => onDismiss(issue.message)}
-                  >
-                    {t`Not now`}
-                  </Button>
-                </div>
+          {/* Only suggestions show here; with none, the box holds just the ask field. */}
+          {suggestions.map((issue) => (
+            <div
+              className='flex flex-col gap-2 rounded-lg border border-orange-6 bg-orange-1 p-2.5'
+              key={issue.message}
+            >
+              <span className='text-13 text-gray-12 first-letter:uppercase'>
+                {issue.message}
+              </span>
+              <div className='flex gap-2'>
+                <Button
+                  className='bg-wf-ai-text hover:bg-wf-ai-text/90'
+                  color='primary'
+                  size='xs'
+                  onClick={() => onFix(issue.tab)}
+                >
+                  {t`Show me`}
+                </Button>
+                <Button
+                  color='gray'
+                  size='xs'
+                  variant='ghost'
+                  onClick={() => onDismiss(issue.message)}
+                >
+                  {t`Not now`}
+                </Button>
               </div>
-            ))
-          ) : (
-            <span className='rounded-lg border border-wf-line bg-wf-surface px-3 py-2.5 text-13 text-wf-ink'>
-              {t`Setup looks good.`}
-            </span>
-          )}
+            </div>
+          ))}
 
           {turns.length > 0 && (
             <div className='flex flex-col gap-2'>
               {/* One scrolling conversation; the newest answer at the bottom. */}
               <div
-                className='flex max-h-60 flex-col gap-3 overflow-y-auto rounded-lg border border-wf-ai/30 bg-wf-ai-tint/40 p-2.5'
+                className='flex max-h-72 flex-col gap-4 overflow-y-auto py-1'
                 ref={endRef}
               >
                 {turns.map((turn) => (
@@ -207,13 +202,11 @@ function StepTurn({ turn }: { turn: ChatTurn }) {
   const applier = useApplyAnswer()
   const answer = turn.answer
   return (
-    <div className='flex flex-col gap-1.5'>
-      <span className='self-end text-11 font-semibold text-gray-9'>{t`You`}</span>
-      <span className='self-end rounded-lg bg-primary-1 px-2 py-1 text-12 text-primary-11'>
+    // Same look as the chat at the bottom of the canvas: the question as a bubble on the
+    // right, the answer beside the AI mark, and no "You" / "EZOFIS AI" labels.
+    <div className='flex flex-col gap-3'>
+      <span className='max-w-[85%] self-end rounded-xl rounded-br-sm bg-primary-1 px-3 py-1.5 text-13 text-primary-11'>
         {turn.question}
-      </span>
-      <span className='mt-1 text-11 font-bold tracking-wide text-wf-ai-text uppercase'>
-        {t`EZOFIS AI`}
       </span>
       {!answer ? (
         <LoadingLine
@@ -225,67 +218,86 @@ function StepTurn({ turn }: { turn: ChatTurn }) {
           ]}
         />
       ) : (
-        <>
-          {answer.title && (
-            <span className='text-13 font-semibold text-gray-13'>
-              {answer.title}
-            </span>
-          )}
-          {answer.lead && (
-            <span className='text-12 leading-relaxed text-gray-11'>
-              {answer.lead}
-            </span>
-          )}
-          {answer.items.map((item) => (
-            <span
-              key={item.key}
-              className={cn(
-                'flex flex-col gap-0.5 rounded-md border px-2 py-1.5 text-12',
-                item.tone === 'warn'
-                  ? 'border-orange-6 bg-orange-1'
-                  : 'border-gray-3 bg-surface',
-              )}
-            >
-              <span className='font-semibold text-gray-13'>{item.title}</span>
-              {item.text && <span className='text-gray-10'>{item.text}</span>}
-              {item.fixes?.map((fix) => (
-                <span className='text-gray-11' key={fix.setting}>
-                  {fix.setting}: {fix.old} → {fix.next}
-                </span>
-              ))}
-            </span>
-          ))}
-          {answer.builder && (
-            <BuilderConfirm builder={answer.builder} size='xs' />
-          )}
-          {!answer.builder && answer.applyLabel && (
-            <Button
-              className='self-start'
-              color='primary'
-              disabled={applier.applying || applier.done}
-              leftSection={
-                <Icon
-                  className={cn('size-3.5', applier.applying && 'animate-spin')}
-                  name={
-                    applier.done
-                      ? 'lucide:check'
-                      : applier.applying
-                        ? 'lucide:loader-circle'
-                        : 'lucide:check-check'
-                  }
-                />
-              }
-              size='xs'
-              onClick={() => answer && applier.apply(answer)}
-            >
-              {applier.done
-                ? t`Applied`
-                : applier.applying
-                  ? t`Applying…`
-                  : t`Apply`}
-            </Button>
-          )}
-        </>
+        <div className='animate-in fade-in slide-in-from-bottom-1 flex items-start gap-2.5 duration-300'>
+          <span
+            className={cn(
+              'flex size-8 shrink-0 items-center justify-center rounded-lg border',
+              applier.done
+                ? 'border-green-5 bg-green-2 text-green-11'
+                : 'border-wf-ai/30 bg-wf-ai-tint',
+            )}
+          >
+            {applier.done ? (
+              <Icon className='size-4' name='lucide:check' />
+            ) : (
+              <AiBrandIcon className='size-4' variant='outline-teal' />
+            )}
+          </span>
+          <div className='flex min-w-0 flex-1 flex-col gap-1.5 pt-1'>
+            {answer.title && (
+              <span className='text-13 font-semibold text-gray-13'>
+                {answer.title}
+              </span>
+            )}
+            {answer.lead && (
+              <span className='text-13 leading-relaxed text-gray-10'>
+                {answer.lead}
+              </span>
+            )}
+            {answer.items.map((item) => (
+              <span
+                key={item.key}
+                className={cn(
+                  'flex flex-col gap-0.5 rounded-md border px-2 py-1.5 text-12',
+                  item.tone === 'warn'
+                    ? 'border-orange-6 bg-orange-1'
+                    : 'border-gray-3 bg-surface',
+                )}
+              >
+                <span className='font-semibold text-gray-13'>{item.title}</span>
+                {item.text && <span className='text-gray-10'>{item.text}</span>}
+                {item.fixes?.map((fix) => (
+                  <span className='text-gray-11' key={fix.setting}>
+                    {fix.setting}: {fix.old} → {fix.next}
+                  </span>
+                ))}
+              </span>
+            ))}
+            {answer.builder && (
+              <BuilderConfirm builder={answer.builder} size='xs' />
+            )}
+            {!answer.builder && answer.applyLabel && (
+              <Button
+                className='self-start'
+                color='primary'
+                disabled={applier.applying || applier.done}
+                size='xs'
+                leftSection={
+                  <Icon
+                    className={cn(
+                      'size-3.5',
+                      applier.applying && 'animate-spin',
+                    )}
+                    name={
+                      applier.done
+                        ? 'lucide:check'
+                        : applier.applying
+                          ? 'lucide:loader-circle'
+                          : 'lucide:check-check'
+                    }
+                  />
+                }
+                onClick={() => answer && applier.apply(answer)}
+              >
+                {applier.done
+                  ? t`Applied`
+                  : applier.applying
+                    ? t`Applying…`
+                    : t`Apply`}
+              </Button>
+            )}
+          </div>
+        </div>
       )}
     </div>
   )

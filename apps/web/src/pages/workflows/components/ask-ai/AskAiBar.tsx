@@ -7,12 +7,12 @@ import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import cn from '@/utils/cn'
+import type { BuilderAction } from './builderActions'
 import useAskAiStore from '../../stores/useAskAiStore'
 import useWorkflowStore from '../../stores/useWorkflowStore'
 import { orderSteps, routeAskQuestion } from '../../utils/askAi'
 import { countStepIssues, getStepKind } from '../../utils/stepIssues'
 import useStepKindHints from '../nodes/useStepKindHints'
-import type { BuilderAction } from './builderActions'
 import BuilderConfirm from './BuilderConfirm'
 import LoadingLine from './LoadingLine'
 import useApplyAnswer from './useApplyAnswer'
@@ -29,12 +29,12 @@ export interface Answer {
   title: string
   /** Primary action; every one ends in the "not connected yet" toast. */
   applyLabel?: string
-  /** EZOFIS AI's changes behind applyLabel, and the design version they were made on. */
-  changes?: Record<string, unknown>[]
-  /** Canvas changes EZOFIS AI proposes; run after the user confirms. */
-  builder?: { actions: BuilderAction[]; danger: boolean; title: string }
   /** The API's check refused the suggested change; the reason is in the items. */
   blocked?: boolean
+  /** Canvas changes EZOFIS AI proposes; run after the user confirms. */
+  builder?: { actions: BuilderAction[]; danger: boolean; title: string }
+  /** EZOFIS AI's changes behind applyLabel, and the design version they were made on. */
+  changes?: Record<string, unknown>[]
   etag?: string
   fixQuestion?: string
   /** A preview of where new steps would go. */
@@ -307,77 +307,41 @@ export default function AskAiBar() {
   return (
     <div className='pointer-events-none absolute inset-x-0 bottom-5 z-20 flex justify-center px-20'>
       <div className='pointer-events-auto flex w-full max-w-[660px] flex-col overflow-hidden rounded-2xl border border-wf-line bg-surface shadow-lg'>
-        {isOpen && (
-          <div className='animate-in fade-in slide-in-from-bottom-2 flex max-h-[min(460px,55vh)] flex-col gap-3 overflow-y-auto border-b border-gray-3 p-4 duration-200'>
-            {turnCount ? (
-              <>
-                <div className='flex items-center gap-2'>
-                  <span className='flex-1 text-11 font-bold tracking-wide text-wf-ai-text uppercase'>
-                    {t`EZOFIS AI`}
-                  </span>
-                  <IconButton
-                    ariaLabel={t`Close Ask AI`}
-                    color='gray'
-                    icon='lucide:x'
-                    tooltip={t`Close`}
-                    variant='ghost'
-                    onClick={close}
-                  />
-                </div>
-                {chat.turns.map((turn) => (
-                  <AnswerView
-                    key={`${turn.id}-${turn.answer || turn.failed ? 'done' : 'wait'}`}
-                    waiting={!turn.answer && !turn.failed}
-                    answer={answerOf(turn)}
-                    question={turn.question}
-                    onAsk={send}
-                    onOpenStep={openStep}
-                  />
-                ))}
-                <div ref={endRef} />
-              </>
-            ) : (
-              <>
-                <div className='flex items-start gap-3'>
-                  <span className='flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary-2'>
-                    <AiBrandIcon className='size-5' variant='outline-teal' />
-                  </span>
-                  <div className='flex min-w-0 flex-1 flex-col gap-0.5'>
-                    <span className='font-poppins text-15 font-semibold text-gray-13'>
-                      {t`What would you like to do?`}
-                    </span>
-                    <span className='text-13 text-gray-10'>
-                      {t`Ask in plain words. I can explain this workflow, find what is missing, or plan new steps. Nothing changes until you apply it.`}
-                    </span>
-                  </div>
-                  <IconButton
-                    ariaLabel={t`Close Ask AI`}
-                    color='gray'
-                    icon='lucide:x'
-                    tooltip={t`Close`}
-                    variant='ghost'
-                    onClick={close}
-                  />
-                </div>
-                <div className='flex flex-wrap gap-2'>
-                  {chips.map((chip) => (
-                    <button
-                      key={chip.label}
-                      type='button'
-                      className={cn(
-                        'rounded-full border px-3 py-1.5 text-12 font-medium transition-colors duration-150 active:scale-[0.98]',
-                        chip.warn
-                          ? 'border-orange-5 bg-wf-warning-bg text-wf-warning hover:bg-orange-3'
-                          : 'border-wf-line bg-wf-surface text-wf-label hover:bg-gray-2',
-                      )}
-                      onClick={() => send(chip.label)}
-                    >
-                      {chip.label}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
+        {/* As in the design: answers sit above the input; the quick questions stay under it. */}
+        {isOpen && turnCount > 0 && (
+          <div className='animate-in fade-in slide-in-from-bottom-2 flex max-h-[min(460px,55vh)] flex-col border-b border-gray-3 duration-200'>
+            {/* One title for the conversation, as in the design; answers carry no title of their own. */}
+            <div className='flex items-center gap-2.5 border-b border-wf-ai/20 bg-wf-ai-tint/40 py-2.5 pr-2.5 pl-4'>
+              <div className='flex min-w-0 flex-1 flex-col'>
+                <span className='text-14 font-semibold text-gray-13'>
+                  {t`EZOFIS AI`}
+                </span>
+                <span className='truncate text-12 text-gray-10'>
+                  {t`Knows this workflow · ${name}`}
+                </span>
+              </div>
+              <IconButton
+                ariaLabel={t`Close Ask AI`}
+                color='gray'
+                icon='lucide:x'
+                tooltip={t`Close`}
+                variant='ghost'
+                onClick={close}
+              />
+            </div>
+            <div className='flex flex-col gap-4 overflow-y-auto p-4'>
+              {chat.turns.map((turn) => (
+                <AnswerView
+                  answer={answerOf(turn)}
+                  key={`${turn.id}-${turn.answer || turn.failed ? 'done' : 'wait'}`}
+                  question={turn.question}
+                  waiting={!turn.answer && !turn.failed}
+                  onAsk={send}
+                  onOpenStep={openStep}
+                />
+              ))}
+              <div ref={endRef} />
+            </div>
           </div>
         )}
 
@@ -388,7 +352,7 @@ export default function AskAiBar() {
             send(draft)
           }}
         >
-          <span className='flex size-8 shrink-0 items-center justify-center rounded-lg bg-wf-ai-tint'>
+          <span className='flex size-8 shrink-0 items-center justify-center rounded-lg border border-wf-ai/30 bg-wf-ai-tint'>
             <AiBrandIcon className='size-4' variant='outline-teal' />
           </span>
           <input
@@ -422,7 +386,7 @@ export default function AskAiBar() {
             variant='solid'
           />
         </form>
-        {!isOpen && (
+        {!(isOpen && turnCount > 0) && (
           <div className='flex flex-wrap gap-1.5 px-2.5 pb-2.5'>
             {chips.slice(0, 3).map((chip) => (
               <button
@@ -449,16 +413,16 @@ export default function AskAiBar() {
 function AnswerView({
   answer,
   question,
+  waiting = false,
   onAsk,
   onOpenStep,
-  waiting = false,
 }: {
   answer: Answer
   question: string
-  onAsk: (text: string) => void
-  onOpenStep: (node: Node) => void
   /** EZOFIS AI is still answering: keep the working lines on screen. */
   waiting?: boolean
+  onAsk: (text: string) => void
+  onOpenStep: (node: Node) => void
 }) {
   const { t } = useLingui()
   // Show the AI working through its steps first, then the answer.
@@ -477,12 +441,8 @@ function AnswerView({
   const working = waiting || phase < answer.ops.length
   return (
     <div className='flex flex-col gap-3'>
-      <span className='self-end text-11 font-semibold text-gray-9'>{t`You`}</span>
-      <span className='-mt-2 max-w-[80%] self-end rounded-xl rounded-br-sm bg-primary-1 px-3 py-1.5 text-13 text-primary-11'>
+      <span className='max-w-[80%] self-end rounded-xl rounded-br-sm bg-primary-1 px-3 py-1.5 text-13 text-primary-11'>
         {question}
-      </span>
-      <span className='text-11 font-bold tracking-wide text-wf-ai-text uppercase'>
-        {t`EZOFIS AI`}
       </span>
 
       {working && (
@@ -501,33 +461,43 @@ function AnswerView({
           <div className='flex items-start gap-3'>
             <span
               className={cn(
-                'flex size-6 shrink-0 items-center justify-center rounded-md',
-                answer.done ? 'bg-green-2 text-green-11' : 'bg-wf-ai-tint',
+                'flex size-8 shrink-0 items-center justify-center rounded-lg border',
+                // As in the design: the green tick only once a change is applied; every answer else shows the AI mark.
+                applier.done
+                  ? 'border-green-5 bg-green-2 text-green-11'
+                  : 'border-wf-ai/30 bg-wf-ai-tint',
               )}
             >
-              {answer.done ? (
-                <Icon className='size-3.5' name='lucide:check' />
+              {applier.done ? (
+                <Icon className='size-4' name='lucide:check' />
               ) : (
-                <AiBrandIcon className='size-3.5' variant='outline-teal' />
+                <AiBrandIcon className='size-4' variant='outline-teal' />
               )}
             </span>
-            <div className='flex min-w-0 flex-1 flex-col gap-2'>
-              <div className='flex flex-wrap gap-1.5'>
-                {answer.meta.map((m) => (
-                  <span
-                    className='rounded-full border border-wf-ai/30 bg-wf-ai-tint px-2 py-0.5 text-11 font-medium text-wf-ai-text'
-                    key={m}
-                  >
-                    {m}
-                  </span>
-                ))}
-              </div>
-              <span className='mt-1 text-15 font-semibold text-gray-13'>
-                {answer.title}
-              </span>
-              <span className='text-13 leading-relaxed text-gray-10'>
-                {answer.lead}
-              </span>
+            {/* Empty parts are left out, so a plain reply lines up with its icon. */}
+            <div className='flex min-w-0 flex-1 flex-col gap-1.5 pt-0.5'>
+              {answer.meta.length > 0 && (
+                <div className='mb-0.5 flex flex-wrap gap-1.5'>
+                  {answer.meta.map((m) => (
+                    <span
+                      className='rounded-full border border-wf-ai/30 bg-wf-ai-tint px-2 py-0.5 text-11 font-medium text-wf-ai-text'
+                      key={m}
+                    >
+                      {m}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {answer.title && (
+                <span className='text-15 font-semibold text-gray-13'>
+                  {answer.title}
+                </span>
+              )}
+              {answer.lead && (
+                <span className='text-13 leading-relaxed text-gray-10'>
+                  {answer.lead}
+                </span>
+              )}
             </div>
           </div>
 
@@ -658,6 +628,7 @@ function AnswerView({
                 <Button
                   color='primary'
                   disabled={applier.applying || applier.done}
+                  size='sm'
                   leftSection={
                     <Icon
                       className={cn(
@@ -673,7 +644,6 @@ function AnswerView({
                       }
                     />
                   }
-                  size='sm'
                   onClick={() => applier.apply(answer)}
                 >
                   {applier.done
