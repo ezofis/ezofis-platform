@@ -9,7 +9,7 @@ it ``errored`` (it is never silently skipped).
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Collection, Mapping, Optional, Sequence
 
 from app.agent_builder.validators.engine import (
@@ -141,5 +141,12 @@ class ValidatorSet:
 
     def run(self, output: Mapping[str, Any], context: Optional[EvalContext] = None) -> ValidationReport:
         activation = self.engine.activation(self.schema.bind(output), context)
-        results = tuple(evaluate_validator(self.engine, cv, activation)[0] for cv in self.validators)
-        return ValidationReport(results)
+        results = []
+        for cv in self.validators:
+            if context is not None:
+                context.notes.clear()
+            r = evaluate_validator(self.engine, cv, activation)[0]
+            if r.outcome == FAILED and context is not None and context.notes:
+                r = replace(r, message="\n".join([r.message, *context.notes]))
+            results.append(r)
+        return ValidationReport(tuple(results))

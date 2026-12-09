@@ -9,6 +9,7 @@ from typing import Any, Awaitable, Callable, Optional
 
 from jsonschema import Draft202012Validator
 
+from app.agent_builder.run_facts import RunFacts
 from app.agent_builder.contracts import ValidationContext, Validator
 from app.agent_builder.definition import AgentDefinition
 
@@ -34,6 +35,9 @@ class ToolContext:
     rule_ids: Optional[frozenset] = None  # rule_keys of the resolved rule books
     # filled by tools
     called_tools: set[str] = field(default_factory=set)  # tools that returned a result (not an error) in this run
+    # Documents listed in the prompt but not included, and the pages read_document has returned of each (see run_facts)
+    by_reference: set[str] = field(default_factory=set)
+    pages_read: dict[str, set[int]] = field(default_factory=dict)
     # What each tool returned in this run (results, not errors; newest last, at most TOOL_RESULTS_KEPT per tool): read by
     # submit_output to fill output fields marked ``from_tool`` (see schema_info.from_tool_fields).
     tool_results: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
@@ -57,6 +61,7 @@ class ToolContext:
         return ValidationContext(
             agent=self.definition.agent, inputs=self.inputs, lookup=_lookup,
             tenant_id=getattr(self.repo, "tenant_id", None), rule_ids=self.rule_ids, tables=frozenset(self.tables),
+            run=RunFacts(self.documents, self.by_reference, self.pages_read),
         )
 
 

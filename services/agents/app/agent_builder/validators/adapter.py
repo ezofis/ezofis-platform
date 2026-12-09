@@ -50,7 +50,7 @@ class CelValidator:
     # ------------------------------------------------------------------ helpers
     @staticmethod
     def _eval_context(context: ValidationContext, lookup: Optional[Callable[[str, Any], Any]]) -> EvalContext:
-        return EvalContext(tenant_id=context.tenant_id, lookup_tables=lookup, rule_ids=context.rule_ids)
+        return EvalContext(tenant_id=context.tenant_id, lookup_tables=lookup, rule_ids=context.rule_ids, run=context.run)
 
     async def _prefetching(self, context: ValidationContext, evaluate: Callable[[EvalContext], Any]) -> Any:
         """Run ``evaluate(eval_context)`` until no lookup row is missing from the prefetch cache."""
