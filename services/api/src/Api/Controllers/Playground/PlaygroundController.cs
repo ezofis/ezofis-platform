@@ -255,7 +255,8 @@ public sealed class PlaygroundController : ControllerBase
     {
         var oauth = HttpContext.RequestServices.GetService<Microsoft.Extensions.Options.IOptions<SaaSApp.Api.Services.OAuth.OAuthOptions>>()?.Value;
         var url = oauth?.ResourceUri ?? _configuration["Mcp:PublicUrl"]?.Trim().TrimEnd('/');
-        return Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps ? url : null;
+        // https only, except a local MCP server on this machine (development).
+        return Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || (u.Scheme == Uri.UriSchemeHttp && u.IsLoopback)) ? url : null;
     }
 
     /// <summary>The site the caller used, e.g. https://dev.ezofis.com (nginx and Azure pass the scheme in X-Forwarded-Proto).</summary>

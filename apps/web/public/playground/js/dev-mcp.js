@@ -39,10 +39,16 @@
         }
         const metaUrl = await signInUrl();
         const byHost = /(^|\.)cloud\.ezofis\.com$/i.test(window.location.hostname) ? SERVER_URL : NONPROD_URL;
+        const url = (info && info.mcpServerUrl) || metaUrl || byHost;
+        // A developer running the MCP server on this machine (services/mcp, Mcp:PublicUrl = http://localhost:8100/mcp).
+        const localServer = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\//i.test(url);
         return {
-            url: (info && info.mcpServerUrl) || metaUrl || byHost,
-            signIn: !!((info && info.mcpSignIn) || metaUrl) || isLocal,
-            local: isLocal
+            url: url,
+            // Locally without an MCP server the setup points at dev, where sign-in works; a local server takes keys only
+            // unless the local API has OAuth on.
+            signIn: localServer ? !!(info && info.mcpSignIn) : (!!((info && info.mcpSignIn) || metaUrl) || isLocal),
+            local: isLocal,
+            localServer: localServer
         };
     }
 

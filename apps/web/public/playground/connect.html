@@ -244,6 +244,9 @@
     M.server().then((s) => {
         oauthOn = s.signIn;
         serverUrl = s.url;
+        if (s.localServer) {
+            $('localNote').innerHTML = 'You are using the MCP server on this machine (<span class="mono">' + D.esc(s.url) + '</span>). Start it with the <b>platform-mcp</b> launch entry, make an MCP key below and put it in <span class="mono">EZOFIS_MCP_KEY</span>. Sign-in with EZOFIS needs OAuth, which is off locally.';
+        }
         $('localNote').hidden = !s.local;
         render();
     });
