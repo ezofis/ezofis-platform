@@ -32,14 +32,17 @@ export default function LoadingLine({
       aria-live='polite'
       className='flex items-center gap-2.5 text-13 text-gray-11'
     >
-      <span className='flex size-8 shrink-0 items-center justify-center rounded-lg border border-wf-ai/30 bg-wf-ai-tint'>
-        <AiBrandIcon className='size-4 animate-pulse' variant='outline-teal' />
+      <span className='flex size-6 shrink-0 items-center justify-center'>
+        <AiBrandIcon
+          className='size-5 animate-pulse'
+          variant='outline-purple'
+        />
       </span>
       <span className='animate-in fade-in duration-300' key={at}>
         {steps[at]}
       </span>
       <Icon
-        className='size-3.5 animate-spin text-wf-ai-text'
+        className='size-3.5 animate-spin text-wf-brand-deep'
         name='lucide:loader-circle'
       />
     </div>

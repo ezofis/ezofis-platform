@@ -167,7 +167,7 @@ export default function AgentInstructionSection({
               />
               <div className='flex items-center gap-2'>
                 <Button
-                  className='border-wf-ai/30 bg-wf-ai-tint text-wf-ai-text hover:bg-wf-ai-tint'
+                  className='border-wf-brand/30 bg-wf-brand-tint text-wf-brand-deep hover:bg-wf-brand-tint'
                   disabled={!canImprove || busy}
                   label={busy ? t`Improving...` : t`Improve with AI`}
                   leftSection={<AiBrandIcon className='size-3.5' />}

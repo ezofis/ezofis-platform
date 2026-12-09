@@ -5,7 +5,7 @@ export type StepTagTone =
   'ai' | 'brand' | 'error' | 'neutral' | 'success' | 'warning'
 
 const tone: Record<StepTagTone, string> = {
-  ai: 'bg-wf-ai-tint text-wf-ai-text',
+  ai: 'bg-wf-brand-tint text-wf-brand-deep',
   brand: 'bg-wf-brand-tint text-wf-brand',
   error: 'bg-wf-error-bg text-wf-error',
   neutral: 'bg-wf-neutral-bg text-wf-neutral',

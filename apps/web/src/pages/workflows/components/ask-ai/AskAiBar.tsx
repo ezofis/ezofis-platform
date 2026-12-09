@@ -311,7 +311,7 @@ export default function AskAiBar() {
         {isOpen && turnCount > 0 && (
           <div className='animate-in fade-in slide-in-from-bottom-2 flex max-h-[min(460px,55vh)] flex-col border-b border-gray-3 duration-200'>
             {/* One title for the conversation, as in the design; answers carry no title of their own. */}
-            <div className='flex items-center gap-2.5 border-b border-wf-ai/20 bg-wf-ai-tint/40 py-2.5 pr-2.5 pl-4'>
+            <div className='flex items-center gap-2.5 border-b border-wf-brand/20 bg-wf-brand-tint/40 py-2.5 pr-2.5 pl-4'>
               <div className='flex min-w-0 flex-1 flex-col'>
                 <span className='text-14 font-semibold text-gray-13'>
                   {t`EZOFIS AI`}
@@ -352,8 +352,8 @@ export default function AskAiBar() {
             send(draft)
           }}
         >
-          <span className='flex size-8 shrink-0 items-center justify-center rounded-lg border border-wf-ai/30 bg-wf-ai-tint'>
-            <AiBrandIcon className='size-4' variant='outline-teal' />
+          <span className='flex size-6 shrink-0 items-center justify-center'>
+            <AiBrandIcon className='size-5' variant='outline-purple' />
           </span>
           <input
             aria-label={t`Ask EZOFIS AI`}
@@ -377,7 +377,7 @@ export default function AskAiBar() {
           )}
           <IconButton
             ariaLabel={t`Send`}
-            className='bg-wf-ai-text text-white hover:bg-wf-ai-text/90 disabled:bg-wf-ai-text/35 disabled:text-white'
+            className='bg-wf-brand-deep text-white hover:bg-wf-brand-deep/90 disabled:bg-wf-brand-deep/35 disabled:text-white'
             color='primary'
             disabled={!draft.trim()}
             icon='lucide:arrow-right'
@@ -461,17 +461,15 @@ function AnswerView({
           <div className='flex items-start gap-3'>
             <span
               className={cn(
-                'flex size-8 shrink-0 items-center justify-center rounded-lg border',
+                'flex size-8 shrink-0 items-center justify-center',
                 // As in the design: the green tick only once a change is applied; every answer else shows the AI mark.
-                applier.done
-                  ? 'border-green-5 bg-green-2 text-green-11'
-                  : 'border-wf-ai/30 bg-wf-ai-tint',
+                applier.done ? 'text-green-11' : '',
               )}
             >
               {applier.done ? (
                 <Icon className='size-4' name='lucide:check' />
               ) : (
-                <AiBrandIcon className='size-4' variant='outline-teal' />
+                <AiBrandIcon className='size-5' variant='outline-purple' />
               )}
             </span>
             {/* Empty parts are left out, so a plain reply lines up with its icon. */}
@@ -480,7 +478,7 @@ function AnswerView({
                 <div className='mb-0.5 flex flex-wrap gap-1.5'>
                   {answer.meta.map((m) => (
                     <span
-                      className='rounded-full border border-wf-ai/30 bg-wf-ai-tint px-2 py-0.5 text-11 font-medium text-wf-ai-text'
+                      className='rounded-full border border-wf-brand/30 bg-wf-brand-tint px-2 py-0.5 text-11 font-medium text-wf-brand-deep'
                       key={m}
                     >
                       {m}

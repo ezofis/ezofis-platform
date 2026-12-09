@@ -65,10 +65,10 @@ export default function ApInvoiceSwitchCard({ node }: { node: Node }) {
   }
 
   return (
-    <section className='flex shrink-0 flex-col gap-3 rounded-xl border border-wf-ai/30 bg-wf-ai-tint p-4'>
+    <section className='flex shrink-0 flex-col gap-3 rounded-xl border border-wf-brand/30 bg-wf-brand-tint p-4'>
       <div className='flex items-start gap-3'>
-        <span className='flex size-8 shrink-0 items-center justify-center rounded-lg border border-wf-ai/30 bg-surface'>
-          <AiBrandIcon className='size-4' variant='outline-teal' />
+        <span className='flex size-8 shrink-0 items-center justify-center rounded-lg border border-wf-brand/30 bg-wf-brand-tint'>
+          <AiBrandIcon className='size-4' variant='outline-purple' />
         </span>
         <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
           <span className='text-14 font-semibold text-wf-ink'>

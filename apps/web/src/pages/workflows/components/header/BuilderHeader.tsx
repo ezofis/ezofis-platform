@@ -540,14 +540,14 @@ function AskAiButton() {
       type='button'
       className={cn(
         'flex size-9 items-center justify-center rounded-lg border transition-colors duration-150 active:scale-[0.95]',
-        // Light teal tint, as in the design; a stronger border shows it is open.
+        // Purple AI icon in a light purple square; a stronger border shows it is open.
         isOpen
-          ? 'border-wf-ai bg-wf-ai-tint text-wf-ai-text'
-          : 'border-wf-ai/30 bg-wf-ai-tint text-wf-ai-text hover:border-wf-ai/60',
+          ? 'border-wf-brand bg-wf-brand-tint'
+          : 'border-wf-brand/30 bg-wf-brand-tint hover:border-wf-brand/60',
       )}
       onClick={toggle}
     >
-      <AiBrandIcon className='size-4' variant='outline-teal' />
+      <AiBrandIcon className='size-4' variant='outline-purple' />
     </button>
   )
 }

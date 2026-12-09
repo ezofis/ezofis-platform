@@ -75,21 +75,21 @@ export default function StepAiBox<TabId extends string>({
   }
 
   return (
-    <section className='flex shrink-0 flex-col overflow-hidden rounded-xl border border-wf-ai/30 bg-surface'>
+    <section className='flex shrink-0 flex-col overflow-hidden rounded-xl border border-wf-brand/30 bg-surface'>
       <button
         aria-expanded={isOpen}
-        className='flex items-center gap-2.5 bg-wf-ai-tint/60 px-3.5 py-2.5 text-left transition-colors duration-150 hover:bg-wf-ai-tint active:bg-wf-ai-tint'
+        className='flex items-center gap-2.5 bg-wf-brand-tint/60 px-3.5 py-2.5 text-left transition-colors duration-150 hover:bg-wf-brand-tint active:bg-wf-brand-tint'
         type='button'
         onClick={onToggle}
       >
-        <span className='flex size-8 shrink-0 items-center justify-center rounded-lg border border-wf-ai/30 bg-wf-ai-tint'>
-          <AiBrandIcon className='size-4' variant='outline-teal' />
+        <span className='flex size-6 shrink-0 items-center justify-center'>
+          <AiBrandIcon className='size-5' variant='outline-purple' />
         </span>
         <span className='flex min-w-0 flex-1 flex-col'>
           <span className='text-13 font-semibold text-gray-13'>
             {t`EZOFIS AI`}
           </span>
-          <span className='truncate text-12 text-wf-ai-text'>
+          <span className='truncate text-12 text-wf-brand-deep'>
             {suggestions.length
               ? suggestions.length === 1
                 ? t`1 suggestion for this step`
@@ -100,14 +100,14 @@ export default function StepAiBox<TabId extends string>({
         <Icon
           name='lucide:chevron-down'
           className={cn(
-            'size-4 text-wf-ai-text transition-transform duration-200',
+            'size-4 text-wf-brand-deep transition-transform duration-200',
             isOpen && 'rotate-180',
           )}
         />
       </button>
 
       {isOpen && (
-        <div className='animate-in fade-in flex flex-col gap-2.5 border-t border-wf-ai/20 px-3.5 py-3 duration-200'>
+        <div className='animate-in fade-in flex flex-col gap-2.5 border-t border-wf-brand/20 px-3.5 py-3 duration-200'>
           {/* Only suggestions show here; with none, the box holds just the ask field. */}
           {suggestions.map((issue) => (
             <div
@@ -119,7 +119,7 @@ export default function StepAiBox<TabId extends string>({
               </span>
               <div className='flex gap-2'>
                 <Button
-                  className='bg-wf-ai-text hover:bg-wf-ai-text/90'
+                  className='bg-wf-brand-deep hover:bg-wf-brand-deep/90'
                   color='primary'
                   size='xs'
                   onClick={() => onFix(issue.tab)}
@@ -180,7 +180,7 @@ export default function StepAiBox<TabId extends string>({
             )}
             <IconButton
               ariaLabel={t`Send`}
-              className='bg-wf-ai-text text-white hover:bg-wf-ai-text/90 disabled:bg-wf-ai-text/35 disabled:text-white'
+              className='bg-wf-brand-deep text-white hover:bg-wf-brand-deep/90 disabled:bg-wf-brand-deep/35 disabled:text-white'
               color='primary'
               disabled={!draft.trim()}
               icon='lucide:arrow-up'
@@ -221,16 +221,14 @@ function StepTurn({ turn }: { turn: ChatTurn }) {
         <div className='animate-in fade-in slide-in-from-bottom-1 flex items-start gap-2.5 duration-300'>
           <span
             className={cn(
-              'flex size-8 shrink-0 items-center justify-center rounded-lg border',
-              applier.done
-                ? 'border-green-5 bg-green-2 text-green-11'
-                : 'border-wf-ai/30 bg-wf-ai-tint',
+              'flex size-8 shrink-0 items-center justify-center',
+              applier.done ? 'text-green-11' : '',
             )}
           >
             {applier.done ? (
               <Icon className='size-4' name='lucide:check' />
             ) : (
-              <AiBrandIcon className='size-4' variant='outline-teal' />
+              <AiBrandIcon className='size-5' variant='outline-purple' />
             )}
           </span>
           <div className='flex min-w-0 flex-1 flex-col gap-1.5 pt-1'>
