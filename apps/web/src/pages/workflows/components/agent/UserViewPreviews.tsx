@@ -4,57 +4,7 @@ import { useStore } from '@xyflow/react'
 import { useState } from 'react'
 import Badge from '@/components/base/Badge'
 import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
-import InputSelect from '@/components/base/inputs/InputSelect'
 import PanelCard from '../panel-shell/PanelCard'
-
-/** The parts of the design's User view the AP Agent has no setting for yet. */
-export function CardFieldsPreview() {
-  const { t } = useLingui()
-  const fields = [
-    { id: 'summary', label: t`Summary`, value: 'summary' },
-    { id: 'insight', label: t`Insight`, value: 'payment_terms_note' },
-    { id: 'amount', label: t`Headline amount`, value: 'invoice_total' },
-    { id: 'score', label: t`Score`, value: 'match_score' },
-  ]
-  const options = [
-    'summary',
-    'payment_terms_note',
-    'invoice_total',
-    'match_score',
-    'vendor_name',
-  ].map((v) => ({ id: v, name: v }))
-  const [values, setValues] = useState<Record<string, string>>(
-    Object.fromEntries(fields.map((f) => [f.id, f.value])),
-  )
-  return (
-    <div className='flex flex-col gap-2 rounded-xl border border-dashed border-gold-7 p-1'>
-      <div className='flex justify-end px-1 pt-1'>
-        <Badge color='gold' label={t`Preview · sample data`} />
-      </div>
-      <PanelCard
-        description={t`Which of the agent's answers fill each part of the card.`}
-        icon='lucide:layout-template'
-        title={t`What the card shows`}
-      >
-        <div className='grid grid-cols-2 gap-2.5'>
-          {fields.map((f) => (
-            <InputSelect
-              key={f.id}
-              label={f.label}
-              options={options}
-              rightSectionIcon='lucide:chevrons-up-down'
-              value={{ id: values[f.id], name: values[f.id] }}
-              onChange={(val) =>
-                val && setValues((v) => ({ ...v, [f.id]: String(val.id) }))
-              }
-            />
-          ))}
-        </div>
-      </PanelCard>
-      <ReasonsCard />
-    </div>
-  )
-}
 
 /** "Who sees the reasons?" as its own preview (the AI agent step). */
 export function ReasonsPreview() {

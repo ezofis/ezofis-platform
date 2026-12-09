@@ -38,12 +38,11 @@ export type AgentRunPanelState = ReturnType<typeof useAgentRunPanel>
  * The trace is read by polling `GET runs/{id}` every 1.5 s until the run finishes (the API has no stream); the steps are stored as the run
  * goes, so the list grows while it runs. An admin additionally gets the full record once, for the raw detail of each step.
  */
-export default function useAgentRunPanel(node: Node, agentSlug?: string) {
+export default function useAgentRunPanel(node: Node) {
   const client = useQueryClient()
   const ctx = useAgentNode(node)
   const { agent } = ctx
-  // A step that is not an Agent step (the AP Agent) names the agent to try instead.
-  const slug = agentSlug || agent.agentSlug
+  const slug = agent.agentSlug
   const openWorkflowId = useWorkflowStore((s) => s.workflowId)
 
   const [mode, setMode] = useState<RunInputMode>('message')
@@ -194,9 +193,6 @@ export default function useAgentRunPanel(node: Node, agentSlug?: string) {
     ticket,
     ticketText,
     versionsLoading: versions.isLoading,
-    /** The agent has no version to run here (not in this organisation's agent builder). */
-    versionsMissing:
-      versions.isError || (versions.isSuccess && choices.length === 0),
     view,
     viewing,
     setChoiceKey,

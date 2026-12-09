@@ -3,35 +3,14 @@ import type { ReactNode } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { useEdges, useStore } from '@xyflow/react'
 import { useRef, useState } from 'react'
-import Button from '@/components/base/button/Button'
 import type { PanelChrome, PanelIssue, PanelTab } from '../panel-shell/types'
-import { useSamplePreviewOn } from '../../stores/useSamplePreviewStore'
-import { ToolPermissionsPreview } from '../agent/AgentExtrasPreviews'
-import {
-  APAgentPreviews,
-  APBuiltInToolsPreview,
-  APOutputMappingPreview,
-  APSetupPreviews,
-} from '../agent/APAgentPreviews'
-import {
-  FailedChecksPreview,
-  McpServersPreview,
-  SamplePreviewSwitch,
-} from '../agent/SamplePreviews'
-import {
-  CardFieldsPreview,
-  ReasonsPreview,
-  RequestPagePicture,
-} from '../agent/UserViewPreviews'
+import { RequestPagePicture } from '../agent/UserViewPreviews'
 import NodePanelShell from '../panel-shell/NodePanelShell'
 import PanelCard from '../panel-shell/PanelCard'
+import ApInvoiceSwitchCard from './ApInvoiceSwitchCard'
 import ConnectionsRouting from './common/ConnectionsRouting'
-import AgentRunPanel from './common/run-panel/AgentRunPanel'
 
-type APTab = 'agent' | 'guardrails' | 'page' | 'setup' | 'test' | 'tools'
-
-/** The agent builder's built-in AP Invoice agent, which the Test button tries. */
-const AP_INVOICE_AGENT = 'ap-invoice'
+type APTab = 'agent' | 'guardrails' | 'page' | 'setup' | 'tools'
 
 interface Props {
   chrome: PanelChrome
@@ -73,7 +52,6 @@ export default function APAgentPanel({
   validationBody,
 }: Props) {
   const { t } = useLingui()
-  const previewOn = useSamplePreviewOn()
   const isPO = invoiceType === 'po'
   const isNonPO = invoiceType === 'non-po'
   const liveEdges = useEdges()
@@ -83,7 +61,6 @@ export default function APAgentPanel({
   const edited = JSON.stringify(data) !== openedDataRef.current
   const routeCount = liveEdges.filter((e) => e.source === node.id).length
   const { isThresholdInvalid, totalWeight, weightCount } = scoringIssues
-  const isTest = activeTab === 'test'
 
   const issues: PanelIssue<APTab>[] = []
   if (weightCount > 0 && totalWeight !== 100)
@@ -135,33 +112,13 @@ export default function APAgentPanel({
       issues={issues}
       subtitle={subtitle}
       tabs={tabs}
-      footerActions={
-        <Button
-          color='gray'
-          icon='lucide:flask-conical'
-          variant='outline'
-          onClick={() => setActiveTab(isTest ? 'setup' : 'test')}
-        >
-          {isTest ? t`Back to settings` : t`Test`}
-        </Button>
-      }
       onTabChange={setActiveTab}
     >
-      {isTest && (
-        <PanelCard
-          description={t`Runs the AP Invoice agent from the agent builder on a sample invoice. Nothing is saved or sent.`}
-          icon='lucide:flask-conical'
-          title={t`Try it on a document`}
-        >
-          <AgentRunPanel agentSlug={AP_INVOICE_AGENT} node={node} />
-        </PanelCard>
-      )}
+      <ApInvoiceSwitchCard node={node} />
 
       {activeTab === 'setup' && (
         <>
-          {previewOn && <APSetupPreviews />}
           <div className='flex flex-col gap-3'>{modeBody}</div>
-          {previewOn && <APOutputMappingPreview />}
           <ConnectionsRouting
             node={node}
             parts={{
@@ -170,13 +127,11 @@ export default function APAgentPanel({
               routing: false,
             }}
           />
-          <SamplePreviewSwitch />
         </>
       )}
 
       {activeTab === 'agent' && (
         <>
-          {previewOn && <APAgentPreviews />}
           {isPO ? (
             <div className='flex flex-col gap-3'>{matchingBody}</div>
           ) : (
@@ -184,7 +139,6 @@ export default function APAgentPanel({
               t`How the agent matches invoices to purchase orders. Shown when Processing Mode on Setup is PO Invoices.`,
             )
           )}
-          <SamplePreviewSwitch />
         </>
       )}
 
@@ -197,17 +151,12 @@ export default function APAgentPanel({
               t`The master forms the agent looks things up in. Shown when Processing Mode on Setup is Non-PO.`,
             )
           )}
-          {previewOn && <APBuiltInToolsPreview />}
-          {previewOn && <McpServersPreview />}
-          {previewOn && <ToolPermissionsPreview />}
-          <SamplePreviewSwitch />
         </>
       )}
 
       {activeTab === 'guardrails' && (
         <>
           <div className='flex flex-col gap-3'>{validationBody}</div>
-          {previewOn && <FailedChecksPreview />}
           <div className='flex flex-col gap-3'>{scoringBody}</div>
         </>
       )}
@@ -215,7 +164,6 @@ export default function APAgentPanel({
       {activeTab === 'page' && (
         <>
           <RequestPagePicture node={node} tabTitle={chrome.title} />
-          {previewOn && <ReasonsPreview />}
           <ConnectionsRouting
             node={node}
             parts={{
@@ -224,8 +172,6 @@ export default function APAgentPanel({
               routing: false,
             }}
           />
-          {previewOn && <CardFieldsPreview />}
-          <SamplePreviewSwitch />
         </>
       )}
 
@@ -246,7 +192,6 @@ export default function APAgentPanel({
           />
         </PanelCard>
       )}
-      {activeTab === 'guardrails' && <SamplePreviewSwitch />}
     </NodePanelShell>
   )
 }

@@ -30,17 +30,10 @@ import AgentSaveTestCase from './AgentSaveTestCase'
  * a test case. A run made here is a test run: it never writes to a ticket. Collapsed trace, plain words; technical details only when the API
  * sends them (Tenant Admin, EZOFIS staff).
  */
-export default function AgentRunPanel({
-  agentSlug,
-  node,
-}: {
-  /** The agent to try when the step is not an Agent step, e.g. `ap-invoice` for the AP Agent. */
-  agentSlug?: string
-  node: Node
-}) {
+export default function AgentRunPanel({ node }: { node: Node }) {
   const { t } = useLingui()
   const status = useAgentBuilderStatus()
-  const p = useAgentRunPanel(node, agentSlug)
+  const p = useAgentRunPanel(node)
   const canRun =
     status.data?.features.testRun !== false &&
     status.data?.permissions.includes('create')
@@ -54,16 +47,6 @@ export default function AgentRunPanel({
   })
   const items = useMemo(() => (p.view ? traceItems(p.view) : []), [p.view])
 
-  // Called for a named agent (the AP Agent's Test), say why nothing can run rather than showing an empty card.
-  if (agentSlug && status.data && (!canRun || p.versionsMissing)) {
-    return (
-      <p className='rounded-lg border border-dashed border-gray-4 bg-gray-1 p-3 text-13 text-gray-11'>
-        {!canRun
-          ? t`Testing agents is not turned on for your organisation, or you can't create agents. Ask your admin to turn on the agent builder.`
-          : t`The ${agentSlug} agent isn't in your agent builder yet, so there is nothing to test. Add it in Agents first.`}
-      </p>
-    )
-  }
   if (!p.slug || !canRun) return null
 
   const runStatus = p.view?.status ?? ''

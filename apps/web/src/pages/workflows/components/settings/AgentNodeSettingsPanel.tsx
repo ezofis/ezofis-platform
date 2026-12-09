@@ -664,7 +664,8 @@ export default function AgentNodeSettingsPanel({
       },
       { id: 'agent', label: t`Agent` },
       { id: 'tools', label: t`Tools` },
-      { count: outgoing.length, id: 'results', label: t`Guardrails` },
+      // No route count: as in the design, Guardrails only gets a badge when something needs fixing.
+      { id: 'results', label: t`Guardrails` },
       { id: 'page', label: t`User view` },
     ]
     const isTest = activeTab === 'test'
