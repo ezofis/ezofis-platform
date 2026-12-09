@@ -328,7 +328,7 @@ public sealed partial class AgentBuilderController : ControllerBase
     // passes the answers through unchanged (snake_case, like publish and rollback).
 
     private static readonly string[] DraftReadSections = { "instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records", "limits", "starter_update", "chat" };
-    private static readonly string[] DraftWriteSections = { "instructions", "skills", "rules", "checks", "formula_tools", "limits", "starter_update", "chat" };
+    private static readonly string[] DraftWriteSections = { "instructions", "skills", "rules", "checks", "formula_tools", "output", "limits", "starter_update", "chat" };
     private const int UsedByMaxItems = 50;
     private const int UsedByMaxWorkflows = 1000;
 

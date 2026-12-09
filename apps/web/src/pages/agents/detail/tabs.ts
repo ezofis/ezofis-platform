@@ -6,6 +6,7 @@ import TryItTab from '../try/TryItTab'
 import UseItTab from '../use/UseItTab'
 import ChecksTab from './editor-tabs/ChecksTab'
 import InstructionsTab from './editor-tabs/InstructionsTab'
+import OutputTab from './editor-tabs/OutputTab'
 import SkillsTab from './editor-tabs/SkillsTab'
 import TablesTab from './editor-tabs/TablesTab'
 import ToolsTab from './editor-tabs/ToolsTab'
@@ -36,6 +37,7 @@ export const AGENT_TABS: AgentTabDef[] = [
   { Component: OverviewTab, icon: 'lucide:layout-dashboard', id: 'overview', label: msg`Overview`, needs: 'view' },
   { Component: TryItTab, icon: 'lucide:play', id: 'try', label: msg`Try it`, needs: 'view' },
   { Component: InstructionsTab, icon: 'lucide:file-text', id: 'instructions', label: msg`Instructions`, needs: 'edit' },
+  { Component: OutputTab, icon: 'lucide:list', id: 'output', label: msg`Output fields`, needs: 'edit' },
   { Component: SkillsTab, icon: 'lucide:book-open', id: 'skills', label: msg`Skills`, needs: 'edit' },
   { Component: TablesTab, icon: 'lucide:table-2', id: 'tables', label: msg`Tables`, needs: 'edit' },
   { Component: ChecksTab, icon: 'lucide:shield-check', id: 'checks', label: msg`Guardrails`, needs: 'edit' },

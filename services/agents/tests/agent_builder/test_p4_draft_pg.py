@@ -102,7 +102,7 @@ async def test_editor_view_has_every_section_and_an_etag(c, pool):
     assert v["etag"].startswith("v1-") and v["pending_draft"] is False and v["head"]["state"] == "published" and v["head"]["live"] is True
     assert v["save"] == {"evaluation_gate": False, "source": "server", "mode": "live", "tenant_value": None, "server_default": False,
                          "gate_off_for_agent": True, "gate_scope": "default"}
-    assert v["writable_sections"] == ["instructions", "skills", "rules", "checks", "formula_tools", "limits", "starter_update"]
+    assert v["writable_sections"] == ["instructions", "skills", "rules", "checks", "formula_tools", "output", "limits", "starter_update"]
     s = v["sections"]
     assert s["instructions"]["text"] == "You qualify requests.\nBe brief."
     assert [x["name"] for x in s["skills"]] == ["tone", "edge-cases"] and s["skills"][1]["mode"] == "on_demand"

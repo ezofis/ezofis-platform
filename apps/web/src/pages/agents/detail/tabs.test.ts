@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 // The registry only references the tab components; stub them so this stays a pure list test.
 vi.mock('./editor-tabs/ChecksTab', () => ({ default: () => null }))
 vi.mock('./editor-tabs/InstructionsTab', () => ({ default: () => null }))
+vi.mock('./editor-tabs/OutputTab', () => ({ default: () => null }))
 vi.mock('./editor-tabs/SkillsTab', () => ({ default: () => null }))
 vi.mock('./editor-tabs/TablesTab', () => ({ default: () => null }))
 vi.mock('./editor-tabs/ToolsTab', () => ({ default: () => null }))
@@ -25,6 +26,7 @@ describe('agent detail tab registry', () => {
       'overview',
       'try',
       'instructions',
+      'output',
       'skills',
       'tables',
       'checks',
@@ -48,6 +50,7 @@ describe('agent detail tab registry', () => {
     const edit = AGENT_TABS.filter((t) => t.needs === 'edit').map((t) => t.id)
     expect(edit).toEqual([
       'instructions',
+      'output',
       'skills',
       'tables',
       'checks',
