@@ -22,6 +22,8 @@ export interface PanelChrome {
 export interface PanelIssue<TabId extends string = string> {
   message: string
   tab: TabId
+  /** The card to scroll to and highlight on "Fix it": a PanelCard's fixId. */
+  spot?: string
 }
 
 export interface PanelTab<TabId extends string = string> {

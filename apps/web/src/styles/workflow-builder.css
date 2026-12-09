@@ -159,3 +159,18 @@
   :is(input, textarea, select, [role='combobox']):focus-visible {
   box-shadow: 0 0 0 4px var(--wf-focus-ring);
 }
+
+/* "Fix it" in a step panel: the card that needs the change glows orange for a moment. */
+@keyframes wf-fix-flash {
+  0%,
+  60% {
+    box-shadow: 0 0 0 3px var(--color-orange-6);
+    border-color: var(--color-orange-8);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+.wf-fix-flash {
+  animation: wf-fix-flash 1.8s ease-out;
+}

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useLingui } from '@lingui/react/macro'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
@@ -59,6 +59,27 @@ export default function NodePanelShell<TabId extends string>({
   const { t } = useLingui()
   // Kept here, not in the tab body, so switching tabs doesn't reset them.
   const [aiOpen, setAiOpen] = useState(true)
+  const panelRef = useRef<HTMLDivElement>(null)
+  /**
+   * "Fix it" opens the issue's tab, then scrolls to the card that needs the
+   * change and highlights it for a moment. Without a marked card it goes to
+   * the tab's first card.
+   */
+  const fixIssue = (issue: PanelIssue<TabId>) => {
+    onTabChange(issue.tab)
+    window.setTimeout(() => {
+      const panel = panelRef.current
+      if (!panel) return
+      const target =
+        (issue.spot &&
+          panel.querySelector<HTMLElement>(`[data-fix-id="${issue.spot}"]`)) ||
+        panel.querySelector<HTMLElement>('section:not([data-ai-box])')
+      if (!target) return
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      target.classList.add('wf-fix-flash')
+      window.setTimeout(() => target.classList.remove('wf-fix-flash'), 1800)
+    }, 120)
+  }
   const [aiDismissed, setAiDismissed] = useState<string[]>([])
   const firstIssue = issues[0]
   const firstMessage = firstIssue?.message ?? ''
@@ -142,7 +163,7 @@ export default function NodePanelShell<TabId extends string>({
           <button
             className='animate-in fade-in flex items-center gap-2.5 rounded-lg border border-orange-6 bg-orange-2 px-3 py-2.5 text-left text-13 font-medium text-orange-11 transition-colors duration-200 hover:bg-orange-3 active:scale-[0.99]'
             type='button'
-            onClick={() => onTabChange(firstIssue.tab)}
+            onClick={() => fixIssue(firstIssue)}
           >
             <Icon className='size-4.5 shrink-0' name='lucide:triangle-alert' />
             <span className='flex-1'>{issueText}</span>
@@ -157,7 +178,7 @@ export default function NodePanelShell<TabId extends string>({
         <Tabs
           color='primary'
           listClassName='flex-nowrap gap-1 overflow-x-auto px-3 [scrollbar-width:none]'
-          tabClassName='h-11 !px-2.5 whitespace-nowrap text-wf-body data-[active]:!text-wf-brand data-[active]:font-semibold'
+          tabClassName='h-11 !px-2.5 whitespace-nowrap !text-wf-ink data-[active]:!text-wf-brand data-[active]:font-semibold'
           value={activeTab}
           onChange={(value) => value && onTabChange(value as TabId)}
         >
@@ -194,6 +215,7 @@ export default function NodePanelShell<TabId extends string>({
       <div
         className='animate-in fade-in flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto bg-surface-muted p-5 duration-200'
         key={activeTab}
+        ref={panelRef}
         role='tabpanel'
       >
         <NewStepCard />
@@ -203,7 +225,7 @@ export default function NodePanelShell<TabId extends string>({
             isOpen={aiOpen}
             issues={issues}
             onDismiss={(message) => setAiDismissed((d) => [...d, message])}
-            onFix={onTabChange}
+            onFix={fixIssue}
             onToggle={() => setAiOpen((o) => !o)}
           />
         )}

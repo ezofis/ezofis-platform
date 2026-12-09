@@ -322,11 +322,11 @@ export default function AskAiBar() {
                 </span>
               </div>
               {/* Clear starts a new conversation; it replaces the old "+" button by the input. */}
-              <IconButton
-                ariaLabel={t`Clear the chat`}
+              <Button
                 color='gray'
-                icon='lucide:eraser'
-                tooltip={t`Clear the chat and start a new conversation`}
+                label={t`Clear`}
+                size='sm'
+                title={t`Clear the chat and start a new conversation`}
                 variant='ghost'
                 onClick={chat.reset}
               />
@@ -458,19 +458,12 @@ function AnswerView({
       {!working && (
         <div className='animate-in fade-in slide-in-from-bottom-1 flex flex-col gap-3 duration-300'>
           <div className='flex items-start gap-3'>
-            <span
-              className={cn(
-                'flex size-8 shrink-0 items-center justify-center',
-                // As in the design: the green tick only once a change is applied; every answer else shows the AI mark.
-                applier.done ? 'text-green-11' : '',
-              )}
-            >
-              {applier.done ? (
+            {/* Answers carry no AI mark; only an applied change shows the green tick. */}
+            {applier.done && (
+              <span className='flex size-8 shrink-0 items-center justify-center text-green-11'>
                 <Icon className='size-4' name='lucide:check' />
-              ) : (
-                <AiBrandIcon className='size-5' variant='outline-purple' />
-              )}
-            </span>
+              </span>
+            )}
             {/* Empty parts are left out, so a plain reply lines up with its icon. */}
             <div className='flex min-w-0 flex-1 flex-col gap-1.5 pt-0.5'>
               {answer.meta.length > 0 && (

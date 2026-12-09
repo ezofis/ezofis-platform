@@ -9,6 +9,8 @@ interface Props {
   /** Shown at the right of the title, e.g. an Edit or "+ Add" button. */
   action?: ReactNode
   description?: string
+  /** Names the card for "Fix it", which scrolls to it and highlights it. */
+  fixId?: string
   /** Help text behind the "?" next to the title. */
   hint?: string
   /** Kept for callers; the design's cards have no title icon. */
@@ -23,11 +25,15 @@ export default function PanelCard({
   action,
   children,
   description,
+  fixId,
   hint,
   title,
 }: Props) {
   return (
-    <section className='animate-in fade-in slide-in-from-bottom-1 flex shrink-0 flex-col gap-3 rounded-xl border border-wf-line bg-surface p-4 text-wf-ink duration-200'>
+    <section
+      className='animate-in fade-in slide-in-from-bottom-1 flex shrink-0 flex-col gap-3 rounded-xl border border-wf-line bg-surface p-4 text-wf-ink duration-200'
+      data-fix-id={fixId}
+    >
       <div className='flex flex-col gap-1.5'>
         <div
           className={cn(

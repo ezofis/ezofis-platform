@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
-import AiBrandIcon from '@/components/common/AiBrandIcon'
 import cn from '@/utils/cn'
 import type { PanelIssue } from '../panel-shell/types'
 import useWorkflowStore from '../../stores/useWorkflowStore'
@@ -20,7 +19,7 @@ interface Props<TabId extends string> {
   isOpen: boolean
   issues: PanelIssue<TabId>[]
   onDismiss: (message: string) => void
-  onFix: (tab: TabId) => void
+  onFix: (issue: PanelIssue<TabId>) => void
   onToggle: () => void
 }
 
@@ -75,16 +74,16 @@ export default function StepAiBox<TabId extends string>({
   }
 
   return (
-    <section className='flex shrink-0 flex-col overflow-hidden rounded-xl border border-wf-brand/30 bg-surface'>
+    <section
+      className='flex shrink-0 flex-col overflow-hidden rounded-xl border border-wf-brand/30 bg-surface'
+      data-ai-box
+    >
       <button
         aria-expanded={isOpen}
         className='flex items-center gap-2.5 bg-wf-brand-tint/60 py-2.5 pr-2.5 pl-3.5 text-left transition-colors duration-150 hover:bg-wf-brand-tint active:bg-wf-brand-tint'
         type='button'
         onClick={onToggle}
       >
-        <span className='flex size-6 shrink-0 items-center justify-center'>
-          <AiBrandIcon className='size-5' variant='outline-purple' />
-        </span>
         <span className='flex min-w-0 flex-1 flex-col gap-px'>
           <span className='text-13 font-semibold text-gray-13'>
             {t`EZOFIS AI`}
@@ -122,7 +121,7 @@ export default function StepAiBox<TabId extends string>({
                   className='bg-wf-brand hover:bg-wf-brand/90'
                   color='primary'
                   size='xs'
-                  onClick={() => onFix(issue.tab)}
+                  onClick={() => onFix(issue)}
                 >
                   {t`Show me`}
                 </Button>
@@ -219,18 +218,11 @@ function StepTurn({ turn }: { turn: ChatTurn }) {
         />
       ) : (
         <div className='animate-in fade-in slide-in-from-bottom-1 flex items-start gap-2.5 duration-300'>
-          <span
-            className={cn(
-              'flex size-8 shrink-0 items-center justify-center',
-              applier.done ? 'text-green-11' : '',
-            )}
-          >
-            {applier.done ? (
+          {applier.done && (
+            <span className='flex size-8 shrink-0 items-center justify-center text-green-11'>
               <Icon className='size-4' name='lucide:check' />
-            ) : (
-              <AiBrandIcon className='size-5' variant='outline-purple' />
-            )}
-          </span>
+            </span>
+          )}
           <div className='flex min-w-0 flex-1 flex-col gap-1.5 pt-1'>
             {answer.title && (
               <span className='text-13 font-semibold text-gray-13'>

@@ -90,6 +90,14 @@ const toTemplateJsonString = (value: unknown): string => {
   return ''
 }
 
+/** The card "Fix it" scrolls to for each issue; every People issue goes to "Who". */
+const ISSUE_SPOTS: Partial<Record<HumanTaskIssueCode, string>> = {
+  noRoutes: 'routes',
+  pdfTemplateInvalid: 'pdfTemplate',
+  sla: 'deadline',
+  subWorkflowMissing: 'subWorkflow',
+}
+
 export default function ManualUserSettingsPanel({
   chrome,
   node: initialNode,
@@ -572,7 +580,11 @@ export default function ManualUserSettingsPanel({
     outgoingRouteCount,
     slaError,
     usesPdfTemplate: isManualUser,
-  }).map((issue) => ({ message: issueMessages[issue.code], tab: issue.tab }))
+  }).map((issue) => ({
+    message: issueMessages[issue.code],
+    spot: ISSUE_SPOTS[issue.code] ?? 'who',
+    tab: issue.tab,
+  }))
   // The start step also needs the workflow's form or folder, set in Workflow settings.
   const startIssues: PanelIssue<HumanTaskTab>[] = !isStart
     ? []
@@ -727,6 +739,7 @@ export default function ManualUserSettingsPanel({
         {activeTab === 'people' && (
           <>
             <PanelCard
+              fixId='who'
               icon='lucide:users'
               action={
                 <AddWhoButton
@@ -815,6 +828,7 @@ export default function ManualUserSettingsPanel({
         {showDeadline && (
           <PanelCard
             description={t`Set a time limit, and who to remind or hand it to when it runs out.`}
+            fixId='deadline'
             icon='lucide:timer'
             title={t`How long do they have?`}
           >
@@ -836,6 +850,7 @@ export default function ManualUserSettingsPanel({
             {isManualUser && (
               <PanelCard
                 description={t`Generate a PDF from a template when this step starts.`}
+                fixId='pdfTemplate'
                 icon='lucide:file-json'
                 title={t`Generate PDF from a template`}
               >
@@ -844,6 +859,7 @@ export default function ManualUserSettingsPanel({
             )}
             <PanelCard
               description={t`Create a linked request in another published workflow.`}
+              fixId='subWorkflow'
               icon='lucide:git-branch-plus'
               title={t`Start another workflow?`}
             >
@@ -856,6 +872,7 @@ export default function ManualUserSettingsPanel({
         {activeTab === 'routes' && (
           <PanelCard
             description={t`The buttons the person sees on this step, and where each one sends the request.`}
+            fixId='routes'
             icon='lucide:git-branch'
             title={t`Action buttons`}
           >
