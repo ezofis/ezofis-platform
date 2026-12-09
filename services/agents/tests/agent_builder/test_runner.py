@@ -259,6 +259,39 @@ async def test_output_text_that_is_not_a_json_object_is_still_rejected(text):
     assert "invalid arguments" in res["error"]
 
 
+async def test_output_json_text_with_raw_line_breaks_is_accepted():
+    # A real line break or tab inside a text value is not strict JSON, but small models write it: still read as the object.
+    repo, vid = await setup()
+    text = '{"summary": "All fine.\n\tChecked twice.", "decision": "ok"}'  # a real line break and tab inside a value
+    runner, fake = make_runner(repo, [tool_turn(("submit_output", {"output": text}))])
+    env = await runner.run_version(vid, INPUTS)
+    assert env["status"] == "succeeded" and env["output"] == {"summary": "All fine.\n\tChecked twice.", "decision": "ok"}
+    assert "repair" not in kinds(repo, env) and fake.calls == 1
+
+
+async def test_output_json_text_that_breaks_tells_the_model_where():
+    repo, vid = await setup()
+    broken = json.dumps(GOOD)[:-1] + ' "extra" 1}'  # a missing comma near the end
+    runner, fake = make_runner(repo, [tool_turn(("submit_output", {"output": broken})), submit(GOOD)])
+    env = await runner.run_version(vid, INPUTS)
+    assert env["status"] == "succeeded" and kinds(repo, env).count("repair") == 1
+    err = json.loads(next(m for m in fake.requests[1].messages if m["role"] == "tool")["content"])["error"]
+    assert "output: was sent as text that is not valid JSON (Expecting ',' delimiter at character" in err
+    assert '"extra' in err and "Send output as a JSON object, not as a string." in err
+    notes = [s for s in repo.steps[env["run_id"]] if (s.get("request") or {}).get("event") == "json_text_not_parsed"]
+    info = notes[0]["response"]["not_json"]["output"]
+    assert len(notes) == 1 and info["error"] == "Expecting ',' delimiter" and info["position"] == len(json.dumps(GOOD))
+
+
+def test_unwrap_json_text_args_reports_only_json_looking_text():
+    from app.agent_builder.tools.base import unwrap_json_text_args
+
+    params = {"type": "object", "properties": {"output": {"type": "object"}, "rows": {"type": "array"}}}
+    not_json: dict = {}
+    assert unwrap_json_text_args(params, {"output": "just text", "rows": "  [1, 2"}, not_json) == {}
+    assert list(not_json) == ["rows"] and not_json["rows"]["position"] == 7 and not_json["rows"]["near"] == "[1, 2"
+
+
 def test_unwrap_json_text_args_only_where_the_schema_asks_for_json():
     from app.agent_builder.tools.base import unwrap_json_text_args
 

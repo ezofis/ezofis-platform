@@ -107,12 +107,30 @@ class ToolResult:
 _JSON_KINDS: dict[str, type] = {"object": dict, "array": list}
 
 
-def unwrap_json_text_args(parameters: dict[str, Any], args: dict[str, Any]) -> dict[str, str]:
+def _near(text: str, pos: int, width: int = 30) -> str:
+    """About ``2 * width`` characters around ``pos``, on one line, with ``…`` where text was cut."""
+    start, end = max(0, pos - width), min(len(text), pos + width)
+    piece = " ".join(text[start:end].split())  # one line: line breaks and tabs become spaces
+    return ("…" if start > 0 else "") + piece + ("…" if end < len(text) else "")
+
+
+def json_text_problem(arg: str, info: dict[str, Any]) -> str:
+    """The message the model gets when an object argument was sent as text that is not valid JSON."""
+    return (f"{arg}: was sent as text that is not valid JSON ({info['error']} at character {info['position']}, "
+            f"near {json.dumps(info['near'], ensure_ascii=False)}). Send {arg} as a JSON object, not as a string.")
+
+
+def unwrap_json_text_args(parameters: dict[str, Any], args: dict[str, Any],
+                          not_json: Optional[dict[str, dict[str, Any]]] = None) -> dict[str, str]:
     """Some models (small self-hosted ones above all) send an object or list argument as JSON *text*, for example
     ``{"output": "{\\"decision\\": ...}"}``. When a top-level argument's schema asks for an object (or a list) and the model sent
     text that reads as exactly that, the parsed value replaces the text in ``args``. Anything else is left as it is for the
     schema check: text that is not JSON, JSON of the other kind, and arguments whose schema allows text. Returns
-    {argument: "object" | "array"} for what was unwrapped."""
+    {argument: "object" | "array"} for what was unwrapped.
+
+    Raw line breaks and tabs inside text values are accepted (``strict=False``): small models often write them in long
+    fields. When ``not_json`` is given, text that starts like JSON (``{`` or ``[``) but does not parse is described there as
+    {argument: {"error", "position", "near"}}, so the caller can tell the model where its JSON breaks."""
     props = parameters.get("properties") if isinstance(parameters, dict) else None
     if not isinstance(props, dict):
         return {}
@@ -129,8 +147,10 @@ def unwrap_json_text_args(parameters: dict[str, Any], args: dict[str, Any]) -> d
         if not wanted:
             continue
         try:
-            parsed = json.loads(value)
-        except ValueError:
+            parsed = json.loads(value, strict=False)
+        except json.JSONDecodeError as exc:
+            if not_json is not None and value.lstrip()[:1] in ("{", "["):
+                not_json[key] = {"error": exc.msg, "position": exc.pos, "near": _near(value, exc.pos)}
             continue
         kind = next((k for k in wanted if isinstance(parsed, _JSON_KINDS[k])), None)
         if kind is not None:
@@ -177,13 +197,19 @@ class ToolRegistry:
             return fail(f"arguments are not valid JSON: {exc.msg}")
         if not isinstance(args, dict):
             return fail("arguments must be a JSON object")
-        unwrapped = unwrap_json_text_args(tool.parameters, args)
+        not_json: dict[str, dict[str, Any]] = {}
+        unwrapped = unwrap_json_text_args(tool.parameters, args, not_json)
+        if not_json:
+            ctx.events.append({"kind": "tool_call", "request": {"event": "json_text_not_parsed", "tool": name},
+                               "response": {"not_json": not_json}})
         if unwrapped:
             ctx.events.append({"kind": "tool_call", "request": {"event": "json_text_arguments", "tool": name},
                                "response": {"unwrapped": unwrapped,
                                             "note": "sent as JSON text; read as " + ", ".join(f"{k} ({t})" for k, t in unwrapped.items())}})
         problems = sorted(
-            f"{'.'.join(str(x) for x in e.absolute_path) or 'arguments'}: {e.message}"[:200]
+            json_text_problem(e.absolute_path[0], not_json[e.absolute_path[0]])
+            if len(e.absolute_path) == 1 and e.absolute_path[0] in not_json
+            else f"{'.'.join(str(x) for x in e.absolute_path) or 'arguments'}: {e.message}"[:200]
             for e in Draft202012Validator(tool.parameters).iter_errors(args)
         )
         if problems:
