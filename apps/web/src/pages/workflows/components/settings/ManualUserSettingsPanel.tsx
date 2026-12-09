@@ -49,7 +49,8 @@ import ChecklistTab from './manual-user/ChecklistTab'
 import EmailOwnerPreview from './manual-user/EmailOwnerPreview'
 import FieldAccessGrid from './manual-user/FieldAccessGrid'
 import GeneralTab, {
-  ForwardingRows,
+  ForwardingOptions,
+  ForwardingSwitch,
   OutputRows,
   RequirementRows,
 } from './manual-user/GeneralTab'
@@ -745,11 +746,12 @@ export default function ManualUserSettingsPanel({
               <ApprovalRuleCards {...sectionProps} />
             </PanelCard>
             <PanelCard
+              action={<ForwardingSwitch {...sectionProps} />}
               description={t`Let the person forward this task, for example when they're away.`}
               icon='lucide:forward'
               title={t`Can they pass it to someone else?`}
             >
-              <ForwardingRows {...sectionProps} />
+              <ForwardingOptions {...sectionProps} />
             </PanelCard>
           </>
         )}

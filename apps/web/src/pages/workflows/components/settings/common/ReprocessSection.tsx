@@ -260,7 +260,8 @@ function RestartDesignBody({
       </div>
 
       {settings.enabled && (
-        <div className='animate-in fade-in slide-in-from-top-1 flex flex-col gap-4 rounded-lg border border-gray-3 p-3 duration-200'>
+        // As in the design: the options sit under a divider, not in a box of their own.
+        <div className='animate-in fade-in slide-in-from-top-1 flex flex-col gap-4 border-t border-wf-line pt-3.5 duration-200'>
           <div className='flex flex-col gap-2'>
             <span className='text-13 font-medium text-gray-13'>
               {t`Who sees the button?`}

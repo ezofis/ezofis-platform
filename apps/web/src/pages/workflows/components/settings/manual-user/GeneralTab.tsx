@@ -57,32 +57,23 @@ export function AssigneeRows(props: HumanTaskSectionProps) {
   )
 }
 
-/** Whether the person can forward the task, to whom, and with what rights. */
-export function ForwardingRows({
-  groupOptions,
-  nodeData,
-  updateNodeData,
-  userOptions,
-}: HumanTaskSectionProps) {
-  const internalForwardUser: Option[] = Array.isArray(
-    nodeData.internalForwardUser,
+/**
+ * The tabbed panel's "Can they pass it to someone else?" card: its switch sits in the card's
+ * title row (see `ForwardingSwitch`), and once it is on the options show under a divider, as
+ * in the design, not in a box of their own.
+ */
+export function ForwardingOptions(props: HumanTaskSectionProps) {
+  if (!props.nodeData.internalForward) return null
+  return (
+    <div className='animate-in fade-in slide-in-from-top-1 border-t border-wf-line pt-3 duration-200'>
+      <ForwardingFields {...props} />
+    </div>
   )
-    ? userOptions.filter((o) =>
-        nodeData.internalForwardUser.includes(String(o.id)),
-      )
-    : []
-  const internalForwardGroup: Option[] = Array.isArray(
-    nodeData.internalForwardGroup,
-  )
-    ? groupOptions.filter((o) =>
-        nodeData.internalForwardGroup.includes(String(o.id)),
-      )
-    : []
-  const forwardActionOptions: Option[] = [
-    { id: 'APPROVE_REJECT', name: 'Approve / Reject' },
-    { id: 'VIEW_ONLY', name: 'View Only' },
-  ]
+}
 
+/** Whether the person can forward the task, to whom, and with what rights. */
+export function ForwardingRows(props: HumanTaskSectionProps) {
+  const { nodeData, updateNodeData } = props
   return (
     <div className='flex flex-col gap-2.5 py-1'>
       <AssigneeRow
@@ -93,65 +84,24 @@ export function ForwardingRows({
         title='Internal Forward'
         onChange={(checked) => updateNodeData('internalForward', checked)}
       >
-        <div className='space-y-3'>
-          <div className='space-y-1.5'>
-            <div className='text-12 font-medium text-gray-12'>
-              Forwarded user action
-            </div>
-            <InputSelect
-              className='bg-surface'
-              options={forwardActionOptions}
-              value={
-                forwardActionOptions.find(
-                  (o) => o.id === nodeData.forwardedUserAction,
-                ) || null
-              }
-              onChange={(val) =>
-                updateNodeData('forwardedUserAction', val?.id ?? '')
-              }
-            />
-          </div>
-          <div className='space-y-1.5'>
-            <div className='text-12 font-medium text-gray-12'>
-              Forwardable to users
-            </div>
-            <InputSelectMultiple
-              className='bg-surface'
-              options={userOptions}
-              placeholder='Select users...'
-              value={internalForwardUser}
-              clearable
-              searchable
-              onChange={(val) =>
-                updateNodeData(
-                  'internalForwardUser',
-                  val.map((v) => String(v.id)),
-                )
-              }
-            />
-          </div>
-          <div className='space-y-1.5'>
-            <div className='text-12 font-medium text-gray-12'>
-              Forwardable to groups
-            </div>
-            <InputSelectMultiple
-              className='bg-surface'
-              options={groupOptions}
-              placeholder='Select groups...'
-              value={internalForwardGroup}
-              clearable
-              searchable
-              onChange={(val) =>
-                updateNodeData(
-                  'internalForwardGroup',
-                  val.map((v) => String(v.id)),
-                )
-              }
-            />
-          </div>
-        </div>
+        <ForwardingFields {...props} />
       </AssigneeRow>
     </div>
+  )
+}
+
+/** The on/off switch for forwarding, for the card's title row. */
+export function ForwardingSwitch({
+  nodeData,
+  updateNodeData,
+}: Pick<HumanTaskSectionProps, 'nodeData' | 'updateNodeData'>) {
+  const { t } = useLingui()
+  return (
+    <InputSwitch
+      aria-label={t`Allow forwarding`}
+      checked={!!nodeData.internalForward}
+      onChange={(checked) => updateNodeData('internalForward', checked)}
+    />
   )
 }
 
@@ -427,6 +377,93 @@ function AssigneeRow({
           {children}
         </div>
       )}
+    </div>
+  )
+}
+
+/** Who the task can go to, and what the new person may do. */
+function ForwardingFields({
+  groupOptions,
+  nodeData,
+  updateNodeData,
+  userOptions,
+}: HumanTaskSectionProps) {
+  const internalForwardUser: Option[] = Array.isArray(
+    nodeData.internalForwardUser,
+  )
+    ? userOptions.filter((o) =>
+        nodeData.internalForwardUser.includes(String(o.id)),
+      )
+    : []
+  const internalForwardGroup: Option[] = Array.isArray(
+    nodeData.internalForwardGroup,
+  )
+    ? groupOptions.filter((o) =>
+        nodeData.internalForwardGroup.includes(String(o.id)),
+      )
+    : []
+  const forwardActionOptions: Option[] = [
+    { id: 'APPROVE_REJECT', name: 'Approve / Reject' },
+    { id: 'VIEW_ONLY', name: 'View Only' },
+  ]
+
+  return (
+    <div className='space-y-3'>
+      <div className='space-y-1.5'>
+        <div className='text-12 font-medium text-gray-12'>
+          Forwarded user action
+        </div>
+        <InputSelect
+          className='bg-surface'
+          options={forwardActionOptions}
+          value={
+            forwardActionOptions.find(
+              (o) => o.id === nodeData.forwardedUserAction,
+            ) || null
+          }
+          onChange={(val) =>
+            updateNodeData('forwardedUserAction', val?.id ?? '')
+          }
+        />
+      </div>
+      <div className='space-y-1.5'>
+        <div className='text-12 font-medium text-gray-12'>
+          Forwardable to users
+        </div>
+        <InputSelectMultiple
+          className='bg-surface'
+          options={userOptions}
+          placeholder='Select users...'
+          value={internalForwardUser}
+          clearable
+          searchable
+          onChange={(val) =>
+            updateNodeData(
+              'internalForwardUser',
+              val.map((v) => String(v.id)),
+            )
+          }
+        />
+      </div>
+      <div className='space-y-1.5'>
+        <div className='text-12 font-medium text-gray-12'>
+          Forwardable to groups
+        </div>
+        <InputSelectMultiple
+          className='bg-surface'
+          options={groupOptions}
+          placeholder='Select groups...'
+          value={internalForwardGroup}
+          clearable
+          searchable
+          onChange={(val) =>
+            updateNodeData(
+              'internalForwardGroup',
+              val.map((v) => String(v.id)),
+            )
+          }
+        />
+      </div>
     </div>
   )
 }
