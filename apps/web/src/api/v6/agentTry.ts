@@ -71,13 +71,13 @@ export interface SaveTryCaseBody {
 }
 
 export interface TryAdmin {
-  limits: string
+  limits?: string
   model: string
   ms: null | number
   runId: string
   tokensIn: null | number
   tokensOut: null | number
-  version: null | number
+  version?: number
 }
 
 export interface TryAnswer {
@@ -248,13 +248,13 @@ export const normalizeTryAnswer = (raw: unknown): TryAnswer => {
   return {
     admin: Object.keys(admin).length
       ? {
-          limits: describeRunLimits(admin.limits),
           model: str(admin.model),
           ms: num(admin.ms),
           runId: str(admin.run_id ?? admin.runId),
           tokensIn: num(admin.tokens_in ?? admin.tokensIn),
           tokensOut: num(admin.tokens_out ?? admin.tokensOut),
-          version: num(admin.version),
+          ...(describeRunLimits(admin.limits) ? { limits: describeRunLimits(admin.limits) } : {}),
+          ...(num(admin.version) != null ? { version: num(admin.version) as number } : {}),
         }
       : undefined,
     chat: chatView(t.chat),
