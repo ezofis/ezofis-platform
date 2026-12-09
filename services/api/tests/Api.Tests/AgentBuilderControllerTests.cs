@@ -567,6 +567,15 @@ public class AgentBuilderControllerTests
     }
 
     [Fact]
+    public void DraftRollbackRequest_ReadsTheSnakeCaseDiscardFlagTheEditorAndMcpSend()
+    {
+        var request = JsonSerializer.Deserialize<AgentBuilderController.DraftRollbackRequest>(
+            "{\"version\":8,\"etag\":\"v2-a\",\"discard_pending_draft\":true}", new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Equal(8, request!.Version);
+        Assert.True(request.DiscardPendingDraft);
+    }
+
+    [Fact]
     public async Task DraftSettings_NeedManage_AndOnlyTakeTrueFalseOrNull()
     {
         var client = new RecordingClient();
