@@ -4,12 +4,12 @@ import { useEffect, useRef, useState } from 'react'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
+import AppShellSkeleton from '@/components/common/AppShellSkeleton'
 import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
 import talkToSales, {
   closeSalesChatOffPage,
 } from '@/components/common/ask-ai/talkToSales'
 import Logo from '@/components/common/Logo'
-import PageLoader from '@/components/common/PageLoader'
 import SuccessCelebration from '@/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/components/SuccessCelebration'
 import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import useDmsSetupStore from '@/pages/dashboard/workflows/document-repository/stores/useDmsSetupStore'
@@ -732,11 +732,8 @@ const SignInRoutingScreen = () => {
     return () => clearTimeout(id)
   }, [setOpen])
   return (
-    // Looks like the app still loading (same spinner, same spot as the boot splash), not like a dialog. No logo:
-    // white-label sites must not show an EZOFIS brand here.
-    <div className='fixed inset-0 z-200 bg-surface'>
-      <PageLoader />
-    </div>
+    // Looks like the app still loading (the app's outline, like the boot splash), not like a dialog.
+    <AppShellSkeleton />
   )
 }
 

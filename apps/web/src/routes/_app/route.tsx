@@ -1,5 +1,6 @@
 // routes/_app/route.ts
 import { createFileRoute, Outlet, redirect } from '@tanstack/react-router'
+import AppShellSkeleton from '@/components/common/AppShellSkeleton'
 import AppLayout from '@/layouts/app/AppLayout'
 import { resolveSignInPath } from '@/lib/branding/session'
 import { shouldLockAppNavigation } from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
@@ -17,6 +18,8 @@ import { isStaffPath } from '@/utils/staffRoutes'
 
 export const Route = createFileRoute('/_app')({
   component: RouteComponent,
+  // While the app shell's code loads: the app's outline, not a blank page (pages inside it keep the small loader).
+  pendingComponent: AppShellSkeleton,
   staticData: {
     pageTitle: 'App Layout',
   },
