@@ -423,12 +423,68 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
     {
       fix: (showBusinessHoursErrors ? 1 : 0) + (showSlaErrors ? 1 : 0),
       id: 'time',
-      label: t`Time`,
+      label: t`SLA & business hours`,
     },
     { fix: 0, id: 'people', label: t`People` },
   ]
 
   if (!isSettingsOpen) return null
+
+  const folderField = (
+    <InputSelect
+      error={settingsValidationErrors?.folder}
+      label='Folder'
+      options={folderOptions}
+      placeholder='Select'
+      required={isFolderRequired}
+      searchable
+      value={
+        folder
+          ? {
+              id: folder,
+              name: folderOptions.find((f: any) => f.id == folder)?.name || '',
+            }
+          : null
+      }
+      onChange={(val: any) => {
+        setFolder(val?.id || null)
+        if (settingsValidationErrors?.folder) {
+          setSettingsValidationErrors({
+            ...settingsValidationErrors,
+            folder: undefined,
+          })
+        }
+      }}
+    />
+  )
+
+  const formField = (
+    <InputSelect
+      error={settingsValidationErrors?.form}
+      label='Form'
+      options={workflowForms}
+      placeholder='Select'
+      required={isFormRequired}
+      searchable
+      value={
+        form
+          ? {
+              id: form,
+              name: workflowForms.find((f: any) => f.id == form)?.name || '',
+            }
+          : null
+      }
+      onChange={(val: any) => {
+        setForm(val?.id || null)
+        if (settingsValidationErrors?.form) {
+          setSettingsValidationErrors({
+            ...settingsValidationErrors,
+            form: undefined,
+          })
+        }
+      }}
+    />
+  )
 
   return (
     <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
@@ -543,6 +599,7 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
               </span>
               <InputSegmentedControl
                 options={statusOptions}
+                shape='rounded'
                 value={
                   statusOptions.find(
                     (o) => o.id === String(workflowStatus).toLowerCase(),
@@ -598,63 +655,18 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
               />
             )}
 
-            {/* Folder */}
-            <InputSelect
-              error={settingsValidationErrors?.folder}
-              label='Folder'
-              options={folderOptions}
-              placeholder='Select'
-              required={isFolderRequired}
-              searchable
-              value={
-                folder
-                  ? {
-                      id: folder,
-                      name:
-                        folderOptions.find((f: any) => f.id == folder)?.name ||
-                        '',
-                    }
-                  : null
-              }
-              onChange={(val: any) => {
-                setFolder(val?.id || null)
-                if (settingsValidationErrors?.folder) {
-                  setSettingsValidationErrors({
-                    ...settingsValidationErrors,
-                    folder: undefined,
-                  })
-                }
-              }}
-            />
-
-            {/* Form */}
-            <InputSelect
-              error={settingsValidationErrors?.form}
-              label='Form'
-              options={workflowForms}
-              placeholder='Select'
-              required={isFormRequired}
-              searchable
-              value={
-                form
-                  ? {
-                      id: form,
-                      name:
-                        workflowForms.find((f: any) => f.id == form)?.name ||
-                        '',
-                    }
-                  : null
-              }
-              onChange={(val: any) => {
-                setForm(val?.id || null)
-                if (settingsValidationErrors?.form) {
-                  setSettingsValidationErrors({
-                    ...settingsValidationErrors,
-                    form: undefined,
-                  })
-                }
-              }}
-            />
+            {/* The required picker comes first: Form when requests start from a form only, Folder otherwise. */}
+            {currentInitiateType === 'FORM' ? (
+              <>
+                {formField}
+                {folderField}
+              </>
+            ) : (
+              <>
+                {folderField}
+                {formField}
+              </>
+            )}
 
             {/* Field Selection */}
             <InputSelectMultiple

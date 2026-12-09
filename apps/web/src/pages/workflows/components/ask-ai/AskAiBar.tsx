@@ -320,6 +320,15 @@ export default function AskAiBar() {
                   {t`Knows this workflow · ${name}`}
                 </span>
               </div>
+              {/* Clear starts a new conversation; it replaces the old "+" button by the input. */}
+              <IconButton
+                ariaLabel={t`Clear the chat`}
+                color='gray'
+                icon='lucide:eraser'
+                tooltip={t`Clear the chat and start a new conversation`}
+                variant='ghost'
+                onClick={chat.reset}
+              />
               <IconButton
                 ariaLabel={t`Close Ask AI`}
                 color='gray'
@@ -364,20 +373,9 @@ export default function AskAiBar() {
             onChange={(e) => setDraft(e.target.value)}
             onFocus={open}
           />
-          {turnCount > 0 && (
-            <IconButton
-              ariaLabel={t`New conversation`}
-              color='gray'
-              icon='lucide:plus'
-              tooltip={t`New conversation`}
-              type='button'
-              variant='outline'
-              onClick={chat.reset}
-            />
-          )}
           <IconButton
             ariaLabel={t`Send`}
-            className='bg-wf-brand-deep text-white hover:bg-wf-brand-deep/90 disabled:bg-wf-brand-deep/35 disabled:text-white'
+            className='bg-wf-brand text-white hover:bg-wf-brand/90 disabled:bg-wf-brand/35 disabled:text-white'
             color='primary'
             disabled={!draft.trim()}
             icon='lucide:arrow-right'

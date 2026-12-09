@@ -119,7 +119,7 @@ export default function StepAiBox<TabId extends string>({
               </span>
               <div className='flex gap-2'>
                 <Button
-                  className='bg-wf-brand-deep hover:bg-wf-brand-deep/90'
+                  className='bg-wf-brand hover:bg-wf-brand/90'
                   color='primary'
                   size='xs'
                   onClick={() => onFix(issue.tab)}
@@ -180,7 +180,7 @@ export default function StepAiBox<TabId extends string>({
             )}
             <IconButton
               ariaLabel={t`Send`}
-              className='bg-wf-brand-deep text-white hover:bg-wf-brand-deep/90 disabled:bg-wf-brand-deep/35 disabled:text-white'
+              className='bg-wf-brand text-white hover:bg-wf-brand/90 disabled:bg-wf-brand/35 disabled:text-white'
               color='primary'
               disabled={!draft.trim()}
               icon='lucide:arrow-up'
