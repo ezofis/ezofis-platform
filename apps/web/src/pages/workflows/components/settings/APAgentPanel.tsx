@@ -8,6 +8,7 @@ import { RequestPagePicture } from '../agent/UserViewPreviews'
 import NodePanelShell from '../panel-shell/NodePanelShell'
 import PanelCard from '../panel-shell/PanelCard'
 import ApInvoiceSwitchCard from './ApInvoiceSwitchCard'
+import AgentUserViewCards from './common/AgentUserViewCards'
 import ConnectionsRouting from './common/ConnectionsRouting'
 
 type APTab = 'agent' | 'guardrails' | 'page' | 'setup' | 'tools'
@@ -164,14 +165,7 @@ export default function APAgentPanel({
       {activeTab === 'page' && (
         <>
           <RequestPagePicture node={node} tabTitle={chrome.title} />
-          <ConnectionsRouting
-            node={node}
-            parts={{
-              dataIntegration: false,
-              requestPage: true,
-              routing: false,
-            }}
-          />
+          <AgentUserViewCards generic={false} node={node} />
         </>
       )}
 

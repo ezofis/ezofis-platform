@@ -117,6 +117,15 @@ const isConnectionButtonColor = (
     (option) => option.id === value,
   )
 
+/** "NOT MATCHED" → "Not matched", as the design writes a result. */
+const formatOutcome = (action: string) => {
+  const text = String(action || '')
+    .replace(/[_]+/g, ' ')
+    .trim()
+    .toLowerCase()
+  return text ? text[0].toUpperCase() + text.slice(1) : 'Result'
+}
+
 interface ConnectionWithData {
   action: string
   confirm: boolean
@@ -551,8 +560,52 @@ function ConnectionsRoutingParts({
     <div className='flex flex-col gap-2.5 py-1'>
       {/* Generic Agent: which route each outcome (and a failure) follows. */}
       {isGenericAgent ? <AgentOutcomeRouting node={node} /> : null}
+      {/*
+        Other agent steps (AP agent and the older agents) have no buttons
+        either: as in the design, one row per result, with the step it goes to.
+      */}
+      {isAgentNode && !isGenericAgent ? (
+        connections.length > 0 ? (
+          <div className='flex flex-col gap-2'>
+            {connections.map((conn) => (
+              <div
+                className='grid grid-cols-[140px_minmax(0,1fr)] items-center gap-2'
+                key={conn.edgeId}
+              >
+                <span
+                  className='truncate text-13 text-wf-ink'
+                  title={conn.action}
+                >
+                  {formatOutcome(conn.action)}
+                </span>
+                <InputSelect
+                  aria-label={`${formatOutcome(conn.action)}: next step`}
+                  className='bg-surface'
+                  options={targetNodeOptions}
+                  placeholder='Select next step...'
+                  rightSectionIcon='lucide:chevrons-up-down'
+                  searchable
+                  value={
+                    targetNodeOptions.find(
+                      (o) => String(o.id) === String(conn.targetId),
+                    ) || null
+                  }
+                  onChange={(val) => {
+                    if (val) onUpdateTarget(conn.edgeId, String(val.id))
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className='rounded-lg border border-dashed border-gray-4 p-3 text-12 text-gray-10'>
+            This step has no outgoing routes yet. Connect it to the next step on
+            the canvas.
+          </p>
+        )
+      ) : null}
       {/* An agent step has no buttons: its routes follow its outcomes, so only the outcome routes above show. */}
-      {!isGenericAgent && (
+      {!isAgentNode && (
         <>
           {connections.length > 0 ? (
             <DndContext

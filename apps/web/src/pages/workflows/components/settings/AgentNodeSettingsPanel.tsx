@@ -48,6 +48,7 @@ import AgentScopeSection from './common/AgentScopeSection'
 import AgentSkillsSection from './common/AgentSkillsSection'
 import AgentTablesEditor from './common/AgentTablesEditor'
 import AgentToolsSection from './common/AgentToolsSection'
+import AgentUserViewCards from './common/AgentUserViewCards'
 import AgentVersionsPanel from './common/AgentVersionsPanel'
 import ConnectionsRouting from './common/ConnectionsRouting'
 import AgentRunPanel from './common/run-panel/AgentRunPanel'
@@ -872,14 +873,7 @@ export default function AgentNodeSettingsPanel({
               tabTitle={agent.display?.tabTitle || chrome.title}
             />
             {previewOn && <ReasonsPreview />}
-            <ConnectionsRouting
-              node={node}
-              parts={{
-                dataIntegration: false,
-                requestPage: true,
-                routing: false,
-              }}
-            />
+            <AgentUserViewCards node={node} generic />
             <SamplePreviewSwitch />
           </>
         )}
