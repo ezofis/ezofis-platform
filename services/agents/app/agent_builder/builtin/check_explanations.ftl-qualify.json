@@ -68,11 +68,11 @@
   "hash": "8ca0b0bf84c0"
  },
  "FTL-READ-ALL": {
-  "text": "A request may only be disqualified after every page of the documents has been read.",
+  "text": "Every page of the documents must have been read (only when decision is disqualify; project type is not new_construction).",
   "hash": "a9c0e80defe4"
  },
  "FTL-MENTIONS": {
-  "text": "A request may only be disqualified when every product the documents name has been matched or ruled out with a page that names it.",
+  "text": "Whatever the documents name of door operator, detector, clutch, car door panel, governor, car safety, roller guide must be in matched items or in excluded items (only when decision is disqualify; project type is not new_construction).",
   "hash": "3c8e6f3756e6"
  }
 }
