@@ -1,10 +1,12 @@
 import { useLingui } from '@lingui/react/macro'
 import type { Option } from '@/types/option'
 import Icon from '@/components/base/icon/Icon'
+import InputRadioCard from '@/components/base/inputs/InputRadioCard'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
 import InputText from '@/components/base/inputs/InputText'
+import PeopleChipPicker from '../common/PeopleChipPicker'
 import SettingsSection from '../common/SettingsSection'
 import useAssigneeMethods from './useAssigneeMethods'
 
@@ -65,8 +67,8 @@ export function AssigneeRows(props: HumanTaskSectionProps) {
 export function ForwardingOptions(props: HumanTaskSectionProps) {
   if (!props.nodeData.internalForward) return null
   return (
-    <div className='animate-in fade-in slide-in-from-top-1 border-t border-wf-line pt-3 duration-200'>
-      <ForwardingFields {...props} />
+    <div className='animate-in fade-in slide-in-from-top-1 flex flex-col gap-4 border-t border-wf-line pt-3 duration-200'>
+      <ForwardingChoices {...props} />
     </div>
   )
 }
@@ -378,6 +380,75 @@ function AssigneeRow({
         </div>
       )}
     </div>
+  )
+}
+
+/** As in the design: who it can go to (one picker for people and groups) and what the new person can do. */
+function ForwardingChoices({
+  groupOptions,
+  nodeData,
+  updateNodeData,
+  userOptions,
+}: HumanTaskSectionProps) {
+  const { t } = useLingui()
+  const ids = (v: unknown) => (Array.isArray(v) ? v.map(String) : [])
+  const action =
+    nodeData.forwardedUserAction === 'VIEW_ONLY'
+      ? 'VIEW_ONLY'
+      : 'APPROVE_REJECT'
+  const roles = [
+    {
+      description: t`They act on it instead.`,
+      id: 'APPROVE_REJECT',
+      label: t`Take over the task`,
+    },
+    {
+      description: t`They can see the request but can't act on it.`,
+      id: 'VIEW_ONLY',
+      label: t`View only`,
+    },
+  ] as const
+  return (
+    <>
+      <div className='flex flex-col gap-1.5'>
+        <span className='text-12 font-medium text-gray-11'>
+          {t`Who can they forward it to?`}
+        </span>
+        <PeopleChipPicker
+          addLabel={t`+ Person or group`}
+          groups={groupOptions}
+          people={userOptions}
+          selectedGroups={ids(nodeData.internalForwardGroup)}
+          selectedPeople={ids(nodeData.internalForwardUser)}
+          onChange={({ groups, people }) => {
+            updateNodeData('internalForwardUser', people)
+            updateNodeData('internalForwardGroup', groups)
+          }}
+        />
+      </div>
+      <div className='flex flex-col gap-1.5'>
+        <span className='text-12 font-medium text-gray-11'>
+          {t`What can the new person do?`}
+        </span>
+        <div
+          className='grid grid-cols-1 gap-2 sm:grid-cols-2'
+          role='radiogroup'
+        >
+          {roles.map((r) => (
+            <InputRadioCard
+              checked={action === r.id}
+              className='p-3 transition-all duration-200 hover:border-primary-5 active:scale-[0.99]'
+              description={r.description}
+              key={r.id}
+              label={r.label}
+              size='sm'
+              value={r.id}
+              onClick={() => updateNodeData('forwardedUserAction', r.id)}
+            />
+          ))}
+        </div>
+      </div>
+    </>
   )
 }
 
