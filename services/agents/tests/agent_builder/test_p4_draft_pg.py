@@ -188,7 +188,7 @@ async def test_on_demand_skill_without_the_load_tool_is_refused_in_plain_words(c
 async def test_read_only_sections_cannot_be_saved(c, pool):
     await make_live(pool)
     etag = (await view(c))["etag"]
-    for section in ("knowledge", "tables", "tools", "output"):
+    for section in ("knowledge", "tables", "tools", "records"):
         r = await put(c, section, [], etag)
         assert r.status_code == 422 and r.json()["detail"]["error"] == "section_read_only", section
     assert (await put(c, "nope", [], etag)).status_code == 404
