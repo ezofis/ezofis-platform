@@ -263,11 +263,12 @@ function RestartDesignBody({
         // As in the design: the options sit under a divider, not in a box of their own.
         <div className='animate-in fade-in slide-in-from-top-1 flex flex-col gap-4 border-t border-wf-line pt-3.5 duration-200'>
           <div className='flex flex-col gap-2'>
-            <span className='text-13 font-medium text-gray-13'>
+            <span className='text-12 font-semibold text-wf-label'>
               {t`Who sees the button?`}
             </span>
             <InputSegmentedControl
               options={scopeOptions}
+              shape='rounded'
               value={
                 scopeOptions.find((o) => o.id === audience) ?? scopeOptions[0]
               }
@@ -296,10 +297,10 @@ function RestartDesignBody({
                       role='checkbox'
                       type='button'
                       className={cn(
-                        'flex items-center gap-1 rounded-full border px-2.5 py-1 text-12 font-medium transition-colors duration-150 active:scale-[0.97]',
+                        'flex h-[30px] items-center gap-1 rounded-full border-[1.5px] px-2.5 text-12 font-medium text-wf-ink transition-colors duration-150 active:scale-[0.97]',
                         on
-                          ? 'border-primary-7 bg-primary-2 text-primary-11'
-                          : 'border-gray-4 bg-surface text-gray-11 hover:bg-gray-2',
+                          ? 'border-wf-brand bg-wf-brand-tint'
+                          : 'border-wf-input bg-surface hover:bg-gray-2',
                       )}
                       onClick={() => toggleStage(id)}
                     >
@@ -317,23 +318,33 @@ function RestartDesignBody({
             )}
           </div>
 
-          <InputSelect
-            description={t`The request goes back to this step's inbox. Empty means ${startName}.`}
-            label={t`Send it back to`}
-            options={stageOptions}
-            placeholder={startName}
-            value={selectedStage ?? null}
-            clearable
-            searchable
-            error={
-              isStageMissing
-                ? t`This step is no longer in the workflow. Choose another one.`
-                : undefined
-            }
-            onChange={(option) =>
-              update({ targetBlockId: option ? String(option.id) : null })
-            }
-          />
+          <div className='flex flex-col gap-1.5'>
+            <InputSelect
+              label={t`Send it back to`}
+              options={stageOptions}
+              placeholder={startName}
+              value={selectedStage ?? null}
+              clearable
+              searchable
+              error={
+                isStageMissing
+                  ? t`This step is no longer in the workflow. Choose another one.`
+                  : undefined
+              }
+              onChange={(option) =>
+                update({ targetBlockId: option ? String(option.id) : null })
+              }
+            />
+            <span className='flex items-center gap-1.5 text-12 text-wf-body'>
+              <Icon
+                className='size-3.5 shrink-0 text-wf-muted'
+                name='lucide:inbox'
+              />
+              {selectedStage
+                ? t`It lands in ${selectedStage.name}'s inbox again.`
+                : t`It goes back to ${startName}, to be sent in again.`}
+            </span>
+          </div>
 
           {previewOn && (
             <div className='flex flex-col gap-2 rounded-lg border border-dashed border-gold-7 p-2.5'>

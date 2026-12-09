@@ -77,6 +77,35 @@ function EndPanel({ chrome, node }: { chrome: PanelChrome; node: Node }) {
     })
 
   const routeCount = liveEdges.filter((e) => e.source === node.id).length
+
+  // End steps have no "completed / rejected" setting: a step every way into is a Reject is a rejected end, as in the
+  // design (red), anything else a completed one (green).
+  const incoming = liveEdges.filter((e) => e.target === node.id)
+  const isRejected =
+    incoming.length > 0 &&
+    incoming.every((e) =>
+      String(
+        (e.data as Record<string, unknown> | undefined)?.action ??
+          (e.data as Record<string, unknown> | undefined)?.proceedAction ??
+          '',
+      )
+        .toUpperCase()
+        .includes('REJECT'),
+    )
+  const fromNames = [
+    ...new Set(
+      incoming
+        .map((e) => liveNodes.find((n) => n.id === e.source))
+        .map((n) => String(n?.data?.label || ''))
+        .filter(Boolean),
+    ),
+  ]
+  const subtitle =
+    fromNames.length === 0
+      ? t`End step`
+      : fromNames.length === 1
+        ? t`End step · after ${fromNames[0]}`
+        : t`End step · from ${fromNames.slice(0, -1).join(', ')} and ${fromNames[fromNames.length - 1]}`
   const hasDataSync = Boolean(data.endSync?.enabled)
 
   const tabs: PanelTab<EndTab>[] = [
@@ -101,11 +130,15 @@ function EndPanel({ chrome, node }: { chrome: PanelChrome; node: Node }) {
   return (
     <NodePanelShell
       activeTab={activeTab}
-      chrome={chrome}
       edited={edited}
+      iconTone={isRejected ? 'red' : 'green'}
       issues={issues}
-      subtitle={t`End step`}
+      subtitle={subtitle}
       tabs={tabs}
+      chrome={{
+        ...chrome,
+        icon: isRejected ? 'lucide:circle-x' : 'lucide:circle-check',
+      }}
       onTabChange={setActiveTab}
     >
       {activeTab === 'restart' && (
