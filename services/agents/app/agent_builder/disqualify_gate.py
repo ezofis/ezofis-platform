@@ -1,32 +1,37 @@
-"""FTL Qualify: a disqualify is not accepted from an agent that has not looked.
+"""A refusal ("hold") an agent may not give before it has looked.
 
-Two platform checks on ``submit_output``, on every version of the agent, for a disqualify that is not a new-construction call:
+An agent that ships ``builtin/evidence_checks.<agent>.json`` gets two platform checks on ``submit_output``, on every version, whenever its
+answer matches ``hold_when`` (and not ``unless``):
 
 1. every page of a document that was too long to put in the prompt has been read;
-2. every FTL product family the documents name is either matched, or excluded with evidence from a page that names it.
+2. every family of items the documents name (``families``: name -> pattern) is either in ``matched_items``, or in ``excluded_items`` with
+   evidence from a page that names it.
 
-Both were added after 171 Guelph was disqualified without page 17 ("Install new heavy-duty Wittur SGV Supra Linear Door Operator")
-ever being seen. They decide nothing: the agent is asked to look again, and after the limit the case goes to a person.
+They decide nothing: the agent is asked to look again, and after the limit the case goes to a person.
 """
 from __future__ import annotations
 
+import json
 import re
+from functools import lru_cache
+from pathlib import Path
 from typing import Any, Optional
 
-AGENT = "ftl-qualify"
 GATE = "disqualify_check"
 LINES_PER_FAMILY = 3
+CONFIG_DIR = Path(__file__).parent / "builtin"
 
-# category (as in matched_items) -> how a specification names it
-FAMILIES: dict[str, re.Pattern[str]] = {
-    "door_operator": re.compile(r"door[\s-]+operators?\b", re.I),
-    "detector": re.compile(r"door[\s-]+(?:detectors?\b|protective[\s-]+devices?\b)|electronic[\s-]+door[\s-]+(?:detector|edge)|light[\s-]+curtain", re.I),
-    "clutch": re.compile(r"\bclutch(?:es)?\b", re.I),
-    "car_door_panel": re.compile(r"car[\s-]+door[\s-]+panels?\b", re.I),
-    "governor": re.compile(r"\bgovernors?\b", re.I),
-    "car_safety": re.compile(r"\bsafeties\b|\bsafety[\s-]+gears?\b", re.I),
-    "roller_guide": re.compile(r"roller[\s-]+guides?\b", re.I),
-}
+
+@lru_cache(maxsize=32)
+def _config(agent: str) -> Optional[dict[str, Any]]:
+    if not re.fullmatch(r"[a-z0-9-]+", agent or ""):
+        return None
+    path = CONFIG_DIR / f"evidence_checks.{agent}.json"
+    if not path.is_file():
+        return None
+    cfg = json.loads(path.read_text(encoding="utf-8"))
+    cfg["families"] = {name: re.compile(pattern, re.I) for name, pattern in cfg["families"].items()}
+    return cfg
 
 
 def _pages(doc: dict[str, Any]) -> list[tuple[Optional[int], str]]:
@@ -58,14 +63,14 @@ def _unread(documents: dict[str, Any], by_reference: set[str], pages_read: dict[
     return out
 
 
-def _mentions(documents: dict[str, Any]) -> dict[str, list[tuple[str, Optional[int], str]]]:
+def _mentions(documents: dict[str, Any], families: dict[str, re.Pattern[str]]) -> dict[str, list[tuple[str, Optional[int], str]]]:
     found: dict[str, list[tuple[str, Optional[int], str]]] = {}
     for doc_id, doc in sorted(documents.items()):
         if doc.get("unreadable"):
             continue
         for page, text in _pages(doc):
             flat = " ".join(text.split())  # a name broken over two lines is still the name
-            for family, pattern in FAMILIES.items():
+            for family, pattern in families.items():
                 m = pattern.search(flat)
                 if m:
                     found.setdefault(family, []).append((doc_id, page, flat[max(0, m.start() - 80):m.end() + 60].strip()))
@@ -83,7 +88,8 @@ def _excluded(entry: dict[str, Any], pattern: re.Pattern[str], mentions: list[tu
 
 def check(agent: str, output: dict[str, Any], documents: dict[str, Any], by_reference: set[str], pages_read: dict[str, set[int]]) -> list[dict[str, Any]]:
     """The errors that keep this answer from being accepted; empty when there is nothing to hold it for."""
-    if agent != AGENT or output.get("decision") != "disqualify" or output.get("project_type") == "new_construction":
+    cfg = _config(agent)
+    if cfg is None or any(output.get(k) != v for k, v in cfg["hold_when"].items()) or any(output.get(k) == v for k, v in cfg.get("unless", {}).items()):
         return []
     errors: list[dict[str, Any]] = []
     unread = _unread(documents, by_reference, pages_read)
@@ -94,14 +100,14 @@ def check(agent: str, output: dict[str, Any], documents: dict[str, Any], by_refe
     matched = {m.get("category") for m in output.get("matched_items") or [] if isinstance(m, dict)}
     dropped = [e for e in output.get("excluded_items") or [] if isinstance(e, dict)]
     lines = []
-    for family, mentions in _mentions(documents).items():
-        if family in matched or any(_excluded(e, FAMILIES[family], mentions) for e in dropped):
+    for family, mentions in _mentions(documents, cfg["families"]).items():
+        if family in matched or any(_excluded(e, cfg["families"][family], mentions) for e in dropped):
             continue
         for doc_id, page, quote in mentions[:LINES_PER_FAMILY]:
             lines.append(f"{family}: {doc_id}{f' page {page}' if page else ''}: \"{quote}\"")
     if lines:
         errors.append({"id": "PRODUCT-MENTIONS", "severity": "error", "path": "excluded_items", "message": (
-            "The documents name FTL product families that your answer neither matches nor rules out. Judge each line: add a "
+            "The documents name item families that your answer neither matches nor rules out. Judge each line: add a "
             "requested item to matched_items (and decide again), or add it to excluded_items with the reason and the doc_id, page "
             "and quote of that line.\n" + "\n".join(lines))})
     return errors

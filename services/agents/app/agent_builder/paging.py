@@ -1,7 +1,7 @@
 """Cutting a page range down to the size one tool result may carry, without claiming pages the reader was not given.
 
 A long range used to be joined and cut at the character limit while the result still reported the whole range, so a model asking for
-"pages 10-26" believed it had read all of them (a specification's door operator on page 17 was missed that way). Whole pages only; the
+"pages 10-26" believed it had read all of them (a requested item on page 17 of a specification was missed that way). Whole pages only; the
 result says which pages are in it and where to continue.
 """
 from __future__ import annotations
