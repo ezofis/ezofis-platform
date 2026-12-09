@@ -186,7 +186,8 @@ async def _run_turn(request: Request, tenant_id: str, actor: Actor, store: Any, 
             "steps": [x for x in (step_sentences.sentence_for_step(s) for s in steps) if x][:40],
             "follow_up_allowed": len(session.turns) < MAX_TURNS, "expires_in_minutes": TTL_S // 60,
             "admin": {"run_id": env.get("run_id"), "tokens_in": u.get("tokens_in"), "tokens_out": u.get("tokens_out"), "ms": u.get("latency_ms"),
-                      "model": env.get("model")}}
+                      # the run envelope calls it model_ref (e.g. "tenant_default:<model>"); reading "model" left this empty on every Try it run
+                      "model": env.get("model_ref"), "version": env.get("agent_version"), "limits": env.get("model_params")}}
     if session.form is not None:
         view = chat.turn_view(definition_from_dict(version["definition"]), chat.parse_form(session.form), output, steps, len(session.turns))
         shown = chat.display_names(chat.parse_form(session.form))
