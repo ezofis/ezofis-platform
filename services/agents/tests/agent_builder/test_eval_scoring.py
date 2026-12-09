@@ -31,6 +31,15 @@ def test_scenario_2_wrong_total_breaks_arithmetic():
     assert not S.score_quote(EXP, quote_actual(LINES, total=1.0))["arith_consistent"]
 
 
+def test_the_tax_rate_comes_from_the_case_and_there_is_none_built_in():
+    quote = {"line_items": [{"product_code": "A", "qty": 1, "unit_price": 1000}], "subtotal": 1000.0, "hst": 120.0, "total": 1120.0}
+    assert S.tax_rate_of({"tax_rate": 0.12}) == S.Decimal("0.12")
+    assert S.tax_rate_of({"subtotal": 2000.0, "freight": 375.0, "hst": 308.75}) == S.Decimal("0.13")
+    assert S.tax_rate_of({"lines": []}) is None
+    for expected, ok in (({"tax_rate": 0.12}, True), ({"tax_rate": 0.13}, False), ({}, True)):  # no rate: only the sums are checked
+        assert S.score_quote(expected, quote)["arith_consistent"] is ok, expected
+
+
 def test_scenario_3_qualify_label_vs_needs_review():
     m = S.score_qualifier({"decision": "qualify"}, {"Qualify": "Needs Review"})
     assert m["decision_match"] is False and m["review_outcome"] is True and m["hard_reversal"] is False
