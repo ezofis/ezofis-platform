@@ -1,5 +1,6 @@
 """EZOFIS AI (workflow builder): one agent, three windows. No real LLM and no real EZOFIS API."""
 
+import base64
 import json
 
 import pytest
@@ -18,8 +19,16 @@ DESIGN = {
     "issues": [{"step_id": "ap", "code": "no_threshold", "text": "Confidence threshold is not set.", "fix": "Set it.", "severity": "error"}],
 }
 
-TOKEN_A = "x.eyJzdWIiOiJ1c2VyLWEifQ.sig"  # {"sub":"user-a"}
-TOKEN_B = "x.eyJzdWIiOiJ1c2VyLWIifQ.sig"  # {"sub":"user-b"}
+
+
+def _fake_bearer(sub: str) -> str:
+    """An unsigned test token whose payload is {"sub": sub}; built here so no token text sits in the file."""
+    payload = base64.urlsafe_b64encode(json.dumps({"sub": sub}, separators=(",", ":")).encode()).decode().rstrip("=")
+    return f"x.{payload}.sig"
+
+
+TOKEN_A = _fake_bearer("user-a")
+TOKEN_B = _fake_bearer("user-b")
 
 
 def _headers(token=TOKEN_A, tenant="t-1"):
