@@ -19,7 +19,6 @@ import EmptyState from '@/components/base/EmptyState'
 import Skeleton from '@/components/base/Skeleton'
 import Tab from '@/components/base/tabs/Tab'
 import Tabs from '@/components/base/tabs/Tabs'
-import Title from '@/components/base/Title'
 import useSettingsTopbar from '@/pages/settings/hooks/useSettingsTopbar'
 import {
   SectionsBare,
@@ -62,12 +61,6 @@ const DOCK_KEY = 'agent-try-dock'
  * the shared draft with autosave, and the tabs. The editors inside the tabs
  * are the same components the workflow Agent step uses.
  */
-/** First sentence of the purpose, cut to a header-sized line; the full text stays in the tooltip. */
-const shortPurpose = (text: string, max = 110) => {
-  const first = text.trim().split(/(?<=[.!?])\s/)[0] ?? text
-  return first.length > max ? `${first.slice(0, max).trimEnd()}…` : first
-}
-
 export default function AgentDetailPage({ slug, tab }: Props) {
   const { i18n, t } = useLingui()
   const navigate = useNavigate()
@@ -309,10 +302,12 @@ export default function AgentDetailPage({ slug, tab }: Props) {
   return (
     <AgentDetailContext.Provider value={context}>
       <div data-testid='agent-detail'>
-        <header className='flex flex-wrap items-center justify-between gap-3 border-b border-gray-3 bg-surface px-4 py-2.5 shadow-xs'>
+        {/* Same build as the other builder headers (New Workflow, New agent): back, title, actions on the right. */}
+        <header className='flex items-center justify-between gap-3 border-b border-gray-4 bg-surface-primary px-6 py-3 shadow-xs'>
           <div className='flex min-w-0 flex-1 items-center gap-3'>
             <IconButton
               ariaLabel={t`Back to agents`}
+              className='shrink-0'
               color='gray'
               icon='lucide:arrow-left'
               size='sm'
@@ -320,9 +315,11 @@ export default function AgentDetailPage({ slug, tab }: Props) {
               variant='ghost'
               onClick={() => void navigate({ to: '/agents' })}
             />
-            <div className='min-w-0 space-y-1'>
-              <div className='flex flex-wrap items-center gap-2'>
-                <Title level={3} title={agent?.name || slug} />
+            <div className='min-w-0 flex-1 space-y-0.5'>
+              <div className='flex min-w-0 items-center gap-2'>
+                <h2 className='truncate text-sm font-semibold text-gray-12'>
+                  {agent?.name || slug}
+                </h2>
                 {agent ? (
                   <Badge
                     color={statusColor(agent.status)}
@@ -343,19 +340,19 @@ export default function AgentDetailPage({ slug, tab }: Props) {
               </div>
               {agent?.purpose ? (
                 <p
-                  className='max-w-3xl truncate text-12 leading-4 text-gray-10'
+                  className='line-clamp-2 max-w-4xl text-12 leading-4 text-gray-10'
                   title={agent.purpose}
                 >
-                  {shortPurpose(agent.purpose)}
+                  {agent.purpose}
                 </p>
               ) : null}
-              {/* its own line is kept even when empty, so typing does not push the page down */}
-              <div className='h-4'>
-                <DraftSaveState session={session} quietWhenSaved />
-              </div>
             </div>
           </div>
-          <div className='flex shrink-0 items-center gap-2'>
+          <div className='flex shrink-0 items-center gap-3'>
+            {/* Beside the actions, not a line of its own: an empty line pushed the title off centre. */}
+            <div className='max-w-80 min-w-0 truncate'>
+              <DraftSaveState session={session} quietWhenSaved />
+            </div>
             {publishVisible ? (
               <Button
                 disabled={!publishReady}
