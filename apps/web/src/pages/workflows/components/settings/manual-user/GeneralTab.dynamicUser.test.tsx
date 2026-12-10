@@ -54,25 +54,18 @@ describe('GeneralTab Dynamic User', () => {
   it('stays collapsed while the toggle is off', () => {
     renderTab({ isDynamicUserEnabled: false })
 
-    expect(screen.getByText('Dynamic User (Form Input)')).toBeTruthy()
-    expect(screen.queryByText('Select Email Field')).toBeNull()
+    expect(screen.getByText('Person named in the form')).toBeTruthy()
+    expect(screen.queryByText('Form field')).toBeNull()
   })
 
   it('shows the field picker and its help when enabled', () => {
     renderTab({ dynamicUserField: 'f-email', isDynamicUserEnabled: true })
 
-    expect(screen.getByText('Assign User Based on Form Field')).toBeTruthy()
+    expect(screen.getByText('Person named in the form')).toBeTruthy()
     expect(
-      screen.getByText(
-        'The request will go to the email address selected in this field.',
-      ),
+      screen.getByText('Read from a form field when the request arrives'),
     ).toBeTruthy()
-    expect(screen.getByText('Select Email Field')).toBeTruthy()
-    expect(
-      screen.getByText(
-        'The selected field can contain one or more email addresses.',
-      ),
-    ).toBeTruthy()
+    expect(screen.getByText('Form field')).toBeTruthy()
     expect(screen.getAllByText('Contact Email').length).toBeGreaterThan(0)
     expect(screen.queryByText('Notes')).toBeNull()
   })

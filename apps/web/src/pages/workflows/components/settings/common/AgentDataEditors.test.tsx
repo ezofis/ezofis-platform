@@ -431,7 +431,9 @@ describe('knowledge section', () => {
     fireEvent.change(screen.getByTestId('cell-1-when'), {
       target: { value: 'x' },
     })
-    expect((await screen.findByTestId('data-local-issues')).textContent).toMatch(/already used by rule 1/)
+    expect(
+      (await screen.findByTestId('data-local-issues')).textContent,
+    ).toMatch(/already used by rule 1/)
     fireEvent.change(screen.getByTestId('cell-1-id'), {
       target: { value: 'R2' },
     })

@@ -3,6 +3,7 @@ export const NODE_TOOL_TYPE = {
   AP_AGENT: 'ap_agent',
   CLASSIFICATION_AGENT: 'classification_agent',
   CONDITION: 'condition',
+  DATA_SYNC: 'data_sync',
   DOCUMENT_GENERATE_AGENT: 'document_generate_agent',
   END: 'end',
   FORM_SUBMISSION: 'form_submission',

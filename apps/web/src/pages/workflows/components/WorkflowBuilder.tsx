@@ -1,3 +1,4 @@
+import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { useParams } from '@tanstack/react-router'
 import {
@@ -23,11 +24,16 @@ import {
   type MailIntakeDone,
   peekAnyMailIntakeDone,
 } from '@/lib/mailIntakeReturn'
+import useBuildWithCodeStore from '../stores/useBuildWithCodeStore'
 import useWorkflowStore from '../stores/useWorkflowStore'
+import { ASK_AI_ENABLED } from '../utils/askAi'
+import { BUILD_WITH_CODE_ENABLED } from '../utils/buildWithCode'
 import { generateId } from '../utils/generateId'
 import { getNodeToolType, NODE_TOOL_TYPE } from '../utils/nodeToolTypes'
 import { workflowSnapshot } from '../utils/workflowSnapshot'
 import AddNodeMenu from './AddNodeMenu'
+import AskAiBar from './ask-ai/AskAiBar'
+import BuildWithCodePanel from './build-with-code/BuildWithCodePanel'
 import CustomEdge from './edges/CustomEdge'
 import BuilderHeader from './header/BuilderHeader'
 import CustomNode from './nodes/CustomNode'
@@ -164,6 +170,8 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
     selectedNode,
     selectNode,
   } = useWorkflowStore((state) => state)
+  const isBuildWithCodeOpen = useBuildWithCodeStore((s) => s.isOpen)
+  const isSettingsOpen = useWorkflowStore((s) => s.isSettingsOpen)
 
   // Existing workflows reset then load from the API. New workflows keep
   // whatever the AI / manual create flow already put in the store — resetting
@@ -429,11 +437,23 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
     }
   }, [contextMenu, setEdges, setNodes, selectedNode, selectNode, nodes])
 
+  // The builder's spec colours apply to everything on the page, popovers too.
+  useEffect(() => {
+    document.body.classList.add('wf-theme')
+    return () => document.body.classList.remove('wf-theme')
+  }, [])
+
+  // Opening a step (or workflow settings) takes the right-hand panel back.
+  useEffect(() => {
+    if (isPanelOpen || isSettingsOpen) useBuildWithCodeStore.getState().close()
+  }, [isPanelOpen, isSettingsOpen])
+
   return (
-    <div className='flex h-screen w-full flex-col overflow-hidden bg-gray-1'>
+    <div className='flex h-screen w-full flex-col overflow-hidden bg-wf-canvas'>
       <BuilderHeader />
       <div className='flex flex-1 overflow-hidden'>
         <div className='relative h-full min-w-0 flex-1'>
+          {!isPanelOpen && <CanvasHint />}
           <ReactFlow
             className='bg-transparent'
             deleteKeyCode={['Backspace', 'Delete']}
@@ -461,15 +481,14 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
             onPaneClick={onPaneClick}
           >
             <Background
-              color='var(--color-primary-2)'
-              gap={40}
-              size={1}
-              style={{ opacity: 0.5 }}
-              variant={BackgroundVariant.Lines}
+              color='var(--color-wf-input)'
+              gap={20}
+              size={1.6}
+              variant={BackgroundVariant.Dots}
             />
             <Controls
-              className='overflow-hidden !rounded-xl !border-2 !border-gray-2 !bg-surface !shadow-xl'
-              position='bottom-right'
+              className='overflow-hidden !rounded-xl !border !border-gray-3 !bg-surface !shadow-xs'
+              position='bottom-left'
             />
             <AddNodeMenu />
             {contextMenu && (
@@ -497,6 +516,7 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
               </div>
             )}
           </ReactFlow>
+          {ASK_AI_ENABLED && <AskAiBar />}
         </div>
 
         {isPanelOpen && (
@@ -507,6 +527,10 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
               onClose={closePanel}
             />
           </div>
+        )}
+
+        {BUILD_WITH_CODE_ENABLED && isBuildWithCodeOpen && !isPanelOpen && (
+          <BuildWithCodePanel />
         )}
 
         <WorkflowSettings nodes={nodes} />
@@ -534,3 +558,14 @@ const WorkflowBuilder = () => {
 
 WorkflowBuilder.displayName = 'WorkflowBuilder'
 export default WorkflowBuilder
+
+/** A one-line hint in the canvas corner while no step is open. */
+function CanvasHint() {
+  const { t } = useLingui()
+  return (
+    <div className='animate-in fade-in pointer-events-none absolute top-5 left-5 z-10 flex items-center gap-2 rounded-full border border-gray-3 bg-surface py-1.5 pr-3 pl-2 text-12 text-gray-11 shadow-xs duration-300'>
+      <span className='size-2 rounded-full bg-primary-9' />
+      {t`Click any step to open its settings on the right`}
+    </div>
+  )
+}

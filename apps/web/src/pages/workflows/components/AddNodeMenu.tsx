@@ -1,15 +1,19 @@
+import type { Node } from '@xyflow/react'
+import { useLingui } from '@lingui/react/macro'
 import { useReactFlow } from '@xyflow/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Icon from '@/components/base/icon/Icon'
 import Input from '@/components/base/inputs/InputText'
-import useWorkflowStore from '../stores/useWorkflowStore'
 import {
   useAgentNodeAvailable,
   usePublishedAgents,
 } from '../hooks/useAgentBuilder'
+import useNewStepStore from '../stores/useNewStepStore'
+import useWorkflowStore from '../stores/useWorkflowStore'
 import { createAgentNode } from '../utils/agentNode'
 import { generateId } from '../utils/generateId'
 import { NODE_TOOL_TYPE, type NodeToolType } from '../utils/nodeToolTypes'
+import { getStepKind } from '../utils/stepIssues'
 import { WORKFLOW_CONNECTOR_NODE } from '../utils/workflowConnector'
 
 interface IntegrationItem {
@@ -43,7 +47,8 @@ const AddNodeMenu = () => {
   const agentAvailable = useAgentNodeAvailable()
   const publishedAgents = usePublishedAgents(agentAvailable && pickingAgent)
 
-  const { edgeId, nodeId } = addMenu
+  const { branch, edgeId, nodeId } = addMenu
+  const { t } = useLingui()
 
   // Reset scroll on open/tab change
   useEffect(() => {
@@ -114,6 +119,55 @@ const AddNodeMenu = () => {
       const updatedNode = updatedNodes.find((n) => n.id === nodeId)
       if (updatedNode && selectedNode?.id === nodeId) {
         selectNode(updatedNode)
+      }
+    } else if (branch) {
+      // New branch: a new step beside the source's other next steps, joined by
+      // the route the person set up; no existing route changes.
+      const allNodes = getNodes()
+      const sourceNode = allNodes.find((n) => n.id === branch.sourceId)
+      if (sourceNode) {
+        const siblings = getEdges()
+          .filter((e) => e.source === sourceNode.id)
+          .map((e) => allNodes.find((n) => n.id === e.target))
+          .filter((n): n is NonNullable<typeof n> => !!n)
+        const rightMost = siblings.reduce(
+          (x, n) => Math.max(x, n.position.x),
+          sourceNode.position.x,
+        )
+        const newNodeId = generateId()
+        const newNode: Node = {
+          data: {
+            ...initialData,
+            icon: item.icon,
+            iconColor: item.iconColor,
+            label: item.label,
+            subLabel: item.description,
+            toolType: item.toolType,
+            type:
+              item.nodeType ??
+              (item.category === 'triggers' ? 'trigger' : 'action'),
+          },
+          id: newNodeId,
+          position: {
+            x: siblings.length ? rightMost + 320 : sourceNode.position.x,
+            y: sourceNode.position.y + 250,
+          },
+          type: 'custom',
+        }
+        setNodes(allNodes.concat(newNode))
+        setEdges((eds) =>
+          eds.concat({
+            data: branch.edgeData,
+            id: generateId(),
+            source: sourceNode.id,
+            sourceHandle: siblings.length ? 's-right' : 's-bottom',
+            target: newNodeId,
+            targetHandle: siblings.length ? 't-left' : 't-top',
+            type: 'custom',
+          }),
+        )
+        useNewStepStore.getState().add(newNodeId)
+        selectNode(newNode)
       }
     } else if (edgeId && position) {
       // Add new node on edge with Auto-Layout
@@ -188,11 +242,13 @@ const AddNodeMenu = () => {
           const sourceHandle = 's-bottom'
           const targetHandle = 't-top'
 
+          // The source keeps its route: same id (agent outcomes and rules
+          // point at it) and the same button label, color and flags.
           const newEdges = [
             {
-              id: generateId(),
+              ...edge,
               source: edge.source,
-              sourceHandle: sourceHandle,
+              sourceHandle: edge.sourceHandle ?? sourceHandle,
               target: newNodeId,
               targetHandle: targetHandle,
               type: 'custom',
@@ -211,13 +267,20 @@ const AddNodeMenu = () => {
           setNodes(shiftedNodes.concat(newNode))
           setEdges((eds) => eds.filter((e) => e.id !== edgeId).concat(newEdges))
 
-          // Select the new node
+          // Select the new node; its panel opens with the "New step" card.
+          useNewStepStore.getState().add(newNodeId)
           selectNode(newNode as any)
         }
       }
     }
     closeAddMenu()
   }
+
+  // Measure once the menu is on screen, so it can be kept inside the canvas.
+  const [, setMeasured] = useState(0)
+  useLayoutEffect(() => {
+    if (addMenu.isOpen) setMeasured((n) => n + 1)
+  }, [addMenu.isOpen, position])
 
   if (!addMenu.isOpen || !position) return null
 
@@ -232,8 +295,18 @@ const AddNodeMenu = () => {
   const DEFAULT_HEIGHT = 450
   const actualHeight = menuRef.current?.offsetHeight || DEFAULT_HEIGHT
 
+  // The menu sits inside the canvas, so measure that box, not the window.
+  const area = menuRef.current?.offsetParent as HTMLElement | null
+  const areaWidth = area?.clientWidth ?? window.innerWidth
+  const areaHeight = area?.clientHeight ?? window.innerHeight
+  const MENU_WIDTH = 420
+  const ASK_BAR_SPACE = 96 // keep clear of the Ask AI bar at the bottom
+  const minLeft = PADDING + MENU_WIDTH / 2
+  const maxLeft = Math.max(minLeft, areaWidth - PADDING - MENU_WIDTH / 2)
+  const left = Math.min(Math.max(screenX, minLeft), maxLeft)
+
   // Calculate available space
-  const spaceBelow = window.innerHeight - screenY - PADDING
+  const spaceBelow = areaHeight - ASK_BAR_SPACE - screenY - PADDING
   const spaceAbove = screenY - PADDING
 
   let top: number
@@ -242,12 +315,20 @@ const AddNodeMenu = () => {
 
   // Prefer placing below if it fits, or if there's more space below than above
   if (spaceBelow >= actualHeight || spaceBelow >= spaceAbove) {
-    top = screenY + PADDING
-    maxHeight = Math.min(spaceBelow - PADDING, 450)
+    maxHeight = Math.min(
+      Math.max(spaceBelow, 320),
+      450,
+      areaHeight - ASK_BAR_SPACE - PADDING * 2,
+    )
+    // Too little room below: slide the menu up so all of it stays visible.
+    top = Math.max(
+      PADDING,
+      Math.min(screenY + PADDING, areaHeight - ASK_BAR_SPACE - maxHeight),
+    )
     transformOrigin = 'top center'
   } else {
     maxHeight = Math.min(spaceAbove - PADDING, 450)
-    top = screenY - PADDING - maxHeight
+    top = Math.max(PADDING, screenY - PADDING - maxHeight)
     transformOrigin = 'bottom center'
   }
 
@@ -273,6 +354,16 @@ const AddNodeMenu = () => {
       iconColor: '',
       label: 'Outlook',
       toolType: NODE_TOOL_TYPE.OUTLOOK,
+      type: 'popular',
+    },
+    {
+      bgColor: 'bg-purple-2',
+      category: 'apps',
+      description: 'Save data in a table, SAP or QuickBooks',
+      icon: 'lucide:database-zap',
+      iconColor: '#8300e6',
+      label: 'Data sync',
+      toolType: NODE_TOOL_TYPE.DATA_SYNC,
       type: 'popular',
     },
     {
@@ -310,7 +401,8 @@ const AddNodeMenu = () => {
     {
       bgColor: 'bg-green-2',
       category: 'agents',
-      description: 'Accounts Payable automation',
+      // Also called "AP Invoice" in the design: both names find it.
+      description: 'AP Invoice · Accounts Payable automation',
       icon: 'lucide:receipt-text',
       iconColor: '#059669',
       label: 'AP Agent',
@@ -467,10 +559,49 @@ const AddNodeMenu = () => {
     },
   ]
 
+  // A step that usually comes next, by the kind of step it's added after.
+  const afterNode = edgeId
+    ? getNodes().find((n) => n.id === getEdge(edgeId)?.source)
+    : branch
+      ? getNodes().find((n) => n.id === branch.sourceId)
+      : undefined
+  const afterName = afterNode
+    ? String(afterNode.data?.label || afterNode.data?.name || '')
+    : ''
+  const afterKind = afterNode
+    ? getStepKind((afterNode.data || {}) as Record<string, unknown>)
+    : null
+  const suggestion: { toolType: NodeToolType; why: string } =
+    (afterKind === 'start' || afterKind === 'email') && agentAvailable
+      ? {
+          toolType: NODE_TOOL_TYPE.AGENT,
+          why: t`Let an AI agent read the request and its files first.`,
+        }
+      : afterKind === 'agent'
+        ? {
+            toolType: NODE_TOOL_TYPE.CONDITION,
+            why: t`Send the request one way or another by the agent's answer.`,
+          }
+        : afterKind === 'human'
+          ? {
+              toolType: NODE_TOOL_TYPE.CONDITION,
+              why: t`Send large amounts to a second approver.`,
+            }
+          : {
+              toolType: NODE_TOOL_TYPE.MANUAL_USER,
+              why: t`Have a person review the request and pick an action.`,
+            }
+  const suggestedItem = edgeId
+    ? integrations.find((i) => i.toolType === suggestion.toolType)
+    : undefined
+  const suggestedLabel = suggestedItem?.label ?? ''
+
   const filteredIntegrations = integrations.filter((item) => {
-    const matchesSearch = item.label
-      .toLowerCase()
-      .includes(search.toLowerCase())
+    const query = search.toLowerCase()
+    const matchesSearch =
+      item.label.toLowerCase().includes(query) ||
+      (item.toolType === NODE_TOOL_TYPE.AP_AGENT &&
+        'ap invoice'.includes(query))
     const matchesTab = activeTab === 'explore' || item.category === activeTab
     return matchesSearch && matchesTab
   })
@@ -489,8 +620,8 @@ const AddNodeMenu = () => {
       className='animate-in fade-in zoom-in-95 flex w-[420px] flex-col overflow-hidden rounded-xl bg-surface font-sans shadow-2xl ring-1 ring-black/5 duration-200'
       ref={menuRef}
       style={{
-        left: screenX,
-        maxHeight: maxHeight,
+        left,
+        maxHeight,
         position: 'absolute',
         top: top,
         transform: 'translateX(-50%)',
@@ -534,7 +665,7 @@ const AddNodeMenu = () => {
             ) : null}
             {(publishedAgents.data || []).map((agent) => (
               <button
-                className='flex w-full flex-col items-start gap-0.5 rounded-xl p-2.5 text-left transition-all duration-200 hover:bg-[var(--primary-1)] active:scale-[0.98]'
+                className='flex w-full flex-col items-start gap-0.5 rounded-xl p-2.5 text-left transition-all duration-200 hover:bg-primary-1 active:scale-[0.98]'
                 key={agent.slug}
                 type='button'
                 onClick={() =>
@@ -575,11 +706,41 @@ const AddNodeMenu = () => {
         </div>
       ) : (
         <>
+          {afterName ? (
+            <div className='shrink-0 px-4 pt-4'>
+              <p className='text-13 font-semibold text-gray-13'>
+                {t`Add a step after ${afterName}`}
+              </p>
+              <p className='text-12 text-gray-10'>
+                {t`Rest the pointer on a type to see what it does.`}
+              </p>
+            </div>
+          ) : null}
+          {suggestedItem && !search ? (
+            <div className='shrink-0 px-4 pt-3'>
+              <button
+                className='flex w-full items-start gap-2.5 rounded-xl border border-primary-4 bg-primary-1 p-2.5 text-left transition-colors duration-150 hover:border-primary-7 active:scale-[0.99]'
+                type='button'
+                onClick={() => handleItemSelect(suggestedItem)}
+              >
+                <Icon
+                  className='mt-0.5 size-4 shrink-0 text-primary-9'
+                  name='lucide:lightbulb'
+                />
+                <span className='flex flex-col gap-0.5'>
+                  <span className='text-12 font-semibold text-primary-11'>
+                    {t`Suggested: ${suggestedLabel}`}
+                  </span>
+                  <span className='text-12 text-gray-10'>{suggestion.why}</span>
+                </span>
+              </button>
+            </div>
+          ) : null}
           {/* Search Header */}
           <div className='shrink-0 p-4 pb-2'>
             <div className='relative'>
               <Input
-                className='w-full rounded-xl border-transparent bg-surface-muted py-2.5 text-sm transition-all focus:border-primary-8 focus:bg-surface focus:ring-2 focus:ring-primary-4'
+                className='w-full'
                 placeholder='Search apps, tools, or logic...'
                 value={search}
                 leftSection={
@@ -605,8 +766,8 @@ const AddNodeMenu = () => {
                 key={tab.id}
                 className={`group flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium transition-all duration-200 ${
                   activeTab === tab.id
-                    ? 'bg-[var(--primary-3)] text-[var(--primary-9)]'
-                    : 'text-gray-10 hover:bg-[var(--primary-1)] hover:text-[var(--primary-9)]'
+                    ? 'bg-primary-3 text-primary-9'
+                    : 'text-gray-10 hover:bg-primary-1 hover:text-primary-9'
                 }`}
                 onClick={() => setActiveTab(tab.id as TabType)}
               >
@@ -615,8 +776,8 @@ const AddNodeMenu = () => {
                   name={tab.icon}
                   className={`h-4 w-4 transition-colors ${
                     activeTab === tab.id
-                      ? 'text-[var(--primary-9)]'
-                      : 'text-gray-9 group-hover:text-[var(--primary-9)]'
+                      ? 'text-primary-9'
+                      : 'text-gray-9 group-hover:text-primary-9'
                   }`}
                 />
                 <span>{tab.label}</span>
@@ -641,12 +802,13 @@ const AddNodeMenu = () => {
                   </h3>
                   {appsAndAgents.map((item, i) => (
                     <button
-                      className='group flex items-center gap-3 rounded-xl p-2.5 text-left transition-all duration-200 hover:scale-[1.02] hover:bg-[var(--primary-1)] active:scale-[0.98]'
+                      className='group flex items-center gap-3 rounded-xl p-2.5 text-left transition-all duration-200 hover:bg-primary-1 active:scale-[0.98]'
                       key={i}
+                      title={item.description}
                       onClick={() => handleItemSelect(item)}
                     >
                       <div
-                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${item.bgColor === 'bg-transparent' ? '' : item.bgColor}`}
+                        className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${item.bgColor === 'bg-transparent' ? '' : item.bgColor}`}
                       >
                         <Icon
                           name={item.icon}
@@ -658,7 +820,7 @@ const AddNodeMenu = () => {
                           }
                         />
                       </div>
-                      <span className='text-sm font-medium break-words whitespace-normal text-gray-11 group-hover:text-[var(--primary-9)]'>
+                      <span className='text-sm font-medium break-words whitespace-normal text-gray-11 group-hover:text-primary-9'>
                         {item.label}
                       </span>
                     </button>
@@ -678,12 +840,13 @@ const AddNodeMenu = () => {
                   </h3>
                   {triggerItems.map((item, i) => (
                     <button
-                      className='group flex items-center gap-3 rounded-xl p-2.5 text-left transition-all duration-200 hover:scale-[1.02] hover:bg-[var(--primary-1)] active:scale-[0.98]'
+                      className='group flex items-center gap-3 rounded-xl p-2.5 text-left transition-all duration-200 hover:bg-primary-1 active:scale-[0.98]'
                       key={i}
+                      title={item.description}
                       onClick={() => handleItemSelect(item)}
                     >
                       <div
-                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${item.bgColor}`}
+                        className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${item.bgColor}`}
                       >
                         <Icon
                           className='h-4 w-4'
@@ -691,7 +854,7 @@ const AddNodeMenu = () => {
                           style={{ color: item.iconColor }}
                         />
                       </div>
-                      <span className='text-sm font-medium break-words whitespace-normal text-gray-11 group-hover:text-[var(--primary-9)]'>
+                      <span className='text-sm font-medium break-words whitespace-normal text-gray-11 group-hover:text-primary-9'>
                         {item.label}
                       </span>
                     </button>
@@ -703,12 +866,13 @@ const AddNodeMenu = () => {
               <div className='grid grid-cols-2 gap-x-6 gap-y-2'>
                 {filteredIntegrations.map((item, i) => (
                   <button
-                    className='group flex items-center gap-3 rounded-xl p-2.5 text-left transition-all duration-200 hover:scale-[1.02] hover:bg-[var(--primary-1)] active:scale-[0.98]'
+                    className='group flex items-center gap-3 rounded-xl p-2.5 text-left transition-all duration-200 hover:bg-primary-1 active:scale-[0.98]'
                     key={i}
+                    title={item.description}
                     onClick={() => handleItemSelect(item)}
                   >
                     <div
-                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${item.bgColor === 'bg-transparent' ? '' : item.bgColor}`}
+                      className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${item.bgColor === 'bg-transparent' ? '' : item.bgColor}`}
                     >
                       <Icon
                         name={item.icon}
@@ -720,7 +884,7 @@ const AddNodeMenu = () => {
                         }
                       />
                     </div>
-                    <span className='text-sm font-medium break-words whitespace-normal text-gray-11 group-hover:text-[var(--primary-9)]'>
+                    <span className='text-sm font-medium break-words whitespace-normal text-gray-11 group-hover:text-primary-9'>
                       {item.label}
                     </span>
                   </button>

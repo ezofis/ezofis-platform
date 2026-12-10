@@ -56,6 +56,7 @@ const mapToolTypeToLegacyType = (
   if (t === NODE_TOOL_TYPE.GOOGLE_DRIVE || t.includes('drive'))
     return 'GOOGLE_DRIVE'
   if (t === NODE_TOOL_TYPE.ONEDRIVE) return 'ONEDRIVE'
+  if (t === NODE_TOOL_TYPE.DATA_SYNC) return 'DATA_SYNC'
   if (t === NODE_TOOL_TYPE.SLACK) return 'SLACK'
   if (t === NODE_TOOL_TYPE.TEAMS) return 'TEAMS'
   if (t === NODE_TOOL_TYPE.CONDITION) return 'CONDITION'

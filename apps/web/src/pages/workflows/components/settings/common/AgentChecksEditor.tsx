@@ -171,7 +171,7 @@ export default function AgentChecksEditor({
               ) : null}
               <IconButton
                 ariaLabel={t`Delete check`}
-                color='gray'
+                color='primary'
                 icon='lucide:trash-2'
                 size='sm'
                 variant='ghost'

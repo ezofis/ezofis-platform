@@ -8,6 +8,7 @@ export type AiBrandIconVariant =
   | 'default'
   | 'outline-purple'
   | 'outline-blue'
+  | 'outline-teal'
   | 'outline-black'
   | 'outline-white'
   | 'purple'
@@ -86,6 +87,10 @@ export default function AiBrandIcon({
       break
     case 'outline-blue':
       strokeColor = '#19C1D4'
+      pathD = OUTLINE_PATH_D
+      break
+    case 'outline-teal':
+      strokeColor = resolvedColorScheme === 'dark' ? '#19C1D4' : '#0B6570'
       pathD = OUTLINE_PATH_D
       break
     case 'outline-black':

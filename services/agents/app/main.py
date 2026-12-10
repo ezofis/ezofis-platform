@@ -115,6 +115,7 @@ from app.models.form_sync import FormSyncRequest, FormSyncResponse
 from app.services.form_sync_service import FormSyncService
 from app.agents.form_sync_agent import FormSyncAgent
 from app.agents.field_map_agent import FieldMapAgent
+from app.workflow_assistant import router as workflow_assistant_router
 from app.retention_agent.schemas import DraftRequest as RetentionDraftRequest
 from app.retention_agent.service import RetentionDraftService
 from app.agents.chat_agent import ChatAgent
@@ -830,6 +831,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="AI Orchestrator", version="0.1.0", lifespan=lifespan)
 app.include_router(ftl_router)
+app.include_router(workflow_assistant_router)
 from app.llm.gateway_admin import router as gateway_admin_router  # noqa: E402
 
 app.include_router(gateway_admin_router)

@@ -19,7 +19,7 @@ import {
   parseMarkdownItem,
 } from '../../../utils/agentDraftModel'
 import AgentLongText from './AgentLongText'
-import { SectionsFlat } from './SettingsSection'
+import { SectionsBare } from './SettingsSection'
 
 interface Props {
   items: AgentTextItem[]
@@ -42,7 +42,7 @@ export default function AgentTextList({
   const [importNote, setImportNote] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
   // In the Agents tabs the card is the whole section: a plain form adds an item, and the list stays quiet.
-  const flat = useContext(SectionsFlat)
+  const flat = useContext(SectionsBare)
   const [formOpen, setFormOpen] = useState(items.length === 0)
   const [draft, setDraft] = useState({ body: '', name: '', when: '' })
   const noun = kind === 'skill' ? t`skill` : t`rule`

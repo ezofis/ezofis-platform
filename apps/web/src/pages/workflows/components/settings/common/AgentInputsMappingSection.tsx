@@ -2,16 +2,20 @@ import type { Node } from '@xyflow/react'
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { useNodes } from '@xyflow/react'
-import { useMemo, useState } from 'react'
+import { type ReactNode, useMemo, useState } from 'react'
 import { requestApi } from '@/api/requests/requests'
+import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputText from '@/components/base/inputs/InputText'
+import AiBrandIcon from '@/components/common/AiBrandIcon'
 import useWorkflowStore from '../../../stores/useWorkflowStore'
 import { extractFormControls, type FormControl } from '../../../utils/agentNode'
 import { getNodeToolType, NODE_TOOL_TYPE } from '../../../utils/nodeToolTypes'
 import useDefaultSectionOpen from '../../../utils/useDefaultSectionOpen'
 import useAgentNode from '../../agent/useAgentNode'
+import showNotConnected from '../../ask-ai/showNotConnected'
+import PanelCard from '../../panel-shell/PanelCard'
 import AgentFormMappingEditor from './AgentFormMappingEditor'
 import SettingCard from './SettingCard'
 import SettingsSection from './SettingsSection'
@@ -38,7 +42,17 @@ export const renameKey = (
  * and form fields, earlier agent steps) and which form controls its output
  * fills. Separate from Data Integration (end-of-step sync).
  */
-export default function AgentInputsMappingSection({ node }: { node: Node }) {
+export default function AgentInputsMappingSection({
+  extraInputs,
+  node,
+  split,
+}: {
+  /** More settings for the Inputs card (only with split). */
+  extraInputs?: ReactNode
+  node: Node
+  /** Two cards, as in the step panel design: Inputs (context) and Output mapping. */
+  split?: boolean
+}) {
   const { t } = useLingui()
   const { agent, update } = useAgentNode(node)
   const nodes = useNodes()
@@ -77,6 +91,92 @@ export default function AgentInputsMappingSection({ node }: { node: Node }) {
       .map((c) => ({ id: `form.${c.id}`, name: `Form: ${c.label}` })),
   ]
 
+  const inputRows = (
+    <>
+      {/* Attachments */}
+      <SettingCard
+        description={t`All attachments on the request are sent to the agent.`}
+        icon='lucide:paperclip'
+        title={t`Attachments`}
+      >
+        <p
+          className='rounded-lg bg-orange-2 px-3 py-2 text-11 text-orange-11'
+          data-testid='agent-scan-hint'
+        >
+          {t`Scanned documents are not read yet. A scanned file is reported as needing OCR and the request goes to review.`}
+        </p>
+      </SettingCard>
+
+      {/* Fields */}
+      <KeyValueRows
+        addLabel={t`+ Add field`}
+        icon='lucide:text-cursor-input'
+        iconClassName='text-blue-10'
+        keyPlaceholder={t`Input name`}
+        options={fieldSources}
+        rows={entries(agent.inputs?.fields)}
+        title={t`Fields from the request`}
+        valuePlaceholder={t`Source`}
+        onChange={(rec) =>
+          update((prev) => ({
+            ...prev,
+            inputs: { ...prev.inputs, fields: rec },
+          }))
+        }
+      />
+
+      {/* Steps */}
+      <KeyValueRows
+        addLabel={t`+ Add earlier step`}
+        emptyHint={t`Use another Agent step's result, for example Document Preparation.`}
+        icon='lucide:workflow'
+        iconClassName='text-orange-10'
+        keyPlaceholder={t`Input name`}
+        options={agentSteps}
+        rows={entries(agent.inputs?.steps)}
+        title={t`Earlier agent steps`}
+        valuePlaceholder={t`Step`}
+        onChange={(rec) =>
+          update((prev) => ({
+            ...prev,
+            inputs: { ...prev.inputs, steps: rec },
+          }))
+        }
+      />
+    </>
+  )
+  const mappedCount = (agent.form?.mapping || []).length
+
+  if (split)
+    return (
+      <>
+        <PanelCard
+          description={t`Files and fields passed into the agent's context on every run.`}
+          icon='lucide:arrow-down-to-line'
+          title={t`Inputs (context)`}
+        >
+          {inputRows}
+          {extraInputs}
+        </PanelCard>
+        <PanelCard
+          description={t`Fill request fields from the agent's answer. Need to write to a table or another app? Use Update data on this or a later step.`}
+          icon='lucide:arrow-up-from-line'
+          title={t`Output mapping · ${mappedCount} mapped`}
+        >
+          <Button
+            className='self-start'
+            leftSection={<AiBrandIcon className='size-3.5' />}
+            size='sm'
+            variant='outline'
+            onClick={showNotConnected}
+          >
+            {t`Auto-match with AI`}
+          </Button>
+          <AgentFormMappingEditor node={node} />
+        </PanelCard>
+      </>
+    )
+
   return (
     <SettingsSection
       icon='lucide:arrow-left-right'
@@ -86,57 +186,7 @@ export default function AgentInputsMappingSection({ node }: { node: Node }) {
       onToggle={() => setIsOpen(!isOpen)}
     >
       <div className='flex flex-col gap-2.5 py-1'>
-        {/* Attachments */}
-        <SettingCard
-          description={t`All attachments on the request are sent to the agent.`}
-          icon='lucide:paperclip'
-          title={t`Attachments`}
-        >
-          <p
-            className='rounded-lg bg-orange-2 px-3 py-2 text-11 text-orange-11'
-            data-testid='agent-scan-hint'
-          >
-            {t`Scanned documents are not read yet. A scanned file is reported as needing OCR and the request goes to review.`}
-          </p>
-        </SettingCard>
-
-        {/* Fields */}
-        <KeyValueRows
-          addLabel={t`+ Add field`}
-          icon='lucide:text-cursor-input'
-          iconClassName='text-blue-10'
-          keyPlaceholder={t`Input name`}
-          options={fieldSources}
-          rows={entries(agent.inputs?.fields)}
-          title={t`Fields from the request`}
-          valuePlaceholder={t`Source`}
-          onChange={(rec) =>
-            update((prev) => ({
-              ...prev,
-              inputs: { ...prev.inputs, fields: rec },
-            }))
-          }
-        />
-
-        {/* Steps */}
-        <KeyValueRows
-          addLabel={t`+ Add earlier step`}
-          emptyHint={t`Use another Agent step's result, for example Document Preparation.`}
-          icon='lucide:workflow'
-          iconClassName='text-orange-10'
-          keyPlaceholder={t`Input name`}
-          options={agentSteps}
-          rows={entries(agent.inputs?.steps)}
-          title={t`Earlier agent steps`}
-          valuePlaceholder={t`Step`}
-          onChange={(rec) =>
-            update((prev) => ({
-              ...prev,
-              inputs: { ...prev.inputs, steps: rec },
-            }))
-          }
-        />
-
+        {inputRows}
         <AgentFormMappingEditor node={node} />
       </div>
     </SettingsSection>

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { useState } from 'react'
 import type { AgentUsage } from '@/api/v6/agentDraft'
+import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import type { SaveState } from '../../../hooks/useAgentDraftEditor'
@@ -140,6 +141,47 @@ export default function AgentSaveBar({
             <li key={p}>{p}</li>
           ))}
         </ul>
+      ) : null}
+
+      {dirty ? (
+        <div
+          className='flex flex-col gap-1.5'
+          data-testid='agent-save-choice'
+          role='radiogroup'
+        >
+          <div
+            aria-checked='true'
+            className='flex items-start gap-2 rounded-lg border border-primary-8 bg-primary-1 px-3 py-2'
+            role='radio'
+          >
+            <span className='mt-0.5 size-3.5 shrink-0 rounded-full border-[4px] border-primary-9' />
+            <span className='flex flex-col'>
+              <span className='text-12 font-medium text-gray-13'>
+                {t`Publish as a new version`}
+              </span>
+              <span className='text-11 text-gray-10'>
+                {t`Every workflow on the latest version gets the change.`}
+              </span>
+            </span>
+          </div>
+          <div
+            aria-checked='false'
+            aria-disabled='true'
+            className='flex items-start gap-2 rounded-lg border border-gray-3 px-3 py-2 opacity-60'
+            role='radio'
+          >
+            <span className='mt-0.5 size-3.5 shrink-0 rounded-full border-2 border-gray-6' />
+            <span className='flex flex-1 flex-col'>
+              <span className='text-12 font-medium text-gray-13'>
+                {t`Keep in this workflow only`}
+              </span>
+              <span className='text-11 text-gray-10'>
+                {t`Other workflows keep the agent as it is.`}
+              </span>
+            </span>
+            <Badge color='gold' label={t`Coming soon`} />
+          </div>
+        </div>
       ) : null}
 
       <div className='flex flex-wrap items-center justify-between gap-2'>

@@ -27,7 +27,7 @@ import AgentHttpToolDialog from './AgentHttpToolDialog'
 import { AgentEmpty, AgentLoading } from './AgentStates'
 import SettingCard from './SettingCard'
 import SettingsSection, {
-  SectionsFlat,
+  SectionsBare,
   SectionsOpenByDefault,
 } from './SettingsSection'
 
@@ -82,7 +82,7 @@ export default function AgentToolsSection({ slug }: Props) {
   )
   const liveEnabled = data?.settings?.live_test_enabled ?? false
   // In the Agents tabs the MCP link is a button next to the other add buttons, so the card below skips it.
-  const flat = useContext(SectionsFlat)
+  const flat = useContext(SectionsBare)
   const hasMcp = otherKinds.some((o) => o.kind === 'mcp')
   const cardKinds = flat
     ? otherKinds.filter((o) => o.kind !== 'mcp')

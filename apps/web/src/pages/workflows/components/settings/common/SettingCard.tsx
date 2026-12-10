@@ -1,7 +1,7 @@
 import { type ReactNode, useContext, useState } from 'react'
 import Icon from '@/components/base/icon/Icon'
 import cn from '@/utils/cn'
-import { SectionsFlat } from './SettingsSection'
+import { InsideFlatSection, SectionsBare } from './SettingsSection'
 
 interface Props {
   icon: string
@@ -32,7 +32,8 @@ export default function SettingCard({
   testId,
   title,
 }: Props) {
-  const tile = useContext(SectionsFlat)
+  const tile = useContext(SectionsBare)
+  const section = useContext(InsideFlatSection)
   const [open, setOpen] = useState(true)
   if (tile)
     return (
@@ -80,6 +81,35 @@ export default function SettingCard({
         </div>
       </div>
     )
+  if (section !== null) {
+    // Already in a card: a plain group, its title only when it adds something.
+    const repeats =
+      typeof title === 'string' && singular(section).endsWith(singular(title))
+    return (
+      <div className='flex flex-col gap-2' data-testid={testId}>
+        {!repeats || action ? (
+          <div className='flex items-center justify-between gap-3'>
+            <div className='flex min-w-0 flex-col gap-0.5'>
+              {!repeats ? (
+                <span className='text-13 font-semibold text-wf-ink'>
+                  {title}
+                </span>
+              ) : null}
+              {description ? (
+                <span className='text-12 text-wf-body'>{description}</span>
+              ) : null}
+            </div>
+            {action}
+          </div>
+        ) : description ? (
+          <span className='text-12 text-wf-body'>{description}</span>
+        ) : null}
+        {children ? (
+          <div className='flex flex-col gap-2'>{children}</div>
+        ) : null}
+      </div>
+    )
+  }
   return (
     <div
       className='animate-in fade-in space-y-3 rounded-xl bg-surface p-4 shadow-sm transition-shadow duration-200 hover:shadow-md'
@@ -106,3 +136,5 @@ export default function SettingCard({
     </div>
   )
 }
+
+const singular = (s: string) => s.trim().toLowerCase().replace(/s$/, '')

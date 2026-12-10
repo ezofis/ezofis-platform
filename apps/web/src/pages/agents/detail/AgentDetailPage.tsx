@@ -22,7 +22,7 @@ import Tabs from '@/components/base/tabs/Tabs'
 import Title from '@/components/base/Title'
 import useSettingsTopbar from '@/pages/settings/hooks/useSettingsTopbar'
 import {
-  SectionsFlat,
+  SectionsBare,
   SectionsOpenByDefault,
 } from '@/pages/workflows/components/settings/common/SettingsSection'
 import { agentBuilderKeys } from '@/pages/workflows/hooks/useAgentBuilder'
@@ -493,9 +493,9 @@ export default function AgentDetailPage({ slug, tab }: Props) {
                   }
                 >
                   <SectionsOpenByDefault.Provider value>
-                    <SectionsFlat.Provider value>
+                    <SectionsBare.Provider value>
                       <TabBody slug={slug} />
-                    </SectionsFlat.Provider>
+                    </SectionsBare.Provider>
                   </SectionsOpenByDefault.Provider>
                 </TabErrorBoundary>
               ) : null}

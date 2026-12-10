@@ -48,7 +48,9 @@ export default function MailboxConnectGuide({
   const { t } = useLingui()
   const [index, setIndex] = useState(0)
   const isOutlook = provider === 'outlook'
-  const icon = isOutlook ? 'vscode-icons:file-type-outlook' : 'logos:google-gmail'
+  const icon = isOutlook
+    ? 'vscode-icons:file-type-outlook'
+    : 'logos:google-gmail'
   const title = isOutlook ? 'Outlook' : 'Gmail'
 
   useEffect(() => {
@@ -146,7 +148,10 @@ export default function MailboxConnectGuide({
     <Modal
       // No scroll bar: the content is sized to fit; on a very short window it still scrolls with the wheel.
       className='[scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
-      opened={opened} width={880} onClose={onClose}>
+      opened={opened}
+      width={880}
+      onClose={onClose}
+    >
       <div className='flex flex-col gap-4 p-5'>
         <div className='flex items-start justify-between gap-4'>
           <div className='flex items-start gap-3'>
@@ -155,7 +160,9 @@ export default function MailboxConnectGuide({
               <h2 className='text-xl font-semibold text-gray-12'>
                 {t`Connect ${title}`}
               </h2>
-              <p className='mt-1 min-h-[2lh] max-w-xl text-sm text-gray-11'>{shownSubtitle}</p>
+              <p className='mt-1 min-h-[2lh] max-w-xl text-sm text-gray-11'>
+                {shownSubtitle}
+              </p>
             </div>
           </div>
           <button

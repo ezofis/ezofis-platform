@@ -220,10 +220,7 @@ export default function OCRAgentSettingsPanel({
         >
           <div className='flex flex-col gap-2.5 py-1'>
             <div className='flex items-center gap-2.5 px-1 pb-1'>
-              <Icon
-                className='text-indigo-10 h-4 w-4'
-                name='lucide:settings'
-              />
+              <Icon className='h-4 w-4 text-indigo-10' name='lucide:settings' />
               <div className='flex flex-col space-y-1'>
                 <span className='text-13 font-medium text-gray-12'>
                   Processing Details
@@ -239,7 +236,7 @@ export default function OCRAgentSettingsPanel({
               {/* Region */}
               <div className='flex flex-col gap-1.5'>
                 <InputLabel label='Region' required />
-                <div className='bg-surface-muted/50 flex rounded-lg border border-gray-2/50 p-1 shadow-inner'>
+                <div className='flex rounded-lg border border-gray-2/50 bg-surface-muted/50 p-1 shadow-inner'>
                   {regionOptions.map((opt) => {
                     const isActive = region === opt
                     return (
@@ -250,7 +247,7 @@ export default function OCRAgentSettingsPanel({
                           'flex-1 rounded-md border border-transparent py-1.5 text-[11px] font-bold transition-all duration-300 outline-none',
                           isActive
                             ? 'bg-purple-9 text-white shadow-md active:scale-95'
-                            : 'hover:bg-purple-2 text-gray-9 hover:text-purple-11',
+                            : 'text-gray-9 hover:bg-purple-2 hover:text-purple-11',
                         )}
                         onClick={() => handleRegionChange(opt)}
                       >
@@ -290,7 +287,7 @@ export default function OCRAgentSettingsPanel({
             <div className='space-y-4 rounded-xl bg-surface p-4 shadow-sm'>
               <div className='flex items-center gap-2.5 px-0.5'>
                 <Icon
-                  className='text-yellow-10 h-4 w-4 stroke-[2]'
+                  className='h-4 w-4 stroke-[2] text-yellow-10'
                   name='lucide:file-json-2'
                 />
                 <div className='flex flex-col space-y-1'>
@@ -319,8 +316,8 @@ export default function OCRAgentSettingsPanel({
                   {jsonValid ? 'VALID JSON' : 'INVALID JSON'}
                 </div>
 
-                <div className='border-gray-3 bg-surface-muted/30 relative overflow-hidden rounded-lg border font-mono text-[12px]'>
-                  <div className='bg-surface-muted border-gray-3 text-gray-8 pointer-events-none absolute top-0 bottom-0 left-0 flex w-8 flex-col items-center border-r py-3 select-none'>
+                <div className='relative overflow-hidden rounded-lg border border-gray-3 bg-surface-muted/30 font-mono text-[12px]'>
+                  <div className='pointer-events-none absolute top-0 bottom-0 left-0 flex w-8 flex-col items-center border-r border-gray-3 bg-surface-muted py-3 text-gray-8 select-none'>
                     {fieldExtraction.split('\n').map((_: string, i: number) => (
                       <div className='h-5 leading-5' key={i}>
                         {i + 1}
@@ -342,7 +339,7 @@ export default function OCRAgentSettingsPanel({
               <div className='flex items-center justify-between'>
                 <div className='flex items-center gap-2.5'>
                   <Icon
-                    className='text-purple-10 h-4 w-4 stroke-[2]'
+                    className='h-4 w-4 stroke-[2] text-purple-10'
                     name='lucide:pencil-line'
                   />
                   <div className='flex flex-col space-y-1'>
@@ -365,9 +362,9 @@ export default function OCRAgentSettingsPanel({
 
               {showInstructions && (
                 <div className='animate-in fade-in slide-in-from-top-1 duration-200'>
-                  <div className='border-gray-3 bg-surface-muted/20 overflow-hidden rounded-lg border'>
+                  <div className='overflow-hidden rounded-lg border border-gray-3 bg-surface-muted/20'>
                     {/* Toolbar Simulation */}
-                    <div className='border-gray-3 flex items-center gap-2 border-b bg-surface/50 p-2'>
+                    <div className='flex items-center gap-2 border-b border-gray-3 bg-surface/50 p-2'>
                       {['B', 'I', 'U', 'list'].map((tool) => (
                         <button
                           className='flex h-6 w-6 items-center justify-center rounded border border-gray-2 bg-surface text-gray-12 shadow-sm transition-colors hover:bg-gray-1'
@@ -408,7 +405,7 @@ export default function OCRAgentSettingsPanel({
             <div className='space-y-4 rounded-xl bg-surface p-4 shadow-sm'>
               <div className='flex items-center gap-2.5 px-0.5'>
                 <Icon
-                  className='text-green-10 h-4 w-4 stroke-[2]'
+                  className='h-4 w-4 stroke-[2] text-green-10'
                   name='lucide:layout'
                 />
                 <div className='flex flex-col space-y-1'>

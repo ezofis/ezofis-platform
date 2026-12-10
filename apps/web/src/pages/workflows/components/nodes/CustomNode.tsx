@@ -1,20 +1,44 @@
+import { useLingui } from '@lingui/react/macro'
 import {
   Handle,
   type NodeProps,
   Position,
   useHandleConnections,
   useReactFlow,
+  useStore,
 } from '@xyflow/react'
 import { memo } from 'react'
 import Icon from '@/components/base/icon/Icon'
 import cn from '@/utils/cn'
 import useWorkflowStore from '../../stores/useWorkflowStore'
+import { countStepIssues, getStepKind } from '../../utils/stepIssues'
+import { isFilledValue } from '../../utils/validateWorkflowSettings'
+import useStepKindHints from './useStepKindHints'
+import useStepKindLabels from './useStepKindLabels'
 
 const CustomNode = ({ data, id, selected }: NodeProps) => {
   const isTrigger = data.type === 'trigger'
   const isEndNode = data.type === 'end'
   const isDeletable = !isTrigger && !isEndNode
-  const hasWarning = data.warning
+  const { t } = useLingui()
+  const hasFolder = useWorkflowStore((state) => isFilledValue(state.folder))
+  // Recounted only when this step's count changes, so other steps don't re-render.
+  const fixCount = useStore((state) => {
+    const self = state.nodeLookup.get(id)
+    return self
+      ? countStepIssues(self, state.nodes, state.edges, { hasFolder })
+      : 0
+  })
+  const kindLabels = useStepKindLabels()
+  const kind = getStepKind(data)
+  const kindLine =
+    (kind && kindLabels[kind]) ||
+    (data.subLabel as string) ||
+    t`Click to configure`
+  const kindHints = useStepKindHints()
+  const hint = kind ? kindHints[kind] : ''
+  const fixLine =
+    fixCount === 1 ? t`1 thing to finish.` : t`${fixCount} things to finish.`
   const { screenToFlowPosition, setNodes } = useReactFlow()
   const { activeNodeId, openChangeMenu } = useWorkflowStore((state) => state)
   const isActive = id === activeNodeId
@@ -64,48 +88,50 @@ const CustomNode = ({ data, id, selected }: NodeProps) => {
         </div>
       )}
 
-      {/* Warning Side Icon (Left of Node) */}
-      {hasWarning && (
-        <div className='absolute top-1/2 -left-10 z-10 -translate-y-1/2'>
-          <div className='flex h-7 w-7 animate-pulse items-center justify-center rounded-full border-2 border-red-9 bg-red-1 shadow-sm'>
-            <Icon className='h-4 w-4 text-red-9' name='lucide:alert-circle' />
-          </div>
+      {/* Things still to set on this step */}
+      {fixCount > 0 && (
+        <div className='animate-in fade-in zoom-in-90 absolute -top-1 -right-1 z-20 duration-200'>
+          <span
+            aria-label={t`${fixCount} to fix`}
+            className='text-10 flex h-4 min-w-4 items-center justify-center rounded-full bg-orange-9 px-1 leading-none font-bold text-white shadow-sm ring-2 ring-white'
+            title={t`Open the step to see what to fix`}
+          >
+            {fixCount}
+          </span>
+        </div>
+      )}
+
+      {/* What this step does, shown when the pointer rests on it */}
+      {(hint || fixCount > 0) && !selected && (
+        <div
+          className='pointer-events-none absolute bottom-full left-1/2 z-30 mb-3 w-max max-w-[300px] -translate-x-1/2 translate-y-1 rounded-xl border border-wf-brand/20 bg-wf-selected px-3.5 py-2.5 text-13 leading-snug text-wf-ink opacity-0 shadow-md transition-all delay-0 duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-hover:delay-500'
+          role='tooltip'
+        >
+          {hint}
+          {hint && fixCount > 0 ? ' ' : ''}
+          {fixCount > 0 && <span className='font-semibold'>{fixLine}</span>}
         </div>
       )}
 
       {/* Trigger Label (Top of Node) */}
       {showTriggerTag && (
-        <div className='absolute -top-[1.4rem] left-0 z-10'>
-          <div className='flex items-center gap-1.5 rounded-t-lg border-2 border-b-0 border-primary-9 bg-surface-raised px-3 py-0.5 text-[11px] font-bold tracking-wider text-primary-11 uppercase shadow-xs'>
-            <Icon
-              className='h-3.5 w-3.5 fill-primary-9 text-primary-9'
-              name='lucide:zap'
-            />
-            Trigger
-          </div>
-        </div>
-      )}
-
-      {/* SLA badge: this block has an SLA configured */}
-      {Boolean(data.SlaSettings) && (
-        <div className='absolute -top-3 right-3 z-20'>
-          <div className='flex items-center gap-1 rounded-full border-2 border-primary-9 bg-surface-raised px-2 py-0.5 text-[11px] font-bold tracking-wider text-primary-9 uppercase shadow-xs'>
-            <Icon className='h-3.5 w-3.5' name='lucide:timer' />
-            SLA
-          </div>
+        <div className='absolute -top-6 left-1 z-10 flex items-center gap-1 text-12 font-bold tracking-wider text-primary-10 uppercase'>
+          <Icon className='size-3.5' name='lucide:zap' />
+          {t`Trigger`}
         </div>
       )}
 
       <div
         className={cn(
-          'group/node relative min-w-[280px] overflow-visible rounded-xl border-2 bg-surface-raised shadow-sm transition-all duration-300',
-          isActive &&
-            'border-green-9 ring-green-4 z-10 scale-[1.05] shadow-xl ring-4',
+          'group/node relative w-[280px] overflow-visible rounded-2xl border-2 bg-surface-raised shadow-xs transition-all duration-200',
+          isActive && 'z-10 border-green-9 shadow-lg ring-4 ring-green-4',
           selected &&
             !isActive &&
-            'z-10 scale-[1.02] border-primary-9 shadow-lg ring-4 ring-primary-3',
+            'z-10 border-primary-9 shadow-md ring-4 ring-primary-3',
           !selected && !isActive
-            ? 'border-gray-3 hover:border-primary-7 hover:shadow-md'
+            ? fixCount > 0
+              ? 'border-orange-6 hover:border-orange-8 hover:shadow-md'
+              : 'border-gray-3 hover:border-primary-7 hover:shadow-md'
             : '',
         )}
       >
@@ -135,11 +161,11 @@ const CustomNode = ({ data, id, selected }: NodeProps) => {
           type='target'
         />
 
-        <div className='flex items-center gap-4 p-5'>
+        <div className='flex items-center gap-3 px-4 py-3.5'>
           {/* Main Icon Container */}
           <div
             className={cn(
-              'flex h-14 w-14 shrink-0 items-center justify-center rounded-xl transition-transform group-hover/node:rotate-3',
+              'flex size-12 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover/node:scale-105',
               (data.icon as string)?.startsWith('logos:') ||
                 (data.icon as string)?.startsWith('vscode-icons:')
                 ? 'bg-transparent'
@@ -159,8 +185,8 @@ const CustomNode = ({ data, id, selected }: NodeProps) => {
                 'drop-shadow-sm',
                 (data.icon as string)?.startsWith('logos:') ||
                   (data.icon as string)?.startsWith('vscode-icons:')
-                  ? 'h-10 w-10'
-                  : 'h-9 w-9',
+                  ? 'size-8'
+                  : 'size-6',
               )}
               style={{
                 color:
@@ -175,17 +201,23 @@ const CustomNode = ({ data, id, selected }: NodeProps) => {
           {/* Label and Status */}
           <div className='flex flex-1 flex-col gap-0.5 overflow-hidden'>
             <span
-              className='truncate text-[17px] font-bold text-gray-12'
+              className='truncate font-inter text-14 font-semibold text-wf-ink'
               title={data.label as string}
             >
               {data.stepNumber ? `${data.stepNumber}. ` : ''}
               {data.label as string}
             </span>
             <span
-              className='truncate text-[14px] font-medium text-gray-10'
-              title={(data.subLabel as string) || 'Click to configure'}
+              className='flex min-w-0 items-center gap-1.5 text-12 text-wf-muted'
+              title={(data.subLabel as string) || kindLine}
             >
-              {(data.subLabel as string) || 'Click to configure'}
+              <span className='truncate'>{kindLine}</span>
+              {Boolean(data.SlaSettings) && (
+                <span className='flex shrink-0 items-center gap-0.5 rounded-full bg-primary-2 px-1.5 text-11 font-semibold text-primary-10'>
+                  <Icon className='size-3' name='lucide:timer' />
+                  {t`SLA`}
+                </span>
+              )}
             </span>
           </div>
 
@@ -194,7 +226,7 @@ const CustomNode = ({ data, id, selected }: NodeProps) => {
             className='cursor-pointer rounded-full p-1.5 transition-colors group-hover/node:bg-gray-2 hover:bg-gray-3'
             onClick={handleMenuClick}
           >
-            <Icon className='text-gray-80 h-5 w-5' name='lucide:chevron-down' />
+            <Icon className='size-5 text-gray-9' name='lucide:chevron-down' />
           </div>
         </div>
 

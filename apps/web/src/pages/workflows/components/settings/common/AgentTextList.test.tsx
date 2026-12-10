@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@/test-utils/renderWithProviders'
 import AgentTextList from './AgentTextList'
-import { SectionsFlat } from './SettingsSection'
+import { SectionsBare } from './SettingsSection'
 
 vi.mock('@/api/axios', () => ({ axiosV6: {} }))
 vi.mock('@iconify/react', async (importOriginal) => ({
@@ -20,9 +20,9 @@ describe('AgentTextList in the Agents tabs (flat sections)', () => {
   it('shows the add form when there are no skills and adds an on-demand skill', () => {
     const onChange = vi.fn()
     renderWithProviders(
-      <SectionsFlat.Provider value>
+      <SectionsBare.Provider value>
         <AgentTextList items={[]} kind='skill' onChange={onChange} />
-      </SectionsFlat.Provider>,
+      </SectionsBare.Provider>,
     )
     const submit = screen.getByTestId('agent-skill-submit')
     expect(submit).toHaveProperty('disabled', true)
@@ -48,9 +48,9 @@ describe('AgentTextList in the Agents tabs (flat sections)', () => {
   it('adds a rule that applies on every run, without a "when" field', () => {
     const onChange = vi.fn()
     renderWithProviders(
-      <SectionsFlat.Provider value>
+      <SectionsBare.Provider value>
         <AgentTextList items={[]} kind='rule' onChange={onChange} />
-      </SectionsFlat.Provider>,
+      </SectionsBare.Provider>,
     )
     expect(screen.queryByLabelText('When to use it')).toBeNull()
     type('Rule name', 'Never guess a date')

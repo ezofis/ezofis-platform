@@ -22,6 +22,11 @@ BUILTIN_AGENTS: list[dict[str, str]] = [
         "name": "Field Mapping",
         "description": "Match uploaded file columns to form fields (AP setup, master form uploads, data integration).",
     },
+    {
+        "slug": "workflow_assistant",
+        "name": "EZOFIS AI (Workflow Builder)",
+        "description": "Answers in the workflow builder's popup, bottom bar and step panel: explains the workflow, finds issues, suggests fixes.",
+    },
     {"slug": "forecast", "name": "Forecast", "description": "Narrate a numeric forecast."},
     {"slug": "ap", "name": "Accounts Payable", "description": "Invoice / AP document jobs."},
     {"slug": "mail", "name": "Mail", "description": "Draft an email (confirm before send)."},

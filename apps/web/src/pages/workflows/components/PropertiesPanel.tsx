@@ -3,9 +3,9 @@ import { useEdges, useNodes, useReactFlow } from '@xyflow/react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 
 // Lazy load APAgentNodeSettings at module scope (must be before PropertiesPanel)
-const APAgentNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
-  () => import('./settings/APAgentNodeSettings'),
-)
+const APAgentNodeSettings = lazy<
+  React.ComponentType<{ chrome?: PanelChrome; node: Node }>
+>(() => import('./settings/APAgentNodeSettings'))
 const FTPAgentNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
   () => import('./settings/FTPAgentNodeSettings'),
 )
@@ -21,9 +21,9 @@ const DocumentGenerateAgentNodeSettings = lazy<
 const QualifyAgentNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
   () => import('./settings/QualifyAgentNodeSettings'),
 )
-const AgentNodeNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
-  () => import('./settings/AgentNodeNodeSettings'),
-)
+const AgentNodeNodeSettings = lazy<
+  React.ComponentType<{ chrome?: PanelChrome; node: Node }>
+>(() => import('./settings/AgentNodeNodeSettings'))
 const QuoteAgentNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
   () => import('./settings/QuoteAgentNodeSettings'),
 )
@@ -33,15 +33,15 @@ const ClassificationAgentNodeSettings = lazy<
 const OCRAgentNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
   () => import('./settings/OCRAgentNodeSettings'),
 )
-const ManualUserNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
-  () => import('./settings/ManualUserNodeSettings'),
-)
-const EndNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
-  () => import('./settings/EndNodeSettings'),
-)
-const EmailNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
-  () => import('./settings/EmailNodeSettings'),
-)
+const ManualUserNodeSettings = lazy<
+  React.ComponentType<{ chrome?: PanelChrome; node: Node }>
+>(() => import('./settings/ManualUserNodeSettings'))
+const EndNodeSettings = lazy<
+  React.ComponentType<{ chrome?: PanelChrome; node: Node }>
+>(() => import('./settings/EndNodeSettings'))
+const EmailNodeSettings = lazy<
+  React.ComponentType<{ chrome?: PanelChrome; node: Node }>
+>(() => import('./settings/EmailNodeSettings'))
 const GoogleDriveNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
   () => import('./settings/GoogleDriveNodeSettings'),
 )
@@ -54,11 +54,15 @@ const ConditionNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
 const WorkflowConnectorSettings = lazy<React.ComponentType<{ node: Node }>>(
   () => import('./settings/WorkflowConnectorSettingsPanel'),
 )
+import { t } from '@lingui/core/macro'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
+import { isSubWorkflowIdSet } from '@/features/sub-workflow/utils/blockSettings'
 import { parseOAuthConnectionSuccess } from '@/pages/workflows/utils/oauthAuthorize'
 import cn from '@/utils/cn'
+import type { PanelChrome } from './panel-shell/types'
+import type { SectionTab } from './settings/SectionTabsPanel'
 import useWorkflowStore from '../stores/useWorkflowStore'
 import { getNodeToolType, NODE_TOOL_TYPE } from '../utils/nodeToolTypes'
 import {
@@ -67,13 +71,117 @@ import {
   type SlaSettings,
   validateSlaSettings,
 } from '../utils/slaSettings'
+import { hasFileConnection } from '../utils/stepIssues'
 import PanelResizeHandle from './PanelResizeHandle'
 import ConnectionsRouting from './settings/common/ConnectionsRouting'
+import { ROUTING_TABS } from './settings/common/SectionTabsContext'
+import SectionTabsPanel from './settings/SectionTabsPanel'
 
 interface PropertiesPanelProps {
   node: Node | null
   edge?: Edge | null
   onClose: () => void
+}
+
+/**
+ * The agent steps drawn by SectionTabsPanel: their settings component and
+ * which of its sections (by SettingsSection title) becomes which tab.
+ */
+function getLegacyAgentTabs(toolType: null | string | undefined): null | {
+  component: React.ComponentType<{ node: Node }>
+  sections: SectionTab[]
+  subtitle: string
+} {
+  const instructionTabs: SectionTab[] = [
+    { group: 'agent', label: t`Instructions`, title: 'Instruction' },
+    { group: 'agent', label: t`Skills`, title: 'Skill' },
+    { group: 'tools', label: t`Knowledge`, title: 'Knowledge' },
+  ]
+  switch (toolType) {
+    case NODE_TOOL_TYPE.CLASSIFICATION_AGENT:
+      return {
+        component: ClassificationAgentNodeSettings,
+        sections: [],
+        subtitle: t`Classification agent · sorts and routes requests`,
+      }
+    case NODE_TOOL_TYPE.DOCUMENT_GENERATE_AGENT:
+      return {
+        component: DocumentGenerateAgentNodeSettings,
+        sections: [
+          {
+            group: 'setup',
+            label: t`Template`,
+            title: 'Document Template & Format',
+          },
+        ],
+        subtitle: t`Document generator · creates a document from the request`,
+      }
+    case NODE_TOOL_TYPE.FTP_AGENT:
+      return {
+        component: FTPAgentNodeSettings,
+        sections: [{ label: t`Setup`, title: 'Basic Setup' }],
+        subtitle: t`FTP agent · moves files to and from a server`,
+      }
+    case NODE_TOOL_TYPE.KYC_AGENT:
+      return {
+        component: KYCAgentNodeSettings,
+        sections: [
+          { group: 'setup', label: t`Setup`, title: 'Verification Setup' },
+          { group: 'setup', label: t`Documents`, title: 'Required Documents' },
+          {
+            group: 'guardrails',
+            label: t`Risk`,
+            title: 'Risk & Compliance Thresholds',
+          },
+        ],
+        subtitle: t`KYC agent · verifies identity documents`,
+      }
+    case NODE_TOOL_TYPE.OCR_AGENT:
+      return {
+        component: OCRAgentNodeSettings,
+        sections: [
+          { label: t`Setup`, title: 'Basic Setup' },
+          { group: 'setup', label: t`Fields`, title: 'Field Extraction' },
+        ],
+        subtitle: t`OCR agent · reads text from documents`,
+      }
+    case NODE_TOOL_TYPE.PROCUREMENT_AGENT:
+      return {
+        component: ProcurementAgentNodeSettings,
+        sections: [
+          { group: 'setup', label: t`Setup`, title: 'Procurement Action' },
+          {
+            group: 'agent',
+            label: t`Matching`,
+            title: 'Vendor & Invoice Matching Rules',
+          },
+          {
+            group: 'guardrails',
+            label: t`Budget`,
+            title: 'Budget & Threshold Controls',
+          },
+        ],
+        subtitle: t`Procurement agent · checks purchases against rules`,
+      }
+    case NODE_TOOL_TYPE.QUALIFY_AGENT:
+      return {
+        component: QualifyAgentNodeSettings,
+        sections: instructionTabs,
+        subtitle: t`Qualify agent · scores and qualifies leads`,
+      }
+    case NODE_TOOL_TYPE.QUOTE_AGENT:
+      return {
+        component: QuoteAgentNodeSettings,
+        sections: [
+          { label: t`Setup`, title: 'Basic Setup' },
+          { group: 'tools', label: t`Quote table`, title: 'Quote Table' },
+          ...instructionTabs,
+        ],
+        subtitle: t`Quote agent · prepares quotes`,
+      }
+    default:
+      return null
+  }
 }
 
 function PropertiesPanel({
@@ -233,7 +341,7 @@ function PropertiesPanel({
     }
 
     return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
+      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,40vw)] min-w-[560px] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
         <PanelResizeHandle />
         {/* Header */}
         <div className='flex items-center justify-between border-b border-gray-2 px-4 py-3'>
@@ -284,6 +392,33 @@ function PropertiesPanel({
 
   // --- NODE VIEW ---
   if (!node) return null // Should be unreachable given first check, but safe
+
+  const hasIncoming = edges.some((e) => e.target === node.id)
+  const isRootTrigger = !hasIncoming && node.data.type === 'trigger'
+  const isSuccessNode = node.data.label === 'Workflow Success'
+  const canDelete = !isRootTrigger && !isSuccessNode
+
+  const handleDelete = () => {
+    setNodes((nodes) => nodes.filter((n) => n.id !== node.id))
+    onClose()
+  }
+
+  const deselectAndClose = () => {
+    setNodes((nodes) =>
+      nodes.map((n) => (n.id === node.id ? { ...n, selected: false } : n)),
+    )
+    onClose()
+  }
+
+  const handleCancel = () => {
+    restoreBlockSla()
+    deselectAndClose()
+  }
+
+  const handleSave = () => {
+    if (!validateBlockSla()) return
+    deselectAndClose()
+  }
 
   // Common header for all nodes
   const NodeHeader = (
@@ -380,24 +515,15 @@ function PropertiesPanel({
               </button>
             </div>
             {/* Delete Node Button */}
-            {(() => {
-              const hasIncoming = edges.some((e) => e.target === node.id)
-              const isRootTrigger = !hasIncoming && node.data.type === 'trigger'
-              const isSuccessNode = node.data.label === 'Workflow Success'
-              if (isRootTrigger || isSuccessNode) return null
-              return (
-                <button
-                  className='flex h-7 w-7 items-center justify-center rounded-md text-gray-8 transition-colors hover:bg-red-1 hover:text-red-9'
-                  title='Delete Step'
-                  onClick={() => {
-                    setNodes((nodes) => nodes.filter((n) => n.id !== node.id))
-                    onClose()
-                  }}
-                >
-                  <Icon className='h-4 w-4' name='lucide:trash-2' />
-                </button>
-              )
-            })()}
+            {canDelete && (
+              <button
+                className='flex h-7 w-7 items-center justify-center rounded-md text-gray-8 transition-colors hover:bg-red-1 hover:text-red-9'
+                title='Delete Step'
+                onClick={handleDelete}
+              >
+                <Icon className='h-4 w-4' name='lucide:trash-2' />
+              </button>
+            )}
           </>
         )}
         <button
@@ -415,30 +541,14 @@ function PropertiesPanel({
       <Button
         className='text-gray-10 hover:bg-gray-2 hover:text-gray-13'
         variant='ghost'
-        onClick={() => {
-          restoreBlockSla()
-          setNodes((nodes) =>
-            nodes.map((n) =>
-              n.id === node.id ? { ...n, selected: false } : n,
-            ),
-          )
-          onClose()
-        }}
+        onClick={handleCancel}
       >
         Cancel
       </Button>
       <Button
         className='px-6 shadow-sm transition-all active:scale-95'
         color='primary'
-        onClick={() => {
-          if (!validateBlockSla()) return
-          setNodes((nodes) =>
-            nodes.map((n) =>
-              n.id === node.id ? { ...n, selected: false } : n,
-            ),
-          )
-          onClose()
-        }}
+        onClick={handleSave}
       >
         Save
       </Button>
@@ -448,369 +558,220 @@ function PropertiesPanel({
   const toolType = getNodeToolType(node.data)
 
   // Render AP Agent node settings panel
-  if (toolType === NODE_TOOL_TYPE.AP_AGENT) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <APAgentNodeSettings node={node} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
-  }
-
-  // Render FTP Agent node settings panel
-  if (toolType === NODE_TOOL_TYPE.FTP_AGENT) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <FTPAgentNodeSettings node={node} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
-  }
-
-  // Render Google Drive settings panel
-  if (toolType === NODE_TOOL_TYPE.GOOGLE_DRIVE) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <GoogleDriveNodeSettings node={node!} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
-  }
-
-  // Render OneDrive settings panel
-  if (toolType === NODE_TOOL_TYPE.ONEDRIVE) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <OneDriveNodeSettings node={node!} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
-  }
-
-  // Render OCR Agent node settings panel
-  if (toolType === NODE_TOOL_TYPE.OCR_AGENT) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <OCRAgentNodeSettings node={node} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
-  }
-
-  // Render KYC Agent node settings panel
-  if (toolType === NODE_TOOL_TYPE.KYC_AGENT) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <KYCAgentNodeSettings node={node} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
-  }
-
-  // Render Procurement Agent node settings panel
-  if (toolType === NODE_TOOL_TYPE.PROCUREMENT_AGENT) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <ProcurementAgentNodeSettings node={node} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
-  }
-
-  // Render Document Generate Agent node settings panel
-  if (toolType === NODE_TOOL_TYPE.DOCUMENT_GENERATE_AGENT) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <DocumentGenerateAgentNodeSettings node={node} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
-  }
-
-  // Render Qualify Agent node settings panel
-  if (toolType === NODE_TOOL_TYPE.QUALIFY_AGENT) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <QualifyAgentNodeSettings node={node} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
-  }
-
   // Render generic Agent node settings panel
-  if (toolType === NODE_TOOL_TYPE.AGENT) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <AgentNodeNodeSettings node={node} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
-  }
 
-  // Render Quote Agent node settings panel
-  if (toolType === NODE_TOOL_TYPE.QUOTE_AGENT) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <QuoteAgentNodeSettings node={node} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
+  // Human task, Start, End and Email steps are drawn in the tabbed panel
+  // shell, which owns its own header and footer.
+  const chrome: PanelChrome = {
+    icon: (node.data.icon as string) || 'lucide:settings-2',
+    iconColor: node.data.iconColor as string | undefined,
+    title: (node.data.label as string) || '',
+    onCancel: handleCancel,
+    onClose,
+    onDelete: canDelete ? handleDelete : undefined,
+    onNext: hasNext ? handleNext : undefined,
+    onPrev: hasPrev ? handlePrev : undefined,
+    onRename: (label) =>
+      setNodes((nodes) =>
+        nodes.map((n) =>
+          n.id === node.id ? { ...n, data: { ...n.data, label } } : n,
+        ),
+      ),
+    onSave: handleSave,
   }
-
-  // Render Classification Agent node settings panel
-  if (toolType === NODE_TOOL_TYPE.CLASSIFICATION_AGENT) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <ClassificationAgentNodeSettings node={node} />
-          </Suspense>
-        </div>
-        {CommonFooter}
+  const shellPanel = (content: React.ReactNode) => (
+    <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,40vw)] min-w-[560px] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
+      <PanelResizeHandle />
+      <div className='min-h-0 flex-1'>
+        {/* A fresh boundary per step and type, so a type change never shows
+            the previous panel's pending state. */}
+        <Suspense
+          fallback={<div className='p-6 text-gray-10'>Loading settings...</div>}
+          key={`${node.id}:${toolType}`}
+        >
+          {content}
+        </Suspense>
       </div>
-    )
-  }
+    </div>
+  )
 
-  // Render Condition node settings panel
-  if (toolType === NODE_TOOL_TYPE.CONDITION) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <ConditionNodeSettings node={node} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
-  }
-
-  // Render Workflow Connector node settings panel
-  if (toolType === NODE_TOOL_TYPE.WORKFLOW_CONNECTOR) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <WorkflowConnectorSettings node={node} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
-  }
-
-  // Render Manual User node settings panel
   if (
     toolType === NODE_TOOL_TYPE.MANUAL_USER ||
     toolType === NODE_TOOL_TYPE.FORM_SUBMISSION
   ) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <ManualUserNodeSettings node={node} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
+    return shellPanel(<ManualUserNodeSettings chrome={chrome} node={node} />)
   }
 
-  // Render End node settings panel (post-completion sync)
   if (toolType === NODE_TOOL_TYPE.END) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <EndNodeSettings node={node} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
-    )
+    return shellPanel(<EndNodeSettings chrome={chrome} node={node} />)
   }
 
   if (
     toolType === NODE_TOOL_TYPE.GMAIL ||
     toolType === NODE_TOOL_TYPE.OUTLOOK
   ) {
-    return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
-        <PanelResizeHandle />
-        {NodeHeader}
-        <div className='flex-1 overflow-hidden'>
-          <Suspense
-            key={node.id}
-            fallback={
-              <div className='p-6 text-gray-10'>Loading settings...</div>
-            }
-          >
-            <EmailNodeSettings node={node} />
-          </Suspense>
-        </div>
-        {CommonFooter}
-      </div>
+    return shellPanel(<EmailNodeSettings chrome={chrome} node={node} />)
+  }
+
+  // Agent steps whose settings are a list of sections: each section is a tab.
+  const legacyAgent = getLegacyAgentTabs(toolType)
+  if (legacyAgent) {
+    const Settings = legacyAgent.component
+    return shellPanel(
+      <SectionTabsPanel
+        chrome={chrome}
+        node={node}
+        sections={legacyAgent.sections}
+        subtitle={legacyAgent.subtitle}
+        agentTabs
+      >
+        <Settings node={node} />
+      </SectionTabsPanel>,
+    )
+  }
+
+  if (
+    toolType === NODE_TOOL_TYPE.GOOGLE_DRIVE ||
+    toolType === NODE_TOOL_TYPE.ONEDRIVE
+  ) {
+    const isGoogle = toolType === NODE_TOOL_TYPE.GOOGLE_DRIVE
+    const Settings = isGoogle ? GoogleDriveNodeSettings : OneDriveNodeSettings
+    const section = isGoogle ? 'Google Drive Setup' : 'OneDrive Setup'
+    return shellPanel(
+      <SectionTabsPanel
+        chrome={chrome}
+        node={node}
+        sections={[{ label: t`Files`, title: section }]}
+        withPage={false}
+        extraIssues={[
+          ...(hasFileConnection(node.data)
+            ? []
+            : [{ message: t`choose the connection to use`, tab: section }]),
+          ...(String(node.data.path || '').trim()
+            ? []
+            : [{ message: t`set the target folder`, tab: section }]),
+        ]}
+        subtitle={
+          isGoogle
+            ? t`Google Drive · saves the request's files`
+            : t`OneDrive · saves the request's files`
+        }
+      >
+        <Settings node={node} />
+      </SectionTabsPanel>,
+    )
+  }
+
+  if (toolType === NODE_TOOL_TYPE.CONDITION) {
+    return shellPanel(
+      <SectionTabsPanel
+        chrome={chrome}
+        node={node}
+        sections={[{ label: t`Rules`, title: 'Basic Setup' }]}
+        subtitle={t`Condition · picks the path for each request`}
+        withPage={false}
+      >
+        <ConditionNodeSettings node={node} />
+      </SectionTabsPanel>,
+    )
+  }
+
+  if (toolType === NODE_TOOL_TYPE.WORKFLOW_CONNECTOR) {
+    return shellPanel(
+      <SectionTabsPanel
+        chrome={chrome}
+        node={node}
+        sections={[{ label: t`Workflow`, title: 'Connected Workflow' }]}
+        subtitle={t`Workflow connector · runs another workflow`}
+        withPage={false}
+        extraIssues={
+          isSubWorkflowIdSet(node.data.subWorkflowId)
+            ? []
+            : [
+                {
+                  message: t`pick the workflow to run`,
+                  tab: 'Connected Workflow',
+                },
+              ]
+        }
+      >
+        <WorkflowConnectorSettings node={node} />
+      </SectionTabsPanel>,
+    )
+  }
+
+  if (toolType === NODE_TOOL_TYPE.AP_AGENT) {
+    return shellPanel(<APAgentNodeSettings chrome={chrome} node={node} />)
+  }
+
+  if (toolType === NODE_TOOL_TYPE.AGENT) {
+    return shellPanel(<AgentNodeNodeSettings chrome={chrome} node={node} />)
+  }
+
+  // Data sync (preview): where the data goes, its fields, then outcomes.
+  // The API cannot run it yet, so publishing is blocked while one is there.
+  if (toolType === NODE_TOOL_TYPE.DATA_SYNC) {
+    const syncOn = Boolean(
+      (node.data?.endSync as { enabled?: boolean } | undefined)?.enabled,
+    )
+    return shellPanel(
+      <SectionTabsPanel
+        chrome={chrome}
+        dataLabel={t`Destination & fields`}
+        node={node}
+        routesLabel={t`Outcomes`}
+        sections={[]}
+        subtitle={t`Data sync · sends the request's data to a table or app`}
+        withPage={false}
+        extraIssues={
+          syncOn
+            ? []
+            : [
+                {
+                  message: t`choose where the data goes`,
+                  tab: ROUTING_TABS.data,
+                },
+              ]
+        }
+        note={
+          <div className='flex items-start gap-2 rounded-lg border border-orange-5 bg-wf-warning-bg p-3 text-12 text-wf-warning'>
+            <Icon
+              className='mt-px size-4 shrink-0'
+              name='lucide:flask-conical'
+            />
+            {t`Preview: this step can be set up and saved in a draft, but it cannot run yet, so the workflow can't be published with it.`}
+          </div>
+        }
+      >
+        <ConnectionsRouting node={node} />
+      </SectionTabsPanel>,
+    )
+  }
+
+  // Slack, Teams and any step without settings of its own: only data sync
+  // and routes, in the same tabbed panel.
+  if (node) {
+    const subtitle =
+      toolType === NODE_TOOL_TYPE.SLACK
+        ? t`Slack · message step`
+        : toolType === NODE_TOOL_TYPE.TEAMS
+          ? t`Teams · message step`
+          : t`Step`
+    return shellPanel(
+      <SectionTabsPanel
+        chrome={chrome}
+        node={node}
+        sections={[]}
+        subtitle={subtitle}
+        withPage={false}
+      >
+        <ConnectionsRouting node={node} />
+      </SectionTabsPanel>,
     )
   }
 
   return (
-    <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,560px)] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
+    <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,40vw)] min-w-[560px] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
       <PanelResizeHandle />
       {NodeHeader}
 

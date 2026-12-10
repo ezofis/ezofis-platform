@@ -322,4 +322,29 @@
   --color-success-main: var(--success-main);
   --color-info-main: var(--info-main);
   --color-bg-dashboard: var(--bg-dashboard);
+
+  /* Workflow builder spec tokens (styles/workflow-builder.css) */
+  --color-wf-brand: var(--wf-brand);
+  --color-wf-brand-deep: var(--wf-brand-deep);
+  --color-wf-brand-tint: var(--wf-brand-tint);
+  --color-wf-selected: var(--wf-selected);
+  --color-wf-ai: var(--wf-ai);
+  --color-wf-ai-tint: var(--wf-ai-tint);
+  --color-wf-ai-text: var(--wf-ai-text);
+  --color-wf-ink: var(--wf-ink);
+  --color-wf-label: var(--wf-label);
+  --color-wf-body: var(--wf-body);
+  --color-wf-muted: var(--wf-muted);
+  --color-wf-input: var(--wf-input);
+  --color-wf-line: var(--wf-line);
+  --color-wf-surface: var(--wf-surface);
+  --color-wf-canvas: var(--wf-canvas);
+  --color-wf-success: var(--wf-success);
+  --color-wf-success-bg: var(--wf-success-bg);
+  --color-wf-warning: var(--wf-warning);
+  --color-wf-warning-bg: var(--wf-warning-bg);
+  --color-wf-error: var(--wf-error);
+  --color-wf-error-bg: var(--wf-error-bg);
+  --color-wf-neutral: var(--wf-neutral);
+  --color-wf-neutral-bg: var(--wf-neutral-bg);
 }
