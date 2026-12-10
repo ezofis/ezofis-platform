@@ -14,6 +14,7 @@ import Button from '@/components/base/button/Button'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputText from '@/components/base/inputs/InputText'
 import Skeleton from '@/components/base/Skeleton'
+import Table from '@/components/base/table/Table'
 import showToast from '@/components/base/toast/showToast'
 import SettingCard from '@/pages/workflows/components/settings/common/SettingCard'
 import {
@@ -22,10 +23,14 @@ import {
 } from '@/pages/workflows/hooks/useAgentDraftEditor'
 import type { AgentTabProps } from '../tabs'
 
+const HEAD =
+  'border-b border-gray-3 px-2 py-1.5 text-left text-12 font-medium text-gray-10'
+const CELL = 'border-b border-gray-3 px-2 py-1.5 align-middle'
+
 const outputKey = (slug: string) => ['agent-output-fields', slug]
 
-/** The plain fields the agent gives back: add, describe, retype and remove them (own Save). */
-export default function OutputTab({ slug }: AgentTabProps) {
+/** The plain fields the agent gives back, as a table: add, describe, retype and remove rows (own Save). */
+export default function FieldsTable({ slug }: AgentTabProps) {
   const { t } = useLingui()
   const client = useQueryClient()
   const loaded = useQuery({
@@ -114,55 +119,77 @@ export default function OutputTab({ slug }: AgentTabProps) {
     <SettingCard
       description={t`The details this agent gives back. Describe a field to tell the agent what to put in it. Lists and fixed choices are not changed here.`}
       icon='lucide:list'
-      title={t`Output fields`}
+      title={t`Fields`}
     >
       {loaded.isLoading && <Skeleton className='h-32' />}
       {loaded.isError && (
         <Alert text={t`The fields could not be loaded.`} variant='red' />
       )}
       {problem && <Alert text={problem} variant='red' />}
-      {fields.map((field) => (
-        <div
-          className='grid items-start gap-2 md:grid-cols-[14rem_10rem_1fr_auto]'
-          data-testid='output-field'
-          key={field.path}
-        >
-          <div className='min-w-0'>
-            <p className='truncate text-13 font-medium text-gray-12'>
-              {field.path}
-            </p>
-            {field.locked && (
-              <p className='text-12 text-gray-10'>
-                {t`Locked:`} {field.locked}
-              </p>
-            )}
-          </div>
-          <InputSelect
-            options={
-              field.locked
-                ? typeOptions.filter((o) => o.id === field.type)
-                : typeOptions
-            }
-            value={typeOptions.find((o) => o.id === field.type) ?? null}
-            onChange={(v) => {
-              if (v && OUTPUT_TYPES.includes(v.id as OutputFieldType))
-                change(field.path, { type: v.id as OutputFieldType })
-            }}
-          />
-          <InputText
-            value={field.description}
-            onChange={(description) => change(field.path, { description })}
-          />
-          <Button
-            color='gray'
-            disabled={Boolean(field.locked)}
-            label={t`Remove`}
-            size='sm'
-            variant='outline'
-            onClick={() => setDraft(fields.filter((f) => f.path !== field.path))}
-          />
-        </div>
-      ))}
+      {loaded.data && (
+        <Table data-testid='fields-table'>
+          <thead>
+            <tr>
+              {[t`Field`, t`Type`, t`What to put here`, t`Used by`].map((h) => (
+                <th className={HEAD} key={h} scope='col'>
+                  {h}
+                </th>
+              ))}
+              <th className={HEAD} scope='col'>
+                <span className='sr-only'>{t`Remove`}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {fields.map((field) => (
+              <tr data-testid='output-field' key={field.path}>
+                <td className={`${CELL} font-medium text-gray-12`}>
+                  {field.path}
+                </td>
+                <td className={`${CELL} w-40`}>
+                  <InputSelect
+                    options={
+                      field.locked
+                        ? typeOptions.filter((o) => o.id === field.type)
+                        : typeOptions
+                    }
+                    value={
+                      typeOptions.find((o) => o.id === field.type) ?? null
+                    }
+                    onChange={(v) => {
+                      if (v && OUTPUT_TYPES.includes(v.id as OutputFieldType))
+                        change(field.path, { type: v.id as OutputFieldType })
+                    }}
+                  />
+                </td>
+                <td className={`${CELL} w-1/2`}>
+                  <InputText
+                    value={field.description}
+                    onChange={(description) =>
+                      change(field.path, { description })
+                    }
+                  />
+                </td>
+                <td className={`${CELL} text-12 text-gray-10`}>
+                  {field.locked ?? ''}
+                </td>
+                <td className={CELL}>
+                  <Button
+                    color='gray'
+                    disabled={Boolean(field.locked)}
+                    label={t`Remove`}
+                    size='sm'
+                    variant='outline'
+                    onClick={() =>
+                      setDraft(fields.filter((f) => f.path !== field.path))
+                    }
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
       {loaded.data && (
         <>
           <div className='flex flex-wrap items-end gap-2'>
