@@ -30,7 +30,10 @@ const CELL = 'border-b border-gray-3 px-2 py-1.5 align-middle'
 const outputKey = (slug: string) => ['agent-output-fields', slug]
 
 /** The plain fields the agent gives back, as a table: add, describe, retype and remove rows (own Save). */
-export default function FieldsTable({ slug }: AgentTabProps) {
+export default function FieldsTable({
+  slug,
+  onClose,
+}: AgentTabProps & { onClose?: () => void }) {
   const { t } = useLingui()
   const client = useQueryClient()
   const loaded = useQuery({
@@ -121,6 +124,17 @@ export default function FieldsTable({ slug }: AgentTabProps) {
       icon='lucide:list'
       title={t`Fields`}
     >
+      {onClose && (
+        <div className='flex justify-end'>
+          <Button
+            color='gray'
+            label={t`Back`}
+            size='xs'
+            variant='ghost'
+            onClick={onClose}
+          />
+        </div>
+      )}
       {loaded.isLoading && <Skeleton className='h-32' />}
       {loaded.isError && (
         <Alert text={t`The fields could not be loaded.`} variant='red' />

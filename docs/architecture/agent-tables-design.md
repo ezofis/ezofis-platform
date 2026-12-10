@@ -20,7 +20,7 @@ Agreed: the Fields table replaces the Output fields tab; tables are shared betwe
 
 ## Part A: the Fields table
 
-**Idea:** the Tables tab shows a table called **Fields**. It replaces the Output fields tab.
+**Idea:** the Tables tab lists a table called **Fields** among the agent's tables, and opens it like any other. Each table has a type: Fields, Lookup, Option rules, and later an active table that agents write to. Fields replaces the Output fields tab.
 
 | Column | Meaning | Editable |
 |---|---|---|
