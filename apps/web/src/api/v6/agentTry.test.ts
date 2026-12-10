@@ -56,6 +56,19 @@ describe('agentTry API', () => {
     })
   })
 
+  it('reads the version and the limits the run used when the server sends them', () => {
+    const raw = fixture('try.response.json')
+    const t = raw.try as Record<string, unknown>
+    const admin = {
+      ...(t.admin as Record<string, unknown>),
+      limits: { token_budget: 450000, max_tool_rounds: 40, timeout_s: 120 },
+      version: 12,
+    }
+    const a = normalizeTryAnswer({ try: { ...t, admin } }).admin
+    expect(a?.version).toBe(12)
+    expect(a?.limits).toBe('reading limit 450,000 · tool rounds 40 · timeout 120 s')
+  })
+
   it('has no admin block when the server removed it', () => {
     const raw = fixture('try.response.json')
     const t = { ...(raw.try as Record<string, unknown>) }

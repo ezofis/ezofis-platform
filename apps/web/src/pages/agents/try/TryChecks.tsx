@@ -108,6 +108,18 @@ export const TryAdminFacts = ({ answer }: { answer: TryAnswer }) => {
           <dd className='break-all'>{a.model}</dd>
         </>
       ) : null}
+      {a.version != null ? (
+        <>
+          <dt>{t`Version`}</dt>
+          <dd>{a.version}</dd>
+        </>
+      ) : null}
+      {a.limits ? (
+        <>
+          <dt>{t`Limits`}</dt>
+          <dd>{a.limits}</dd>
+        </>
+      ) : null}
       {a.runId ? (
         <>
           <dt>{t`Run id`}</dt>

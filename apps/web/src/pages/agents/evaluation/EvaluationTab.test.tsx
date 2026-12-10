@@ -185,6 +185,8 @@ describe('EvaluationTab', () => {
       sets: undefined,
     })
     expect(await screen.findByTestId('eval-progress')).toBeTruthy()
+    // The wait is shown as live activity, not only an empty bar.
+    expect(screen.getByTestId('agent-activity')).toBeTruthy()
     expect(screen.getByTestId('eval-state').dataset.state).toBe('running')
     cleanup()
 

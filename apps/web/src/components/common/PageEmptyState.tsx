@@ -1,6 +1,7 @@
 import type { Table as TanstackTable } from '@tanstack/react-table'
 import type { ComponentProps } from 'react'
 import EmptyState from '@/components/base/EmptyState'
+import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import cn from '@/utils/cn'
 import {
   getMenuPageEmptyContent,
@@ -65,6 +66,8 @@ const PageEmptyState = ({
         title: title ?? 'No results found',
       }
 
+  // Trial ended (view only): the create action shows, disabled.
+  const viewOnly = useIsViewOnly()
   const showCreateAction =
     variant === 'initial' && Boolean(emptyStateProps.onPrimaryAction)
   const resolvedTitle =
@@ -89,6 +92,7 @@ const PageEmptyState = ({
       <EmptyState
         description={resolvedDescription}
         icon={icon ?? content.icon}
+        primaryActionDisabled={viewOnly}
         title={resolvedTitle}
         primaryActionIcon={
           showCreateAction ? content.primaryActionIcon : undefined

@@ -1,5 +1,5 @@
-"""Staff Agent Builder setup on a real PostgreSQL (skips without AGENT_BUILDER_TEST_DATABASE_URL): starter install (idempotent, issues
-listed), the FTL import with SYNTHETIC files (all three -> published; one -> imported, not published), size limit, embedder check."""
+"""Staff Agent Builder setup on a real PostgreSQL (skips without AGENT_BUILDER_TEST_DATABASE_URL): starter install (idempotent, Document
+Preparation only), the FTL import with SYNTHETIC files (all three -> published; one -> imported, not published), size limit, embedder check."""
 import httpx
 import pytest
 from fastapi import FastAPI
@@ -40,8 +40,7 @@ async def c(pool, monkeypatch):
 async def test_starter_install_is_idempotent_and_lists_issues(c):
     first = (await c.post(f"/internal/gateway/tenants/{T}/agent-builder/starter-agents/install")).json()
     by = {i["slug"]: i for i in first["installed"]}
-    assert by["document-preparation"]["state"] == "published"
-    assert by["ftl-qualify"]["state"] == "draft" and by["ftl-qualify"]["issues"]  # rule books are imported separately
+    assert list(by) == ["document-preparation"] and by["document-preparation"]["state"] == "published"  # no customer-specific agent
     second = (await c.post(f"/internal/gateway/tenants/{T}/agent-builder/starter-agents/install")).json()
     assert {s["slug"] for s in second["skipped"]} == {"document-preparation"}
 

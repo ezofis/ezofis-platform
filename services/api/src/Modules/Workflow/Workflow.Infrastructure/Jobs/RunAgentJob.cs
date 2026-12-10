@@ -32,6 +32,10 @@ public sealed class RunAgentJob
     [JobDisplayName("Agent · {0}")]
     public async Task Execute(string tenantDisplay, AgentJobArgs args, PerformContext? context)
     {
+        // Trial ended (locked): the tenant is view only, so the step does not run (and is not retried).
+        if (await _scopeFactory.SkipIfTenantLockedAsync(args.TenantId, _logger, "Agent job"))
+            return;
+
         var jobId = context?.BackgroundJob.Id
             ?? throw new InvalidOperationException("Hangfire PerformContext is required for Agent jobs.");
 

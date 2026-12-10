@@ -5,7 +5,7 @@
     POST /internal/agent-builder/tenants/{tenant}/templates/{id}/install      a DRAFT copy owned by the tenant      template_install (create)
 
 Templates are EZOFIS-written, generic sample content (``builtin/templates/<id>.yaml``): no customer rows, rule books or price lists ship. Installing
-makes an ordinary agent the tenant owns and edits; a later change to a template is never pushed into it. Install never overwrites: a taken name is a
+makes an ordinary agent the tenant owns and edits; a later change to a template is only ever offered as an update (``starter_updates``), never pushed. Install never overwrites: a taken name is a
 409 with a free ``suggested_slug``. This is separate from the staff-only starter and bundle install, which writes one customer's data.
 
 A template may bring invented sample data in ``builtin/templates/<id>/`` (the same for every template, no code per template):
@@ -55,6 +55,13 @@ TEMPLATES: dict[str, dict[str, Any]] = {
         "summary": "Summarises a document in a few sentences.",
         "what_it_does": "Reads the document or message and writes a short summary. When the text is empty or unreadable, it says so.",
     },
+    "document-prep": {
+        "title": "Document preparation", "category": "Documents", "accepts": ["documents"],
+        "gives_back": ["The request details", "The specification document", "Files that could not be read"],
+        "summary": "Reads incoming documents, pulls out the request details and reports files it could not read.",
+        "what_it_does": "Use it as the first step of a workflow that receives documents. It reads the email and attachments, picks the specification, "
+                        "pulls out the request details (and any you add to its instructions), and says which files could not be read. It decides nothing.",
+    },
     "purchase-triage": {
         "title": "Purchase request triage", "category": "Purchasing", "accepts": ["text"],
         "gives_back": ["The decision", "Reasons", "What is missing"],
@@ -71,6 +78,11 @@ class InstallBody(BaseModel):
 
     name: Optional[str] = None
     slug: Optional[str] = None
+
+
+def install_note(template_id: str) -> str:
+    """The version note of an installed copy; the update offer finds the template by it."""
+    return f"Installed from the {TEMPLATES[template_id]['title']} template"
 
 
 def load_template(template_id: str) -> dict[str, Any]:
@@ -149,8 +161,9 @@ def gallery_row(template_id: str) -> dict[str, Any]:
 
 
 @router.get("/tenants/{tenant_id}/templates")
-async def templates_list(tenant_id: str, actor: Actor = Depends(get_actor)) -> dict[str, Any]:
-    return {"templates": [gallery_row(i) for i in TEMPLATES]}
+async def templates_list(tenant_id: str, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    have = {str(a.get("slug") or "") for a in await repo.list_agents()}
+    return {"templates": [{**gallery_row(i), **({"installed": True} if i in have else {})} for i in TEMPLATES]}
 
 
 @router.get("/tenants/{tenant_id}/templates/{template_id}")
@@ -184,7 +197,7 @@ async def template_install(tenant_id: str, template_id: str, request: Request, a
                 n += 1
             name = f"{name} ({n})"
     definition = load_definition({**raw, "agent": wanted, "name": name})
-    agent, version = await create_with_draft(repo, actor, definition, name=name, purpose=definition.description, note=f"Installed from the {TEMPLATES[template_id]['title']} template")
+    agent, version = await create_with_draft(repo, actor, definition, name=name, purpose=definition.description, note=install_note(template_id))
     try:
         samples = await install_samples(repo, actor, agent, template_id, definition)
     except Exception:  # noqa: BLE001 - the draft exists either way; the person can still add the samples by hand (README of the template)

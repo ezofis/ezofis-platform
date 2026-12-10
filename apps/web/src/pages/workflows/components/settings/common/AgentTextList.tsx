@@ -18,6 +18,7 @@ import {
   newItem,
   parseMarkdownItem,
 } from '../../../utils/agentDraftModel'
+import AgentLongText from './AgentLongText'
 import { SectionsFlat } from './SettingsSection'
 
 interface Props {
@@ -192,12 +193,12 @@ export default function AgentTextList({
                   }
                   onChange={(value) => patch(item.id, { description: value })}
                 />
-                <InputTextarea
+                <AgentLongText
                   disabled={disabled}
                   label={t`Text`}
-                  maxRows={20}
-                  minRows={5}
-                  resize='vertical'
+                  maxRows={28}
+                  minRows={8}
+                  title={item.name}
                   value={item.body}
                   autosize
                   onChange={(value) => patch(item.id, { body: value })}

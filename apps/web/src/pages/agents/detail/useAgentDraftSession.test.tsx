@@ -99,6 +99,31 @@ describe('useAgentDraftSession (autosave and conflicts)', () => {
     expect(onSaved).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps what is typed while a save is running', async () => {
+    let finish = () => {}
+    const save = vi
+      .spyOn(agentDraftApi, 'saveSection')
+      .mockImplementationOnce(async (_s, _sec, value) => {
+        await new Promise<void>((resolve) => (finish = resolve))
+        server = version(2, String(value))
+        return { etag: 'v2-test', state: 'live', unchanged: false, version: 2 }
+      })
+      .mockImplementation(async (_s, _sec, value) => {
+        server = version(3, String(value))
+        return { etag: 'v3-test', state: 'live', unchanged: false, version: 3 }
+      })
+    renderWithProviders(<Harness />)
+    await type('First.')
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await type('First. And more.')
+    finish()
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+    expect(save.mock.calls[1][2]).toBe('First. And more.')
+    expect(
+      (screen.getByLabelText('Instructions') as HTMLTextAreaElement).value,
+    ).toBe('First. And more.')
+  })
+
   it('a gated save reads "Saved just now (draft)"', async () => {
     vi.spyOn(agentDraftApi, 'saveSection').mockImplementation(
       async (_s, _sec, value) => {

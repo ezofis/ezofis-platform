@@ -88,6 +88,9 @@ def _read_document(f: StepFacts) -> str:
     doc = f.arg("doc_id") or f.arg("name")
     page = f.arg("page") or (f"{f.arg('page_start')}-{f.arg('page_end')}" if f.arg("page_start") and f.arg("page_end") else None)
     section = f.arg("section")
+    got, rest = f.response.get("pages"), f.response.get("next_page")
+    if doc and f.ok and rest and isinstance(got, list) and len(got) == 2:  # say what was read, not what was asked for
+        return f"Read {doc} (page {got[0]}-{got[1]} only; page {rest} onwards was too much for one read)"
     where = f" (page {page})" if page else (f" (section {section})" if section else "")
     return f"Read {doc}{where}" if doc else "Read a document"
 

@@ -22,6 +22,7 @@ import Pagination from '@/components/base/pagination/Pagination'
 import Skeleton from '@/components/base/Skeleton'
 import Title from '@/components/base/Title'
 import CustomFilter from '@/components/common/CustomFilter'
+import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import useSettingsOriginBreadcrumbs from '@/pages/settings/hooks/useSettingsOriginBreadcrumbs'
 import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
@@ -67,8 +68,10 @@ const AgentsListPage = () => {
   const offered = useRef(false)
   const isEmpty = list.data?.length === 0
   const canCreate = can('create')
+  // Trial ended (view only): the create buttons show, disabled; nothing is offered automatically.
+  const viewOnly = useIsViewOnly()
   useEffect(() => {
-    if (offered.current || !isEmpty || !canCreate) return
+    if (offered.current || !isEmpty || !canCreate || viewOnly) return
     offered.current = true
     if (!guide.open && !isGuideDismissed(guideKey)) guide.start()
   }, [canCreate, guide, guideKey, isEmpty])
@@ -220,8 +223,14 @@ const AgentsListPage = () => {
           <div className='flex items-center justify-end'>
             <div className='inline-flex h-7 items-center overflow-hidden rounded-md border border-gray-6'>
               <button
-                className='inline-flex h-full items-center gap-1.5 border-r border-gray-6 px-2.5 text-13 font-medium whitespace-nowrap text-primary-11 transition-colors hover:bg-primary-4 hover:text-primary-12 active:scale-95'
+                data-view-only={viewOnly || undefined}
+                disabled={viewOnly}
                 type='button'
+                className={cn(
+                  'inline-flex h-full items-center gap-1.5 border-r border-gray-6 px-2.5 text-13 font-medium whitespace-nowrap text-primary-11 transition-colors hover:bg-primary-4 hover:text-primary-12 active:scale-95',
+                  viewOnly &&
+                    'cursor-not-allowed opacity-50 hover:bg-transparent hover:text-primary-11 active:scale-100',
+                )}
                 onClick={() => open(row.id, 'try')}
               >
                 <Icon className='size-4' name='lucide:play' />
@@ -252,6 +261,8 @@ const AgentsListPage = () => {
                   onClick={() => open(row.id, 'evaluation')}
                 />
                 <MenuItem
+                  data-view-only={viewOnly || undefined}
+                  disabled={viewOnly}
                   icon='lucide:rocket'
                   label={t`Use it`}
                   onClick={() => open(row.id, 'use')}
@@ -264,7 +275,7 @@ const AgentsListPage = () => {
     ]
     return cols.filter((c): c is Column => Boolean(c))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [present, t])
+  }, [present, t, viewOnly])
 
   const { table } = useDataTable({
     columns,
@@ -294,6 +305,8 @@ const AgentsListPage = () => {
             {!guide.open && (
               <Button
                 color='gray'
+                data-view-only={viewOnly || undefined}
+                disabled={viewOnly}
                 icon='lucide:map'
                 label={t`Guided first agent`}
                 variant='outline'
@@ -301,6 +314,8 @@ const AgentsListPage = () => {
               />
             )}
             <Button
+              data-view-only={viewOnly || undefined}
+              disabled={viewOnly}
               icon='lucide:plus'
               label={t`New agent`}
               onClick={() => navigate({ to: '/agents/new' })}
@@ -370,6 +385,8 @@ const AgentsListPage = () => {
           <div className='flex justify-center py-10'>
             <EmptyState
               icon='lucide:bot'
+              primaryActionDisabled={viewOnly}
+              secondaryActionDisabled={viewOnly}
               title={t`No agents yet`}
               description={
                 can('create')
@@ -478,6 +495,8 @@ const AgentsListPage = () => {
                     <IconButton
                       ariaLabel={t`Guided first agent`}
                       color='gray'
+                      data-view-only={viewOnly || undefined}
+                      disabled={viewOnly}
                       icon='lucide:map'
                       tooltip={t`Guided first agent`}
                       variant='outline'
@@ -486,6 +505,8 @@ const AgentsListPage = () => {
                   )}
                   <Button
                     color='primary'
+                    data-view-only={viewOnly || undefined}
+                    disabled={viewOnly}
                     icon='lucide:plus'
                     label={t`New Agent`}
                     onClick={() => navigate({ to: '/agents/new' })}

@@ -696,7 +696,8 @@ class EzofisClient:
         usage: Optional[dict[str, Any]] = None,
         activity_type: str = "AP_AGENT",
     ) -> dict[str, Any]:
-        """POST /billing/credits/update — 1 credit per executed AP skill (``activity_type`` AP_AGENT, the default).
+        """POST /billing/credits/update — ``credit`` as worked out by the caller (1 per 2,000 tokens, app/core/credit_rule.py;
+        ``activity_type`` AP_AGENT, the default).
         Agent Builder runs use the same ledger with activity_type AGENT_BUILDER and the agent's slug as ``skill_id``.
 
         `usage` (prompt_tokens/completion_tokens/total_tokens, as returned

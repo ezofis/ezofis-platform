@@ -134,7 +134,10 @@ public sealed class RetentionAiService : IRetentionAiService
             }
         }
 
-        return new RetentionAiDraftResult(drafts, Trim(reply.Question, 300), warnings.Distinct().ToList());
+        return new RetentionAiDraftResult(drafts, Trim(reply.Question, 300), warnings.Distinct().ToList())
+        {
+            Usage = reply.Usage is { } u ? new AiTokenUsage(u.PromptTokens, u.CompletionTokens, u.TotalTokens) : null,
+        };
     }
 
     private static string? Trim(string? value, int max)
@@ -148,6 +151,17 @@ public sealed class RetentionAiService : IRetentionAiService
         public List<AgentDraft>? Drafts { get; set; }
         public string? Question { get; set; }
         public List<string>? Warnings { get; set; }
+        public AgentUsage? Usage { get; set; }
+    }
+
+    private sealed class AgentUsage
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("prompt_tokens")]
+        public int PromptTokens { get; set; }
+        [System.Text.Json.Serialization.JsonPropertyName("completion_tokens")]
+        public int CompletionTokens { get; set; }
+        [System.Text.Json.Serialization.JsonPropertyName("total_tokens")]
+        public int TotalTokens { get; set; }
     }
 
     private sealed class AgentDraft

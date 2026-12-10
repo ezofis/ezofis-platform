@@ -16,6 +16,7 @@ import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
 import Skeleton from '@/components/base/Skeleton'
+import AgentActivityList from '@/pages/requests/components/request/components/agent-result/AgentActivityList'
 import cn from '@/utils/cn'
 import type { AgentTabProps } from '../detail/tabs'
 import useAgentsModule from '../useAgentsModule'
@@ -145,6 +146,9 @@ export default function EvaluationTab({ slug }: AgentTabProps) {
   const versionNumber = evaluation?.version?.number ?? 0
   const runsDone = evaluation?.progress.done ?? 0
   const runsTotal = evaluation?.progress.total ?? 0
+
+  // The run being done now: shown as the current step, so the wait looks alive even before the first run finishes.
+  const currentRun = Math.min(runsDone + 1, runsTotal)
 
   const run = (scope: Pick<EvalRunBody, 'cases' | 'sets'> = {}) =>
     start.mutate({ versionId, ...scope })
@@ -317,10 +321,23 @@ export default function EvaluationTab({ slug }: AgentTabProps) {
               ) : null}
             </div>
             {running ? (
-              <div className='space-y-1'>
+              <div className='space-y-3'>
+                <AgentActivityList
+                  icon='lucide:clipboard-check'
+                  name={t`The evaluation`}
+                  startedAt={evaluation.startedAt}
+                  steps={[
+                    {
+                      kind: 'current',
+                      label: runsTotal
+                        ? t`Running test ${currentRun} of ${runsTotal}`
+                        : t`Getting the test cases ready`,
+                    },
+                  ]}
+                />
                 <progress
                   aria-label={t`Progress`}
-                  className='h-2 w-full overflow-hidden rounded-full bg-gray-3 [&::-moz-progress-bar]:bg-primary-9 [&::-webkit-progress-bar]:bg-gray-3 [&::-webkit-progress-value]:bg-primary-9'
+                  className='h-2 w-full animate-pulse overflow-hidden rounded-full bg-gray-3 [&::-moz-progress-bar]:bg-primary-9 [&::-webkit-progress-bar]:bg-gray-3 [&::-webkit-progress-value]:bg-primary-9'
                   data-testid='eval-progress'
                   max={100}
                   value={progressPercent(evaluation)}

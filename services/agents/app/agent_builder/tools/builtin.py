@@ -9,6 +9,7 @@ from typing import Any, Optional
 from jsonschema import Draft202012Validator
 
 from app.agent_builder.contracts import ValidationIssue, rule_is_active
+from app.agent_builder.paging import fit_pages
 from app.agent_builder.tools import calculate as calc
 from app.agent_builder.tools.base import Tool, ToolContext, ToolError, ToolRegistry
 from app.agent_builder.validators.schema_info import drop_computed_values, from_tool_fields, strip_computed_schema
@@ -260,7 +261,12 @@ async def read_document(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
             chosen = [p for p in sorted(pages) if lo <= p <= hi]
             if not chosen:
                 raise ToolError(f"no pages in range {lo}-{hi}; the document has pages {min(pages)}-{max(pages)}")
-            text, label = "\n\n".join(f"[page {p}]\n{pages[p]}" for p in chosen), {"pages": [chosen[0], chosen[-1]]}
+            got = fit_pages([(p, pages[p]) for p in chosen], MAX_DOC_CHARS)
+            first, last = got["pages"]
+            ctx.pages_read.setdefault(doc_id, set()).update(p for p in chosen if first <= p <= last)
+            return {"doc_id": doc_id, **got, "page_count": len(pages)}
+    if not pages:
+        ctx.pages_read.setdefault(doc_id, set())
     truncated = len(text) > MAX_DOC_CHARS
     return {"doc_id": doc_id, **label, "text": text[:MAX_DOC_CHARS], "truncated": truncated,
             "page_count": len(pages) or None}

@@ -66,5 +66,17 @@
  "FTL-UNITS-UNCLEAR": {
   "text": "When it is unclear which elevators are meant, the result must be flagged for a person to confirm.",
   "hash": "8ca0b0bf84c0"
+ },
+ "FTL-READ-ALL": {
+  "text": "Every page of the documents must have been read (only when decision is disqualify).",
+  "hash": "2761f3b4e375"
+ },
+ "FTL-MENTIONS": {
+  "text": "Whatever the documents name of door operator, detector, clutch, car door panel, governor, car safety, roller guide must be in matched items or in excluded items (only when decision is disqualify; project type is not new_construction).",
+  "hash": "3c8e6f3756e6"
+ },
+ "FTL-NEWCON-MODERN": {
+  "text": "Whatever the documents name of modernization must be in matched items or in excluded items (only when project type is new_construction).",
+  "hash": "0f42beb65086"
  }
 }

@@ -57,6 +57,7 @@ def test_try_draft_answers_in_plain_language_then_follows_up_and_saves_a_case(tr
     assert t["status"] == "done" and t["output"]["decision"] == "qualify" and t["summary"].startswith("The agent answered: qualify")
     assert t["turn"] == 1 and t["follow_up_allowed"] and t["checks"] and all("ok" in x and "text" in x for x in t["checks"])
     assert t["admin"]["run_id"]
+    assert t["admin"]["model"] == "tenant_default:fake" and t["admin"]["version"] == 2  # the model that ran is recorded and shown, and the version it ran
     # the run is a test run with no ticket
     run = next(iter(c.repo.runs.values()))
     assert (run.get("input_refs") or {}).get("source") == {"kind": "test", "node": "try"} and not run.get("instance_id")

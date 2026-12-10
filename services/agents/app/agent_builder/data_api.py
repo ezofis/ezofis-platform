@@ -421,7 +421,7 @@ async def data_overview(tenant_id: str, slug: str, actor: Actor = Depends(get_ac
         newest = revs[0]
         entry = {"name": name, "revisions": len(revs), "live_revision": live["revision"] if live else None, "has_draft": any(r["status"] == "pending" and r["parsed_state"] == "parsed" for r in revs),
                  "rows": int((live or newest).get("table_rows") or 0) or int((live or newest).get("rule_rows") or 0), "updated_at": _iso(newest.get("created_at")), "updated_by": newest.get("created_by")}
-        if kind in ("table", "catalog"):
+        if kind in ("table", "catalog") and (name in declared["tables"] or not (newest.get("meta") or {}).get("removed")):
             tpl = _template_of(live or newest)
             tables.append({**entry, "declared": name in declared["tables"], "template": tpl["id"] if tpl else None})
         elif kind == "rulebook":
@@ -586,6 +586,7 @@ async def tables_delete(tenant_id: str, slug: str, name: str, request: Request, 
     if expected != newest:
         raise _stale(newest)
     out = await _set_declared(repo, agent, "tables", name, present=False, new_name=None, actor=actor)
+    await data.mark_removed(str(agent["id"]), name)
     return {"removed": True, "agent": out, "kept_revisions": newest}
 
 

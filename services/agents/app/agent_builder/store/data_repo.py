@@ -73,6 +73,14 @@ class DataRepository:
         return int(await self._pool.fetchval(
             "SELECT COALESCE(MAX(revision), 0) FROM agents.resource WHERE agent_id = $1::uuid AND name = $2 AND tenant_id = $3", agent_id, name, self.tenant_id))
 
+    async def mark_removed(self, agent_id: str, name: str) -> None:
+        """A person removed it: the editor stops listing it. The revisions stay, so an earlier version of the agent can still use it."""
+        await self._pool.execute(
+            "UPDATE agents.resource SET meta = meta || jsonb_build_object('removed', true) "
+            "WHERE agent_id = $1::uuid AND name = $2 AND tenant_id = $3 "
+            "AND revision = (SELECT MAX(revision) FROM agents.resource WHERE agent_id = $1::uuid AND name = $2 AND tenant_id = $3)",
+            agent_id, name, self.tenant_id)
+
     async def table_rows_all(self, resource_id: str) -> tuple[list[dict[str, Any]], list[str]]:
         """All stored rows (alias rows included) of the revision, in order, and its key columns."""
         lt = await self._pool.fetchrow("SELECT * FROM agents.lookup_table WHERE resource_id = $1::uuid AND tenant_id = $2", resource_id, self.tenant_id)

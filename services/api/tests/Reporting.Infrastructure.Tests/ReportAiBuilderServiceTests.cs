@@ -705,9 +705,9 @@ public sealed class ReportAiBuilderServiceTests
         public List<(Guid Tenant, string Activity, string SubActivity, int Credit)> Charges { get; } = [];
 
         public Task<bool> TryConsumeAsync(Guid tenantId, Guid? userId, string activityType, string subActivity, string remarks,
-            int credit = 1, string? identify = null, CancellationToken cancellationToken = default)
+            AiTokenUsage? usage, string? identify = null, CancellationToken cancellationToken = default)
         {
-            Charges.Add((tenantId, activityType, subActivity, credit));
+            Charges.Add((tenantId, activityType, subActivity, ActivityCreditTypes.CreditsForTokens(usage)));
             return Task.FromResult(true);
         }
     }

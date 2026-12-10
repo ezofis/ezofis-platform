@@ -31,7 +31,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Optional
 
-from .scoring import arith_check, code_key, item_tokens, match_token_sets, norm, quote_variants, to_cents
+from .scoring import arith_check, code_key, item_tokens, match_token_sets, norm, quote_variants, tax_rate_of, to_cents
 from .split import SplitError, excluded, load_split, scored_ids
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -184,7 +184,7 @@ def label_variants(case: dict[str, Any], book: PriceBook) -> dict[int, dict[str,
     for i, e in enumerate(ests[:3], start=1):
         lines = [_line({"code": l.get("product_code"), "qty": l.get("qty"), "unit_price": l.get("unit_price")}, book) for l in e.get("lines") or []]
         out[i] = {"estimate_number": e.get("estimate_number"), "lines": lines, "freight": to_cents(e.get("freight")), "total": to_cents(e.get("total")),
-                  "discounted": bool(e.get("discounted")), "date": e.get("date")}
+                  "discounted": bool(e.get("discounted")), "date": e.get("date"), "tax_rate": tax_rate_of(e)}
     return out
 
 
@@ -325,7 +325,7 @@ def score_run(case: dict[str, Any], run: dict[str, Any], book: PriceBook, freigh
             continue
         a = arith_check({"lines": [{"qty": l["qty"], "unit_price": l["price"] / 100 if l["price"] is not None else 0} for l in q["lines"]],
                          "freight": (q["freight"] or 0) / 100, "subtotal": _d(q["subtotal"]), "hst": _d(q["hst"]), "total": _d(q["total"])},
-                        tolerance_cents=ARITH_TOLERANCE, require_totals=True)
+                        rate=lab1.get("tax_rate") if lab1 else None, tolerance_cents=ARITH_TOLERANCE, require_totals=True)
         if not a["ok"]:
             arith_ok = False
             arith_bad[f"quote_{n}"] = a["mismatches"]

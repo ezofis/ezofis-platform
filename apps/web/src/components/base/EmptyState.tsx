@@ -8,8 +8,11 @@ interface Props {
   icon: string
   title: string
   className?: string
+  /** Shows the actions disabled because the trial ended (view only); hovering them says why. */
+  primaryActionDisabled?: boolean
   primaryActionIcon?: string
   primaryActionLabel?: string
+  secondaryActionDisabled?: boolean
   secondaryActionLabel?: string
   onPrimaryAction?: () => void
   onSecondaryAction?: () => void
@@ -19,8 +22,10 @@ const EmptyState = ({
   className,
   description,
   icon,
+  primaryActionDisabled,
   primaryActionIcon,
   primaryActionLabel,
+  secondaryActionDisabled,
   secondaryActionLabel,
   title,
   onPrimaryAction,
@@ -42,6 +47,8 @@ const EmptyState = ({
           {secondaryActionLabel && (
             <Button
               color='gray'
+              data-view-only={secondaryActionDisabled || undefined}
+              disabled={secondaryActionDisabled}
               label={secondaryActionLabel}
               variant='outline'
               onClick={onSecondaryAction}
@@ -50,6 +57,8 @@ const EmptyState = ({
 
           {primaryActionLabel && (
             <Button
+              data-view-only={primaryActionDisabled || undefined}
+              disabled={primaryActionDisabled}
               icon={primaryActionIcon}
               label={primaryActionLabel}
               onClick={onPrimaryAction}

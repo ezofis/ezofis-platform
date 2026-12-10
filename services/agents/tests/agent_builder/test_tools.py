@@ -4,6 +4,7 @@ import json
 import pytest
 
 from app.agent_builder.definition import definition_from_dict
+from app.agent_builder.run_facts import unread
 from app.agent_builder.tools import ToolContext, registry_for
 from tests.agent_builder.runner_support import GOOD, MemoryRepo, RuleValidator, definition, err, make_runner, submit
 from app.agent_builder.runner import tool_turn
@@ -164,6 +165,26 @@ async def test_read_document_pages_and_sections():
     assert not (await call(ctx, "read_document", {"doc_id": "d1", "section": "nope"})).ok
     first = await call(ctx, "read_document", {"doc_id": "d1"})
     assert first.content["pages"] == [1, 1]
+
+
+async def test_read_document_returns_whole_pages_and_says_what_is_left():
+    # 6 pages of 7,000 characters against the 20,000 limit: two fit, and the result must not claim the other four
+    doc = {"pages": [{"page": n, "text": str(n) * 7000} for n in range(1, 7)]}
+    ctx = make_ctx(documents={"s": doc})
+    res = (await call(ctx, "read_document", {"doc_id": "s", "page_start": 1, "page_end": 6})).content
+    assert res["pages"] == [1, 2] and res["next_page"] == 3 and res["truncated"] is True
+    assert "[page 2]" in res["text"] and "[page 3]" not in res["text"] and "NOT been read" in res["note"]
+    rest = (await call(ctx, "read_document", {"doc_id": "s", "page_start": 5, "page_end": 6})).content
+    assert rest["pages"] == [5, 6] and rest["truncated"] is False and "next_page" not in rest
+
+
+async def test_the_run_functions_see_which_pages_read_document_returned():
+    doc = {"pages": [{"page": n, "text": str(n) * 7000} for n in range(1, 4)]}
+    ctx = make_ctx(documents={"s": doc}, by_reference={"s"})
+    await call(ctx, "read_document", {"doc_id": "s", "page_start": 1, "page_end": 3})  # only pages 1-2 fit
+    assert unread(ctx.validation_context().run) == ["s page 3"]
+    await call(ctx, "read_document", {"doc_id": "s", "page": 3})
+    assert unread(ctx.validation_context().run) == []
 
 
 async def test_read_document_truncates_large_pages():

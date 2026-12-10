@@ -1,4 +1,4 @@
-"""A newer version of a shipped (starter) agent, offered to the tenant as a draft.
+"""A newer version of a shipped agent (starter, bundle or gallery template), offered to the tenant as a draft.
 
 Three-way merge: ``base`` is what was shipped when the tenant got (or last took) it, ``shipped`` is what this release ships, ``yours`` is the
 agent's head. What only EZOFIS changed is taken; what only the tenant changed is kept; what both changed is a conflict, where the tenant's
@@ -95,12 +95,34 @@ async def _taken(repo: Any, agent_id: str) -> list[dict[str, Any]]:
     return value if isinstance(value, list) else []
 
 
+def _template_install(versions: list[dict[str, Any]]) -> tuple[str, dict[str, Any]] | tuple[None, None]:
+    """(template id, the installed version row) of a copy made from the template gallery, found by its version note."""
+    from app.agent_builder.templates_api import TEMPLATES, install_note
+
+    notes = {install_note(t): t for t in TEMPLATES}
+    made = max((v for v in versions if v.get("note") in notes), key=lambda v: v["number"], default=None)
+    return (notes[made["note"]], made) if made is not None else (None, None)
+
+
+async def shipped_for(repo: Any, agent: dict[str, Any]) -> dict[str, Any] | None:
+    """What this release ships for the agent: its template (for a gallery copy, under the copy's own name), else its starter or bundle."""
+    from app.agent_builder.templates_api import load_template
+
+    template, made = _template_install(await repo.list_versions(str(agent["id"])))
+    if template is None:
+        return shipped_definition(agent["slug"])
+    installed = (await repo.get_version(str(made["id"])))["definition"]
+    d = _canonical(load_template(template))
+    return {**d, "agent": installed["agent"], "name": installed["name"]}
+
+
 async def _base(repo: Any, agent_id: str, slug: str) -> dict[str, Any] | None:
     """What the tenant last got from EZOFIS: the newer of the last taken update that has since gone live and the last install."""
     versions = await repo.list_versions(agent_id)
     published = [v["number"] for v in versions if v["state"] in ("published", "retired")]
     taken = next((e for e in reversed(await _taken(repo, agent_id)) if any(n >= e["version"] for n in published)), None)
-    notes = _install_notes(slug)
+    template, made = _template_install(versions)
+    notes = _install_notes(slug) if template is None else frozenset({made["note"]})
     installed = max((v for v in versions if v.get("note") in notes), key=lambda v: v["number"], default=None)
     if installed is not None and (taken is None or installed["number"] > taken["version"]):
         return (await repo.get_version(str(installed["id"])))["definition"]
@@ -110,7 +132,7 @@ async def _base(repo: Any, agent_id: str, slug: str) -> dict[str, Any] | None:
 async def compare(repo: Any, agent: dict[str, Any], head_definition: dict[str, Any], take: frozenset[str] = frozenset()) -> tuple[Any, dict[str, Any]]:
     """(merged definition or None, the view of the section)."""
     view: dict[str, Any] = {"available": False, "changes": [], "conflicts": []}
-    shipped = shipped_definition(agent["slug"])
+    shipped = await shipped_for(repo, agent)
     base = await _base(repo, str(agent["id"]), agent["slug"]) if shipped is not None else None
     if shipped is None or base is None:
         return None, view

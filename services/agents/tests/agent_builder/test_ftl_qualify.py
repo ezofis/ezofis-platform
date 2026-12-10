@@ -241,7 +241,8 @@ async def test_wrong_new_construction_qualify_is_repaired_with_the_rule_cited():
 async def test_stubborn_wrong_answer_goes_to_review_and_is_never_replaced_by_a_guess():
     repo, vid = await world()
     wrong = F.output("qualify", "modernization", items=[F.item("detector")])  # the Central-YMCA shape: lone detector
-    runner, _ = make_runner(repo, [submit(wrong)] * 3, validator_factory=cel_validator_factory())
+    answers = 1 + F.definition().on_failure.max_repairs  # the first answer and every repair
+    runner, _ = make_runner(repo, [submit(wrong)] * answers, validator_factory=cel_validator_factory())
     env = await runner.run_version(vid, INPUTS)
     assert env["status"] == "review" and env["outcome"] == "NEEDS_REVIEW" and env["output"] is None
     assert sorted(w["rule"] for w in env["warnings"]) == ["FTL-LONE", "FTL-ZERO"]

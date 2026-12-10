@@ -674,6 +674,24 @@
       "severity": "error",
       "applies_to": "rule_ids",
       "message": "rule_ids may only contain rule ids that exist in the rule books. Look them up with search_rules or get_rule, or leave the list out."
+    },
+    {
+      "id": "FTL-READ-ALL",
+      "severity": "error",
+      "applies_to": "decision",
+      "message": "A disqualify needs the whole document read. If it cannot be read, set missing_content true and decide needs_review."
+    },
+    {
+      "id": "FTL-MENTIONS",
+      "severity": "error",
+      "applies_to": "decision",
+      "message": "The documents name FTL products that the answer neither matches nor rules out. Judge each line below: add a requested item to matched_items and decide again, or add it to excluded_items with the reason and the doc_id, page and quote of that line."
+    },
+    {
+      "id": "FTL-NEWCON-MODERN",
+      "severity": "error",
+      "applies_to": "project_type",
+      "message": "The documents call this a modernization, so it is not new_construction. Set project_type to modernization and decide again from the items requested."
     }
   ],
   "tools": [
@@ -687,7 +705,7 @@
     "submit_output"
   ],
   "on_failure": {
-    "max_repairs": 2,
+    "max_repairs": 3,
     "outcome": "needs_review"
   },
   "model": {

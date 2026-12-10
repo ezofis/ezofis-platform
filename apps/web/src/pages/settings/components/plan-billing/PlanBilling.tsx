@@ -3,7 +3,7 @@ import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getV6ApiErrorMessage } from '@/api/v6/auth'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
@@ -11,7 +11,7 @@ import InfoCard from '@/components/base/InfoCard'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputText from '@/components/base/inputs/InputText'
 import showToast from '@/components/base/toast/showToast'
-import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
+import talkToSales from '@/components/common/ask-ai/talkToSales'
 import {
   type BillTo,
   formatPlanMoney,
@@ -30,12 +30,15 @@ import {
   openPaymentTab,
   reportToAppTab,
 } from '@/features/license/checkoutTab'
+import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import cn from '@/utils/cn'
 import { openSettingsPage } from '../../helpers/settingsNavigation'
 import SettingsWizardLayout from '../SettingsWizardLayout'
 import '@/features/license/license.css'
 import { COUNTRY_CODES, EMAIL, GSTIN } from './billingForm'
+import PaymentProgress from './PaymentProgress'
+import { readCheckoutWait, saveCheckoutWait } from './paymentWait'
 import './planBilling.css'
 
 type Cycle = 'annual' | 'monthly'
@@ -170,7 +173,9 @@ export default function PlanBilling({ onBack }: Props) {
         'cancelled',
       ) === '1',
   )
-  const cancelled = cancelledInTab || backFromCancel
+  // Cancelled in the Stripe tab while this tab waited on the Plan step.
+  const [cancelledHere, setCancelledHere] = useState(false)
+  const cancelled = cancelledInTab || backFromCancel || cancelledHere
   const [contactTouched, setContactTouched] = useState(false)
   // The license email's "Apply license key" button links here with ?apply=1: open the box at once.
   const [applyOpen, setApplyOpen] = useState(
@@ -206,7 +211,11 @@ export default function PlanBilling({ onBack }: Props) {
       ? 0
       : Math.round((1 - sp.annualAmount / (sp.monthlyAmount * 12)) * 100)
   const starterTooSmall = Boolean(sp) && inUse > users
-  const trialEndText = fmtDate(lic?.termEnd ?? null)
+  // Trial ended (view only). After the nightly expiry job the license may no longer say trial, so the end date
+  // also comes from the trial status.
+  const trialEnded = useIsViewOnly()
+  const statusTrialEnd = useSandboxStore((s) => s.status?.trialEndsAtUtc)
+  const trialEndText = fmtDate(lic?.termEnd ?? statusTrialEnd ?? null)
 
   const trialDaysLeft = useMemo(() => {
     if (!isTrial || !lic?.termEnd) return null
@@ -272,8 +281,35 @@ export default function PlanBilling({ onBack }: Props) {
     : null
 
   const navigate = useNavigate()
-  // Stripe opens in its own tab; this tab waits on /upgrade/success. Blocked new tab: Stripe opens here instead.
+  // Stripe opens in its own tab; this tab waits right here, on the Plan step. Blocked new tab: Stripe opens here instead.
   const payTab = useRef<null | Window>(null)
+  // The Stripe payment this tab waits for (kept over a reload).
+  const [waitingFor, setWaitingFor] = useState<null | string>(readCheckoutWait)
+  const stopWaiting = useCallback(
+    (cancelledPayment: boolean) => {
+      saveCheckoutWait(null)
+      setWaitingFor(null)
+      if (cancelledPayment) {
+        setCancelledHere(true)
+        setStep(1)
+        showToast({
+          message: i18n._(msg`Payment cancelled. Nothing was charged.`),
+        })
+      }
+    },
+    [i18n],
+  )
+  const onPaymentCancelled = useCallback(() => stopWaiting(true), [stopWaiting])
+  // Plan active: on Settings the page has already turned into the paid Plan page; /upgrade opens it.
+  const onPaymentDone = useCallback(() => {
+    stopWaiting(false)
+    openSettingsPage('license')
+    void navigate({
+      replace: true,
+      search: { page: 'license' },
+      to: '/settings',
+    })
+  }, [navigate, stopWaiting])
   const pay = useMutation({
     mutationFn: startStarterCheckout,
     onError: () => {
@@ -288,10 +324,9 @@ export default function PlanBilling({ onBack }: Props) {
         return
       }
       loadPaymentTab(tab, url)
-      void navigate({
-        search: { session_id: sessionId, wait: '1' },
-        to: '/upgrade/success',
-      })
+      saveCheckoutWait(sessionId)
+      setCancelledHere(false)
+      setWaitingFor(sessionId)
     },
   })
   // Stripe's Cancel in the payment tab: tell the app tab that waits for it, then close this tab. With no app tab
@@ -327,18 +362,19 @@ export default function PlanBilling({ onBack }: Props) {
   const steps = useMemo(
     () =>
       STEPS.map((s, i) => ({
-        clickable: i === 0 || !planError,
+        clickable: !waitingFor && (i === 0 || !planError),
         description: i18n._(s.description),
-        disabled: i > 0 && Boolean(planError),
+        disabled: Boolean(waitingFor) || (i > 0 && Boolean(planError)),
         guide: s.guide,
         icon: s.icon,
         id: i,
         label: i18n._(s.title),
       })),
-    [i18n, planError],
+    [i18n, planError, waitingFor],
   )
 
   const goTo = (next: number) => {
+    if (waitingFor) return
     if (next > 0 && planError) return
     if (next > 1 && contactInvalid) {
       setContactTouched(true)
@@ -386,16 +422,25 @@ export default function PlanBilling({ onBack }: Props) {
   const credits = sp?.credits?.toLocaleString('en-US')
   const onStarter = Boolean(lic?.isPaid) && lic?.plan === 'STARTER'
 
-  // Business and Enterprise are quoted by EZOFIS: Talk to sales opens the AI Assistant.
-  const talkToSales = useAskAIStore((s) => s.open)
+  // Business and Enterprise are quoted by EZOFIS: Talk to sales opens the AI Assistant with the question in its box.
+  const askAboutPlans = () =>
+    talkToSales(
+      t`I'd like to talk to sales about a Business or Enterprise plan.`,
+    )
+  const askAboutMoreUsers = () =>
+    talkToSales(
+      t`We need more users than Starter includes. What are our options?`,
+    )
 
   // Trial: one header-only box in the same style as the step guide, with the end date at the right.
   const daysLeft = trialDaysLeft ?? 0
-  const trialEnd = lic?.termEnd ? (
-    <span className='text-13 whitespace-nowrap text-gray-11'>
-      {t`Ends on`} <b className='font-semibold text-gray-12'>{trialEndText}</b>
-    </span>
-  ) : null
+  const trialEnd =
+    lic?.termEnd || (trialEnded && statusTrialEnd) ? (
+      <span className='text-13 whitespace-nowrap text-gray-11'>
+        {trialEnded ? t`Ended on` : t`Ends on`}{' '}
+        <b className='font-semibold text-gray-12'>{trialEndText}</b>
+      </span>
+    ) : null
   const trialLeftText =
     trialDaysLeft === null
       ? t`You are on the free trial`
@@ -403,7 +448,14 @@ export default function PlanBilling({ onBack }: Props) {
         ? t`Free trial: 1 day left`
         : t`Free trial: ${daysLeft} days left`
   // Header only: no description, so the card does not expand on click.
-  const statusBanner = isTrial ? (
+  const statusBanner = trialEnded ? (
+    <InfoCard
+      description=''
+      title={t`Your free trial has ended`}
+      trailing={trialEnd}
+      variant='warning'
+    />
+  ) : isTrial ? (
     <InfoCard description='' title={trialLeftText} trailing={trialEnd} />
   ) : null
 
@@ -441,10 +493,11 @@ export default function PlanBilling({ onBack }: Props) {
   return (
     <div className='flex h-full min-h-0 flex-col overflow-hidden'>
       <SettingsWizardLayout
-        activeStep={step}
-        headerDescription={STEPS[step]?.description}
-        headerTitle={STEPS[step]?.title}
-        hideGuide={step === 0 && isTrial}
+        activeStep={waitingFor ? 0 : step}
+        headerDescription={STEPS[waitingFor ? 0 : step]?.description}
+        headerTitle={STEPS[waitingFor ? 0 : step]?.title}
+        hideFooter={Boolean(waitingFor)}
+        hideGuide={Boolean(waitingFor) || (step === 0 && isTrial)}
         isNextHidden={step === 0}
         isSaving={pay.isPending}
         moduleTitle={msg`License & Subscription`}
@@ -463,7 +516,18 @@ export default function PlanBilling({ onBack }: Props) {
         onStepChange={goTo}
       >
         <div className='lic-upgrade pb-page'>
-          {step === 0 && (
+          {waitingFor && (
+            <PaymentProgress
+              amountText={money(planTotal + setupFee)}
+              credits={credits}
+              planName='Starter'
+              sessionId={waitingFor}
+              users={sp?.users}
+              onCancelled={onPaymentCancelled}
+              onDone={onPaymentDone}
+            />
+          )}
+          {!waitingFor && step === 0 && (
             <>
               {statusBanner}
               {pendingBanner}
@@ -551,7 +615,7 @@ export default function PlanBilling({ onBack }: Props) {
                     <button
                       className='pln-link'
                       type='button'
-                      onClick={talkToSales}
+                      onClick={askAboutMoreUsers}
                     >
                       {sp
                         ? t`Need more than ${users} users?`
@@ -667,7 +731,7 @@ export default function PlanBilling({ onBack }: Props) {
                     icon='lucide:phone'
                     label={t`Talk to sales`}
                     size='md'
-                    onClick={talkToSales}
+                    onClick={askAboutPlans}
                   />
                 </div>
                 <ul className='pln-chips'>
@@ -685,7 +749,7 @@ export default function PlanBilling({ onBack }: Props) {
             </>
           )}
 
-          {step === 1 && (
+          {!waitingFor && step === 1 && (
             <div className='pb-form'>
               <p className='pln-due-note'>
                 {t`Already have an activation code?`}{' '}
