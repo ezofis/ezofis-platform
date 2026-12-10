@@ -302,3 +302,26 @@ export const DELEGATION_GUIDES: Record<string, PageGuide> = {
     title: msg`Review before saving`,
   },
 }
+
+/** New agent (`/agents/new` and `/agents/new/$mode`), keyed by how the person starts. */
+export const NEW_AGENT_GUIDES: Record<
+  'blank' | 'import' | 'start' | 'template',
+  PageGuide
+> = {
+  blank: {
+    description: msg`Name the agent and say in a sentence what it should do, then choose how it works and what it reads. You can test and change everything before anyone uses it. Nothing goes live until it passes its evaluation.`,
+    title: msg`Describe your agent`,
+  },
+  import: {
+    description: msg`Drop or paste a YAML or JSON definition exported from another agent (Overview, Manage this agent, Export). We check it first. Nothing is created until you choose Create draft, and it starts as a draft.`,
+    title: msg`Import a definition`,
+  },
+  start: {
+    description: msg`Start from a ready-made template, describe a new agent yourself, or import one exported from another agent. Every new agent starts as a draft: nothing runs in your workflows until it passes its evaluation and you publish it.`,
+    title: msg`Create an agent`,
+  },
+  template: {
+    description: msg`Using a template makes your own copy. You own it and can change anything. If EZOFIS improves the template later, we offer the update. We never change your copy by ourselves.`,
+    title: msg`Pick a template`,
+  },
+}

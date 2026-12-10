@@ -86,7 +86,6 @@ const InputTextarea = forwardRef<HTMLTextAreaElement, Props>(
       <Base
         {...rest}
         autosize={autosize}
-        classNames={_classNames}
         description={getDescription()}
         inputWrapperOrder={inputWrapperOrder}
         label={_label}
@@ -96,6 +95,18 @@ const InputTextarea = forwardRef<HTMLTextAreaElement, Props>(
         resize={resize}
         rows={rows}
         value={value}
+        classNames={{
+          // A caller's classes are added to the base ones, not dropped.
+          ...rest.classNames,
+          description: cn(
+            _classNames.description,
+            rest.classNames?.description,
+          ),
+          error: cn(_classNames.error, rest.classNames?.error),
+          input: cn(_classNames.input, rest.classNames?.input),
+          label: cn(_classNames.label, rest.classNames?.label),
+          wrapper: cn(_classNames.wrapper, rest.classNames?.wrapper),
+        }}
         onChange={handleChange}
       />
     )
