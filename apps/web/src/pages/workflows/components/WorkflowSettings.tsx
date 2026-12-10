@@ -385,6 +385,13 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
     )
   }
 
+  // Move buttons: swap a part with its neighbour.
+  const moveToken = (from: number, to: number) => {
+    const ids = tokenSegments.map((s) => s.id)
+    ;[ids[from], ids[to]] = [ids[to], ids[from]]
+    reorderTokens(ids)
+  }
+
   // Drag-and-drop: reorder the parts. The separator / reset-cycle entries are
   // not shown as parts, so they stay where they are in the list.
   const reorderTokens = (orderedIds: string[]) => {
@@ -487,7 +494,7 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
   )
 
   return (
-    <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,40vw)] min-w-[560px] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
+    <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,40vw)] max-w-[85vw] min-w-[560px] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
       <PanelResizeHandle />
       {/* Header, tabs, cards and footer drawn like a step's panel (NodePanelShell). */}
       <header className='flex shrink-0 items-center gap-3 px-5 pt-4.5 pb-3.5'>
@@ -757,8 +764,19 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
                 tokenIds={tokenSegments.map((s) => s.id)}
                 onReorder={reorderTokens}
               >
-                {tokenSegments.map((segment) => (
-                  <NumberPartRow id={segment.id} key={segment.id}>
+                {tokenSegments.map((segment, index) => (
+                  <NumberPartRow
+                    id={segment.id}
+                    key={segment.id}
+                    onMoveDown={
+                      index < tokenSegments.length - 1
+                        ? () => moveToken(index, index + 1)
+                        : undefined
+                    }
+                    onMoveUp={
+                      index > 0 ? () => moveToken(index, index - 1) : undefined
+                    }
+                  >
                     <div className='flex min-w-0 flex-1 flex-col gap-2'>
                       <div>
                         <InputSelect

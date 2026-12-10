@@ -20,23 +20,33 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
+import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import cn from '@/utils/cn'
 
 type NumberPartRowProps = {
   children: ReactNode
   id: string
+  /** Move one place down; leave out on the last part. */
+  onMoveDown?: () => void
+  /** Move one place up; leave out on the first part. */
+  onMoveUp?: () => void
 }
 
 // One part of the request number: a drag handle plus the part's own inputs.
-export const NumberPartRow = ({ children, id }: NumberPartRowProps) => {
+export const NumberPartRow = ({
+  children,
+  id,
+  onMoveDown,
+  onMoveUp,
+}: NumberPartRowProps) => {
   const {
     attributes,
     isDragging,
     listeners,
-    setNodeRef,
     transform,
     transition,
+    setNodeRef,
   } = useSortable({ id })
 
   return (
@@ -59,6 +69,29 @@ export const NumberPartRow = ({ children, id }: NumberPartRowProps) => {
         <Icon className='size-4' name='lucide:grip-vertical' />
       </button>
       {children}
+      {/* Without dragging: move the part one place up or down. */}
+      <div className='mt-1 flex shrink-0 flex-col'>
+        <IconButton
+          ariaLabel='Move up'
+          color='gray'
+          disabled={!onMoveUp}
+          icon='lucide:chevron-up'
+          size='xs'
+          tooltip='Move up'
+          variant='ghost'
+          onClick={onMoveUp}
+        />
+        <IconButton
+          ariaLabel='Move down'
+          color='gray'
+          disabled={!onMoveDown}
+          icon='lucide:chevron-down'
+          size='xs'
+          tooltip='Move down'
+          variant='ghost'
+          onClick={onMoveDown}
+        />
+      </div>
     </div>
   )
 }
@@ -72,8 +105,8 @@ type NumberPartsDndProps = {
 
 const NumberPartsDnd = ({
   children,
-  onReorder,
   tokenIds,
+  onReorder,
 }: NumberPartsDndProps) => {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
