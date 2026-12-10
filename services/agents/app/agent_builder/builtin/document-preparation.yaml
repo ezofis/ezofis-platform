@@ -35,6 +35,8 @@ instructions: |
      If the attachment is thin or missing, say so in warnings; the message body may be the only text.
   4. Extract the RFQ header fields only from what the documents say: project name, customer (the company that sent the request),
      contact name, email and phone, deadline, site address and a one-sentence summary. Use null for anything not stated. Never invent.
+     The customer is the sender's own company (see the signature and email domain of whoever asks), not a building owner,
+     property manager or consultant that the specification names.
   5. Submit the PreparedDocument with submit_output.
 
   Status of the whole preparation (set it exactly like this):
