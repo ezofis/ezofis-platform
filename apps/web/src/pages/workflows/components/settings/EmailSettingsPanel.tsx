@@ -102,16 +102,20 @@ export default function EmailSettingsPanel({
       }
     })
 
-    // 3. Add API connections
+    // 3. Add API connections. Every sign-in makes a connection named "Email Intake Gmail", so list them by
+    // address, once per address.
+    const seenLabels = new Set(options.map((o) => o.label.trim().toLowerCase()))
     if (apiConnections && Array.isArray(apiConnections)) {
       apiConnections.forEach((item: any) => {
         const val = String(item.id ?? '')
         if (!val || seenValues.has(val)) return
-        options.push({
-          label: item.name || item.externalAccountEmail || item.email || val,
-          value: val,
-        })
+        const label =
+          item.externalAccountEmail || item.email || item.name || val
+        const key = String(label).trim().toLowerCase()
+        if (seenLabels.has(key)) return
+        options.push({ label, value: val })
         seenValues.add(val)
+        seenLabels.add(key)
       })
     }
 
@@ -436,51 +440,53 @@ export default function EmailSettingsPanel({
                 <div className='animate-in fade-in zoom-in-95 absolute top-full left-0 z-50 mt-1 flex w-full flex-col overflow-hidden rounded-lg border border-gray-3 bg-surface p-1 shadow-xl duration-100'>
                   {!isCreatingConnection ? (
                     <>
-                      {allConnectionOptions.map((option) => (
-                        <button
-                          key={option.value}
-                          type='button'
-                          className={cn(
-                            'flex min-h-9 w-full items-center gap-2.5 rounded px-2.5 py-1.5 text-left text-13 font-normal transition-colors',
-                            String(nodeData.connection) === option.value
-                              ? 'bg-primary-1 font-normal text-primary-9'
-                              : 'text-gray-12 hover:bg-gray-2',
-                          )}
-                          onClick={() => {
-                            updateNodeData('connection', option.value)
-                            updateNodeData('connectorId', option.value)
-                            updateNodeData('connectionLabel', option.label)
-                            updateNodeData('mailInitiate', {
-                              ...nodeData.mailInitiate,
-                              connectorId: option.value,
-                              connectorType: provider.toUpperCase(),
-                            })
-                            if (provider === 'gmail') {
-                              void connectorApi
-                                .enableGmailPush(option.value)
-                                .catch(console.error)
-                            }
-                            setIsConnectionOpen(false)
-                          }}
-                        >
-                          <Icon
+                      <div className='flex max-h-64 flex-col overflow-y-auto'>
+                        {allConnectionOptions.map((option) => (
+                          <button
+                            key={option.value}
+                            type='button'
                             className={cn(
-                              'size-4 shrink-0',
-                              provider === 'gmail'
-                                ? 'text-green-10'
-                                : 'text-blue-10',
+                              'flex min-h-9 w-full items-center gap-2.5 rounded px-2.5 py-1.5 text-left text-13 font-normal transition-colors',
+                              String(nodeData.connection) === option.value
+                                ? 'bg-primary-1 font-normal text-primary-9'
+                                : 'text-gray-12 hover:bg-gray-2',
                             )}
-                            name={
-                              provider === 'gmail'
-                                ? 'brand:gmail'
-                                : 'brand:outlook'
-                            }
-                          />
-                          <span className='truncate text-13 font-normal'>
-                            {option.label}
-                          </span>
-                        </button>
-                      ))}
+                            onClick={() => {
+                              updateNodeData('connection', option.value)
+                              updateNodeData('connectorId', option.value)
+                              updateNodeData('connectionLabel', option.label)
+                              updateNodeData('mailInitiate', {
+                                ...nodeData.mailInitiate,
+                                connectorId: option.value,
+                                connectorType: provider.toUpperCase(),
+                              })
+                              if (provider === 'gmail') {
+                                void connectorApi
+                                  .enableGmailPush(option.value)
+                                  .catch(console.error)
+                              }
+                              setIsConnectionOpen(false)
+                            }}
+                          >
+                            <Icon
+                              className={cn(
+                                'size-4 shrink-0',
+                                provider === 'gmail'
+                                  ? 'text-green-10'
+                                  : 'text-blue-10',
+                              )}
+                              name={
+                                provider === 'gmail'
+                                  ? 'brand:gmail'
+                                  : 'brand:outlook'
+                              }
+                            />
+                            <span className='truncate text-13 font-normal'>
+                              {option.label}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
 
                       {allConnectionOptions.length > 0 && (
                         <div className='my-1 h-px bg-gray-2' />
@@ -810,6 +816,31 @@ export default function EmailSettingsPanel({
     </>
   )
 
+  /** Disconnected means disconnected: drop it from the node too, so Save and reopening don't link it again. */
+  const dropMailboxFromNode = (connectorId: string) => {
+    const current = String(nodeData.connectorId || nodeData.connection || '')
+    if (current !== connectorId) return
+    setNodes((nodes) =>
+      nodes.map((n) =>
+        n.id === currentNode?.id
+          ? {
+              ...n,
+              data: {
+                ...n.data,
+                account: '',
+                connection: '',
+                connectionDefaulted: true,
+                connectionLabel: '',
+                connectorId: '',
+                externalAccountEmail: '',
+                intakeLinked: '',
+              },
+            }
+          : n,
+      ),
+    )
+  }
+
   const watchSection = (
     <>
       {isTrigger && (
@@ -819,32 +850,7 @@ export default function EmailSettingsPanel({
           hasDirectConnection={Boolean(
             nodeData.connectorId || nodeData.connection,
           )}
-          onMailboxDisconnected={(connectorId) => {
-            // Disconnected means disconnected: drop it from the node too, so Save and reopening don't link it again.
-            const current = String(
-              nodeData.connectorId || nodeData.connection || '',
-            )
-            if (current !== connectorId) return
-            setNodes((nodes) =>
-              nodes.map((n) =>
-                n.id === currentNode?.id
-                  ? {
-                      ...n,
-                      data: {
-                        ...n.data,
-                        account: '',
-                        connection: '',
-                        connectionDefaulted: true,
-                        connectionLabel: '',
-                        connectorId: '',
-                        externalAccountEmail: '',
-                        intakeLinked: '',
-                      },
-                    }
-                  : n,
-              ),
-            )
-          }}
+          onMailboxDisconnected={dropMailboxFromNode}
         />
       )}
     </>
@@ -854,10 +860,19 @@ export default function EmailSettingsPanel({
     return (
       <EmailPanelShell
         chrome={chrome}
-        connectionSetup={connectionSetup}
-        node={currentNode as any}
-        triggerConditions={triggerConditions}
-        watchSection={watchSection}
+        node={currentNode as Node}
+        workflowId={workflowId ? String(workflowId) : null}
+        onMailboxDisconnected={dropMailboxFromNode}
+        onMailboxWatched={(mailbox) => {
+          // The step keeps one mailbox of its own (sent to the API as mailInitiate): use the first one watched.
+          if (nodeData.connectorId || nodeData.connection) return
+          updateNodeData('connection', mailbox.connectorId)
+          updateNodeData('connectorId', mailbox.connectorId)
+          updateNodeData('connectionLabel', mailbox.email)
+          updateNodeData('externalAccountEmail', mailbox.email)
+          updateNodeData('account', mailbox.email)
+          updateNodeData('intakeLinked', mailbox.connectorId)
+        }}
       />
     )
   }
