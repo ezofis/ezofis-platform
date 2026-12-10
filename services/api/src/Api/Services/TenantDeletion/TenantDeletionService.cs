@@ -57,6 +57,12 @@ public sealed record TenantDeletionReport(
 
 public sealed record TenantOwnerMatch(string Email, int Tenants);
 
+/// <summary>One row of the staff "Delete tenants" list.</summary>
+public sealed record TenantListItem(
+    Guid Id, string Name, string? Owner, string Environment, DateTime CreatedAtUtc, int Users, bool Protected);
+
+public sealed record TenantListPage(IReadOnlyList<TenantListItem> Items, int Total, int Page, int PageSize);
+
 public sealed class TenantDeletionException(string message, int status = 400) : Exception(message)
 {
     public int Status { get; } = status;
@@ -127,6 +133,49 @@ public sealed partial class TenantDeletionService(
             .Take(Math.Clamp(limit ?? 20, 1, 2000))
             .ToListAsync(ct);
         return rows.Select(r => new TenantOwnerMatch(r.Email, r.Count)).ToList();
+    }
+
+    /// <summary>
+    /// Tenants, newest first, one page at a time. The search matches the tenant name or owner email (text), or the
+    /// tenant id (a full id). <paramref name="pageSize"/>: 1–100, default 10.
+    /// </summary>
+    public async Task<TenantListPage> ListTenantsAsync(string? search, int? page, int? pageSize, CancellationToken ct)
+    {
+        var s = (search ?? string.Empty).Trim();
+        var size = Math.Clamp(pageSize ?? 10, 1, 100);
+        var pageNo = Math.Max(page ?? 1, 1);
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var q = db.Tenants.AsNoTracking();
+        if (s.Length > 0)
+        {
+            var like = "%" + s.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+            if (Guid.TryParse(s, out var id))
+                q = q.Where(t => t.Id == id);
+            else
+                q = q.Where(t => EF.Functions.ILike(t.Name, like)
+                                 || (t.Email != null && EF.Functions.ILike(t.Email, like)));
+        }
+        var total = await q.CountAsync(ct);
+        var rows = await q
+            .OrderByDescending(t => t.CreatedAtUtc)
+            .ThenBy(t => t.Id)
+            .Skip((pageNo - 1) * size)
+            .Take(size)
+            .Select(t => new { t.Id, t.Name, t.Email, t.Environment, t.CreatedAtUtc })
+            .ToListAsync(ct);
+
+        var ids = rows.Select(r => r.Id).ToList();
+        var users = await db.UserTenants.AsNoTracking()
+            .Where(u => ids.Contains(u.TenantId))
+            .GroupBy(u => u.TenantId)
+            .Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        var protectedIds = ProtectedIds();
+        var protectedEmails = ProtectedEmails();
+        var items = rows.Select(r => new TenantListItem(
+            r.Id, r.Name, r.Email, r.Environment, r.CreatedAtUtc, users.GetValueOrDefault(r.Id),
+            protectedIds.Contains(r.Id) || (r.Email != null && protectedEmails.Contains(r.Email.Trim())))).ToList();
+        return new TenantListPage(items, total, pageNo, size);
     }
 
     /// <summary>What a delete for this email would remove and keep. Read only.</summary>

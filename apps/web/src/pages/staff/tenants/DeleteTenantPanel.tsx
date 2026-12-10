@@ -19,6 +19,7 @@ import InputSelect from '@/components/base/inputs/InputSelect'
 import InputText from '@/components/base/inputs/InputText'
 import Title from '@/components/base/Title'
 import { formatDate } from '../license/helpers'
+import RecentTenantsTable from './RecentTenantsTable'
 
 const CONFIRM_WORD = 'DELETE'
 
@@ -228,12 +229,27 @@ const DeleteTenantPanel = () => {
                 onClick={() => runPreview(email)}
               />
             )}
+            {(preview || email) && (
+              <Button
+                aria-label={t`Clear the owner and show all tenants`}
+                color='gray'
+                icon='lucide:x'
+                size='lg'
+                title={t`Clear the owner and show all tenants`}
+                variant='outline'
+                onClick={startOver}
+              />
+            )}
           </div>
           {owners.error && (
             <Alert text={t`The owner list could not be read.`} variant='red' />
           )}
 
           {error && <Alert text={error} variant='red' />}
+
+          {!preview && !load.isPending && (
+            <RecentTenantsTable onPick={runPreview} />
+          )}
 
           {preview && (
             <>

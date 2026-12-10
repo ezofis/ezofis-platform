@@ -30203,6 +30203,53 @@
         }
       }
     },
+    "/api/admin/staff/tenant-deletion/tenants": {
+      "get": {
+        "tags": [
+          "StaffTenantDeletion"
+        ],
+        "summary": "Tenants, newest first, paged. Search by tenant name, owner email or tenant id. Read only.",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/admin/staff/tenant-deletion/preview": {
       "get": {
         "tags": [
