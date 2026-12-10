@@ -455,10 +455,10 @@ function SettingsLanding({
         title: t`Agent Builder`,
       },
       {
-        description: t`Build lookup tables by hand or sync them from OneDrive or QuickBooks for use in forms.`,
+        description: t`Create data tables and SLA rules, or sync them from Excel, Google Sheets and connected apps.`,
         icon: Table2,
         key: 'tables',
-        title: t`Tables`,
+        title: t`Table Configuration`,
       },
       {
         description: t`Design quote, invoice and letter templates for workflow documents.`,
