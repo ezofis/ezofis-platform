@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import AgentTextDiff from '@/pages/workflows/components/settings/common/AgentTextDiff'
@@ -12,6 +12,13 @@ export function DraftBanners({ session }: { session: AgentDraftSession }) {
   const [showDiff, setShowDiff] = useState(false)
   const { editor } = session
   const { content, save, server } = editor
+  // Kept while the next save runs, so the page below does not jump up and down.
+  const fixes = useRef<string[]>([])
+  if (save.kind !== 'saving')
+    fixes.current =
+      save.kind === 'saved' && save.result.needs === 'fixes'
+        ? (save.result.problems ?? [])
+        : []
 
   if (save.kind === 'conflict') {
     const who = session.otherSaver
@@ -88,7 +95,10 @@ export function DraftBanners({ session }: { session: AgentDraftSession }) {
       </div>
     )
 
-  if (save.kind === 'saved' && save.result.needs === 'fixes')
+  if (
+    (save.kind === 'saved' && save.result.needs === 'fixes') ||
+    (save.kind === 'saving' && fixes.current.length)
+  )
     return (
       <div
         className='rounded-xl border border-orange-4 bg-orange-2 p-3 text-12 text-orange-11'
@@ -97,7 +107,7 @@ export function DraftBanners({ session }: { session: AgentDraftSession }) {
       >
         <p className='font-medium'>{t`Saved as a draft. It cannot go live until these are fixed:`}</p>
         <ul className='list-disc pl-5'>
-          {(save.result.problems ?? []).map((p) => (
+          {fixes.current.map((p) => (
             <li key={p}>{p}</li>
           ))}
         </ul>

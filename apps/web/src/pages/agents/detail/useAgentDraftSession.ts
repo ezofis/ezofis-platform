@@ -1,6 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { AgentDraftContent } from '@/api/v6/agentDraft'
+import { useCallback, useEffect, useRef } from 'react'
 import useAgentDraftEditor, {
   agentDraftKey,
   agentHistoryKey,
@@ -8,9 +7,6 @@ import useAgentDraftEditor, {
 
 /** Pause after the last keystroke before the draft is saved. */
 export const AUTOSAVE_DELAY_MS = 1500
-
-const same = (a: AgentDraftContent | null, b: AgentDraftContent | null) =>
-  JSON.stringify(a) === JSON.stringify(b)
 
 export type AgentDraftSession = ReturnType<typeof useAgentDraftSession>
 
@@ -25,8 +21,8 @@ export type AgentDraftSession = ReturnType<typeof useAgentDraftSession>
  * - A 409 conflict stops autosave and refreshes the server copy, while the
  *   person's own text stays in the editor: "keep mine" saves it on top of the
  *   newer version, "use theirs" drops it.
- * - Typing while a save is on its way is kept: the hook puts it back after the
- *   save has refreshed the working copy.
+ * - Typing while a save is on its way is kept: saving never replaces the
+ *   working copy.
  */
 export default function useAgentDraftSession(
   slug: string,
@@ -39,7 +35,6 @@ export default function useAgentDraftSession(
   const client = useQueryClient()
   const editor = useAgentDraftEditor(enabled ? slug : '')
   const { content, dirty, problems, save } = editor
-  const [reapply, setReapply] = useState<AgentDraftContent | null>(null)
   const failedKey = useRef<string | null>(null)
   const latest = useRef(content)
   latest.current = content
@@ -56,9 +51,6 @@ export default function useAgentDraftSession(
     const result = await saveNowRef.current()
     if (!result) return
     onSavedRef.current?.()
-    // Text typed while the save was running would be dropped by the refresh.
-    if (latest.current && !same(latest.current, sent))
-      setReapply(latest.current)
   }, [])
 
   // Autosave after a pause, never while saving or in a conflict.
@@ -69,16 +61,6 @@ export default function useAgentDraftSession(
     const id = setTimeout(() => void runSave(), delayMs)
     return () => clearTimeout(id)
   }, [delayMs, dirty, enabled, key, problems.length, runSave, save.kind])
-
-  // Put back what was typed during a save once the fresh copy is in place.
-  useEffect(() => {
-    if (!reapply) return
-    if (same(content, reapply)) {
-      setReapply(null)
-      return
-    }
-    if (save.kind !== 'saving') editor.edit(() => reapply)
-  }, [content, editor, reapply, save.kind])
 
   // A conflict: read the newer version (the working copy is kept) and who saved it.
   useEffect(() => {
