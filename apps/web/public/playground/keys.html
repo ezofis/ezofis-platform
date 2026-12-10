@@ -142,7 +142,9 @@
 
     function renderKeys() {
         if (!keys.length) {
-            $('keysBody').innerHTML = '<tr><td colspan="7" class="empty">No keys yet. <button type="button" class="linkbtn" data-create>Create your first key</button>.</td></tr>';
+            $('keysBody').innerHTML = plan.keysAllowed
+                ? '<tr><td colspan="7" class="empty">No keys yet. <button type="button" class="linkbtn" data-create>Create your first key</button>.</td></tr>'
+                : '<tr><td colspan="7" class="empty">No keys here. Live keys can be made once you buy a plan.</td></tr>';
         } else {
             $('keysBody').innerHTML = keys.map((k) => {
                 const mcp = D.isMcpScope(k.scope);
@@ -212,8 +214,8 @@
         const badge = sandbox ? '<span class="pill teal">Sandbox</span>' : '<span class="pill dark">Live</span>';
         $('envLine').innerHTML = 'You are in ' + badge + (sandbox ? ': keys use sample data.' : ': keys use real data.');
         $('createEnv').innerHTML = 'It works in ' + badge + (sandbox ? ' (sample data).' : ' (real data).');
-        $('createOpen').disabled = !plan.keysAllowed;
-        $('createOpen').title = plan.keysAllowed ? '' : 'Live keys need a paid plan';
+        // Unpaid Live: no way to make a key (the API refuses it anyway).
+        $('createOpen').hidden = !plan.keysAllowed;
         $('planBanner').hidden = plan.keysAllowed;
         $('planText').innerHTML = '<b>Live keys need a paid plan.</b> ' + (keys.length ? 'Your Live keys are paused until you buy one. ' : '') + 'Test with your Sandbox in the meantime.';
         D.environment().then((s) => {
@@ -260,6 +262,7 @@
     }
 
     function openCreate(preset) {
+        if (!plan.keysAllowed) { D.toast('Live keys need a paid plan.', 'error'); return; }
         kind = preset === 'mcp' ? 'mcp' : 'api';
         $('createForm').reset();
         syncKind();
@@ -348,13 +351,13 @@
         signedOut(me.state);
     } else {
         $('panel').hidden = false;
-        $('createOpen').hidden = false;
-        loadKeys().catch((e) => {
+        const wanted = new URLSearchParams(location.search).get('create');
+        // The button and ?create= wait for the plan: an unpaid Live App can't make keys.
+        loadKeys().then(() => { if (wanted) openCreate(wanted); }).catch((e) => {
             console.error('Playground: loading keys failed', e);
             $('keysBody').innerHTML = '<tr><td colspan="7" class="empty">Your keys could not be loaded.</td></tr>';
         });
         loadStats().catch((e) => console.warn('Playground: usage numbers not available', e));
-        if (new URLSearchParams(location.search).get('create')) openCreate(new URLSearchParams(location.search).get('create'));
     }
 })();
 </script>
