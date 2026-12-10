@@ -40,6 +40,7 @@ import {
   NODE_TOOL_TYPE,
 } from '@/pages/workflows/utils/nodeToolTypes'
 import cn from '@/utils/cn'
+import useWorkflowStore from '../../../stores/useWorkflowStore'
 import { getStepKind } from '../../../utils/stepIssues'
 import useStepKindLabels from '../../nodes/useStepKindLabels'
 import AgentOutcomeRouting from './AgentOutcomeRouting'
@@ -102,6 +103,9 @@ const NO_ROUTE_FLAGS: Record<RouteFlag, boolean> = {
   remarks: false,
   signature: false,
 }
+
+/** Target id for "send it to a step that doesn't exist yet". */
+const NEW_STEP_TARGET = '__new_step__'
 
 const ROUTE_FLAG_LABELS: Array<{ id: RouteFlag; label: string }> = [
   { id: 'remarks', label: 'Remarks' },
@@ -529,14 +533,17 @@ function ConnectionsRoutingParts({
     return `Define behavior when routing to ${conn.targetLabel}`
   }
 
-  const targetNodeOptions = nodes
-    .filter((n) => n.id !== node.id)
-    .map((n) => ({
-      id: String(n.id),
-      name: String(
-        (n.data as any)?.label || (n.data as any)?.name || `Step (${n.id})`,
-      ),
-    }))
+  const targetNodeOptions = [
+    { id: NEW_STEP_TARGET, name: '+ New step (pick its type next)' },
+    ...nodes
+      .filter((n) => n.id !== node.id)
+      .map((n) => ({
+        id: String(n.id),
+        name: String(
+          (n.data as any)?.label || (n.data as any)?.name || `Step (${n.id})`,
+        ),
+      })),
+  ]
 
   const isAgentNode = /agent/i.test(String(nodeToolType || ''))
   const isGenericAgent = nodeToolType === NODE_TOOL_TYPE.AGENT
@@ -913,6 +920,7 @@ function ConnectionsRoutingParts({
                     />
                     <span className='min-w-0 truncate font-semibold text-gray-13'>
                       {(() => {
+                        if (newTargetId === NEW_STEP_TARGET) return 'A new step'
                         const target = nodes.find((n) => n.id === newTargetId)
                         const kind = getStepKind(target?.data)
                         const name = String(target?.data?.label || '')
@@ -941,24 +949,48 @@ function ConnectionsRoutingParts({
                     variant='solid'
                     onClick={() => {
                       if (!newTargetId || !newAction) return
+                      const routeData = {
+                        action: newAction,
+                        proceedAction: newAction,
+                        // Same keys the route card edits; unset color means Primary.
+                        ...(newColor !== 'primary' && {
+                          buttonColor: newColor,
+                        }),
+                        ...(isManualUser &&
+                          Object.fromEntries(
+                            Object.entries(newFlags).filter(([, on]) => on),
+                          )),
+                      }
+                      const reset = () => {
+                        setIsAddingRoute(false)
+                        setNewAction('Submit')
+                        setNewTargetId('')
+                        setNewColor('primary')
+                        setNewFlags(NO_ROUTE_FLAGS)
+                      }
+                      if (newTargetId === NEW_STEP_TARGET) {
+                        // A new branch: pick the step type, then it is added
+                        // beside this step's other next steps.
+                        const width = node.measured?.width ?? 240
+                        const height = node.measured?.height ?? 64
+                        useWorkflowStore.getState().openBranchMenu(
+                          {
+                            x: node.position.x + width / 2,
+                            y: node.position.y + height + 40,
+                          },
+                          node.id,
+                          routeData,
+                        )
+                        reset()
+                        return
+                      }
                       const targetNode = nodes.find((n) => n.id === newTargetId)
                       const handles = computeHandlesForNodes(node, targetNode)
                       const edgeId = `e-${node.id}-${newTargetId}-${Date.now()}`
                       updateEdges((eds) => [
                         ...eds,
                         {
-                          data: {
-                            action: newAction,
-                            proceedAction: newAction,
-                            // Same keys the route card edits; unset color means Primary.
-                            ...(newColor !== 'primary' && {
-                              buttonColor: newColor,
-                            }),
-                            ...(isManualUser &&
-                              Object.fromEntries(
-                                Object.entries(newFlags).filter(([, on]) => on),
-                              )),
-                          },
+                          data: routeData,
                           id: edgeId,
                           source: node.id,
                           sourceHandle: handles.sourceHandle,
@@ -967,11 +999,7 @@ function ConnectionsRoutingParts({
                           type: 'custom',
                         },
                       ])
-                      setIsAddingRoute(false)
-                      setNewAction('Submit')
-                      setNewTargetId('')
-                      setNewColor('primary')
-                      setNewFlags(NO_ROUTE_FLAGS)
+                      reset()
                     }}
                   >
                     Add button

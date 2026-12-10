@@ -46,7 +46,7 @@ const AddNodeMenu = () => {
   const agentAvailable = useAgentNodeAvailable()
   const publishedAgents = usePublishedAgents(agentAvailable && pickingAgent)
 
-  const { edgeId, nodeId } = addMenu
+  const { branch, edgeId, nodeId } = addMenu
   const { t } = useLingui()
 
   // Reset scroll on open/tab change
@@ -118,6 +118,55 @@ const AddNodeMenu = () => {
       const updatedNode = updatedNodes.find((n) => n.id === nodeId)
       if (updatedNode && selectedNode?.id === nodeId) {
         selectNode(updatedNode)
+      }
+    } else if (branch) {
+      // New branch: a new step beside the source's other next steps, joined by
+      // the route the person set up; no existing route changes.
+      const allNodes = getNodes()
+      const sourceNode = allNodes.find((n) => n.id === branch.sourceId)
+      if (sourceNode) {
+        const siblings = getEdges()
+          .filter((e) => e.source === sourceNode.id)
+          .map((e) => allNodes.find((n) => n.id === e.target))
+          .filter((n): n is NonNullable<typeof n> => !!n)
+        const rightMost = siblings.reduce(
+          (x, n) => Math.max(x, n.position.x),
+          sourceNode.position.x,
+        )
+        const newNodeId = generateId()
+        const newNode = {
+          data: {
+            ...initialData,
+            icon: item.icon,
+            iconColor: item.iconColor,
+            label: item.label,
+            subLabel: item.description,
+            toolType: item.toolType,
+            type:
+              item.nodeType ??
+              (item.category === 'triggers' ? 'trigger' : 'action'),
+          },
+          id: newNodeId,
+          position: {
+            x: siblings.length ? rightMost + 320 : sourceNode.position.x,
+            y: sourceNode.position.y + 250,
+          },
+          type: 'custom',
+        }
+        setNodes(allNodes.concat(newNode))
+        setEdges((eds) =>
+          eds.concat({
+            data: branch.edgeData,
+            id: generateId(),
+            source: sourceNode.id,
+            sourceHandle: siblings.length ? 's-right' : 's-bottom',
+            target: newNodeId,
+            targetHandle: siblings.length ? 't-left' : 't-top',
+            type: 'custom',
+          }),
+        )
+        useNewStepStore.getState().add(newNodeId)
+        selectNode(newNode as any)
       }
     } else if (edgeId && position) {
       // Add new node on edge with Auto-Layout
@@ -512,7 +561,9 @@ const AddNodeMenu = () => {
   // A step that usually comes next, by the kind of step it's added after.
   const afterNode = edgeId
     ? getNodes().find((n) => n.id === getEdge(edgeId)?.source)
-    : undefined
+    : branch
+      ? getNodes().find((n) => n.id === branch.sourceId)
+      : undefined
   const afterName = afterNode
     ? String(afterNode.data?.label || afterNode.data?.name || '')
     : ''

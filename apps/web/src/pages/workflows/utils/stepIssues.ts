@@ -158,7 +158,9 @@ export function countStepIssues(
   return 0
 }
 
-export function getStepKind(data: Record<string, unknown>): null | StepKind {
+export function getStepKind(
+  data: Record<string, unknown> | undefined,
+): null | StepKind {
   const toolType = getNodeToolType(data)
   switch (toolType) {
     case NODE_TOOL_TYPE.MANUAL_USER:

@@ -27,6 +27,8 @@ export type PrefixSegment = { id: string; key: string; value: string | number }
 export type RequestTabConfig = { id: string; label: string; nodeIds?: string[] }
 
 type AddMenuState = {
+  /** Add the new step as a branch: a new route from this step, nothing removed. */
+  branch?: { edgeData: Record<string, unknown>; sourceId: string } | null
   edgeId: string | null
   isOpen: boolean
   nodeId: string | null
@@ -125,6 +127,11 @@ type Store = {
   closeSettings: () => void
   loadLegacyWorkflow: (legacyJson: any, apiData?: any) => void
   openAddMenu: (position: { x: number; y: number }, edgeId: string) => void
+  openBranchMenu: (
+    position: { x: number; y: number },
+    sourceId: string,
+    edgeData: Record<string, unknown>,
+  ) => void
   openChangeMenu: (position: { x: number; y: number }, nodeId: string) => void
   openSettings: (tab?: string) => void
   resetWorkflow: () => void
@@ -161,6 +168,7 @@ const useWorkflowStore = create<Store>()((set) => ({
   activeEdgeId: null,
   activeNodeId: null,
   addMenu: {
+    branch: null,
     edgeId: null,
     isOpen: false,
     nodeId: null,
@@ -206,7 +214,13 @@ const useWorkflowStore = create<Store>()((set) => ({
   workflowStatus: 'draft',
   closeAddMenu: () =>
     set((state) => ({
-      addMenu: { ...state.addMenu, edgeId: null, isOpen: false, nodeId: null },
+      addMenu: {
+        ...state.addMenu,
+        branch: null,
+        edgeId: null,
+        isOpen: false,
+        nodeId: null,
+      },
     })),
   closeBuilder: () => set({ isBuilderOpen: false }),
   closePanel: () =>
@@ -338,6 +352,16 @@ const useWorkflowStore = create<Store>()((set) => ({
   },
   openAddMenu: (position, edgeId) =>
     set({ addMenu: { edgeId, isOpen: true, nodeId: null, position } }),
+  openBranchMenu: (position, sourceId, edgeData) =>
+    set({
+      addMenu: {
+        branch: { edgeData, sourceId },
+        edgeId: null,
+        isOpen: true,
+        nodeId: null,
+        position,
+      },
+    }),
   openChangeMenu: (position, nodeId) =>
     set({ addMenu: { edgeId: null, isOpen: true, nodeId, position } }),
   openSettings: (tab) =>
