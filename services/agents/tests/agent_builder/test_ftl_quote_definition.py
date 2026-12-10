@@ -20,6 +20,7 @@ from app.agent_builder.contracts import ValidationContext  # noqa: E402
 from app.agent_builder.definition import definition_from_dict, load_definition  # noqa: E402
 from app.agent_builder.validators.adapter import CelValidator  # noqa: E402
 from app.agent_builder.validators.integration import check_definition_validators  # noqa: E402
+from app.agent_builder.validators.schema_info import strip_computed_schema  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[4]
 TABLES = {"ftl-price-book", "ftl-freight", "ftl-recommendations"}
@@ -230,6 +231,8 @@ async def test_valid_output_passes_every_validator_and_computed_fields_agree():
     assert (await V.finalized(done))["release_status"] == "REVIEW"  # a flagged Quote 1 line (the default adaptor) cannot auto-release
     for l in done["quotes"][0]["lines"]:
         l["needs_engineering_review"] = False
+    assert (await V.finalized(done))["release_status"] == "REVIEW"  # default adaptor: the platform puts the flag and DOOR-006 item back
+    done["car_door_decision"] = "panel_adaptor"
     assert (await V.finalized(done))["release_status"] == "CLEAR"
     fin = await V.finalized(out)
     assert fin["release_reasons"] == ["Car safeties - Never auto-quoted", "Car doors - default adaptor priced - Existing OEM not stated",
@@ -256,6 +259,50 @@ async def test_aligned_is_set_by_the_platform_from_the_alignment_items(sent):
     done = await V.finalized(out)
     assert done["estimator_alignment"]["aligned"] is False
     assert "Q1-ALIGNED-FLAG" not in await V.errors(done)
+
+
+async def test_default_adaptor_flag_note_and_hold_are_added_by_the_platform():
+    """DOOR-006: with car_door_decision default_adaptor the platform flags every panel adaptor line, writes the DEFAULT note on an
+    empty one and adds the REVIEW hold item, so Q5-DEFAULT-ADAPTOR and Q5-FLAG-NOTE never cost a repair. It only adds."""
+    s = definition().output.json_schema["properties"]
+    ln = s["quotes"]["items"]["properties"]["lines"]["items"]
+    assert {"needs_engineering_review", "note"} <= set(ln["required"]) and "hold_items" in definition().output.json_schema["required"]  # model input, adjusted
+    contract = strip_computed_schema(definition().output.json_schema)["properties"]
+    assert "hold_items" in contract and "needs_engineering_review" in contract["quotes"]["items"]["properties"]["lines"]["items"]["properties"]
+
+    out = valid_output()
+    adaptor = out["quotes"][0]["lines"][1]
+    adaptor.update(needs_engineering_review=False, note="")
+    out["hold_items"] = [h for h in out["hold_items"] if "DOOR-006" not in h["rule_ids"]]
+    assert {"Q5-DEFAULT-ADAPTOR"} <= set(await V.errors(out))  # the check itself still catches it
+    done = await V.finalized(out)
+    a = done["quotes"][0]["lines"][1]
+    assert a["needs_engineering_review"] is True and a["note"].startswith("DEFAULT adaptor per FTL")
+    added = [h for h in done["hold_items"] if "DOOR-006" in h["rule_ids"]]
+    assert len(added) == 1 and added[0]["level"] == "REVIEW" and added[0]["needed"]
+    assert await V.errors(done) == []
+    assert any(r.startswith("Car doors - default adaptor priced") for r in done["release_reasons"])
+    assert [l["needs_engineering_review"] for l in done["quotes"][0]["lines"] if l["category"] != "panel_adaptor"] == [False] * 4
+
+    again = await V.finalized(done)  # nothing is added twice
+    assert again["hold_items"] == done["hold_items"]
+    mine = await V.finalized(valid_output())  # the model's own note and hold item are kept
+    assert mine["quotes"][0]["lines"][1]["note"] == valid_output()["quotes"][0]["lines"][1]["note"]
+    assert mine["hold_items"] == valid_output()["hold_items"]
+
+    flagged = valid_output()
+    flagged["quotes"][0]["lines"][2].update(needs_engineering_review=True, note="Hand not stated")
+    assert (await V.finalized(flagged))["quotes"][0]["lines"][2]["needs_engineering_review"] is True  # another flag stays
+
+
+async def test_no_adaptor_additions_when_the_decision_is_not_default_adaptor():
+    out = valid_output()
+    out["car_door_decision"] = "panel_adaptor"
+    out["quotes"][0]["lines"][1].update(needs_engineering_review=False, note="")
+    out["hold_items"] = out["hold_items"][:1]
+    done = await V.finalized(out)
+    assert done["quotes"][0]["lines"][1]["needs_engineering_review"] is False and done["quotes"][0]["lines"][1]["note"] == ""
+    assert done["hold_items"] == out["hold_items"]
 
 
 async def test_nested_computed_fields_replace_the_models_figures():
