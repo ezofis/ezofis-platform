@@ -191,7 +191,8 @@ export const SandboxRight = () => {
     chip = (
       // A narrow top bar (Ask AI open) drops "· trial ended", then "View only": the lock and Upgrade stay.
       <span className='sbx-chip ro'>
-        🔒 <b className='sbx-chip-label'>{t`View only`}</b>
+        <Icon className='sbx-chip-lock' name='lucide:lock' />
+        <b className='sbx-chip-label'>{t`View only`}</b>
         <span className='sbx-chip-more'> · {t`trial ended`}</span>
         {/* The Upgrade page also has Talk to sales. A sandbox has no Upgrade: Back returns to its ended screen. */}
         {isSandbox ? (

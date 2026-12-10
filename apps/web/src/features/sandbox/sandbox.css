@@ -71,6 +71,14 @@ header.sbx-tint {
 .sbx-chip.ro {
   border-color: #fca5a5;
 }
+/* The lock: an outline icon in the View only red, the same size as the text (an emoji looked larger and differed by OS). */
+.sbx-chip .sbx-chip-lock {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin-right: -2px;
+  color: var(--bad);
+}
 .sbx-chip.pend {
   border-color: #c7d2fe;
   padding-right: 12px;
