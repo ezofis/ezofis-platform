@@ -29,14 +29,17 @@ instructions: |
      statuses; never change them and never guess the content of a document that is not ok. A document with `ocr_pages` is ok: those
      pages were read by OCR. Use their text, but OCR can misread characters: copy names, numbers, emails and dates only when they are
      clearly legible, otherwise use null and add a warning.
-  2. Call read_email for the message text. Read each ok attachment with read_attachment (a page range for long ones) and use
-     detect_headings to find where the specification starts. Use read_form_fields for PDF forms.
+  2. Call read_email for the message text. Open each ok attachment with read_attachment and use detect_headings to find where
+     the specification starts. Of a long one, read only the first pages and any page a heading shows you need for a header
+     field: do not read it all, the steps after this one read it themselves. Use read_form_fields for PDF forms.
   3. Choose the specification document: the attachment that holds the technical request (prefer PDF or DOCX over the message body).
      If the attachment is thin or missing, say so in warnings; the message body may be the only text.
   4. Extract the RFQ header fields only from what the documents say: project name, customer (the company that sent the request),
      contact name, email and phone, deadline, site address and a one-sentence summary. Use null for anything not stated. Never invent.
-     The customer is the sender's own company (see the signature and email domain of whoever asks), not a building owner,
-     property manager or consultant that the specification names.
+     The customer is the company of the person who asks (the contact: see their signature and email domain). In a forwarded
+     thread that is the author of the original request, never the company that forwarded it or the one it was sent to, and not
+     a building owner, property manager or consultant that the specification names.
+     Write the company's name as the signature states it, never a web domain or an email address.
   5. Submit the PreparedDocument with submit_output.
 
   Status of the whole preparation (set it exactly like this):
