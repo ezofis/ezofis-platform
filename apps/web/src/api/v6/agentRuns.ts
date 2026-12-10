@@ -260,9 +260,11 @@ export const rerunAgent = async (
   } catch (e) {
     out.error = errorText(e, 'The agent could not be re-run.')
     const status = (e as { response?: { status?: number } })?.response?.status
-    // A gateway timeout, or a long call that was cut without any answer.
+    // A gateway timeout, a proxy that closed the request (499), or a long call that was cut without any answer.
     out.stillRunning =
-      status === 504 || (!status && Date.now() - startedAt > 30_000)
+      status === 499 ||
+      status === 504 ||
+      (!status && Date.now() - startedAt > 30_000)
   }
   return out
 }
