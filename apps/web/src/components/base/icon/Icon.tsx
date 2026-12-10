@@ -44,10 +44,37 @@ const Icon = forwardRef<SVGSVGElement, Props>(
           viewBox='0 0 24 24'
           xmlns='http://www.w3.org/2000/svg'
         >
-          <rect fill='#2CA01C' height='24' rx='12' width='24' />
+          {/* QuickBooks mark: green circle with the white "qb" letters. */}
+          <circle cx='12' cy='12' fill='#2CA01C' r='12' />
           <path
-            d='M11.5 6.5C8.73858 6.5 6.5 8.73858 6.5 11.5C6.5 14.2614 8.73858 16.5 11.5 16.5H12.5V14.5H11.5C9.84315 14.5 8.5 13.1569 8.5 11.5C8.5 9.84315 9.84315 8.5 11.5 8.5H12.5V6.5H11.5ZM12.5 17.5C15.2614 17.5 17.5 15.2614 17.5 12.5C17.5 9.73858 15.2614 7.5 12.5 7.5H11.5V9.5H12.5C14.1569 9.5 15.5 10.8431 15.5 12.5C15.5 14.1569 14.1569 15.5 12.5 15.5H11.5V17.5H12.5Z'
-            fill='white'
+            d='M10.8 8.6H8.9a3.4 3.4 0 0 0 0 6.8M10.8 8.6v10M13.2 15.4h1.9a3.4 3.4 0 0 0 0-6.8M13.2 5.4v10'
+            stroke='white'
+            strokeLinecap='round'
+            strokeLinejoin='round'
+            strokeWidth='1.6'
+          />
+        </svg>
+      )
+    }
+
+    if (name === 'brand:google-sheets' || name === 'logos:google-sheets') {
+      // Google Sheets mark: green sheet with a folded corner and a white table.
+      return (
+        <svg
+          className={cn('inline-block size-4 shrink-0', className)}
+          fill='none'
+          viewBox='0 0 24 24'
+          xmlns='http://www.w3.org/2000/svg'
+        >
+          <path
+            d='M14.5 1.5H5.5A1.5 1.5 0 0 0 4 3v18a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 21V7z'
+            fill='#0F9D58'
+          />
+          <path d='M14.5 1.5V7H20z' fill='#87CEAC' />
+          <path
+            d='M7.5 10.5h9v8h-9zM7.5 13.17h9M7.5 15.83h9M11 10.5v8'
+            stroke='white'
+            strokeWidth='1.2'
           />
         </svg>
       )

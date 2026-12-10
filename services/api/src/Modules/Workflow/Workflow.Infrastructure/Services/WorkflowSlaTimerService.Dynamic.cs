@@ -263,10 +263,9 @@ public sealed partial class WorkflowSlaTimerService
         if (names.TryGetValue(formId, out var known))
             return known;
 
-        var list = await _formEntryService.ListEntriesAsync(formId, new FormEntryAllRequest(ItemsPerPage: EntryNameLimit), cancellationToken);
-        var fields = await _formEntryService.GetFieldLabelsAsync(formId, cancellationToken);
+        var fields = await LoadSlaFieldsAsync(formId, cancellationToken);
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var row in list.Entries ?? [])
+        foreach (var row in await LoadAllSlaRowsAsync(formId, cancellationToken))
         {
             var id = EntryId(row);
             if (id != null)

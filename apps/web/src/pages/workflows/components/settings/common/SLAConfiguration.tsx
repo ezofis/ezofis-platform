@@ -1,10 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import type { Option } from '@/types/option'
-import {
-  getFormFieldsQueryOptions,
-  getSlaFormsQueryOptions,
-} from '@/api/form/queries'
+import { getSlaFormsQueryOptions } from '@/api/form/queries'
 import { getGroups, getUsers } from '@/api/v6/user'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
@@ -29,6 +26,10 @@ import {
   type SlaSettings,
   validateSlaSettings,
 } from '../../../utils/slaSettings'
+import {
+  slaFieldsQueryOptions,
+  slaTablesQueryOptions,
+} from '../../../utils/slaSource'
 import SlaCustomSetup from './SlaCustomSetup'
 
 interface SLAConfigurationProps {
@@ -98,7 +99,7 @@ export default function SLAConfiguration({
   // An SLA Steps table sets Send by on each row, so the shared Email / SMS
   // choice below only applies to forms with the older time columns.
   const { data: masterFields } = useQuery({
-    ...getFormFieldsQueryOptions(String(value?.slaMasterId ?? '')),
+    ...slaFieldsQueryOptions(value?.slaMasterId ?? null),
     enabled: value?.mode === 'advanced' && Boolean(value?.slaMasterId),
   })
   const showMessageChoice =
@@ -108,14 +109,24 @@ export default function SLAConfiguration({
       (f) => String(f.label).trim().toLowerCase() === 'sla steps',
     )
 
-  const { data: masterForms = [], isLoading: isMasterLoading } = useQuery({
+  const { data: masterForms = [], isLoading: isFormsLoading } = useQuery({
     ...getSlaFormsQueryOptions(),
     enabled: value?.mode === 'advanced',
   })
+  const { data: slaTables = [], isLoading: isTablesLoading } = useQuery({
+    ...slaTablesQueryOptions(),
+    enabled: value?.mode === 'advanced',
+  })
+  const isMasterLoading = isFormsLoading || isTablesLoading
   const masterOptions: Option[] = useMemo(
-    () =>
-      masterForms.map((f: any) => ({ id: String(f.id), name: String(f.name) })),
-    [masterForms],
+    () => [
+      ...masterForms.map((f: any) => ({
+        id: String(f.id),
+        name: String(f.name),
+      })),
+      ...slaTables,
+    ],
+    [masterForms, slaTables],
   )
 
   const stageIds = useMemo(

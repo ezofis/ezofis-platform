@@ -28,6 +28,7 @@ import { Route as AppRequestsRouteImport } from './routes/_app/requests'
 import { Route as AppSearchRouteImport } from './routes/_app/search'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppStaffRouteImport } from './routes/_app/staff'
+import { Route as AppTablesRouteImport } from './routes/_app/tables'
 import { Route as AppTasksRouteImport } from './routes/_app/tasks'
 import { Route as AppTrashRouteImport } from './routes/_app/trash'
 import { Route as AppUpgradeRouteImport } from './routes/_app/upgrade'
@@ -206,6 +207,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
 const AppStaffRoute = AppStaffRouteImport.update({
   id: '/staff',
   path: '/staff',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppTablesRoute = AppTablesRouteImport.update({
+  id: '/tables',
+  path: '/tables',
   getParentRoute: () => AppRouteRoute,
 } as any)
 const AppTasksRoute = AppTasksRouteImport.update({
@@ -663,6 +669,7 @@ export interface FileRoutesByFullPath {
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
   '/staff': typeof AppStaffRoute
+  '/tables': typeof AppTablesRoute
   '/tasks': typeof AppTasksRoute
   '/trash': typeof AppTrashRoute
   '/upgrade': typeof AppUpgradeRoute
@@ -766,6 +773,7 @@ export interface FileRoutesByTo {
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
   '/staff': typeof AppStaffRoute
+  '/tables': typeof AppTablesRoute
   '/tasks': typeof AppTasksRoute
   '/trash': typeof AppTrashRoute
   '/upgrade': typeof AppUpgradeRoute
@@ -873,6 +881,7 @@ export interface FileRoutesById {
   '/_app/search': typeof AppSearchRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/staff': typeof AppStaffRoute
+  '/_app/tables': typeof AppTablesRoute
   '/_app/tasks': typeof AppTasksRoute
   '/_app/trash': typeof AppTrashRoute
   '/_app/upgrade': typeof AppUpgradeRoute
@@ -981,6 +990,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/settings'
     | '/staff'
+    | '/tables'
     | '/tasks'
     | '/trash'
     | '/upgrade'
@@ -1084,6 +1094,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/settings'
     | '/staff'
+    | '/tables'
     | '/tasks'
     | '/trash'
     | '/upgrade'
@@ -1190,6 +1201,7 @@ export interface FileRouteTypes {
     | '/_app/search'
     | '/_app/settings'
     | '/_app/staff'
+    | '/_app/tables'
     | '/_app/tasks'
     | '/_app/trash'
     | '/_app/upgrade'
@@ -1432,6 +1444,13 @@ declare module '@tanstack/react-router' {
       path: '/staff'
       fullPath: '/staff'
       preLoaderRoute: typeof AppStaffRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/tables': {
+      id: '/_app/tables'
+      path: '/tables'
+      fullPath: '/tables'
+      preLoaderRoute: typeof AppTablesRouteImport
       parentRoute: typeof AppRouteRoute
     }
     '/_app/tasks': {
@@ -2073,6 +2092,7 @@ interface AppRouteRouteChildren {
   AppSearchRoute: typeof AppSearchRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppStaffRoute: typeof AppStaffRoute
+  AppTablesRoute: typeof AppTablesRoute
   AppTasksRoute: typeof AppTasksRoute
   AppTrashRoute: typeof AppTrashRoute
   AppUpgradeRoute: typeof AppUpgradeRoute
@@ -2098,6 +2118,7 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppSearchRoute: AppSearchRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppStaffRoute: AppStaffRoute,
+  AppTablesRoute: AppTablesRoute,
   AppTasksRoute: AppTasksRoute,
   AppTrashRoute: AppTrashRoute,
   AppUpgradeRoute: AppUpgradeRoute,
