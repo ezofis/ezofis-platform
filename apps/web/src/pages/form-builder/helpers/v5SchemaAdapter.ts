@@ -737,7 +737,9 @@ export function normalizeFieldSchema(
   // Date & Time defaults
   if (field.type === 'DATE' || field.type === 'DATE_TIME') {
     if (mode === 'save') {
-      if (spec.dateDefaultValueType === 'TODAY') {
+      if (spec.dateDefaultValueType === 'SHIFT_DATE') {
+        spec.defaultValue = 'SHIFT_DATE'
+      } else if (spec.dateDefaultValueType === 'TODAY') {
         spec.defaultValue =
           field.type === 'DATE_TIME' ? 'CURRENT_DATE_TIME' : 'CURRENT_DATE'
       } else if (spec.dateDefaultValueType === 'PARENT_FIELD') {
@@ -764,6 +766,12 @@ export function normalizeFieldSchema(
       }
     } else {
       if (
+        spec.dateDefaultValueType === 'SHIFT_DATE' ||
+        spec.defaultValue === 'SHIFT_DATE'
+      ) {
+        spec.dateDefaultValueType = 'SHIFT_DATE'
+        spec.defaultValue = 'SHIFT_DATE'
+      } else if (
         spec.defaultValue === 'CURRENT_DATE' ||
         spec.defaultValue === 'CURRENT_DATE_TIME'
       ) {
@@ -1222,6 +1230,25 @@ export function normalizeFieldSchema(
  * - Hydrates field-level and column-level `formulaTokens` from `settings.rules` if present
  * - Preserves all unknown root and settings properties
  */
+// The same calculation (rule + calc + target) once: loading a form used to
+// append its rules again on every load, so saved forms piled up copies. A
+// repeat replaces the stored entry, and copies already saved collapse to one.
+const calcRuleKey = (r: any) =>
+  [r?.ruleId, r?.calcId, r?.fieldId, r?.columnId || ''].join('|')
+
+const upsertCalcRule = (existing: unknown, entry: any): any[] => {
+  const list = Array.isArray(existing) ? existing : []
+  const key = calcRuleKey(entry)
+  const seen = new Set<string>()
+  const kept = list.filter((r) => {
+    const k = calcRuleKey(r)
+    if (k === key || seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+  return [...kept, entry]
+}
+
 export function normalizeV5FormJson(rawJson: any): {
   panels: any[]
   rawFormRoot: Record<string, any>
@@ -1312,24 +1339,22 @@ export function normalizeV5FormJson(rawJson: any): {
             ) {
               col.settings.specific.formulaTokens = convertedTokens
             }
-            col.settings.specific.calculationRules = Array.isArray(
+            col.settings.specific.calculationRules = upsertCalcRule(
               col.settings.specific.calculationRules,
+              {
+                calcId: calc.id,
+                columnId: calc.columnId,
+                conditions: Array.isArray(rule.conditions)
+                  ? JSON.parse(JSON.stringify(rule.conditions))
+                  : [],
+                fieldId: calc.fieldId,
+                formulaTokens: convertedTokens,
+                groupLogic: rule.groupLogic || 'ALL',
+                isConditionalRule: Boolean(rule.isConditionalRule),
+                ruleId: rule.id,
+                ruleName: rule.name || '',
+              },
             )
-              ? col.settings.specific.calculationRules
-              : []
-            col.settings.specific.calculationRules.push({
-              calcId: calc.id,
-              columnId: calc.columnId,
-              conditions: Array.isArray(rule.conditions)
-                ? JSON.parse(JSON.stringify(rule.conditions))
-                : [],
-              fieldId: calc.fieldId,
-              formulaTokens: convertedTokens,
-              groupLogic: rule.groupLogic || 'ALL',
-              isConditionalRule: Boolean(rule.isConditionalRule),
-              ruleId: rule.id,
-              ruleName: rule.name || '',
-            })
           }
         }
       } else {
@@ -1352,24 +1377,22 @@ export function normalizeV5FormJson(rawJson: any): {
             ) {
               targetField.settings.specific.formulaTokens = convertedTokens
             }
-            targetField.settings.specific.calculationRules = Array.isArray(
+            targetField.settings.specific.calculationRules = upsertCalcRule(
               targetField.settings.specific.calculationRules,
+              {
+                calcId: calc.id,
+                columnId: '',
+                conditions: Array.isArray(rule.conditions)
+                  ? JSON.parse(JSON.stringify(rule.conditions))
+                  : [],
+                fieldId: calc.fieldId,
+                formulaTokens: convertedTokens,
+                groupLogic: rule.groupLogic || 'ALL',
+                isConditionalRule: Boolean(rule.isConditionalRule),
+                ruleId: rule.id,
+                ruleName: rule.name || '',
+              },
             )
-              ? targetField.settings.specific.calculationRules
-              : []
-            targetField.settings.specific.calculationRules.push({
-              calcId: calc.id,
-              columnId: '',
-              conditions: Array.isArray(rule.conditions)
-                ? JSON.parse(JSON.stringify(rule.conditions))
-                : [],
-              fieldId: calc.fieldId,
-              formulaTokens: convertedTokens,
-              groupLogic: rule.groupLogic || 'ALL',
-              isConditionalRule: Boolean(rule.isConditionalRule),
-              ruleId: rule.id,
-              ruleName: rule.name || '',
-            })
           }
         }
       }

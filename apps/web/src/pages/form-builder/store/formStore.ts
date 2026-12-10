@@ -272,7 +272,7 @@ export interface Question {
       currencyParentFieldId?: string
       customDefaultValue?: any
       customOptions?: string
-      dateDefaultValueType?: 'CUSTOM' | 'TODAY' | 'PARENT_FIELD'
+      dateDefaultValueType?: 'CUSTOM' | 'TODAY' | 'PARENT_FIELD' | 'SHIFT_DATE'
       decimalPrecision?: number
       defaultCountryCode?: string
       defaultValue?: string
@@ -315,6 +315,8 @@ export interface Question {
       isSameMaster?: boolean
       isSearchField?: 'YES' | 'NO'
       listUsersByGroup?: string | string[]
+      /** Calculated field "Live Formula": recalculated as its sources change (on unless false). */
+      liveFormula?: boolean
       loginType?: string
       lookupMaster?: string
       masterFormColumn?: string
@@ -378,7 +380,10 @@ export interface Question {
       rowsType?: 'ON_DEMAND' | 'FIXED' | 'FROM_FIELD'
       searchFormId?: string | number
       separateOptionsUsing?: string
+      shiftEndFieldId?: string
+      shiftStartFieldId?: string
       showAllData?: boolean
+      showImageThumbnails?: boolean
       showMiddle?: boolean
       showOptionsWrapper?: boolean
       showStatusIndicator?: boolean
@@ -502,7 +507,10 @@ export interface Question {
               value: string
             }>
             timeFormat?: '12' | '24'
-            timeLimitType?: 'MAX_TIME' | 'MIN_TIME' | 'NONE' | 'RANGE'
+            timeLimitType?:
+              'FROM_FIELDS' | 'MAX_TIME' | 'MIN_TIME' | 'NONE' | 'RANGE'
+            timeRangeEndFieldId?: string
+            timeRangeStartFieldId?: string
             verificationRequired?: boolean
           }
         }
@@ -572,8 +580,10 @@ export interface Question {
       requiredValidation?: 'ANY' | 'ALL'
       // Time specific
       timeFormat?: '12' | '24'
-      timeLimitType?: 'NONE' | 'MIN_TIME' | 'MAX_TIME' | 'RANGE'
+      timeLimitType?: 'NONE' | 'MIN_TIME' | 'MAX_TIME' | 'RANGE' | 'FROM_FIELDS'
       timeRange?: string
+      timeRangeEndFieldId?: string
+      timeRangeStartFieldId?: string
       verificationRequired?: boolean
       // verificationRequired?: boolean
     }

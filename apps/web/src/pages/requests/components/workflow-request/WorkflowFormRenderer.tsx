@@ -21,11 +21,13 @@ import type { FormRuntimeLayout } from './utils/formLayout'
 import ApprovalSignatures from './components/ApprovalSignatures'
 import ExtractedFieldCell from './components/ExtractedFieldCell'
 import FieldRenderer from './components/FieldRenderer'
+import HiddenMasterSelectSync from './components/HiddenMasterSelectSync'
 import MasterFillSync from './components/MasterFillSync'
 import {
   fillsFromElsewhere,
   getColumnSizeClass,
   getDependentChildFieldIds,
+  getMasterFormInfo,
   hasNonDividerField,
   isFieldFilled,
   isFieldHidden,
@@ -559,6 +561,29 @@ const WorkflowFormRenderer = ({
       />
     ))
 
+  // Hidden master selects that follow another field (e.g. Verifier by
+  // Plant) get the visible select's "one option → pick it" rule.
+  const hiddenSelectSyncs = allFormFields
+    .filter((field: any) => {
+      const type = resolveRuntimeFieldType(field)
+      if (type !== 'SINGLE_SELECT' && type !== 'MULTI_SELECT') return false
+      if (!getMasterFormInfo(field).enabled) return false
+      const state = evaluatedFieldStates[field.id]
+      const isHiddenByRule = state ? !state.visible : isFieldHidden(field)
+      return isHiddenByRule || Boolean(hiddenFieldIds?.has(field.id))
+    })
+    .map((field: any) => (
+      <HiddenMasterSelectSync
+        allFields={allFormFields}
+        field={field}
+        formModel={formModel || {}}
+        key={`select-sync-${field.id}`}
+        readOnly={Boolean(viewOnly) || field.id in autoFillSuppressed}
+        value={formModel?.[field.id]}
+        onChange={(value) => handleFieldChangeWithCascade(field.id, value)}
+      />
+    ))
+
   const resolvePanelValue = (panel: any, index: number) =>
     getPanelValue?.(panel, index) || `panel-${index}`
 
@@ -990,6 +1015,7 @@ const WorkflowFormRenderer = ({
           >
             {stageBar}
             {hiddenFillSyncs}
+            {hiddenSelectSyncs}
             <AnimateFadeIn delay={0.1}>
               <div className='flex flex-col gap-6'>
                 {panels.map((panel: any, panelIndex: number) => {
@@ -1032,6 +1058,7 @@ const WorkflowFormRenderer = ({
     >
       {stageBar}
       {hiddenFillSyncs}
+      {hiddenSelectSyncs}
       <AnimateFadeIn delay={0.1}>
         <Accordion
           multiple={!exclusive}
@@ -1101,6 +1128,7 @@ const WorkflowFormRenderer = ({
       <div className='scroll-mt-3' ref={stepTopRef} />
       {stageBar}
       {hiddenFillSyncs}
+      {hiddenSelectSyncs}
       {(() => {
         const hasSteps = visiblePanels.length > 1
         // Same rule as Next: sections after the first one with missing

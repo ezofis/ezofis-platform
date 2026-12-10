@@ -4,6 +4,7 @@ import {
   extractScalarStrings,
   fetchMasterFormColumnOptions,
   getMasterFormInfo,
+  getParentMasterColumn,
 } from '../utils/fieldRendering'
 import { buildMasterFillConditions } from '../utils/masterFillConditions'
 import { shiftDateValue } from '../utils/parentDate'
@@ -57,9 +58,7 @@ const MasterFillSync = ({
   const parentValue = parentField ? formModel?.[parentField.id] : undefined
   const parentKey = extractScalarStrings(parentValue)[0]
   const parentMasterColumn = parentField
-    ? getMasterFormInfo(parentField).masterFormColumn ||
-      parentField.label ||
-      parentField.id
+    ? getParentMasterColumn(field, parentField)
     : parentId
 
   // Parent (sync) control value + parent / own condition mappings

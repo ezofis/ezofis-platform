@@ -92,8 +92,10 @@ import ParentRequestLink from '../sub-workflow/ParentRequestLink'
 import SubWorkflowRequest from '../sub-workflow/SubWorkflowRequest'
 import {
   getMissingMandatoryFieldsList,
+  getTimeRangeFromFields,
   isFieldFilled,
   isFieldRequired,
+  isTimeInRange,
 } from '../workflow-request/utils/fieldRendering'
 import {
   attachmentToFormFileValue,
@@ -2777,6 +2779,23 @@ const Request = ({
           variant: 'info',
         })
         return false
+      }
+
+      // Time fields limited to "Between two other Time fields" (a shift).
+      for (const panel of genericFormPanels as any[]) {
+        for (const field of panel.fields || []) {
+          if (stageHidden?.has(String(field.id))) continue
+          const range = getTimeRangeFromFields(field, genericFormModel)
+          const val = genericFormModel[field.id]
+          if (range && val && !isTimeInRange(val, range.start, range.end)) {
+            const fieldLabel = getEffectiveFieldLabel(field, 'Time')
+            showToast({
+              message: t`"${fieldLabel}" must be between ${range.start} and ${range.end}.`,
+              variant: 'info',
+            })
+            return false
+          }
+        }
       }
 
       // Table columns carry their own rules (required column, content rules,

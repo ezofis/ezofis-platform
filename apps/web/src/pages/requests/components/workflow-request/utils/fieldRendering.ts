@@ -95,11 +95,15 @@ export const getDateTimeLimits = (field: any): DateTimeLimits => {
         .add(validation.minDateOffset || 0, 'day')
         .format('YYYY-MM-DD')
       break
-    case 'MAX_DATE':
-      limits.maxDate = dayjs()
-        .add(validation.maxDateOffset || 0, 'day')
-        .format('YYYY-MM-DD')
+    case 'MAX_DATE': {
+      const offset = Number(validation.maxDateOffset) || 0
+      limits.maxDate = dayjs().add(offset, 'day').format('YYYY-MM-DD')
+      // A positive number opens today up to that many days ahead only
+      // (1 = today and tomorrow). 0 or a negative number only caps the latest
+      // date, so past dates stay open (e.g. "no future dates").
+      if (offset > 0) limits.minDate = dayjs().format('YYYY-MM-DD')
       break
+    }
     case 'RANGE':
       if (validation.fixedStartDate) limits.minDate = validation.fixedStartDate
       if (validation.fixedEndDate) limits.maxDate = validation.fixedEndDate
@@ -573,6 +577,33 @@ export const getMasterFormInfo = (field: any): MasterFormInfo => {
   }
 }
 
+// The column of THIS field's master that the parent field's value is matched
+// against. A condition mapping for the parent wins; the parent's own master
+// column only applies when both fields read the same master (a column id from
+// another master, e.g. Plant's, never matches); otherwise the parent's label.
+export const getParentMasterColumn = (field: any, parentField: any): string => {
+  const mapped = (
+    field?.settings?.specific?.masterFormConditionColumn || []
+  ).find(
+    (c: any) =>
+      c?.masterColumn &&
+      (c.formField === parentField?.id || c.formColumn === parentField?.id),
+  )?.masterColumn
+  if (mapped) return String(mapped)
+  const own = getMasterFormInfo(field)
+  const parent = getMasterFormInfo(parentField)
+  const parentMasterId = String(
+    parentField?.settings?.specific?.masterFormId || '',
+  ).trim()
+  const sameMaster = !parentMasterId || parentMasterId === own.masterFormId
+  return (
+    (sameMaster ? parent.masterFormColumn : '') ||
+    parentField?.label ||
+    parentField?.id ||
+    ''
+  )
+}
+
 const normalizeDictList = (raw: any): any[] => {
   if (!raw) return []
   let item = raw
@@ -731,6 +762,15 @@ export const buildMasterConditions = (
       (pField.jsonId ? model?.[pField.jsonId] : undefined) ??
       (pField.label ? model?.[pField.label] : undefined) ??
       (pField.name ? model?.[pField.name] : undefined)
+
+    // A parent that reads another master (e.g. Plant from the Machine Master
+    // while this field reads the Plant User master): its column ids belong to
+    // that master, and so do its own parents. The direct parent is already
+    // matched by the parent filter (getParentMasterColumn) or an explicit
+    // mapping, so the chain stops here.
+    const ownMasterId = String(getMasterFormInfo(field).masterFormId || '')
+    const parentMasterId = String(getMasterFormInfo(pField).masterFormId || '')
+    if (ownMasterId && parentMasterId && parentMasterId !== ownMasterId) break
 
     const masterCol =
       getMasterFormInfo(pField).masterFormColumn ||
@@ -2817,4 +2857,63 @@ export const isFieldFilled = (field: any, value: any): boolean => {
     return extractPhoneInputString(value).trim() !== ''
   }
   return value !== undefined && value !== null && String(value).trim() !== ''
+}
+
+// --- Shift windows ("Shift date" default, "Between two other Time fields") ---
+
+const toMinutes = (hhmm: unknown): null | number => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(hhmm ?? ''))
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null
+}
+
+/** True when `time` lies in start..end; a range ending before it starts runs overnight. */
+export const isTimeInRange = (
+  time: unknown,
+  start: unknown,
+  end: unknown,
+): boolean => {
+  const t = toMinutes(time)
+  const s = toMinutes(start)
+  const e = toMinutes(end)
+  if (t === null || s === null || e === null) return true
+  return s <= e ? t >= s && t <= e : t >= s || t <= e
+}
+
+/** The time range a field takes from two other Time fields, or null when not set up / not filled yet. */
+export const getTimeRangeFromFields = (
+  field: any,
+  formModel: Record<string, any> = {},
+): { end: string; overnight: boolean; start: string } | null => {
+  const v = field?.settings?.validation || {}
+  if (v.timeLimitType !== 'FROM_FIELDS') return null
+  const start = formModel[v.timeRangeStartFieldId]
+  const end = formModel[v.timeRangeEndFieldId]
+  const s = toMinutes(start)
+  const e = toMinutes(end)
+  if (s === null || e === null) return null
+  return {
+    end: String(end).slice(0, 5),
+    overnight: s > e,
+    start: String(start).slice(0, 5),
+  }
+}
+
+/**
+ * "Shift date" default: today, or yesterday while an overnight shift (start
+ * after end, e.g. 19:00–07:00) is still in its after-midnight part.
+ * Null until both shift times are known.
+ */
+export const getShiftDate = (
+  field: any,
+  formModel: Record<string, any> = {},
+  now = dayjs(),
+): null | string => {
+  const sp = field?.settings?.specific || {}
+  if (sp.dateDefaultValueType !== 'SHIFT_DATE') return null
+  const s = toMinutes(formModel[sp.shiftStartFieldId])
+  const e = toMinutes(formModel[sp.shiftEndFieldId])
+  if (s === null || e === null) return null
+  const n = now.hour() * 60 + now.minute()
+  const afterMidnight = s > e && n < e
+  return (afterMidnight ? now.subtract(1, 'day') : now).format('YYYY-MM-DD')
 }
