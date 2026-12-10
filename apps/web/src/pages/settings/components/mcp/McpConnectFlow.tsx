@@ -4,6 +4,7 @@ import Icon from '@/components/base/icon/Icon'
 import cn from '@/utils/cn'
 import { type McpClient } from './mcpModel'
 import McpMyKeys from './McpMyKeys'
+import { Snippet } from './McpSetupSnippets'
 import McpStepCard from './McpStepCard'
 
 /**
@@ -44,7 +45,7 @@ export default function McpConnectFlow() {
 
   return (
     <div className='space-y-3' data-testid='mcp-connect-flow'>
-      <p className='text-14 font-semibold text-gray-12'>
+      <p className='text-14 leading-5! font-semibold text-gray-12'>
         {t`Connect your coding assistant`}
         <span className='ml-2 text-12 font-normal text-gray-10'>
           {t`· 3 steps · about 2 minutes`}
@@ -90,11 +91,14 @@ export default function McpConnectFlow() {
       </McpStepCard>
 
       <McpStepCard step={3} title={t`Check it works`}>
-        <p className='text-13 text-gray-12'>
-          {t`In ${name}, ask:`}{' '}
-          <code className='rounded bg-primary-2 px-1.5 py-0.5 font-mono text-12 text-primary-11'>
-            {t`“Call ezofis_session and tell me who I am.”`}
-          </code>{' '}
+        <div className='space-y-1.5'>
+          <p className='text-12 text-gray-10'>{t`In ${name}, ask:`}</p>
+          <Snippet
+            testId='mcp-check-prompt'
+            text={t`Call ezofis_session and tell me who I am.`}
+          />
+        </div>
+        <p className='text-12 text-gray-10'>
           {t`It should answer with your name and the toolsets you can use.`}
         </p>
       </McpStepCard>

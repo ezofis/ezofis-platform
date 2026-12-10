@@ -47,7 +47,7 @@ export function McpGlance() {
       className='animate-in fade-in rounded-xl border border-gray-4 bg-surface p-4 shadow-sm duration-300'
       data-testid='mcp-glance'
     >
-      <h2 className='mb-2 text-14 font-semibold text-gray-12'>{t`At a glance`}</h2>
+      <h2 className='mb-2 text-14 leading-5 font-semibold text-gray-12'>{t`At a glance`}</h2>
       <dl className='divide-y divide-gray-3 text-13'>
         {rows.map(([label, value]) => (
           <div className='flex justify-between gap-3 py-1.5' key={label}>
@@ -93,7 +93,7 @@ export function McpGoodToKnow({
       className='animate-in fade-in rounded-xl border border-primary-4 bg-primary-2 p-4 duration-300'
       data-testid='mcp-good-to-know'
     >
-      <h2 className='mb-2 flex items-center gap-2 text-14 font-semibold text-gray-12'>
+      <h2 className='mb-2 flex items-center gap-2 text-14 leading-5 font-semibold text-gray-12'>
         <Icon className='size-4 text-primary-11' name='lucide:lightbulb' />
         {t`Good to know`}
       </h2>

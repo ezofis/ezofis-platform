@@ -107,6 +107,13 @@ export default function McpOrganizationSettings() {
 
   return (
     <div className='space-y-3'>
+      <p className='text-14 leading-5! font-semibold text-gray-12'>
+        {t`Turn on MCP for your organization`}
+        <span className='ml-2 text-12 font-normal text-gray-10'>
+          {t`· 4 steps · for Tenant Admins`}
+        </span>
+      </p>
+
       {!data.platformEnabled ? (
         <p
           className='rounded-xl border border-gray-4 bg-gray-2 p-3 text-13 text-gray-11'
@@ -116,13 +123,6 @@ export default function McpOrganizationSettings() {
           {t`MCP is not available on this EZOFIS environment yet. You can prepare the settings; keys work once EZOFIS switches it on.`}
         </p>
       ) : null}
-
-      <p className='text-14 font-semibold text-gray-12'>
-        {t`Turn on MCP for your organization`}
-        <span className='ml-2 text-12 font-normal text-gray-10'>
-          {t`· 4 steps · for Tenant Admins`}
-        </span>
-      </p>
 
       <McpStepCard
         description={t`When off, every MCP key in your organization is refused. Keys are kept, so switching on again restores them.`}

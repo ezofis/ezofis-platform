@@ -220,6 +220,22 @@ describe('McpSettings', () => {
     expect(screen.getByText('doc_delete_permanently')).toBeTruthy()
   })
 
+  it('offers Revoke all only when there are two or more keys and apps', async () => {
+    const all = normalizeMcpOrgKeys(fx.orgKeys)
+    expect(all.length).toBeGreaterThan(1)
+    renderPage(true)
+    expect(await screen.findByTestId('mcp-org-revoke-k2')).toBeTruthy()
+    expect(screen.getByTestId('mcp-revoke-all')).toBeTruthy()
+    cleanup()
+
+    mocks.api.listOrgKeys.mockResolvedValue(all.slice(0, 1))
+    renderPage(true)
+    expect(
+      await screen.findByTestId(`mcp-org-revoke-${all[0].id}`),
+    ).toBeTruthy()
+    expect(screen.queryByTestId('mcp-revoke-all')).toBeNull()
+  })
+
   it('shows a new key once and never logs it', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
     mocks.api.createMyKey.mockResolvedValue({ apiKey: fx.createdKey.apiKey })

@@ -74,7 +74,7 @@ export default function McpSettings({
   })
 
   return (
-    <div className='flex h-full min-h-0 flex-col overflow-hidden'>
+    <div className='flex h-full min-h-0 flex-col overflow-hidden [&_label]:leading-normal [&_li]:leading-normal [&_p]:leading-normal [&_td]:leading-normal'>
       <SettingsPageHeader
         title={t`MCP (coding assistants)`}
         actions={
@@ -135,7 +135,7 @@ export default function McpSettings({
         <div>
           <div
             className={cn(
-              'grid items-start gap-4',
+              'grid items-start gap-3',
               withAside && 'lg:grid-cols-[minmax(0,1fr)_20rem]',
             )}
           >
@@ -150,7 +150,7 @@ export default function McpSettings({
                 <McpConnectFlow />
               </div>
 
-              <div {...panel('apps')} className='space-y-4'>
+              <div {...panel('apps')} className='space-y-3'>
                 {signInUrl !== undefined ? <ConnectedApps /> : null}
                 {isTenantAdmin ? <McpOrgKeys /> : null}
               </div>
@@ -163,7 +163,9 @@ export default function McpSettings({
             </div>
 
             {withAside ? (
-              <aside className='space-y-4'>
+              // lg:pt-8 = the left column's title row (20px) + its 12px gap, so the
+              // first side card starts level with the first step card.
+              <aside className='space-y-3 lg:pt-8'>
                 {isTenantAdmin ? <McpGlance /> : null}
                 <McpGoodToKnow
                   kind={tab === 'setup' ? 'admin' : 'connect'}

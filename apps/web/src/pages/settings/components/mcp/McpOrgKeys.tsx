@@ -1,33 +1,16 @@
 import { useLingui } from '@lingui/react/macro'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { mcpApi, mcpKeys, toMcpError } from '@/api/v6/mcp'
-import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
 import Skeleton from '@/components/base/Skeleton'
 import Table from '@/components/base/table/Table'
 import Td from '@/components/base/table/Td'
 import Th from '@/components/base/table/Th'
 import showToast from '@/components/base/toast/showToast'
+import { McpActionTd, McpActionTh } from './McpActionCell'
 import McpRevokeButton from './McpRevokeButton'
 import McpSection from './McpSection'
 import useMcpLabels from './useMcpLabels'
-
-/**
- * "12/9/2026, 4:39:20 PM" as the date over the time, each on one line, so a narrow date column is always two even
- * lines instead of breaking anywhere. A value without a comma (such as "—") stays as it is.
- */
-const DateTwoLines = ({ value }: { value: string }) => {
-  const cut = value.indexOf(', ')
-  if (cut < 0) return <span className='whitespace-nowrap'>{value}</span>
-  return (
-    <>
-      <span className='block whitespace-nowrap'>{value.slice(0, cut)}</span>
-      <span className='block text-12 whitespace-nowrap text-gray-10'>
-        {value.slice(cut + 2)}
-      </span>
-    </>
-  )
-}
 
 /** Every MCP key and connected app in the organization, with revoke and "Revoke all" (design 4.4). Tenant Admins only. */
 export default function McpOrgKeys() {
@@ -78,7 +61,8 @@ export default function McpOrgKeys() {
       title={t`All MCP keys and connected apps`}
       flush
       actions={
-        rows.length ? (
+        // With one row, its own Revoke does the same; "Revoke all" only helps from two.
+        rows.length > 1 ? (
           <McpRevokeButton
             busy={busy}
             label={t`Revoke all`}
@@ -92,7 +76,7 @@ export default function McpOrgKeys() {
       {keys.isLoading ? (
         <Skeleton className='h-24' />
       ) : keys.isError ? (
-        <div className='flex items-center gap-2 px-6 py-3 text-13 text-gray-11'>
+        <div className='flex items-center gap-2 px-4 py-3 text-13 text-gray-11'>
           <span>{t`Could not load the keys and connected apps.`}</span>
           <Button
             color='gray'
@@ -103,7 +87,7 @@ export default function McpOrgKeys() {
           />
         </div>
       ) : rows.length === 0 ? (
-        <p className='px-6 py-3 text-13 text-gray-10'>{t`Nobody in your organization has an MCP key or a connected app.`}</p>
+        <p className='px-4 py-3 text-13 text-gray-10'>{t`Nobody in your organization has an MCP key or a connected app.`}</p>
       ) : (
         <div className='overflow-x-auto'>
           <Table data-testid='mcp-org-keys'>
@@ -116,7 +100,7 @@ export default function McpOrgKeys() {
                 <Th>{t`Created`}</Th>
                 <Th>{t`Last used`}</Th>
                 <Th>{t`Client`}</Th>
-                <Th />
+                <McpActionTh />
               </tr>
             </thead>
             <tbody>
@@ -130,31 +114,24 @@ export default function McpOrgKeys() {
                       </span>
                     ) : null}
                   </Td>
-                  <Td>{k.name}</Td>
-                  <Td className='font-mono text-12 whitespace-nowrap'>
-                    {k.hint}
+                  <Td className='whitespace-nowrap'>{k.name}</Td>
+                  <Td className='whitespace-nowrap'>{k.hint}</Td>
+                  <Td className='whitespace-nowrap'>{labels.scope(k.scope)}</Td>
+                  <Td className='whitespace-nowrap'>
+                    {labels.date(k.createdAt)}
                   </Td>
-                  <Td>
-                    <Badge
-                      color={k.scope === 'mcp' ? 'orange' : 'blue'}
-                      label={labels.scope(k.scope)}
-                    />
+                  <Td className='whitespace-nowrap'>
+                    {labels.date(k.lastUsedAt)}
                   </Td>
-                  <Td>
-                    <DateTwoLines value={labels.date(k.createdAt)} />
-                  </Td>
-                  <Td>
-                    <DateTwoLines value={labels.date(k.lastUsedAt)} />
-                  </Td>
-                  <Td>{k.client || '—'}</Td>
-                  <Td className='text-right'>
+                  <Td className='whitespace-nowrap'>{k.client || '—'}</Td>
+                  <McpActionTd>
                     <McpRevokeButton
                       busy={busy}
                       question={t`Revoke this access?`}
                       testId={`mcp-org-revoke-${k.id}`}
                       onConfirm={() => revoke.mutate(k.id)}
                     />
-                  </Td>
+                  </McpActionTd>
                 </tr>
               ))}
             </tbody>

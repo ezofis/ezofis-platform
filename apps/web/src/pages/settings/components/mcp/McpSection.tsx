@@ -35,23 +35,26 @@ export default function McpSection({
         className,
       )}
     >
-      {/* A flush card holds a table, whose first and last cells are padded 24px: the heading lines up with them. */}
-      <header
-        className={cn(
-          // Buttons centred on the title and description together, like the steps.
-          'flex flex-wrap items-center justify-between gap-2 py-3',
-          flush ? 'px-6' : 'px-4',
-        )}
-      >
+      {/* 16px all round, like every other MCP card. A flush card's table edge cells are padded 16px too, so its
+          columns line up under the heading. */}
+      <header className='flex flex-wrap items-center justify-between gap-2 p-4'>
         <div className='min-w-0'>
-          <h2 className='text-14 font-semibold text-gray-12'>{title}</h2>
+          <h2 className='text-14 leading-5 font-semibold text-gray-12'>
+            {title}
+          </h2>
           {description ? (
             <p className='text-12 text-gray-10'>{description}</p>
           ) : null}
         </div>
         {actions ? <div className='flex gap-2'>{actions}</div> : null}
       </header>
-      <div className={flush ? 'border-t border-gray-4' : 'space-y-3 px-4 pb-4'}>
+      <div
+        className={
+          flush
+            ? 'border-t border-gray-4 [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4'
+            : 'space-y-3 px-4 pb-4'
+        }
+      >
         {children}
       </div>
     </section>
