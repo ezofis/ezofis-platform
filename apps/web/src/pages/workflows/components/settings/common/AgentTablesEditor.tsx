@@ -17,11 +17,21 @@ import NewAgentTable from './NewAgentTable'
 import SettingCard from './SettingCard'
 import SettingsSection, { SectionsOpenByDefault } from './SettingsSection'
 
+export interface AgentFieldTables {
+  /** One table per group of fields, besides the top-level "Fields". */
+  groups: string[]
+  /** Names a new field table cannot take. */
+  taken: string[]
+  /** The rows of one table; `''` is the top-level one. */
+  sheet: (group: string) => ReactNode
+  onCreate: (name: string) => void
+}
+
 interface Props {
   slug: string
   disabledReason?: string
-  /** The agent's Fields table: listed first, open on arrival and edited right there. */
-  fields?: ReactNode
+  /** The agent's field tables: listed first and edited right there. */
+  fields?: AgentFieldTables
   /** Load state of the agent itself: an error is shown, never an empty list. */
   status?: LoadStatus
   onRetry?: () => void
@@ -42,7 +52,7 @@ export default function AgentTablesEditor({
   const [failed, setFailed] = useState(false)
   const [openTable, setOpenTable] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
-  const [fieldsOpen, setFieldsOpen] = useState(true)
+  const [openFields, setOpenFields] = useState<string[]>([])
   const disabled = Boolean(disabledReason)
 
   const load = useCallback(async () => {
@@ -58,7 +68,9 @@ export default function AgentTablesEditor({
   }, [isOpen, overview, load, status])
 
   const tables = overview?.tables ?? []
-  const tableCount = tables.length + (fields ? 1 : 0)
+  // A field table is a table like any other: listed when it has rows.
+  const fieldTables = fields?.groups ?? []
+  const tableCount = tables.length + fieldTables.length
   // A table just created is shown before the list has caught up.
   const listed =
     openTable && !tables.some((x) => x.name === openTable)
@@ -132,36 +144,47 @@ export default function AgentTablesEditor({
                   <NewAgentTable
                     slug={slug}
                     templates={overview?.templates ?? []}
+                    fields={
+                      fields && {
+                        taken: fields.taken,
+                        onCreate: (name) => {
+                          fields.onCreate(name)
+                          setOpenFields((open) => [...open, name])
+                          setCreating(false)
+                        },
+                      }
+                    }
                     onCancel={() => setCreating(false)}
                     onCreated={(name) => {
                       setCreating(false)
                       void load()
                       setOpenTable(name)
                     }}
-                    onFields={
-                      fields
-                        ? () => {
-                            setCreating(false)
-                            setFieldsOpen(true)
-                          }
-                        : undefined
-                    }
                   />
                 </div>
               ) : null}
-              {fields ? (
+              {fieldTables.map((group) => (
                 <TableItem
                   badge={t`Field`}
-                  isOpen={fieldsOpen}
-                  name={t`Fields`}
-                  testId='agent-fields-table'
-                  onToggle={() => setFieldsOpen((v) => !v)}
+                  isOpen={openFields.includes(group)}
+                  key={group}
+                  name={group || t`Fields`}
+                  testId={
+                    group ? `agent-fields-table-${group}` : 'agent-fields-table'
+                  }
+                  onToggle={() =>
+                    setOpenFields((open) =>
+                      open.includes(group)
+                        ? open.filter((g) => g !== group)
+                        : [...open, group],
+                    )
+                  }
                 >
-                  {fields}
+                  {fields?.sheet(group)}
                 </TableItem>
-              ) : null}
-              {overview && tables.length === 0 ? (
-                <AgentEmpty icon='lucide:table'>{t`This agent has no tables yet. A table is a list the agent looks things up in, such as a price book.`}</AgentEmpty>
+              ))}
+              {overview && tableCount === 0 && !creating ? (
+                <AgentEmpty icon='lucide:table'>{t`This agent has no tables yet. Add the details it gives back, or a list it looks things up in.`}</AgentEmpty>
               ) : null}
               {listed.map((tb) => (
                 <TableItem

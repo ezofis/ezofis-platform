@@ -1,7 +1,6 @@
 import type { ClipboardEvent } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import type { ColumnType } from '@/api/v6/agentData'
-import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import cn from '@/utils/cn'
 import {
@@ -10,6 +9,15 @@ import {
   parsePasted,
   type TextRow,
 } from '../../../utils/agentDataModel'
+import GridInsert, { GRID_CELL } from './GridInsert'
+import { RowDelete, RowTick, SelectionBar, useRowSelection } from './GridRows'
+
+export interface ColumnTools {
+  onInsert: (index: number) => void
+  onRemove: (index: number) => void
+  onRename: (index: number, name: string) => void
+  onType: (index: number, type: ColumnType) => void
+}
 
 export interface GridColumn {
   name: string
@@ -29,6 +37,8 @@ interface Props {
   rows: TextRow[]
   /** Text for the Add button. */
   addLabel?: string
+  /** When given, the column names and types are edited in the header and columns can be added or removed there. */
+  columnTools?: ColumnTools
   disabled?: boolean
   onChange: (rows: TextRow[]) => void
 }
@@ -40,6 +50,7 @@ const inputClass =
 export default function AgentDataGrid({
   addLabel,
   columns,
+  columnTools,
   disabled,
   issues,
   keys,
@@ -47,6 +58,18 @@ export default function AgentDataGrid({
   onChange,
 }: Props) {
   const { t } = useLingui()
+  const addRow = addLabel ?? t`Add row`
+  const { clear, selected, toggle, setAll } = useRowSelection<number>(
+    rows.length,
+  )
+  const typeNames: Record<ColumnType, string> = {
+    money: t`Money`,
+    number: t`Number`,
+    text: t`Text`,
+    yes_no: t`Yes / No`,
+  }
+  const insertRow = (at: number) =>
+    onChange([...rows.slice(0, at), emptyRow(columns), ...rows.slice(at)])
 
   const setCell = (r: number, name: string, value: string) =>
     onChange(rows.map((row, i) => (i === r ? { ...row, [name]: value } : row)))
@@ -76,19 +99,113 @@ export default function AgentDataGrid({
 
   return (
     <div className='space-y-2' data-testid='agent-data-grid'>
-      <div className='max-h-96 overflow-auto rounded-lg border border-gray-3'>
-        <table className='w-full border-collapse text-left'>
-          <thead className='sticky top-0 z-[1] bg-surface-muted'>
-            <tr>
-              <th className='w-8 px-1 py-1.5 text-11 font-medium text-gray-9'>
-                #
+      <SelectionBar
+        count={selected.size}
+        onClear={clear}
+        onDelete={() => onChange(rows.filter((_, i) => !selected.has(i)))}
+      />
+      <div className='max-h-96 overflow-auto px-2 pb-2'>
+        <table className='w-full border-collapse border border-gray-4 text-left'>
+          <thead className='sticky top-0 z-[3] bg-surface-muted'>
+            <tr className='group/row'>
+              <th
+                className={cn(
+                  GRID_CELL,
+                  'group/col w-8 px-1 py-1.5 text-11 font-medium text-gray-9',
+                )}
+              >
+                <input
+                  aria-label={t`Select all rows`}
+                  checked={rows.length > 0 && selected.size === rows.length}
+                  className='size-3.5 align-middle'
+                  disabled={disabled || !rows.length}
+                  type='checkbox'
+                  onChange={(e) =>
+                    setAll(
+                      rows.map((_, i) => i),
+                      e.target.checked,
+                    )
+                  }
+                />
+                <GridInsert
+                  axis='row'
+                  disabled={disabled}
+                  label={addRow}
+                  testId={rows.length ? undefined : 'grid-add-row'}
+                  onClick={() => insertRow(0)}
+                />
+                {columnTools ? (
+                  <GridInsert
+                    axis='column'
+                    disabled={disabled}
+                    label={t`Add column`}
+                    onClick={() => columnTools.onInsert(0)}
+                  />
+                ) : null}
               </th>
-              {columns.map((c) => (
+              {columns.map((c, i) => (
                 <th
-                  className='px-1.5 py-1.5 text-11 font-medium whitespace-nowrap text-gray-10'
-                  key={c.name}
+                  key={columnTools ? i : c.name}
+                  className={cn(
+                    GRID_CELL,
+                    'group/col px-1.5 py-1 align-top text-11 font-medium whitespace-nowrap text-gray-10',
+                  )}
                 >
-                  {c.label ?? c.name}
+                  {columnTools ? (
+                    <>
+                      <div className='flex items-center gap-0.5'>
+                        <input
+                          aria-label={t`Column ${i + 1} name`}
+                          className={cn(inputClass, 'font-medium')}
+                          disabled={disabled}
+                          value={c.name}
+                          onChange={(e) =>
+                            columnTools.onRename(i, e.target.value)
+                          }
+                        />
+                        {columns.length > 1 && !keys.includes(c.name) ? (
+                          <IconButton
+                            ariaLabel={t`Remove column ${i + 1}`}
+                            color='gray'
+                            disabled={disabled}
+                            icon='lucide:x'
+                            size='xs'
+                            tooltip={t`Remove column`}
+                            variant='ghost'
+                            onClick={() => columnTools.onRemove(i)}
+                          />
+                        ) : null}
+                      </div>
+                      <select
+                        aria-label={t`Column ${i + 1} type`}
+                        className='rounded-md border border-transparent bg-transparent px-0.5 text-11 font-normal text-gray-10'
+                        disabled={disabled}
+                        value={c.type}
+                        onChange={(e) =>
+                          columnTools.onType(i, e.target.value as ColumnType)
+                        }
+                      >
+                        {(Object.keys(typeNames) as ColumnType[]).map((k) => (
+                          <option key={k} value={k}>
+                            {typeNames[k]}
+                          </option>
+                        ))}
+                      </select>
+                      <GridInsert
+                        axis='column'
+                        disabled={disabled}
+                        label={t`Add column`}
+                        testId={
+                          i === columns.length - 1
+                            ? 'grid-add-column'
+                            : undefined
+                        }
+                        onClick={() => columnTools.onInsert(i + 1)}
+                      />
+                    </>
+                  ) : (
+                    (c.label ?? c.name)
+                  )}
                   {keys.includes(c.name) ? (
                     <span className='ml-1 text-primary-9' title={t`Key`}>
                       {t`(key)`}
@@ -96,17 +213,17 @@ export default function AgentDataGrid({
                   ) : null}
                 </th>
               ))}
-              <th className='w-16' />
+              <th className={cn(GRID_CELL, 'w-16')} />
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
               <tr>
                 <td
-                  className='px-2 py-3 text-11 text-gray-9'
+                  className={cn(GRID_CELL, 'px-2 py-3 text-11 text-gray-9')}
                   colSpan={columns.length + 2}
                 >
-                  {t`No rows yet. Add a row or paste cells from a sheet.`}
+                  {t`No rows yet. Point at the header and press +, or paste cells from a sheet.`}
                 </td>
               </tr>
             ) : null}
@@ -114,21 +231,41 @@ export default function AgentDataGrid({
               const rowIssue = issues.get(`${r + 1}`)
               return (
                 <tr
+                  className={cn('group/row align-top', rowIssue && 'bg-red-2')}
                   data-testid={`grid-row-${r}`}
                   key={r}
-                  className={cn(
-                    'border-t border-gray-3 align-top',
-                    rowIssue && 'bg-red-2',
-                  )}
                 >
-                  <td className='px-1 py-1 text-11 text-gray-9'>{r + 1}</td>
+                  <td
+                    className={cn(GRID_CELL, 'px-1 py-1 text-11 text-gray-9')}
+                  >
+                    <RowTick
+                      checked={selected.has(r)}
+                      disabled={disabled}
+                      label={t`Select row ${r + 1}`}
+                      shown={selected.size > 0}
+                      onChange={() => toggle(r)}
+                    />
+                    <GridInsert
+                      axis='row'
+                      disabled={disabled}
+                      label={addRow}
+                      testId={
+                        r === rows.length - 1 ? 'grid-add-row' : undefined
+                      }
+                      onClick={() => insertRow(r + 1)}
+                    />
+                  </td>
                   {columns.map((c, ci) => {
                     const problem = issues.get(`${r + 1}:${c.name}`)
                     return (
                       <td
-                        className={cn('px-0.5 py-0.5', problem && 'bg-red-3')}
                         key={c.name}
                         title={problem}
+                        className={cn(
+                          GRID_CELL,
+                          'px-0.5 py-0.5',
+                          problem && 'bg-red-3',
+                        )}
                       >
                         {c.options ? (
                           <select
@@ -174,25 +311,23 @@ export default function AgentDataGrid({
                       </td>
                     )
                   })}
-                  <td className='px-0.5 py-0.5 whitespace-nowrap'>
+                  <td
+                    className={cn(GRID_CELL, 'px-0.5 py-0.5 whitespace-nowrap')}
+                  >
                     <IconButton
                       ariaLabel={t`Duplicate row ${r + 1}`}
+                      className='opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
                       color='gray'
                       disabled={disabled}
                       icon='lucide:copy'
                       size='xs'
-                      tooltip={t`Duplicate`}
+                      tooltip={t`Duplicate row`}
                       variant='ghost'
                       onClick={() => onChange(duplicateRow(rows, r, keys))}
                     />
-                    <IconButton
-                      ariaLabel={t`Delete row ${r + 1}`}
-                      color='red'
+                    <RowDelete
                       disabled={disabled}
-                      icon='lucide:trash-2'
-                      size='xs'
-                      tooltip={t`Delete`}
-                      variant='ghost'
+                      label={t`Delete row ${r + 1}`}
                       onClick={() => onChange(rows.filter((_, i) => i !== r))}
                     />
                   </td>
@@ -202,16 +337,6 @@ export default function AgentDataGrid({
           </tbody>
         </table>
       </div>
-      <Button
-        color='gray'
-        data-testid='grid-add-row'
-        disabled={disabled}
-        icon='lucide:plus'
-        label={addLabel ?? t`Add row`}
-        size='xs'
-        variant='outline'
-        onClick={() => onChange([...rows, emptyRow(columns)])}
-      />
     </div>
   )
 }

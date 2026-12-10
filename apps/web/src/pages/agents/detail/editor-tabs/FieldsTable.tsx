@@ -11,17 +11,24 @@ import {
 } from '@/api/v6/agentOutputFields'
 import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
-import IconButton from '@/components/base/button/IconButton'
+import ConfirmDialog from '@/components/base/ConfirmDialog'
 import Skeleton from '@/components/base/Skeleton'
-import Table from '@/components/base/table/Table'
+import GridInsert, {
+  GRID_CELL,
+} from '@/pages/workflows/components/settings/common/GridInsert'
+import {
+  RowDelete,
+  RowTick,
+  SelectionBar,
+  useRowSelection,
+} from '@/pages/workflows/components/settings/common/GridRows'
 import {
   agentDraftKey,
   agentHistoryKey,
 } from '@/pages/workflows/hooks/useAgentDraftEditor'
 
-const HEAD =
-  'border-b border-gray-3 px-2 py-1.5 text-left text-12 font-medium text-gray-10'
-const CELL = 'border-b border-gray-3 px-1.5 py-1 align-top'
+const HEAD = `${GRID_CELL} px-2 py-1.5 text-left text-12 font-medium text-gray-10`
+const CELL = `${GRID_CELL} px-1.5 py-1 align-top`
 const INPUT =
   'w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-12 text-gray-12 outline-none hover:border-gray-4 focus:border-primary-8 focus:bg-surface disabled:hover:border-transparent'
 
@@ -81,11 +88,285 @@ const toPayload = (rows: Row[]) =>
       }
     })
 
+export type FieldRows = ReturnType<typeof useFieldRows>
+
 /**
- * The plain fields the agent gives back, edited in place like a sheet and saved
- * to the agent's draft as you go. The description of a field is what tells the
- * agent what to look for.
+ * Fields edited in place like a sheet and saved to the agent's draft as you go.
+ * The description of a field is what tells the agent what to look for.
+ * With `group` it shows one table (`''` is the top-level one), else all fields.
  */
+export function FieldSheet({
+  group,
+  state,
+}: {
+  group?: string
+  state: FieldRows
+}) {
+  const { t } = useLingui()
+  const {
+    add,
+    change,
+    dirty,
+    disabled,
+    locks,
+    problem,
+    reload,
+    remove,
+    renamed,
+    saved,
+    saving,
+    twice,
+  } = state
+  const [confirm, setConfirm] = useState(false)
+  const [confirmRows, setConfirmRows] = useState(false)
+  const { clear, selected, toggle, setAll } = useRowSelection<string>()
+  const typeNames: Record<OutputFieldType, string> = {
+    boolean: t`Yes or no`,
+    integer: t`Whole number`,
+    number: t`Number`,
+    string: t`Text`,
+  }
+  const rows = state.rows?.filter(
+    (r) => group === undefined || r.group === group,
+  )
+  const unsavedTable =
+    Boolean(group) && Boolean(rows?.every((r) => r.from === null))
+  const status = saving
+    ? t`Saving...`
+    : problem
+      ? t`Not saved`
+      : dirty
+        ? t`Unsaved changes`
+        : saved
+          ? t`Saved to draft`
+          : ''
+
+  // A whole table goes when its rows go; a row the agent's own setup relies on keeps it.
+  const inUse = rows?.find((r) => r.from && state.locks.get(r.from))
+  const tableName = group || t`Fields`
+  // A row the agent's own setup relies on cannot be ticked.
+  const free = (rows ?? [])
+    .filter((r) => !(r.from && state.locks.get(r.from)))
+    .map((r) => r.id)
+  const ticked = free.filter((id) => selected.has(id))
+
+  if (state.failed)
+    return <Alert text={t`The fields could not be loaded.`} variant='red' />
+  if (!rows) return <Skeleton className='h-32' />
+  return (
+    <div className='space-y-2'>
+      <div className='flex flex-wrap items-center justify-between gap-2'>
+        <p className='text-11 text-gray-10'>
+          {t`The details this agent gives back. "What to put here" tells the agent what to look for.`}
+        </p>
+        <div className='flex items-center gap-2'>
+          <span className='h-4 text-11 text-gray-9' role='status'>
+            {status}
+          </span>
+          {group !== undefined ? (
+            <Button
+              color='red'
+              data-testid='fields-remove-table'
+              disabled={disabled || Boolean(inUse)}
+              label={t`Remove table`}
+              size='xs'
+              variant='ghost'
+              onClick={() => setConfirm(true)}
+            />
+          ) : null}
+        </div>
+      </div>
+      {group !== undefined && inUse?.from ? (
+        <p className='text-11 text-gray-9'>
+          {t`This table cannot be removed: ${inUse.name} is in use (${state.locks.get(inUse.from)}).`}
+        </p>
+      ) : null}
+      {problem && (
+        <div className='flex items-center gap-2'>
+          <Alert text={problem} variant='red' />
+          <Button
+            color='gray'
+            label={t`Reload fields`}
+            size='xs'
+            variant='outline'
+            onClick={() => void reload()}
+          />
+        </div>
+      )}
+      {twice && <Alert text={t`${twice} is listed twice.`} variant='red' />}
+      {renamed && (
+        <Alert
+          text={t`A field was renamed. Checks and the headline follow it. Workflow steps that fill a form from it, and saved test cases, still use the old name: check them before you publish.`}
+          variant='primary'
+        />
+      )}
+      <SelectionBar
+        count={ticked.length}
+        onClear={clear}
+        onDelete={() => setConfirmRows(true)}
+      />
+      <ConfirmDialog
+        cancelLabel={t`Cancel`}
+        confirmLabel={t`Delete`}
+        description={t`The agent stops giving back these details once the draft is published.`}
+        opened={confirmRows}
+        title={t`Delete ${ticked.length} fields?`}
+        variant='danger'
+        onCancel={() => setConfirmRows(false)}
+        onConfirm={() => {
+          setConfirmRows(false)
+          ticked.forEach(remove)
+          clear()
+        }}
+      />
+      <div className='overflow-x-auto px-2 pb-2'>
+        <table
+          className='w-full border-collapse border border-gray-4 text-left'
+          data-testid='fields-table'
+        >
+          <thead>
+            <tr className='group/row'>
+              <th className={`${GRID_CELL} w-6`} scope='col'>
+                <input
+                  aria-label={t`Select all fields`}
+                  checked={free.length > 0 && ticked.length === free.length}
+                  className='size-3.5 align-middle'
+                  disabled={disabled || !free.length}
+                  type='checkbox'
+                  onChange={(e) => setAll(free, e.target.checked)}
+                />
+                <GridInsert
+                  axis='row'
+                  disabled={disabled}
+                  label={t`Add field`}
+                  testId={rows.length ? undefined : 'fields-add'}
+                  onClick={() => add(group ?? '')}
+                />
+              </th>
+              {[t`Field`, t`Type`, t`What to put here`, t`Used by`].map((h) => (
+                <th className={HEAD} key={h} scope='col'>
+                  {h}
+                </th>
+              ))}
+              <th className={HEAD} scope='col'>
+                <span className='sr-only'>{t`Remove`}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => {
+              const locked = row.from
+                ? (locks.get(row.from) ?? row.locked)
+                : null
+              const label = pathOf(row.group, row.name) || t`new field`
+              return (
+                <tr
+                  className='group/row'
+                  data-testid='output-field'
+                  key={row.id}
+                >
+                  <td className={`${GRID_CELL} w-6`}>
+                    <RowTick
+                      checked={selected.has(row.id)}
+                      disabled={disabled || Boolean(locked)}
+                      label={t`Select ${label}`}
+                      shown={ticked.length > 0}
+                      onChange={() => toggle(row.id)}
+                    />
+                    <GridInsert
+                      axis='row'
+                      disabled={disabled}
+                      label={t`Add field below ${label}`}
+                      testId={
+                        row.id === rows[rows.length - 1].id
+                          ? 'fields-add'
+                          : undefined
+                      }
+                      onClick={() => add(row.group, row.id)}
+                    />
+                  </td>
+                  <td className={`${CELL} w-56`}>
+                    <div className='flex items-center'>
+                      <NameInput
+                        disabled={disabled}
+                        label={t`Name of ${label}`}
+                        value={row.name}
+                        onCommit={(name) => change(row.id, { name })}
+                      />
+                    </div>
+                  </td>
+                  <td className={`${CELL} w-32`}>
+                    <select
+                      aria-label={t`Type of ${label}`}
+                      className={INPUT}
+                      disabled={disabled || Boolean(locked)}
+                      value={row.type}
+                      onChange={(e) =>
+                        change(row.id, {
+                          type: e.target.value as OutputFieldType,
+                        })
+                      }
+                    >
+                      {OUTPUT_TYPES.map((type) => (
+                        <option key={type} value={type}>
+                          {typeNames[type]}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className={CELL}>
+                    <textarea
+                      aria-label={t`What to put in ${label}`}
+                      className={`${INPUT} field-sizing-content min-w-64 resize-none`}
+                      disabled={disabled}
+                      maxLength={500}
+                      placeholder={t`Say what to look for`}
+                      rows={1}
+                      value={row.description}
+                      onChange={(e) =>
+                        change(row.id, { description: e.target.value })
+                      }
+                    />
+                  </td>
+                  <td className={`${CELL} w-40 text-11 text-gray-10`}>
+                    {locked ?? ''}
+                  </td>
+                  <td className={`${CELL} w-10`}>
+                    <RowDelete
+                      disabled={disabled || Boolean(locked)}
+                      label={t`Remove ${label}`}
+                      onClick={() => remove(row.id)}
+                    />
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      {unsavedTable && (
+        <p className='text-11 text-gray-10'>
+          {t`Name the first field to save this table.`}
+        </p>
+      )}
+      <ConfirmDialog
+        cancelLabel={t`Cancel`}
+        confirmLabel={t`Remove`}
+        description={t`The agent stops giving back these details once the draft is published.`}
+        opened={confirm}
+        title={t`Remove ${tableName}?`}
+        variant='danger'
+        onCancel={() => setConfirm(false)}
+        onConfirm={() => {
+          setConfirm(false)
+          rows.forEach((r) => remove(r.id))
+        }}
+      />
+    </div>
+  )
+}
+
+/** All of the agent's fields in one sheet. */
 export default function FieldsTable({
   disabled = false,
   slug,
@@ -93,6 +374,28 @@ export default function FieldsTable({
   disabled?: boolean
   slug: string
 }) {
+  const { t } = useLingui()
+  const state = useFieldRows(slug, disabled)
+  const tables = state.groups.length ? state.groups : ['']
+  return (
+    <div className='space-y-3'>
+      {tables.map((group) => (
+        <div className='space-y-1' key={group}>
+          <h4 className='text-13 font-medium text-gray-12'>
+            {group || t`Fields`}
+          </h4>
+          <FieldSheet group={group} state={state} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * Every plain field of the agent, with saving. One of these is shared by all the
+ * field tables on a screen, so two open tables never save over each other.
+ */
+export function useFieldRows(slug: string, disabled = false) {
   const { t } = useLingui()
   const client = useQueryClient()
   const loaded = useQuery({
@@ -199,23 +502,23 @@ export default function FieldsTable({
   pending.current = rows && dirty && !twice ? () => void save(rows) : null
   useEffect(() => () => pending.current?.(), [])
 
-  const typeNames: Record<OutputFieldType, string> = {
-    boolean: t`Yes or no`,
-    integer: t`Whole number`,
-    number: t`Number`,
-    string: t`Text`,
-  }
-
   const change = (id: string, patch: Partial<Row>) =>
     setRows(
       (now) => now?.map((r) => (r.id === id ? { ...r, ...patch } : r)) ?? null,
     )
 
-  const add = (group: string) => {
+  /** A blank row: under `after`, else first in its table. */
+  const add = (group: string, after?: string) => {
     added.current += 1
-    setRows((now) => [
-      ...(now ?? []),
-      {
+    setRows((now) => {
+      const list = now ?? []
+      const first = list.findIndex((r) => r.group === group)
+      const at = after
+        ? list.findIndex((r) => r.id === after) + 1
+        : first < 0
+          ? list.length
+          : first
+      const row: Row = {
         description: '',
         from: null,
         group,
@@ -223,8 +526,9 @@ export default function FieldsTable({
         locked: null,
         name: '',
         type: 'string',
-      },
-    ])
+      }
+      return [...list.slice(0, at), row, ...list.slice(at)]
+    })
   }
 
   const reload = async () => {
@@ -232,173 +536,34 @@ export default function FieldsTable({
     if (result.data) start(result.data.fields)
   }
 
-  const locks = new Map(
-    (loaded.data?.fields ?? []).map((f) => [f.path, f.locked]),
+  /** The field tables, one per group of the output (`''` is the top level). */
+  const groups = [...new Set((rows ?? []).map((r) => r.group))].sort((a, b) =>
+    a.localeCompare(b),
   )
-  const groups = [...new Set((rows ?? []).map((r) => r.group).filter(Boolean))]
-  const status = saving
-    ? t`Saving...`
-    : problem
-      ? t`Not saved`
-      : dirty
-        ? t`Unsaved changes`
-        : saved
-          ? t`Saved to draft`
-          : ''
 
-  if (loaded.isError)
-    return <Alert text={t`The fields could not be loaded.`} variant='red' />
-  if (!rows) return <Skeleton className='h-32' />
-
-  return (
-    <div className='space-y-2'>
-      <div className='flex flex-wrap items-center justify-between gap-2'>
-        <p className='text-11 text-gray-10'>
-          {t`The details this agent gives back. "What to put here" tells the agent what to look for.`}
-        </p>
-        <span className='h-4 text-11 text-gray-9' role='status'>
-          {status}
-        </span>
-      </div>
-      {problem && (
-        <div className='flex items-center gap-2'>
-          <Alert text={problem} variant='red' />
-          <Button
-            color='gray'
-            label={t`Reload fields`}
-            size='xs'
-            variant='outline'
-            onClick={() => void reload()}
-          />
-        </div>
-      )}
-      {twice && <Alert text={t`${twice} is listed twice.`} variant='red' />}
-      {renamed && (
-        <Alert
-          text={t`A field was renamed. Checks and the headline follow it. Workflow steps that fill a form from it, and saved test cases, still use the old name: check them before you publish.`}
-          variant='primary'
-        />
-      )}
-      <div className='overflow-x-auto'>
-        <Table data-testid='fields-table'>
-          <thead>
-            <tr>
-              {[t`Field`, t`Type`, t`What to put here`, t`Used by`].map((h) => (
-                <th className={HEAD} key={h} scope='col'>
-                  {h}
-                </th>
-              ))}
-              <th className={HEAD} scope='col'>
-                <span className='sr-only'>{t`Remove`}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => {
-              const locked = row.from
-                ? (locks.get(row.from) ?? row.locked)
-                : null
-              const label = pathOf(row.group, row.name) || t`new field`
-              return (
-                <tr data-testid='output-field' key={row.id}>
-                  <td className={`${CELL} w-56`}>
-                    <div className='flex items-center'>
-                      {row.group && (
-                        <span className='font-mono text-12 text-gray-9'>
-                          {row.group}.
-                        </span>
-                      )}
-                      <NameInput
-                        disabled={disabled}
-                        label={t`Name of ${label}`}
-                        value={row.name}
-                        onCommit={(name) => change(row.id, { name })}
-                      />
-                    </div>
-                  </td>
-                  <td className={`${CELL} w-32`}>
-                    <select
-                      aria-label={t`Type of ${label}`}
-                      className={INPUT}
-                      disabled={disabled || Boolean(locked)}
-                      value={row.type}
-                      onChange={(e) =>
-                        change(row.id, {
-                          type: e.target.value as OutputFieldType,
-                        })
-                      }
-                    >
-                      {OUTPUT_TYPES.map((type) => (
-                        <option key={type} value={type}>
-                          {typeNames[type]}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className={CELL}>
-                    <textarea
-                      aria-label={t`What to put in ${label}`}
-                      className={`${INPUT} field-sizing-content min-w-64 resize-none`}
-                      disabled={disabled}
-                      maxLength={500}
-                      placeholder={t`Say what to look for`}
-                      rows={1}
-                      value={row.description}
-                      onChange={(e) =>
-                        change(row.id, { description: e.target.value })
-                      }
-                    />
-                  </td>
-                  <td className={`${CELL} w-40 text-11 text-gray-10`}>
-                    {locked ?? ''}
-                  </td>
-                  <td className={`${CELL} w-10`}>
-                    <IconButton
-                      ariaLabel={t`Remove ${label}`}
-                      color='gray'
-                      disabled={disabled || Boolean(locked)}
-                      icon='lucide:x'
-                      size='xs'
-                      tooltip={t`Remove`}
-                      variant='ghost'
-                      onClick={() =>
-                        setRows(
-                          (now) => now?.filter((r) => r.id !== row.id) ?? null,
-                        )
-                      }
-                    />
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </Table>
-      </div>
-      <div className='flex flex-wrap gap-2'>
-        <Button
-          color='gray'
-          disabled={disabled}
-          icon='lucide:plus'
-          label={t`Add field`}
-          size='xs'
-          variant='outline'
-          onClick={() => add('')}
-        />
-        {groups.map((group) => (
-          <Button
-            color='gray'
-            disabled={disabled}
-            icon='lucide:list-plus'
-            key={group}
-            label={t`Add to ${group} group`}
-            size='xs'
-            variant='ghost'
-            onClick={() => add(group)}
-          />
-        ))}
-      </div>
-    </div>
-  )
+  return {
+    add,
+    change,
+    dirty,
+    disabled,
+    failed: loaded.isError,
+    groups,
+    locks: new Map((loaded.data?.fields ?? []).map((f) => [f.path, f.locked])),
+    problem,
+    reload,
+    renamed,
+    rows,
+    saved,
+    saving,
+    /** Names a new table cannot take. */
+    taken: [
+      ...groups.filter(Boolean),
+      ...(rows ?? []).filter((r) => !r.group).map((r) => r.name),
+    ],
+    twice,
+    remove: (id: string) =>
+      setRows((now) => now?.filter((r) => r.id !== id) ?? null),
+  }
 }
 
 /** A field name is applied when the person leaves the box, so half-typed names are never saved. */

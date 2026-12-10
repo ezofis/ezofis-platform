@@ -24,12 +24,16 @@ Agreed: the Fields table replaces the Output fields tab; tables are shared betwe
 
 | Column | Meaning | Editable |
 |---|---|---|
-| Field | Name, for example `rfq.deadline` | Yes; a rename takes the headline, routing, checks and instruction text with it |
+| Field | Name, for example `invoice.due_date` | Yes; a rename takes the headline, routing, checks and instruction text with it |
 | Type | Text, number, whole number, yes/no | Yes, unless locked |
 | What to put here | Instruction to the agent for this field | Yes |
 | Used by | Why a row is locked, for example "headline" or a check id | No |
 
 - **One source.** The table is a view of the definition's output fields, not a second copy. There is nothing to keep in step.
+- **More than one.** "Fields" holds the top-level fields; each other field table is a group of the output (`invoice.number`). New table > Field adds a group; a group with no field left is removed. A group is one record, not a list of rows.
+- **A table like any other.** A field table is listed only when it has rows, and can be removed unless a row is in use by the headline, routing or a check.
+- **Sheet controls.** All editable tables have gridlines, a + on the line to add a row or column, an x on the row under the pointer, and tick boxes to delete several rows.
+- **Row order** is kept on the group (`x-order`), because the database does not keep JSON key order.
 - **Edited in place.** The table opens inside the Tables card and under Instructions, and saves to the draft as you go.
 - **The description is the instruction.** The agent gets each field's description with its output contract, so built-in instructions do not repeat the field list.
 - **Not updated by a rename:** workflow form mapping and saved test cases still use the old name; the screen says so.

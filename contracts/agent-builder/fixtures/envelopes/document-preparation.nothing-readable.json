@@ -19,16 +19,14 @@
         "role": "other"
       }
     ],
-    "rfq": {
-      "project_name": null,
-      "customer_name": null,
-      "contact_name": null,
-      "contact_email": null,
-      "contact_phone": null,
-      "deadline": null,
-      "site_address": null,
-      "request_summary": null
-    },
+    "project_name": null,
+    "customer_name": null,
+    "contact_name": null,
+    "contact_email": null,
+    "contact_phone": null,
+    "deadline": null,
+    "site_address": null,
+    "request_summary": null,
     "headings": [],
     "needs_ocr": [],
     "unreadable": [

@@ -6,6 +6,7 @@ import {
   type ColumnType,
   type DataOverview,
 } from '@/api/v6/agentData'
+import { fieldName } from '@/api/v6/agentOutputFields'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import cn from '@/utils/cn'
@@ -15,6 +16,8 @@ import {
   parsePasted,
   tableNameFrom,
 } from '../../../utils/agentDataModel'
+import GridInsert, { GRID_CELL } from './GridInsert'
+import { RowDelete, RowTick, SelectionBar, useRowSelection } from './GridRows'
 
 interface Col {
   name: string
@@ -33,22 +36,23 @@ const inputClass =
 
 /** A new table, built on one screen: type in it like a sheet, paste a block of cells, or upload a file. */
 export default function NewAgentTable({
+  fields,
   slug,
   templates,
   onCancel,
   onCreated,
-  onFields,
 }: {
+  /** Offers the Field type: a new table of fields the agent gives back. */
+  fields?: { taken: string[]; onCreate: (name: string) => void }
   slug: string
   templates: DataOverview['templates']
   onCancel: () => void
   onCreated: (name: string) => void
-  /** Choosing the Field type goes to the agent's one Fields table. */
-  onFields?: () => void
 }) {
   const { t } = useLingui()
   const [name, setName] = useState('')
   const [rules, setRules] = useState(false)
+  const [asFields, setAsFields] = useState(false)
   const [cols, setCols] = useState<Col[]>([
     { name: 'Code', type: 'text' },
     { name: 'Description', type: 'text' },
@@ -59,7 +63,12 @@ export default function NewAgentTable({
   const [problems, setProblems] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const file = useRef<HTMLInputElement>(null)
-  const saveName = tableNameFrom(name)
+  const { clear, selected, toggle, setAll } = useRowSelection<number>(
+    rows.length,
+  )
+  // A field table is a group of the output, so its name follows the field name rules.
+  const saveName = asFields ? fieldName(name) : tableNameFrom(name)
+  const nameTaken = asFields && Boolean(fields?.taken.includes(saveName))
   const filled = rows.filter((r) => r.some((c) => c.trim()))
   const typeNames: Record<ColumnType, string> = {
     money: t`Money`,
@@ -103,6 +112,24 @@ export default function NewAgentTable({
         : blankRows(width),
     )
     setProblems([])
+  }
+
+  const insertRow = (at: number) =>
+    setRows([
+      ...rows.slice(0, at),
+      ...blankRows(cols.length, 1),
+      ...rows.slice(at),
+    ])
+  const insertColumn = (at: number) => {
+    let n = cols.length + 1
+    while (cols.some((c) => c.name === `Column ${n}`)) n += 1
+    setCols([
+      ...cols.slice(0, at),
+      { name: `Column ${n}`, type: 'text' },
+      ...cols.slice(at),
+    ])
+    setRows(rows.map((r) => [...r.slice(0, at), '', ...r.slice(at)]))
+    if (at <= key) setKey(key + 1)
   }
 
   const pasteAt = (e: ClipboardEvent, row: number, col: number) => {
@@ -154,6 +181,10 @@ export default function NewAgentTable({
   }
 
   const create = async () => {
+    if (asFields) {
+      fields?.onCreate(saveName)
+      return
+    }
     setBusy(true)
     setProblems([])
     try {
@@ -204,25 +235,32 @@ export default function NewAgentTable({
         className='flex flex-wrap gap-2'
         role='group'
       >
-        {onFields ? (
+        {fields ? (
           <Button
-            color='gray'
+            aria-pressed={asFields}
+            color={asFields ? 'primary' : 'gray'}
             data-testid='new-table-field'
             icon='lucide:list'
             label={t`Field`}
             size='xs'
-            variant='outline'
-            onClick={onFields}
+            variant={asFields ? 'solid' : 'outline'}
+            onClick={() => {
+              setAsFields(true)
+              setRules(false)
+            }}
           />
         ) : null}
         <Button
-          aria-pressed={!rules}
-          color={rules ? 'gray' : 'primary'}
+          aria-pressed={!rules && !asFields}
+          color={rules || asFields ? 'gray' : 'primary'}
           icon='lucide:table'
           label={t`Lookup`}
           size='xs'
-          variant={rules ? 'outline' : 'solid'}
-          onClick={() => setRules(false)}
+          variant={rules || asFields ? 'outline' : 'solid'}
+          onClick={() => {
+            setAsFields(false)
+            setRules(false)
+          }}
         />
         {templates.length ? (
           <Button
@@ -233,20 +271,27 @@ export default function NewAgentTable({
             label={t`Policy`}
             size='xs'
             variant={rules ? 'solid' : 'outline'}
-            onClick={() => setRules(true)}
+            onClick={() => {
+              setAsFields(false)
+              setRules(true)
+            }}
           />
         ) : null}
       </div>
       <p className='text-11 text-gray-9'>
-        {rules
-          ? t`Policy: which options are allowed, filled from a template.`
-          : t`Lookup: a list the agent searches, such as a price book.`}
-        {onFields
-          ? ` ${t`Field opens the Fields table, where you add what the agent gives back.`}`
-          : ''}
+        {asFields
+          ? t`Field: a set of details the agent gives back. You add the fields next.`
+          : rules
+            ? t`Policy: which options are allowed, filled from a template.`
+            : t`Lookup: a list the agent searches, such as a price book.`}
       </p>
+      {nameTaken ? (
+        <p className='text-12 text-red-10' role='alert'>
+          {t`The agent already uses this name. Choose another.`}
+        </p>
+      ) : null}
 
-      {rules ? (
+      {asFields ? null : rules ? (
         <div className='space-y-1 text-12 text-gray-11'>
           {templates.length > 1 ? (
             <select
@@ -290,12 +335,46 @@ export default function NewAgentTable({
             </span>
           </div>
 
-          <div className='max-h-96 overflow-auto rounded-lg border border-gray-3'>
-            <table className='w-full border-collapse text-left'>
-              <thead className='sticky top-0 z-[1] bg-surface-muted'>
-                <tr>
+          <SelectionBar
+            count={selected.size}
+            onClear={clear}
+            onDelete={() => setRows(rows.filter((_, i) => !selected.has(i)))}
+          />
+          <div className='max-h-96 overflow-auto px-2 pb-2'>
+            <table className='w-full border-collapse border border-gray-4 text-left'>
+              <thead className='sticky top-0 z-[3] bg-surface-muted'>
+                <tr className='group/row'>
+                  <th className={cn(GRID_CELL, 'group/col w-6')}>
+                    <input
+                      aria-label={t`Select all rows`}
+                      checked={rows.length > 0 && selected.size === rows.length}
+                      className='size-3.5 align-middle'
+                      disabled={!rows.length}
+                      type='checkbox'
+                      onChange={(e) =>
+                        setAll(
+                          rows.map((_, i) => i),
+                          e.target.checked,
+                        )
+                      }
+                    />
+                    <GridInsert
+                      axis='row'
+                      label={t`Add row`}
+                      testId={rows.length ? undefined : 'new-add-row'}
+                      onClick={() => insertRow(0)}
+                    />
+                    <GridInsert
+                      axis='column'
+                      label={t`Add column`}
+                      onClick={() => insertColumn(0)}
+                    />
+                  </th>
                   {cols.map((c, i) => (
-                    <th className='px-1 py-1 align-top' key={i}>
+                    <th
+                      className={cn(GRID_CELL, 'group/col px-1 py-1 align-top')}
+                      key={i}
+                    >
                       <div className='flex items-center gap-0.5'>
                         <input
                           aria-label={t`Column ${i + 1} name`}
@@ -349,32 +428,37 @@ export default function NewAgentTable({
                           </option>
                         ))}
                       </select>
+                      <GridInsert
+                        axis='column'
+                        label={t`Add column`}
+                        onClick={() => insertColumn(i + 1)}
+                      />
                     </th>
                   ))}
-                  <th className='w-10 px-1 py-1 align-top'>
-                    <IconButton
-                      ariaLabel={t`Add column`}
-                      color='gray'
-                      icon='lucide:plus'
-                      size='xs'
-                      tooltip={t`Add column`}
-                      variant='ghost'
-                      onClick={() => {
-                        setCols([
-                          ...cols,
-                          { name: `Column ${cols.length + 1}`, type: 'text' },
-                        ])
-                        setRows(rows.map((r) => [...r, '']))
-                      }}
-                    />
-                  </th>
+                  <th className={cn(GRID_CELL, 'w-10')} />
                 </tr>
               </thead>
               <tbody>
                 {rows.slice(0, SHOWN).map((row, r) => (
-                  <tr className='border-t border-gray-3' key={r}>
+                  <tr className='group/row' key={r}>
+                    <td className={cn(GRID_CELL, 'w-6')}>
+                      <RowTick
+                        checked={selected.has(r)}
+                        label={t`Select row ${r + 1}`}
+                        shown={selected.size > 0}
+                        onChange={() => toggle(r)}
+                      />
+                      <GridInsert
+                        axis='row'
+                        label={t`Add row`}
+                        testId={
+                          r === rows.length - 1 ? 'new-add-row' : undefined
+                        }
+                        onClick={() => insertRow(r + 1)}
+                      />
+                    </td>
                     {cols.map((c, i) => (
-                      <td className='px-0.5 py-0.5' key={i}>
+                      <td className={cn(GRID_CELL, 'px-0.5 py-0.5')} key={i}>
                         <input
                           aria-label={`${c.name} ${r + 1}`}
                           data-testid={`new-cell-${r}-${i}`}
@@ -399,14 +483,9 @@ export default function NewAgentTable({
                         />
                       </td>
                     ))}
-                    <td className='px-1'>
-                      <IconButton
-                        ariaLabel={t`Delete row ${r + 1}`}
-                        color='gray'
-                        icon='lucide:trash-2'
-                        size='xs'
-                        tooltip={t`Delete`}
-                        variant='ghost'
+                    <td className={cn(GRID_CELL, 'px-1')}>
+                      <RowDelete
+                        label={t`Delete row ${r + 1}`}
                         onClick={() => setRows(rows.filter((_, j) => j !== r))}
                       />
                     </td>
@@ -416,15 +495,7 @@ export default function NewAgentTable({
             </table>
           </div>
 
-          <div className='flex flex-wrap items-center justify-between gap-2'>
-            <Button
-              color='gray'
-              icon='lucide:plus'
-              label={t`Add row`}
-              size='xs'
-              variant='outline'
-              onClick={() => setRows([...rows, ...blankRows(cols.length, 1)])}
-            />
+          <div className='flex flex-wrap items-center justify-end gap-2'>
             <label className='flex items-center gap-1 text-12 text-gray-11'>
               {t`Find rows by`}
               <select
@@ -449,7 +520,7 @@ export default function NewAgentTable({
         </div>
       )}
 
-      {problems.length || (!rules && columnProblem) ? (
+      {problems.length || (!rules && !asFields && columnProblem) ? (
         <ul
           className='list-disc space-y-0.5 pl-4 text-12 text-red-10'
           data-testid='new-table-problems'
@@ -465,10 +536,15 @@ export default function NewAgentTable({
       <div className='flex gap-2'>
         <Button
           data-testid='new-table-create'
-          disabled={busy || !saveName || (!rules && !!columnProblem)}
           size='xs'
+          disabled={
+            busy ||
+            !saveName ||
+            nameTaken ||
+            (!rules && !asFields && !!columnProblem)
+          }
           label={
-            !rules && filled.length
+            !rules && !asFields && filled.length
               ? t`Create table with ${filled.length} rows`
               : t`Create table`
           }

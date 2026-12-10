@@ -3,6 +3,11 @@ import { Icon } from '@iconify/react'
 import { useLingui } from '@lingui/react/macro'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import cn from '@/utils/cn'
+import { preparedDetails } from './preparedDetails'
+
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+/** Above this a value gets its own block. */
+const LONG = 80
 
 type Doc = {
   doc_id?: string
@@ -83,13 +88,12 @@ const Detail = ({
 )
 
 /**
- * Result of a Document Preparation agent run: what the request is (customer, contact, project, deadline), what the customer asks for,
+ * Result of a Document Preparation agent run: the details the agent was asked for,
  * what to watch out for, and which documents came in and whether each one can be read. Read-only: nothing here is form data.
  */
 const DocumentPrepResultView = ({ output }: { output: unknown }) => {
   const { t } = useLingui()
   const o = obj(output)
-  const rfq = obj(o.rfq)
   const specId = str(o.spec_doc_id)
   const docs = (Array.isArray(o.documents) ? o.documents : []).map(
     (d) => obj(d) as Doc,
@@ -101,52 +105,23 @@ const DocumentPrepResultView = ({ output }: { output: unknown }) => {
   const needsOcr = strList(o.needs_ocr)
   const unreadable = strList(o.unreadable)
   const summary = str(o.summary)
-  const ask = str(rfq.request_summary)
   const pageShort = (page: number) => t`p. ${page}`
   const docName = (id: string) =>
     str(docs.find((d) => d.doc_id === id)?.name) || id
 
-  const email = str(rfq.contact_email)
-  const phone = str(rfq.contact_phone)
-  const details = [
-    {
-      icon: 'lucide:folder-kanban',
-      label: t`Project`,
-      value: str(rfq.project_name),
-    },
-    {
-      icon: 'lucide:building-2',
-      label: t`Customer`,
-      value: str(rfq.customer_name),
-    },
-    {
-      icon: 'lucide:user-round',
-      label: t`Contact`,
-      value: str(rfq.contact_name),
-    },
-    {
-      href: email ? `mailto:${email}` : undefined,
-      icon: 'lucide:mail',
-      label: t`Email`,
-      value: email,
-    },
-    {
-      href: phone ? `tel:${phone.replace(/[^\d+]/g, '')}` : undefined,
-      icon: 'lucide:phone',
-      label: t`Phone`,
-      value: phone,
-    },
-    {
-      icon: 'lucide:map-pin',
-      label: t`Site address`,
-      value: str(rfq.site_address),
-    },
-    {
-      icon: 'lucide:calendar-clock',
-      label: t`Quote due`,
-      value: str(rfq.deadline),
-    },
-  ].filter((d) => d.value)
+  const found = preparedDetails(o).map((d) => ({
+    key: d.key,
+    label: d.label,
+    value:
+      typeof d.value === 'boolean'
+        ? d.value
+          ? t`Yes`
+          : t`No`
+        : String(d.value),
+  }))
+  // Short values sit in a grid; a long one reads better on its own line.
+  const details = found.filter((d) => d.value.length <= LONG)
+  const longer = found.filter((d) => d.value.length > LONG)
 
   const roleLabel = (role: string) =>
     role === 'specification'
@@ -193,29 +168,32 @@ const DocumentPrepResultView = ({ output }: { output: unknown }) => {
       {details.length > 0 ? (
         <Section icon='lucide:clipboard-list' title={t`Request details`}>
           <div className='grid grid-cols-1 gap-x-6 gap-y-3.5 rounded-xl border border-gray-3 p-4 sm:grid-cols-2'>
-            {details.map((d) => (
-              <Detail key={d.label} {...d} />
+            {details.map(({ key, label, value }) => (
+              <Detail
+                href={EMAIL.test(value) ? `mailto:${value}` : undefined}
+                icon={EMAIL.test(value) ? 'lucide:mail' : 'lucide:text'}
+                key={key}
+                label={label}
+                value={value}
+              />
             ))}
           </div>
         </Section>
       ) : null}
 
-      {ask ? (
-        <Section
-          icon='lucide:message-square-quote'
-          title={t`What the customer asks for`}
-        >
+      {longer.map((d) => (
+        <Section icon='lucide:message-square-quote' key={d.key} title={d.label}>
           <p className='rounded-xl border-l-4 border-primary-6 bg-gray-1 px-4 py-3 text-13 leading-relaxed text-gray-12'>
-            {ask}
+            {d.value}
           </p>
         </Section>
-      ) : null}
+      ))}
 
       {warnings.length > 0 ? (
         <Section
           count={warnings.length}
           icon='lucide:triangle-alert'
-          title={t`Check before quoting`}
+          title={t`Check these`}
         >
           <ul className='flex flex-col gap-2'>
             {warnings.map((w) => (

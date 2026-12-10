@@ -37,16 +37,14 @@
         "role": "supporting"
       }
     ],
-    "rfq": {
-      "project_name": "Example Tower Elevator Modernization",
-      "customer_name": "Example Builders Ltd",
-      "contact_name": "Alex Sample",
-      "contact_email": "alex.sample@example.com",
-      "contact_phone": "+1 555 010 0100",
-      "deadline": "December 12, 2026",
-      "site_address": "1 Example Street, Sampletown",
-      "request_summary": "Quote governors and roller guides for 4 passenger elevators."
-    },
+    "project_name": "Example Tower Elevator Modernization",
+    "customer_name": "Example Builders Ltd",
+    "contact_name": "Alex Sample",
+    "contact_email": "alex.sample@example.com",
+    "contact_phone": "+1 555 010 0100",
+    "deadline": "December 12, 2026",
+    "site_address": "1 Example Street, Sampletown",
+    "request_summary": "Quote governors and roller guides for 4 passenger elevators.",
     "headings": [
       {
         "doc_id": "f1-spec",

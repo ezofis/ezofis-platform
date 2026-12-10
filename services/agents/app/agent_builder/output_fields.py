@@ -1,6 +1,6 @@
 """The editable fields of an agent's output (the "Output fields" editor).
 
-A field is a plain value (text, number, whole number, yes/no) at the top of the output or inside one of its groups (``rfq.project_name``).
+A field is a plain value (text, number, whole number, yes/no) at the top of the output or inside one of its groups (``details.project_name``).
 Lists, groups and fixed choices are not edited here and are never touched. A field that routing, the ticket headline or a check uses is
 locked: it cannot be removed or change type, so a save can never leave one of them pointing at nothing.
 """
@@ -34,6 +34,34 @@ def _containers(schema: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return out
 
 
+def _new_group(schema: dict[str, Any], groups: dict[str, dict[str, Any]], group: str) -> dict[str, Any] | None:
+    """A new fields table: an object of the output, shown on a request as its own section. None when the name is taken."""
+    top = schema.get("properties")
+    if not isinstance(top, dict) or group in top:
+        return None
+    title = group.replace("_", " ").capitalize()
+    node: dict[str, Any] = {"type": "object", "additionalProperties": False, "required": [], "properties": {},
+                            "x-display": {"section": title, "order": 1, "label": title, "layout": "kv"}}
+    top[group] = groups[group] = node
+    if isinstance(schema.get("required"), list):
+        schema["required"].append(group)
+    return node
+
+
+def _in_order(node: dict[str, Any]) -> list[tuple[str, Any]]:
+    """The group's properties in the order the person gave them (``x-order``), others after, as stored."""
+    order = {name: i for i, name in enumerate(node.get("x-order") or [])}
+    return sorted(node["properties"].items(), key=lambda kv: order.get(kv[0], len(order)))
+
+
+def _keep_order(schema: dict[str, Any], before: list[str], wanted: list[str]) -> None:
+    for group, node in _containers(schema).items():
+        names = [p.rpartition(".")[2] for p in wanted if p.rpartition(".")[0] == group and p.rpartition(".")[2] in node["properties"]]
+        old = [p.rpartition(".")[2] for p in before if p.rpartition(".")[0] == group and p.rpartition(".")[2] in names]
+        if names != old:
+            node["x-order"] = names
+
+
 def _lock(definition: dict[str, Any], path: str) -> str | None:
     """Why the field is locked, else None."""
     routing = (definition.get("output") or {}).get("routing") or {}
@@ -53,7 +81,7 @@ def fields_view(definition: dict[str, Any]) -> list[dict[str, Any]]:
     schema = (definition.get("output") or {}).get("json_schema") or {}
     out = []
     for group, node in _containers(schema).items():
-        for name, prop in node["properties"].items():
+        for name, prop in _in_order(node):
             kind = _type_of(prop)
             if kind:
                 path = f"{group}.{name}" if group else name
@@ -88,6 +116,8 @@ def _rename_one(definition: dict[str, Any], old: str, new: str) -> None:
     node["properties"] = {new_name if k == name else k: v for k, v in node["properties"].items()}
     if isinstance(node.get("required"), list):
         node["required"] = [new_name if r == name else r for r in node["required"]]
+    if node.get("x-order"):
+        node["x-order"] = [new_name if r == name else r for r in node["x-order"]]
     routing = definition["output"].get("routing") or {}
     if routing.get("field") == old:
         routing["field"] = new
@@ -103,7 +133,7 @@ def _rename_one(definition: dict[str, Any], old: str, new: str) -> None:
             check["message"] = _reword(check["message"], old, new)
         if check.get("builder"):
             check["builder"] = _reword_refs(check["builder"], old, new)
-    # Prose is only rewritten for names that cannot be ordinary words ("rfq.deadline", "spec_doc_id").
+    # Prose is only rewritten for names that cannot be ordinary words ("details.due_date", "spec_doc_id").
     if "." in old or "_" in old:
         if isinstance(definition.get("instructions"), str):
             definition["instructions"] = _reword(definition["instructions"], old, new)
@@ -163,6 +193,8 @@ def apply_fields(definition: dict[str, Any], value: Any) -> tuple[dict[str, Any]
         path, kind, text = item["path"], item.get("type"), item.get("description") or ""
         group, _, name = path.rpartition(".")
         node = groups.get(group)
+        if node is None and NAME_RE.match(group) and NAME_RE.match(name):
+            node = _new_group(schema, groups, group)
         if path in seen:
             issues.append((at, f"{path} is listed twice"))
         elif kind not in TYPES:
@@ -170,7 +202,8 @@ def apply_fields(definition: dict[str, Any], value: Any) -> tuple[dict[str, Any]
         elif not isinstance(text, str) or len(text) > DESCRIPTION_MAX:
             issues.append((at, f"the description of {path} is at most {DESCRIPTION_MAX} characters"))
         elif node is None:
-            issues.append((at, f"there is no group {group!r} in this output"))
+            issues.append((at, f"there is already something else called {group!r} in this output" if NAME_RE.match(group)
+                           else "a table name is up to 40 small letters, digits or '_', starting with a letter"))
         elif path not in current and not NAME_RE.match(name):
             issues.append((at, "a field name is up to 40 small letters, digits or '_', starting with a letter"))
         elif path not in current and name in node["properties"]:
@@ -208,4 +241,11 @@ def apply_fields(definition: dict[str, Any], value: Any) -> tuple[dict[str, Any]
         node["properties"].pop(name, None)
         if isinstance(node.get("required"), list):
             node["required"] = [r for r in node["required"] if r != name]
-    return (None, issues) if issues else (schema, [])
+        if group and not node["properties"] and not _lock(definition, group):  # a table with no field left goes away
+            schema["properties"].pop(group, None)
+            if isinstance(schema.get("required"), list):
+                schema["required"] = [r for r in schema["required"] if r != group]
+    if issues:
+        return None, issues
+    _keep_order(schema, list(current), [item["path"] for item in wanted])
+    return schema, []

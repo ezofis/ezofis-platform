@@ -1,3 +1,4 @@
+import { preparedDetails } from './preparedDetails'
 /**
  * The legacy agent screens (QualifyAgentResultView) read a flat "result" dictionary keyed by readable headings ("Qualify", "Confidence",
  * "Matched Items", ...): scalars become header fields, long text becomes a highlighted card, string lists become flag chips and lists of
@@ -145,53 +146,17 @@ export const qualifyRunToLegacyResult = (output: unknown): Out => {
   return out
 }
 
-const STANDARD_REQUEST_FIELDS = [
-  'contact_email',
-  'contact_name',
-  'contact_phone',
-  'customer_name',
-  'deadline',
-  'project_name',
-  'request_summary',
-  'site_address',
-]
-const STANDARD_OUTPUT_KEYS = [
-  'spec_doc_id',
-  'status',
-  'summary',
-  // shown by their own rows or not at all
-  'documents',
-  'headings',
-  'needs_ocr',
-  'rfq',
-  'unreadable',
-  'warnings',
-]
-const shown = (value: unknown) =>
-  typeof value === 'boolean' ? yesNo(value) : value
-const fieldLabel = (key: string) =>
-  key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, ' ')
-
 /**
  * Document preparation output (the request details read from the RFQ, the documents received, warnings, OCR / unreadable lists) -> the
  * same flat dictionary, so it is drawn with the legacy result layout.
  */
 export const documentPrepRunToLegacyResult = (output: unknown): Out => {
   const o = obj(output)
-  const rfq = obj(o.rfq)
   const out: Out = {}
-  put(out, 'Project Name', rfq.project_name)
-  put(out, 'Customer Name', rfq.customer_name)
-  put(out, 'Contact Name', rfq.contact_name)
-  put(out, 'Contact Email', rfq.contact_email)
-  put(out, 'Contact Phone', rfq.contact_phone)
-  put(out, 'Site Address', rfq.site_address)
-  put(out, 'Deadline', rfq.deadline)
+  for (const d of preparedDetails(o))
+    put(out, d.label, typeof d.value === 'boolean' ? yesNo(d.value) : d.value)
   put(out, 'Status', words(o.status))
   put(out, 'Specification', o.spec_doc_id)
-  put(out, 'Request Summary', rfq.request_summary)
-  for (const d of Array.isArray(o.other_details) ? o.other_details : [])
-    put(out, String(obj(d).name ?? ''), obj(d).value)
   put(out, 'Summary', o.summary)
   put(out, 'Warnings', list(o.warnings))
   put(out, 'Needs OCR', list(o.needs_ocr))
@@ -213,15 +178,6 @@ export const documentPrepRunToLegacyResult = (output: unknown): Out => {
       ),
     ),
   )
-  // Fields added in the Output fields editor: shown by their names, after the standard ones.
-  for (const [key, value] of Object.entries(rfq))
-    if (!STANDARD_REQUEST_FIELDS.includes(key)) put(out, fieldLabel(key), shown(value))
-  for (const [key, value] of Object.entries(o))
-    if (
-      !STANDARD_OUTPUT_KEYS.includes(key) &&
-      ['boolean', 'number', 'string'].includes(typeof value)
-    )
-      put(out, fieldLabel(key), shown(value))
   return out
 }
 

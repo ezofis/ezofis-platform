@@ -30,8 +30,9 @@ instructions: |
      field: do not read it all, the steps after this one read it themselves. Use read_form_fields for PDF forms.
   3. Choose the specification document: the attachment that holds the technical request (prefer PDF or DOCX over the message body).
      If the attachment is thin or missing, say so in warnings; the message body may be the only text.
-  4. Fill the request fields of the output (the `rfq` group). The description of each field in the output contract says what
-     to look for: follow it. Extract only what the documents say, use null for anything not stated, and never invent.
+  4. Fill the request details of the output (project, customer, contact, deadline and so on). The description of each field in
+     the output contract says what to look for: follow it. Extract only what the documents say, use null for anything not stated,
+     and never invent.
   5. Submit the PreparedDocument with submit_output.
 
   Extra details (add your own below, one per line; leave the list empty for none):
@@ -82,7 +83,14 @@ output:
     - status
     - documents
     - spec_doc_id
-    - rfq
+    - project_name
+    - customer_name
+    - contact_name
+    - contact_email
+    - contact_phone
+    - deadline
+    - site_address
+    - request_summary
     - needs_ocr
     - unreadable
     - warnings
@@ -192,65 +200,71 @@ output:
           - path: reason
             label: Reason
             width: 10
-      rfq:
-        type: object
-        additionalProperties: false
-        required:
-        - project_name
-        - customer_name
-        - contact_name
-        - contact_email
-        - contact_phone
-        - deadline
-        - site_address
-        - request_summary
-        properties:
-          project_name:
-            type:
-            - string
-            - 'null'
-            description: 'Name of the project, as the documents give it.'
-          customer_name:
-            type:
-            - string
-            - 'null'
-            description: 'The company of the person who asks (see the contact''s signature and email domain). In a forwarded thread this is the author of the original request, never the company that forwarded it or received it, and not a building owner, property manager or consultant named in the specification. Write the name as the signature states it, never a web domain or an email address.'
-          contact_name:
-            type:
-            - string
-            - 'null'
-            description: 'Name of the person who sent the request.'
-          contact_email:
-            type:
-            - string
-            - 'null'
-            description: 'Email address of that person.'
-          contact_phone:
-            type:
-            - string
-            - 'null'
-            description: 'Phone number of that person.'
-          deadline:
-            type:
-            - string
-            - 'null'
-            description: As written in the document.
-          site_address:
-            type:
-            - string
-            - 'null'
-            description: 'Address of the site where the work is.'
-          request_summary:
-            type:
-            - string
-            - 'null'
-            description: 'The request in one sentence.'
-            maxLength: 300
+      project_name:
+        type:
+        - string
+        - 'null'
+        description: 'Name of the project, as the documents give it.'
         x-display:
           section: Request
           order: 1
-          label: Request details
-          layout: kv
+      customer_name:
+        type:
+        - string
+        - 'null'
+        description: 'The company of the person who asks (see the contact''s signature and email domain). In a forwarded thread this is the author of the original request, never the company that forwarded it or received it, and not a building owner, property manager or consultant named in the specification. Write the name as the signature states it, never a web domain or an email address.'
+        x-display:
+          section: Request
+          order: 2
+      contact_name:
+        type:
+        - string
+        - 'null'
+        description: 'Name of the person who sent the request.'
+        x-display:
+          section: Request
+          order: 3
+      contact_email:
+        type:
+        - string
+        - 'null'
+        description: 'Email address of that person.'
+        x-display:
+          section: Request
+          order: 4
+      contact_phone:
+        type:
+        - string
+        - 'null'
+        description: 'Phone number of that person.'
+        x-display:
+          section: Request
+          order: 5
+      deadline:
+        type:
+        - string
+        - 'null'
+        description: As written in the document.
+        x-display:
+          section: Request
+          order: 6
+      site_address:
+        type:
+        - string
+        - 'null'
+        description: 'Address of the site where the work is.'
+        x-display:
+          section: Request
+          order: 7
+      request_summary:
+        type:
+        - string
+        - 'null'
+        description: 'The request in one sentence.'
+        maxLength: 300
+        x-display:
+          section: Request
+          order: 8
       headings:
         type: array
         description: A few headings that locate the specification (page and text).
@@ -388,9 +402,9 @@ validators:
   message: 'no specification can be chosen when nothing is readable: spec_doc_id must be null'
 - id: DP-FIELDS
   severity: warn
-  applies_to: rfq
+  applies_to: project_name
   when: status == 'prepared' || status == 'partial'
-  expect: rfq.project_name != null && rfq.customer_name != null
+  expect: project_name != null && customer_name != null
   message: project name or customer could not be found in the documents; check the message and the specification
 on_failure:
   max_repairs: 2
@@ -400,8 +414,8 @@ display:
   tab_title: Documents
   insight_field: summary
   summary_field: summary
-  project_field: rfq.project_name
-  party_field: rfq.customer_name
+  project_field: project_name
+  party_field: customer_name
   status_map:
     READY:
       label: Ready

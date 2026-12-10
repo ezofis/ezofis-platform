@@ -118,6 +118,16 @@ describe('table editor', () => {
     )
   })
 
+  it('ticks several rows and deletes them together', async () => {
+    api.getTable.mockResolvedValue(table())
+    mountTable()
+    await screen.findByTestId('cell-0-Code')
+    fireEvent.click(screen.getByTestId('grid-add-row'))
+    fireEvent.click(screen.getByLabelText('Select all rows'))
+    fireEvent.click(screen.getByTestId('rows-delete'))
+    expect(screen.queryByTestId('grid-row-0')).toBeNull()
+  })
+
   it('adds, duplicates and deletes rows, and pastes several cells from a sheet', async () => {
     api.getTable.mockResolvedValue(table())
     mountTable()
@@ -255,7 +265,9 @@ describe('tables section', () => {
         rows: [{ Code: '007', Price: '5' }],
       }),
     )
-    expect(await screen.findByTestId('agent-table-editor-price-book')).toBeTruthy()
+    expect(
+      await screen.findByTestId('agent-table-editor-price-book'),
+    ).toBeTruthy()
   })
 })
 
@@ -447,5 +459,34 @@ describe('knowledge section', () => {
       ['R1', 'block'],
       ['R2', 'info'],
     ])
+  })
+
+  it('creates a new field table without leaving the list', async () => {
+    api.overview.mockResolvedValue(overview({ tables: [] }))
+    const onCreate = vi.fn()
+    renderWithProviders(
+      <AgentTablesEditor
+        slug='toy'
+        fields={{
+          groups: ['', 'rfq'],
+          taken: ['rfq', 'summary'],
+          sheet: (group) => <div data-testid={`sheet-${group}`} />,
+          onCreate,
+        }}
+      />,
+    )
+    fireEvent.click(screen.getByText('Tables'))
+    fireEvent.click(await screen.findByTestId('table-new'))
+    fireEvent.click(screen.getByTestId('new-table-field'))
+    fireEvent.change(screen.getByTestId('new-table-name'), {
+      target: { value: 'Invoice details' },
+    })
+    fireEvent.click(screen.getByTestId('new-table-create'))
+    expect(onCreate).toHaveBeenCalledWith('invoice_details')
+    expect(screen.getByTestId('agent-fields-table-rfq')).toBeTruthy()
+    expect(api.createTable).not.toHaveBeenCalledWith(
+      'toy',
+      expect.objectContaining({ name: 'invoice_details' }),
+    )
   })
 })

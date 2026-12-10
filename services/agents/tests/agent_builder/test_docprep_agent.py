@@ -25,7 +25,7 @@ def definition():
     return load_definition_file(DEF_PATH)
 
 
-def rfq(**over):
+def details(**over):
     base = {"project_name": "10 Example Street Modernization", "customer_name": "Example Elevator Co", "contact_name": "Pat Example",
             "contact_email": "pat@example.com", "contact_phone": None, "deadline": "September 30, 2026", "site_address": "10 Example Street",
             "request_summary": "Modernize three passenger elevators."}
@@ -37,7 +37,7 @@ def doc(doc_id, name, kind, status, reason=None, pages=None, role="supporting"):
 
 
 def result(status, documents, **over):
-    out = {"status": status, "summary": "Prepared.", "spec_doc_id": "email-att1", "documents": documents, "rfq": rfq(), "headings": [],
+    out = {"status": status, "summary": "Prepared.", "spec_doc_id": "email-att1", "documents": documents, **details(), "headings": [],
            "needs_ocr": [d["name"] for d in documents if d["status"] == "needs_ocr"], "unreadable": [d["name"] for d in documents if d["status"] == "unreadable"],
            "warnings": []}
     return {**out, **over}
@@ -126,7 +126,7 @@ async def test_partial_preparation_succeeds_and_routes_PARTIAL():
 async def test_only_scan_gives_needs_ocr_status():
     files = S.files_input(("scan.pdf", S.scanned_pdf()))
     repo, vid = await world()
-    out = result("needs_ocr", [doc("file", "scan.pdf", "pdf", "needs_ocr", "no_text_layer")], spec_doc_id=None, rfq=rfq(project_name=None, customer_name=None, contact_name=None, contact_email=None, deadline=None, site_address=None, request_summary=None),
+    out = result("needs_ocr", [doc("file", "scan.pdf", "pdf", "needs_ocr", "no_text_layer")], spec_doc_id=None, **details(project_name=None, customer_name=None, contact_name=None, contact_email=None, deadline=None, site_address=None, request_summary=None),
                  warnings=["No text layer: add the platform OCR agent before this agent."])
     runner, _ = make_runner(repo, [tool_turn(("list_attachments", {})), submit(out)], validator_factory=cel_validator_factory())
     env = await runner.run_version(vid, {"files": files})
@@ -172,7 +172,7 @@ async def test_spec_must_be_a_readable_document():
 
 async def test_missing_project_and_customer_is_only_a_warning():
     repo, vid = await world()
-    out = result("prepared", [MESSAGE, SPEC], rfq=rfq(project_name=None))
+    out = result("prepared", [MESSAGE, SPEC], **details(project_name=None))
     runner, _ = make_runner(repo, [submit(out)], validator_factory=cel_validator_factory())
     env = await runner.run_version(vid, INPUTS)
     assert env["status"] == "succeeded" and env["outcome"] == "READY"

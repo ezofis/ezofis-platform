@@ -63,10 +63,10 @@ def test_display_block_errors_are_path_qualified(display, fragment):
 
 def test_display_paths_resolve_through_nested_properties():
     d = definition()
-    d["output"]["json_schema"]["properties"]["rfq"] = {"type": "object", "properties": {"project_name": {"type": "string"}}}
-    d["display"] = {"project_field": "rfq.project_name"}
-    assert definition_from_dict(d).display.project_field == "rfq.project_name"
-    d["display"] = {"project_field": "rfq.missing"}
+    d["output"]["json_schema"]["properties"]["details"] = {"type": "object", "properties": {"project_name": {"type": "string"}}}
+    d["display"] = {"project_field": "details.project_name"}
+    assert definition_from_dict(d).display.project_field == "details.project_name"
+    d["display"] = {"project_field": "details.missing"}
     with pytest.raises(DefinitionError):
         definition_from_dict(d)
 
