@@ -87,6 +87,9 @@ public interface IConnectorOAuthService
         int maxResults,
         CancellationToken cancellationToken = default);
 
+    /// <summary>The account id the provider gave at sign-in (QuickBooks: the company's realmId), or null.</summary>
+    Task<string?> GetExternalAccountIdAsync(Guid connectorId, CancellationToken cancellationToken = default);
+
     Task<ConnectorQuickBooksDocumentListResponse> ListQuickBooksDocumentsAsync(
         Guid connectorId,
         string documentType,

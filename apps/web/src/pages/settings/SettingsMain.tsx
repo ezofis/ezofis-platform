@@ -17,6 +17,7 @@ import {
   Palette,
   PlugZap,
   Shield,
+  Table2,
   UserRoundCheck,
   UserRoundCog,
   Users,
@@ -48,6 +49,7 @@ import McpSettings from './components/mcp/McpSettings'
 import PdfTemplatesSettings from './components/pdf-templates/PdfTemplatesSettings'
 import PortalConfiguration from './components/PortalConfiguration'
 import RolesPermissions from './components/RolesPermissions'
+import TablesSettings from './components/tables/TablesSettings'
 import WorkflowConfiguration from './components/WorkflowConfiguration'
 import {
   createSettingsRootBreadcrumbs,
@@ -87,6 +89,7 @@ const SETTINGS_PAGES = new Set([
   'roles-permissions',
   'sandbox',
   'settings',
+  'tables',
   'user-management',
   'workflow-configuration',
 ])
@@ -98,6 +101,7 @@ const CONFIGURATION_SETTINGS_KEYS = [
   'portal-configuration',
   'report-builder',
   'agent-builder',
+  'tables',
   'pdf-templates',
   'delegation',
 ]
@@ -307,6 +311,14 @@ export default function SettingsMain() {
     )
   }
 
+  if (activePage === 'tables') {
+    return (
+      <SettingsDetailShell>
+        <TablesSettings onBack={() => setActivePage('settings')} />
+      </SettingsDetailShell>
+    )
+  }
+
   if (activePage === 'branding') {
     if (!isAdmin) {
       return <SettingsLanding onOpenPage={setActivePage} />
@@ -441,6 +453,12 @@ function SettingsLanding({
         icon: Bot,
         key: 'agent-builder',
         title: t`Agent Builder`,
+      },
+      {
+        description: t`Create data tables and SLA rules, or sync them from Excel, Google Sheets and connected apps.`,
+        icon: Table2,
+        key: 'tables',
+        title: t`Table Configuration`,
       },
       {
         description: t`Design quote, invoice and letter templates for workflow documents.`,

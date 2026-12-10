@@ -623,6 +623,7 @@ public class McpOAuthTests
             var services = new ServiceCollection();
             services.AddSingleton(new McpKeyRules(new McpAttestation(mcp), new FixedAccess(Access), McpRouteCatalog.LoadEmbedded(), Limiter, mcp));
             services.AddSingleton<IOAuthTokenGate>(new OAuthTokenGate(Service, Store, People, _revocations, _cache, OptionsMonitor));
+            services.AddSingleton<SaaSApp.Api.Services.Playground.IPlaygroundPlanGate>(new SandboxPlan());
             context.RequestServices = services.BuildServiceProvider();
 
             var reached = false;

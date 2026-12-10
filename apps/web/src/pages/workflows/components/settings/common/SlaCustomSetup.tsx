@@ -36,6 +36,10 @@ import {
   type SlaSettings,
   type SlaValidationErrors,
 } from '../../../utils/slaSettings'
+import {
+  slaEntriesQueryOptions,
+  slaFieldsQueryOptions,
+} from '../../../utils/slaSource'
 import SlaMasterEntryPicker from './SlaMasterEntryPicker'
 
 interface SlaCustomSetupProps {
@@ -199,16 +203,11 @@ export default function SlaCustomSetup({
   // ---- The SLA form --------------------------------------------------------
   const slaFormId = value.slaMasterId
   const { data: rawSlaFields = [] } = useQuery({
-    ...getFormFieldsQueryOptions(String(slaFormId ?? '')),
+    ...slaFieldsQueryOptions(slaFormId),
     enabled: Boolean(slaFormId),
   })
   const { data: slaEntries = [], isLoading: isEntriesLoading } = useQuery({
-    enabled: Boolean(slaFormId),
-    queryKey: ['sla-master-entries', slaFormId],
-    queryFn: async () => {
-      const response = await formApi.getFormEntries(String(slaFormId), 1, 1000)
-      return entryList(response?.data)
-    },
+    ...slaEntriesQueryOptions(slaFormId),
   })
   const slaFields = useMemo(
     () =>
@@ -591,16 +590,23 @@ export default function SlaCustomSetup({
         <InputSelect
           description='Holds the times and people for each rule.'
           error={config.slaMasterId}
-          label='Which form has your time limit rules?'
+          label='Where are your time limit rules?'
           loading={isMasterLoading}
           options={masterOptions}
-          placeholder='Select an SLA form...'
+          placeholder='Select an SLA form or table...'
           clearable
           required
           searchable
           value={
             masterOptions.find((o) => o.id === slaFormId) ??
-            (slaFormId ? { id: slaFormId, name: `Form ${slaFormId}` } : null)
+            (slaFormId
+              ? {
+                  id: slaFormId,
+                  name: slaFormId.startsWith('table:')
+                    ? 'SLA table (not available to you)'
+                    : `Form ${slaFormId}`,
+                }
+              : null)
           }
           onChange={(opt) => chooseSlaForm(opt ? String(opt.id) : null)}
         />
@@ -840,7 +846,7 @@ export default function SlaCustomSetup({
                 : 'Nothing to show until a rule applies.'}
             </Help>
           )}
-          <Help>To change these, edit the rule in the SLA form.</Help>
+          <Help>To change these, edit the rule in its SLA table or form.</Help>
           <div className='flex flex-col gap-0.5 rounded-lg border border-primary-5 bg-primary-2 px-3 py-2'>
             <span className='text-[10px] font-semibold tracking-wide text-primary-9 uppercase'>
               Example

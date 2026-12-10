@@ -141,6 +141,91 @@ public class WorkflowSlaEndToEndTests
         Assert.Equal(("Forward", (Guid?)Lead), (Assert.Single(mediator.Sent).Review, mediator.Sent[0].ActivityUserId));
     }
 
+    private static readonly Guid TableId = Guid.Parse("7ab1e000-0000-0000-0000-000000000001");
+    private static readonly Guid TableRowId = Guid.Parse("7ab1e000-0000-0000-0000-000000000002");
+
+    private static object TableSla() => new
+    {
+        mode = "advanced",
+        slaMasterId = $"table:{TableId}",
+        rules = Array.Empty<object>(),
+        notifications = new { email = true, sms = false },
+        masterFieldId = "policy_name",
+        masterEntries = new object[] { new { id = "row-1", entryId = TableRowId.ToString(), notify = true, escalate = false } },
+    };
+
+    private static Task CreateSlaTableAsync(TestDatabase database) => database.ExecuteAsync(
+        SaaSApp.Workflow.Infrastructure.Services.Tables.DataTableSchemaSql.Ensure + $$"""
+        INSERT INTO workflow.data_tables (id, tenant_id, name, source_type, columns_json) VALUES ('{{TableId}}', '{{Guid.Empty}}', 'SLA rules', 'SLA',
+            '[{"key":"policy_name","label":"Policy Name","type":"TEXT","required":true},
+              {"key":"sla_steps","label":"SLA Steps","type":"TABLE","required":true,"columns":[
+                {"key":"after","label":"After","type":"NUMBER","required":false},
+                {"key":"unit","label":"Time unit","type":"TEXT","required":false},
+                {"key":"notifyUsers","label":"Notify users","type":"TEXT","required":false},
+                {"key":"notifyGroup","label":"Notify group","type":"TEXT","required":false},
+                {"key":"notifyInitiator","label":"Notify initiator","type":"TEXT","required":false},
+                {"key":"sendBy","label":"Send by","type":"TEXT","required":false},
+                {"key":"escalateTo","label":"Escalate to","type":"TEXT","required":false},
+                {"key":"escalateUser","label":"Escalate user","type":"TEXT","required":false}]}]');
+        INSERT INTO workflow.data_table_rows (id, table_id, data) VALUES ('{{TableRowId}}', '{{TableId}}',
+            '{"policy_name":"Support","sla_steps":[
+              {"after":"1","unit":"Minutes","notifyUsers":"raja@example.com,lead@example.com","notifyInitiator":"Yes","sendBy":"Email"},
+              {"after":"30","unit":"Minutes","notifyGroup":"Sales Team","sendBy":"Email"},
+              {"after":"1","unit":"Hours","escalateTo":"User","escalateUser":"lead@example.com","sendBy":"Email"}]}');
+        """);
+
+    [Fact]
+    public async Task SlaTableRow_RunsLikeAFormEntry()
+    {
+        if (string.IsNullOrWhiteSpace(Server))
+            return;
+
+        await using var database = await TestDatabase.CreateAsync();
+        await CreateSlaTableAsync(database);
+        var mediator = new FakeMediator();
+        // No form entries: everything comes from the table.
+        var service = NewService(database, Json(TableSla()), mediator, new FakeMaster(StepFields));
+
+        await service.RunAsync();
+        Assert.Equal(
+            [1, 30, 60],
+            await database.ListAsync(
+                "SELECT round(extract(epoch FROM due_at_utc - now()) / 60)::int FROM workflow.sla_timers ORDER BY due_at_utc;",
+                r => r.GetInt32(0)));
+
+        await DueNowAsync(database);
+        await service.RunAsync();
+
+        var sent = await ReadOutboxAsync(database);
+        Assert.Equal(
+            ["lead@example.com", "raja@example.com", "starter@example.com"],
+            sent.Where(s => s.RuleId.Contains("|0|")).Select(s => s.Address).Order());
+        Assert.Equal(["member.a@example.com", "member.b@example.com"], sent.Where(s => s.RuleId.Contains("|1|")).Select(s => s.Address).Order());
+        Assert.Equal(["lead@example.com"], sent.Where(s => s.RuleId.Contains("|2|")).Select(s => s.Address));
+        Assert.Equal(("Forward", (Guid?)Lead), (Assert.Single(mediator.Sent).Review, mediator.Sent[0].ActivityUserId));
+    }
+
+    [Theory]
+    [InlineData("UPDATE workflow.data_tables SET is_deleted = true;")]
+    [InlineData("DELETE FROM workflow.data_table_rows;")]
+    [InlineData("UPDATE workflow.data_tables SET tenant_id = gen_random_uuid();")]
+    [InlineData("UPDATE workflow.data_tables SET source_type = 'MANUAL';")]
+    [InlineData("DROP TABLE workflow.data_table_rows;")]
+    public async Task SlaTableThatIsGoneOrNotThisTenants_SetsNoTimers(string change)
+    {
+        if (string.IsNullOrWhiteSpace(Server))
+            return;
+
+        await using var database = await TestDatabase.CreateAsync();
+        await CreateSlaTableAsync(database);
+        await database.ExecuteAsync(change);
+        var service = NewService(database, Json(TableSla()), new FakeMediator(), new FakeMaster(StepFields));
+
+        await service.RunAsync();
+
+        Assert.Empty(await ReadTimersAsync(database));
+    }
+
     [Fact]
     public async Task OneRow_NotifiesAndEscalates_ToDifferentPeople()
     {

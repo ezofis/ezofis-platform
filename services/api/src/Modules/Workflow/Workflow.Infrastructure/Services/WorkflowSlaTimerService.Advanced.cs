@@ -144,8 +144,7 @@ public sealed partial class WorkflowSlaTimerService
         if (ids.Count == 0 || string.IsNullOrWhiteSpace(sla.SlaMasterId))
             return result;
 
-        var found = await _formEntryService.GetEntriesAsync(sla.SlaMasterId!, string.Join(",", ids), cancellationToken);
-        foreach (var row in found.Entries ?? [])
+        foreach (var row in await LoadSlaRowsAsync(sla.SlaMasterId!, ids, cancellationToken))
         {
             if (row.TryGetValue("item_id", out var id) && id != null)
                 result[Convert.ToString(id, CultureInfo.InvariantCulture)!] = row;

@@ -1,7 +1,6 @@
 import { UnstyledButton } from '@mantine/core'
 import type {
   FormLayout,
-  FormType,
   PublishStatus,
 } from '@/pages/form-builder/store/formStore'
 import Icon from '@/components/base/icon/Icon'
@@ -11,32 +10,6 @@ import { useFormStore } from '@/pages/form-builder/store/formStore'
 import cn from '@/utils/cn'
 import ChatAgentPicker from './ChatAgentPicker'
 import MasterAccessSettings from './MasterAccessSettings'
-
-const FORM_TYPES: {
-  desc: string
-  icon: string
-  name: string
-  value: FormType
-}[] = [
-  {
-    desc: 'Processes & Automation',
-    icon: 'tabler:git-branch',
-    name: 'Workflow',
-    value: 'WORKFLOW',
-  },
-  {
-    desc: 'Surveys & Reviews',
-    icon: 'tabler:message-star',
-    name: 'Master',
-    value: 'MASTER',
-  },
-  {
-    desc: 'Extra Tabs in Workflows',
-    icon: 'tabler:file-plus',
-    name: 'Sub Form',
-    value: 'EXTRA',
-  },
-]
 
 const LAYOUT_OPTIONS: {
   desc: string
@@ -72,7 +45,6 @@ const GeneralSettings = () => {
     name,
     publishStatus,
     setDescription,
-    setFormType,
     setLayout,
     setName,
     setPublishStatus,
@@ -104,58 +76,10 @@ const GeneralSettings = () => {
         </div>
       </div>
 
-      {/* 3. Form Type Cards */}
-      <div className='space-y-2.5'>
-        <div className='flex items-center gap-2 text-13 font-medium text-gray-11'>
-          <Icon height={15} name='lucide:layers' width={15} /> Form Type
-        </div>
-        <div className='grid grid-cols-2 gap-3'>
-          {FORM_TYPES.map((t) => {
-            const active = formType === t.value
-            return (
-              <UnstyledButton
-                key={t.value}
-                className={cn(
-                  'group flex h-[90px] flex-col items-center justify-center gap-1.5 rounded-xl border p-3 text-center transition-all',
-                  active
-                    ? 'border-primary-9 bg-primary-1/60 shadow-xs ring-2 ring-primary-6/20'
-                    : 'border-gray-4 bg-transparent hover:bg-surface-hover',
-                )}
-                onClick={() => setFormType(t.value)}
-              >
-                <div
-                  className={cn(
-                    'flex size-8 items-center justify-center rounded-lg transition-transform group-hover:scale-105',
-                    active
-                      ? 'bg-primary-9 text-white shadow-xs'
-                      : 'border border-gray-4 bg-surface text-gray-8',
-                  )}
-                >
-                  <Icon height={16} name={t.icon} width={16} />
-                </div>
-                <div className='px-1'>
-                  <div
-                    className={cn(
-                      'mb-0.5 text-12 leading-none font-semibold tracking-tight uppercase',
-                      active ? 'text-primary-9' : 'text-gray-12',
-                    )}
-                  >
-                    {t.name}
-                  </div>
-                  <div className='truncate text-[10px] leading-tight font-normal text-gray-10'>
-                    {t.desc}
-                  </div>
-                </div>
-              </UnstyledButton>
-            )
-          })}
-        </div>
-      </div>
-
       {/* Master forms: who can edit the form, add entries or only view entries */}
       {formType === 'MASTER' && <MasterAccessSettings />}
 
-      {/* 4. Form Layout Cards */}
+      {/* 3. Form Layout Cards */}
       <div className='space-y-2.5'>
         <div className='flex items-center gap-2 text-13 font-medium text-gray-11'>
           <Icon height={15} name='lucide:layout-template' width={15} /> Form

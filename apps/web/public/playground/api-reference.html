@@ -3,478 +3,241 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>API Reference - API Playground</title>
+    <title>API reference - EZOFIS Developers</title>
+    <link rel="icon" href="ezofis-logo.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="theme.css?v=20261119">
-    <script src="theme.js?v=20261119"></script>
-    <link rel="stylesheet" href="css/playground-sidebar.css?v=20261119">
-    <link rel="stylesheet" href="css/playground-animations.css?v=20261119">
-    <link rel="stylesheet" href="css/playground-v6.css?v=20261119">
-    <link rel="stylesheet" href="css/playground-dark.css?v=20261119">
-    <script src="js/playground-base.js?v=20261119"></script>
-    <script src="js/playground-shell.js?v=20261119" defer></script>
-    <style>
-        .method-badge { display: inline-block; min-width: 3.6rem; text-align: center; font-size: 10px; font-weight: 700; border-radius: 4px; padding: 1px 6px; }
-        .m-get { background: #dcfce7; color: #166534; }
-        .m-post { background: #dbeafe; color: #1e40af; }
-        .m-put, .m-patch { background: #fef3c7; color: #92400e; }
-        .m-delete { background: #fee2e2; color: #991b1b; }
-        .ep-row { cursor: pointer; }
-        .ep-row:hover, .ep-row.active { background: #f3f4f6; }
-        .code-tab { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 6px 6px 0 0; color: #6b7280; }
-        .code-tab.active { background: #111827; color: #fff; }
-        .code-box { background: #111827; color: #e5e7eb; border-radius: 0 6px 6px 6px; }
-        .lookup-note { font-size: 10px; color: #6b7280; }
-    </style>
-    <!-- Prebuilt Tailwind (npm run playground:css). Last in <head>, where the Play CDN put its styles. -->
-    <link rel="stylesheet" href="css/playground-tailwind.css?v=20261207">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/dev.css?v=20261209">
 </head>
-<body class="pg-app bg-gradient-to-br from-gray-50 via-neutral-100 to-neutral-50 flex flex-col" style="height:100vh;margin:0;overflow:hidden;">
-    <nav class="bg-white shadow-md h-12 flex items-center justify-between px-6 sticky top-0 z-40">
-        <a href="index.html" class="pg-brand flex items-center gap-2.5 flex-shrink-0 min-w-0 no-underline">
-            <img src="ezofis-logo.png?v=20260721" alt="EZOFIS" class="pg-brand-logo" width="36" height="36">
-            <h1 class="pg-brand-title">API Playground</h1>
-        </a>
-        <div class="flex space-x-4 text-sm">
-            <a href="index.html" class="px-3 py-1 rounded font-semibold text-gray-700 hover:bg-gray-100">API Keys</a>
-            <a href="playground-documentation.html" class="px-3 py-1 rounded font-semibold text-gray-700 hover:bg-gray-100">Developer Docs</a>
-            <a href="usage-report.html" class="px-3 py-1 rounded font-semibold text-gray-700 hover:bg-gray-100">API Usage</a>
-        </div>
-    </nav>
-
-    <div id="toast" class="hidden fixed top-16 right-4 z-[60] toast">
-        <div class="bg-white rounded-lg shadow-xl p-3 border-l-4" id="toastContent">
-            <p id="toastMessage" class="font-medium text-sm"></p>
-        </div>
-    </div>
-
-    <div class="flex flex-1 overflow-hidden">
-        <aside id="sidebar"></aside>
-        <script src="js/playground-sidebar.js?v=20261120"></script>
-        <script>PlaygroundSidebar.mount('api-reference.html');</script>
-        <main class="flex-1 overflow-y-auto p-4">
-            <div class="max-w-7xl mx-auto">
-                <div class="mb-3">
-                    <h2 class="text-xl font-semibold text-gray-900">API Reference</h2>
-                    <p class="text-xs text-gray-600 mt-1">The public EZOFIS API. Every endpoint here works with an API key; pick one to see its inputs, try it and copy the code.</p>
-                </div>
-
-                <div class="bg-white rounded-lg shadow-md p-3 mb-4 flex flex-wrap items-end gap-3">
-                    <div class="flex-1 min-w-[16rem]">
-                        <label for="apiKey" class="block text-xs font-semibold text-gray-700 mb-1">Your API key <span class="text-red-500">*</span></label>
-                        <input type="password" id="apiKey" class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm font-mono" placeholder="pg_…" autocomplete="off">
-                        <p class="text-[11px] text-gray-500 mt-1">Used for "Try it" and the name lists. Kept only in this tab. No key yet? <a href="index.html" class="underline">Create one on API Keys</a>.</p>
-                    </div>
-                    <button type="button" id="loadBtn" class="py-2 px-4 rounded-md text-white text-sm font-medium pg-btn-primary">Load endpoints</button>
-                </div>
-
-                <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                    <div class="bg-white rounded-lg shadow-md p-3 flex flex-col" style="max-height:78vh;">
-                        <input type="search" id="filter" class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm mb-2" placeholder="Search, e.g. start or GET repositories" disabled aria-label="Search endpoints">
-                        <p id="listHint" class="text-xs text-gray-500 py-6 text-center">Loading endpoints…</p>
-                        <div id="endpointList" class="overflow-y-auto text-xs"></div>
-                    </div>
-
-                    <div class="lg:col-span-2 space-y-4">
-                        <div class="bg-white rounded-lg shadow-md p-4 space-y-3">
-                            <div id="noEndpoint" class="text-xs text-gray-500 py-8 text-center">Pick an endpoint from the list.</div>
-                            <div id="requestForm" class="hidden space-y-3">
-                                <div>
-                                    <div class="flex items-center gap-2"><span id="epMethod" class="method-badge"></span><code id="epPath" class="text-xs break-all"></code></div>
-                                    <p id="epSummary" class="text-sm font-medium text-gray-900 mt-2"></p>
-                                    <p id="epDescription" class="text-xs text-gray-600 mt-1 whitespace-pre-line"></p>
-                                </div>
-                                <div id="writeNote" class="hidden text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-md p-2.5">
-                                    <strong>This creates or changes real data</strong> in your organization, as you. It needs a read-write key.
-                                </div>
-                                <div id="paramFields" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
-                                <div id="bodyWrap" class="hidden">
-                                    <label for="bodyJson" class="block text-xs font-semibold text-gray-700 mb-1">JSON body</label>
-                                    <textarea id="bodyJson" rows="10" class="w-full border border-gray-300 rounded-md px-3 py-2 text-xs font-mono"></textarea>
-                                </div>
-                                <div id="formWrap" class="hidden space-y-2">
-                                    <p class="text-xs font-semibold text-gray-700">Form fields</p>
-                                    <div id="formFields" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
-                                </div>
-                                <button type="button" id="sendBtn" class="w-full py-2 rounded-md text-white text-sm font-medium pg-btn-primary flex items-center justify-center gap-2">
-                                    <span id="btnLabel">Try it</span>
-                                    <svg id="spinner" class="hidden h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
-                                </button>
-                                <div id="errBox" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-md p-2.5"></div>
-                            </div>
-                        </div>
-
-                        <div id="codeCard" class="hidden bg-white rounded-lg shadow-md p-4">
-                            <div class="flex items-end justify-between">
-                                <div id="codeTabs" class="flex gap-1"></div>
-                                <button type="button" id="copyCodeBtn" class="pg-plain-btn text-xs font-semibold text-gray-700 underline mb-1">Copy</button>
-                            </div>
-                            <pre id="codeOut" class="code-box p-3 text-xs overflow-auto whitespace-pre"></pre>
-                            <p class="text-[11px] text-gray-500 mt-2">The code reads your key from the <code>EZOFIS_API_KEY</code> environment variable, so it never contains the key.</p>
-                        </div>
-
-                        <div class="bg-white rounded-lg shadow-md p-4">
-                            <h3 class="text-base font-semibold text-gray-900 mb-2">Response <span id="statusBadge" class="ml-2 text-xs font-medium"></span></h3>
-                            <div id="emptyHint" class="text-gray-500 text-xs text-center py-8">Press "Try it" to see the response.</div>
-                            <pre id="response" class="hidden bg-gray-50 border rounded p-3 text-xs overflow-auto max-h-[60vh]"></pre>
-                        </div>
-                    </div>
-                </div>
+<body>
+<header id="dvHeader"></header>
+<div class="dv-body">
+    <nav id="dvNav"></nav>
+    <main class="dv-main wide">
+        <div class="page-head" style="margin-bottom:16px">
+            <div>
+                <h1>API reference</h1>
+                <p><span id="epCount">Public endpoints</span> · REST and JSON · <span class="mono small" id="baseUrl"></span></p>
             </div>
-        </main>
-    </div>
+            <div class="row">
+                <a class="btn ghost" id="openapiLink" target="_blank" rel="noopener">openapi.json</a>
+                <a class="btn ghost" id="llmsLink" target="_blank" rel="noopener">llms.txt</a>
+            </div>
+        </div>
 
-    <script src="js/playground-common.js?v=20261119"></script>
-    <script src="js/playground-session.js?v=20261119"></script>
-    <script src="js/playground-codegen.js?v=20261119"></script>
-    <script>
-    (function () {
-        const PC = window.PlaygroundCommon;
-        const PS = window.PlaygroundSession;
-        const CODE = window.PlaygroundCodegen.languages;
-        const $ = (id) => document.getElementById(id);
-        const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
-        const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
-        const LOOKUP = 'x-ezofis-lookup';
-        let spec = null;
-        let endpoints = [];
-        let current = null;
-        let codeLang = 'curl';
-        const lookupCache = {};
+        <div class="cols">
+            <div class="card ep-list">
+                <label class="search" style="margin-bottom:10px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#52525b" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <input id="filter" placeholder="Filter" aria-label="Filter"></label>
+                <div class="lbl" style="padding:4px 8px">Basics</div>
+                <a class="doc-link" href="#auth" data-doc="auth">Authentication</a>
+                <a class="doc-link" href="#errors" data-doc="errors">Errors</a>
+                <a class="doc-link" href="#limits" data-doc="limits">Rate limits</a>
+                <div id="list"><p class="small muted" style="padding:8px">Loading endpoints…</p></div>
+            </div>
 
-        PC.restoreFields();
+            <div class="card card-pad" id="doc"></div>
 
-        function resolve(schema) {
-            let s = schema;
-            for (let i = 0; i < 10 && s && s.$ref; i++) {
-                const name = s.$ref.split('/').pop();
-                s = (spec.components && spec.components.schemas && spec.components.schemas[name]) || {};
-            }
-            return s || {};
-        }
+            <div class="col-3 sticky-col">
+                <div class="card card-pad" id="side"></div>
+            </div>
+        </div>
+    </main>
+</div>
 
-        // A small example value for a schema, so the JSON body starts filled in.
-        function example(schema, depth) {
-            const s = resolve(schema);
-            if (s.example !== undefined) return s.example;
-            if (depth > 4) return null;
-            if (s.enum && s.enum.length) return s.enum[0];
-            if (s.type === 'object' || s.properties) {
-                const o = {};
-                Object.keys(s.properties || {}).forEach((k) => { o[k] = example(s.properties[k], depth + 1); });
-                return o;
-            }
-            if (s.type === 'array') return [example(s.items || {}, depth + 1)];
-            if (s.type === 'integer' || s.type === 'number') return 0;
-            if (s.type === 'boolean') return false;
-            if (s.format === 'uuid') return '00000000-0000-0000-0000-000000000000';
-            if (s.format === 'date-time') return new Date().toISOString();
-            return s.type === 'string' ? '' : null;
-        }
+<script src="js/playground-base.js?v=20261209"></script>
+<script src="js/playground-common.js?v=20261209"></script>
+<script src="js/playground-session.js?v=20261209"></script>
+<script src="js/playground-codegen.js?v=20261209"></script>
+<script src="js/dev-shell.js?v=20261209"></script>
+<script src="js/dev-endpoints.js?v=20261209"></script>
+<script>
+(function () {
+    const D = window.DevShell;
+    const $ = (id) => document.getElementById(id);
+    const esc = D.esc;
+    const LANGS = [{ id: 'curl', label: 'cURL' }, { id: 'js', label: 'Node' }, { id: 'python', label: 'Python' }, { id: 'csharp', label: 'C#' }];
+    const origin = window.location.origin;
+    let api = null;
+    let current = null;
+    let lang = 'curl';
+    let rateLimit = 60;
 
-        // ---- endpoint list ----
+    D.mount('reference');
+    $('baseUrl').textContent = origin;
+    $('openapiLink').href = D.openApiUrl;
+    $('llmsLink').href = D.llmsUrl;
+    fetch('/api/playground/info').then((r) => (r.ok ? r.json() : null)).then((info) => {
+        if (info && info.rateLimitPerMinute) rateLimit = info.rateLimitPerMinute;
+        if (location.hash === '#limits') showDoc('limits');
+    }).catch(() => { /* the default is shown */ });
 
-        async function loadEndpoints() {
-            const hint = $('listHint');
-            hint.textContent = 'Loading endpoints…';
-            hint.classList.remove('hidden');
-            $('endpointList').innerHTML = '';
-            // The list needs a sign-in or a key; the EZOFIS sign-in is used when there is one.
-            const signedIn = PS.current().state === 'signed-in';
-            if (!signedIn && !PC.savedKey() && !$('apiKey').value.trim()) {
-                hint.innerHTML = 'Enter your API key, or <a class="underline" href="' + esc(PS.signInUrl()) + '">sign in to EZOFIS</a>, to see the endpoints.';
-                return;
-            }
-            const res = signedIn ? await PS.apiFetch('/api/playground/endpoints') : await PC.apiFetch('/api/playground/endpoints');
-            if (!res.ok) {
-                hint.textContent = (res.data && (res.data.error || res.data.message)) || ('Could not load endpoints (' + res.status + ').');
-                return;
-            }
-            spec = res.data;
-            endpoints = [];
-            Object.keys(spec.paths || {}).forEach((path) => {
-                const item = spec.paths[path];
-                METHODS.forEach((m) => {
-                    if (!item[m]) return;
-                    const op = item[m];
-                    endpoints.push({
-                        method: m.toUpperCase(),
-                        path,
-                        tag: (op.tags && op.tags[0]) || 'Other',
-                        summary: op.summary || '',
-                        description: op.description || '',
-                        op,
-                        params: (item.parameters || []).concat(op.parameters || []).filter((p) => p.in === 'path' || p.in === 'query')
-                    });
-                });
-            });
-            endpoints.sort((a, b) => a.tag.localeCompare(b.tag) || a.path.localeCompare(b.path) || METHODS.indexOf(a.method.toLowerCase()) - METHODS.indexOf(b.method.toLowerCase()));
-            hint.classList.add('hidden');
-            $('filter').disabled = false;
-            renderList();
-            const wanted = new URLSearchParams(window.location.search).get('op');
-            const preset = wanted && endpoints.find((e) => (e.method + ' ' + e.path).toLowerCase() === wanted.toLowerCase());
-            if (preset) selectEndpoint(preset);
-        }
+    // ---- basics ----
 
-        function renderList() {
-            const words = $('filter').value.toLowerCase().split(/\s+/).filter(Boolean);
-            const shown = endpoints.filter((e) => {
-                const text = (e.method + ' ' + e.path + ' ' + e.tag + ' ' + e.summary).toLowerCase();
-                return words.every((w) => text.includes(w));
-            });
-            const groups = {};
-            shown.forEach((e) => { (groups[e.tag] = groups[e.tag] || []).push(e); });
-            let html = '<p class="text-[11px] text-gray-500 mb-2">' + shown.length + ' of ' + endpoints.length + ' endpoints</p>';
-            Object.keys(groups).sort().forEach((tag) => {
-                html += '<p class="font-semibold text-gray-700 mt-3 mb-1">' + esc(tag) + '</p>';
-                groups[tag].forEach((e) => {
-                    const i = endpoints.indexOf(e);
-                    html += '<div class="ep-row rounded px-1.5 py-1' + (e === current ? ' active' : '') + '" data-i="' + i + '">'
-                        + '<div class="flex items-center gap-2"><span class="method-badge m-' + e.method.toLowerCase() + '">' + e.method + '</span>'
-                        + '<span class="break-all">' + esc(e.path) + '</span></div>'
-                        + (e.summary ? '<p class="text-[11px] text-gray-500 ml-[4.1rem] truncate">' + esc(e.summary) + '</p>' : '')
-                        + '</div>';
-                });
-            });
-            $('endpointList').innerHTML = html;
-            $('endpointList').querySelectorAll('[data-i]').forEach((row) => { row.onclick = () => selectEndpoint(endpoints[+row.dataset.i]); });
-        }
+    const DOCS = {
+        auth: () => ({
+            title: 'Authentication',
+            body: '<p>Send your API key in the <span class="mono">X-API-Key</span> header on every call. The key acts as you: the same organization and permissions as your EZOFIS account.</p>'
+                + '<pre class="code" style="margin:12px 0">curl ' + esc(origin) + '/api/workflows \\\n  -H "X-API-Key: $EZOFIS_API_KEY"</pre>'
+                + '<ul style="line-height:1.7;padding-left:18px;margin:0">'
+                + '<li>Create, rotate and revoke keys on <a href="keys.html">Keys &amp; access</a>, signed in with your EZOFIS account. A key is shown once.</li>'
+                + '<li><b>View only</b> keys can only <span class="mono">GET</span>. Starting requests or uploading files needs a key that can <b>view and change</b>.</li>'
+                + '<li>Keys work only on the public endpoints listed here. Do not also send an <span class="mono">Authorization</span> header: the API refuses both together.</li>'
+                + '<li>Keep the key in the <span class="mono">EZOFIS_API_KEY</span> environment variable, never in code or a web page.</li>'
+                + '<li>AI tools connect through the MCP server instead: see <a href="connect.html">Connect an AI tool</a>.</li></ul>'
+        }),
+        errors: () => ({
+            title: 'Errors',
+            body: '<p>Errors come back as JSON with <span class="mono">error</span> and sometimes <span class="mono">message</span>.</p>'
+                + '<div class="tbl-wrap card" style="margin-top:12px"><table class="tbl"><thead><tr><th>Status</th><th>Meaning</th></tr></thead><tbody>'
+                + [['400', 'The request is not valid. Check the parameters and the body. Also: a call with both X-API-Key and Authorization.'],
+                    ['401', 'The key is unknown, revoked or expired, or its owner can no longer sign in.'],
+                    ['403', 'A view-only key on a change, an endpoint that is not public, or a permission you do not have.'],
+                    ['404', 'Not found. Check the ids in the path.'],
+                    ['429', 'Over the rate limit. Wait for the Retry-After header (seconds), then try again.'],
+                    ['5xx', 'The server could not finish the call. Try again; if it keeps failing, give EZOFIS support the time of the call.']]
+                    .map((r) => '<tr><td><span class="pill ' + (r[0] === '429' ? 'warn' : 'err') + '">' + r[0] + '</span></td><td>' + esc(r[1]) + '</td></tr>').join('')
+                + '</tbody></table></div><p class="small muted">Every call, with its status, is in <a href="logs.html">Logs &amp; usage</a>.</p>'
+        }),
+        limits: () => ({
+            title: 'Rate limits',
+            body: '<p>Each key may make <b>' + esc(rateLimit) + ' calls a minute</b>. Over that the API answers <span class="pill warn">429</span> with a <span class="mono">Retry-After</span> header: wait that many seconds and send the call again.</p>'
+                + '<p>Revoking a key or changing its owner\'s role takes effect within a minute.</p>'
+        })
+    };
 
-        // ---- inputs, with name dropdowns ----
+    function showDoc(id) {
+        const d = DOCS[id]();
+        current = null;
+        markCurrent(id);
+        $('doc').innerHTML = '<div class="crumb">Basics</div><h2 style="margin:0 0 12px;font-size:24px">' + esc(d.title) + '</h2><div class="small" style="line-height:1.6;color:#3f3f46">' + d.body + '</div>';
+        $('side').innerHTML = '<b>Try it</b><p class="small muted">Call any endpoint with your key in the Console, or let your AI tool read the docs.</p>'
+            + '<div class="stack" style="gap:8px"><a class="btn" href="console.html">Open the Console</a><a class="btn ghost" href="keys.html">Get a key</a></div>';
+    }
 
-        function inputRow(id, label, required, placeholder, opts) {
-            const o = opts || {};
-            return '<div><label for="' + id + '" class="block text-[11px] font-semibold text-gray-700 mb-0.5">' + esc(label)
-                + (required ? ' <span class="text-red-500">*</span>' : '') + '</label>'
-                + '<input ' + (o.file ? 'type="file"' : 'type="text"') + ' id="' + id + '"'
-                + (o.list ? ' list="' + id + '_list" autocomplete="off"' : '')
-                + ' class="w-full border border-gray-300 rounded-md px-2 py-1.5 text-xs font-mono" placeholder="' + esc(placeholder || '') + '">'
-                + (o.list ? '<datalist id="' + id + '_list"></datalist><p id="' + id + '_note" class="lookup-note mt-0.5">' + esc(o.note || '') + '</p>' : '')
-                + '</div>';
-        }
+    // ---- endpoints ----
 
-        function paramId(i) { return 'p_' + i; }
+    // Groups start closed: only the headings show until one is opened (a search opens the ones that match).
+    const opened = {};
 
-        function lookupOf(p) { return p[LOOKUP] || (p.schema && p.schema[LOOKUP]) || null; }
+    function renderList() {
+        const groups = api.groups($('filter').value);
+        const filtering = !!$('filter').value.trim();
+        $('list').innerHTML = groups.map((g) => {
+            const closed = !opened[g.tag] && !filtering;
+            return '<button type="button" class="ep-group" data-group="' + esc(g.tag) + '" aria-expanded="' + !closed + '" style="width:100%;border:0;background:none;cursor:pointer;text-align:left;font-family:inherit">'
+                + '<span>' + esc(g.label) + (g.hint ? '<small>' + esc(g.hint) + '</small>' : '') + '</span>'
+                + '<span class="row" style="gap:8px;flex-wrap:nowrap;flex-shrink:0"><span class="cnt">' + g.items.length + '</span>'
+                + '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="transform:rotate(' + (closed ? '0' : '180') + 'deg)"><path d="m6 9 6 6 6-6"/></svg></span></button>'
+                + (closed ? '' : g.items.map((e) => '<button type="button" class="ep" data-id="' + esc(e.id) + '"><span class="m m-' + e.method.toLowerCase() + '">' + e.method + '</span><span>' + esc(e.summary) + '</span></button>').join(''));
+        }).join('') || '<p class="small muted" style="padding:8px">Nothing matches.</p>';
+        markCurrent();
+    }
 
-        /** Fills a parameter's list path from the other inputs ("/api/repositories/{id}/items"). Null when one is still empty. */
-        function lookupPath(lookup) {
-            let missing = null;
-            const path = lookup.list.replace(/\{([^}]+)\}/g, (_, name) => {
-                const i = current.params.findIndex((p) => p.name === name);
-                const v = i >= 0 ? (($(paramId(i)) || {}).value || '').trim() : '';
-                if (!v) missing = name;
-                return encodeURIComponent(v);
-            });
-            return missing ? { missing } : { path };
-        }
+    function markCurrent(docId) {
+        document.querySelectorAll('.ep[data-id]').forEach((b) => b.setAttribute('aria-current', String(!!current && b.dataset.id === current.id)));
+        document.querySelectorAll('.doc-link').forEach((a) => a.setAttribute('aria-current', String(a.dataset.doc === docId)));
+    }
 
-        async function fillLookup(i) {
-            const p = current.params[i];
-            const lookup = lookupOf(p);
-            const note = $(paramId(i) + '_note');
-            const list = $(paramId(i) + '_list');
-            if (!lookup || !note || !list) return;
-            const target = lookupPath(lookup);
-            if (target.missing) {
-                list.innerHTML = '';
-                note.textContent = 'Choose ' + target.missing + ' first to see the names.';
-                return;
-            }
-            if (!PC.savedKey() && !$('apiKey').value.trim()) {
-                note.textContent = 'Enter your API key above to pick by name, or type an id.';
-                return;
-            }
-            note.textContent = 'Loading names…';
-            if (!lookupCache[target.path]) {
-                const res = await PC.apiFetch(target.path);
-                if (!res.ok) {
-                    note.textContent = 'Names could not be loaded (' + res.status + '). You can still type an id.';
-                    return;
-                }
-                const rows = lookup.items ? (res.data && res.data[lookup.items]) : res.data;
-                lookupCache[target.path] = (Array.isArray(rows) ? rows : PC.asList(res.data)).map((r) => ({
-                    value: String(r[lookup.value] ?? ''),
-                    label: String(r[lookup.label] ?? r[lookup.value] ?? '')
-                })).filter((r) => r.value);
-            }
-            const rows = lookupCache[target.path];
-            list.innerHTML = rows.map((r) => '<option value="' + esc(r.value) + '" label="' + esc(r.label) + '">' + esc(r.label) + '</option>').join('');
-            note.textContent = rows.length
-                ? rows.length + ' to choose from: start typing a name. The id is what is sent.'
-                : 'Nothing to choose from. You can type an id.';
-        }
+    function writeAccess(e) {
+        return e.method === 'GET' ? 'View-only key is enough' : 'Needs a key that can view and change';
+    }
 
-        function showChosenName(i) {
-            const p = current.params[i];
-            const lookup = lookupOf(p);
-            const note = $(paramId(i) + '_note');
-            if (!lookup || !note) return;
-            const target = lookupPath(lookup);
-            const rows = (target.path && lookupCache[target.path]) || [];
-            const v = $(paramId(i)).value.trim();
-            const hit = rows.find((r) => r.value === v);
-            if (hit) note.textContent = 'Selected: ' + hit.label;
-        }
-
-        function selectEndpoint(e) {
-            current = e;
-            renderList();
-            $('noEndpoint').classList.add('hidden');
-            $('requestForm').classList.remove('hidden');
-            $('codeCard').classList.remove('hidden');
-            const badge = $('epMethod');
-            badge.textContent = e.method;
-            badge.className = 'method-badge m-' + e.method.toLowerCase();
-            $('epPath').textContent = e.path;
-            $('epSummary').textContent = e.summary;
-            $('epDescription').textContent = e.description.replace(/\*\*/g, '').replace(/`/g, '');
-            $('writeNote').classList.toggle('hidden', e.method === 'GET');
-            $('errBox').classList.add('hidden');
-
-            $('paramFields').innerHTML = e.params.map((p, i) => {
-                const s = resolve(p.schema);
-                const lookup = lookupOf(p);
-                const placeholder = lookup ? 'Type a name or an id' : ((s.type || '') + (s.format ? ' ' + s.format : ''));
-                return inputRow(paramId(i), p.name + (p.in === 'query' ? ' (query)' : ''), p.required, placeholder,
-                    lookup ? { list: true, note: 'Pick by name: click the box.' } : null);
-            }).join('');
-            e.params.forEach((p, i) => {
-                if (!lookupOf(p)) return;
-                const el = $(paramId(i));
-                el.addEventListener('focus', () => fillLookup(i));
-                el.addEventListener('input', () => showChosenName(i));
-            });
-
-            const content = (e.op.requestBody && e.op.requestBody.content) || {};
-            const json = content['application/json'] || content['text/json'] || content['application/*+json'];
-            const form = content['multipart/form-data'] || content['application/x-www-form-urlencoded'];
-            $('bodyWrap').classList.toggle('hidden', !json);
-            $('bodyJson').value = json ? JSON.stringify(json.example || example(json.schema || {}, 0), null, 2) : '';
-            $('formFields').innerHTML = '';
-            $('formWrap').classList.toggle('hidden', !!json || !form);
-            if (!json && form) {
-                const props = resolve(form.schema || {}).properties || {};
-                const required = resolve(form.schema || {}).required || [];
-                $('formFields').innerHTML = Object.keys(props).map((name, i) => {
-                    const s = resolve(props[name]);
-                    const isFile = s.format === 'binary' || (s.type === 'array' && resolve(s.items || {}).format === 'binary');
-                    return inputRow('f_' + i, name, required.includes(name), s.type || '', { file: isFile });
-                }).join('');
-            }
-            renderCode();
-        }
-
-        // ---- the call ----
-
-        function formSpec() {
-            const content = ((current.op.requestBody || {}).content) || {};
-            const form = content['multipart/form-data'] || content['application/x-www-form-urlencoded'];
-            return Object.keys(resolve((form && form.schema) || {}).properties || {});
-        }
-
-        function buildCall() {
-            let path = current.path;
-            const query = new URLSearchParams();
-            const missing = [];
-            current.params.forEach((p, i) => {
-                const v = (($(paramId(i)) || {}).value || '').trim();
-                if (!v) { if (p.required) missing.push(p.name); return; }
-                if (p.in === 'path') path = path.replace('{' + p.name + '}', encodeURIComponent(v));
-                else query.append(p.name, v);
-            });
-            const qs = query.toString();
-            const url = path + (qs ? '?' + qs : '');
-            let json = null;
-            let form = null;
-            if (!$('bodyWrap').classList.contains('hidden')) json = $('bodyJson').value.trim() || null;
-            if (!$('formWrap').classList.contains('hidden')) {
-                form = [];
-                formSpec().forEach((name, i) => {
-                    const el = $('f_' + i);
-                    if (!el) return;
-                    if (el.type === 'file') Array.from(el.files || []).forEach((f) => form.push({ name, file: f.name, blob: f }));
-                    else if (el.value.trim()) form.push({ name, value: el.value.trim() });
-                });
-            }
-            return { method: current.method, path: url, url: window.location.origin + url, json, form, missing };
-        }
-
-        function renderCode() {
-            if (!current) return;
-            const call = buildCall();
-            if (call.form) call.form = call.form.map((f) => (f.blob ? { name: f.name, file: f.file } : f));
-            $('codeTabs').innerHTML = CODE.map((l) => '<button type="button" class="pg-plain-btn code-tab' + (l.id === codeLang ? ' active' : '') + '" data-lang="' + l.id + '">' + esc(l.label) + '</button>').join('');
-            $('codeTabs').querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => { codeLang = b.dataset.lang; renderCode(); }; });
-            $('codeOut').textContent = CODE.find((l) => l.id === codeLang).build(call);
-        }
-
-        async function send() {
-            const err = $('errBox');
-            err.classList.add('hidden');
-            if (!current) return;
-            if (!PC.savedKey() && !$('apiKey').value.trim()) {
-                err.innerHTML = 'Enter your API key first. No key yet? <a class="underline" href="index.html">Create one on API Keys</a>.';
-                err.classList.remove('hidden');
-                return;
-            }
-            const call = buildCall();
-            if (call.missing.length) { err.textContent = 'Required: ' + call.missing.join(', '); err.classList.remove('hidden'); return; }
-            if (call.json) {
-                try { JSON.parse(call.json); } catch (e) { err.textContent = 'The JSON body is not valid: ' + e.message; err.classList.remove('hidden'); return; }
-            }
-            if (current.method !== 'GET' && !confirm(current.method + ' ' + current.path + '\n\nThis creates or changes real data in your organization. Send it?')) return;
-
-            const options = { method: current.method };
-            if (call.json) options.body = call.json;
-            if (call.form) {
-                const fd = new FormData();
-                call.form.forEach((f) => (f.blob ? fd.append(f.name, f.blob, f.file) : fd.append(f.name, f.value)));
-                options.body = fd;
-            }
-            PC.rememberKey($('apiKey').value);
-            $('btnLabel').textContent = 'Sending…';
-            $('spinner').classList.remove('hidden');
-            const started = performance.now();
-            try {
-                const res = await PC.apiFetch(call.path, options);
-                $('emptyHint').classList.add('hidden');
-                $('response').classList.remove('hidden');
-                $('response').textContent = PC.prettyJson(res.data ?? res.text ?? '');
-                $('statusBadge').textContent = res.status + ' · ' + Math.round(performance.now() - started) + ' ms';
-                $('statusBadge').className = 'ml-2 text-xs font-medium ' + (res.ok ? 'text-green-700' : 'text-red-700');
-            } catch (e) {
-                err.textContent = e.message || String(e);
-                err.classList.remove('hidden');
-            } finally {
-                $('btnLabel').textContent = 'Try it';
-                $('spinner').classList.add('hidden');
-            }
-        }
-
-        $('loadBtn').onclick = () => { PC.rememberKey($('apiKey').value); loadEndpoints(); };
-        $('filter').oninput = renderList;
-        $('sendBtn').onclick = send;
-        $('requestForm').addEventListener('input', renderCode);
-        $('requestForm').addEventListener('change', renderCode);
-        $('copyCodeBtn').onclick = async () => {
-            try {
-                await navigator.clipboard.writeText($('codeOut').textContent);
-                PC.showToast('Code copied.');
-            } catch (e) {
-                console.warn('Playground: clipboard not available', e);
-                PC.showToast('Select the code and press Ctrl+C.', 'error');
-            }
-        };
-        loadEndpoints().catch((e) => {
-            console.error('Playground: loading endpoints failed', e);
-            $('listHint').textContent = 'Could not load endpoints.';
+    function show(e) {
+        current = e;
+        markCurrent();
+        history.replaceState(null, '', '?op=' + encodeURIComponent(e.id));
+        const params = e.params.map((p) => {
+            const s = api.resolve(p.schema);
+            return '<div class="param"><div class="param-name"><b>' + esc(p.name) + '</b> <span class="tiny muted">' + esc(api.typeOf(p.schema)) + '</span> <span class="tag">' + esc(p.in) + '</span>'
+                + (p.required ? ' <span class="req">required</span>' : '') + '</div>'
+                + '<div class="tiny muted" style="margin-top:3px">' + esc(p.description || '') + (s.example != null ? ' e.g. ' + esc(s.example) : '') + (api.lookupOf(p) ? ' You can pick it by name in the Console.' : '') + '</div></div>';
         });
-    })();
-    </script>
+        if (e.json) {
+            const s = api.resolve(e.json.schema || {});
+            const props = s.properties || {};
+            Object.keys(props).forEach((name) => {
+                const ps = api.resolve(props[name]);
+                params.push('<div class="param"><div class="param-name"><b>' + esc(name) + '</b> <span class="tiny muted">' + esc(api.typeOf(props[name])) + '</span> <span class="tag">body</span>'
+                    + ((s.required || []).includes(name) ? ' <span class="req">required</span>' : '') + '</div>'
+                    + (ps.description ? '<div class="tiny muted" style="margin-top:3px">' + esc(ps.description) + '</div>' : '') + '</div>');
+            });
+            if (!Object.keys(props).length) params.push('<div class="param"><div class="param-name"><b>body</b> <span class="tiny muted">' + esc(api.typeOf(e.json.schema)) + '</span> <span class="tag">body</span></div></div>');
+        }
+        (e.form || []).forEach((f) => {
+            params.push('<div class="param"><div class="param-name"><b>' + esc(f.name) + '</b> <span class="tiny muted">' + esc(f.type) + '</span> <span class="tag">form</span>'
+                + (f.required ? ' <span class="req">required</span>' : '') + '</div>' + (f.description ? '<div class="tiny muted" style="margin-top:3px">' + esc(f.description) + '</div>' : '') + '</div>');
+        });
+
+        const responses = Object.keys(e.responses).sort().map((code, i) => {
+            const r = e.responses[code] || {};
+            const c = r.content && (r.content['application/json'] || r.content['text/json']);
+            const value = c ? (c.example !== undefined ? c.example : (c.schema ? api.example(c.schema, 0) : null)) : null;
+            return '<details class="resp"' + (i === 0 ? ' open' : '') + '><summary><span class="pill ' + (/^2/.test(code) ? 'ok' : 'err') + '">' + esc(code) + '</span>' + esc(r.description || '') + '</summary>'
+                + (value != null ? '<pre class="code light">' + esc(JSON.stringify(value, null, 2)) + '</pre>' : '') + '</details>';
+        }).join('');
+
+        const contentType = e.json ? 'application/json' : (e.form ? 'multipart/form-data' : '');
+        $('doc').innerHTML = '<div class="crumb">' + esc(DevEndpoints.groupOf(e.tag).label) + '</div>'
+            + '<h2 style="margin:0 0 12px;font-size:24px">' + esc(e.summary) + '</h2>'
+            + '<div class="ep-path"><span class="m m-' + e.method.toLowerCase() + '">' + e.method + '</span><span>' + esc(e.path) + '</span><button type="button" class="linkbtn" id="copyPath">Copy</button></div>'
+            + (e.description ? '<p class="small" style="line-height:1.6;color:#3f3f46">' + esc(e.description) + '</p>' : '')
+            + '<div class="row" style="margin:10px 0 18px"><span class="pill ' + (e.method === 'GET' ? '' : 'warn') + '">' + esc(writeAccess(e)) + '</span>' + (contentType ? '<span class="pill">' + contentType + '</span>' : '') + '</div>'
+            + '<h3 style="font-size:16px;margin:0 0 10px">Parameters</h3>' + (params.join('') || '<p class="small muted">None.</p>')
+            + '<h3 style="font-size:16px;margin:20px 0 10px">Responses</h3>' + (responses || '<p class="small muted">Not described.</p>');
+        $('copyPath').onclick = () => D.copyText(e.method + ' ' + origin + e.path, 'Copied.');
+        renderSide();
+    }
+
+    function renderSide() {
+        const e = current;
+        const call = { method: e.method, url: origin + e.path, json: e.json ? api.bodyExample(e) : null, form: e.form ? e.form.map((f) => (f.file ? { name: f.name, file: 'invoice.pdf' } : { name: f.name, value: '…' })) : null };
+        const code = window.PlaygroundCodegen.languages.find((l) => l.id === lang).build(call);
+        const ex = api.responseExample(e);
+        $('side').innerHTML = '<div class="tabs" role="tablist">' + LANGS.map((l) => '<button type="button" role="tab" data-lang="' + l.id + '" aria-selected="' + (l.id === lang) + '">' + l.label + '</button>').join('')
+            + '<span class="tabs-end"><button type="button" class="btn-row" id="copySide">Copy</button></span></div>'
+            + '<pre class="code">' + esc(code) + '</pre>'
+            + (ex && ex.text ? '<p class="tiny muted" style="margin:14px 0 6px">Example response · ' + esc(ex.code) + '</p><pre class="code light" style="max-height:280px;overflow:auto">' + esc(ex.text) + '</pre>' : '')
+            + '<a class="btn" style="width:100%;margin-top:14px" href="console.html?op=' + encodeURIComponent(e.id) + '">Try it in Console</a>';
+        $('copySide').onclick = () => D.copyText(code, 'Code copied.');
+        $('side').querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => { lang = b.dataset.lang; renderSide(); }; });
+    }
+
+    $('list').addEventListener('click', (event) => {
+        const group = event.target.closest('[data-group]');
+        if (group) { opened[group.dataset.group] = !opened[group.dataset.group]; return renderList(); }
+        const b = event.target.closest('[data-id]');
+        if (b) { show(api.find(b.dataset.id)); if (window.innerWidth < 800) $('doc').scrollIntoView({ behavior: 'smooth' }); }
+    });
+    document.querySelectorAll('.doc-link').forEach((a) => a.addEventListener('click', (event) => {
+        event.preventDefault();
+        history.replaceState(null, '', location.pathname + '#' + a.dataset.doc);
+        showDoc(a.dataset.doc);
+    }));
+    $('filter').addEventListener('input', () => api && renderList());
+
+    async function start() {
+        const wantedDoc = (location.hash || '').slice(1);
+        showDoc(DOCS[wantedDoc] ? wantedDoc : 'auth');
+        const result = await DevEndpoints.load();
+        if (!result.api) {
+            $('list').innerHTML = '<p class="small muted" style="padding:8px">' + esc(result.error) + '</p>'
+                + (result.needsSignIn ? '<a class="btn sm" style="margin:0 8px" href="' + esc(PlaygroundSession.signInUrl()) + '">Sign in to EZOFIS</a>' : '');
+            return;
+        }
+        api = result.api;
+        $('epCount').textContent = api.endpoints.length + ' public endpoints';
+        renderList();
+        const op = new URLSearchParams(location.search).get('op');
+        if (op && api.find(op)) show(api.find(op));
+        else if (!DOCS[wantedDoc] && api.groups('').length) show(api.groups('')[0].items[0]);
+    }
+    start().catch((e) => {
+        console.error('Playground: loading endpoints failed', e);
+        $('list').innerHTML = '<p class="small muted" style="padding:8px">The endpoints could not be loaded.</p>';
+    });
+})();
+</script>
 </body>
 </html>

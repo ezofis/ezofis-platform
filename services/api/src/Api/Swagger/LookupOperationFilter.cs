@@ -14,8 +14,14 @@ public sealed class PublicApiOperationFilter : IOperationFilter
 
     public void Apply(OpenApiOperation operation, OperationFilterContext context)
     {
-        if (IsPublic(context.MethodInfo))
+        var route = PublicApiRoutes.Find(context.ApiDescription.HttpMethod, context.ApiDescription.RelativePath);
+        if (IsPublic(context.MethodInfo) || route is not null)
             operation.Extensions[Extension] = new OpenApiBoolean(true);
+        if (route is null)
+            return;
+
+        // The names are set in PlaygroundController.FilteredOpenApiJson: the XML comments are applied after this filter.
+        operation.Extensions[PublicApiRoutes.GroupExtension] = new OpenApiString(route.Toolset);
     }
 
     /// <summary>True when the action or its controller carries <see cref="PublicApiAttribute"/>.</summary>

@@ -425,3 +425,7 @@ routes:
     description: "Read the mailbox now; new mail can start requests."
     confirm_summary: "Check {mailbox.connectorName} now. New mail can start requests."
     confirm_facts: [{"as": "mailbox", "route": "GET /api/email-ingest/mailboxes/{id}"}]
+  # DataTableWebhooksController
+  - route: POST /api/data-tables/webhooks/quickbooks
+    include: false
+    reason: Called by Intuit with a signed body, not by users or agents

@@ -397,7 +397,7 @@ internal sealed class QuickBooksConnectorAdapter : ConnectorProviderAdapterBase
         string accessToken, string realmId, string masterType, int maxResults, string? extraConfigJson, CancellationToken cancellationToken = default)
     {
         var type = NormalizeEntity(masterType, MasterTypes, "Customer");
-        maxResults = Math.Clamp(maxResults, 1, 100);
+        maxResults = Math.Clamp(maxResults, 1, 1000);
         var query = $"select * from {type} maxresults {maxResults}";
         var root = await QueryAsync(accessToken, realmId, query, extraConfigJson, cancellationToken);
         var items = new List<(string, string, string?, string?, bool, string?)>();
@@ -430,7 +430,7 @@ internal sealed class QuickBooksConnectorAdapter : ConnectorProviderAdapterBase
         string accessToken, string realmId, string documentType, int maxResults, string? extraConfigJson, CancellationToken cancellationToken = default)
     {
         var type = NormalizeEntity(documentType, DocumentTypes, "Invoice");
-        maxResults = Math.Clamp(maxResults, 1, 100);
+        maxResults = Math.Clamp(maxResults, 1, 1000);
         var query = $"select * from {type} maxresults {maxResults}";
         var root = await QueryAsync(accessToken, realmId, query, extraConfigJson, cancellationToken);
         var items = new List<(string, string, string?, string?, decimal?, string?, string?, string?)>();

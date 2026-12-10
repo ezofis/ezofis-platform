@@ -673,7 +673,7 @@ export const validateSlaSettings = (
 
   if (settings.mode === 'advanced') {
     if (!settings.slaMasterId)
-      add('_config', 'slaMasterId', 'Select an SLA form')
+      add('_config', 'slaMasterId', 'Select an SLA form or table')
     else if (settings.selection) validateSelection(settings.selection, add)
     else if (!hasMasterEntry(settings) && hasLegacyAdvanced(settings)) {
       if (scope === 'workflow') validateAdvanced(settings, add, validStageIds)

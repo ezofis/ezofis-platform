@@ -540,3 +540,128 @@ internal sealed class GmailConnectorAdapter : ConnectorProviderAdapterBase
         return false;
     }
 }
+
+/// <summary>
+/// Google Sheets sign-in (scope spreadsheets.readonly + email) for tables that read a Google Sheet. The "file
+/// path" is the sheet's link or id; its first tab is returned as CSV, so tables read it like an uploaded file.
+/// </summary>
+internal sealed class GoogleSheetsConnectorAdapter : ConnectorProviderAdapterBase
+{
+    private static readonly Regex SheetIdInUrl = new(@"/spreadsheets/d/([A-Za-z0-9_-]+)", RegexOptions.Compiled);
+    private static readonly Regex BareSheetId = new(@"^[A-Za-z0-9_-]{20,}$", RegexOptions.Compiled);
+
+    public GoogleSheetsConnectorAdapter(IHttpClientFactory httpClientFactory) : base(httpClientFactory) { }
+
+    public override string ProviderCode => "GOOGLE_SHEETS";
+    public override bool SupportsFiles => true;
+    public override bool SupportsGmail => false;
+
+    public override async Task<ConnectorOAuthTokenResult> ExchangeCodeAsync(
+        ConnectorProviderConfig config, string code, CancellationToken cancellationToken = default)
+    {
+        var token = await base.ExchangeCodeAsync(config, code, cancellationToken);
+        var email = await GcpConnectorAdapter.TryGetGoogleEmailAsync(token.AccessToken, cancellationToken);
+        return token with { ExternalAccountEmail = email };
+    }
+
+    /// <summary>The spreadsheet id from a Google Sheets link (…/spreadsheets/d/{id}/…) or a bare id.</summary>
+    internal static string? ParseSpreadsheetId(string? linkOrId)
+    {
+        var value = linkOrId?.Trim() ?? string.Empty;
+        var match = SheetIdInUrl.Match(value);
+        if (match.Success)
+            return match.Groups[1].Value;
+        return BareSheetId.IsMatch(value) ? value : null;
+    }
+
+    public override async Task<(Stream Content, string ContentType, string FileName)> DownloadFileAsync(
+        string accessToken, string path, string? extraConfigJson, CancellationToken cancellationToken = default)
+    {
+        var id = ParseSpreadsheetId(path)
+            ?? throw new ArgumentException("Paste the link of a Google Sheet (https://docs.google.com/spreadsheets/d/…).");
+
+        using var client = CreateClient();
+        var metaUrl = $"https://sheets.googleapis.com/v4/spreadsheets/{id}?fields=properties.title,sheets.properties.title";
+        using var metaReq = AuthorizedGet(metaUrl, accessToken);
+        using var metaRes = await client.SendAsync(metaReq, cancellationToken);
+        var metaBody = await metaRes.Content.ReadAsStringAsync(cancellationToken);
+        if (!metaRes.IsSuccessStatusCode)
+            throw new ArgumentException(SheetError((int)metaRes.StatusCode, metaBody));
+
+        string title;
+        string? firstTab;
+        using (var meta = JsonDocument.Parse(metaBody))
+        {
+            title = meta.RootElement.TryGetProperty("properties", out var props) && props.TryGetProperty("title", out var t)
+                ? t.GetString() ?? "Google Sheet"
+                : "Google Sheet";
+            firstTab = meta.RootElement.TryGetProperty("sheets", out var sheets) && sheets.GetArrayLength() > 0
+                ? sheets[0].GetProperty("properties").GetProperty("title").GetString()
+                : null;
+        }
+
+        if (string.IsNullOrWhiteSpace(firstTab))
+            throw new InvalidOperationException("This Google Sheet has no tabs.");
+
+        // Only the first tab is read, like the first sheet of an Excel file.
+        var range = Uri.EscapeDataString($"'{firstTab.Replace("'", "''")}'");
+        var valuesUrl = $"https://sheets.googleapis.com/v4/spreadsheets/{id}/values/{range}?majorDimension=ROWS&valueRenderOption=FORMATTED_VALUE";
+        using var valuesReq = AuthorizedGet(valuesUrl, accessToken);
+        using var valuesRes = await client.SendAsync(valuesReq, cancellationToken);
+        var valuesBody = await valuesRes.Content.ReadAsStringAsync(cancellationToken);
+        if (!valuesRes.IsSuccessStatusCode)
+            throw new ArgumentException(SheetError((int)valuesRes.StatusCode, valuesBody));
+
+        var csv = new StringBuilder();
+        using (var values = JsonDocument.Parse(valuesBody))
+        {
+            if (values.RootElement.TryGetProperty("values", out var rows))
+            {
+                foreach (var row in rows.EnumerateArray())
+                {
+                    csv.AppendJoin(',', row.EnumerateArray().Select(cell => CsvCell(cell.ToString())));
+                    csv.Append('\n');
+                }
+            }
+        }
+
+        var name = Regex.Replace(title, @"[\/:*?""<>|]+", " ").Trim();
+        return (new MemoryStream(Encoding.UTF8.GetBytes(csv.ToString())), "text/csv", $"{(name.Length > 0 ? name : "Google Sheet")}.csv");
+    }
+
+    private static string CsvCell(string value) =>
+        value.IndexOfAny([',', '"', '\n', '\r']) >= 0 ? $"\"{value.Replace("\"", "\"\"")}\"" : value;
+
+    /// <summary>A plain message for a failed Sheets call, from Google's error reason.</summary>
+    private static string SheetError(int status, string body)
+    {
+        string? reason = null, message = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.TryGetProperty("error", out var error))
+            {
+                message = error.TryGetProperty("message", out var m) ? m.GetString() : null;
+                reason = error.TryGetProperty("status", out var st) ? st.GetString() : null;
+                if (error.TryGetProperty("details", out var details))
+                    foreach (var d in details.EnumerateArray())
+                        if (d.TryGetProperty("reason", out var r)) reason = r.GetString();
+            }
+        }
+        catch (JsonException) { }
+
+        if (reason is "SERVICE_DISABLED" || message?.Contains("has not been used in project", StringComparison.OrdinalIgnoreCase) == true)
+            return "The Google Sheets API is turned off for the EZOFIS Google app. Enable it in Google Cloud Console (APIs & Services > Library > Google Sheets API), wait a few minutes, then try again.";
+        if (reason is "ACCESS_TOKEN_SCOPE_INSUFFICIENT")
+            return "This Google sign-in doesn't allow reading Google Sheets. Reconnect it and tick \"See all your Google Sheets spreadsheets\" on Google's consent screen.";
+        if (message?.Contains("not supported for this document", StringComparison.OrdinalIgnoreCase) == true)
+            return "That link is an Excel file stored in Google Drive, not a Google Sheet. Open it in Google Sheets and use File > Save as Google Sheets, then paste the new link.";
+        return status switch
+        {
+            401 => "The Google sign-in has expired. Reconnect the Google Sheets connection, then try again.",
+            403 => "This Google account can't open that sheet. Share it with the account, or sign in with one that can.",
+            404 => "Google Sheet not found. Check the link.",
+            _ => $"Google Sheets request failed ({status}){(string.IsNullOrWhiteSpace(message) ? "." : $": {message}")}",
+        };
+    }
+}
