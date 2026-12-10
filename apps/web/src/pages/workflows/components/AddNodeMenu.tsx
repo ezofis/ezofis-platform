@@ -1,3 +1,4 @@
+import type { Node } from '@xyflow/react'
 import { useLingui } from '@lingui/react/macro'
 import { useReactFlow } from '@xyflow/react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -134,7 +135,7 @@ const AddNodeMenu = () => {
           sourceNode.position.x,
         )
         const newNodeId = generateId()
-        const newNode = {
+        const newNode: Node = {
           data: {
             ...initialData,
             icon: item.icon,
@@ -166,7 +167,7 @@ const AddNodeMenu = () => {
           }),
         )
         useNewStepStore.getState().add(newNodeId)
-        selectNode(newNode as any)
+        selectNode(newNode)
       }
     } else if (edgeId && position) {
       // Add new node on edge with Auto-Layout

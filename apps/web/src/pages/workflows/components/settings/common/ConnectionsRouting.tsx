@@ -539,9 +539,7 @@ function ConnectionsRoutingParts({
       .filter((n) => n.id !== node.id)
       .map((n) => ({
         id: String(n.id),
-        name: String(
-          (n.data as any)?.label || (n.data as any)?.name || `Step (${n.id})`,
-        ),
+        name: String(n.data?.label || n.data?.name || `Step (${n.id})`),
       })),
   ]
 
