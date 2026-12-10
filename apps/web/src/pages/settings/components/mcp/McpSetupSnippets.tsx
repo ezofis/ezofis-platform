@@ -41,12 +41,16 @@ export default function McpSetupSnippets({
   return (
     <section aria-label={t`Set up your coding assistant`} className='space-y-3'>
       {picked ? null : (
-        <h3 className='text-13 font-semibold text-gray-12'>{t`Set up your coding assistant`}</h3>
+        <h3 className='text-13 leading-5 font-semibold text-gray-12'>{t`Set up your coding assistant`}</h3>
       )}
-      <p className='text-12 text-gray-10'>
-        {t`1. Put your key in the ${MCP_KEY_ENV} environment variable, for example in your shell profile. Never paste the key into a project file: MCP settings files are often committed.`}
-      </p>
-      <Snippet testId='mcp-snippet-env' text={envSnippet()} />
+      <div className='space-y-1.5'>
+        <p className='text-12 text-gray-10'>
+          {picked
+            ? t`Put your key in the ${MCP_KEY_ENV} environment variable, for example in your shell profile. Never paste the key into a project file: MCP settings files are often committed.`
+            : t`1. Put your key in the ${MCP_KEY_ENV} environment variable, for example in your shell profile. Never paste the key into a project file: MCP settings files are often committed.`}
+        </p>
+        <Snippet testId='mcp-snippet-env' text={envSnippet()} />
+      </div>
       {picked ? null : (
         <>
           <p className='text-12 text-gray-10'>{t`2. Connect your assistant.`}</p>
@@ -60,8 +64,13 @@ export default function McpSetupSnippets({
           />
         </>
       )}
-      <p className='text-12 text-gray-10'>{where[client.id]}</p>
-      <Snippet testId='mcp-snippet' text={setupSnippet(client.id, serverUrl)} />
+      <div className='space-y-1.5'>
+        <p className='text-12 text-gray-10'>{where[client.id]}</p>
+        <Snippet
+          testId='mcp-snippet'
+          text={setupSnippet(client.id, serverUrl)}
+        />
+      </div>
       {picked ? null : (
         <p className='text-12 text-gray-10'>
           {t`3. Ask your assistant to call ezofis_session first. It tells the assistant who you are and which toolsets it can use.`}
@@ -71,18 +80,19 @@ export default function McpSetupSnippets({
   )
 }
 
-function Snippet({ testId, text }: { testId: string; text: string }) {
+/** One line to copy (a command or a prompt), in a grey box with its own Copy button. */
+export function Snippet({ testId, text }: { testId: string; text: string }) {
   const { t } = useLingui()
   return (
-    <div className='relative'>
+    <div className='flex items-start gap-2 rounded-lg border border-gray-4 bg-gray-2 p-2 pl-3'>
       <pre
-        className='ez-scrollbar overflow-x-auto rounded-lg border border-gray-4 bg-gray-2 p-3 pr-20 font-mono text-12 whitespace-pre text-gray-12'
+        className='ez-scrollbar min-w-0 flex-1 overflow-x-auto py-0.5 font-mono text-12 leading-5 whitespace-pre text-gray-12'
         data-testid={testId}
       >
         {text}
       </pre>
       <Button
-        className='absolute top-2 right-2'
+        className='shrink-0'
         color='gray'
         label={t`Copy`}
         size='xs'

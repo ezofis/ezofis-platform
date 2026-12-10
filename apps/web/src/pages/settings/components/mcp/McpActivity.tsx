@@ -54,11 +54,12 @@ export default function McpActivity({ onOpenAudit }: Props) {
       {activity.isLoading ? (
         <Skeleton className='h-24' />
       ) : activity.isError ? (
-        <p className='px-6 py-3 text-13 text-gray-11'>{t`Could not load the activity.`}</p>
+        <p className='px-4 py-3 text-13 text-gray-11'>{t`Could not load the activity.`}</p>
       ) : rows.length === 0 ? (
-        <p className='px-6 py-3 text-13 text-gray-10'>{t`No MCP calls yet.`}</p>
+        <p className='px-4 py-3 text-13 text-gray-10'>{t`No MCP calls yet.`}</p>
       ) : (
-        <div className='max-h-96 overflow-auto'>
+        // No inner vertical scroll: the page scrolls, so the table has no clipped rows or scrollbar gutter.
+        <div className='overflow-x-auto'>
           <Table data-testid='mcp-activity'>
             <thead>
               <tr>
@@ -74,7 +75,7 @@ export default function McpActivity({ onOpenAudit }: Props) {
                 <tr key={`${a.at}-${a.tool}-${i}`}>
                   <Td>{labels.date(a.at)}</Td>
                   <Td>{a.user}</Td>
-                  <Td className='font-mono text-12'>{a.tool}</Td>
+                  <Td>{a.tool}</Td>
                   <Td>{labels.result(a.status)}</Td>
                   <Td>{a.client || '—'}</Td>
                 </tr>

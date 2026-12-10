@@ -19,6 +19,7 @@ import Th from '@/components/base/table/Th'
 import showToast from '@/components/base/toast/showToast'
 import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import copyText from './copyText'
+import { McpActionTd, McpActionTh } from './McpActionCell'
 import { MCP_KEY_ENV, type McpClient } from './mcpModel'
 import McpRevokeButton from './McpRevokeButton'
 import McpSection from './McpSection'
@@ -267,7 +268,7 @@ export default function McpMyKeys({
       {keys.isLoading ? (
         <Skeleton className='h-24' />
       ) : keys.isError ? (
-        <div className='flex items-center gap-2 text-13 text-gray-11'>
+        <div className='flex items-center gap-2 text-12 text-gray-11'>
           <span>{t`Could not load your keys.`}</span>
           <Button
             color='gray'
@@ -278,7 +279,7 @@ export default function McpMyKeys({
           />
         </div>
       ) : rows.length === 0 ? (
-        <p className='text-13 text-gray-10'>{t`You have no MCP keys yet.`}</p>
+        <p className='text-12 text-gray-10'>{t`You have no MCP keys yet.`}</p>
       ) : (
         <div className='overflow-x-auto rounded-xl border border-gray-4'>
           <Table data-testid='mcp-my-keys'>
@@ -290,22 +291,21 @@ export default function McpMyKeys({
                 <Th>{t`Created`}</Th>
                 <Th>{t`Last used`}</Th>
                 <Th>{t`Expires`}</Th>
-                <Th />
+                <McpActionTh />
               </tr>
             </thead>
             <tbody>
               {rows.map((k) => (
                 <tr key={k.id}>
                   <Td>{k.name}</Td>
-                  <Td className='font-mono text-12'>{k.hint}</Td>
-                  <Td>
-                    <Badge
-                      color={k.scope === 'mcp' ? 'orange' : 'blue'}
-                      label={labels.scope(k.scope)}
-                    />
+                  <Td className='whitespace-nowrap'>{k.hint}</Td>
+                  <Td>{labels.scope(k.scope)}</Td>
+                  <Td className='whitespace-nowrap'>
+                    {labels.date(k.createdAt)}
                   </Td>
-                  <Td>{labels.date(k.createdAt)}</Td>
-                  <Td>{labels.date(k.lastUsedAt)}</Td>
+                  <Td className='whitespace-nowrap'>
+                    {labels.date(k.lastUsedAt)}
+                  </Td>
                   <Td>
                     {k.isExpired ? (
                       <Badge color='red' label={t`Expired`} />
@@ -313,14 +313,14 @@ export default function McpMyKeys({
                       labels.date(k.expiresAt)
                     )}
                   </Td>
-                  <Td className='text-right'>
+                  <McpActionTd>
                     <McpRevokeButton
                       busy={revoke.isPending}
                       question={t`Revoke this key?`}
                       testId={`mcp-my-revoke-${k.id}`}
                       onConfirm={() => revoke.mutate(k.id)}
                     />
-                  </Td>
+                  </McpActionTd>
                 </tr>
               ))}
             </tbody>
@@ -336,7 +336,7 @@ export default function McpMyKeys({
     <div className='space-y-3'>
       <div className='flex flex-wrap items-start justify-between gap-2'>
         <div className='min-w-0'>
-          <h3 className='text-13 font-semibold text-gray-12'>{t`Create a key`}</h3>
+          <h3 className='text-13 leading-5 font-semibold text-gray-12'>{t`Create a key`}</h3>
           <p className='text-12 text-gray-10'>{intro}</p>
         </div>
         {createButton}

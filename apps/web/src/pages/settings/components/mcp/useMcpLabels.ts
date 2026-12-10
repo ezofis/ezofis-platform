@@ -1,5 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import type { McpErrorCode, McpKeyScope, McpToolset } from '@/api/v6/mcp'
+import { formatUtcToLocalDateTime } from '@/utils/utcDate'
 
 /** Translated names and sentences shared by the MCP settings parts. */
 export default function useMcpLabels() {
@@ -22,8 +23,9 @@ export default function useMcpLabels() {
   const scope = (s: McpKeyScope) =>
     s === 'mcp' ? t`Read and write` : t`Read only`
 
+  /** The app's date and time format, e.g. 10-Dec-2026 01:06 PM, in local time. */
   const date = (value: null | string) =>
-    value ? new Date(value).toLocaleString() : t`Never`
+    formatUtcToLocalDateTime(value, t`Never`)
 
   const result = (status: number) =>
     status >= 200 && status < 300
