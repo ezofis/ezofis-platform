@@ -129,6 +129,14 @@ public sealed class RetentionBackgroundService : BackgroundService
         options.TenantAllowList.Length == 0
         || options.TenantAllowList.Any(t => Guid.TryParse(t, out var id) && id == tenantId);
 
+    /// <summary>
+    /// The tenants a pass sweeps: not those whose trial has ended (locked). Retention pauses while locked and picks up
+    /// again at the next daily run after an upgrade.
+    /// </summary>
+    internal static Task<List<(Guid Id, string Name)>> UnlockedTenantsAsync(
+        ITenantLockCheck lockCheck, List<(Guid Id, string Name)> tenants, ILogger logger, CancellationToken cancellationToken) =>
+        lockCheck.WithoutLockedAsync(tenants, t => t.Id, logger, "Folder retention", cancellationToken);
+
     internal static bool IsDue(DateTimeOffset utcNow, int runHourUtc) => utcNow.UtcDateTime.Hour >= Math.Clamp(runHourUtc, 0, 23);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -177,6 +185,8 @@ public sealed class RetentionBackgroundService : BackgroundService
                 .Where(t => IsAllowed(_options, t.Id))
                 .Select(t => (t.Id, t.Name ?? t.Id.ToString("D")))
                 .ToList();
+            tenants = await UnlockedTenantsAsync(
+                catalogScope.ServiceProvider.GetRequiredService<ITenantLockCheck>(), tenants, _logger, cancellationToken);
         }
 
         foreach (var (tenantId, tenantName) in tenants)

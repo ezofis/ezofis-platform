@@ -11,7 +11,7 @@ import InfoCard from '@/components/base/InfoCard'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputText from '@/components/base/inputs/InputText'
 import showToast from '@/components/base/toast/showToast'
-import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
+import talkToSales from '@/components/common/ask-ai/talkToSales'
 import {
   type BillTo,
   formatPlanMoney,
@@ -30,6 +30,7 @@ import {
   openPaymentTab,
   reportToAppTab,
 } from '@/features/license/checkoutTab'
+import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import cn from '@/utils/cn'
 import { openSettingsPage } from '../../helpers/settingsNavigation'
@@ -210,7 +211,11 @@ export default function PlanBilling({ onBack }: Props) {
       ? 0
       : Math.round((1 - sp.annualAmount / (sp.monthlyAmount * 12)) * 100)
   const starterTooSmall = Boolean(sp) && inUse > users
-  const trialEndText = fmtDate(lic?.termEnd ?? null)
+  // Trial ended (view only). After the nightly expiry job the license may no longer say trial, so the end date
+  // also comes from the trial status.
+  const trialEnded = useIsViewOnly()
+  const statusTrialEnd = useSandboxStore((s) => s.status?.trialEndsAtUtc)
+  const trialEndText = fmtDate(lic?.termEnd ?? statusTrialEnd ?? null)
 
   const trialDaysLeft = useMemo(() => {
     if (!isTrial || !lic?.termEnd) return null
@@ -417,16 +422,25 @@ export default function PlanBilling({ onBack }: Props) {
   const credits = sp?.credits?.toLocaleString('en-US')
   const onStarter = Boolean(lic?.isPaid) && lic?.plan === 'STARTER'
 
-  // Business and Enterprise are quoted by EZOFIS: Talk to sales opens the AI Assistant.
-  const talkToSales = useAskAIStore((s) => s.open)
+  // Business and Enterprise are quoted by EZOFIS: Talk to sales opens the AI Assistant with the question in its box.
+  const askAboutPlans = () =>
+    talkToSales(
+      t`I'd like to talk to sales about a Business or Enterprise plan.`,
+    )
+  const askAboutMoreUsers = () =>
+    talkToSales(
+      t`We need more users than Starter includes. What are our options?`,
+    )
 
   // Trial: one header-only box in the same style as the step guide, with the end date at the right.
   const daysLeft = trialDaysLeft ?? 0
-  const trialEnd = lic?.termEnd ? (
-    <span className='text-13 whitespace-nowrap text-gray-11'>
-      {t`Ends on`} <b className='font-semibold text-gray-12'>{trialEndText}</b>
-    </span>
-  ) : null
+  const trialEnd =
+    lic?.termEnd || (trialEnded && statusTrialEnd) ? (
+      <span className='text-13 whitespace-nowrap text-gray-11'>
+        {trialEnded ? t`Ended on` : t`Ends on`}{' '}
+        <b className='font-semibold text-gray-12'>{trialEndText}</b>
+      </span>
+    ) : null
   const trialLeftText =
     trialDaysLeft === null
       ? t`You are on the free trial`
@@ -434,7 +448,14 @@ export default function PlanBilling({ onBack }: Props) {
         ? t`Free trial: 1 day left`
         : t`Free trial: ${daysLeft} days left`
   // Header only: no description, so the card does not expand on click.
-  const statusBanner = isTrial ? (
+  const statusBanner = trialEnded ? (
+    <InfoCard
+      description=''
+      title={t`Your free trial has ended`}
+      trailing={trialEnd}
+      variant='warning'
+    />
+  ) : isTrial ? (
     <InfoCard description='' title={trialLeftText} trailing={trialEnd} />
   ) : null
 
@@ -594,7 +615,7 @@ export default function PlanBilling({ onBack }: Props) {
                     <button
                       className='pln-link'
                       type='button'
-                      onClick={talkToSales}
+                      onClick={askAboutMoreUsers}
                     >
                       {sp
                         ? t`Need more than ${users} users?`
@@ -710,7 +731,7 @@ export default function PlanBilling({ onBack }: Props) {
                     icon='lucide:phone'
                     label={t`Talk to sales`}
                     size='md'
-                    onClick={talkToSales}
+                    onClick={askAboutPlans}
                   />
                 </div>
                 <ul className='pln-chips'>

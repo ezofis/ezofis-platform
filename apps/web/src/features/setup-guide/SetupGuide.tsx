@@ -149,7 +149,14 @@ const SetupGuide = () => {
   )
 
   // Everything done: the guide goes away (an open panel stays on "You're all set" until closed).
-  if (!canSee || !owner || guide.owner !== owner || (!current && !guide.open))
+  // Trial ended (view only): every step creates something, so there is no guide.
+  if (
+    !canSee ||
+    !owner ||
+    status?.locked ||
+    guide.owner !== owner ||
+    (!current && !guide.open)
+  )
     return null
 
   const go = (step: SetupStep) => {

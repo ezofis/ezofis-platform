@@ -15,6 +15,7 @@ import CustomFilter, {
 } from '@/components/common/CustomFilter'
 import { DmsSetupButton } from '@/features/sandbox/ApSetupButton'
 import { useDmsSetupOffer } from '@/features/sandbox/firstSetupActions'
+import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import authUserStore from '@/stores/authUserStore'
 import type {
   DynamicRepositoryColumn,
@@ -739,7 +740,9 @@ export function FolderFilterBar({
 
   const hasActiveFilters = Object.values(activeFilters).some(Boolean)
 
-  const offerDms = useDmsSetupOffer() && !isGuestShare
+  // Trial ended (view only): Upload and Share show, disabled; no set-up offer.
+  const viewOnly = useIsViewOnly()
+  const offerDms = useDmsSetupOffer() && !isGuestShare && !viewOnly
   return (
     <CustomFilter
       activeFilters={activeFilters}
@@ -770,11 +773,12 @@ export function FolderFilterBar({
           ? [
             {
               color: 'primary' as const,
-              disabled: isBusy,
+              disabled: isBusy || viewOnly,
               icon: 'lucide:upload',
               id: 'upload',
               isIconButton: false,
               label: t`Upload`,
+              viewOnly,
               onClick: () => onUpload(),
             },
           ]
@@ -809,6 +813,7 @@ export function FolderFilterBar({
                   allowSign={false}
                   iconOnly={false}
                   triggerClassName='px-2.5 sm:px-3.5'
+                  triggerDisabled={viewOnly}
                   triggerLabel={t`Share`}
                   onShare={onShare}
                 />

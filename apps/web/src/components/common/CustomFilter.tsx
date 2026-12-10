@@ -86,6 +86,8 @@ export interface ActionButtonDef {
   node?: React.ReactNode
   tooltip?: string
   variant?: ButtonVariant
+  /** Disabled because the trial ended: hovering says why. */
+  viewOnly?: boolean
   onClick?: () => void
 }
 
@@ -95,6 +97,7 @@ export interface CustomFilterProps {
   actionButtons?: ActionButtonDef[]
   activeQuickFilters?: string[]
   addButton?: {
+    disabled?: boolean
     icon?: string
     label?: string
     tooltip?: string
@@ -1140,6 +1143,7 @@ export default function CustomFilter({
                   aria-label={btn.tooltip || btn.label || btn.id}
                   className='box-border h-8 w-8 shrink-0 rounded-md border border-[var(--border-default)] bg-surface text-gray-11 hover:bg-gray-4 hover:text-gray-12 active:scale-95'
                   color={(btn.color as any) || 'gray'}
+                  data-view-only={btn.viewOnly || undefined}
                   disabled={btn.disabled}
                   icon={btn.icon!}
                   key={btn.id}
@@ -1151,6 +1155,7 @@ export default function CustomFilter({
                 <Button
                   className='h-8 rounded-md text-[13px] font-semibold'
                   color={btn.color || 'primary'}
+                  data-view-only={btn.viewOnly || undefined}
                   disabled={btn.disabled}
                   icon={btn.iconNode ? undefined : btn.icon}
                   key={btn.id}
@@ -1186,6 +1191,8 @@ export default function CustomFilter({
                 {addButton.label ? (
                   <Button
                     color='primary'
+                    data-view-only={addButton.disabled || undefined}
+                    disabled={addButton.disabled}
                     icon={addButton.icon || 'lucide:plus'}
                     label={addButton.label}
                     size='md'
@@ -1196,6 +1203,8 @@ export default function CustomFilter({
                   <IconButton
                     ariaLabel={addButton.tooltip}
                     color='primary'
+                    data-view-only={addButton.disabled || undefined}
+                    disabled={addButton.disabled}
                     icon={addButton.icon || 'lucide:plus'}
                     size='md'
                     variant='solid'
@@ -1206,6 +1215,8 @@ export default function CustomFilter({
             ) : addButton.label ? (
               <Button
                 color='primary'
+                data-view-only={addButton.disabled || undefined}
+                disabled={addButton.disabled}
                 label={addButton.label}
                 size='md'
                 suffixIcon={addButton.icon || 'lucide:plus'}
@@ -1216,6 +1227,8 @@ export default function CustomFilter({
               <IconButton
                 ariaLabel='Add'
                 color='primary'
+                data-view-only={addButton.disabled || undefined}
+                disabled={addButton.disabled}
                 icon={addButton.icon || 'lucide:plus'}
                 size='md'
                 variant='solid'

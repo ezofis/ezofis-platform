@@ -114,7 +114,44 @@
          rendered. Neutral on purpose: white-label sites must not show an EZOFIS brand here. -->
     <div id="boot-splash">
       <div class="boot-spinner"></div>
+      <div class="bs-side">
+        <i class="bs-logo"></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      </div>
+      <div class="bs-main">
+        <div class="bs-top">
+          <i class="bs-title"></i
+          ><span
+            ><i class="bs-dot"></i><i class="bs-dot"></i><i class="bs-dot"></i
+            ><i class="bs-dot"></i><i class="bs-avatar"></i
+          ></span>
+        </div>
+        <div class="bs-page">
+          <div class="bs-head">
+            <span><i class="bs-h1"></i><i class="bs-h2"></i></span
+            ><i class="bs-select"></i>
+          </div>
+          <div class="bs-chips"><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="bs-cards"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="bs-panels"><i></i><i></i></div>
+        </div>
+      </div>
     </div>
+    <script>
+      // Signed in and opening an app page: the boot splash draws the app's outline (same shapes as
+      // AppShellSkeleton.tsx) instead of a spinner. Sign-in, white-label, onboarding, embed and portal pages keep the
+      // neutral spinner.
+      ;(function () {
+        try {
+          var publicPath =
+            /^\/(sign-|login|newuser|recover|setup|on-boarding|embed|portal|auth|msal-redirect|oauth|form-builder|workflow-builder|playground|stories)/
+          if (
+            localStorage.getItem('identity') &&
+            !publicPath.test(window.location.pathname)
+          )
+            document.getElementById('boot-splash').className = 'shell'
+        } catch (e) {}
+      })()
+    </script>
     <style>
       #boot-splash {
         /* Same box as the app's page loader (the top 60% of the screen), so the spinner does not jump. */
@@ -137,6 +174,165 @@
         border-top-color: #7c5cff;
         border-radius: 50%;
         animation: boot-spin 0.8s linear infinite;
+      }
+      #boot-splash .bs-side,
+      #boot-splash .bs-main,
+      #boot-splash.shell .boot-spinner {
+        display: none;
+      }
+      #boot-splash.shell {
+        height: 100vh;
+        align-items: stretch;
+        justify-content: flex-start;
+        background: #fff;
+      }
+      #boot-splash.shell .bs-main {
+        display: flex;
+        flex: 1;
+        min-width: 0;
+        flex-direction: column;
+      }
+      #boot-splash.shell i {
+        display: block;
+        border-radius: 6px;
+        background: #e6e6ef;
+        animation: boot-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+      }
+      .bs-side {
+        width: 56px;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        padding-top: 12px;
+        border-right: 1px solid #e6e6ef;
+      }
+      .bs-side i {
+        width: 36px;
+        height: 36px;
+      }
+      .bs-side .bs-logo {
+        width: 32px;
+        height: 32px;
+        margin-bottom: 12px;
+        border-radius: 8px;
+      }
+      @media (min-width: 1280px) {
+        #boot-splash.shell .bs-side {
+          display: flex;
+        }
+      }
+      .bs-top {
+        height: 56px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 16px;
+        border-bottom: 1px solid #e6e6ef;
+        background: #fbfbfd;
+      }
+      .bs-top span {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .bs-title {
+        width: 112px;
+        height: 14px;
+      }
+      #boot-splash.shell .bs-dot {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+      }
+      #boot-splash.shell .bs-avatar {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+      }
+      .bs-page {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        padding: 12px 16px 24px;
+      }
+      .bs-head {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .bs-head span {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .bs-h1 {
+        width: 160px;
+        height: 16px;
+      }
+      .bs-h2 {
+        width: 256px;
+        max-width: 50vw;
+        height: 12px;
+      }
+      .bs-select {
+        width: 192px;
+        max-width: 35vw;
+        height: 36px;
+      }
+      .bs-chips {
+        display: flex;
+        gap: 8px;
+      }
+      #boot-splash.shell .bs-chips i {
+        width: 96px;
+        height: 28px;
+        border-radius: 999px;
+      }
+      .bs-cards {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 16px;
+      }
+      .bs-cards i {
+        height: 96px;
+      }
+      .bs-panels {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 16px;
+      }
+      .bs-panels i {
+        min-height: 192px;
+      }
+      .bs-panels i + i {
+        display: none !important;
+      }
+      @media (min-width: 768px) {
+        .bs-cards {
+          grid-template-columns: repeat(3, 1fr);
+        }
+      }
+      @media (min-width: 1024px) {
+        .bs-panels {
+          grid-template-columns: 2fr 1fr;
+        }
+        .bs-panels i + i {
+          display: block !important;
+        }
+      }
+      @media (min-width: 1280px) {
+        .bs-cards {
+          grid-template-columns: repeat(6, 1fr);
+        }
+      }
+      @keyframes boot-pulse {
+        50% {
+          opacity: 0.5;
+        }
       }
       @keyframes boot-spin {
         to {

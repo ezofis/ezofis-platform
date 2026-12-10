@@ -193,6 +193,8 @@ const authUserStore = create<Store>()((set) => {
           sessionStorage.removeItem('itemId')
           sessionStorage.removeItem('shareAction')
           sessionStorage.removeItem('sharePermission')
+          // The trial-ended screen shows once per sign-in (TRIAL_CARD_SHOWN_KEY in features/sandbox/sandboxLocked).
+          sessionStorage.removeItem('ezofis-trial-card-shown')
         } catch {
           // ignore
         }

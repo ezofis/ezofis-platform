@@ -1,5 +1,7 @@
 /* Settings → Plan & Billing. Builds on license.css (pc-ic, lic-request, lic-keycard). */
+/* Narrow layouts follow the page's own width, not the window's: Ask AI or the sidebar beside it make it narrow too. */
 .pb-page {
+  container: plan / inline-size;
   --pbx-primary: var(--primary-9, #7b5cf5);
   --pbx-primary-600: var(--primary-10, #6a48ee);
   --pbx-primary-50: var(--primary-2, #f4f1ff);
@@ -79,7 +81,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
-@media (max-width: 640px) {
+@container plan (max-width: 600px) {
   .pb-row {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -530,14 +532,17 @@
   line-height: 18px;
   color: var(--gray-12);
 }
-@media (max-width: 640px) {
-  .pln-feats,
-  .pln-options {
-    grid-template-columns: minmax(0, 1fr);
-  }
+/* The price drops under the features once they no longer fit side by side: then it lines up on the left too. */
+@container plan (max-width: 680px) {
   .pln-price {
     align-items: flex-start;
     text-align: left;
+  }
+}
+@container plan (max-width: 480px) {
+  .pln-feats,
+  .pln-options {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -746,7 +751,7 @@
 .pln-status.warn .pln-status-foot {
   border-color: var(--orange-4);
 }
-@media (max-width: 640px) {
+@container plan (max-width: 600px) {
   .pln-status-top {
     flex-wrap: wrap;
   }
@@ -819,7 +824,7 @@
   display: flex;
   gap: 8px;
 }
-@media (max-width: 640px) {
+@container plan (max-width: 600px) {
   .pln-kv-row {
     grid-template-columns: minmax(0, 1fr);
     gap: 4px;

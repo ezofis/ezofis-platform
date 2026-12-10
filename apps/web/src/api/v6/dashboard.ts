@@ -38,7 +38,44 @@ export type V6DashboardPayload = {
   workflowId?: string | null
 }
 
-export const getDashboardData = async (payload: V6DashboardPayload) => {
+// The page's short period names, as the GET endpoint's query string needs them (enum names).
+const READ_PERIODS: Record<string, string> = {
+  fy: 'ThisYear',
+  lastmonth: 'LastMonth',
+  quarter: 'ThisQuarter',
+  thismonth: 'ThisMonth',
+  today: 'Today',
+  week: 'ThisWeek',
+}
+
+// Same filters as the POST body, as a query string for GET (read only).
+const toReadParams = (payload: V6DashboardPayload) => {
+  const period = payload.period
+    ? (READ_PERIODS[payload.period.toLowerCase()] ?? payload.period)
+    : undefined
+  return {
+    currency: payload.currency || undefined,
+    department: payload.department || undefined,
+    fromUtc: payload.fromUtc || undefined,
+    includeInvoiceDetails: payload.includeInvoiceDetails || undefined,
+    period: payload.fromUtc || payload.toUtc ? 'Custom' : period,
+    poAmountTier: payload.poAmountTier || undefined,
+    requestStatus: payload.requestStatus || undefined,
+    status: payload.status || undefined,
+    supplier: payload.supplier || undefined,
+    toUtc: payload.toUtc || undefined,
+    workflowId: payload.workflowId || undefined,
+  }
+}
+
+/**
+ * Loads the AP dashboard. `read: true` uses the GET form of the same endpoint: a trial that has ended (view only)
+ * may read but not POST, and the numbers are only a read.
+ */
+export const getDashboardData = async (
+  payload: V6DashboardPayload,
+  options?: { read?: boolean },
+) => {
   const response: {
     data: V6DashBoardItem[]
     error: string
@@ -51,12 +88,20 @@ export const getDashboardData = async (payload: V6DashboardPayload) => {
     const store = authUserStore.getState()
     const tenantId = store.session?.tenantId || ''
 
-    const { data, status } = await axiosV6({
-      data: payload,
-      headers: tenantId ? { 'X-Tenant-Id': tenantId } : undefined,
-      method: 'POST',
-      url: `/reports/ap-dashboard`,
-    })
+    const headers = tenantId ? { 'X-Tenant-Id': tenantId } : undefined
+    const { data, status } = options?.read
+      ? await axiosV6({
+          headers,
+          method: 'GET',
+          params: toReadParams(payload),
+          url: `/reports/ap-dashboard`,
+        })
+      : await axiosV6({
+          data: payload,
+          headers,
+          method: 'POST',
+          url: `/reports/ap-dashboard`,
+        })
 
     if (status !== 200 && status !== 204) {
       throw new Error('invalid status code')

@@ -53,6 +53,7 @@ public sealed class EmailIngestService : IEmailIngestService
     private readonly EmailIntakeEmlService _emailIntake;
     private readonly JobExecutionContext _jobContext;
     private readonly IOptions<EmailIngestOptions> _options;
+    private readonly ITenantLockCheck _lockCheck;
     private readonly ILogger<EmailIngestService> _logger;
 
     public EmailIngestService(
@@ -69,8 +70,10 @@ public sealed class EmailIngestService : IEmailIngestService
         EmailIntakeEmlService emailIntake,
         JobExecutionContext jobContext,
         IOptions<EmailIngestOptions> options,
+        ITenantLockCheck lockCheck,
         ILogger<EmailIngestService> logger)
     {
+        _lockCheck = lockCheck;
         _emailIntake = emailIntake;
         _tenantContext = tenantContext;
         _connectionProvider = connectionProvider;
@@ -383,8 +386,12 @@ public sealed class EmailIngestService : IEmailIngestService
              m.LastPolledAtUtc.Value.AddSeconds(ResolvePollIntervalSeconds(m.PollIntervalMinutes)) <= DateTime.UtcNow));
 
         var results = new List<EmailIngestPollResultDto>();
-        foreach (var mailbox in due)
-            results.Add(await PollMailboxAsync(mailbox.Id, cancellationToken));
+        if (due.Any())
+        {
+            var ignoreNew = await TenantLockedAsync(cancellationToken);
+            foreach (var mailbox in due)
+                results.Add(await PollMailboxCoreAsync(mailbox.Id, ignoreNew, cancellationToken));
+        }
         return results;
     }
 
@@ -407,7 +414,36 @@ public sealed class EmailIngestService : IEmailIngestService
         return result != null && result != DBNull.Value;
     }
 
-    public async Task<EmailIngestPollResultDto> PollMailboxAsync(Guid mailboxId, CancellationToken cancellationToken = default)
+    public async Task<EmailIngestPollResultDto> PollMailboxAsync(Guid mailboxId, CancellationToken cancellationToken = default) =>
+        await PollMailboxCoreAsync(mailboxId, await TenantLockedAsync(cancellationToken), cancellationToken);
+
+    /// <summary>
+    /// Trial ended (locked): emails that arrive are ignored, not queued. Checked (and logged) once per poll run, for the
+    /// Hangfire poll, Gmail push and Outlook push alike.
+    /// </summary>
+    private async Task<bool> TenantLockedAsync(CancellationToken cancellationToken) =>
+        _tenantContext.TenantId is { } tenantId
+        && await _lockCheck.SkipIfLockedAsync(tenantId, _logger, "Email pickup (new emails are ignored)", cancellationToken);
+
+    /// <summary>
+    /// While the tenant is locked: claims each email not handled yet, so it never starts a request, not even after an
+    /// upgrade. The mailbox itself is not touched (nothing is marked read). Returns how many were ignored.
+    /// </summary>
+    internal static async Task<int> IgnoreNewMessagesAsync(
+        IEnumerable<string> messageKeys, Func<string, Task<bool>> isHandled, Func<string, Task> claim)
+    {
+        var ignored = 0;
+        foreach (var key in messageKeys.Distinct(StringComparer.Ordinal))
+        {
+            if (await isHandled(key))
+                continue;
+            await claim(key);
+            ignored++;
+        }
+        return ignored;
+    }
+
+    private async Task<EmailIngestPollResultDto> PollMailboxCoreAsync(Guid mailboxId, bool ignoreNew, CancellationToken cancellationToken)
     {
         await EnsureSchemaAsync(cancellationToken);
         var mailbox = await GetMailboxAsync(mailboxId, cancellationToken)
@@ -459,6 +495,16 @@ public sealed class EmailIngestService : IEmailIngestService
                 messages = new ConnectorGmailMessageListResponse(messages.Items
                     .Where(m => m.ReceivedAtUtc is not { } received || received >= connectedUtc)
                     .ToList());
+            }
+
+            if (ignoreNew)
+            {
+                var ignored = await IgnoreNewMessagesAsync(
+                    messages.Items.Select(m => NormalizeProviderMessageId(m.Id)),
+                    key => IsMessageHandledAsync(mailboxId, key, cancellationToken),
+                    key => MarkProcessedAsync(mailboxId, key, MessageHandledSentinel, null, cancellationToken));
+                await UpdatePollStatusAsync(mailboxId, null, cancellationToken);
+                return new EmailIngestPollResultDto(mailboxId, messages.Items.Count, 0, ignored, null);
             }
 
             // Mail Connect mailboxes: every email goes in whole as .eml (archived, then tickets by

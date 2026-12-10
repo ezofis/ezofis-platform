@@ -74,6 +74,8 @@ public sealed class WorkflowSlaBackgroundService : BackgroundService
                     .ToListAsync(cancellationToken))
                 .Select(t => (t.Id, t.Name ?? t.Id.ToString("D")))
                 .ToList();
+            tenants = await UnlockedTenantsAsync(
+                catalogScope.ServiceProvider.GetRequiredService<ITenantLockCheck>(), tenants, _logger, cancellationToken);
         }
 
         foreach (var (tenantId, tenantName) in tenants)
@@ -108,6 +110,14 @@ public sealed class WorkflowSlaBackgroundService : BackgroundService
             }
         }
     }
+
+    /// <summary>
+    /// The tenants this pass visits: not those whose trial has ended (locked). Their timers are not fired while locked;
+    /// after an upgrade, timers more than <c>MaxLateMinutes</c> overdue are skipped, so missed reminders are not sent.
+    /// </summary>
+    internal static Task<List<(Guid Id, string Name)>> UnlockedTenantsAsync(
+        ITenantLockCheck lockCheck, List<(Guid Id, string Name)> tenants, ILogger logger, CancellationToken cancellationToken) =>
+        lockCheck.WithoutLockedAsync(tenants, t => t.Id, logger, "Workflow SLA", cancellationToken);
 
     /// <summary>
     /// The tenant's connection string without pooling, for the SLA work only. A pass visits every active
