@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace SaaSApp.MultiTenancy;
 
@@ -11,6 +12,8 @@ public static IServiceCollection AddMultiTenancy(this IServiceCollection service
     services.AddScoped<HttpTenantProvider>();
     services.AddScoped<ITenantProvider, AmbientTenantProvider>();
     services.AddScoped<ITenantConnectionProvider, TenantConnectionProvider>();
+    // The API replaces this with the trial lock (SandboxTenantLockCheck).
+    services.TryAddScoped<ITenantLockCheck, NoTenantLockCheck>();
     return services;
 }
 }
