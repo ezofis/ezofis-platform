@@ -32523,3 +32523,11 @@ msgstr ""
 #: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:157
 msgid "Thank you. The form is ready to review."
 msgstr ""
+
+#: src/pages/workflows/components/settings/common/AgentVersionsPanel.tsx:144
+msgid "Discard draft v{pickedNumber}?"
+msgstr ""
+
+#: src/pages/workflows/components/settings/common/AgentVersionsPanel.tsx:149
+msgid "The changes in this draft are removed, with its test runs. The live version stays as it is."
+msgstr ""

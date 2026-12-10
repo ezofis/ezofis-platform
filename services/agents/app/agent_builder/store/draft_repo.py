@@ -174,7 +174,7 @@ class DraftRepository:
                     raise NotFoundError(f"version {version_number} not found")
                 if src["state"] == "draft":
                     raise ValueError("cannot roll back to a draft; save it live or publish it instead")
-                if src["state"] == "published":
+                if src["state"] == "published" and head["state"] != "draft":
                     raise ValueError(f"version {version_number} is already the live version")
                 if head["state"] == "draft":
                     if not discard_pending_draft:
@@ -182,6 +182,13 @@ class DraftRepository:
                     await conn.execute("DELETE FROM agents.eval_run WHERE agent_version_id = $1::uuid", head["id"])  # eval_result cascades
                     await conn.execute("DELETE FROM agents.run WHERE agent_version_id = $1::uuid", head["id"])  # run_step cascades
                     await conn.execute("DELETE FROM agents.agent_version WHERE id = $1::uuid", head["id"])
+                if src["state"] == "published":  # only the draft goes: the live version stays as it is, no new version
+                    row = _row(src)
+                    assert row is not None
+                    await self._audit(conn, agent_id, action="rollback", section=None, actor=actor, actor_role=actor_role, outcome="rolled_back", note=note,
+                                      version=row, before_hash=head["content_hash"], after_hash=row["content_hash"],
+                                      detail={"rolled_back_from": version_number, "discarded_draft": True})
+                    return {"version": row, "before": head}
                 number = await conn.fetchval("SELECT COALESCE(MAX(number), 0) + 1 FROM agents.agent_version WHERE agent_id = $1::uuid", agent_id)
                 definition = _doc(src["definition"])
                 definition["version"] = number
