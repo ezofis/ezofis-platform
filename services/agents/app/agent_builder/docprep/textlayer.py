@@ -502,12 +502,22 @@ def prepare_files(files: list[dict[str, Any]], *, cache: Optional[PrepCache] = N
             emails.append(e)
         else:
             docs[pre + "file"] = _cached_read(data, name, name, str(f.get("content_type") or ""), cache, ocr)
+    _drop_email_copies(docs, emails)
     for doc_id, d in docs.items():
         d["doc_id"] = doc_id
     out: dict[str, Any] = {"documents": docs, "prepared_by": PREPARED_BY_OCR if ocr is not None else PREPARED_BY}
     if emails:
         out["email"] = emails[0] if len(emails) == 1 else emails
     return out
+
+
+def _drop_email_copies(docs: dict[str, Any], emails: list[dict[str, Any]]) -> None:
+    """A request raised from an email keeps its attachments as files of their own too, so the same bytes arrive twice: once inside
+    the .eml and once beside it. The copy beside it is left out (identical content only; the one the email lists stays)."""
+    attached = {docs[a["doc_id"]].get("content_hash") for e in emails for a in e["attachments"] if a["doc_id"] in docs} - {None}
+    for doc_id in [k for k, d in docs.items() if k == "file" or k.endswith("-file")]:
+        if docs[doc_id].get("content_hash") in attached:
+            del docs[doc_id]
 
 
 def summarize(prepared: dict[str, Any]) -> list[dict[str, Any]]:
