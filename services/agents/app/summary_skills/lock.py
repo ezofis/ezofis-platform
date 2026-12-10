@@ -103,6 +103,44 @@ def repair_json_text(text: str) -> str:
     return _re.sub(r",\s*([}\]])", r"\1", text)
 
 
+def escape_stray_quotes(text: str) -> str:
+    """Escape double quotes the model left unescaped inside a string value, e.g. ``"the subject "82 Lorne." here"``.
+
+    Inside a string, a ``"`` closes it only when the next non-space character is one JSON allows after a string
+    (``, : } ]`` or the end); any other ``"`` is part of the text and gets a backslash. Only used after a plain parse
+    failed, so valid JSON is never touched."""
+    out: list[str] = []
+    in_str = False
+    escape = False
+    n = len(text)
+    for i, ch in enumerate(text):
+        if not in_str:
+            out.append(ch)
+            if ch == '"':
+                in_str = True
+            continue
+        if escape:
+            escape = False
+            out.append(ch)
+            continue
+        if ch == "\\":
+            escape = True
+            out.append(ch)
+            continue
+        if ch == '"':
+            j = i + 1
+            while j < n and text[j] in " \t\r\n":
+                j += 1
+            if j >= n or text[j] in ",:}]":
+                in_str = False
+                out.append(ch)
+            else:
+                out.append('\\"')
+            continue
+        out.append(ch)
+    return "".join(out)
+
+
 def balance_json_text(text: str) -> str:
     in_str = False
     escape = False
@@ -151,6 +189,10 @@ def loads_json_object(content):
         repaired_block = repair_json_text(block)
         if repaired_block not in candidates:
             candidates.append(repaired_block)
+    for base in list(candidates):
+        unquoted = escape_stray_quotes(base)
+        if unquoted not in candidates:
+            candidates.append(unquoted)
     for base in list(candidates):
         balanced = balance_json_text(base)
         if balanced not in candidates:
