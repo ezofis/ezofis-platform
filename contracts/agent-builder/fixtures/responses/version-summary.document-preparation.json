@@ -444,7 +444,7 @@
     {
       "id": "DP-FIELDS",
       "severity": "warn",
-      "applies_to": "rfq",
+      "applies_to": "project_name",
       "message": "project name or customer could not be found in the documents; check the message and the specification"
     }
   ],
