@@ -363,6 +363,11 @@ async def tryapi_save_case(tenant_id: str, slug: str, session_id: str, request: 
             expected = {"values": turn.output["values"]}
     if expected is None and isinstance(answered, str):
         expected = {"decision": answered}
+    elif expected is not None and not inputs.get("form") and not decision_value(expected):
+        # The save form offers the agent's whole answer to correct. An agent that answers under a name of its own (``status``)
+        # needs that value as the decision too, or an evaluation cannot judge the case.
+        version = await store.get_version(session.version_id)
+        expected = with_routed_decision(expected, version.get("definition"))
     target = await store.find_test_set(str(agent["id"]), set_name)
     created = target is None
     if target is None:

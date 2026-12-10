@@ -193,3 +193,13 @@ def test_running_turns_are_limited_stoppable_and_time_bounded(tryc, monkeypatch)
     assert stopped["status"] == "failed" and "too long" in stopped["summary"]
     for other in ids[1:]:
         c.delete(f"{AGENT}/draft/try/{other}", headers=EDITOR)
+
+
+def test_a_saved_answer_of_a_routing_agent_carries_its_decision(tryc):
+    c = tryc()
+    t = c.post(AGENT + "/draft/try", json={"message": "alpha request"}, headers=EDITOR).json()["try"]
+    for version in c.repo.versions.values():  # an agent that answers with `status` and routes on it
+        version["definition"]["output"] = {**version["definition"]["output"], "routing": {"field": "status"}}
+    saved = c.post(f"{AGENT}/draft/try/{t['session']}/save-case", json={"name": "corrected", "expected": {"status": "partial", "note": "x"}}, headers=EDITOR)
+    assert saved.status_code == 201, saved.text
+    assert saved.json()["case"]["expected"] == {"status": "partial", "note": "x", "decision": "partial"}
