@@ -34,6 +34,7 @@ from app.agent_builder.evaluation.cases import EvalCase
 from app.agent_builder.evaluation.dev_inputs import prepare_inputs, unreadable_summary
 from app.agent_builder.evaluation.report import build_report
 from app.agent_builder.evaluation.rows import ResultRow, score_outcome
+from app.agent_builder.evaluation.scoring import with_routed_decision
 from app.agent_builder.runner.prompt import INLINE_DOCUMENT_CHARS, build_system_prompt
 
 logger = logging.getLogger("orchestrator.agent_builder.evaluation")
@@ -302,7 +303,7 @@ class EvalRunner:
                     coro: Awaitable[dict[str, Any]] = runner.run_version(version_id, inputs, correlation_id=f"eval-{eid}",
                                                                           idempotency_key=f"eval:{eid}:{case.case_id}:{repeat}")
                     env = await (asyncio.wait_for(coro, settings.run_timeout_s) if settings.run_timeout_s else coro)
-                    row = score_outcome(case, status=env["status"], outcome=env.get("outcome"), output=env.get("output"),
+                    row = score_outcome(case, status=env["status"], outcome=env.get("outcome"), output=with_routed_decision(env.get("output"), version.get("definition")),
                                         price_agnostic=settings.price_agnostic, require_totals=settings.require_totals)
                     u = env.get("usage") or {}
                     row.run_id, row.tokens_in, row.tokens_out = env.get("run_id"), u.get("tokens_in"), u.get("tokens_out")

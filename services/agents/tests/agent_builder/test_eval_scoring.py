@@ -269,3 +269,15 @@ def test_an_agent_that_answers_with_outcome_is_scored_on_it(expected):
 def test_decision_wins_over_outcome():
     assert S.decision_value({"decision": "approve", "outcome": "other"}) == "approve"
     assert S.decision_value(None) is None
+
+
+def test_an_agent_that_answers_under_its_own_name_is_scored_on_the_field_it_routes_on():
+    definition = {"output": {"routing": {"field": "status", "map": {"prepared": "READY"}}}}
+    answer = S.with_routed_decision({"status": "prepared"}, definition)
+    assert S.evaluate_qualifier({"decision": "Prepared"}, answer).metrics["decision_match"] is True
+    assert S.evaluate_qualifier({"decision": "partial"}, answer).metrics["decision_match"] is False
+    assert S.with_routed_decision({"outcome": "x", "status": "y"}, definition) == {"outcome": "x", "status": "y"}
+    nested = {"output": {"routing": {"field": "result.state"}}}
+    assert S.with_routed_decision({"result": {"state": "ok"}}, nested)["decision"] == "ok"
+    for output, spec in ((None, definition), ({"status": None}, definition), ({"status": "prepared"}, {}), ({"status": "prepared"}, None)):
+        assert S.with_routed_decision(output, spec) == output

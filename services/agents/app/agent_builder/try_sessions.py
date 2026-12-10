@@ -22,6 +22,7 @@ class Turn:
     inputs: dict[str, Any]          # what the person gave: message, fields, files
     output: Optional[dict[str, Any]]
     status: str
+    answered: Optional[str] = None  # what it decided, for a test case saved from this turn
 
 
 @dataclass

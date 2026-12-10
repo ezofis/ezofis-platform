@@ -59,6 +59,18 @@ def decision_value(d: Any) -> Any:
     return d.get("qualify") or d.get("decision") or d.get("outcome") or None
 
 
+def with_routed_decision(output: Any, definition: Optional[dict[str, Any]]) -> Any:
+    """``output`` with a ``decision`` taken from the field the agent routes on (``output.routing.field``), for agents that
+    answer under a name of their own, such as ``status``. An answer that already carries a decision is left as it is."""
+    if not isinstance(output, dict) or decision_value(output):
+        return output
+    value: Any = output
+    routing = ((definition or {}).get("output") or {}).get("routing") or {}
+    for part in str(routing.get("field") or "").split("."):
+        value = value.get(part) if isinstance(value, dict) else None
+    return {**output, "decision": value} if isinstance(value, str) and value else output
+
+
 def code_key(code: Any) -> str:
     """Normalised product code: upper-case alphanumerics only, trailing hand suffix ``LH``/``RH`` folded to ``L``/``R``."""
     c = re.sub(r"[^A-Z0-9]+", "", str(code or "").upper())
