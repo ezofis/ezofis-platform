@@ -6522,7 +6522,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       }
     },
     "/api/connector/all": {
@@ -6583,7 +6585,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       },
       "post": {
         "tags": [
@@ -6711,7 +6715,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       }
     },
     "/api/connector/oauth/authorize": {
@@ -7060,7 +7066,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       }
     },
     "/api/connector/{id}/files": {
@@ -7117,7 +7125,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       }
     },
     "/api/connector/{id}/files/upload": {
@@ -7464,7 +7474,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       }
     },
     "/api/connector/{id}/mail/messages/top": {
@@ -7658,7 +7670,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       }
     },
     "/api/connector/{id}/gmail/messages/{messageId}": {
@@ -9519,7 +9533,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/Dms/repositories/{repositoryId}/documents": {
@@ -9607,7 +9623,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/repositories/document-intelligent-agent": {
@@ -10757,7 +10775,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       }
     },
     "/api/email-ingest/activity": {
@@ -11024,7 +11044,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       },
       "post": {
         "tags": [
@@ -11150,7 +11172,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       },
       "put": {
         "tags": [
@@ -11336,7 +11360,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       }
     },
     "/api/event-logs": {
@@ -12541,7 +12567,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "forms"
       },
       "post": {
         "tags": [
@@ -12599,7 +12627,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "forms"
       }
     },
     "/api/form/{id}": {
@@ -12852,7 +12882,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "forms"
       }
     },
     "/api/form/{id}/entry/{entryId}": {
@@ -13003,7 +13035,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "forms"
       },
       "put": {
         "tags": [
@@ -13248,7 +13282,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "forms"
       },
       "get": {
         "tags": [
@@ -13356,7 +13392,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "forms"
       }
     },
     "/api/form/{id}/entry/{entryId}/permanent": {
@@ -13750,7 +13788,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "forms"
       }
     },
     "/api/form/{id}/entry/all": {
@@ -13858,7 +13898,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "forms"
       },
       "get": {
         "tags": [
@@ -14079,7 +14121,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "forms"
       },
       "put": {
         "tags": [
@@ -14293,7 +14337,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "forms"
       }
     },
     "/api/form/{id}/access": {
@@ -18912,6 +18958,30 @@
         }
       }
     },
+    "/api/playground/mcp": {
+      "get": {
+        "tags": [
+          "Playground"
+        ],
+        "summary": "Whether AI tools can connect to this organization (Sandbox or Live) through MCP: MCP is on in EZOFIS, the\r\norganization's admin switched it on (Settings › MCP), and the caller's role has \"Use MCP\". Only then does the\r\nplayground show the MCP server address.",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/playground/keys/{id}/rotate": {
       "post": {
         "tags": [
@@ -22616,7 +22686,8 @@
             "description": "OK"
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/repositories/{id}": {
@@ -22668,7 +22739,8 @@
             "description": "OK"
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       },
       "put": {
         "tags": [
@@ -23333,7 +23405,8 @@
             "description": "OK"
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/repositories/{id}/items": {
@@ -23446,7 +23519,8 @@
             "description": "OK"
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       },
       "post": {
         "tags": [
@@ -23500,7 +23574,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/repositories/{id}/items/query": {
@@ -23558,7 +23634,8 @@
             "description": "OK"
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/repositories/{id}/items/facets/{fieldName}": {
@@ -23620,7 +23697,8 @@
             "description": "OK"
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/repositories/{id}/items/{itemId}": {
@@ -23687,7 +23765,8 @@
             "description": "OK"
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       },
       "delete": {
         "tags": [
@@ -23738,7 +23817,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/repositories/{id}/items/{itemId}/related": {
@@ -25134,7 +25215,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/repositories/{id}/items/{itemId}/ticket": {
@@ -25285,7 +25368,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       },
       "post": {
         "tags": [
@@ -25354,7 +25439,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/repositories/{id}/items/{itemId}/metadata/history": {
@@ -25473,7 +25560,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/repositories/{id}/items/upload-archive": {
@@ -25820,7 +25909,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/repositories/assistant/chatbot": {
@@ -29124,7 +29215,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/ocr/static-metadata/upload": {
@@ -31336,7 +31429,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/uploadAndIndex/index/{id}/fields": {
@@ -31556,7 +31651,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/user-creation/drafts": {
@@ -37465,7 +37562,8 @@
             }
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/workflow/transaction": {
@@ -37599,7 +37697,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/workflow/listByUserId/{wId}": {
@@ -37753,7 +37853,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/{workflowId}/control-values/{controlName}": {
@@ -37972,7 +38074,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/workflow/inboxList/{id}": {
@@ -38469,7 +38573,8 @@
             }
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       },
       "put": {
         "tags": [
@@ -39122,7 +39227,8 @@
             }
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/{id}/raise-ticket": {
@@ -39207,7 +39313,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/{id}/instances": {
@@ -39263,7 +39371,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/{workflowId}/instances/{instanceId}": {
@@ -39348,7 +39458,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/{workflowId}/instances/{instanceId}/history": {
@@ -39433,7 +39545,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/{workflowId}/instances/{instanceId}/locate": {
@@ -39846,7 +39960,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/instance-count": {
@@ -39971,7 +40087,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/inbox": {
@@ -40088,7 +40206,8 @@
             }
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/sent": {
@@ -40204,7 +40323,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/completed": {
@@ -40320,7 +40441,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/by-activity": {
@@ -40604,7 +40727,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       },
       "get": {
         "tags": [
@@ -40687,7 +40812,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/{workflowId}/instances/{instanceId}/attachments": {
@@ -40915,7 +41042,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/{workflowId}/instances/{instanceId}/attachments/link": {
@@ -41009,7 +41138,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/{workflowId}/instances/{instanceId}/attachments/extract-eml": {
@@ -42055,7 +42186,8 @@
             }
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/instances/{instanceId}/reinitiate": {
@@ -42281,7 +42413,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/instances/{instanceId}/actions": {
@@ -42447,7 +42581,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/instances/next": {
