@@ -146,7 +146,7 @@
         const group = event.target.closest('[data-group]');
         if (group) { opened[group.dataset.group] = !opened[group.dataset.group]; return renderList(); }
         const ep = event.target.closest('[data-id]');
-        if (ep) select(api.find(ep.dataset.id));
+        if (ep) select(api.find(ep.dataset.id), null, true);
     });
     $('filter').addEventListener('input', () => api && renderList());
 
@@ -165,7 +165,9 @@
             + '</label>';
     }
 
-    function select(e, values) {
+    // picked: the person chose it (list or Common tasks). Only then a narrow screen scrolls to the form; the call the
+    // page opens with stays put, so the page does not jump after it loads.
+    function select(e, values, picked) {
         if (!e) return;
         current = e;
         renderList();
@@ -202,7 +204,7 @@
             el.addEventListener('input', () => showChosen(i));
         });
         renderCode();
-        if (window.innerWidth < 800) $('form').scrollIntoView({ behavior: 'smooth' });
+        if (picked && window.innerWidth < 800) $('form').scrollIntoView({ behavior: 'smooth' });
     }
 
     function lookupPath(lookup) {
@@ -368,7 +370,7 @@
         const b = e.target.closest('[data-task]');
         if (!b || !api) return;
         const ep = TASKS[b.dataset.task]();
-        if (ep) select(ep);
+        if (ep) select(ep, null, true);
         else D.toast('That call is not in the public API yet.', 'error');
     });
 
