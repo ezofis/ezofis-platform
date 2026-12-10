@@ -188,22 +188,22 @@ const TrialEndedScreen = () => {
         </div>
         <div className='sbx-acts'>
           <Button
-            className='full2 justify-center'
+            className='justify-center'
             label={t`Upgrade now`}
             size='lg'
             variant='solid'
             onClick={openUpgrade}
           />
           <Button
-            className='full2 justify-center'
+            className='justify-center'
             color='gray'
-            label={t`See what you built`}
+            label={t`Continue in view only`}
             size='lg'
             variant='outline'
             onClick={() => setOpen({ viewOnly: true })}
           />
           <small className='full2 -mt-1 text-center text-12 text-gray-10'>
-            {t`Look around. You can't create or change anything until you upgrade.`}
+            {t`You can look around, but you can't create or change anything until you upgrade.`}
           </small>
         </div>
         <div className='flex items-center justify-center gap-1 text-12 text-gray-10'>

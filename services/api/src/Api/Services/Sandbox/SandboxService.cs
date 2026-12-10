@@ -23,7 +23,7 @@ public sealed class SandboxOptions
     /// <summary>One-time "Request 7 more days".</summary>
     public int ExtensionDays { get; set; } = 7;
     /// <summary>A trial App that ended without upgrading is kept this long (view only) before deletion.</summary>
-    public int RetentionDays { get; set; } = 90;
+    public int RetentionDays { get; set; } = 30;
     /// <summary>Off when Brevo automations already send the trial reminder mails.</summary>
     public bool SendReminderEmails { get; set; } = true;
     /// <summary>Told when a customer creates a sandbox (optional).</summary>
