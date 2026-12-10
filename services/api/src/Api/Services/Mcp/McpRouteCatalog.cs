@@ -37,6 +37,12 @@ public sealed record McpRoute
     [JsonPropertyName("description")] public string? Description { get; init; }
 
     /// <summary>
+    /// True when the route is part of the public REST API (API Playground Console and reference). The manifest generator
+    /// sets it for every route of a customer area unless its toolset file says <c>public: false</c>.
+    /// </summary>
+    [JsonPropertyName("public")] public bool Public { get; init; }
+
+    /// <summary>
     /// <c>required</c> when the manifest marks the route <c>idempotency: required</c>: a write sent with an
     /// <c>Idempotency-Key</c> header is answered once and replayed for a retry (<c>IdempotencyMiddleware</c>, N-04).
     /// </summary>

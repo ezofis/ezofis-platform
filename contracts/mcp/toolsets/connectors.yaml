@@ -10,6 +10,7 @@ routes:
   # ConnectorController
   - route: POST /api/connector/{id}/gmail-push/enable
     include: true
+    public: false
     tool: connector_gmail_push_enable
     safety: live
     title: "Turn on Gmail push"
@@ -18,6 +19,7 @@ routes:
     confirm_facts: [{"as": "connector", "route": "GET /api/connector/{id}"}]
   - route: POST /api/connector
     include: true
+    public: false
     tool: connector_create
     safety: draft
     title: "Create a connector"
@@ -25,6 +27,7 @@ routes:
     secret_params: ["configJson"]
   - route: PUT /api/connector/{id}
     include: true
+    public: false
     tool: connector_update
     safety: live
     title: "Change a connector"
@@ -50,6 +53,7 @@ routes:
     description: "The outside systems that can be connected."
   - route: POST /api/connector/oauth/authorize
     include: true
+    public: false
     tool: connector_connect_start
     safety: draft
     title: "Start connecting an account"
@@ -61,6 +65,7 @@ routes:
     reason: Browser redirect target of the provider consent (anonymous)
   - route: POST /api/connector/{id}/oauth/refresh
     include: true
+    public: false
     tool: connector_refresh
     safety: live
     title: "Refresh a connection"
@@ -69,6 +74,7 @@ routes:
     confirm_facts: [{"as": "connector", "route": "GET /api/connector/{id}"}]
   - route: POST /api/connector/{id}/disconnect
     include: true
+    public: false
     tool: connector_disconnect
     safety: live
     title: "Disconnect"
@@ -96,6 +102,7 @@ routes:
     reason: Streams the file; replaced by `file_download_link` with target `connector_file`
   - route: GET /api/connector/{id}/mail/summary
     include: true
+    public: false
     tool: connector_mail_summary
     safety: read
     title: "Mailbox counts"
@@ -115,6 +122,7 @@ routes:
     untrusted_paths: ["items[].subject", "items[].from", "items[].snippet", "items[].bodyText", "items[].bodyHtml"]
   - route: GET /api/connector/{id}/mail/messages/top
     include: true
+    public: false
     tool: connector_mail_top
     safety: read
     title: "Newest mail message"
@@ -135,6 +143,7 @@ routes:
     reason: Old alias of `/api/connector/{id}/mail/messages/{messageId}`; one tool
   - route: POST /api/connector/{id}/mail/messages/{messageId}/read
     include: true
+    public: false
     tool: connector_mail_mark_read
     safety: live
     title: "Mark mail as read"
@@ -153,6 +162,7 @@ routes:
     reason: Streams; replaced by `file_download_link` with target `mail_attachment`
   - route: GET /api/connector/{id}/quickbooks/masters
     include: true
+    public: false
     tool: connector_quickbooks_masters
     safety: read
     title: "QuickBooks lists"
@@ -160,6 +170,7 @@ routes:
     untrusted_paths: ["items"]
   - route: GET /api/connector/{id}/quickbooks/documents
     include: true
+    public: false
     tool: connector_quickbooks_documents
     safety: read
     title: "QuickBooks documents"
@@ -167,6 +178,7 @@ routes:
     untrusted_paths: ["items"]
   - route: GET /api/connector/{id}/hana/purchase-orders
     include: true
+    public: false
     tool: connector_hana_purchase_orders
     safety: read
     title: "HANA purchase orders"
@@ -177,6 +189,7 @@ routes:
     reason: POST twin; one tool
   - route: POST /api/connector/{id}/hana/purchase-orders/match
     include: true
+    public: false
     tool: connector_hana_po_match
     safety: live
     title: "Match a HANA purchase order"
@@ -185,6 +198,7 @@ routes:
     confirm_facts: [{"as": "connector", "route": "GET /api/connector/{id}"}]
   - route: POST /api/connector/{id}/sap/purchase-orders/lookup
     include: true
+    public: false
     tool: connector_sap_po_lookup
     safety: read
     title: "Look up a SAP purchase order"
@@ -192,6 +206,7 @@ routes:
     untrusted_paths: ["purchaseOrder"]
   - route: POST /api/connector/{id}/quickbooks/purchase-orders/lookup
     include: true
+    public: false
     tool: connector_quickbooks_po_lookup
     safety: read
     title: "Look up a QuickBooks purchase order"
@@ -199,6 +214,7 @@ routes:
     untrusted_paths: ["purchaseOrder"]
   - route: POST /api/connector/{id}/sap/purchase-orders/live-lookup
     include: true
+    public: false
     tool: connector_sap_po_live_lookup
     safety: read
     title: "Look up a purchase order live in SAP"
@@ -207,6 +223,7 @@ routes:
     untrusted_paths: ["purchaseOrder"]
   - route: POST /api/connector/{id}/sap/purchase-orders/sample
     include: true
+    public: false
     tool: connector_sap_po_sample
     safety: read
     title: "Sample SAP purchase orders"
@@ -237,6 +254,7 @@ routes:
     reason: Inbound call from a mail provider or webhook sender (anonymous, own secret)
   - route: POST /api/email-ingest/watchfox/connect
     include: true
+    public: false
     tool: email_watch_connect_start
     safety: draft
     title: "Start connecting a mailbox to watch"
@@ -250,6 +268,7 @@ routes:
     reason: Inbound call from a mail provider or webhook sender (anonymous, own secret)
   - route: GET /api/email-ingest/webhook/workflows/{workflowId}
     include: true
+    public: false
     tool: email_webhook_info
     safety: read
     title: "Email webhook"
@@ -260,12 +279,14 @@ routes:
       it in the app"
   - route: GET /api/email-ingest/workflows/{workflowId}/email-settings
     include: true
+    public: false
     tool: email_settings_get
     safety: read
     title: "Email settings of a workflow"
     description: "How incoming email becomes requests in a workflow."
   - route: PUT /api/email-ingest/workflows/{workflowId}/email-settings
     include: true
+    public: false
     tool: email_settings_set
     safety: live
     title: "Change email settings"
@@ -273,6 +294,7 @@ routes:
     confirm_summary: "Change the email settings of workflow {workflowId}: tickets {ticketMode|unchanged}. It applies to the next email."
   - route: DELETE /api/email-ingest/webhook/workflows/{workflowId}/key
     include: true
+    public: false
     tool: email_webhook_disable
     safety: live
     title: "Turn off the email webhook"
@@ -280,12 +302,14 @@ routes:
     confirm_summary: "Turn off the email webhook of workflow {workflowId}. Mail sent to it is no longer accepted."
   - route: GET /api/email-ingest/watchfox/types
     include: true
+    public: false
     tool: email_watch_types
     safety: read
     title: "Watch types"
     description: "What a mailbox watch can look for."
   - route: GET /api/email-ingest/watchfox/workflows/{workflowId}/watches
     include: true
+    public: false
     tool: email_watches
     safety: read
     title: "Mailbox watches"
@@ -293,6 +317,7 @@ routes:
     untrusted_paths: ["watches"]
   - route: PATCH /api/email-ingest/watchfox/watches/{id}
     include: true
+    public: false
     tool: email_watch_update
     safety: live
     title: "Change a watch"
@@ -300,6 +325,7 @@ routes:
     confirm_summary: "Change what watch {id} looks for: {types}."
   - route: POST /api/email-ingest/watchfox/watches/{id}/pause
     include: true
+    public: false
     tool: email_watch_pause
     safety: live
     title: "Pause a watch"
@@ -307,6 +333,7 @@ routes:
     confirm_summary: "Pause watch {id}. New mail does not start requests until it is resumed."
   - route: POST /api/email-ingest/watchfox/watches/{id}/resume
     include: true
+    public: false
     tool: email_watch_resume
     safety: live
     title: "Resume a watch"
@@ -314,6 +341,7 @@ routes:
     confirm_summary: "Resume watch {id} (catch up on missed mail: {catchUp|no})."
   - route: POST /api/email-ingest/watchfox/watches/{id}/reconnect
     include: true
+    public: false
     tool: email_watch_reconnect
     safety: live
     title: "Reconnect a watch"
@@ -322,6 +350,7 @@ routes:
     hide_params: ["redirectUrl"]
   - route: DELETE /api/email-ingest/watchfox/watches/{id}
     include: true
+    public: false
     tool: email_watch_delete
     safety: destructive
     title: "Delete a watch"
@@ -329,6 +358,7 @@ routes:
     confirm_summary: "Delete watch {id}. Its mailbox stops starting requests; the history is kept."
   - route: POST /api/email-ingest/watchfox/watches
     include: true
+    public: false
     tool: email_watch_create
     safety: live
     title: "Watch a mailbox for a workflow"
@@ -336,6 +366,7 @@ routes:
     confirm_summary: "Watch connection {connectionId} for workflow {workflowId}. New mail starts requests at once."
   - route: POST /api/email-ingest/intake/mailboxes
     include: true
+    public: false
     tool: email_intake_connect
     safety: live
     title: "Connect mail intake"
@@ -351,6 +382,7 @@ routes:
     untrusted_paths: ["[].subject", "[].from", "[].error"]
   - route: GET /api/email-ingest/activity
     include: true
+    public: false
     tool: email_activity_all
     safety: read
     title: "Email activity"
@@ -358,6 +390,7 @@ routes:
     untrusted_paths: ["[].subject", "[].from", "[].error"]
   - route: GET /api/email-ingest/workflows/{workflowId}/activity/detail
     include: true
+    public: false
     tool: email_activity_detail
     safety: read
     title: "One incoming email"
@@ -368,6 +401,7 @@ routes:
     reason: Streams the .eml file; replaced by `file_download_link` with target `email_eml`
   - route: POST /api/email-ingest/workflows/{workflowId}/activity/reprocess
     include: true
+    public: false
     tool: email_reprocess
     safety: live
     title: "Process an email again"
@@ -375,6 +409,7 @@ routes:
     confirm_summary: "Process email {folder|(latest)} of workflow {workflowId} again. This can start new requests."
   - route: GET /api/email-ingest/intake/mailboxes
     include: true
+    public: false
     tool: email_intake_mailboxes
     safety: read
     title: "Intake mailboxes"
@@ -396,6 +431,7 @@ routes:
     untrusted_paths: ["lastError"]
   - route: POST /api/email-ingest/mailboxes
     include: true
+    public: false
     tool: mailbox_create
     safety: live
     title: "Add an intake mailbox"
@@ -403,6 +439,7 @@ routes:
     confirm_summary: "Read the mailbox of connector {connectorId} and start requests in workflow {workflowId} (enabled: {isEnabled|yes})."
   - route: PUT /api/email-ingest/mailboxes/{id}
     include: true
+    public: false
     tool: mailbox_update
     safety: live
     title: "Change an intake mailbox"
@@ -411,6 +448,7 @@ routes:
     confirm_facts: [{"as": "mailbox", "route": "GET /api/email-ingest/mailboxes/{id}"}]
   - route: DELETE /api/email-ingest/mailboxes/{id}
     include: true
+    public: false
     tool: mailbox_delete
     safety: destructive
     title: "Delete an intake mailbox"

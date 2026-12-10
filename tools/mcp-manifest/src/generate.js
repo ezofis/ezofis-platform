@@ -30,8 +30,12 @@ export const DENY_WORDS = ['blob', 'schema', 'hangfire', 'tenantid', 'connection
 const BLOCKED = [/^\/api\/auth(\/|$)/, /^\/api\/admin(\/|$)/, /^\/api\/signup(\/|$)/, /^\/hangfire/, /^\/swagger/];
 const BLOCKED_KEYS = new Set(['POST /api/playground/keys']);
 const NAME = /^[a-z][a-z0-9_]*$/;
+// The customer areas of the public REST API (API Playground Console and reference). An included route of these toolsets is
+// public by default, so a new MCP tool or agent function shows up there on its own; `public: false` keeps one private.
+// Other toolsets (account, admin) are never public.
+const PUBLIC_TOOLSETS = new Set(['requests', 'workflow_design', 'documents', 'forms', 'connectors', 'reports', 'sign', 'portals', 'agents']);
 const ENTRY_KEYS = new Set([
-  'route', 'include', 'reason', 'tool', 'tools', 'source', 'safety', 'title', 'description', 'confirm_summary',
+  'route', 'include', 'reason', 'tool', 'tools', 'source', 'safety', 'title', 'description', 'confirm_summary', 'public',
   'confirm_facts', 'idempotency', 'hide_params', 'rename_params', 'lookup', 'poll', 'open_world', 'tags', 'uses_model_tokens',
   'untrusted_paths', 'live_check', 'etag_input', 'secret_params',
 ]);
@@ -188,6 +192,16 @@ function inputOf(found, entry, resolver, errors, where) {
   return { inputSchema, params, body };
 }
 
+// { public: true } when the route belongs in the public REST API: a customer area, unless the entry says `public: false`.
+// A public route needs a title, which names it in the Playground.
+function publicOf(e, toolset, where, title, errors) {
+  if (e.public !== undefined && typeof e.public !== 'boolean') errors.push(`${where}: "public" must be true or false`);
+  if (e.public === true && !PUBLIC_TOOLSETS.has(toolset)) errors.push(`${where}: only the customer areas (${[...PUBLIC_TOOLSETS].join(', ')}) can be public`);
+  if (!PUBLIC_TOOLSETS.has(toolset) || e.public === false) return {};
+  if (!title) errors.push(`${where}: a public route needs a "title" (it names the call in the API Playground), or set public: false`);
+  return { public: true };
+}
+
 function annotationsOf(title, safety, method, openWorld) {
   const a = { title, readOnlyHint: safety === 'read' };
   a.destructiveHint = ['draft_or_live', 'live_if', 'live', 'destructive'].includes(safety);
@@ -306,8 +320,10 @@ export function run(root = findRoot()) {
       if (e.poll !== undefined && !(typeof e.poll === 'string' && NAME.test(e.poll))) errors.push(`${where}: "poll" is the job kind this status route reports on (for example evaluation)`);
       // The first tool's title names the route in the public API reference; several tools share some routes.
       const first = abTools.get([...names].sort()[0]);
-      const named = names.length === 1 && first ? { title: first.title, description: String(first.description ?? '').trim() } : {};
-      if (ready && worst >= 0) routes.push({ method: route.method, route: found.path, safety: SAFETY[worst], toolset: ts, tools: [...names].sort(), ...(e.poll ? { poll: true } : {}), ...named });
+      const named = e.title ? { title: e.title, description: String(e.description ?? '').trim() }
+        : names.length === 1 && first ? { title: first.title, description: String(first.description ?? '').trim() } : {};
+      const pub = publicOf(e, ts, where, named.title, errors);
+      if (ready && worst >= 0) routes.push({ method: route.method, route: found.path, safety: SAFETY[worst], toolset: ts, tools: [...names].sort(), ...(e.poll ? { poll: true } : {}), ...named, ...pub });
       continue;
     }
     // Hand-built tools (services/mcp/src/guided/): the route is allowed to keys, the tool itself is not generated.
@@ -322,7 +338,8 @@ export function run(root = findRoot()) {
       }
       // An optional title and description name the route in the public API reference.
       const named = e.title ? { title: e.title, description: String(e.description ?? '').trim() } : {};
-      if (ready && SAFETY.includes(e.safety) && Array.isArray(names)) routes.push({ method: found.method, route: found.path, safety: e.safety, toolset: ts, tools: [...names].sort(), ...named });
+      const pub = publicOf(e, ts, where, named.title, errors);
+      if (ready && SAFETY.includes(e.safety) && Array.isArray(names)) routes.push({ method: found.method, route: found.path, safety: e.safety, toolset: ts, tools: [...names].sort(), ...named, ...pub });
       continue;
     }
     if (e.source !== undefined) errors.push(`${where}: unknown source "${e.source}" (agent-builder or guided)`);
@@ -420,7 +437,7 @@ export function run(root = findRoot()) {
       _meta: { 'ezofis/mcp': meta },
     });
     // title and description also name the route in the public API reference (API Playground).
-    routes.push({ method: found.method, route: found.path, safety: e.safety, toolset: ts, tools: [e.tool], ...(e.poll ? { poll: true } : {}), ...(e.idempotency === 'required' ? { idempotency: 'required' } : {}), title: e.title, description: String(e.description).trim() });
+    routes.push({ method: found.method, route: found.path, safety: e.safety, toolset: ts, tools: [e.tool], ...(e.poll ? { poll: true } : {}), ...(e.idempotency === 'required' ? { idempotency: 'required' } : {}), title: e.title, description: String(e.description).trim(), ...publicOf(e, ts, where, e.title, errors) });
   }
 
   // 3. The Agent Builder contract tools, merged unchanged (plus the common _meta) into the agents toolset. Aliases (`alias_of`, e.g.

@@ -242,6 +242,19 @@ test('idempotency: required reaches routes.json, so the API can replay a retried
   assert.equal(result.routes.routes.find((r) => r.route === '/api/Things').idempotency, undefined);
 });
 
+test('public: a new route of a customer area is public by default; public: false keeps it private', () => {
+  const result = run(fixture({ manifest: (m) => { m.routes[1].public = false; return m; } }));
+  assert.deepEqual(result.errors, []);
+  const byRoute = Object.fromEntries(result.routes.routes.map((r) => [r.route, r]));
+  // No public key at all: it shows up in the API Playground on its own.
+  assert.equal(byRoute['/api/Things'].public, true);
+  assert.equal(byRoute['/api/Things/{id}/share'].public, undefined);
+});
+
+test('public must be true or false', () => {
+  has(errorsOf(fixture({ manifest: (m) => { m.routes[0].public = 'yes'; return m; } })), '"public" must be true or false');
+});
+
 test('confirm_summary may use read facts and dotted inputs, but not unknown names', () => {
   const ok = run(fixture({
     manifest: (m) => {
