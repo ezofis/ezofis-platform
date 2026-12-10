@@ -1,89 +1,96 @@
 import type { Node } from '@xyflow/react'
-import type { ReactNode } from 'react'
 import { useLingui } from '@lingui/react/macro'
-import { useEdges } from '@xyflow/react'
+import { useQuery } from '@tanstack/react-query'
+import { useEdges, useNodes } from '@xyflow/react'
 import { useRef, useState } from 'react'
+import { listEmailIntakeMailboxes } from '@/api/v6/emailIntake'
+import Badge from '@/components/base/Badge'
+import Icon from '@/components/base/icon/Icon'
+import {
+  getNodeToolType,
+  NODE_TOOL_TYPE,
+} from '@/pages/workflows/utils/nodeToolTypes'
+import cn from '@/utils/cn'
 import type { PanelChrome, PanelIssue, PanelTab } from '../panel-shell/types'
-import { useSamplePreviewOn } from '../../stores/useSamplePreviewStore'
-import { SamplePreviewSwitch } from '../agent/SamplePreviews'
 import NodePanelShell from '../panel-shell/NodePanelShell'
 import PanelCard from '../panel-shell/PanelCard'
 import PlainWords from '../panel-shell/PlainWords'
 import ConnectionsRouting from './common/ConnectionsRouting'
-import {
-  EmailConditionsPreview,
-  type EmailMode,
-  EmailModeChoice,
-  SendEmailPreview,
-} from './email/EmailStepPreviews'
+import EmailConditionsCard from './email/EmailConditionsCard'
+import EmailMailboxesCard, {
+  type IntegrationMailbox,
+} from './email/EmailMailboxesCard'
+import { type EmailMode, SendEmailPreview } from './email/EmailStepPreviews'
 
-type EmailTab = 'data' | 'mailbox' | 'routes'
+type EmailTab = 'data' | 'setup'
 
 interface Props {
   chrome: PanelChrome
-  /** The connection picker, from EmailSettingsPanel. */
-  connectionSetup: ReactNode
   node: Node
-  /** Trigger conditions (hidden behind a flag for now). */
-  triggerConditions: ReactNode
-  /** Mailboxes watched for this workflow. */
-  watchSection: ReactNode
+  workflowId: null | string
+  /** A watched mailbox was disconnected (its connector id). */
+  onMailboxDisconnected: (connectorId: string) => void
+  /** A mailbox from Integrations is now watched. */
+  onMailboxWatched: (mailbox: IntegrationMailbox) => void
 }
 
-/** The Gmail / Outlook step in the tabbed panel: Mailbox, Update data and Routes. */
+/** The Gmail / Outlook step, as in the design: one Setup tab. */
 export default function EmailPanelShell({
   chrome,
-  connectionSetup,
   node,
-  triggerConditions,
-  watchSection,
+  workflowId,
+  onMailboxDisconnected,
+  onMailboxWatched,
 }: Props) {
   const { t } = useLingui()
   const liveEdges = useEdges()
-  const [activeTab, setActiveTab] = useState<EmailTab>('mailbox')
-  const previewOn = useSamplePreviewOn()
-  // Only "read" is real; "send" is a preview and never saved.
-  const [pickedMode, setPickedMode] = useState<EmailMode>('read')
-  const mode: EmailMode = previewOn ? pickedMode : 'read'
-  const data = (node.data || {}) as Record<string, any>
+  const liveNodes = useNodes()
+  const [activeTab, setActiveTab] = useState<EmailTab>('setup')
+  // Only "Email intake" is saved; "Send an email" is a preview.
+  const [mode, setMode] = useState<EmailMode>('read')
+  const data = (node.data || {}) as Record<string, unknown> & {
+    endSync?: { enabled?: boolean }
+  }
   const openedDataRef = useRef(JSON.stringify(data))
   const edited = JSON.stringify(data) !== openedDataRef.current
 
-  const connectionName = String(
-    data.connectionLabel || data.externalAccountEmail || '',
-  )
-  const isConnected = Boolean(data.connectorId || data.connection)
-  const routeCount = liveEdges.filter((e) => e.source === node.id).length
+  const provider =
+    getNodeToolType(node.data) === NODE_TOOL_TYPE.OUTLOOK ? 'Outlook' : 'Gmail'
+  const savedId =
+    workflowId && String(workflowId) !== 'new' ? String(workflowId) : null
+  const { data: mailboxes, isSuccess: mailboxesLoaded } = useQuery({
+    enabled: Boolean(savedId),
+    queryKey: ['email-intake', 'mailboxes', String(savedId)],
+    staleTime: 30 * 1000,
+    queryFn: () => listEmailIntakeMailboxes(String(savedId)),
+  })
 
-  const issues: PanelIssue<EmailTab>[] =
-    routeCount === 0
-      ? [
-          {
-            message: t`connect it to the next step, or new emails go nowhere`,
-            tab: 'routes',
-          },
-        ]
-      : []
+  const nextSteps = liveEdges
+    .filter((e) => e.source === node.id)
+    .map((e) => liveNodes.find((n) => n.id === e.target))
+    .filter((n): n is Node => Boolean(n))
+    .map((n) => String((n.data as Record<string, unknown>)?.label || t`Step`))
 
+  const nextNames = nextSteps.join(', ')
+  const issues: PanelIssue<EmailTab>[] = []
+  if (mode === 'read' && mailboxesLoaded && (mailboxes?.length ?? 0) === 0)
+    issues.push({
+      message: t`Add a mailbox, or no email can start a request`,
+      tab: 'setup',
+    })
+  if (nextSteps.length === 0)
+    issues.push({
+      message: t`connect it to the next step, or new emails go nowhere`,
+      tab: 'setup',
+    })
+
+  // Update data stays reachable for a step that already uses it.
   const tabs: PanelTab<EmailTab>[] = [
-    {
-      id: 'mailbox',
-      label: t`Mailbox`,
-      state: isConnected ? 'done' : 'off',
-    },
-    {
-      id: 'data',
-      label: t`Update data`,
-      state: data.endSync?.enabled ? 'done' : 'off',
-    },
-    { count: routeCount, id: 'routes', label: t`Routes` },
+    { id: 'setup', label: t`Setup` },
+    ...(data.endSync?.enabled
+      ? [{ id: 'data' as const, label: t`Update data`, state: 'done' as const }]
+      : []),
   ]
-
-  const summary = isConnected
-    ? connectionName
-      ? t`New emails in ${connectionName} start a request.`
-      : t`New emails in the connected mailbox start a request.`
-    : t`No mailbox is connected to this step yet.`
 
   return (
     <NodePanelShell
@@ -91,65 +98,137 @@ export default function EmailPanelShell({
       chrome={chrome}
       edited={edited}
       issues={issues}
-      subtitle={t`Email step`}
       tabs={tabs}
+      readyBanner
+      subtitle={
+        mode === 'send'
+          ? t`${provider} · Sends an email`
+          : t`${provider} · Starts this workflow`
+      }
       onTabChange={setActiveTab}
     >
-      {activeTab === 'mailbox' && (
+      {activeTab === 'setup' && (
         <>
           <PanelCard
             description={t`Pick one. You can change it later.`}
-            icon='lucide:mail-question'
             title={t`What should this step do?`}
           >
-            <EmailModeChoice
-              mode={mode}
-              previewOn={previewOn}
-              onChange={setPickedMode}
-            />
+            <EmailModeRows mode={mode} onChange={setMode} />
             {mode === 'send' && (
               <PlainWords>
                 {t`Sending is a preview. Nothing below is saved, and this step still reads incoming emails.`}
               </PlainWords>
             )}
           </PanelCard>
-          {mode === 'send' && <SendEmailPreview />}
-          {mode === 'read' && (
+          {mode === 'read' ? (
             <>
-              <PanelCard
-                description={t`Every new email in this mailbox can start a request.`}
-                icon='lucide:mail'
-                title={t`Which mailbox?`}
-              >
-                {connectionSetup}
-                <PlainWords>{summary}</PlainWords>
-              </PanelCard>
-              {triggerConditions}
-              {previewOn && <EmailConditionsPreview />}
-              {watchSection}
+              <EmailMailboxesCard
+                workflowId={savedId}
+                onDisconnected={onMailboxDisconnected}
+                onWatched={onMailboxWatched}
+              />
+              <EmailConditionsCard node={node} />
             </>
+          ) : (
+            <SendEmailPreview />
           )}
-          <SamplePreviewSwitch />
+          <section className='animate-in fade-in flex shrink-0 items-center gap-3 rounded-xl border border-dashed border-gray-6 bg-surface px-4 py-3.5 duration-200'>
+            <span className='flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-1 text-primary-10'>
+              <Icon className='size-4' name='lucide:arrow-right' />
+            </span>
+            <div className='flex min-w-0 flex-1 flex-col gap-0.5'>
+              <span className='text-13 font-semibold text-gray-13'>
+                {nextSteps.length
+                  ? t`Next step: ${nextNames}`
+                  : t`No next step yet`}
+              </span>
+              <span className='text-12 text-gray-10'>
+                {nextSteps.length === 0
+                  ? t`Draw a line on the canvas from this step to the next one.`
+                  : mode === 'send'
+                    ? t`Set by the line on the canvas. The request moves on as soon as the email is sent.`
+                    : t`Set by the line on the canvas. It receives the email, its body and attachments.`}
+              </span>
+            </div>
+          </section>
         </>
       )}
 
       {activeTab === 'data' && (
         <ConnectionsRouting node={node} parts={{ routing: false }} />
       )}
-
-      {activeTab === 'routes' && (
-        <PanelCard
-          description={t`Where each new request goes next.`}
-          icon='lucide:git-branch'
-          title={t`Action buttons`}
-        >
-          <ConnectionsRouting
-            node={node}
-            parts={{ dataIntegration: false }}
-            bare
-          />
-        </PanelCard>
-      )}
     </NodePanelShell>
+  )
+}
+
+/** "What should this step do?": radio rows, as in the design. */
+function EmailModeRows({
+  mode,
+  onChange,
+}: {
+  mode: EmailMode
+  onChange: (mode: EmailMode) => void
+}) {
+  const { t } = useLingui()
+  const rows: {
+    desc: string
+    id: EmailMode
+    preview: boolean
+    title: string
+  }[] = [
+    {
+      desc: t`Each new email that matches starts a request in this workflow.`,
+      id: 'read',
+      preview: false,
+      title: t`Email intake`,
+    },
+    {
+      desc: t`Send an email when the workflow reaches this step.`,
+      id: 'send',
+      preview: true,
+      title: t`Send an email`,
+    },
+  ]
+  return (
+    <div
+      aria-label={t`Step action`}
+      className='flex flex-col gap-2'
+      role='radiogroup'
+    >
+      {rows.map((row) => {
+        const active = mode === row.id
+        return (
+          <button
+            aria-checked={active}
+            key={row.id}
+            role='radio'
+            type='button'
+            className={cn(
+              'animate-in fade-in flex items-start gap-3 rounded-lg border-[1.5px] p-3 text-left transition-colors duration-150 active:scale-[0.99]',
+              active
+                ? 'border-primary-9 bg-primary-1'
+                : 'border-gray-4 bg-surface hover:border-primary-6',
+            )}
+            onClick={() => onChange(row.id)}
+          >
+            <span
+              className={cn(
+                'mt-px flex size-4.5 shrink-0 items-center justify-center rounded-full border-2',
+                active ? 'border-primary-9' : 'border-gray-6',
+              )}
+            >
+              {active && <span className='size-2 rounded-full bg-primary-9' />}
+            </span>
+            <span className='flex flex-col gap-0.5'>
+              <span className='flex items-center gap-2 text-13 font-semibold text-gray-13'>
+                {row.title}
+                {row.preview && <Badge color='gold' label={t`Preview`} />}
+              </span>
+              <span className='text-12 text-gray-10'>{row.desc}</span>
+            </span>
+          </button>
+        )
+      })}
+    </div>
   )
 }

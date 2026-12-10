@@ -1,7 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import connectorApi from '@/api/connector'
 import {
   disconnectEmailIntakeMailbox,
   type EmailIntakeMailbox,
@@ -10,16 +9,12 @@ import {
 import workflowsApiV6 from '@/api/v6/workflows'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
-import {
-  clearMailIntakeDone,
-  peekMailIntakeDone,
-  rememberMailIntakePending,
-} from '@/lib/mailIntakeReturn'
-import useWorkflowStore from '@/pages/workflows/stores/useWorkflowStore'
+import { clearMailIntakeDone, peekMailIntakeDone } from '@/lib/mailIntakeReturn'
 import {
   isLinkingMailbox,
   onMailboxLinkChange,
 } from '@/pages/workflows/utils/linkWorkflowMailbox'
+import { startMailIntakeSignIn } from '@/pages/workflows/utils/mailIntakeSignIn'
 import cn from '@/utils/cn'
 import MailboxConnectGuide from './MailboxConnectGuide'
 import { MAIL_INTAKE_RETRY_EVENT } from './MailIntakeReturnFlow'
@@ -147,30 +142,17 @@ export default function DirectMailboxPanel({
   /** Sends this tab to the provider's sign-in; /auth links the mailbox and returns here. */
   const startSignIn = async () => {
     setIsConnecting(true)
-    const response = await connectorApi.authorizeOAuth({
-      name: `Email Intake ${providerTitle}`,
-      providerCode: isOutlook ? 'OUTLOOK' : 'GMAIL',
-      // MailOwl's own Gmail / Outlook app (catalog.EmailIntakeProviders), apart from other features.
-      purpose: 'EmailIntake',
-      // Come straight back to this workflow page (no in-between page); it reads the result from the URL.
-      successRedirectUrl: `${window.location.origin}${window.location.pathname}${window.location.search}`,
-    })
-    if (response.error || !response.payload) {
+    const error = await startMailIntakeSignIn(provider, workflowId)
+    if (error) {
       setIsConnecting(false)
       onError(
         new Error(
-          response.error ||
-            t`We couldn't start the ${providerTitle} sign-in. Please try again.`,
+          error !== 'sign-in-failed'
+            ? error
+            : t`We couldn't start the ${providerTitle} sign-in. Please try again.`,
         ),
       )
-      return
     }
-    rememberMailIntakePending(
-      workflowId,
-      provider,
-      useWorkflowStore.getState().selectedNode?.id,
-    )
-    window.location.assign(response.payload)
   }
 
   const withError = mailboxes.find((mailbox) => Boolean(mailbox.lastError))

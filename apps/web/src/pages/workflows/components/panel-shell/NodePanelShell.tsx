@@ -35,6 +35,8 @@ interface Props<TabId extends string> {
   footerActions?: ReactNode
   /** Colours the header icon square by outcome (End steps: completed green, rejected red) instead of the step colour. */
   iconTone?: 'green' | 'red'
+  /** Show "This step is ready to run" as a full-width green bar instead of the small badge (the email step's design). */
+  readyBanner?: boolean
   onTabChange: (tab: TabId) => void
 }
 
@@ -52,6 +54,7 @@ export default function NodePanelShell<TabId extends string>({
   footerActions,
   iconTone,
   issues,
+  readyBanner = false,
   subtitle,
   tabs,
   onTabChange,
@@ -103,7 +106,7 @@ export default function NodePanelShell<TabId extends string>({
             <div className='flex min-w-0 items-center gap-1.5'>
               <StepTitle title={chrome.title} onRename={chrome.onRename} />
               {/* Ready is a small badge by the title; only problems get the full-width banner. */}
-              {!firstIssue && (
+              {!firstIssue && !readyBanner && (
                 <span
                   className='animate-in fade-in flex shrink-0 items-center gap-1 rounded-full border border-green-6 bg-green-2 px-2 py-0.5 text-12 font-medium text-green-11'
                   title={t`This step is ready to run`}
@@ -169,6 +172,11 @@ export default function NodePanelShell<TabId extends string>({
             <span className='flex-1'>{issueText}</span>
             <span className='font-semibold underline'>{t`Fix it`}</span>
           </button>
+        ) : readyBanner ? (
+          <div className='animate-in fade-in flex items-center gap-2.5 rounded-lg border border-green-6 bg-green-2 px-3 py-2.5 text-13 font-medium text-green-11'>
+            <Icon className='size-4.5 shrink-0' name='lucide:circle-check' />
+            {t`This step is ready to run`}
+          </div>
         ) : null}
       </header>
 
