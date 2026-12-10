@@ -225,13 +225,18 @@ export default function McpOrganizationSettings() {
           />
         }
       >
-        <div className='grid gap-2 md:grid-cols-3' data-testid='mcp-toolsets'>
+        {/* Each toolset is a hover row: -mx-2/px-2 keep the boxes on the same left edge, py-1 replaces the row gap. */}
+        <div className='grid gap-x-2 md:grid-cols-3' data-testid='mcp-toolsets'>
           {MCP_TOOLSETS.map((name) => (
             <InputCheckbox
               checked={!locked && form.toolsets.includes(name)}
               disabled={busy || locked}
               key={name}
               label={labels.toolset[name]}
+              className={cn(
+                '-mx-2 rounded-md px-2 py-1 transition-all duration-200',
+                !(busy || locked) && 'hover:bg-primary-3 active:scale-[0.99]',
+              )}
               onChange={(v) =>
                 set({ toolsets: toggle(form.toolsets, name, v) })
               }
