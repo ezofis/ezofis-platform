@@ -152,6 +152,7 @@ export type OAuthProviderCode =
   | 'OUTLOOK'
   | 'QUICKBOOKS'
   | 'GOOGLE_DRIVE'
+  | 'GOOGLE_SHEETS'
   | 'GCP'
   | 'ONEDRIVE'
   | 'SAP'

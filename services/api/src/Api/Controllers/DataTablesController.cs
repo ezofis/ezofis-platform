@@ -1,0 +1,240 @@
+using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using SaaSApp.MultiTenancy;
+using SaaSApp.Security;
+using SaaSApp.Workflow.Application.Tables;
+
+namespace SaaSApp.Api.Controllers;
+
+/// <summary>
+/// Data tables: user-defined tables filled by hand or synced from OneDrive or QuickBooks, used by
+/// forms for lookups. Tenant admins and a table's creator have full access; other users get the
+/// rights the table's access list grants.
+/// </summary>
+[ApiController]
+[Route("api/data-tables")]
+[Authorize(Policy = AuthorizationPolicies.TenantUser)]
+public sealed class DataTablesController : ControllerBase
+{
+    private readonly IDataTableService _tables;
+    private readonly ITenantProvider _tenantProvider;
+
+    public DataTablesController(IDataTableService tables, ITenantProvider tenantProvider)
+    {
+        _tables = tables;
+        _tenantProvider = tenantProvider;
+    }
+
+    [HttpGet]
+    [ProducesResponseType(typeof(IReadOnlyList<DataTableListItemDto>), StatusCodes.Status200OK)]
+    public Task<IActionResult> List(CancellationToken cancellationToken) =>
+        Run(async () => Ok(await _tables.ListAsync(RequireTenantId(), Caller(), cancellationToken)));
+
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType(typeof(DataTableDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> Get(Guid id, CancellationToken cancellationToken) =>
+        Run(async () => OkOrNotFound(await _tables.GetAsync(RequireTenantId(), Caller(), id, cancellationToken)));
+
+    [HttpPost]
+    [ProducesResponseType(typeof(DataTableDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public Task<IActionResult> Create([FromBody] DataTableUpsertDto? body, CancellationToken cancellationToken) =>
+        Run(async () =>
+        {
+            if (body is null)
+                return BadRequest(new { error = "Request body is required." });
+            var result = await _tables.CreateAsync(RequireTenantId(), Caller(), body, cancellationToken);
+            return CreatedAtAction(nameof(Get), new { id = result.Id }, result);
+        });
+
+    [HttpPut("{id:guid}")]
+    [ProducesResponseType(typeof(DataTableDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> Update(Guid id, [FromBody] DataTableUpsertDto? body, CancellationToken cancellationToken) =>
+        Run(async () => body is null
+            ? BadRequest(new { error = "Request body is required." })
+            : OkOrNotFound(await _tables.UpdateAsync(RequireTenantId(), Caller(), id, body, cancellationToken)));
+
+    [HttpDelete("{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken) =>
+        Run(async () => await _tables.DeleteAsync(RequireTenantId(), Caller(), id, cancellationToken) ? NoContent() : NotFound());
+
+    /// <summary>Reads a source's fields with a sample value each, for mapping them to columns.</summary>
+    [HttpPost("source-preview")]
+    [ProducesResponseType(typeof(DataTableSourcePreviewDto), StatusCodes.Status200OK)]
+    public Task<IActionResult> PreviewSource([FromBody] DataTableSourceDto? body, CancellationToken cancellationToken) =>
+        Run(async () => body is null
+            ? BadRequest(new { error = "Request body is required." })
+            : Ok(await _tables.PreviewSourceAsync(body, cancellationToken)));
+
+    /// <summary>Every connection type, and whether tables can read from it yet (others show as coming soon).</summary>
+    [HttpGet("providers")]
+    [ProducesResponseType(typeof(IReadOnlyList<DataTableProviderDto>), StatusCodes.Status200OK)]
+    public IActionResult Providers() => Ok(DataTableProviders.All);
+
+    /// <summary>Imports rows from an external connection into a manual table, mapping source fields to columns.</summary>
+    [HttpPost("{id:guid}/import")]
+    [ProducesResponseType(typeof(DataTableImportResultDto), StatusCodes.Status200OK)]
+    public Task<IActionResult> Import(Guid id, [FromBody] DataTableImportRequestDto? body, CancellationToken cancellationToken) =>
+        Run(async () => body is null
+            ? BadRequest(new { error = "Request body is required." })
+            : OkOrNotFound(await _tables.ImportAsync(RequireTenantId(), Caller(), id, body, cancellationToken)));
+
+    /// <summary>Reads the field names of an uploaded Excel (.xlsx) or CSV file, for mapping them to columns.</summary>
+    [HttpPost("file-preview")]
+    [RequestSizeLimit(MaxUploadBytes)]
+    [ProducesResponseType(typeof(DataTableSourcePreviewDto), StatusCodes.Status200OK)]
+    public Task<IActionResult> PreviewFile(IFormFile? file, [FromForm] string? sheetName, CancellationToken cancellationToken) =>
+        Run(async () =>
+        {
+            if (file is null || file.Length == 0)
+                return BadRequest(new { error = "Choose an Excel or CSV file." });
+            await using var stream = await BufferAsync(file, cancellationToken);
+            return Ok(await _tables.PreviewFileAsync(stream, file.FileName, sheetName, cancellationToken));
+        });
+
+    /// <summary>Imports rows from an uploaded Excel (.xlsx) or CSV file. Form fields: file, sheetName, mode, mapping (JSON array of { columnKey, sourceField }).</summary>
+    [HttpPost("{id:guid}/import-file")]
+    [RequestSizeLimit(MaxUploadBytes)]
+    [ProducesResponseType(typeof(DataTableImportResultDto), StatusCodes.Status200OK)]
+    public Task<IActionResult> ImportFile(
+        Guid id,
+        IFormFile? file,
+        [FromForm] string? sheetName,
+        [FromForm] string? mode,
+        [FromForm] string? mapping,
+        CancellationToken cancellationToken) =>
+        Run(async () =>
+        {
+            if (file is null || file.Length == 0)
+                return BadRequest(new { error = "Choose an Excel or CSV file." });
+            List<DataTableFieldMapDto> map;
+            try
+            {
+                map = JsonSerializer.Deserialize<List<DataTableFieldMapDto>>(mapping ?? "[]", MappingJson) ?? [];
+            }
+            catch (JsonException)
+            {
+                return BadRequest(new { error = "Column mapping is not valid." });
+            }
+
+            await using var stream = await BufferAsync(file, cancellationToken);
+            return OkOrNotFound(await _tables.ImportFileAsync(
+                RequireTenantId(), Caller(), id, stream, file.FileName, sheetName, map, mode, cancellationToken));
+        });
+
+    private const long MaxUploadBytes = 25 * 1024 * 1024;
+    private static readonly JsonSerializerOptions MappingJson = new(JsonSerializerDefaults.Web);
+
+    private static async Task<MemoryStream> BufferAsync(IFormFile file, CancellationToken cancellationToken)
+    {
+        var buffer = new MemoryStream();
+        await file.CopyToAsync(buffer, cancellationToken);
+        buffer.Position = 0;
+        return buffer;
+    }
+
+    /// <summary>Replaces a synced table's rows with its source's current data.</summary>
+    [HttpPost("{id:guid}/sync")]
+    [ProducesResponseType(typeof(DataTableDto), StatusCodes.Status200OK)]
+    public Task<IActionResult> Sync(Guid id, CancellationToken cancellationToken) =>
+        Run(async () => OkOrNotFound(await _tables.SyncAsync(RequireTenantId(), Caller(), id, cancellationToken)));
+
+    [HttpGet("{id:guid}/rows")]
+    [ProducesResponseType(typeof(DataTableRowPageDto), StatusCodes.Status200OK)]
+    public Task<IActionResult> ListRows(
+        Guid id,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 25,
+        [FromQuery] string? search = null,
+        [FromQuery] string? sortBy = null,
+        [FromQuery] bool sortDesc = false,
+        CancellationToken cancellationToken = default) =>
+        Run(async () => OkOrNotFound(await _tables.ListRowsAsync(
+            RequireTenantId(), Caller(), id, new DataTableRowQuery(page, pageSize, search, sortBy, sortDesc), cancellationToken)));
+
+    [HttpPost("{id:guid}/rows")]
+    [ProducesResponseType(typeof(DataTableRowDto), StatusCodes.Status200OK)]
+    public Task<IActionResult> AddRow(Guid id, [FromBody] DataTableRowRequest? body, CancellationToken cancellationToken) =>
+        Run(async () => OkOrNotFound(await _tables.AddRowAsync(
+            RequireTenantId(), Caller(), id, body?.ToValues() ?? new Dictionary<string, object?>(), cancellationToken)));
+
+    [HttpPut("{id:guid}/rows/{rowId:guid}")]
+    [ProducesResponseType(typeof(DataTableRowDto), StatusCodes.Status200OK)]
+    public Task<IActionResult> UpdateRow(Guid id, Guid rowId, [FromBody] DataTableRowRequest? body, CancellationToken cancellationToken) =>
+        Run(async () => OkOrNotFound(await _tables.UpdateRowAsync(
+            RequireTenantId(), Caller(), id, rowId, body?.ToValues() ?? new Dictionary<string, object?>(), cancellationToken)));
+
+    [HttpPost("{id:guid}/rows/delete")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public Task<IActionResult> DeleteRows(Guid id, [FromBody] DataTableRowDeleteRequest? body, CancellationToken cancellationToken) =>
+        Run(async () => await _tables.DeleteRowsAsync(RequireTenantId(), Caller(), id, body?.RowIds ?? [], cancellationToken)
+            ? NoContent()
+            : NotFound());
+
+    private async Task<IActionResult> Run(Func<Task<IActionResult>> action)
+    {
+        try
+        {
+            return await action();
+        }
+        catch (DataTableForbiddenException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+        catch (NotSupportedException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("connector secret", StringComparison.OrdinalIgnoreCase))
+        {
+            // The connection's stored sign-in was encrypted with another server's key (e.g. a copied database).
+            return BadRequest(new { error = "This connection's saved sign-in can't be read on this server. Reconnect it in Settings > Connections, then try again." });
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("not connected", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new { error = "This connection isn't signed in. Open Settings > Connections, connect it, then try again." });
+        }
+        catch (HttpRequestException ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = $"The connection did not respond: {ex.Message}" });
+        }
+    }
+
+    private IActionResult OkOrNotFound(object? value) => value is null ? NotFound() : Ok(value);
+
+    private DataTableCaller Caller() => new(RequireUserId(), IsAdmin());
+
+    private bool IsAdmin() =>
+        User.IsInRole("Admin")
+        || User.HasClaim(ClaimTypes.Role, "Admin")
+        || User.HasClaim("role", "Admin");
+
+    private Guid RequireTenantId() =>
+        _tenantProvider.GetTenantId() ?? throw new InvalidOperationException("X-Tenant-Id header is required.");
+
+    private Guid RequireUserId()
+    {
+        var raw = User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? User.FindFirstValue("sub")
+            ?? User.FindFirstValue("userId");
+        return Guid.TryParse(raw, out var id) ? id : throw new InvalidOperationException("User id is required.");
+    }
+}
+
+public sealed record DataTableRowRequest(Dictionary<string, JsonElement>? Values)
+{
+    public IReadOnlyDictionary<string, object?> ToValues() =>
+        (Values ?? []).ToDictionary(kv => kv.Key, kv => (object?)kv.Value);
+}
+
+public sealed record DataTableRowDeleteRequest(List<Guid>? RowIds);

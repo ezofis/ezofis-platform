@@ -104,7 +104,10 @@ const GeneralSettings = () => {
           <Icon height={15} name='lucide:layers' width={15} /> Form Type
         </div>
         <div className='grid grid-cols-2 gap-3'>
-          {FORM_TYPES.map((t) => {
+          {/* Master forms are replaced by Settings › Tables; an existing Master form still shows its type. */}
+          {FORM_TYPES.filter(
+            (t) => t.value !== 'MASTER' || formType === 'MASTER',
+          ).map((t) => {
             const active = formType === t.value
             return (
               <UnstyledButton

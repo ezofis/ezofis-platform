@@ -52,6 +52,11 @@ const Sidebar = () => {
           permissionKey: 'report',
           route: '/reports',
         },
+        {
+          icon: 'lucide:table-2',
+          label: t`Tables`,
+          route: '/tables',
+        },
       ],
       label: t`Insights`,
     },

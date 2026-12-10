@@ -249,7 +249,7 @@ export const AI_FORM_BUILDER_GUIDES: Record<'describe' | 'type', PageGuide> = {
     title: msg`Describe your form`,
   },
   type: {
-    description: msg`Choose Workflow Form to collect data inside a workflow, or Master Form to keep reference data such as vendors or customers. Prefer to start empty? Choose Build Manually.`,
+    description: msg`Choose Workflow Form to collect data inside a workflow. For reference data such as vendors or customers, use Settings › Tables. Prefer to start empty? Choose Build Manually.`,
     title: msg`Choose the form type`,
   },
 }
