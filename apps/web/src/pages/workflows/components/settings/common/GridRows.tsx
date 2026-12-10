@@ -53,9 +53,12 @@ export function RowTick({
     <input
       aria-label={label}
       checked={checked}
-      className={cn('size-3.5 align-middle', !shown && !checked && ON_HOVER)}
       disabled={disabled}
       type='checkbox'
+      className={cn(
+        'mx-auto block size-4 accent-primary-9',
+        !shown && !checked && ON_HOVER,
+      )}
       onChange={onChange}
     />
   )

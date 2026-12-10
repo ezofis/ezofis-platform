@@ -9,7 +9,7 @@ import {
   parsePasted,
   type TextRow,
 } from '../../../utils/agentDataModel'
-import GridInsert, { GRID_CELL } from './GridInsert'
+import GridInsert, { GRID_CELL, GRID_TABLE, GRID_TICK } from './GridInsert'
 import { RowDelete, RowTick, SelectionBar, useRowSelection } from './GridRows'
 
 export interface ColumnTools {
@@ -44,7 +44,7 @@ interface Props {
 }
 
 const inputClass =
-  'w-full min-w-24 rounded-md border border-transparent bg-transparent px-1.5 py-1 text-12 text-gray-12 outline-none focus:border-primary-8 focus:bg-surface disabled:opacity-60'
+  'block w-full min-w-24 rounded-md border border-transparent bg-transparent px-1.5 py-1 text-12 text-gray-12 outline-none focus:border-primary-8 focus:bg-surface disabled:opacity-60'
 
 /** A table you edit like a sheet: type in cells, paste several cells at once, add, duplicate and delete rows. */
 export default function AgentDataGrid({
@@ -104,20 +104,15 @@ export default function AgentDataGrid({
         onClear={clear}
         onDelete={() => onChange(rows.filter((_, i) => !selected.has(i)))}
       />
-      <div className='max-h-96 overflow-auto px-2 pb-2'>
-        <table className='w-full border-collapse border border-gray-4 text-left'>
-          <thead className='sticky top-0 z-[3] bg-surface-muted'>
+      <div className='max-h-96 overflow-auto px-2.5 pb-2.5'>
+        <table className={GRID_TABLE}>
+          <thead className='sticky top-0 z-[3]'>
             <tr className='group/row'>
-              <th
-                className={cn(
-                  GRID_CELL,
-                  'group/col w-8 px-1 py-1.5 text-11 font-medium text-gray-9',
-                )}
-              >
+              <th className={cn(GRID_TICK, 'group/col py-2')}>
                 <input
                   aria-label={t`Select all rows`}
                   checked={rows.length > 0 && selected.size === rows.length}
-                  className='size-3.5 align-middle'
+                  className='mx-auto block size-4 accent-primary-9'
                   disabled={disabled || !rows.length}
                   type='checkbox'
                   onChange={(e) =>
@@ -148,7 +143,8 @@ export default function AgentDataGrid({
                   key={columnTools ? i : c.name}
                   className={cn(
                     GRID_CELL,
-                    'group/col px-1.5 py-1 align-top text-11 font-medium whitespace-nowrap text-gray-10',
+                    'group/col px-3 py-2 align-middle text-12 font-semibold whitespace-nowrap text-gray-11',
+                    columnTools && 'px-1.5 py-1.5 align-top',
                   )}
                 >
                   {columnTools ? (
@@ -220,8 +216,11 @@ export default function AgentDataGrid({
             {rows.length === 0 ? (
               <tr>
                 <td
-                  className={cn(GRID_CELL, 'px-2 py-3 text-11 text-gray-9')}
                   colSpan={columns.length + 2}
+                  className={cn(
+                    GRID_CELL,
+                    'rounded-b-lg border-l px-3 py-3 text-11 text-gray-9',
+                  )}
                 >
                   {t`No rows yet. Point at the header and press +, or paste cells from a sheet.`}
                 </td>
@@ -231,13 +230,11 @@ export default function AgentDataGrid({
               const rowIssue = issues.get(`${r + 1}`)
               return (
                 <tr
-                  className={cn('group/row align-top', rowIssue && 'bg-red-2')}
+                  className={cn('group/row', rowIssue && 'bg-red-2')}
                   data-testid={`grid-row-${r}`}
                   key={r}
                 >
-                  <td
-                    className={cn(GRID_CELL, 'px-1 py-1 text-11 text-gray-9')}
-                  >
+                  <td className={GRID_TICK}>
                     <RowTick
                       checked={selected.has(r)}
                       disabled={disabled}
@@ -263,7 +260,7 @@ export default function AgentDataGrid({
                         title={problem}
                         className={cn(
                           GRID_CELL,
-                          'px-0.5 py-0.5',
+                          'px-1.5 py-1.5 align-middle',
                           problem && 'bg-red-3',
                         )}
                       >
@@ -312,7 +309,10 @@ export default function AgentDataGrid({
                     )
                   })}
                   <td
-                    className={cn(GRID_CELL, 'px-0.5 py-0.5 whitespace-nowrap')}
+                    className={cn(
+                      GRID_CELL,
+                      'px-1 py-1.5 text-center align-middle whitespace-nowrap',
+                    )}
                   >
                     <IconButton
                       ariaLabel={t`Duplicate row ${r + 1}`}
