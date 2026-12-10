@@ -26,10 +26,24 @@ interface IntegrationItem {
   toolType: NodeToolType
   type: 'popular' | 'highlight'
   actions?: string[]
+  /** A published Agent Builder agent: picking it adds an Agent step that runs it. */
+  agent?: { slug: string; tabTitle?: string }
   nodeType?: 'action' | 'end' | 'trigger'
 }
 
 type TabType = 'explore' | 'apps' | 'agents' | 'triggers'
+
+/** The suggestion card's "AI agent": opens the published-agent picker. */
+const GENERIC_AGENT_ITEM: IntegrationItem = {
+  bgColor: 'bg-violet-2',
+  category: 'agents',
+  description: 'Run a published AI agent',
+  icon: 'lucide:bot',
+  iconColor: '#7c3aed',
+  label: 'Agent',
+  toolType: NODE_TOOL_TYPE.AGENT,
+  type: 'popular',
+}
 
 const AddNodeMenu = () => {
   const { addMenu, closeAddMenu, selectedNode, selectNode } = useWorkflowStore(
@@ -45,7 +59,8 @@ const AddNodeMenu = () => {
   const [activeTab, setActiveTab] = useState<TabType>('explore')
   const [pickingAgent, setPickingAgent] = useState(false)
   const agentAvailable = useAgentNodeAvailable()
-  const publishedAgents = usePublishedAgents(agentAvailable && pickingAgent)
+  // The Agents tab lists the tenant's published agents, so load them while the menu is open.
+  const publishedAgents = usePublishedAgents(agentAvailable && addMenu.isOpen)
 
   const { branch, edgeId, nodeId } = addMenu
   const { t } = useLingui()
@@ -76,8 +91,21 @@ const AddNodeMenu = () => {
 
   const handleItemSelect = (
     rawItem: IntegrationItem,
-    extra: Record<string, unknown> = {},
+    given: Record<string, unknown> = {},
   ) => {
+    // A published agent from the Agents tab runs that agent.
+    const extra: Record<string, unknown> =
+      rawItem.agent && !given.agentNode
+        ? {
+            ...given,
+            agentNode: createAgentNode(
+              rawItem.agent.slug,
+              rawItem.agent.tabTitle
+                ? { tabTitle: rawItem.agent.tabTitle }
+                : undefined,
+            ),
+          }
+        : given
     // The generic Agent node first asks which published agent to run.
     if (rawItem.toolType === NODE_TOOL_TYPE.AGENT && !extra.agentNode) {
       setPickingAgent(true)
@@ -387,112 +415,21 @@ const AddNodeMenu = () => {
       type: 'popular',
     },
 
-    // Agents
-    {
-      bgColor: 'bg-blue-2',
-      category: 'agents',
-      description: 'Extract text from images/PDFs',
-      icon: 'lucide:scan-text',
-      iconColor: '#2563eb',
-      label: 'OCR Agent',
-      toolType: NODE_TOOL_TYPE.OCR_AGENT,
-      type: 'popular',
-    },
-    {
-      bgColor: 'bg-green-2',
-      category: 'agents',
-      // Also called "AP Invoice" in the design: both names find it.
-      description: 'AP Invoice · Accounts Payable automation',
-      icon: 'lucide:receipt-text',
-      iconColor: '#059669',
-      label: 'AP Agent',
-      toolType: NODE_TOOL_TYPE.AP_AGENT,
-      type: 'popular',
-    },
-    {
-      bgColor: 'bg-purple-2',
-      category: 'agents',
-      description: 'Classify & route documents or requests',
-      icon: 'lucide:tags',
-      iconColor: '#8b5cf6',
-      label: 'Classification Agent',
-      toolType: NODE_TOOL_TYPE.CLASSIFICATION_AGENT,
-      type: 'popular',
-    },
-    {
-      bgColor: 'bg-violet-2',
-      category: 'agents',
-      description: 'File Transfer Protocol',
-      icon: 'lucide:server',
-      iconColor: '#7c3aed',
-      label: 'FTP Agent',
-      toolType: NODE_TOOL_TYPE.FTP_AGENT,
-      type: 'popular',
-    },
-    {
-      bgColor: 'bg-yellow-2',
-      category: 'agents',
-      description: 'Verify identity & compliance documents',
-      icon: 'lucide:shield-check',
-      iconColor: '#d97706',
-      label: 'KYC Agent',
-      toolType: NODE_TOOL_TYPE.KYC_AGENT,
-      type: 'popular',
-    },
-    {
-      bgColor: 'bg-teal-50',
-      category: 'agents',
-      description: 'Automate requisitions & vendor POs',
-      icon: 'lucide:shopping-bag',
-      iconColor: '#0d9488',
-      label: 'Procurement Agent',
-      toolType: NODE_TOOL_TYPE.PROCUREMENT_AGENT,
-      type: 'popular',
-    },
-    {
-      bgColor: 'bg-indigo-2',
-      category: 'agents',
-      description: 'Generate PDF documents from a template',
-      icon: 'lucide:file-text',
-      iconColor: '#4f46e5',
-      label: 'Document Generator',
-      toolType: NODE_TOOL_TYPE.DOCUMENT_GENERATE_AGENT,
-      type: 'popular',
-    },
-    ...(agentAvailable
-      ? [
-          {
-            bgColor: 'bg-violet-2',
-            category: 'agents' as const,
-            description: 'Run a published AI agent',
-            icon: 'lucide:bot',
-            iconColor: '#7c3aed',
-            label: 'Agent',
-            toolType: NODE_TOOL_TYPE.AGENT,
-            type: 'popular' as const,
-          },
-        ]
-      : []),
-    {
-      bgColor: 'bg-blue-2',
-      category: 'agents',
-      description: 'Qualify leads & prospect data',
-      icon: 'lucide:user-check',
-      iconColor: '#0284c7',
-      label: 'Qualifier',
-      toolType: NODE_TOOL_TYPE.QUALIFY_AGENT,
-      type: 'popular',
-    },
-    {
-      bgColor: 'bg-green-2',
-      category: 'agents',
-      description: 'Generate pricing & sales quotes',
-      icon: 'lucide:calculator',
-      iconColor: '#16a34a',
-      label: 'Quote Estimator',
-      toolType: NODE_TOOL_TYPE.QUOTE_AGENT,
-      type: 'popular',
-    },
+    // Agents: only the tenant's published Agent Builder agents. Steps that
+    // already use a built-in agent type keep working; they just can't be added.
+    ...(agentAvailable ? publishedAgents.data || [] : []).map(
+      (agent): IntegrationItem => ({
+        agent: { slug: agent.slug, tabTitle: agent.tabTitle },
+        bgColor: 'bg-violet-2',
+        category: 'agents',
+        description: agent.description || 'Run a published AI agent',
+        icon: 'lucide:bot',
+        iconColor: '#7c3aed',
+        label: agent.name,
+        toolType: NODE_TOOL_TYPE.AGENT,
+        type: 'popular',
+      }),
+    ),
     {
       bgColor: 'bg-transparent',
       category: 'apps',
@@ -591,17 +528,19 @@ const AddNodeMenu = () => {
               toolType: NODE_TOOL_TYPE.MANUAL_USER,
               why: t`Have a person review the request and pick an action.`,
             }
-  const suggestedItem = edgeId
-    ? integrations.find((i) => i.toolType === suggestion.toolType)
-    : undefined
+  // "An AI agent" is suggested as a choice of agent (the picker), not one agent.
+  const suggestedItem = !edgeId
+    ? undefined
+    : suggestion.toolType === NODE_TOOL_TYPE.AGENT
+      ? (publishedAgents.data || []).length
+        ? GENERIC_AGENT_ITEM
+        : undefined
+      : integrations.find((i) => i.toolType === suggestion.toolType)
   const suggestedLabel = suggestedItem?.label ?? ''
 
   const filteredIntegrations = integrations.filter((item) => {
     const query = search.toLowerCase()
-    const matchesSearch =
-      item.label.toLowerCase().includes(query) ||
-      (item.toolType === NODE_TOOL_TYPE.AP_AGENT &&
-        'ap invoice'.includes(query))
+    const matchesSearch = item.label.toLowerCase().includes(query)
     const matchesTab = activeTab === 'explore' || item.category === activeTab
     return matchesSearch && matchesTab
   })
@@ -889,6 +828,22 @@ const AddNodeMenu = () => {
                     </span>
                   </button>
                 ))}
+                {activeTab === 'agents' &&
+                !filteredIntegrations.length &&
+                !search ? (
+                  <p
+                    className='col-span-2 p-2 text-sm text-gray-9'
+                    data-testid='agents-tab-empty'
+                  >
+                    {!agentAvailable
+                      ? t`The Agent Builder is not turned on for this company.`
+                      : publishedAgents.isLoading
+                        ? t`Loading agents...`
+                        : publishedAgents.isError
+                          ? t`Could not load the published agents.`
+                          : t`No published agents yet. Publish one in the Agent Builder to add it here.`}
+                  </p>
+                ) : null}
               </div>
             )}
           </div>
