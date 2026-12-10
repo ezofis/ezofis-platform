@@ -25,6 +25,7 @@ namespace SaaSApp.Api.Controllers.Playground;
 public sealed class PlaygroundController : ControllerBase
 {
     private const string EndpointsCacheKey = "playground-endpoints";
+    internal const string TrialEndedMessage = "Your trial has ended. Keys can still read data, but new keys and changes need a plan.";
     private const string PublicDocumentCacheKey = "playground-public-openapi";
 
     /// <summary>Longest key name accepted (the database column is wider).</summary>
@@ -169,6 +170,10 @@ public sealed class PlaygroundController : ControllerBase
 
         var keys = await _keys.ListAsync(caller!.TenantId, caller.ConnectionString, caller.Email, cancellationToken);
         var plan = await Plans().GetAsync(caller.TenantId, cancellationToken);
+        // Trial over without a plan: the App and its Sandbox are view only (SandboxLockMiddleware). Keys still read, but
+        // no key can be made or rotated, so the page says so instead of offering Create key.
+        var lockService = HttpContext?.RequestServices.GetService<SaaSApp.Api.Services.Sandbox.SandboxService>();
+        var trialEnded = lockService is not null && await lockService.IsLockedAsync(caller.TenantId, cancellationToken);
         // environment / keysAllowed: Sandbox keys always work; Live keys only once the App is paid.
         return Ok(new
         {
@@ -176,8 +181,9 @@ public sealed class PlaygroundController : ControllerBase
             keys,
             environment = plan.Environment,
             subscriptionStatus = plan.SubscriptionStatus,
-            keysAllowed = plan.KeysAllowed,
-            keysBlocked = plan.Blocked
+            trialEnded,
+            keysAllowed = plan.KeysAllowed && !trialEnded,
+            keysBlocked = trialEnded ? TrialEndedMessage : plan.Blocked
         });
     }
 

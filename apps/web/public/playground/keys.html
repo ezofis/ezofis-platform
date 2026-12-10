@@ -144,7 +144,7 @@
         if (!keys.length) {
             $('keysBody').innerHTML = plan.keysAllowed
                 ? '<tr><td colspan="7" class="empty">No keys yet. <button type="button" class="linkbtn" data-create>Create your first key</button>.</td></tr>'
-                : '<tr><td colspan="7" class="empty">No keys here. Live keys can be made once you buy a plan.</td></tr>';
+                : '<tr><td colspan="7" class="empty">No keys here. ' + (plan.trialEnded ? 'Your trial has ended: keys' : 'Live keys') + ' can be made once you buy a plan.</td></tr>';
         } else {
             $('keysBody').innerHTML = keys.map((k) => {
                 const mcp = D.isMcpScope(k.scope);
@@ -153,7 +153,8 @@
                     : (k.expiresAtUtc ? esc(D.day(k.expiresAtUtc)) : 'Never');
                 return '<tr>'
                     + '<td><b style="font-weight:600">' + (esc(k.keyLabel) || '<span class="muted">(no name)</span>') + '</b>'
-                    + (plan.keysAllowed ? '' : ' <span class="pill err" title="Live keys need a paid plan">Paused</span>')
+                    + (plan.trialEnded ? ' <span class="pill" title="Your trial has ended: this key can only read">Read only</span>'
+                        : plan.keysAllowed ? '' : ' <span class="pill err" title="Live keys need a paid plan">Paused</span>')
                     + '<br><span class="mono tiny muted">' + esc(k.keyHint) + '</span></td>'
                     + '<td>' + (mcp ? '<span class="pill soft">AI tool (MCP)</span>' : '<span class="pill dark">API key</span>') + '</td>'
                     + '<td>' + esc(D.scopeLabel(k.scope)) + '</td>'
@@ -161,7 +162,7 @@
                     + '<td>' + esc(D.day(k.createdAtUtc)) + '</td>'
                     + '<td>' + expires + '</td>'
                     + '<td style="text-align:right;white-space:nowrap">'
-                    + (k.isExpired ? '' : '<button type="button" class="btn-row" data-rotate="' + esc(k.id) + '">Rotate</button> ')
+                    + (k.isExpired || !plan.keysAllowed ? '' : '<button type="button" class="btn-row" data-rotate="' + esc(k.id) + '">Rotate</button> ')
                     + '<button type="button" class="btn-row danger" data-revoke="' + esc(k.id) + '">Revoke</button>'
                     + '</td></tr>';
             }).join('');
@@ -190,7 +191,7 @@
             return;
         }
         keys = (res.data && res.data.keys) || [];
-        plan = { environment: res.data.environment || 'live', keysAllowed: res.data.keysAllowed !== false, blocked: res.data.keysBlocked };
+        plan = { environment: res.data.environment || 'live', keysAllowed: res.data.keysAllowed !== false, blocked: res.data.keysBlocked, trialEnded: !!res.data.trialEnded };
         renderPlan();
         renderKeys();
     }
@@ -218,6 +219,12 @@
         $('createOpen').hidden = !plan.keysAllowed;
         $('planBanner').hidden = plan.keysAllowed;
         $('planText').innerHTML = '<b>Live keys need a paid plan.</b> ' + (keys.length ? 'Your Live keys are paused until you buy one. ' : '') + 'Test with your Sandbox in the meantime.';
+        if (plan.trialEnded) {
+            // Trial over: App and Sandbox are view only. Keys still read; new keys, rotation and changes need a plan.
+            $('planText').innerHTML = '<b>Your trial has ended.</b> ' + (keys.length ? 'Your keys can still read data, but not change it. ' : '') + 'Buy a plan to make keys and changes again.';
+            $('toSandbox').hidden = true;
+            return;
+        }
         D.environment().then((s) => {
             const hasSandbox = !!(s && s.canSwitch && s.pairedTenantId);
             $('toSandbox').hidden = !(s && s.environment === 'live' && hasSandbox);
