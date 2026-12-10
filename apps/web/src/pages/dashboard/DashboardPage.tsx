@@ -154,7 +154,8 @@ const DashboardPage = () => {
           })
           .filter((opt: any) => Boolean(opt.value && opt.label))
 
-        const mapped = [...repoOptions, ...workflowOptions]
+        // Workflows first, then folders.
+        const mapped = [...workflowOptions, ...repoOptions]
         if (!active) return
         setSourceOptions(mapped)
 

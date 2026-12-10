@@ -33,6 +33,7 @@ import FormStatusBadge from '@/components/common/FormStatusBadge'
 import ApSetupButton from '@/features/sandbox/ApSetupButton'
 import { useApSetupOffer } from '@/features/sandbox/firstSetupActions'
 import PushToAppMenuItem from '@/features/sandbox/PushToAppMenuItem'
+import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import authUserStore from '@/stores/authUserStore'
 import { formatDatetime } from '@/utils/dayjs'
 import {
@@ -58,6 +59,8 @@ interface TableProps {
 
 const Table = ({ onCreate }: TableProps) => {
   const { t } = useLingui()
+  // Trial ended (view only): New Workflow shows, disabled.
+  const viewOnly = useIsViewOnly()
   const navigate = useNavigate()
   const session = authUserStore((state) => state.session)
   const offerAp = useApSetupOffer()
@@ -602,6 +605,7 @@ const Table = ({ onCreate }: TableProps) => {
         addButton={
           onCreate
             ? {
+                disabled: viewOnly,
                 icon: 'lucide:plus',
                 tooltip: t`New Workflow`,
                 onClick: onCreate,

@@ -16,6 +16,7 @@ import workflowsApiV6, {
 import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
 import PageEmptyState from '@/components/common/PageEmptyState'
+import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
 import { queryClient } from '@/lib/tanstack-query/queryClient'
 import setupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
@@ -1381,6 +1382,7 @@ const RequestsPage = () => {
   }, [session?.email, user?.email, (user as any)?.Email])
 
   const isGuestShare = useIsGuestShare()
+  const viewOnly = useIsViewOnly()
 
   const canCreateNewRequest = useMemo(() => {
     // Someone who opened a request shared with them only sees that request.
@@ -2050,12 +2052,13 @@ const RequestsPage = () => {
       } else {
         buttons.push({
           color: 'primary',
-          disabled: false,
+          disabled: viewOnly,
           icon: 'tabler:mail',
           id: 'connect-email-watch',
           label: t`Connect Email Watch`,
           loading: false,
           variant: 'outline',
+          viewOnly,
           onClick: handleConnectWatchEmail,
         })
       }
@@ -2075,10 +2078,13 @@ const RequestsPage = () => {
     } else if (canCreateNewRequest) {
       buttons.push({
         color: 'primary',
+        // Trial ended (view only): New shows, disabled.
+        disabled: viewOnly,
         icon: 'tabler:plus',
         id: 'new-request',
         label: t`New`,
         variant: 'solid',
+        viewOnly,
         onClick: () => {
           console.log('am running')
           openNewRequest('request')
@@ -2097,6 +2103,7 @@ const RequestsPage = () => {
     isConnectingWatchEmail,
     openNewRequest,
     t,
+    viewOnly,
   ])
 
   const isWorkflowReady =

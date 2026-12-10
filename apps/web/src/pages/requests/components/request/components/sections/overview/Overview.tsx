@@ -26,6 +26,7 @@ import showToast from '@/components/base/toast/showToast'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import DocumentPreviewViewer from '@/components/common/document-preview/DocumentPreviewViewer'
 import SkeletonDocumentPreview from '@/components/common/skeletons/SkeletonDocumentPreview'
+import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import { getFieldSearchVariantStrings } from '@/pages/folders/utils/fieldPdfSearch'
 import { isKanbanMissingMatch } from '@/pages/requests/helpers/kanbanBoard'
 import { useAttachments } from '@/pages/requests/hooks/useAttachments'
@@ -1585,6 +1586,7 @@ const FormCard = ({
     normalizeComparable(localValue) === normalizeComparable(poValue) ||
     normalizeComparable(value) === normalizeComparable(poValue)
 
+  const trialViewOnly = useIsViewOnly()
   const canShowSuggestion = hasPoDifference && !isSuggestionAlreadyApplied
 
   const targetSuggestionValue = poValue
@@ -1956,15 +1958,24 @@ const FormCard = ({
               </p>
             ) : null}
             {canShowSuggestion && (
+              // Trial ended (view only): the suggestion shows, but cannot be applied.
               <div
-                className='group/suggest animate-in fade-in zoom-in-95 mt-0.5 flex w-full cursor-pointer items-start justify-between gap-2 rounded-md border-l-4 border-l-[var(--primary-9)] bg-[var(--primary-2)] px-2.5 py-1 text-xs transition-all duration-200 hover:bg-[var(--primary-2)] active:scale-98'
+                aria-disabled={trialViewOnly || undefined}
+                data-view-only={trialViewOnly || undefined}
                 role='button'
-                tabIndex={0}
+                tabIndex={trialViewOnly ? -1 : 0}
+                className={cn(
+                  'group/suggest animate-in fade-in zoom-in-95 mt-0.5 flex w-full cursor-pointer items-start justify-between gap-2 rounded-md border-l-4 border-l-[var(--primary-9)] bg-[var(--primary-2)] px-2.5 py-1 text-xs transition-all duration-200 hover:bg-[var(--primary-2)] active:scale-98',
+                  trialViewOnly &&
+                    'cursor-not-allowed opacity-60 active:scale-100',
+                )}
                 onClick={(e) => {
                   e.stopPropagation()
+                  if (trialViewOnly) return
                   applySourceValue(targetSuggestionValue)
                 }}
                 onKeyDown={(e) => {
+                  if (trialViewOnly) return
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault()
                     e.stopPropagation()

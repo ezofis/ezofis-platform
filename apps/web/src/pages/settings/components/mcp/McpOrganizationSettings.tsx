@@ -14,6 +14,7 @@ import InputSwitch from '@/components/base/inputs/InputSwitch'
 import SettingSwitchRow from '@/components/base/inputs/SettingSwitchRow'
 import Skeleton from '@/components/base/Skeleton'
 import showToast from '@/components/base/toast/showToast'
+import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import cn from '@/utils/cn'
 import {
   canSave,
@@ -34,6 +35,8 @@ import useMcpLabels from './useMcpLabels'
  */
 export default function McpOrganizationSettings() {
   const { t } = useLingui()
+  // Trial ended (view only): settings can be read, not saved.
+  const viewOnly = useIsViewOnly()
   const labels = useMcpLabels()
   const client = useQueryClient()
   const settings = useQuery({
@@ -263,7 +266,7 @@ export default function McpOrganizationSettings() {
             />
             <Button
               data-testid='mcp-settings-save'
-              disabled={!canSave(data, form)}
+              disabled={viewOnly || !canSave(data, form)}
               label={t`Save`}
               loading={busy}
               onClick={() => save.mutate(toUpdate(data, form))}

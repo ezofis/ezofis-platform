@@ -81,6 +81,8 @@ type FolderSharePopoverProps = {
   successMessage?: string
   title?: string
   triggerClassName?: string
+  /** Shows the Share button disabled (e.g. a trial that ended is view only). */
+  triggerDisabled?: boolean
   triggerLabel?: string
   onOpenChange?: (open: boolean) => void
   onShare: (
@@ -161,6 +163,7 @@ export default function FolderSharePopover({
   successMessage,
   title,
   triggerClassName,
+  triggerDisabled,
   triggerLabel,
   onOpenChange,
   onShare,
@@ -875,6 +878,8 @@ export default function FolderSharePopover({
     <div className={cn('relative', className)} ref={shareRef}>
       <button
         aria-label={triggerLabel || t`Share`}
+        data-view-only={triggerDisabled || undefined}
+        disabled={triggerDisabled}
         type='button'
         className={cn(
           'box-border flex h-8 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md border text-[13px] font-semibold transition-all hover:shadow-sm active:scale-95',
@@ -882,6 +887,8 @@ export default function FolderSharePopover({
           showShare
             ? 'border-[var(--primary-6)] bg-[var(--primary-1)] text-[var(--primary-9)]'
             : 'border-[var(--gray-3)] bg-surface text-[var(--gray-11)] hover:border-[var(--gray-5)] hover:text-[var(--gray-13)]',
+          triggerDisabled &&
+            'cursor-not-allowed opacity-50 hover:shadow-none active:scale-100',
           triggerClassName,
         )}
         onClick={() => {
