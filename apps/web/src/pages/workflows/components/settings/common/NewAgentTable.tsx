@@ -16,7 +16,7 @@ import {
   parsePasted,
   tableNameFrom,
 } from '../../../utils/agentDataModel'
-import GridInsert, { GRID_CELL } from './GridInsert'
+import GridInsert, { GRID_CELL, GRID_TABLE, GRID_TICK } from './GridInsert'
 import { RowDelete, RowTick, SelectionBar, useRowSelection } from './GridRows'
 
 interface Col {
@@ -340,15 +340,15 @@ export default function NewAgentTable({
             onClear={clear}
             onDelete={() => setRows(rows.filter((_, i) => !selected.has(i)))}
           />
-          <div className='max-h-96 overflow-auto px-2 pb-2'>
-            <table className='w-full border-collapse border border-gray-4 text-left'>
-              <thead className='sticky top-0 z-[3] bg-surface-muted'>
+          <div className='max-h-96 overflow-auto px-2.5 pb-2.5'>
+            <table className={GRID_TABLE}>
+              <thead className='sticky top-0 z-[3]'>
                 <tr className='group/row'>
-                  <th className={cn(GRID_CELL, 'group/col w-6')}>
+                  <th className={cn(GRID_TICK, 'group/col py-2')}>
                     <input
                       aria-label={t`Select all rows`}
                       checked={rows.length > 0 && selected.size === rows.length}
-                      className='size-3.5 align-middle'
+                      className='mx-auto block size-4 accent-primary-9'
                       disabled={!rows.length}
                       type='checkbox'
                       onChange={(e) =>
@@ -372,8 +372,11 @@ export default function NewAgentTable({
                   </th>
                   {cols.map((c, i) => (
                     <th
-                      className={cn(GRID_CELL, 'group/col px-1 py-1 align-top')}
                       key={i}
+                      className={cn(
+                        GRID_CELL,
+                        'group/col px-1.5 py-1.5 align-top',
+                      )}
                     >
                       <div className='flex items-center gap-0.5'>
                         <input
@@ -441,7 +444,7 @@ export default function NewAgentTable({
               <tbody>
                 {rows.slice(0, SHOWN).map((row, r) => (
                   <tr className='group/row' key={r}>
-                    <td className={cn(GRID_CELL, 'w-6')}>
+                    <td className={GRID_TICK}>
                       <RowTick
                         checked={selected.has(r)}
                         label={t`Select row ${r + 1}`}
@@ -458,7 +461,10 @@ export default function NewAgentTable({
                       />
                     </td>
                     {cols.map((c, i) => (
-                      <td className={cn(GRID_CELL, 'px-0.5 py-0.5')} key={i}>
+                      <td
+                        className={cn(GRID_CELL, 'px-1.5 py-1.5 align-middle')}
+                        key={i}
+                      >
                         <input
                           aria-label={`${c.name} ${r + 1}`}
                           data-testid={`new-cell-${r}-${i}`}
@@ -483,7 +489,9 @@ export default function NewAgentTable({
                         />
                       </td>
                     ))}
-                    <td className={cn(GRID_CELL, 'px-1')}>
+                    <td
+                      className={cn(GRID_CELL, 'px-1 text-center align-middle')}
+                    >
                       <RowDelete
                         label={t`Delete row ${r + 1}`}
                         onClick={() => setRows(rows.filter((_, j) => j !== r))}

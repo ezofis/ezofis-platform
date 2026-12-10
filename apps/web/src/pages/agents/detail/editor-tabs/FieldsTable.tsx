@@ -15,6 +15,8 @@ import ConfirmDialog from '@/components/base/ConfirmDialog'
 import Skeleton from '@/components/base/Skeleton'
 import GridInsert, {
   GRID_CELL,
+  GRID_TABLE,
+  GRID_TICK,
 } from '@/pages/workflows/components/settings/common/GridInsert'
 import {
   RowDelete,
@@ -27,10 +29,10 @@ import {
   agentHistoryKey,
 } from '@/pages/workflows/hooks/useAgentDraftEditor'
 
-const HEAD = `${GRID_CELL} px-2 py-1.5 text-left text-12 font-medium text-gray-10`
-const CELL = `${GRID_CELL} px-1.5 py-1 align-top`
+const HEAD = `${GRID_CELL} px-3 py-2 text-left align-middle text-12 font-semibold text-gray-11`
+const CELL = `${GRID_CELL} px-1.5 py-1.5 align-middle`
 const INPUT =
-  'w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-12 text-gray-12 outline-none hover:border-gray-4 focus:border-primary-8 focus:bg-surface disabled:hover:border-transparent'
+  'block w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-12 text-gray-12 outline-none hover:border-gray-4 focus:border-primary-8 focus:bg-surface disabled:hover:border-transparent'
 
 /** Quiet time after the last change before it is saved. */
 export const SAVE_AFTER_MS = 800
@@ -219,18 +221,15 @@ export function FieldSheet({
           clear()
         }}
       />
-      <div className='overflow-x-auto px-2 pb-2'>
-        <table
-          className='w-full border-collapse border border-gray-4 text-left'
-          data-testid='fields-table'
-        >
+      <div className='overflow-x-auto px-2.5 pb-2.5'>
+        <table className={GRID_TABLE} data-testid='fields-table'>
           <thead>
             <tr className='group/row'>
-              <th className={`${GRID_CELL} w-6`} scope='col'>
+              <th className={GRID_TICK} scope='col'>
                 <input
                   aria-label={t`Select all fields`}
                   checked={free.length > 0 && ticked.length === free.length}
-                  className='size-3.5 align-middle'
+                  className='mx-auto block size-4 accent-primary-9'
                   disabled={disabled || !free.length}
                   type='checkbox'
                   onChange={(e) => setAll(free, e.target.checked)}
@@ -265,7 +264,7 @@ export function FieldSheet({
                   data-testid='output-field'
                   key={row.id}
                 >
-                  <td className={`${GRID_CELL} w-6`}>
+                  <td className={GRID_TICK}>
                     <RowTick
                       checked={selected.has(row.id)}
                       disabled={disabled || Boolean(locked)}
@@ -328,10 +327,10 @@ export function FieldSheet({
                       }
                     />
                   </td>
-                  <td className={`${CELL} w-40 text-11 text-gray-10`}>
+                  <td className={`${CELL} w-40 px-3 text-11 text-gray-10`}>
                     {locked ?? ''}
                   </td>
-                  <td className={`${CELL} w-10`}>
+                  <td className={`${CELL} w-10 text-center`}>
                     <RowDelete
                       disabled={disabled || Boolean(locked)}
                       label={t`Remove ${label}`}
