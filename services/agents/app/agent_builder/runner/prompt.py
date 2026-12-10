@@ -40,14 +40,32 @@ def _prompt_files(files: Any) -> Any:
     return [{k: v for k, v in f.items() if k != "content_b64"} if isinstance(f, dict) else f for f in files]
 
 
+def _typed_value(typed: Any, path: str) -> Any:
+    """A value typed in try or an evaluation case for the declared input ``path``. The text box of a dotted input (``steps.qualify``)
+    sends it under that literal name, so the flat key is looked up too. Text that is a JSON object or list (a pasted step result) is
+    read as that value; any other text stays text."""
+    value = get_path(typed, path)
+    if value is None and isinstance(typed, dict):
+        value = typed.get(path)
+    if isinstance(value, str) and value.lstrip()[:1] in ("{", "["):
+        try:
+            parsed = json.loads(value, strict=False)
+        except ValueError:
+            return value
+        if isinstance(parsed, (dict, list)):
+            return parsed
+    return value
+
+
 def select_fields(definition: AgentDefinition, inputs: dict[str, Any]) -> dict[str, Any]:
-    """The definition's ``inputs.fields`` by dotted path; all non-document input when none are listed. File bytes never go in."""
+    """The definition's ``inputs.fields`` by dotted path; all non-document input when none are listed. File bytes never go in.
+    Typed values (``inputs["fields"]``, from try and evaluation) fill a field the real input does not have; see ``_typed_value``."""
     if definition.inputs.fields:
         typed = inputs.get("fields")  # try and evaluation send typed values here, not at the top level
         picked = {}
         for p in definition.inputs.fields:
             value = get_path(inputs, p)
-            picked[p] = get_path(typed, p) if value is None else value
+            picked[p] = _typed_value(typed, p) if value is None else value
     else:
         picked = {k: v for k, v in inputs.items() if k != "documents"}
     return {k: (_prompt_files(v) if k == "files" or k.startswith("files.") else v) for k, v in picked.items()}
