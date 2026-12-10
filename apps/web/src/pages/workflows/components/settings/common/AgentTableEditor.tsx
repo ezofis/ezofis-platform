@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   agentDataApi,
   AgentDataIssues,
-  type ColumnType,
   type DataColumn,
   type TableModel,
 } from '@/api/v6/agentData'
@@ -56,7 +55,6 @@ export default function AgentTableEditor({
   const [loadError, setLoadError] = useState(false)
   const [paste, setPaste] = useState(false)
   const [history, setHistory] = useState(false)
-  const [editColumns, setEditColumns] = useState(false)
   const [remove, setRemove] = useState(false)
 
   const adopt = useCallback((m: TableModel) => {
@@ -149,14 +147,42 @@ export default function AgentTableEditor({
     )
   if (!model) return <p className='text-11 text-gray-9'>{t`Loading…`}</p>
 
-  const template = model.template
-  const typeNames: Record<ColumnType, string> = {
-    money: t`Money`,
-    number: t`Number`,
-    text: t`Text`,
-    yes_no: t`Yes / No`,
+  const renameColumn = (i: number, next: string) => {
+    const old = columns[i].name
+    // two columns of the same name would merge their cells
+    if (columns.some((c, j) => j !== i && c.name === next)) return
+    setKeys(keys.map((k) => (k === old ? next : k)))
+    setRows(
+      rows.map((r) => {
+        const { [old]: v, ...rest } = r
+        return { ...rest, [next]: v ?? '' }
+      }),
+    )
+    setColumns(columns.map((x, j) => (j === i ? { ...x, name: next } : x)))
+  }
+  const insertColumn = (at: number) => {
+    let n = columns.length + 1
+    while (columns.some((c) => c.name === `Column ${n}`)) n += 1
+    const name = `Column ${n}`
+    setColumns([
+      ...columns.slice(0, at),
+      { name, type: 'text' },
+      ...columns.slice(at),
+    ])
+    setRows(rows.map((r) => ({ ...r, [name]: '' })))
+  }
+  const removeColumn = (i: number) => {
+    const gone = columns[i].name
+    setColumns(columns.filter((_, j) => j !== i))
+    setRows(
+      rows.map((r) => {
+        const { [gone]: _drop, ...rest } = r
+        return rest
+      }),
+    )
   }
 
+  const template = model.template
   return (
     <div className='space-y-2.5' data-testid={`agent-table-editor-${name}`}>
       <div className='flex items-center justify-between gap-2'>
@@ -215,129 +241,51 @@ export default function AgentTableEditor({
               variant='outline'
               onClick={() => setPaste(true)}
             />
-            <Button
-              color='gray'
-              data-testid='data-columns'
-              disabled={disabled}
-              icon='lucide:columns-3'
-              label={editColumns ? t`Hide columns` : t`Columns`}
-              size='xs'
-              variant='outline'
-              onClick={() => setEditColumns(!editColumns)}
-            />
+            {keys.length ? (
+              <label className='ml-auto flex items-center gap-1 text-12 text-gray-11'>
+                {t`Find rows by`}
+                <select
+                  className='rounded-md border border-gray-4 px-1 py-1 text-12'
+                  data-testid='data-key'
+                  disabled={disabled}
+                  value={keys[0]}
+                  onChange={(e) => setKeys([e.target.value])}
+                >
+                  {columns.map((c, i) => (
+                    <option key={i} value={c.name}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
           </div>
-          {editColumns ? (
-            <div
-              className='space-y-1.5 rounded-lg border border-gray-3 p-2'
-              data-testid='data-columns-editor'
-            >
-              <p className='text-11 text-gray-9'>
-                {t`Each row is found by its key. Money is kept to 2 decimals; numbers and Yes / No are checked when you save.`}
+          {columns.map((c, i) => {
+            const problem = columnNameProblem(
+              c.name,
+              columns.filter((_, j) => j !== i).map((x) => x.name),
+            )
+            return problem ? (
+              <p className='text-11 text-red-10' key={i}>
+                {problem}
               </p>
-              {columns.map((c, i) => {
-                const problem = columnNameProblem(
-                  c.name,
-                  columns.filter((_, j) => j !== i).map((x) => x.name),
-                )
-                return (
-                  <div className='flex items-center gap-1.5' key={i}>
-                    <input
-                      aria-label={t`Column ${i + 1} name`}
-                      className='min-w-0 flex-1 rounded-md border border-gray-4 px-2 py-1 text-12'
-                      disabled={disabled}
-                      value={c.name}
-                      onChange={(e) => {
-                        const next = e.target.value
-                        setKeys(keys.map((k) => (k === c.name ? next : k)))
-                        setRows(
-                          rows.map((r) => {
-                            const { [c.name]: v, ...rest } = r
-                            return { ...rest, [next]: v ?? '' }
-                          }),
-                        )
-                        setColumns(
-                          columns.map((x, j) =>
-                            j === i ? { ...x, name: next } : x,
-                          ),
-                        )
-                      }}
-                    />
-                    <select
-                      aria-label={t`Column ${i + 1} type`}
-                      className='rounded-md border border-gray-4 px-1 py-1 text-12'
-                      disabled={disabled}
-                      value={c.type}
-                      onChange={(e) =>
-                        setColumns(
-                          columns.map((x, j) =>
-                            j === i
-                              ? { ...x, type: e.target.value as ColumnType }
-                              : x,
-                          ),
-                        )
-                      }
-                    >
-                      {(Object.keys(typeNames) as ColumnType[]).map((k) => (
-                        <option key={k} value={k}>
-                          {typeNames[k]}
-                        </option>
-                      ))}
-                    </select>
-                    <label className='flex items-center gap-1 text-11 text-gray-10'>
-                      <input
-                        checked={keys.includes(c.name)}
-                        disabled={disabled}
-                        name='key-column'
-                        type='radio'
-                        onChange={() => setKeys([c.name])}
-                      />
-                      {t`Key`}
-                    </label>
-                    <Button
-                      color='red'
-                      label={t`Remove`}
-                      size='xs'
-                      variant='ghost'
-                      disabled={
-                        disabled || columns.length <= 1 || keys.includes(c.name)
-                      }
-                      onClick={() => {
-                        setColumns(columns.filter((_, j) => j !== i))
-                        setRows(
-                          rows.map((r) => {
-                            const { [c.name]: _drop, ...rest } = r
-                            return rest
-                          }),
-                        )
-                      }}
-                    />
-                    {problem ? (
-                      <span className='text-11 text-red-10'>{problem}</span>
-                    ) : null}
-                  </div>
-                )
-              })}
-              <Button
-                color='gray'
-                disabled={disabled}
-                icon='lucide:plus'
-                label={t`Add column`}
-                size='xs'
-                variant='outline'
-                onClick={() => {
-                  const n = `Column ${columns.length + 1}`
-                  setColumns([...columns, { name: n, type: 'text' }])
-                  setRows(rows.map((r) => ({ ...r, [n]: '' })))
-                }}
-              />
-            </div>
-          ) : null}
+            ) : null
+          })}
           <AgentDataGrid
             columns={columns}
             disabled={disabled}
             issues={issues}
             keys={keys}
             rows={rows}
+            columnTools={{
+              onInsert: insertColumn,
+              onRemove: removeColumn,
+              onRename: renameColumn,
+              onType: (i, type) =>
+                setColumns(
+                  columns.map((x, j) => (j === i ? { ...x, type } : x)),
+                ),
+            }}
             onChange={setRows}
           />
         </>

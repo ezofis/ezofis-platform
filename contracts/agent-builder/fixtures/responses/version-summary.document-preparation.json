@@ -11,7 +11,14 @@
       "status",
       "documents",
       "spec_doc_id",
-      "rfq",
+      "project_name",
+      "customer_name",
+      "contact_name",
+      "contact_email",
+      "contact_phone",
+      "deadline",
+      "site_address",
+      "request_summary",
       "needs_ocr",
       "unreadable",
       "warnings",
@@ -159,83 +166,93 @@
           ]
         }
       },
-      "rfq": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "project_name",
-          "customer_name",
-          "contact_name",
-          "contact_email",
-          "contact_phone",
-          "deadline",
-          "site_address",
-          "request_summary"
+      "project_name": {
+        "type": [
+          "string",
+          "null"
         ],
-        "properties": {
-          "project_name": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Name of the project, as the documents give it."
-          },
-          "customer_name": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The company of the person who asks (see the contact's signature and email domain). In a forwarded thread this is the author of the original request, never the company that forwarded it or received it, and not a building owner, property manager or consultant named in the specification. Write the name as the signature states it, never a web domain or an email address."
-          },
-          "contact_name": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Name of the person who sent the request."
-          },
-          "contact_email": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Email address of that person."
-          },
-          "contact_phone": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Phone number of that person."
-          },
-          "deadline": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "As written in the document."
-          },
-          "site_address": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Address of the site where the work is."
-          },
-          "request_summary": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The request in one sentence.",
-            "maxLength": 300
-          }
-        },
+        "description": "Name of the project, as the documents give it.",
         "x-display": {
           "section": "Request",
-          "order": 1,
-          "label": "Request details",
-          "layout": "kv"
+          "order": 1
+        }
+      },
+      "customer_name": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "The company of the person who asks (see the contact's signature and email domain). In a forwarded thread this is the author of the original request, never the company that forwarded it or received it, and not a building owner, property manager or consultant named in the specification. Write the name as the signature states it, never a web domain or an email address.",
+        "x-display": {
+          "section": "Request",
+          "order": 2
+        }
+      },
+      "contact_name": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Name of the person who sent the request.",
+        "x-display": {
+          "section": "Request",
+          "order": 3
+        }
+      },
+      "contact_email": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Email address of that person.",
+        "x-display": {
+          "section": "Request",
+          "order": 4
+        }
+      },
+      "contact_phone": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Phone number of that person.",
+        "x-display": {
+          "section": "Request",
+          "order": 5
+        }
+      },
+      "deadline": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "As written in the document.",
+        "x-display": {
+          "section": "Request",
+          "order": 6
+        }
+      },
+      "site_address": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Address of the site where the work is.",
+        "x-display": {
+          "section": "Request",
+          "order": 7
+        }
+      },
+      "request_summary": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "The request in one sentence.",
+        "maxLength": 300,
+        "x-display": {
+          "section": "Request",
+          "order": 8
         }
       },
       "headings": {
@@ -316,8 +333,8 @@
     "currency_field": null,
     "score_field": null,
     "reference_field": null,
-    "project_field": "rfq.project_name",
-    "party_field": "rfq.customer_name",
+    "project_field": "project_name",
+    "party_field": "customer_name",
     "status_map": {
       "READY": {
         "label": "Ready",
@@ -427,7 +444,7 @@
     {
       "id": "DP-FIELDS",
       "severity": "warn",
-      "applies_to": "rfq",
+      "applies_to": "project_name",
       "message": "project name or customer could not be found in the documents; check the message and the specification"
     }
   ],

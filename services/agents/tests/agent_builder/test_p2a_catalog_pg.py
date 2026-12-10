@@ -237,7 +237,7 @@ async def test_run_record_envelope_carries_display_after_install(c, pool, monkey
     repo = AgentBuilderRepository(pool, A)
     agent = await repo.find_agent_by_slug("document-preparation")
     run, _ = await repo.create_run(str(agent["current_version_id"]))
-    out = {"status": "needs_ocr", "summary": "Only a scan.", "spec_doc_id": None, "documents": [], "rfq": {"project_name": "P", "customer_name": "C"},
+    out = {"status": "needs_ocr", "summary": "Only a scan.", "spec_doc_id": None, "documents": [], "project_name": "P", "customer_name": "C",
            "needs_ocr": [], "unreadable": [], "warnings": []}
     await repo.finish_run(str(run["id"]), status="succeeded", outcome="NEEDS_OCR", output=out)
     rec = (await c.get(base(A) + f"/agent-runs/{run['id']}", headers=hdr(A, "workflow_engine"))).json()

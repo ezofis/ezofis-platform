@@ -6,8 +6,8 @@
   "currency_field": null,
   "score_field": null,
   "reference_field": null,
-  "project_field": "rfq.project_name",
-  "party_field": "rfq.customer_name",
+  "project_field": "project_name",
+  "party_field": "customer_name",
   "status_map": {
     "READY": {
       "label": "Ready",

@@ -1,17 +1,23 @@
 import AgentTablesEditor from '@/pages/workflows/components/settings/common/AgentTablesEditor'
 import type { AgentTabProps } from '../tabs'
 import { useEditState } from './editState'
-import FieldsTable from './FieldsTable'
+import { FieldSheet, useFieldRows } from './FieldsTable'
 
 /** The agent's tables: its Fields table and its lookup tables, each with its own save. */
 export default function TablesTab({ slug }: AgentTabProps) {
   const { disabledReason, editor, status } = useEditState()
+  const fields = useFieldRows(slug, Boolean(disabledReason))
   return (
     <AgentTablesEditor
       disabledReason={disabledReason}
-      fields={<FieldsTable disabled={Boolean(disabledReason)} slug={slug} />}
       slug={slug}
       status={status}
+      fields={{
+        groups: fields.groups,
+        taken: fields.taken,
+        sheet: (group) => <FieldSheet group={group} state={fields} />,
+        onCreate: (group) => fields.add(group),
+      }}
       onRetry={editor.retry}
     />
   )
