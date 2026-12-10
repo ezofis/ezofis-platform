@@ -1,4 +1,10 @@
-import type { Cell, DataColumn, DataIssue, Row } from '@/api/v6/agentData'
+import type {
+  Cell,
+  ColumnType,
+  DataColumn,
+  DataIssue,
+  Row,
+} from '@/api/v6/agentData'
 
 /** Grid rows are edited as plain text; the server turns the text into numbers and checks it again on Save. */
 export type TextRow = Record<string, string>
@@ -202,6 +208,31 @@ export const columnNameProblem = (
   if (others.some((o) => normName(o) === normName(name)))
     return 'Another column has almost the same name.'
   return null
+}
+
+/** The name the agent types for a table, from the words a person typed ("Price book" -> "Price-book"). */
+export const tableNameFrom = (text: string) =>
+  text
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/[^A-Za-z0-9_.-]/g, '')
+    .replace(/^[^A-Za-z0-9]+/, '')
+    .slice(0, 63)
+
+const yesNoWords = ['false', 'n', 'no', 'true', 'y', 'yes']
+
+/** The type a column looks like from its cells; Text when in doubt. */
+export function guessType(name: string, cells: string[]): ColumnType {
+  const values = cells.map((v) => v.trim()).filter(Boolean)
+  if (!values.length) return 'text'
+  if (values.every((v) => yesNoWords.includes(v.toLowerCase()))) return 'yes_no'
+  // a leading zero marks a code, not a quantity
+  if (!values.every((v) => numberLike.test(v) && !/^0\d/.test(v)))
+    return 'text'
+  return /price|cost|amount|msrp|rate|fee/i.test(name) ||
+    values.some((v) => /[$€£¥₹]/.test(v))
+    ? 'money'
+    : 'number'
 }
 
 export const SEVERITY_LABELS: Record<string, string> = {
