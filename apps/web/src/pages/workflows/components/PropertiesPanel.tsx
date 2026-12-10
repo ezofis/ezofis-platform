@@ -583,9 +583,11 @@ function PropertiesPanel({
     <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,40vw)] min-w-[560px] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
       <PanelResizeHandle />
       <div className='min-h-0 flex-1'>
+        {/* A fresh boundary per step and type, so a type change never shows
+            the previous panel's pending state. */}
         <Suspense
           fallback={<div className='p-6 text-gray-10'>Loading settings...</div>}
-          key={node.id}
+          key={`${node.id}:${toolType}`}
         >
           {content}
         </Suspense>
