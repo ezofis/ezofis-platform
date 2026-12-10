@@ -50,9 +50,11 @@ Normal signed-in calls are not affected. An endpoint is public when:
 - it is one of the everyday calls listed by tool name in `services/api/src/Api/Swagger/PublicApiRoutes.cs` (`Tools`),
   taken from the MCP route catalogue (`contracts/mcp/toolsets/*.yaml`, generated into
   `services/api/src/Api/Services/Mcp/routes.json`): Workflows (requests, My Inbox, approve and move on, comments,
-  attachments), Folders (repositories, documents, search, fields, versions, indexing), Forms (forms and entries) and
-  Integrations (connectors, mail, email intake). These take the catalogue's title and description as their name and its
-  toolset as their group. Builder, admin, retention, security, reports, e-sign, portals and agent calls stay private. A
+  attachments), Workflow builder (create, change, publish), Folders (repositories, documents, search, fields, versions,
+  indexing), Forms (forms and entries), Integrations (connectors, mail, email intake), Reports (reports, AI reports,
+  dashboards, PDFs), E-sign (signature requests), Portals (list, create, publish) and AI agents (agents, runs, templates).
+  These take the catalogue's title and description as their name and its toolset as their group. Admin settings,
+  retention, security, builder internals and agent test tooling stay private. A
   read-only key may also call a listed route whose catalogue safety is `read` (for example a POST search). Adding a tool
   name makes it public: review it as you would a `[PublicApi]` endpoint.
 

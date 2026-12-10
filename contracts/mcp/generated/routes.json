@@ -2219,7 +2219,9 @@
       "toolset": "portals",
       "tools": [
         "portals_list"
-      ]
+      ],
+      "title": "Portals",
+      "description": "The portals of the organization, with their pages and links."
     },
     {
       "method": "POST",
@@ -2228,7 +2230,9 @@
       "toolset": "portals",
       "tools": [
         "portal_create"
-      ]
+      ],
+      "title": "Create a portal",
+      "description": "Create a new portal as a draft."
     },
     {
       "method": "GET",
@@ -2237,7 +2241,9 @@
       "toolset": "portals",
       "tools": [
         "portal_get"
-      ]
+      ],
+      "title": "A portal",
+      "description": "One portal with its pages, settings and whether it is published."
     },
     {
       "method": "PATCH",
@@ -2291,7 +2297,9 @@
       "toolset": "portals",
       "tools": [
         "portal_preview_link"
-      ]
+      ],
+      "title": "Portal preview link",
+      "description": "A short-lived link to preview the portal before it is published."
     },
     {
       "method": "POST",
@@ -2300,7 +2308,9 @@
       "toolset": "portals",
       "tools": [
         "portal_publish"
-      ]
+      ],
+      "title": "Publish a portal",
+      "description": "Make the portal live at its link."
     },
     {
       "method": "POST",
@@ -2309,7 +2319,9 @@
       "toolset": "portals",
       "tools": [
         "portal_unpublish"
-      ]
+      ],
+      "title": "Unpublish a portal",
+      "description": "Take the portal offline; its link stops working."
     },
     {
       "method": "POST",
@@ -4413,7 +4425,9 @@
       "toolset": "workflow_design",
       "tools": [
         "workflow_design_get"
-      ]
+      ],
+      "title": "A workflow design",
+      "description": "The steps, connections and assignees of a workflow."
     },
     {
       "method": "POST",
@@ -4494,7 +4508,9 @@
       "toolset": "workflow_design",
       "tools": [
         "workflow_validate"
-      ]
+      ],
+      "title": "Check a workflow design",
+      "description": "List what stops the workflow from being published."
     },
     {
       "method": "GET",
@@ -4796,7 +4812,9 @@
       "toolset": "workflow_design",
       "tools": [
         "workflow_step_types"
-      ]
+      ],
+      "title": "Workflow step types",
+      "description": "The kinds of steps a workflow can have."
     },
     {
       "method": "POST",

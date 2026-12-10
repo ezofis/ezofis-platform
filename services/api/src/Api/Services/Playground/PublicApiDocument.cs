@@ -18,8 +18,8 @@ public static class PublicApiDocument
     public const string Title = "EZOFIS API";
 
     public const string Summary =
-        "Public REST API of EZOFIS: workflows (start requests, My Inbox, approve and move on), folders and documents, " +
-        "forms and entries, and integrations (connectors, email intake). Call it with an API key in the X-API-Key header.";
+        "Public REST API of EZOFIS: workflows (start requests, My Inbox, approve and move on, build and publish), folders and " +
+        "documents, forms and entries, integrations, reports, e-sign, portals and AI agents. Call it with an API key in the X-API-Key header.";
 
     private const string SchemaRefPrefix = "#/components/schemas/";
     private static readonly string[] Methods = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];

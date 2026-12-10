@@ -11,6 +11,8 @@ routes:
   - route: GET /api/workflows/design/step-types
     include: true
     source: guided
+    title: Workflow step types
+    description: The kinds of steps a workflow can have.
     tools: [workflow_step_types]
     safety: read
   - route: POST /api/workflows/design
@@ -21,6 +23,8 @@ routes:
   - route: GET /api/workflows/{workflowId}/design
     include: true
     source: guided
+    title: A workflow design
+    description: The steps, connections and assignees of a workflow.
     tools: [workflow_design_get]
     safety: read
   - route: POST /api/workflows/{workflowId}/design/steps
@@ -61,6 +65,8 @@ routes:
   - route: POST /api/workflows/{workflowId}/design/validate
     include: true
     source: guided
+    title: Check a workflow design
+    description: List what stops the workflow from being published.
     tools: [workflow_validate]
     safety: read
   - route: POST /api/workflows/{workflowId}/design/preview

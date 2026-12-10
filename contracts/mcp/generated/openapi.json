@@ -116,7 +116,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       }
     },
     "/api/agent-activity/workflows/{workflowId}/runs": {
@@ -204,7 +206,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       }
     },
     "/api/agent-activity/workflows/{workflowId}/runs/retry": {
@@ -262,7 +266,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       }
     },
     "/api/agent-builder/status": {
@@ -388,7 +394,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       }
     },
     "/api/agent-builder/agent-versions/{id}/summary": {
@@ -547,7 +555,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       }
     },
     "/api/agent-builder/agent-versions/{id}/publish": {
@@ -2501,7 +2511,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       }
     },
     "/api/agent-builder/agents/{slug}/draft/try/{session}/turns": {
@@ -2723,7 +2735,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       }
     },
     "/api/agent-builder/agents/{slug}": {
@@ -2755,7 +2769,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       },
       "patch": {
         "tags": [
@@ -3085,7 +3101,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       }
     },
     "/api/agent-builder/templates/{id}": {
@@ -3167,7 +3185,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       }
     },
     "/api/agent-builder/mapping/form-schema": {
@@ -3332,7 +3352,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       }
     },
     "/api/agent-builder/agents/{slug}/test-cases": {
@@ -3710,7 +3732,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       }
     },
     "/api/agent-builder/agents/{slug}/workflow-copies": {
@@ -9348,7 +9372,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "reports"
       }
     },
     "/api/dashboard/share": {
@@ -19494,7 +19520,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "reports"
       },
       "post": {
         "tags": [
@@ -19888,7 +19916,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "reports"
       }
     },
     "/api/playground/info": {
@@ -20879,7 +20909,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "portals"
       },
       "post": {
         "tags": [
@@ -20920,7 +20952,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "portals"
       }
     },
     "/api/portals/page-kinds": {
@@ -21030,7 +21064,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "portals"
       },
       "patch": {
         "tags": [
@@ -21382,7 +21418,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "portals"
       }
     },
     "/api/portals/{id}/publish": {
@@ -21421,7 +21459,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "portals"
       }
     },
     "/api/portals/{id}/unpublish": {
@@ -21453,7 +21493,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "portals"
       }
     },
     "/api/user/avatar": {
@@ -21770,7 +21812,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "reports"
       }
     },
     "/api/reports/agent": {
@@ -22178,7 +22222,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "reports"
       }
     },
     "/api/reports/agent/{id}/run": {
@@ -22331,7 +22377,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "reports"
       },
       "post": {
         "tags": [
@@ -22389,7 +22437,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "reports"
       }
     },
     "/api/report-builder/domains": {
@@ -22704,7 +22754,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "reports"
       },
       "put": {
         "tags": [
@@ -22870,7 +22922,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "reports"
       }
     },
     "/api/report-builder/{id}/publish": {
@@ -22919,7 +22973,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "reports"
       }
     },
     "/api/report-builder/{id}/run": {
@@ -22975,7 +23031,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "reports"
       }
     },
     "/api/report-builder/drafts": {
@@ -28946,7 +29004,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "sign"
       },
       "get": {
         "tags": [
@@ -29022,7 +29082,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "sign"
       }
     },
     "/api/sign-requests/{signRequestId}": {
@@ -29071,7 +29133,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "sign"
       }
     },
     "/api/sign-requests/{signRequestId}/cancel": {
@@ -29120,7 +29184,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "sign"
       }
     },
     "/api/sign-requests/pending-for-me": {
@@ -29170,7 +29236,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "sign"
       }
     },
     "/api/sign-requests/{signRequestId}/file": {
@@ -29349,7 +29417,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "sign"
       }
     },
     "/api/sign-requests/invite/{inviteToken}/preview": {
@@ -36737,7 +36807,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "workflow_design"
       }
     },
     "/api/workflows/design": {
@@ -36819,7 +36891,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "workflow_design"
       }
     },
     "/api/workflows/{workflowId}/design/steps": {
@@ -37286,7 +37360,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "workflow_design"
       }
     },
     "/api/workflows/{workflowId}/design/preview": {
@@ -38544,7 +38620,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "workflow_design"
       },
       "get": {
         "tags": [
@@ -39680,7 +39758,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "workflow_design"
       },
       "delete": {
         "tags": [
@@ -39737,7 +39817,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "workflow_design"
       }
     },
     "/api/Workflows/{id}/sync-steps": {
@@ -40027,7 +40109,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "workflow_design"
       }
     },
     "/api/Workflows/{id}/start": {
@@ -40789,7 +40873,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "workflow_design"
       }
     },
     "/api/Workflows/instances/{instanceId}/sla": {
@@ -43984,7 +44070,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "workflow_design"
       }
     },
     "/api/workflow-sla/form-usage": {
