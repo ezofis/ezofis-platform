@@ -125,3 +125,16 @@ def test_detect_headings_heuristics():
     assert (1, 1, "PART 1 - GENERAL") in texts and (1, 2, "1.1 Scope of work") in texts and (1, 3, "1.1.2 Door operators") in texts
     assert (1, 1, "SAFETY GEAR") in texts
     assert not [t for t in texts if t[0] == 2]
+
+
+def test_a_file_that_is_also_inside_the_email_is_read_once():
+    spec = S.text_pdf()
+    other = S.text_pdf(["A different revision of the specification."])
+    mail = S.eml([("spec.pdf", spec, "application/pdf")])
+    # the saved copy has the same bytes under a versioned name; a changed file stays, wherever it comes in the list
+    p = prep(("spec_v2.pdf", spec), ("request.eml", mail), ("spec_v3.pdf", other))
+    names = [d["name"] for d in p["documents"].values()]
+    assert "spec_v2.pdf" not in names and "spec.pdf" in names and "spec_v3.pdf" in names and len(names) == 3
+    assert [a["doc_id"] for a in p["email"]["attachments"]] == ["f2-email-att1"]
+    # without an email, two files with the same bytes are both listed, as before
+    assert len(prep(("a.pdf", spec), ("b.pdf", spec))["documents"]) == 2
