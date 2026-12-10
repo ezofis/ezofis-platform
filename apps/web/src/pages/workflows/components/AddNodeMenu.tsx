@@ -192,11 +192,13 @@ const AddNodeMenu = () => {
           const sourceHandle = 's-bottom'
           const targetHandle = 't-top'
 
+          // The source keeps its route: same id (agent outcomes and rules
+          // point at it) and the same button label, color and flags.
           const newEdges = [
             {
-              id: generateId(),
+              ...edge,
               source: edge.source,
-              sourceHandle: sourceHandle,
+              sourceHandle: edge.sourceHandle ?? sourceHandle,
               target: newNodeId,
               targetHandle: targetHandle,
               type: 'custom',
