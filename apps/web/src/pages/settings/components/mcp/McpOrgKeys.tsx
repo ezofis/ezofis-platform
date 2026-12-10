@@ -12,6 +12,23 @@ import McpRevokeButton from './McpRevokeButton'
 import McpSection from './McpSection'
 import useMcpLabels from './useMcpLabels'
 
+/**
+ * "12/9/2026, 4:39:20 PM" as the date over the time, each on one line, so a narrow date column is always two even
+ * lines instead of breaking anywhere. A value without a comma (such as "—") stays as it is.
+ */
+const DateTwoLines = ({ value }: { value: string }) => {
+  const cut = value.indexOf(', ')
+  if (cut < 0) return <span className='whitespace-nowrap'>{value}</span>
+  return (
+    <>
+      <span className='block whitespace-nowrap'>{value.slice(0, cut)}</span>
+      <span className='block text-12 whitespace-nowrap text-gray-10'>
+        {value.slice(cut + 2)}
+      </span>
+    </>
+  )
+}
+
 /** Every MCP key and connected app in the organization, with revoke and "Revoke all" (design 4.4). Tenant Admins only. */
 export default function McpOrgKeys() {
   const { t } = useLingui()
@@ -75,7 +92,7 @@ export default function McpOrgKeys() {
       {keys.isLoading ? (
         <Skeleton className='h-24' />
       ) : keys.isError ? (
-        <div className='flex items-center gap-2 px-4 py-3 text-13 text-gray-11'>
+        <div className='flex items-center gap-2 px-6 py-3 text-13 text-gray-11'>
           <span>{t`Could not load the keys and connected apps.`}</span>
           <Button
             color='gray'
@@ -86,7 +103,7 @@ export default function McpOrgKeys() {
           />
         </div>
       ) : rows.length === 0 ? (
-        <p className='px-4 py-3 text-13 text-gray-10'>{t`Nobody in your organization has an MCP key or a connected app.`}</p>
+        <p className='px-6 py-3 text-13 text-gray-10'>{t`Nobody in your organization has an MCP key or a connected app.`}</p>
       ) : (
         <div className='overflow-x-auto'>
           <Table data-testid='mcp-org-keys'>
@@ -114,15 +131,21 @@ export default function McpOrgKeys() {
                     ) : null}
                   </Td>
                   <Td>{k.name}</Td>
-                  <Td className='font-mono text-12'>{k.hint}</Td>
+                  <Td className='font-mono text-12 whitespace-nowrap'>
+                    {k.hint}
+                  </Td>
                   <Td>
                     <Badge
                       color={k.scope === 'mcp' ? 'orange' : 'blue'}
                       label={labels.scope(k.scope)}
                     />
                   </Td>
-                  <Td>{labels.date(k.createdAt)}</Td>
-                  <Td>{labels.date(k.lastUsedAt)}</Td>
+                  <Td>
+                    <DateTwoLines value={labels.date(k.createdAt)} />
+                  </Td>
+                  <Td>
+                    <DateTwoLines value={labels.date(k.lastUsedAt)} />
+                  </Td>
                   <Td>{k.client || '—'}</Td>
                   <Td className='text-right'>
                     <McpRevokeButton

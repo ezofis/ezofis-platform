@@ -41,11 +41,13 @@ export default function McpStepCard({
     >
       <Header
         className={cn(
-          'flex items-start justify-between gap-3',
-          headerAsLabel && 'cursor-pointer',
+          // Number, the title-and-description block and the control are all centred on one line: the middle
+          // of the block, so they stay level whether the step has a description or not.
+          'flex items-center justify-between gap-3',
+          headerAsLabel && 'group cursor-pointer',
         )}
       >
-        <span className='flex min-w-0 items-start gap-3'>
+        <span className='flex min-w-0 items-center gap-3'>
           <span
             aria-hidden='true'
             className={cn(
@@ -56,13 +58,20 @@ export default function McpStepCard({
             {done ? <Icon className='size-4' name='lucide:check' /> : step}
           </span>
           <span className='min-w-0'>
-            <h2 className='text-14 font-semibold text-gray-12'>{title}</h2>
+            {/* A clickable header (it toggles the switch) shows it on hover: the title turns to the brand colour. */}
+            <h2 className='text-14 leading-5 font-semibold text-gray-12 transition-colors duration-200 group-hover:text-primary-11'>
+              {title}
+            </h2>
             {description ? (
-              <span className='block text-12 text-gray-10'>{description}</span>
+              <span className='block text-12 leading-4.5 text-gray-10'>
+                {description}
+              </span>
             ) : null}
           </span>
         </span>
-        {trailing ? <span className='shrink-0'>{trailing}</span> : null}
+        {trailing ? (
+          <span className='flex shrink-0 items-center'>{trailing}</span>
+        ) : null}
       </Header>
       {children ? <div className='mt-3 space-y-3 pl-10'>{children}</div> : null}
     </section>

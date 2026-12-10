@@ -54,9 +54,9 @@ export default function McpActivity({ onOpenAudit }: Props) {
       {activity.isLoading ? (
         <Skeleton className='h-24' />
       ) : activity.isError ? (
-        <p className='px-4 py-3 text-13 text-gray-11'>{t`Could not load the activity.`}</p>
+        <p className='px-6 py-3 text-13 text-gray-11'>{t`Could not load the activity.`}</p>
       ) : rows.length === 0 ? (
-        <p className='px-4 py-3 text-13 text-gray-10'>{t`No MCP calls yet.`}</p>
+        <p className='px-6 py-3 text-13 text-gray-10'>{t`No MCP calls yet.`}</p>
       ) : (
         <div className='max-h-96 overflow-auto'>
           <Table data-testid='mcp-activity'>
