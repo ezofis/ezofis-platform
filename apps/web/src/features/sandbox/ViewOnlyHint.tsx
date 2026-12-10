@@ -18,8 +18,8 @@ type Spot = {
 
 const GAP = 8
 // Card size, for choosing above or below and keeping it in the window.
-const CARD_WIDTH = 260
-const CARD_HEIGHT = 120
+const CARD_WIDTH = 280
+const CARD_HEIGHT = 150
 // The mouse may leave the button and the card for this long (crossing the gap) before the card closes.
 const CLOSE_DELAY = 200
 
@@ -113,7 +113,7 @@ const ViewOnlyHint = () => {
   if (!spot) return null
   return (
     <div
-      className='sbx-view-only-card animate-in fade-in zoom-in-95 fixed z-[1000000] w-[260px] rounded-xl border border-gray-3 bg-surface p-3 shadow-2xl duration-150'
+      className='sbx-view-only-card animate-in fade-in zoom-in-95 fixed z-[1000000] w-[280px] overflow-hidden rounded-xl border border-gray-3 bg-surface shadow-2xl duration-150'
       ref={cardRef}
       role='dialog'
       // Position comes from the hovered button, so it cannot be a fixed class.
@@ -123,28 +123,35 @@ const ViewOnlyHint = () => {
         transform: spot.below ? undefined : 'translateY(-100%)',
       }}
     >
-      <div className='flex items-center gap-1.5 text-13 font-semibold text-text-primary'>
-        <Icon className='text-gray-11' name='lucide:lock' />
-        {t`View only`}
-      </div>
-      <p className='mt-1 mb-2.5 text-12 text-text-secondary'>
-        {canUpgrade
-          ? t`Your trial has ended. Upgrade to make changes.`
-          : t`Your trial has ended. Ask your admin to upgrade to make changes.`}
-      </p>
-      {canUpgrade && (
-        <div className='flex justify-end'>
+      {/* Eyebrow ("View only · Trial ended"), then the one thing to do: quiet, so the button stays the strong part.
+          Sizes are set on purpose: icon 12px (lucide's lock fills its box) with the 11/20 label, title 14/24 semibold, text 12/18, 10px above the button. */}
+      <div className='p-3.5'>
+        <div className='flex items-center gap-1.5 text-11 leading-5 font-medium text-primary-11'>
+          <Icon className='size-3' name='lucide:lock' />
+          {t`View only · Trial ended`}
+        </div>
+        <div className='mt-1 text-14 leading-6 font-semibold text-text-primary'>
+          {canUpgrade
+            ? t`Upgrade to make changes`
+            : t`Ask your admin to upgrade`}
+        </div>
+        <p className='mt-1 text-12 leading-4.5 text-text-secondary'>
+          {t`Everything you built is safe and kept.`}
+        </p>
+        {canUpgrade && (
           <Button
-            label={t`Upgrade`}
-            size='sm'
+            className='mt-2.5 w-full justify-center'
+            label={t`Upgrade now`}
+            size='md'
+            suffixIcon='lucide:arrow-right'
             onClick={() => {
               anchor.current = null
               setSpot(null)
               openUpgrade()
             }}
           />
-        </div>
-      )}
+        )}
+      </div>
     </div>
   )
 }
