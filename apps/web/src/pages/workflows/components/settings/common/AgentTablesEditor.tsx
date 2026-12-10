@@ -6,11 +6,10 @@ import {
   useEffect,
   useState,
 } from 'react'
-import {
-  agentDataApi,
-  type DataOverview,
-} from '@/api/v6/agentData'
+import { agentDataApi, type DataOverview } from '@/api/v6/agentData'
 import Button from '@/components/base/button/Button'
+import Icon from '@/components/base/icon/Icon'
+import cn from '@/utils/cn'
 import { type LoadStatus, StatusNote } from './AgentReadOnlySections'
 import { AgentEmpty } from './AgentStates'
 import AgentTableEditor from './AgentTableEditor'
@@ -21,11 +20,11 @@ import SettingsSection, { SectionsOpenByDefault } from './SettingsSection'
 interface Props {
   slug: string
   disabledReason?: string
+  /** The agent's Fields table: listed first, open on arrival and edited right there. */
+  fields?: ReactNode
   /** Load state of the agent itself: an error is shown, never an empty list. */
   status?: LoadStatus
   onRetry?: () => void
-  /** The agent's Fields table, listed first and opened like any other table. */
-  fields?: (onClose: () => void) => ReactNode
 }
 
 /** "Tables" section: price books, limits, option rules. Create a table, edit its rows like a sheet, see the history. */
@@ -43,7 +42,7 @@ export default function AgentTablesEditor({
   const [failed, setFailed] = useState(false)
   const [openTable, setOpenTable] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
-  const [fieldsOpen, setFieldsOpen] = useState(false)
+  const [fieldsOpen, setFieldsOpen] = useState(true)
   const disabled = Boolean(disabledReason)
 
   const load = useCallback(async () => {
@@ -60,6 +59,20 @@ export default function AgentTablesEditor({
 
   const tables = overview?.tables ?? []
   const tableCount = tables.length + (fields ? 1 : 0)
+  // A table just created is shown before the list has caught up.
+  const listed =
+    openTable && !tables.some((x) => x.name === openTable)
+      ? [
+          ...tables,
+          {
+            declared: true,
+            has_draft: false,
+            name: openTable,
+            rows: null,
+            template: null,
+          },
+        ]
+      : tables
   return (
     <SettingsSection
       icon='lucide:table-2'
@@ -82,103 +95,158 @@ export default function AgentTablesEditor({
                 role='alert'
               >{t`The tables could not be loaded.`}</p>
             ) : null}
-            {fields && fieldsOpen ? (
-              fields(() => setFieldsOpen(false))
-            ) : openTable ? (
-              <AgentTableEditor
-                disabled={disabled}
-                gated={overview?.save.evaluation_gate}
-                name={openTable}
-                slug={slug}
-                otherTables={tables
-                  .filter((x) => x.name !== openTable)
-                  .map((x) => x.name)}
-                onChanged={() => void load()}
-                onClose={() => setOpenTable(null)}
-              />
-            ) : creating ? (
-              <NewAgentTable
-                slug={slug}
-                templates={overview?.templates ?? []}
-                onCancel={() => setCreating(false)}
-                onCreated={(name) => {
-                  setCreating(false)
-                  void load()
-                  setOpenTable(name)
-                }}
-              />
-            ) : (
-              <SettingCard
-                description={
-                  fields
-                    ? t`The fields the agent gives back, and lists it can look things up in.`
-                    : t`Lists the agent can look things up in.`
-                }
-                icon='lucide:table-2'
-                iconClassName='text-blue-10'
-                title={t`Tables`}
-                status={
-                  !overview
-                    ? undefined
-                    : tableCount === 0
-                      ? t`None yet`
-                      : tableCount === 1
-                        ? t`1 table`
-                        : t`${tableCount} tables`
-                }
-              >
-                {fields ? (
-                  <button
-                    className='flex w-full items-center justify-between gap-3 rounded-lg border border-gray-3 px-3 py-2.5 text-left hover:bg-surface-hover'
-                    data-testid='agent-fields-table'
-                    type='button'
-                    onClick={() => setFieldsOpen(true)}
-                  >
-                    <span className='min-w-0 truncate text-13 font-medium text-gray-13'>
-                      {t`Fields`}
-                    </span>
-                    <span className='shrink-0 text-12 text-gray-10'>
-                      {t`Fields table`}
-                    </span>
-                  </button>
-                ) : null}
-                {overview && tables.length === 0 ? (
-                  <AgentEmpty icon='lucide:table'>{t`This agent has no tables yet. A table is a list the agent looks things up in, such as a price book.`}</AgentEmpty>
-                ) : null}
-                {tables.map((tb) => (
-                  <button
-                    className='flex w-full items-center justify-between gap-3 rounded-lg border border-gray-3 px-3 py-2.5 text-left hover:bg-surface-hover'
-                    data-testid={`agent-table-${tb.name}`}
-                    key={tb.name}
-                    type='button'
-                    onClick={() => setOpenTable(tb.name)}
-                  >
-                    <span className='min-w-0 truncate text-13 font-medium text-gray-13'>
-                      {tb.name}
-                    </span>
-                    <span className='shrink-0 text-12 text-gray-10'>
-                      {tb.template ? t`Option rules` : t`Lookup table`} ·{' '}
-                      {tb.rows} {t`rows`}
-                      {tb.has_draft ? ` · ${t`draft waiting`}` : ''}
-                      {!tb.declared ? ` · ${t`not used by this agent`}` : ''}
-                    </span>
-                  </button>
-                ))}
+            <SettingCard
+              icon='lucide:table-2'
+              iconClassName='text-blue-10'
+              title={t`Tables`}
+              description={
+                fields
+                  ? t`The fields the agent gives back, and lists it can look things up in.`
+                  : t`Lists the agent can look things up in.`
+              }
+              status={
+                !overview
+                  ? undefined
+                  : tableCount === 0
+                    ? t`None yet`
+                    : tableCount === 1
+                      ? t`1 table`
+                      : t`${tableCount} tables`
+              }
+            >
+              <div className='flex justify-end'>
                 <Button
-                  className='font-semibold'
-                  color='gray'
                   data-testid='table-new'
                   disabled={disabled}
-                  label={t`+ New table`}
+                  icon='lucide:plus'
+                  label={t`New table`}
                   size='xs'
-                  variant='outline'
-                  onClick={() => setCreating(true)}
+                  onClick={() => {
+                    setCreating(true)
+                    setOpenTable(null)
+                  }}
                 />
-              </SettingCard>
-            )}
+              </div>
+              {creating ? (
+                <div className='rounded-lg border border-primary-8 p-3'>
+                  <NewAgentTable
+                    slug={slug}
+                    templates={overview?.templates ?? []}
+                    onCancel={() => setCreating(false)}
+                    onCreated={(name) => {
+                      setCreating(false)
+                      void load()
+                      setOpenTable(name)
+                    }}
+                    onFields={
+                      fields
+                        ? () => {
+                            setCreating(false)
+                            setFieldsOpen(true)
+                          }
+                        : undefined
+                    }
+                  />
+                </div>
+              ) : null}
+              {fields ? (
+                <TableItem
+                  badge={t`Field`}
+                  isOpen={fieldsOpen}
+                  name={t`Fields`}
+                  testId='agent-fields-table'
+                  onToggle={() => setFieldsOpen((v) => !v)}
+                >
+                  {fields}
+                </TableItem>
+              ) : null}
+              {overview && tables.length === 0 ? (
+                <AgentEmpty icon='lucide:table'>{t`This agent has no tables yet. A table is a list the agent looks things up in, such as a price book.`}</AgentEmpty>
+              ) : null}
+              {listed.map((tb) => (
+                <TableItem
+                  badge={tb.template ? t`Policy` : t`Lookup`}
+                  isOpen={openTable === tb.name}
+                  key={tb.name}
+                  name={tb.name}
+                  testId={`agent-table-${tb.name}`}
+                  note={`${tb.rows ?? ''} ${t`rows`}${
+                    tb.has_draft ? ` · ${t`draft waiting`}` : ''
+                  }${!tb.declared ? ` · ${t`not used by this agent`}` : ''}`}
+                  onToggle={() =>
+                    setOpenTable((open) => (open === tb.name ? null : tb.name))
+                  }
+                >
+                  <AgentTableEditor
+                    disabled={disabled}
+                    gated={overview?.save.evaluation_gate}
+                    name={tb.name}
+                    slug={slug}
+                    otherTables={tables
+                      .filter((x) => x.name !== tb.name)
+                      .map((x) => x.name)}
+                    onChanged={() => void load()}
+                    onClose={() => setOpenTable(null)}
+                  />
+                </TableItem>
+              ))}
+            </SettingCard>
           </>
         )}
       </div>
     </SettingsSection>
+  )
+}
+
+/** One table of the list: its name and kind; opens in place. */
+function TableItem({
+  badge,
+  children,
+  isOpen,
+  name,
+  note,
+  testId,
+  onToggle,
+}: {
+  badge: string
+  children: ReactNode
+  isOpen: boolean
+  name: string
+  note?: string
+  testId: string
+  onToggle: () => void
+}) {
+  return (
+    <div
+      className={cn(
+        'rounded-lg border',
+        isOpen ? 'border-primary-8' : 'border-gray-3',
+      )}
+    >
+      <button
+        aria-expanded={isOpen}
+        className='flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left hover:bg-surface-hover'
+        data-testid={testId}
+        type='button'
+        onClick={onToggle}
+      >
+        <Icon
+          className='size-4 shrink-0 text-gray-9'
+          name={isOpen ? 'lucide:chevron-down' : 'lucide:chevron-right'}
+        />
+        <span className='min-w-0 truncate text-13 font-medium text-gray-13'>
+          {name}
+        </span>
+        <span className='shrink-0 rounded-full bg-primary-3 px-2 py-0.5 text-11 text-primary-11'>
+          {badge}
+        </span>
+        <span className='ml-auto shrink-0 text-12 text-gray-10'>{note}</span>
+      </button>
+      {isOpen ? (
+        <div className='animate-in fade-in border-t border-gray-3 p-3'>
+          {children}
+        </div>
+      ) : null}
+    </div>
   )
 }

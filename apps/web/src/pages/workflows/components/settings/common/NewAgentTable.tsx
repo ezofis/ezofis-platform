@@ -31,32 +31,20 @@ const blankRows = (width: number, count = BLANK_ROWS) =>
 const inputClass =
   'w-full min-w-28 rounded-md border border-transparent bg-transparent px-1.5 py-1 text-12 text-gray-12 outline-none focus:border-primary-8 focus:bg-surface'
 
-async function readFile(file: File): Promise<string[][]> {
-  if (!/\.xls[xm]?$/i.test(file.name)) return parsePasted(await file.text())
-  const XLSX = await import('xlsx')
-  const book = XLSX.read(await file.arrayBuffer())
-  const sheet = book.Sheets[book.SheetNames[0]]
-  const grid = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
-    defval: '',
-    header: 1,
-    raw: false,
-  })
-  return grid
-    .map((r) => r.map((c) => String(c ?? '').trim()))
-    .filter((r) => r.some(Boolean))
-}
-
 /** A new table, built on one screen: type in it like a sheet, paste a block of cells, or upload a file. */
 export default function NewAgentTable({
   slug,
   templates,
   onCancel,
   onCreated,
+  onFields,
 }: {
   slug: string
   templates: DataOverview['templates']
   onCancel: () => void
   onCreated: (name: string) => void
+  /** Choosing the Field type goes to the agent's one Fields table. */
+  onFields?: () => void
 }) {
   const { t } = useLingui()
   const [name, setName] = useState('')
@@ -127,7 +115,10 @@ export default function NewAgentTable({
       fill(grid)
       return
     }
-    const width = Math.max(cols.length, col + Math.max(...grid.map((r) => r.length)))
+    const width = Math.max(
+      cols.length,
+      col + Math.max(...grid.map((r) => r.length)),
+    )
     const next = rows.map((r) => [...r])
     const start = Math.max(row, 0)
     grid.forEach((cells, dr) => {
@@ -143,7 +134,9 @@ export default function NewAgentTable({
         type: 'text' as const,
       })),
     ])
-    setRows(next.map((r) => Array.from({ length: width }, (_, i) => r[i] ?? '')))
+    setRows(
+      next.map((r) => Array.from({ length: width }, (_, i) => r[i] ?? '')),
+    )
   }
 
   const upload = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -192,11 +185,11 @@ export default function NewAgentTable({
       <label className='block space-y-0.5'>
         <span className='text-12 font-medium text-gray-12'>{t`Table name`}</span>
         <input
-          autoFocus
           className='w-full max-w-sm rounded-md border border-gray-4 px-2 py-1.5 text-13'
           data-testid='new-table-name'
           placeholder={t`Price book`}
           value={name}
+          autoFocus
           onChange={(e) => setName(e.target.value)}
         />
         {saveName && saveName !== name ? (
@@ -206,27 +199,52 @@ export default function NewAgentTable({
         ) : null}
       </label>
 
-      {templates.length ? (
-        <div className='flex flex-wrap gap-2'>
+      <div
+        aria-label={t`Table type`}
+        className='flex flex-wrap gap-2'
+        role='group'
+      >
+        {onFields ? (
           <Button
-            color={rules ? 'gray' : 'primary'}
-            icon='lucide:table'
-            label={t`Lookup table`}
+            color='gray'
+            data-testid='new-table-field'
+            icon='lucide:list'
+            label={t`Field`}
             size='xs'
-            variant={rules ? 'outline' : 'solid'}
-            onClick={() => setRules(false)}
+            variant='outline'
+            onClick={onFields}
           />
+        ) : null}
+        <Button
+          aria-pressed={!rules}
+          color={rules ? 'gray' : 'primary'}
+          icon='lucide:table'
+          label={t`Lookup`}
+          size='xs'
+          variant={rules ? 'outline' : 'solid'}
+          onClick={() => setRules(false)}
+        />
+        {templates.length ? (
           <Button
+            aria-pressed={rules}
             color={rules ? 'primary' : 'gray'}
             data-testid='new-table-rules'
             icon='lucide:list-checks'
-            label={t`Option rules`}
+            label={t`Policy`}
             size='xs'
             variant={rules ? 'solid' : 'outline'}
             onClick={() => setRules(true)}
           />
-        </div>
-      ) : null}
+        ) : null}
+      </div>
+      <p className='text-11 text-gray-9'>
+        {rules
+          ? t`Policy: which options are allowed, filled from a template.`
+          : t`Lookup: a list the agent searches, such as a price book.`}
+        {onFields
+          ? ` ${t`Field opens the Fields table, where you add what the agent gives back.`}`
+          : ''}
+      </p>
 
       {rules ? (
         <div className='space-y-1 text-12 text-gray-11'>
@@ -284,7 +302,6 @@ export default function NewAgentTable({
                           className={cn(inputClass, 'font-medium')}
                           data-testid={`new-col-${i}`}
                           value={c.name}
-                          onPaste={(e) => pasteAt(e, -1, i)}
                           onChange={(e) =>
                             setCols(
                               cols.map((x, j) =>
@@ -292,6 +309,7 @@ export default function NewAgentTable({
                               ),
                             )
                           }
+                          onPaste={(e) => pasteAt(e, -1, i)}
                         />
                         {cols.length > 1 ? (
                           <IconButton
@@ -366,7 +384,6 @@ export default function NewAgentTable({
                             (c.type === 'number' || c.type === 'money') &&
                               'text-right tabular-nums',
                           )}
-                          onPaste={(e) => pasteAt(e, r, i)}
                           onChange={(e) =>
                             setRows(
                               rows.map((x, j) =>
@@ -378,6 +395,7 @@ export default function NewAgentTable({
                               ),
                             )
                           }
+                          onPaste={(e) => pasteAt(e, r, i)}
                         />
                       </td>
                     ))}
@@ -466,4 +484,19 @@ export default function NewAgentTable({
       </div>
     </div>
   )
+}
+
+async function readFile(file: File): Promise<string[][]> {
+  if (!/\.xls[xm]?$/i.test(file.name)) return parsePasted(await file.text())
+  const XLSX = await import('xlsx')
+  const book = XLSX.read(await file.arrayBuffer())
+  const sheet = book.Sheets[book.SheetNames[0]]
+  const grid = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+    defval: '',
+    header: 1,
+    raw: false,
+  })
+  return grid
+    .map((r) => r.map((c) => String(c ?? '').trim()))
+    .filter((r) => r.some(Boolean))
 }

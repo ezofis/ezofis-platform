@@ -9,7 +9,7 @@ export default function TablesTab({ slug }: AgentTabProps) {
   return (
     <AgentTablesEditor
       disabledReason={disabledReason}
-      fields={(onClose) => <FieldsTable slug={slug} onClose={onClose} />}
+      fields={<FieldsTable disabled={Boolean(disabledReason)} slug={slug} />}
       slug={slug}
       status={status}
       onRetry={editor.retry}

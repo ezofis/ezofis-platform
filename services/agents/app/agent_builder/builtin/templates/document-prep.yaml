@@ -30,12 +30,8 @@ instructions: |
      field: do not read it all, the steps after this one read it themselves. Use read_form_fields for PDF forms.
   3. Choose the specification document: the attachment that holds the technical request (prefer PDF or DOCX over the message body).
      If the attachment is thin or missing, say so in warnings; the message body may be the only text.
-  4. Extract the RFQ header fields only from what the documents say: project name, customer (the company that sent the request),
-     contact name, email and phone, deadline, site address and a one-sentence summary. Use null for anything not stated. Never invent.
-     The customer is the company of the person who asks (the contact: see their signature and email domain). In a forwarded
-     thread that is the author of the original request, never the company that forwarded it or the one it was sent to, and not
-     a building owner, property manager or consultant that the specification names.
-     Write the company's name as the signature states it, never a web domain or an email address.
+  4. Fill the request fields of the output (the `rfq` group). The description of each field in the output contract says what
+     to look for: follow it. Extract only what the documents say, use null for anything not stated, and never invent.
   5. Submit the PreparedDocument with submit_output.
 
   Extra details (add your own below, one per line; leave the list empty for none):
@@ -213,22 +209,27 @@ output:
             type:
             - string
             - 'null'
+            description: 'Name of the project, as the documents give it.'
           customer_name:
             type:
             - string
             - 'null'
+            description: 'The company of the person who asks (see the contact''s signature and email domain). In a forwarded thread this is the author of the original request, never the company that forwarded it or received it, and not a building owner, property manager or consultant named in the specification. Write the name as the signature states it, never a web domain or an email address.'
           contact_name:
             type:
             - string
             - 'null'
+            description: 'Name of the person who sent the request.'
           contact_email:
             type:
             - string
             - 'null'
+            description: 'Email address of that person.'
           contact_phone:
             type:
             - string
             - 'null'
+            description: 'Phone number of that person.'
           deadline:
             type:
             - string
@@ -238,10 +239,12 @@ output:
             type:
             - string
             - 'null'
+            description: 'Address of the site where the work is.'
           request_summary:
             type:
             - string
             - 'null'
+            description: 'The request in one sentence.'
             maxLength: 300
         x-display:
           section: Request
