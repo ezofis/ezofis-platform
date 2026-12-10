@@ -3,18 +3,16 @@ import type { AgentTabProps } from '../tabs'
 import { useEditState } from './editState'
 import FieldsTable from './FieldsTable'
 
-/** The agent's field list first, then its tables as grids; each has its own save and history. */
+/** The agent's tables: its Fields table and its lookup tables, each with its own save. */
 export default function TablesTab({ slug }: AgentTabProps) {
   const { disabledReason, editor, status } = useEditState()
   return (
-    <div className='flex flex-col gap-3'>
-      <FieldsTable slug={slug} />
-      <AgentTablesEditor
-        disabledReason={disabledReason}
-        slug={slug}
-        status={status}
-        onRetry={editor.retry}
-      />
-    </div>
+    <AgentTablesEditor
+      disabledReason={disabledReason}
+      fields={(onClose) => <FieldsTable slug={slug} onClose={onClose} />}
+      slug={slug}
+      status={status}
+      onRetry={editor.retry}
+    />
   )
 }

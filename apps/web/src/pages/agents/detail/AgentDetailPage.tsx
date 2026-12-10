@@ -349,7 +349,10 @@ export default function AgentDetailPage({ slug, tab }: Props) {
                   {shortPurpose(agent.purpose)}
                 </p>
               ) : null}
-              <DraftSaveState session={session} quietWhenSaved />
+              {/* its own line is kept even when empty, so typing does not push the page down */}
+              <div className='h-4'>
+                <DraftSaveState session={session} quietWhenSaved />
+              </div>
             </div>
           </div>
           <div className='flex shrink-0 items-center gap-2'>
