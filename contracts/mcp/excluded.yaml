@@ -113,6 +113,9 @@ routes:
   - route: GET /api/admin/staff/tenant-deletion/owners
     include: false
     reason: EZOFIS staff only (staff console, delete tenants); decision 12
+  - route: GET /api/admin/staff/tenant-deletion/tenants
+    include: false
+    reason: EZOFIS staff only (staff console, delete tenants); decision 12
   - route: GET /api/admin/staff/tenant-deletion/preview
     include: false
     reason: EZOFIS staff only (staff console, delete tenants); decision 12

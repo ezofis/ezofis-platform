@@ -29,6 +29,12 @@ public sealed class StaffTenantDeletionController(TenantDeletionService deletion
     public async Task<IActionResult> Owners([FromQuery] string? search, [FromQuery] int? limit, CancellationToken ct) =>
         Ok(await deletion.SearchOwnersAsync(search, limit, ct));
 
+    /// <summary>Tenants, newest first, paged. Search by tenant name, owner email or tenant id. Read only.</summary>
+    [HttpGet("tenants")]
+    public async Task<IActionResult> Tenants(
+        [FromQuery] string? search, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct) =>
+        Ok(await deletion.ListTenantsAsync(search, page, pageSize, ct));
+
     /// <summary>What would be deleted and kept for this owner email. Read only.</summary>
     [HttpGet("preview")]
     public async Task<IActionResult> Preview([FromQuery] string? email, CancellationToken ct)
