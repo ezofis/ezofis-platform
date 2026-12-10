@@ -27,6 +27,7 @@ from app.integrations.docx_text import (
     looks_like_docx,
     looks_like_legacy_doc,
 )
+from app.integrations.eml_text import eml_text, looks_like_eml
 from app.integrations.mrz_image import find_mrz_crops, rotate_png_180
 from app.integrations.mrz_parse import find_mrz
 from app.integrations.mrz_passporteye import read_mrz_crops
@@ -109,6 +110,30 @@ class OcrEngineClient:
             raise OcrEngineError(
                 "Legacy .doc is not supported. Upload a .docx or PDF, or paste OCR text."
             )
+
+        if looks_like_eml(filename, content_type, filepath):
+            data, name, _ctype = await self._resolve_bytes(
+                filepath=filepath,
+                file_bytes=file_bytes,
+                filename=filename,
+                content_type=content_type,
+                reference=reference,
+                tenant_id=tenant_id,
+            )
+            try:
+                text = eml_text(data, name)
+            except Exception as exc:  # noqa: BLE001
+                raise OcrEngineError(f"This email could not be read: {type(exc).__name__}") from exc
+            if not text:
+                raise OcrEngineError("This email has no readable text.")
+            return {
+                "source_reference": source,
+                "text": text,
+                "confidence": None,
+                "mock": False,
+                "filename": name,
+                "pages": "eml",
+            }
 
         if looks_like_docx(filename, content_type, filepath):
             data, name, _ctype = await self._resolve_bytes(

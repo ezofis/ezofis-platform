@@ -158,11 +158,13 @@
                 },
                 "needs_engineering_review": {
                   "type": "boolean",
-                  "description": "true when the line is priced on a default, a best guess or an unconfirmed fact; the note says what to confirm. A flagged line is still priced."
+                  "description": "true when the line is priced on a default, a best guess or an unconfirmed fact; the note says what to confirm. A flagged line is still priced. The platform also sets it to true on every panel_adaptor line when car_door_decision is default_adaptor (DOOR-006).",
+                  "computed": "item.needs_engineering_review || (item.category == 'panel_adaptor' && car_door_decision == 'default_adaptor')"
                 },
                 "note": {
                   "type": "string",
-                  "description": "What to confirm for a flagged line (the default used and the fact that is open); '' when nothing."
+                  "description": "What to confirm for a flagged line (the default used and the fact that is open); '' when nothing. On a default adaptor line left empty, the platform writes the standard DEFAULT adaptor note.",
+                  "computed": "item.category == 'panel_adaptor' && car_door_decision == 'default_adaptor' && size(item.note) == 0 ? 'DEFAULT adaptor per FTL: existing car-door OEM not stated, GAL assumed; confirm' : item.note"
                 },
                 "rule_ids": {
                   "type": "array",
@@ -365,6 +367,79 @@
         "label": "Customer"
       }
     },
+    "unit_groups": {
+      "type": "array",
+      "description": "Every unit group of the request: quoted or not_included, with the reason.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "result",
+          "door_sides",
+          "page",
+          "reason"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "quoted",
+              "not_included"
+            ]
+          },
+          "door_sides": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Car door sides over all cars of the group (front only 1 per car, front and rear 2 per car)."
+          },
+          "page": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "x-display": {
+        "section": "Elevator groups",
+        "order": 7,
+        "layout": "table",
+        "label": "Elevator groups",
+        "columns": [
+          {
+            "path": "name",
+            "label": "Group"
+          },
+          {
+            "path": "result",
+            "label": "Result",
+            "format": "status"
+          },
+          {
+            "path": "door_sides",
+            "label": "Car door sides",
+            "format": "integer"
+          },
+          {
+            "path": "page",
+            "label": "Page",
+            "format": "integer"
+          },
+          {
+            "path": "reason",
+            "label": "Why"
+          }
+        ]
+      }
+    },
     "hold_items": {
       "type": "array",
       "items": {
@@ -404,25 +479,27 @@
           }
         }
       },
-      "description": "In scope but never auto-quoted (car safeties, OL100, unknown codes, conflicts, freight outside the zones).",
+      "description": "In scope but never auto-quoted (car safeties, OL100, unknown codes, conflicts, freight outside the zones). When car_door_decision is default_adaptor and no REVIEW item cites DOOR-006, the platform adds one.",
       "x-display": {
         "section": "On hold",
         "order": 6,
         "layout": "cards",
         "label": "Hold items",
         "warning": true
-      }
+      },
+      "computed": "car_door_decision == 'default_adaptor' && !hold_items.exists(h, 'DOOR-006' in h.rule_ids && h.level == 'REVIEW') ? hold_items + [{'item': 'Car doors - default adaptor priced', 'reason': 'Existing car-door OEM not stated: GAL panel adaptor assumed (FTL written rule)', 'rule_ids': ['DOOR-006'], 'level': 'REVIEW', 'needed': 'Confirm the existing car-door OEM, type, width and hand'}] : hold_items"
     },
     "estimator_alignment": {
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "aligned",
         "items"
       ],
       "properties": {
         "aligned": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Platform-computed: true when no Qualify item was dropped (quoted or held items are aligned). Do not send it.",
+          "computed": "!item.items.exists(i, i.result == 'dropped')"
         },
         "items": {
           "type": "array",

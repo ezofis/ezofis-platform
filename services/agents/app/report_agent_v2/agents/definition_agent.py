@@ -20,7 +20,7 @@ from pydantic import ValidationError
 
 from app.control import agent_request_log
 from app.report_agent_v2.agents.planner import ReportPlanner
-from app.report_agent_v2.config import Settings
+from app.report_agent_v2.config import Settings, get_settings
 from app.report_agent_v2.domain import source_catalog
 from app.report_agent_v2.domain.compiler import CompiledQuery, SpecValidationError, compile_spec
 from app.report_agent_v2.domain.executor import is_connection_error, run_compiled, run_error
@@ -55,7 +55,11 @@ class GeneratedDefinition:
 async def load_catalog(conn: AsyncConnection, ctx: TenantContext, source: SourceRef) -> SourceCatalog:
     kind = (source.source_type or "").strip().lower()
     if kind == "workflow":
-        return await source_catalog.load_workflow_catalog(conn, ctx.tenant_id, source.workflow_id, source.workflow_name)
+        catalog = await source_catalog.load_workflow_catalog(conn, ctx.tenant_id, source.workflow_id, source.workflow_name)
+        if catalog.has_sla:
+            catalog.sla_rule_names = await source_catalog.fetch_sla_rule_names(
+                get_settings().v6_api_base, getattr(ctx, "access_token", None), ctx.tenant_id, catalog.source_id)
+        return catalog
     if kind in ("folder", "repository"):
         return await source_catalog.load_folder_catalog(conn, ctx.tenant_id, source.repository_id, source.repository_name)
     raise BadRequestError("sourceType must be 'Workflow' or 'Folder'.")
@@ -117,7 +121,10 @@ def with_ticket_columns(spec: ReportSpec, catalog: SourceCatalog) -> ReportSpec:
     """
     if spec.group_by or spec.measures:
         spec = _as_list_report(spec, catalog)
-    defaults = (TICKET_COLUMNS if catalog.source_type == "Workflow" else ()) + AI_DEFAULT_COLUMNS
+    # SLA reports are about the SLA: no AI usage columns on them.
+    is_sla_report = any(c.ref.startswith("sys.sla_") for c in spec.columns)
+    defaults = (TICKET_COLUMNS if catalog.source_type == "Workflow" else ()) + (
+        () if is_sla_report else AI_DEFAULT_COLUMNS)
     shown = {c.ref for c in spec.columns}
     lead, tail = [], []
     for refs, label in defaults:

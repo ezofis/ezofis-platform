@@ -1,7 +1,7 @@
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { getCreditsMaster } from '@/api/v6/billing'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
@@ -16,6 +16,7 @@ import { openSettingsPage } from '../../helpers/settingsNavigation'
 import SettingsWizardLayout from '../SettingsWizardLayout'
 import InvoicesTable from './InvoicesTable'
 import PaidBillingDetails from './PaidBillingDetails'
+import { saveCheckoutWait } from './paymentWait'
 import UpgradePlans from './UpgradePlans'
 import '@/features/license/license.css'
 import './planBilling.css'
@@ -102,6 +103,8 @@ export default function SubscribedBilling({ license, onBack }: Props) {
   } = useSubscriptionDetails()
   const { manageBilling, opening } = useManageBilling()
   const [showPlans, setShowPlans] = useState(false)
+  // Paid: no payment is waiting any more (a wait left over from another tab or a reload).
+  useEffect(() => saveCheckoutWait(null), [])
   // AI credits a month, from the Starter plan in Stripe.
   const starterPlan = useStarterPlan(true)
 

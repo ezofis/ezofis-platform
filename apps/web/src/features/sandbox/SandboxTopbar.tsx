@@ -5,6 +5,7 @@ import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
 import authUserStore from '@/stores/authUserStore'
+import useCanUpgrade from './useCanUpgrade'
 import useSandboxStore from './useSandboxStore'
 import './sandbox.css'
 
@@ -173,6 +174,8 @@ export const SandboxRight = () => {
   const viewOnly = useSandboxStore((s) => s.viewOnly)
   const setOpen = useSandboxStore((s) => s.setOpen)
   const openUpgrade = useSandboxStore((s) => s.openUpgrade)
+  // Only an admin upgrades: other users see the trial state without an Upgrade button.
+  const canUpgrade = useCanUpgrade()
   const bgCreating = useSandboxStore((s) => s.bgCreating)
   const isGuestShare = useIsGuestShare()
   if (!status) return null
@@ -182,21 +185,27 @@ export const SandboxRight = () => {
   const days = status.trialDaysLeft ?? 0
 
   // No trial chip and no Upgrade inside a sandbox: the trial and Upgrade belong to the App.
+  // Trial ended: "View only" on every page, also the Upgrade page reached without "See what you built".
   let chip = null
-  if ((status.isTrial || isSandbox) && viewOnly) {
+  if ((status.isTrial || isSandbox) && (viewOnly || status.locked)) {
     chip = (
+      // A narrow top bar (Ask AI open) drops "· trial ended", then "View only": the lock and Upgrade stay.
       <span className='sbx-chip ro'>
-        🔒 <b>{t`View only`}</b> · {t`trial ended`}
-        {!isSandbox && (
+        <Icon className='sbx-chip-lock' name='lucide:lock' />
+        <b className='sbx-chip-label'>{t`View only`}</b>
+        <span className='sbx-chip-more'> · {t`trial ended`}</span>
+        {/* The Upgrade page also has Talk to sales. A sandbox has no Upgrade: Back returns to its ended screen. */}
+        {isSandbox ? (
+          <button
+            className='bk'
+            type='button'
+            onClick={() => setOpen({ viewOnly: false })}
+          >
+            {t`Back`}
+          </button>
+        ) : canUpgrade ? (
           <button type='button' onClick={openUpgrade}>{t`Upgrade`}</button>
-        )}
-        <button
-          className='bk'
-          type='button'
-          onClick={() => setOpen({ viewOnly: false })}
-        >
-          {t`Close`}
-        </button>
+        ) : null}
       </span>
     )
   } else if (status.isTrial && !isSandbox) {
@@ -212,7 +221,7 @@ export const SandboxRight = () => {
           <span aria-hidden>·</span>
           {days === 1 ? t`1 day left` : t`${days} days left`}
         </span>
-        {!isGuestShare && (
+        {!isGuestShare && canUpgrade && (
           <button className='sbx-trial-up' type='button' onClick={openUpgrade}>
             <Icon name='lucide:zap' />
             {t`Upgrade`}

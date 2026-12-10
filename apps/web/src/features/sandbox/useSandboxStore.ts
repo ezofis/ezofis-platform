@@ -15,9 +15,12 @@ import {
   switchEnvironment,
 } from './api'
 import { rememberWorkspaceEnv, setupModeOf } from './firstSetup'
+import { TRIAL_CARD_SHOWN_KEY } from './sandboxLocked'
 
 const CHOICE_KEY = 'ezofis-env-choice'
 const CHOOSER_SHOWN_KEY = 'ezofis-env-chooser-shown'
+/** Set while the last status said the trial ended, so a reload covers the app until the status is back. */
+const LOCKED_KEY = 'ezofis-trial-locked'
 
 type Store = {
   /** Create sandbox keeps running after the progress screen is closed ("Run in background"). */
@@ -27,6 +30,11 @@ type Store = {
   confirmCreateOpen: boolean
   /** Per kind: item id → new | changed | same (as App). */
   itemStates: Partial<Record<PushKind, Record<string, ItemState>>>
+  /**
+   * The last status said the trial ended: the app stays covered (spinner) until this load's status arrives, so the
+   * landing page does not show for a moment before the trial-ended screen.
+   */
+  lockedCover: boolean
   /** New account that chose "start in Sandbox": a short "getting ready" screen, then straight into the sandbox. */
   preparingOpen: boolean
   /** Create sandbox progress screen. */
@@ -69,6 +77,7 @@ type Store = {
         | 'bgCreating'
         | 'chooserOpen'
         | 'confirmCreateOpen'
+        | 'lockedCover'
         | 'preparingOpen'
         | 'progressOpen'
         | 'pushAllOpen'
@@ -103,12 +112,22 @@ export const getRememberedEnv = () =>
 
 const inFlight = new Set<PushKind>()
 
+const rememberLocked = (locked: boolean) =>
+  safe(
+    () =>
+      locked
+        ? localStorage.setItem(LOCKED_KEY, '1')
+        : localStorage.removeItem(LOCKED_KEY),
+    undefined,
+  )
+
 const createSandboxStore = () =>
   create<Store>()((set, get) => ({
     bgCreating: false,
     chooserOpen: false,
     confirmCreateOpen: false,
     itemStates: {},
+    lockedCover: safe(() => localStorage.getItem(LOCKED_KEY) === '1', false),
     preparingOpen: false,
     progressOpen: false,
     pushAllOpen: false,
@@ -164,11 +183,13 @@ const createSandboxStore = () =>
       const { data } = await getSandboxStatus()
       if (!data) {
         // No status (yet): never keep the app covered for it.
-        if (get().routingSignIn) set({ routingSignIn: false })
+        if (get().routingSignIn || get().lockedCover)
+          set({ lockedCover: false, routingSignIn: false })
         return
       }
       rememberWorkspaceEnv(data.tenantId, data.environment, setupModeOf(data))
-      set({ status: data })
+      rememberLocked(data.locked)
+      set({ lockedCover: false, status: data })
       // Sign-in: while the App's own setup is not finished and it has a sandbox, open the sandbox. Once the App is
       // configured, sign-in stays in the App. Only once per sign-in: an explicit Switch to App is never undone.
       const switchedThisSession = safe(
@@ -270,8 +291,18 @@ const createSandboxStore = () =>
       // The reload keeps sessionStorage, so a sandbox ticket left open reappeared in the App after its setup. Drop it
       // all, right before the reload so nothing on this page writes it back, and keep only the flag that says the
       // user already switched (so sign-in does not send them back).
+      // Also keep "the trial-ended screen was shown" (once per sign-in, not once per workspace switch).
+      const cardShown = safe(
+        () => sessionStorage.getItem(TRIAL_CARD_SHOWN_KEY),
+        null,
+      )
       safe(() => sessionStorage.clear(), undefined)
       safe(() => sessionStorage.setItem(CHOOSER_SHOWN_KEY, '1'), undefined)
+      if (cardShown)
+        safe(
+          () => sessionStorage.setItem(TRIAL_CARD_SHOWN_KEY, cardShown),
+          undefined,
+        )
       // Replace (not push) the history entry: Back after a switch must not reload the other workspace's page.
       globalThis.location.replace(path ?? '/')
       return ''
@@ -287,6 +318,7 @@ const createSandboxStore = () =>
         status.environment,
         setupModeOf(status),
       )
+      rememberLocked(status.locked)
       set({ status })
     },
   }))
@@ -294,7 +326,7 @@ const createSandboxStore = () =>
 // Dev server only: after a live code update Vite can load this file twice, and a screen using the second, empty copy
 // (the sandbox top bar) would disappear. Every copy shares one store; a page reload picks up changes made in here.
 const useSandboxStore: ReturnType<typeof createSandboxStore> =
-  import.meta.hot?.data.store ?? createSandboxStore()
-if (import.meta.hot) import.meta.hot.data.store = useSandboxStore
+  import.meta.hot?.data?.store ?? createSandboxStore()
+if (import.meta.hot?.data) import.meta.hot.data.store = useSandboxStore
 
 export default useSandboxStore

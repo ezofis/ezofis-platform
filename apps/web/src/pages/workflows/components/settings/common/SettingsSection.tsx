@@ -23,6 +23,13 @@ export const SectionsFlat = createContext(false)
  */
 export const InsideFlatSection = createContext<string | null>(null)
 
+/**
+ * Inside this provider a section shows just its content: no header row, no
+ * open/close, no outer box. The Agents module's tabs use it, since the tab
+ * itself is the title. The workflow step panel uses SectionsFlat instead.
+ */
+export const SectionsBare = createContext(false)
+
 interface SectionProps {
   children: React.ReactNode
   icon: string
@@ -45,6 +52,7 @@ export default function SettingsSection({
   const openByDefault = useContext(SectionsOpenByDefault)
   const activeTab = useContext(SectionTabsContext)
   const flat = useContext(SectionsFlat)
+  const bare = useContext(SectionsBare)
   const [touched, setTouched] = useState(false)
   // In a tabbed panel each section is its own tab: no header, shown only there.
   if (activeTab !== null)
@@ -76,6 +84,14 @@ export default function SettingsSection({
     }
     onToggle()
   }
+  if (bare)
+    // The card wrapper inside is `gap-2.5 py-1`; in the Agents tabs every card sits 12px apart.
+    return (
+      <div className={cn('[&>div]:gap-3 [&>div]:py-0', className)}>
+        {children}
+      </div>
+    )
+
   return (
     <div className={cn('flex flex-col gap-1', open && 'mb-2.5', className)}>
       <div

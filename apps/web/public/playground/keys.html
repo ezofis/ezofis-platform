@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Keys & access - EZOFIS Developers</title>
+    <link rel="icon" href="ezofis-logo.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/dev.css?v=20261209">
+</head>
+<body>
+<header id="dvHeader"></header>
+<div class="dv-body">
+    <nav id="dvNav"></nav>
+    <main class="dv-main">
+        <div class="page-head">
+            <div>
+                <h1>Keys &amp; access</h1>
+                <p>One key per app or AI tool. Give each only what it needs. <span id="envLine"></span></p>
+            </div>
+            <button type="button" class="btn" id="createOpen" hidden>+ Create key</button>
+        </div>
+
+        <div id="signedOut" hidden></div>
+
+        <div class="stack" id="panel" hidden>
+            <div class="card row" style="padding:12px 18px;gap:12px 28px">
+                <span class="lbl">Your usage</span>
+                <span class="small">Calls today <b id="stToday">–</b></span>
+                <span class="small">Errors today <b id="stErrors">–</b></span>
+                <span class="small">Active keys <b id="stActive">–</b></span>
+                <span class="small">Limit <b id="stLimit">–</b> calls a minute per key
+                    <button type="button" class="ii" aria-label="About the limit" data-tip="Each key may make this many calls a minute. Over it, the API answers 429 with Retry-After.">i</button></span>
+            </div>
+
+            <div class="banner" id="planBanner" hidden style="background:var(--err-soft)">
+                <span id="planText"></span>
+                <span class="row" style="margin-left:auto">
+                    <button type="button" class="btn ghost sm" id="toSandbox" hidden>Use my Sandbox</button>
+                    <a class="btn sm" href="/upgrade">Buy a plan</a>
+                </span>
+            </div>
+
+            <div class="banner" id="unusedBanner" hidden>
+                <span id="unusedText"></span>
+                <button type="button" class="linkbtn" id="unusedDismiss">Dismiss</button>
+            </div>
+
+            <div class="card card-pad" id="newKey" hidden style="border:1.5px solid var(--brand)">
+                <div class="row" style="justify-content:space-between;margin-bottom:10px">
+                    <b id="newKeyTitle">Your new key</b>
+                    <span class="pill warn">Shown once</span>
+                </div>
+                <p class="small muted" style="margin:0 0 10px">Copy it now and keep it somewhere safe, such as an environment variable. EZOFIS stores only a fingerprint of it.</p>
+                <div class="row">
+                    <input class="input mono" id="newKeyValue" readonly style="flex:1;min-width:240px" aria-label="New key">
+                    <button type="button" class="btn" id="newKeyCopy">Copy key</button>
+                    <button type="button" class="btn ghost" id="newKeyHide">Done</button>
+                </div>
+                <p class="small muted" id="newKeyHint" style="margin:10px 0 0"></p>
+            </div>
+
+            <div class="card">
+                <div class="tbl-wrap">
+                    <table class="tbl" style="min-width:880px">
+                        <thead>
+                        <tr><th>Key and where it's used</th><th>Type</th><th>Can do</th><th>Last used</th><th>Created</th><th>Expires</th><th style="text-align:right">Actions</th></tr>
+                        </thead>
+                        <tbody id="keysBody"><tr><td colspan="7" class="empty">Loading your keys…</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+            <p class="tiny muted" style="margin:0">Keys act as you: the same organization and permissions. A key never shows again after it is made. Revoked keys stop working within a minute.</p>
+        </div>
+    </main>
+</div>
+
+<div class="scrim" id="createScrim" hidden></div>
+<form class="modal" id="createForm" hidden novalidate aria-labelledby="createTitle">
+    <h2 id="createTitle">Create a key</h2>
+    <p class="small muted" style="margin:0 0 18px">For one app, script or AI tool. You can rotate or revoke it any time. <span id="createEnv"></span></p>
+    <div class="stack" style="gap:16px">
+        <label class="field"><span class="lbl">Name</span>
+            <input class="input" id="keyName" maxlength="100" placeholder="e.g. ERP invoice sync" autocomplete="off">
+            <span class="tiny" id="keyNameError" style="color:var(--err)" hidden>Give the key a name.</span>
+        </label>
+        <div class="field"><span class="lbl">Used by</span>
+            <div class="choice-grid" role="radiogroup">
+                <button type="button" class="choice" data-kind="api" aria-pressed="true"><b>An app or script</b><small>Calls the API with X-API-Key.</small></button>
+                <button type="button" class="choice" data-kind="mcp" aria-pressed="false"><b>An AI tool (MCP)</b><small>Claude Code, Cursor and others, through the EZOFIS MCP server.</small></button>
+            </div>
+        </div>
+        <label class="field"><span class="lbl">Can do</span>
+            <select class="select" id="keyAccess">
+                <option value="read" selected>View only (recommended)</option>
+                <option value="write">View and change (start requests, upload files)</option>
+            </select>
+        </label>
+        <label class="field"><span class="lbl">Expires</span>
+            <select class="select" id="keyExpiry">
+                <option value="7">In 7 days</option>
+                <option value="30" selected>In 30 days</option>
+                <option value="90">In 90 days</option>
+                <option value="365" data-long="1">In 1 year</option>
+                <option value="0" data-long="1">Never</option>
+            </select>
+            <span class="tiny muted" id="mcpExpiryNote" hidden>Keys for AI tools must expire within 90 days.</span>
+        </label>
+        <div class="note err" id="createError" hidden></div>
+        <div class="row" style="justify-content:flex-end">
+            <button type="button" class="btn ghost" id="createCancel">Cancel</button>
+            <button type="submit" class="btn" id="createSubmit">Create key</button>
+        </div>
+    </div>
+</form>
+
+<script src="js/playground-base.js?v=20261209"></script>
+<script src="js/playground-common.js?v=20261209"></script>
+<script src="js/playground-session.js?v=20261209"></script>
+<script src="js/dev-shell.js?v=20261209"></script>
+<script>
+(function () {
+    const D = window.DevShell;
+    const PS = window.PlaygroundSession;
+    const PC = window.PlaygroundCommon;
+    const $ = (id) => document.getElementById(id);
+    const esc = D.esc;
+    const DISMISS_KEY = 'pgUnusedDismissed';
+    let keys = [];
+    let kind = 'api';
+    let plan = { environment: 'live', keysAllowed: true };
+
+    D.mount('keys');
+
+    function signedOut(state) {
+        $('panel').hidden = true;
+        $('createOpen').hidden = true;
+        D.signedOut('signedOut', state, 'manage your keys');
+    }
+
+    function renderKeys() {
+        if (!keys.length) {
+            $('keysBody').innerHTML = plan.keysAllowed
+                ? '<tr><td colspan="7" class="empty">No keys yet. <button type="button" class="linkbtn" data-create>Create your first key</button>.</td></tr>'
+                : '<tr><td colspan="7" class="empty">No keys here. ' + (plan.trialEnded ? 'Your trial has ended: keys' : 'Live keys') + ' can be made once you buy a plan.</td></tr>';
+        } else {
+            $('keysBody').innerHTML = keys.map((k) => {
+                const mcp = D.isMcpScope(k.scope);
+                const expires = k.isExpired
+                    ? '<span class="pill err">Expired</span>'
+                    : (k.expiresAtUtc ? esc(D.day(k.expiresAtUtc)) : 'Never');
+                return '<tr>'
+                    + '<td><b style="font-weight:600">' + (esc(k.keyLabel) || '<span class="muted">(no name)</span>') + '</b>'
+                    + (plan.trialEnded ? ' <span class="pill" title="Your trial has ended: this key can only read">Read only</span>'
+                        : plan.keysAllowed ? '' : ' <span class="pill err" title="Live keys need a paid plan">Paused</span>')
+                    + '<br><span class="mono tiny muted">' + esc(k.keyHint) + '</span></td>'
+                    + '<td>' + (mcp ? '<span class="pill soft">AI tool (MCP)</span>' : '<span class="pill dark">API key</span>') + '</td>'
+                    + '<td>' + esc(D.scopeLabel(k.scope)) + '</td>'
+                    + '<td>' + (k.lastUsedAtUtc ? '<span title="' + esc(D.dateTime(k.lastUsedAtUtc)) + '">' + esc(D.ago(k.lastUsedAtUtc)) + '</span>' : '<span class="muted">Never</span>') + '</td>'
+                    + '<td>' + esc(D.day(k.createdAtUtc)) + '</td>'
+                    + '<td>' + expires + '</td>'
+                    + '<td style="text-align:right;white-space:nowrap">'
+                    + (k.isExpired || !plan.keysAllowed ? '' : '<button type="button" class="btn-row" data-rotate="' + esc(k.id) + '">Rotate</button> ')
+                    + '<button type="button" class="btn-row danger" data-revoke="' + esc(k.id) + '">Revoke</button>'
+                    + '</td></tr>';
+            }).join('');
+        }
+        $('stActive').textContent = keys.filter((k) => !k.isExpired).length;
+
+        // Keys that were never used are worth a look (the dismissal lasts for this tab).
+        const unused = keys.filter((k) => !k.lastUsedAtUtc && !k.isExpired);
+        let dismissed = '';
+        try { dismissed = sessionStorage.getItem(DISMISS_KEY) || ''; } catch (e) { /* storage blocked */ }
+        const signature = unused.map((k) => k.id).join(',');
+        $('unusedBanner').hidden = !unused.length || dismissed === signature;
+        $('unusedText').innerHTML = '<b>' + unused.length + (unused.length === 1 ? ' key has' : ' keys have') + ' never been used.</b> '
+            + 'Revoke the ones you don\'t need: ' + unused.slice(0, 4).map((k) => esc(k.keyLabel || k.keyHint)).join(', ') + (unused.length > 4 ? ', …' : '');
+        $('unusedDismiss').onclick = () => {
+            try { sessionStorage.setItem(DISMISS_KEY, signature); } catch (e) { /* storage blocked */ }
+            $('unusedBanner').hidden = true;
+        };
+    }
+
+    async function loadKeys() {
+        const res = await PS.apiFetch('/api/playground/keys');
+        if (res.status === 401) return signedOut('expired');
+        if (!res.ok) {
+            $('keysBody').innerHTML = '<tr><td colspan="7" class="empty">' + esc(D.errorOf(res, 'Your keys could not be loaded.')) + '</td></tr>';
+            return;
+        }
+        keys = (res.data && res.data.keys) || [];
+        plan = { environment: res.data.environment || 'live', keysAllowed: res.data.keysAllowed !== false, blocked: res.data.keysBlocked, trialEnded: !!res.data.trialEnded };
+        renderPlan();
+        renderKeys();
+    }
+
+    async function loadStats() {
+        const [usage, info] = await Promise.all([
+            PS.apiFetch('/api/playground/usage?days=1'),
+            fetch('/api/playground/info').then((r) => (r.ok ? r.json() : null)).catch(() => null)
+        ]);
+        if (info && info.rateLimitPerMinute) $('stLimit').textContent = info.rateLimitPerMinute;
+        if (!usage.ok) return;
+        const today = new Date().toISOString().slice(0, 10);
+        const day = ((usage.data && usage.data.daily) || []).find((d) => String(d.dateUtc).slice(0, 10) === today) || {};
+        $('stToday').textContent = (day.requests || 0).toLocaleString();
+        $('stErrors').textContent = (day.failedRequests || 0).toLocaleString();
+    }
+
+    /** Sandbox keys always work; Live keys only once the App is paid. */
+    function renderPlan() {
+        const sandbox = plan.environment === 'sandbox';
+        const badge = sandbox ? '<span class="pill teal">Sandbox</span>' : '<span class="pill dark">Live</span>';
+        $('envLine').innerHTML = 'You are in ' + badge + (sandbox ? ': keys use sample data.' : ': keys use real data.');
+        $('createEnv').innerHTML = 'It works in ' + badge + (sandbox ? ' (sample data).' : ' (real data).');
+        // Unpaid Live: no way to make a key (the API refuses it anyway).
+        $('createOpen').hidden = !plan.keysAllowed;
+        $('planBanner').hidden = plan.keysAllowed;
+        $('planText').innerHTML = '<b>Live keys need a paid plan.</b> ' + (keys.length ? 'Your Live keys are paused until you buy one. ' : '') + 'Test with your Sandbox in the meantime.';
+        if (plan.trialEnded) {
+            // Trial over: App and Sandbox are view only. Keys still read; new keys, rotation and changes need a plan.
+            $('planText').innerHTML = '<b>Your trial has ended.</b> ' + (keys.length ? 'Your keys can still read data, but not change it. ' : '') + 'Buy a plan to make keys and changes again.';
+            $('toSandbox').hidden = true;
+            return;
+        }
+        D.environment().then((s) => {
+            const hasSandbox = !!(s && s.canSwitch && s.pairedTenantId);
+            $('toSandbox').hidden = !(s && s.environment === 'live' && hasSandbox);
+            if (s && !hasSandbox && !plan.keysAllowed) {
+                $('planText').innerHTML = '<b>Live keys need a paid plan.</b> ' + (keys.length ? 'Your Live keys are paused until you buy one. ' : '') + 'To test for free, open a Sandbox in EZOFIS.';
+            }
+        });
+    }
+    $('toSandbox').addEventListener('click', async () => {
+        $('toSandbox').disabled = true;
+        const error = await PS.switchEnvironment();
+        if (error) { $('toSandbox').disabled = false; D.toast(error, 'error'); }
+    });
+
+    function showNewKey(apiKey, title, scope) {
+        const mcp = D.isMcpScope(scope);
+        $('newKeyTitle').textContent = title;
+        $('newKeyValue').value = apiKey;
+        $('newKeyHint').innerHTML = mcp
+            ? 'Put it in the <span class="mono">EZOFIS_MCP_KEY</span> environment variable, then follow <a href="connect.html">Connect an AI tool</a>.'
+            : 'Put it in the <span class="mono">EZOFIS_API_KEY</span> environment variable. It is also ready in the <a href="console.html">Console</a> in this tab.';
+        $('newKey').hidden = false;
+        $('newKey').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        // Ready for the Console in this tab (gone when the tab closes). MCP keys only work through the MCP server.
+        if (!mcp) PC.rememberKey(apiKey);
+    }
+
+    // ---- create ----
+
+    function scopeFor() {
+        const write = $('keyAccess').value === 'write';
+        if (kind === 'mcp') return write ? 'mcp' : 'mcp-read';
+        return write ? 'read-write' : 'read';
+    }
+
+    function syncKind() {
+        document.querySelectorAll('.choice[data-kind]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === kind)));
+        const mcp = kind === 'mcp';
+        $('mcpExpiryNote').hidden = !mcp;
+        Array.prototype.forEach.call($('keyExpiry').options, (o) => { if (o.dataset.long) o.disabled = mcp; });
+        if (mcp && $('keyExpiry').selectedOptions[0].disabled) $('keyExpiry').value = '30';
+    }
+
+    function openCreate(preset) {
+        if (!plan.keysAllowed) { D.toast('Live keys need a paid plan.', 'error'); return; }
+        kind = preset === 'mcp' ? 'mcp' : 'api';
+        $('createForm').reset();
+        syncKind();
+        $('createError').hidden = true;
+        $('keyNameError').hidden = true;
+        $('createScrim').hidden = false;
+        $('createForm').hidden = false;
+        $('keyName').focus();
+    }
+    function closeCreate() {
+        $('createScrim').hidden = true;
+        $('createForm').hidden = true;
+    }
+
+    document.querySelectorAll('.choice[data-kind]').forEach((b) => b.addEventListener('click', () => { kind = b.dataset.kind; syncKind(); }));
+    $('createOpen').addEventListener('click', () => openCreate());
+    $('createCancel').addEventListener('click', closeCreate);
+    $('createScrim').addEventListener('click', closeCreate);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('createForm').hidden) closeCreate(); });
+
+    $('createForm').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const name = $('keyName').value.trim();
+        $('keyNameError').hidden = !!name;
+        $('createError').hidden = true;
+        if (!name) return $('keyName').focus();
+        const scope = scopeFor();
+        $('createSubmit').disabled = true;
+        try {
+            const res = await PS.apiFetch('/api/playground/keys', {
+                method: 'POST',
+                body: { name: name, scope: scope, daysValid: parseInt($('keyExpiry').value, 10) || 0 }
+            });
+            if (res.status === 401) { closeCreate(); return signedOut('expired'); }
+            if (!res.ok) {
+                $('createError').textContent = D.errorOf(res, 'The key could not be created.');
+                $('createError').hidden = false;
+                return;
+            }
+            closeCreate();
+            showNewKey(res.data.apiKey, 'Your new key: ' + name, scope);
+            await loadKeys();
+        } finally {
+            $('createSubmit').disabled = false;
+        }
+    });
+
+    // ---- rotate, revoke ----
+
+    $('keysBody').addEventListener('click', async (event) => {
+        if (event.target.closest('[data-create]')) return openCreate();
+        const button = event.target.closest('button');
+        if (!button) return;
+        const rotateId = button.dataset.rotate;
+        const revokeId = button.dataset.revoke;
+        const key = keys.find((k) => k.id === (rotateId || revokeId));
+        if (!key) return;
+        const label = key.keyLabel ? '"' + key.keyLabel + '"' : 'this key';
+        button.disabled = true;
+        try {
+            if (rotateId) {
+                if (!confirm('Rotate ' + label + '?\n\nYou get a new key with the same name, access and expiry. The old key stops working within a minute.')) return;
+                const res = await PS.apiFetch('/api/playground/keys/' + encodeURIComponent(rotateId) + '/rotate', { method: 'POST' });
+                if (res.status === 401) return signedOut('expired');
+                if (!res.ok) return D.toast(D.errorOf(res, 'The key could not be rotated.'), 'error');
+                showNewKey(res.data.apiKey, 'Your rotated key: ' + (key.keyLabel || key.keyHint), key.scope);
+                await loadKeys();
+            } else {
+                if (!confirm('Revoke ' + label + '?\n\nIt stops working within a minute. This cannot be undone.')) return;
+                const res = await PS.apiFetch('/api/playground/keys/' + encodeURIComponent(revokeId), { method: 'DELETE' });
+                if (res.status === 401) return signedOut('expired');
+                if (!res.ok) return D.toast(D.errorOf(res, 'The key could not be revoked.'), 'error');
+                D.toast('Key revoked.');
+                await loadKeys();
+            }
+        } finally {
+            button.disabled = false;
+        }
+    });
+
+    $('newKeyCopy').addEventListener('click', () => D.copyText($('newKeyValue').value, 'Key copied.'));
+    $('newKeyHide').addEventListener('click', () => { $('newKey').hidden = true; $('newKeyValue').value = ''; });
+
+    const me = PS.current();
+    if (me.state !== 'signed-in') {
+        signedOut(me.state);
+    } else {
+        $('panel').hidden = false;
+        const wanted = new URLSearchParams(location.search).get('create');
+        // The button and ?create= wait for the plan: an unpaid Live App can't make keys.
+        loadKeys().then(() => { if (wanted) openCreate(wanted); }).catch((e) => {
+            console.error('Playground: loading keys failed', e);
+            $('keysBody').innerHTML = '<tr><td colspan="7" class="empty">Your keys could not be loaded.</td></tr>';
+        });
+        loadStats().catch((e) => console.warn('Playground: usage numbers not available', e));
+    }
+})();
+</script>
+</body>
+</html>

@@ -238,6 +238,108 @@ async def test_invalid_tool_arguments_rejected_by_schema():
     assert "invalid arguments" in res["error"]
 
 
+async def test_output_sent_as_json_text_is_accepted_without_a_repair():
+    # Small self-hosted models sometimes send the output object as JSON text: it is read as the object, not a failed answer.
+    repo, vid = await setup()
+    runner, fake = make_runner(repo, [tool_turn(("submit_output", {"output": json.dumps(GOOD)}))])
+    env = await runner.run_version(vid, INPUTS)
+    assert env["status"] == "succeeded" and env["output"] == GOOD
+    assert "repair" not in kinds(repo, env) and fake.calls == 1
+    notes = [s for s in repo.steps[env["run_id"]] if (s.get("request") or {}).get("event") == "json_text_arguments"]
+    assert len(notes) == 1 and notes[0]["response"]["unwrapped"] == {"output": "object"}
+
+
+@pytest.mark.parametrize("text", ["{not json", "[1, 2]", "\"just text\""])
+async def test_output_text_that_is_not_a_json_object_is_still_rejected(text):
+    repo, vid = await setup()
+    runner, fake = make_runner(repo, [tool_turn(("submit_output", {"output": text})), submit(GOOD)])
+    env = await runner.run_version(vid, INPUTS)
+    assert env["status"] == "succeeded" and kinds(repo, env).count("repair") == 1
+    res = json.loads(next(m for m in fake.requests[1].messages if m["role"] == "tool")["content"])
+    assert "invalid arguments" in res["error"]
+
+
+async def test_output_json_text_with_raw_line_breaks_is_accepted():
+    # A real line break or tab inside a text value is not strict JSON, but small models write it: still read as the object.
+    repo, vid = await setup()
+    text = '{"summary": "All fine.\n\tChecked twice.", "decision": "ok"}'  # a real line break and tab inside a value
+    runner, fake = make_runner(repo, [tool_turn(("submit_output", {"output": text}))])
+    env = await runner.run_version(vid, INPUTS)
+    assert env["status"] == "succeeded" and env["output"] == {"summary": "All fine.\n\tChecked twice.", "decision": "ok"}
+    assert "repair" not in kinds(repo, env) and fake.calls == 1
+
+
+async def test_output_json_text_that_breaks_tells_the_model_where():
+    repo, vid = await setup()
+    broken = json.dumps(GOOD)[:-1] + ' "extra" 1}'  # a missing comma near the end
+    runner, fake = make_runner(repo, [tool_turn(("submit_output", {"output": broken})), submit(GOOD)])
+    env = await runner.run_version(vid, INPUTS)
+    assert env["status"] == "succeeded" and kinds(repo, env).count("repair") == 1
+    err = json.loads(next(m for m in fake.requests[1].messages if m["role"] == "tool")["content"])["error"]
+    assert "output: was sent as text that is not valid JSON (Expecting ',' delimiter at character" in err
+    assert '"extra' in err and "Send output as a JSON object, not as a string." in err
+    notes = [s for s in repo.steps[env["run_id"]] if (s.get("request") or {}).get("event") == "json_text_not_parsed"]
+    info = notes[0]["response"]["not_json"]["output"]
+    assert len(notes) == 1 and info["error"] == "Expecting ',' delimiter" and info["position"] == len(json.dumps(GOOD))
+
+
+def test_unwrap_json_text_args_reports_only_json_looking_text():
+    from app.agent_builder.tools.base import unwrap_json_text_args
+
+    params = {"type": "object", "properties": {"output": {"type": "object"}, "rows": {"type": "array"}}}
+    not_json: dict = {}
+    assert unwrap_json_text_args(params, {"output": "just text", "rows": "  [1, 2"}, not_json) == {}
+    assert list(not_json) == ["rows"] and not_json["rows"]["position"] == 7 and not_json["rows"]["near"] == "[1, 2"
+
+
+async def test_output_json_text_with_an_extra_closing_bracket_is_accepted():
+    # The GPU box wrote a complete answer with one '}' too many at the end: read the answer, drop the stray bracket.
+    repo, vid = await setup()
+    runner, fake = make_runner(repo, [tool_turn(("submit_output", {"output": json.dumps(GOOD) + "}"}))])
+    env = await runner.run_version(vid, INPUTS)
+    assert env["status"] == "succeeded" and env["output"] == GOOD
+    assert "repair" not in kinds(repo, env) and fake.calls == 1
+    notes = [s for s in repo.steps[env["run_id"]] if (s.get("request") or {}).get("event") == "json_text_arguments"]
+    assert len(notes) == 1 and notes[0]["response"]["trimmed"] == {"output": "}"}
+    assert "extra closing brackets removed: output (})" in notes[0]["response"]["note"]
+
+
+@pytest.mark.parametrize("text, extra", [('{"a": 1}}', "}"), ('{"a": 1} } ]\n', "} ]"), ('  {"a": 1}\n}', "}")])
+def test_unwrap_drops_only_extra_closing_brackets(text, extra):
+    from app.agent_builder.tools.base import unwrap_json_text_args
+
+    params = {"type": "object", "properties": {"output": {"type": "object"}}}
+    args, trimmed = {"output": text}, {}
+    assert unwrap_json_text_args(params, args, {}, trimmed) == {"output": "object"}
+    assert args == {"output": {"a": 1}} and trimmed == {"output": extra}
+
+
+@pytest.mark.parametrize("text", ['{"a": 1} Done.', '{"a": 1}{"b": 2}', '{"a": 1}}x', '[1]}'])
+def test_unwrap_keeps_other_extra_text_as_an_error(text):
+    from app.agent_builder.tools.base import unwrap_json_text_args
+
+    params = {"type": "object", "properties": {"output": {"type": "object"}}}
+    args, not_json, trimmed = {"output": text}, {}, {}
+    assert unwrap_json_text_args(params, args, not_json, trimmed) == {}
+    assert args == {"output": text} and trimmed == {}
+    assert text == "[1]}" or not_json["output"]["error"] == "Extra data"
+
+
+def test_unwrap_json_text_args_only_where_the_schema_asks_for_json():
+    from app.agent_builder.tools.base import unwrap_json_text_args
+
+    params = {"type": "object", "properties": {
+        "output": {"type": "object"}, "rows": {"type": "array"}, "query": {"type": "string"},
+        "either": {"type": ["string", "object"]}, "count": {"type": "integer"}}}
+    args = {"output": "{\"a\": 1}", "rows": "[1, 2]", "query": "{\"a\": 1}", "either": "{\"a\": 1}", "count": "7"}
+    assert unwrap_json_text_args(params, args) == {"output": "object", "rows": "array"}
+    assert args == {"output": {"a": 1}, "rows": [1, 2], "query": "{\"a\": 1}", "either": "{\"a\": 1}", "count": "7"}
+    # the other kind, not JSON, or no schema for the argument: left for the schema check
+    wrong = {"output": "[1]", "rows": "{\"a\": 1}", "extra": "{\"a\": 1}"}
+    assert unwrap_json_text_args(params, wrong) == {} and wrong == {"output": "[1]", "rows": "{\"a\": 1}", "extra": "{\"a\": 1}"}
+    assert unwrap_json_text_args({"type": "object"}, {"output": "{}"}) == {}
+
+
 async def test_tool_not_enabled_in_definition_is_unknown():
     repo, vid = await setup()  # only submit_output enabled
     runner, fake = make_runner(repo, [tool_turn(("calculate", {"expression": "1"})), submit(GOOD)])

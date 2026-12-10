@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { CheckView } from '@/api/v6/agentChecks'
 import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
@@ -14,6 +14,7 @@ import {
   newBuilderCheck,
 } from '../../../utils/agentChecksModel'
 import AgentCheckForm from './AgentCheckForm'
+import { AgentEmpty, AgentLoading } from './AgentStates'
 
 interface Props {
   agent: AgentNodeSettings
@@ -23,6 +24,8 @@ interface Props {
   /** Show the per-step "make this warning an error" switch. Off outside a workflow step. */
   nodeSeverity?: boolean
   update: (patch: (prev: AgentNodeSettings) => AgentNodeSettings) => void
+  /** Reports how many checks the agent has (null while loading). */
+  onCountChange?: (count: number | null) => void
 }
 
 /**
@@ -36,21 +39,29 @@ export default function AgentChecksEditor({
   nodeSeverity = true,
   slug,
   update,
+  onCountChange,
 }: Props) {
   const { t } = useLingui()
   const ed = useAgentChecks(slug)
   const [openIndex, setOpenIndex] = useState<number | null>(null)
   const [deleteIndex, setDeleteIndex] = useState<number | null>(null)
   const { checks, server } = ed
+  const count = checks ? checks.length : null
+
+  useEffect(() => {
+    onCountChange?.(count)
+  }, [count, onCountChange])
 
   if (ed.isLoading || ed.isError || !server || !checks)
     return (
       <div className='space-y-1.5'>
-        <p className='text-11 text-gray-9'>
-          {ed.isLoading
-            ? t`Loading the checks...`
-            : t`Editing the checks is not available yet.`}
-        </p>
+        {ed.isLoading ? (
+          <AgentLoading label={t`Loading the checks...`} />
+        ) : (
+          <p className='text-12 text-gray-10'>
+            {t`Editing the checks is not available yet.`}
+          </p>
+        )}
         {fallback.map((v) => (
           <div
             className='flex items-center justify-between gap-3 rounded-lg border border-gray-3 px-2.5 py-1.5'
@@ -106,7 +117,7 @@ export default function AgentChecksEditor({
   return (
     <div className='space-y-2' data-testid='agent-checks-editor'>
       {checks.length === 0 ? (
-        <p className='text-11 text-gray-9'>{t`No checks yet. A check says what a good answer looks like.`}</p>
+        <AgentEmpty icon='lucide:shield-check'>{t`No checks yet. A check says what a good answer looks like.`}</AgentEmpty>
       ) : null}
       {checks.map((c, i) => {
         const open = openIndex === i
@@ -118,29 +129,27 @@ export default function AgentChecksEditor({
             data-testid={`agent-validator-${c.id || `new-${i}`}`}
             key={c.id || `new-${i}`}
           >
-            <div className='flex items-center gap-2 px-2.5 py-1.5'>
+            <div className='flex items-center gap-2 px-3 py-2'>
               <button
                 aria-expanded={open}
-                className='flex min-w-0 flex-1 flex-col items-start text-left'
+                className='flex min-w-0 flex-1 flex-col items-start gap-0.5 text-left'
                 type='button'
                 onClick={() => setOpenIndex(open ? null : i)}
               >
-                <span className='flex max-w-full items-center gap-1.5'>
-                  <span className='truncate text-12 font-medium text-gray-12'>
-                    {checkLabel(c) || t`(new check)`}
-                  </span>
-                  <Badge
-                    color={c.severity === 'error' ? 'red' : 'yellow'}
-                    label={c.severity === 'error' ? t`Error` : t`Warning`}
-                  />
-                  {!c.builder ? (
-                    <Badge color='gray' label={t`Advanced`} />
-                  ) : null}
+                <span className='max-w-full truncate text-13 leading-5 font-medium text-gray-13'>
+                  {checkLabel(c) || t`(new check)`}
                 </span>
-                <span className='line-clamp-2 text-11 text-gray-9'>
+                <span className='line-clamp-2 text-12 leading-4 text-gray-10'>
                   {c.plain?.text || c.message}
                 </span>
               </button>
+              <div className='flex shrink-0 items-center gap-1.5'>
+                {!c.builder ? <Badge color='gray' label={t`Advanced`} /> : null}
+                <Badge
+                  color={c.severity === 'error' ? 'red' : 'yellow'}
+                  label={c.severity === 'error' ? t`Block` : t`Warn`}
+                />
+              </div>
               {nodeSeverity ? (
                 <div
                   className='flex shrink-0 items-center gap-1'
@@ -194,7 +203,7 @@ export default function AgentChecksEditor({
           onClick={() => add(false)}
         />
         <Button
-          label={t`Add advanced check`}
+          label={t`Add a custom check`}
           size='sm'
           variant='ghost'
           onClick={() => add(true)}

@@ -29,7 +29,7 @@ logger = logging.getLogger("orchestrator.agent_builder")
 router = APIRouter(prefix="/internal/agent-builder", tags=["agent-builder-catalog"], dependencies=[Depends(require_key)])
 
 LIST_STATUSES = ("published", "draft", "archived")
-KIND_ICONS = {"extract": "file-text", "classify": "tags", "decide": "file-search", "generate": "sparkles"}
+KIND_ICONS = {"extract": "file-text", "classify": "tags", "decide": "file-search", "generate": "sparkles", "chat": "message-square"}
 STARTER_SLUGS = ("document-preparation", "ftl-qualify")
 
 
@@ -189,12 +189,6 @@ async def import_agent(tenant_id: str, request: Request, actor: Actor = Depends(
         raise HTTPException(status_code=422, detail="definition must be YAML/JSON text or an object")
     try:
         definition = load_definition(body.definition, body.format)  # type: ignore[arg-type]
-        if actor.role != "staff":  # an import onto a released agent's slug would replace its draft (releases.py)
-            from app.agent_builder.api import released_agent
-
-            if await released_agent(repo, await repo.find_agent_by_slug(definition.agent)):
-                raise HTTPException(status_code=403, detail={"error": "released_agent_read_only",
-                                                             "detail": "This agent is provided by EZOFIS and cannot be changed here."})
         version = await repo.import_definition(body.definition, fmt=body.format, created_by=actor.id, publish=False, note="Imported")
     except DefinitionError as exc:
         raise HTTPException(status_code=422, detail={"error": "invalid_definition", "issues": [{"path": i.path, "message": observability.clip(i.message, 300)} for i in exc.issues][:30]}) from None

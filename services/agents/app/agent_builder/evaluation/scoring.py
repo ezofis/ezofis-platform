@@ -17,7 +17,6 @@ from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Iterable, Optional
 
-HST_RATE = Decimal("0.13")
 # the prototype tolerated 2 cents between the printed and the recomputed figure (per-line rounding); keep that
 ARITH_TOLERANCE_CENTS = 2
 
@@ -52,6 +51,12 @@ def canon_decision(value: Any) -> Optional[str]:
         return None
     s = snake(value)
     return _DECISION_ALIASES.get(s, s)
+
+
+def decision_value(d: Any) -> Any:
+    """What an answer (or an expected answer) decided: ``qualify``, ``decision`` or ``outcome`` (some agents answer with ``outcome``)."""
+    d = d or {}
+    return d.get("qualify") or d.get("decision") or d.get("outcome") or None
 
 
 def code_key(code: Any) -> str:
@@ -159,7 +164,7 @@ def _qualifier_view(obj: Any) -> dict[str, Any]:
 
 
 def _decision_of(d: dict[str, Any]) -> Optional[str]:
-    return canon_decision(d.get("qualify") or d.get("decision"))
+    return canon_decision(decision_value(d))
 
 
 @dataclass
@@ -240,11 +245,25 @@ def lines_of(quote: Any) -> dict[str, dict[str, Any]]:
     return out
 
 
-def arith_check(quote: Any, *, rate: Decimal = HST_RATE, tolerance_cents: int = ARITH_TOLERANCE_CENTS,
+def tax_rate_of(expected: Any) -> Optional[Decimal]:
+    """The tax rate of a case, from the case itself: its ``tax_rate`` (0.13 for 13 %), else the rate its expected figures show
+    (``hst`` over ``subtotal`` + ``freight``). None when the case says neither: there is no built-in rate."""
+    e = norm(expected or {})
+    if e.get("tax_rate") is not None:
+        return _dec(e["tax_rate"])
+    tax, base = to_cents(e.get("hst")), to_cents(e.get("subtotal"))
+    if tax is None or base is None:
+        return None
+    base += to_cents(e.get("freight", e.get("freight_estimate"))) or 0
+    return (Decimal(tax) / Decimal(base)).quantize(Decimal("0.00001")) if base else None
+
+
+def arith_check(quote: Any, *, rate: Optional[Decimal] = None, tolerance_cents: int = ARITH_TOLERANCE_CENTS,
                 require_totals: bool = False) -> dict[str, Any]:
     """Totals recomputed from the quote's own lines in integer cents:
     ``subtotal = sum(qty * price)`` (a line's ``subtotal_override`` / ``line_total`` wins, for discounts),
-    ``hst = round_half_up(rate * (subtotal + freight))``, ``total = subtotal + freight + hst``.
+    ``hst = round_half_up(rate * (subtotal + freight))``, ``total = subtotal + freight + hst``. Without a ``rate`` the tax cannot be
+    judged: the stated tax is taken as it is and only the sums are checked.
 
     ``ok`` is None when the quote states none of subtotal/hst/total (nothing to check) unless ``require_totals``."""
     q = norm(quote or {})
@@ -253,7 +272,7 @@ def arith_check(quote: Any, *, rate: Decimal = HST_RATE, tolerance_cents: int = 
         ov = to_cents(l.get("subtotal_override", l.get("line_total")))
         sub += ov if ov is not None else _half_up(_dec(l.get("qty", l.get("quantity"))) * _dec(l.get("unit_price", l.get("price"))) * 100)
     frt = to_cents(q.get("freight", q.get("freight_estimate"))) or 0
-    hst = _half_up(Decimal(sub + frt) * rate)
+    hst = _half_up(Decimal(sub + frt) * rate) if rate is not None else to_cents(q.get("hst")) or 0
     computed = {"subtotal": sub, "hst": hst, "total": sub + frt + hst}
     stated = {k: to_cents(q.get(k)) for k in computed}
     mismatches = {k: {"stated": stated[k], "computed": computed[k]} for k in computed
@@ -304,7 +323,7 @@ def evaluate_quote(expected: Any, actual: Any, *, price_agnostic: bool = False, 
         if not ev.metrics["freight_match"]:
             ev.details["freight"] = {"expected": ef / 100, "actual": af / 100}
             ev.failures.append("freight_mismatch")
-    ar = arith_check(a, require_totals=require_totals)
+    ar = arith_check(a, rate=tax_rate_of(e), require_totals=require_totals)
     if ar["ok"] is not None:
         ev.metrics["arith_consistent"] = ar["ok"]
         if not ar["ok"]:
@@ -385,12 +404,83 @@ def quote_signature(actual: Any) -> dict[str, Any]:
     return {"lines": {c: float(l["qty"]) for c, l in sorted(lines.items())}, "total": to_cents(v1.get("total")), "variants": sorted(quote_variants(actual))}
 
 
+# ----------------------------------------------------------------------- chat
+def _blank(value: Any) -> bool:
+    return value is None or value == [] or (isinstance(value, str) and not value.strip())
+
+
+def _words(value: Any) -> set[str]:
+    return set(re.findall(r"[^\W_]+", str(value).casefold()))
+
+
+def _text(value: Any) -> str:
+    return " ".join(str(value).split()).casefold()
+
+
+def _value_matches(field_: dict[str, Any], expected: Any, actual: Any) -> bool:
+    """Is a filled value right? Free text is never written the same way twice, so a long text only has to be filled and a short
+    text has to keep at least half of the expected words. Everything else must be equal."""
+    if _blank(expected) or _blank(actual):
+        return _blank(expected) and _blank(actual)
+    kind = field_.get("type") or "text"
+    if kind == "long_text":
+        return True
+    if kind == "text":
+        want = _words(expected)
+        return len(want & _words(actual)) * 2 >= len(want) if want else _text(expected) == _text(actual)
+    if kind == "number":
+        return _dec(expected) == _dec(actual)
+    if kind == "multi_choice" and isinstance(expected, list) and isinstance(actual, list):
+        return sorted(map(_text, expected)) == sorted(map(_text, actual))
+    if kind == "table" and isinstance(expected, list) and isinstance(actual, list):
+        return _rows_match(field_.get("columns") or [], expected, actual)
+    return _text(expected) == _text(actual)
+
+
+def _rows_match(columns: list[dict[str, Any]], expected: list, actual: list) -> bool:
+    """The same number of rows, and every expected row is found once (in any order) on the columns it names."""
+    if len(expected) != len(actual):
+        return False
+    by_id = {c.get("id"): c for c in columns}
+    left = [r for r in actual if isinstance(r, dict)]
+    for want in expected:
+        if not isinstance(want, dict):
+            return False
+        found = next((r for r in left if all(_value_matches(by_id.get(k) or {}, v, r.get(k)) for k, v in want.items())), None)
+        if found is None:
+            return False
+        left.remove(found)
+    return True
+
+
+def evaluate_chat(expected: Any, actual: Any, form: Any) -> Evaluation:
+    """A chat agent is judged on the form fields it filled. ``expected`` / ``actual`` carry ``values`` keyed by field id; only the
+    fields ``expected`` names are scored."""
+    ev = Evaluation()
+    want = (expected or {}).get("values")
+    if not isinstance(want, dict) or not want:
+        return ev
+    got = (actual or {}).get("values")
+    got = got if isinstance(got, dict) else {}
+    fields_ = {f.get("id"): f for f in (form or []) if isinstance(f, dict)}
+    wrong = [{"field": str((fields_.get(k) or {}).get("label") or k), "expected": v, "actual": got.get(k)}
+             for k, v in want.items() if not _value_matches(fields_.get(k) or {}, v, got.get(k))]
+    ev.metrics["fields_match"] = not wrong
+    ev.metrics["field_match_rate"] = round((len(want) - len(wrong)) / len(want), 3)
+    if wrong:
+        ev.details["fields"] = wrong
+        ev.failures.append("wrong_field")
+    return ev
+
+
 # ------------------------------------------------------------ critical metrics
 def critical_pass(kind: str, metrics: dict[str, Any]) -> Optional[bool]:
     """The gate metric of a case: qualifier = decision match; quote = exact line set AND arithmetic consistency (when
     the quote states totals). None when the case cannot be judged (no label / no expected estimate)."""
     if kind == "qualifier":
         return metrics.get("decision_match")
+    if kind == "chat":
+        return metrics.get("fields_match")
     if kind == "quote":
         if "exact_line_set" not in metrics:
             return None

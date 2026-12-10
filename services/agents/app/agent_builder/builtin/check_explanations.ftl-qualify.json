@@ -3,6 +3,10 @@
   "text": "A new-construction project must be disqualified.",
   "hash": "b64d9ac3606a"
  },
+ "FTL-NEWCON-EVIDENCE": {
+  "text": "A new-construction project needs a quote from the documents that shows it, and that quote must not call it a modernization.",
+  "hash": "f4eeb88d9ec6"
+ },
  "FTL-UNKNOWN": {
   "text": "When the project type is unknown, the decision follows the evidence: needs review if some item is clearly grounded or content is missing, otherwise disqualify.",
   "hash": "41b58ecbc5b5"
@@ -46,5 +50,33 @@
  "FTL-RULE-IDS": {
   "text": "Every rule id cited must exist in the rule books.",
   "hash": "f189fdedbc38"
+ },
+ "FTL-UNITS-LISTED": {
+  "text": "A qualified request must list the elevator groups the documents describe.",
+  "hash": "f8928a50e1bc"
+ },
+ "FTL-UNITS-ITEM": {
+  "text": "Every matched item must belong to an elevator group the request asks for.",
+  "hash": "d3001ab743be"
+ },
+ "FTL-UNITS-MAKE": {
+  "text": "When the request names a make of existing equipment, only groups that have it may be marked as requested.",
+  "hash": "799a8dc89e95"
+ },
+ "FTL-UNITS-UNCLEAR": {
+  "text": "When it is unclear which elevators are meant, the result must be flagged for a person to confirm.",
+  "hash": "8ca0b0bf84c0"
+ },
+ "FTL-READ-ALL": {
+  "text": "Every page of the documents must have been read (only when decision is disqualify).",
+  "hash": "2761f3b4e375"
+ },
+ "FTL-MENTIONS": {
+  "text": "Whatever the documents name of door operator, detector, clutch, car door panel, governor, car safety, roller guide must be in matched items or in excluded items (only when decision is disqualify; project type is not new_construction).",
+  "hash": "3c8e6f3756e6"
+ },
+ "FTL-NEWCON-MODERN": {
+  "text": "Whatever the documents name of modernization must be in matched items or in excluded items (only when project type is new_construction).",
+  "hash": "0f42beb65086"
  }
 }

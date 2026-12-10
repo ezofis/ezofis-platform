@@ -14,6 +14,7 @@ import {
   type ApiPlaygroundContext,
   PLAYGROUND_URL,
 } from '@/components/playground/ApiPlayground'
+import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import {
   hasSubWorkflowSetup,
   useLinkSubProcess,
@@ -36,6 +37,11 @@ import {
   getFieldKeyByLabel,
 } from '@/pages/requests/components/columns/useDynamicColumns'
 import { invalidateRequestLists } from '@/pages/requests/hooks/useAllWorkflowsInbox'
+import {
+  composeRequestTitle,
+  requestTitleFieldsOf,
+  requestTitleModeOf,
+} from '@/pages/workflows/utils/multiForm'
 import { canReinitiateFromBlock } from '@/pages/workflows/utils/reprocess'
 import authUserStore from '@/stores/authUserStore'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
@@ -91,8 +97,10 @@ import ParentRequestLink from '../sub-workflow/ParentRequestLink'
 import SubWorkflowRequest from '../sub-workflow/SubWorkflowRequest'
 import {
   getMissingMandatoryFieldsList,
+  getTimeRangeFromFields,
   isFieldFilled,
   isFieldRequired,
+  isTimeInRange,
 } from '../workflow-request/utils/fieldRendering'
 import {
   attachmentToFormFileValue,
@@ -125,7 +133,9 @@ import GenericRequestOverview from './components/generic-overview/GenericRequest
 import { summarizeQuoteResult } from './components/generic-overview/quoteResultUtils'
 import Header from './components/Header'
 import ReinitiateRequestButton from './components/ReinitiateRequestButton'
+import RequestConnectedForms from './components/RequestConnectedForms'
 import Overview from './components/sections/overview/Overview'
+import { useRequestConnectedForms } from './components/useRequestConnectedForms'
 import ForwardPopover from './ForwardPopover'
 
 const cleanKey = (s: string) =>
@@ -1187,7 +1197,7 @@ const normalizeAssigneeEmail = (value: unknown) => {
 const REINITIATE_ACTION = 'Re-initiate'
 
 const Request = ({
-  hideActions,
+  hideActions: hideActionsProp,
   isFourthItem,
   isThirdItem,
   item,
@@ -1206,6 +1216,9 @@ const Request = ({
   onPrev?: () => void
 }) => {
   const { t } = useLingui()
+  // Trial ended (view only): the request can be read; its actions show disabled, and fields and share are locked.
+  const trialViewOnly = useIsViewOnly()
+  const hideActions = Boolean(hideActionsProp)
   const {
     activeTabValue,
     closeRequest,
@@ -1266,6 +1279,7 @@ const Request = ({
   // agree on the same data.
   const genericInstanceId =
     selectedItem?.workflowInstanceId || selectedItem?.processId
+
   const {
     data: genericAttachments,
     hasFetched: genericAttachmentsFetched,
@@ -1402,6 +1416,15 @@ const Request = ({
     // While Hangfire is running, only poll ap-agent/jobs — not inbox/sent/completed.
     Boolean(apAgentJobId) && !jobStatuses?.[`job-${apAgentJobId}`]?.isCompleted,
   )
+
+  // Multi-form workflows: the request's other forms, as this stage may see them.
+  const connectedForms = useRequestConnectedForms({
+    firstFormId: workflowFormId,
+    instanceId: isGenericWorkflow
+      ? selectedItem?.workflowInstanceId || request?.workflowInstanceId
+      : null,
+    workflowId: isGenericWorkflow ? resolvedWorkflowId : null,
+  })
 
   useEffect(() => {
     if (request?._supersedesOpened) setNextStep(request)
@@ -2269,7 +2292,7 @@ const Request = ({
     selectedItem?.completedAtUtc,
   ])
 
-  const headerActions = useMemo(() => {
+  const stageActions = useMemo(() => {
     if (!canActOnRequest) return []
 
     if (ruleActions.length > 0) return ruleActions
@@ -2294,6 +2317,22 @@ const Request = ({
     rawWorkflowData,
     selectedWorkflow?.flowJson,
   ])
+  const headerActions = useMemo(
+    () =>
+      trialViewOnly
+        ? stageActions.map((a: any) => ({
+            ...a,
+            disabled: true,
+            // Hovering says why (the app-wide View only note).
+            renderWrapper: (btn: React.ReactNode) => (
+              <span className='inline-flex' data-view-only>
+                {btn}
+              </span>
+            ),
+          }))
+        : stageActions,
+    [stageActions, trialViewOnly],
+  )
 
   const [formModel, setFormModel] = useState<any>({})
   const [genericFormModel, setGenericFormModel] = useState<Record<string, any>>(
@@ -2328,13 +2367,13 @@ const Request = ({
   // Only on the End block the request finished on, when its setting is on,
   // and only for users who actioned the request at the stages it allows.
   const isReinitiateEnabled = useMemo(() => {
-    if (hideActions || !currentActivityId) return false
+    if (hideActions || trialViewOnly || !currentActivityId) return false
     return canReinitiateFromBlock(
       (workflowGraph.blocks || []).find(
         (b: any) => String(b?.id) === String(currentActivityId),
       ),
     )
-  }, [currentActivityId, hideActions, workflowGraph])
+  }, [currentActivityId, hideActions, trialViewOnly, workflowGraph])
   const reinitiateInstanceId =
     selectedItem?.workflowInstanceId || request?.workflowInstanceId
   const { data: isReinitiateAllowed = false } = useQuery({
@@ -2388,37 +2427,49 @@ const Request = ({
 
   const resolvedRequestNo = useMemo(() => {
     let raw = ''
-    const titleField =
-      rawWorkflowData?.settings?.general?.requestTitleField ||
-      rawWorkflowData?.workflowJson?.settings?.general?.requestTitleField
+    const titleFields = requestTitleFieldsOf(
+      requestTitleFieldsOf(rawWorkflowData?.settings?.general).length > 0
+        ? rawWorkflowData?.settings?.general
+        : rawWorkflowData?.workflowJson?.settings?.general,
+    )
     const isDocumentApproval = selectedWorkflow?.name === 'Document Approval'
 
-    let configuredTitle = null
-    if (titleField) {
-      if (isDocumentApproval) {
-        configuredTitle = selectedItem?.repositoryItem?.fields?.[titleField]
-      }
-
-      if (!configuredTitle) {
-        const actualFieldKey =
-          getFieldKeyByLabel(rawWorkflowData || selectedWorkflow, titleField) ||
-          titleField
-        configuredTitle = isGenericWorkflow
-          ? genericFormModel?.[actualFieldKey]
-          : formModel?.[actualFieldKey]
-        if (!configuredTitle) {
-          let parsedData = selectedItem?.formData
-          if (typeof parsedData === 'string') {
-            try {
-              parsedData = JSON.parse(parsedData)
-            } catch {}
-          }
-          const formDataFields = parsedData?.fields || parsedData
-          configuredTitle =
-            formDataFields?.[actualFieldKey] || formDataFields?.[titleField]
-        }
-      }
+    let parsedData = selectedItem?.formData
+    if (typeof parsedData === 'string') {
+      try {
+        parsedData = JSON.parse(parsedData)
+      } catch {}
     }
+    const formDataFields = parsedData?.fields || parsedData
+
+    // Multi-form workflows can list several title fields (from any form): the first with a value,
+    // or all of them joined, as the workflow says.
+    const titleValues = titleFields.map((titleField) => {
+      if (isDocumentApproval) {
+        const value = selectedItem?.repositoryItem?.fields?.[titleField]
+        if (value) return value
+      }
+      const actualFieldKey =
+        getFieldKeyByLabel(rawWorkflowData || selectedWorkflow, titleField) ||
+        titleField
+      return (
+        (isGenericWorkflow
+          ? genericFormModel?.[actualFieldKey]
+          : formModel?.[actualFieldKey]) ||
+        connectedForms.forms.find((f) => f.filled && f.model?.[titleField])
+          ?.model?.[titleField] ||
+        formDataFields?.[actualFieldKey] ||
+        formDataFields?.[titleField]
+      )
+    })
+    const titleGeneral =
+      requestTitleFieldsOf(rawWorkflowData?.settings?.general).length > 0
+        ? rawWorkflowData?.settings?.general
+        : rawWorkflowData?.workflowJson?.settings?.general
+    const configuredTitle = composeRequestTitle(
+      titleValues.map((v) => (typeof v === 'object' ? '' : v)),
+      titleFields.length > 1 ? requestTitleModeOf(titleGeneral) : 'FIRST',
+    )
 
     if (configuredTitle) {
       raw = configuredTitle
@@ -2463,7 +2514,13 @@ const Request = ({
       return raw.replace(/\s*PO\s*(Number|No|num|#)?:?\s*\d+/gi, '').trim()
     }
     return raw
-  }, [isGenericWorkflow, selectedItem, formModel, currentAgentData])
+  }, [
+    isGenericWorkflow,
+    selectedItem,
+    formModel,
+    currentAgentData,
+    connectedForms.forms,
+  ])
 
   useEffect(() => {
     if (!isGenericWorkflow) return
@@ -2700,7 +2757,12 @@ const Request = ({
       genericAttachmentsFetched &&
       isRaisedByEmail(overviewWorkflowData, genericAttachments)
 
-    if (isGenericWorkflow && genericFormPanels.length > 0 && !raisedByEmail) {
+    if (
+      isGenericWorkflow &&
+      genericFormPanels.length > 0 &&
+      !raisedByEmail &&
+      connectedForms.checksFirstForm()
+    ) {
       const allFieldIds: string[] = []
       genericFormPanels.forEach((panel: any) =>
         (panel.fields || []).forEach((f: any) =>
@@ -2759,6 +2821,23 @@ const Request = ({
         return false
       }
 
+      // Time fields limited to "Between two other Time fields" (a shift).
+      for (const panel of genericFormPanels as any[]) {
+        for (const field of panel.fields || []) {
+          if (stageHidden?.has(String(field.id))) continue
+          const range = getTimeRangeFromFields(field, genericFormModel)
+          const val = genericFormModel[field.id]
+          if (range && val && !isTimeInRange(val, range.start, range.end)) {
+            const fieldLabel = getEffectiveFieldLabel(field, 'Time')
+            showToast({
+              message: t`"${fieldLabel}" must be between ${range.start} and ${range.end}.`,
+              variant: 'info',
+            })
+            return false
+          }
+        }
+      }
+
       // Table columns carry their own rules (required column, content rules,
       // ranges, conditional mandatory): they must stop the action too.
       const tableErrors = getTableFieldErrors(
@@ -2780,6 +2859,20 @@ const Request = ({
         })
         return false
       }
+    }
+
+    // The request's other forms (multi-form workflows): still form settings, so before the stage's.
+    const otherFormMissing = connectedForms.firstMissing(currentBlockSettings)
+    if (otherFormMissing) {
+      const fieldLabel = otherFormMissing.field.label
+      const formName = otherFormMissing.form.name || t`another form`
+      connectedForms.setActiveFormId(otherFormMissing.form.formId)
+      connectedForms.setAttempted(true)
+      showToast({
+        message: t`Please complete "${fieldLabel}" in ${formName} before continuing.`,
+        variant: 'info',
+      })
+      return false
     }
 
     const checklistItems: { id: string; label: string; required: boolean }[] =
@@ -3003,6 +3096,11 @@ const Request = ({
         if (error) throw new Error(String(error))
       }
 
+      const formsError = await connectedForms.save(
+        isGenericWorkflow ? fields : undefined,
+      )
+      if (formsError) throw new Error(formsError)
+
       const response = await workflowsApiV6.moveNext(instanceId, payload)
       console.log('MoveNext Response:', response)
 
@@ -3221,6 +3319,11 @@ const Request = ({
         workflowId: resolvedWorkflowId,
       }
       console.log('Submit/Save Payload:', payload, 'formModel:', formModel)
+
+      const formsError = await connectedForms.save(
+        isGenericWorkflow ? fields : undefined,
+      )
+      if (formsError) throw new Error(formsError)
 
       const response = await workflowApi?.createProcessTransaction(payload)
       console.log(response)
@@ -3652,7 +3755,7 @@ const Request = ({
           budget={isAtEndBlock ? null : headerBudget}
           currency={currency}
           hideActions={hideActions}
-          hideShare={isViewOnlyShare}
+          hideShare={isViewOnlyShare || trialViewOnly}
           isEditing={isEditing}
           isFourthItem={isFourthItem}
           isLoading={isLoading}
@@ -3873,7 +3976,7 @@ const Request = ({
                 selectedItem={request || selectedItem}
                 signatureConfirmed={signatureConfirmed}
                 userSignatureRequired={!!currentBlockSettings.userSignature}
-                viewOnly={hideActions || !canActOnRequest}
+                viewOnly={hideActions || trialViewOnly || !canActOnRequest}
                 attachmentsLoading={
                   isGenericWorkflow &&
                   !!genericInstanceId &&
@@ -3883,6 +3986,19 @@ const Request = ({
                   Array.isArray(currentBlockSettings.checklistItems)
                     ? currentBlockSettings.checklistItems
                     : []
+                }
+                renderConnectedForms={
+                  connectedForms.enabled
+                    ? (firstForm) => (
+                        <RequestConnectedForms
+                          connected={connectedForms}
+                          currentActivityId={currentActivityId}
+                          firstForm={firstForm}
+                          stageSettings={currentBlockSettings}
+                          viewOnly={hideActions || !canActOnRequest}
+                        />
+                      )
+                    : undefined
                 }
                 setRightView={setRightView}
                 onAttachmentsChanged={refetchGenericAttachments}
@@ -3911,7 +4027,7 @@ const Request = ({
                 selectedItem={request || selectedItem}
                 selectedWorkflow={selectedWorkflow}
                 transactionId={selectedItem?.transactionId as any}
-                viewOnly={isViewOnlyShare}
+                viewOnly={isViewOnlyShare || trialViewOnly}
                 workflowId={resolvedWorkflowId}
                 actions={(hideActions ? [] : headerActions).map((a: any) => {
                   if (

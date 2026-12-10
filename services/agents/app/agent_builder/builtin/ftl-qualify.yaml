@@ -31,6 +31,7 @@ instructions: |-
 
   **Decide in this order, using your project_type (modernization, new_construction, unknown):**
   1. new_construction (a single consultant specification for an all-new installation, PART 1/2/3) -> DISQUALIFY, even when items are requested.
+     Choose new_construction only with proof: put the words that show it in project_type_evidence. If the email, the subject or the documents call the project a modernization, it is never new_construction. If the documents that would show the project type are unreadable, use unknown. The email body itself can request items: ground them like items of a specification.
   2. unknown (you cannot tell) -> NEEDS_REVIEW if there is a grounded item or content is missing, otherwise DISQUALIFY.
      A message with no specific unit request, or one that says the requested documents, forms or specification are not included or will follow, is missing content: set missing_content true and decide NEEDS_REVIEW, never DISQUALIFY. Do not list missing documents in flags and leave missing_content false.
   3. modernization (a retrofit of existing equipment):
@@ -39,6 +40,7 @@ instructions: |-
      - no grounded item and content is missing or unreadable (an attachment is referenced but was not provided or could not be read, the text is cut off; set missing_content true) -> NEEDS_REVIEW.
   **needs_review is only for missing or unreadable content, or an unclear project type.** It is never a hedge for a short RFQ, an unstated variant, or a hard-to-read reasoning chain.
 
+  **Several unit groups.** A document may describe more than one group of units, each with its own schedule. Before grounding items, find EVERY group (search for each schedule; do not stop at the first) and list each in unit_groups. requested is yes only when the request points at that group: it names the group, or names existing equipment that only that group has. A group the request does not point at is no, with the reason. If you cannot tell, use unclear and add the flag `confirm_units`. Put the make of existing equipment the request names in requested_make. Ground items on requested (or unclear) groups only.
   ## How you work
   - Read the documents in the input (use read_document for long ones). Do not guess content that could not be read.
   - FTL's catalogue is the price book: search_memory (collection `ftl-price-book`) finds items, lookup (table `ftl-price-book`) fetches a code exactly. low_confidence means the result is only the closest entry, not a match. catalog_ref is a price-book code or null; never invent one.
@@ -61,9 +63,11 @@ skills:
   body: |-
     Fields of the output (the schema below has the exact types):
     - decision, project_type, reasoning (specific: which items and signals drove it, and what you excluded and why), confidence 0 to 1, missing_content (true when an attachment or section is missing, unreadable or the text is cut off).
+    - project_type_evidence: doc_id, page (null if none) and the exact words of the document that show the project type. Required for new_construction (a quote that says modernization is refused); optional otherwise.
     - matched_items: each with category (roller_guide, governor, car_safety, clutch, car_door_panel, door_operator, detector, power_supply, other), match exact or ambiguous, catalog_ref (price-book code or null), needs_engineering_review (true for every ambiguous item; car safeties are always ambiguous), a note, and evidence = doc_id, page (null if none) and the exact words of the document that request the item. No evidence, no item.
+    - requested_make, unit_groups (see 'Several unit groups'; always send them when you qualify); each matched item carries unit_group, the name of its group.
     - excluded_items: dropped candidates with the reason. reasons: the few reasons that settle the decision, each with a rule id (QUAL-001 is the general one, RT-018 an incomplete survey; null if none) and optionally a reference (doc_id, page, quote). rule_ids: every id you cite.
-    - flags, deadline (as written or null), project_name, customer_name (the company that sent the RFQ; empty if not stated).
+    - flags, deadline (as written or null), project_name, customer_name (the company of whoever first asked, never one that forwarded or received the RFQ, nor an owner or consultant it names; empty if not stated).
     - ai_insight: one sentence for the inbox row, about 100 characters, starting with Pursue (qualify), Skip (disqualify) or Review (needs_review), then the product(s) that decide it and the next step. No lists, no prices.
   enabled: true
 - name: step-1-ground-every-item
@@ -333,8 +337,7 @@ skills:
     - reasons: the short list of reasons that settle the decision, each with the rule id it applies (QUAL-001 is the general one; a
       review trigger such as RT-018 when a survey is incomplete; null if none applies) and, where it rests on the documents, a
       reference (doc_id, page, quote). rule_ids lists every rule id you cite; only ids that exist in the rule books are accepted.
-    - flags (short strings), deadline (as written, or null; never invent one), project_name, customer_name (the company that sent the
-      RFQ; empty if not stated), reasoning (specific enough that a reviewer sees which items and signals drove it, including what you
+    - flags (short strings), deadline (as written, or null; never invent one), project_name, customer_name (the company of whoever first asked, never one that forwarded or received the RFQ, nor an owner or consultant it names; empty if not stated), reasoning (specific enough that a reviewer sees which items and signals drove it, including what you
       excluded under Step 1 and why), confidence 0 to 1, missing_content (true when the RFQ refers to an attachment or section that
       was not provided, or the text is obviously cut off; false otherwise), ai_insight.
     - ai_insight: one sentence for the inbox row, aim for about 100 characters (the platform cuts it at 120). Start with Pursue (qualify), Skip (disqualify) or Review
@@ -496,6 +499,7 @@ output:
               - string
               - 'null'
               description: Price-book code, or null.
+            unit_group: {"type": "string", "description": "name of the unit_groups entry this item is for."}
             needs_engineering_review:
               type: boolean
             note:
@@ -544,6 +548,9 @@ output:
           - path: note
             label: Note
             width: 15
+      project_type_evidence: {"type": "object", "additionalProperties": false, "required": ["doc_id", "page", "quote"], "description": "The words of the documents that show the project type. Required for new_construction.", "properties": {"doc_id": {"type": "string"}, "page": {"type": ["integer", "null"]}, "quote": {"type": "string", "minLength": 3, "description": "The exact words from the document."}}, "x-display": {"section": "Decision", "order": 6, "label": "Project type evidence", "layout": "kv"}}
+      requested_make: {"type": "string", "description": "One brand word: the make of the EXISTING equipment the request says it is for; '' when it does not say."}
+      unit_groups: {"type": "array", "description": "Every unit group the documents describe, requested or not.", "items": {"type": "object", "additionalProperties": false, "required": ["name", "existing_equipment", "door_type", "entrances", "doc_id", "page", "requested", "reason"], "properties": {"name": {"type": "string", "minLength": 1, "description": "The group as the documents name it, with its unit numbers; 'all units' when the documents do not split them."}, "existing_equipment": {"type": "string", "description": "Make and model of the EXISTING door operator and car-door equipment of this group, as its schedule states it; '' when not stated."}, "door_type": {"type": "string"}, "entrances": {"type": "string", "description": "Front and rear entrances as the schedule lists them."}, "doc_id": {"type": "string"}, "page": {"type": ["integer", "null"]}, "requested": {"type": "string", "enum": ["yes", "no", "unclear"]}, "reason": {"type": "string", "description": "The words or facts that settle requested."}}}, "x-display": {"section": "Elevator groups", "order": 1, "layout": "table", "label": "Elevator groups", "columns": [{"path": "name", "label": "Group"}, {"path": "requested", "label": "Requested", "format": "status"}, {"path": "existing_equipment", "label": "Existing equipment"}, {"path": "door_type", "label": "Door type"}, {"path": "entrances", "label": "Entrances"}, {"path": "page", "label": "Page", "format": "integer"}, {"path": "reason", "label": "Why"}]}}
       excluded_items:
         type: array
         items:
@@ -716,6 +723,14 @@ validators:
     the project-type override wins over the item count). If you are not sure it is new construction, set
     project_type to unknown.'
   applies_to: decision
+- id: FTL-NEWCON-EVIDENCE
+  severity: error
+  when: project_type == 'new_construction'
+  expect: dyn(project_type_evidence) != null && size(project_type_evidence.doc_id) > 0 && size(project_type_evidence.quote) >= 3 && !project_type_evidence.quote.matches('(?i)moderni[sz]')
+  message: 'new_construction needs proof: put the words of the documents that show an all-new installation (for example the
+    PART 1 GENERAL / PART 2 PRODUCTS / PART 3 EXECUTION specification) in project_type_evidence. A project the email, subject or
+    documents call a modernization is never new_construction; when the documents that would show it are unreadable, use unknown.'
+  applies_to: project_type
 - id: FTL-UNKNOWN
   severity: error
   when: project_type == 'unknown'
@@ -757,6 +772,30 @@ validators:
     3 and 4). Qualify needs a roller guide, governor, car safety, clutch, car door panel, or a cleanly
     matched operator plus detector pair.
   applies_to: decision
+- id: FTL-UNITS-LISTED
+  severity: error
+  when: "decision == 'qualify'"
+  expect: "dyn(unit_groups) != null && size(unit_groups) > 0"
+  message: "List every unit group the documents describe in unit_groups (use one entry 'all units' when they are not split)."
+  applies_to: unit_groups
+- id: FTL-UNITS-ITEM
+  severity: error
+  when: "dyn(unit_groups) != null && size(unit_groups) > 0"
+  expect: "matched_items.all(m, has(m.unit_group) && unit_groups.exists(g, g.name == m.unit_group && g.requested != 'no'))"
+  message: "Every matched item needs unit_group, naming a unit_groups entry whose requested is yes or unclear. An item of a group the request does not ask for belongs in excluded_items."
+  applies_to: unit_groups
+- id: FTL-UNITS-MAKE
+  severity: error
+  when: "dyn(unit_groups) != null && dyn(requested_make) != null && requested_make != '' && unit_groups.exists(g, g.existing_equipment.matches('(?i)' + requested_make))"
+  expect: "unit_groups.all(g, g.requested != 'yes' || g.existing_equipment.matches('(?i)' + requested_make))"
+  message: "The request names existing equipment of one make (requested_make). A group without that make cannot be requested 'yes': use no, or unclear if the request points at it for another reason. Do not change existing_equipment to clear this error."
+  applies_to: unit_groups
+- id: FTL-UNITS-UNCLEAR
+  severity: error
+  when: "dyn(unit_groups) != null && unit_groups.exists(g, g.requested == 'unclear')"
+  expect: "flags.exists(f, f == 'confirm_units')"
+  message: "A group with requested 'unclear' needs the flag confirm_units so a person confirms which units are meant."
+  applies_to: unit_groups
 - id: FTL-INSIGHT
   severity: error
   expect: 'size(ai_insight) <= 400 && ai_insight.startsWith(decision == ''qualify'' ? ''Pursue'' : decision
@@ -802,8 +841,32 @@ validators:
   message: rule_ids may only contain rule ids that exist in the rule books. Look them up with search_rules
     or get_rule, or leave the list out.
   applies_to: rule_ids
+- id: "FTL-READ-ALL"
+  name: "Whole document read before a disqualify"
+  severity: "error"
+  when: "output.decision == \"disqualify\""
+  expect: "whole_documents_read()"
+  message: "A disqualify needs the whole document read. If it cannot be read, set missing_content true and decide needs_review."
+  applies_to: "decision"
+  builder: {"v": 1, "template": "whole_documents_read", "scope": null, "when": [{"field": "output.decision", "op": "eq", "value": "disqualify"}], "params": {}}
+- id: "FTL-MENTIONS"
+  name: "Named products are matched or ruled out"
+  severity: "error"
+  when: "output.decision == \"disqualify\" && output.project_type != \"new_construction\""
+  expect: "terms_addressed([\"door_operator: door operator\", \"detector: door detector | door protective device | electronic door edge | light curtain\", \"clutch: clutch\", \"car_door_panel: car door panel\", \"governor: governor\", \"car_safety: safety gear | safeties\", \"roller_guide: roller guide\"], output.matched_items, output.excluded_items)"
+  message: "The documents name FTL products that the answer neither matches nor rules out. Judge each line below: add a requested item to matched_items and decide again, or add it to excluded_items with the reason and the doc_id, page and quote of that line."
+  applies_to: "decision"
+  builder: {"v": 1, "template": "terms_addressed", "scope": null, "when": [{"field": "output.decision", "op": "eq", "value": "disqualify"}, {"field": "output.project_type", "op": "ne", "value": "new_construction"}], "params": {"terms": ["door_operator: door operator", "detector: door detector | door protective device | electronic door edge | light curtain", "clutch: clutch", "car_door_panel: car door panel", "governor: governor", "car_safety: safety gear | safeties", "roller_guide: roller guide"], "matched_list": "output.matched_items", "ruled_out_list": "output.excluded_items"}}
+- id: "FTL-NEWCON-MODERN"
+  name: "A modernization is not new construction"
+  severity: "error"
+  when: "output.project_type == \"new_construction\""
+  expect: "terms_addressed([\"modernization: modernization | modernisation\"], output.matched_items, output.excluded_items)"
+  message: "The documents call this a modernization, so it is not new_construction. Set project_type to modernization and decide again from the items requested."
+  applies_to: "project_type"
+  builder: {"v": 1, "template": "terms_addressed", "scope": null, "when": [{"field": "output.project_type", "op": "eq", "value": "new_construction"}], "params": {"terms": ["modernization: modernization | modernisation"], "matched_list": "output.matched_items", "ruled_out_list": "output.excluded_items"}}
 on_failure:
-  max_repairs: 2
+  max_repairs: 3
   outcome: needs_review
   reason: validator_errors
 display:

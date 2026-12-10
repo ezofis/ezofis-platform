@@ -78,8 +78,10 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddHttpClient(nameof(SapPurchaseOrderLookupService));
         services.Configure<ConnectorOAuthOptions>(configuration.GetSection(ConnectorOAuthOptions.SectionName));
         services.AddHttpClient(nameof(IConnectorProviderAdapter));
+        services.AddHttpClient(Services.Tables.GoogleSheetsLinkReader.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(60));
         services.AddScoped<IConnectorProviderAdapter, GcpConnectorAdapter>();
         services.AddScoped<IConnectorProviderAdapter, GoogleDriveConnectorAdapter>();
+        services.AddScoped<IConnectorProviderAdapter, GoogleSheetsConnectorAdapter>();
         services.AddScoped<IConnectorProviderAdapter, GmailConnectorAdapter>();
         services.AddScoped<IConnectorProviderAdapter, OutlookConnectorAdapter>();
         services.AddScoped<IConnectorProviderAdapter, OneDriveConnectorAdapter>();
@@ -238,8 +240,13 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<RunQuanticsFormSyncJob>();
         services.AddScoped<IWorkflowEndSyncService, WorkflowEndSyncService>();
         services.AddScoped<IWorkflowConditionRouter, WorkflowConditionRouter>();
+        services.AddScoped<IWorkflowInstanceFormStore, WorkflowInstanceFormStore>();
         services.AddScoped<IWorkflowConnectorRunner, WorkflowConnectorRunner>();
         services.AddScoped<IWorkflowDelegationService, WorkflowDelegationService>();
+        services.AddScoped<SaaSApp.Workflow.Application.Tables.IDataTableService, Services.Tables.DataTableService>();
+        services.Configure<DataTableWebhookOptions>(configuration.GetSection(DataTableWebhookOptions.SectionName));
+        services.AddSingleton<Services.Tables.DataTableWebhookRegistry>();
+        services.AddScoped<SaaSApp.Workflow.Application.Tables.IDataTableWebhookService, Services.Tables.DataTableWebhookService>();
         services.AddScoped<IPdfTemplateService, PdfTemplateService>();
         services.AddScoped<IWorkflowSubProcessService, WorkflowSubProcessService>();
 

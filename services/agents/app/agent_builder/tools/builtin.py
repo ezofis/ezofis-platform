@@ -9,9 +9,10 @@ from typing import Any, Optional
 from jsonschema import Draft202012Validator
 
 from app.agent_builder.contracts import ValidationIssue, rule_is_active
+from app.agent_builder.paging import fit_pages
 from app.agent_builder.tools import calculate as calc
 from app.agent_builder.tools.base import Tool, ToolContext, ToolError, ToolRegistry
-from app.agent_builder.validators.schema_info import drop_computed_values, strip_computed_schema
+from app.agent_builder.validators.schema_info import drop_computed_values, from_tool_fields, strip_computed_schema
 
 MAX_DOC_CHARS = 20000
 _WORD = re.compile(r"[a-z0-9]+")
@@ -64,6 +65,9 @@ async def submit_output(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
         ctx.events.append({"kind": "tool_call", "request": {"event": "computed_fields_ignored"},
                            "response": {"ignored": dropped[:50], "count": len(dropped), "note": "platform-computed fields are recomputed; ignored: " + ", ".join(dropped[:10])}})
     issues = schema_issues(strip_computed_schema(ctx.output_schema), output)
+    tool_fields = from_tool_fields(ctx.output_schema)
+    if tool_fields:  # what the run's tools returned, for the computed fields and validators (never the model's to send)
+        output = {**output, **{name: list(ctx.tool_results.get(tool, [])) for name, tool in tool_fields.items()}}
     warns: list[ValidationIssue] = []
     final = output
     fin = getattr(ctx.validator, "finalize", None)
@@ -82,6 +86,9 @@ async def submit_output(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
     errors = [i for i in issues if i.severity == "error"]
     warns = [i for i in issues if i.severity == "warn"]
     ctx.events.append({"kind": "validator", "response": {"accepted": not errors, "issues": [i.to_dict() for i in issues]}})
+    report = getattr(ctx.validator, "run_report", None)
+    if ctx.definition.kind == "chat" and not errors and report is not None:  # the screen needs passed apart from skipped
+        ctx.events[-1]["response"]["results"] = [r.to_dict() for r in (await report(final, ctx.validation_context())).results]
     if errors:
         return _reject(ctx, errors, warns)
     if final is not output:
@@ -254,7 +261,12 @@ async def read_document(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
             chosen = [p for p in sorted(pages) if lo <= p <= hi]
             if not chosen:
                 raise ToolError(f"no pages in range {lo}-{hi}; the document has pages {min(pages)}-{max(pages)}")
-            text, label = "\n\n".join(f"[page {p}]\n{pages[p]}" for p in chosen), {"pages": [chosen[0], chosen[-1]]}
+            got = fit_pages([(p, pages[p]) for p in chosen], MAX_DOC_CHARS)
+            first, last = got["pages"]
+            ctx.pages_read.setdefault(doc_id, set()).update(p for p in chosen if first <= p <= last)
+            return {"doc_id": doc_id, **got, "page_count": len(pages)}
+    if not pages:
+        ctx.pages_read.setdefault(doc_id, set())
     truncated = len(text) > MAX_DOC_CHARS
     return {"doc_id": doc_id, **label, "text": text[:MAX_DOC_CHARS], "truncated": truncated,
             "page_count": len(pages) or None}

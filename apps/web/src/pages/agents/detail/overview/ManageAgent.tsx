@@ -13,6 +13,11 @@ import {
 import Button from '@/components/base/button/Button'
 import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
+import { overviewSection } from './sectionStyle'
+
+const manageHeading = 'text-14 font-semibold text-gray-13'
+const manageButton = 'rounded-lg px-3 text-12 font-semibold'
+const manageGray = `${manageButton} border-gray-5 text-gray-13`
 
 type Open = 'archive' | 'delete' | 'rename' | null
 
@@ -104,54 +109,56 @@ export default function ManageAgent({
   if (!canEdit && !canExport && !canDelete) return null
 
   return (
-    <section className='space-y-2' data-testid='agent-manage'>
-      <h3 className='text-12 font-semibold text-gray-11'>{t`Manage this agent`}</h3>
-      <div className='flex flex-wrap gap-2'>
-        {canEdit ? (
-          <Button
-            color='gray'
-            icon='lucide:pencil'
-            label={t`Rename`}
-            size='xs'
-            variant='outline'
-            onClick={() => {
-              setNewName(name)
-              setNewPurpose(purpose)
-              setOpen(open === 'rename' ? null : 'rename')
-            }}
-          />
-        ) : null}
-        {canExport ? (
-          <Button
-            color='gray'
-            icon='lucide:download'
-            label={t`Export`}
-            loading={download.isPending}
-            size='xs'
-            variant='outline'
-            onClick={() => download.mutate()}
-          />
-        ) : null}
-        {canDelete ? (
-          <Button
-            color='gray'
-            icon='lucide:archive'
-            label={t`Archive`}
-            size='xs'
-            variant='outline'
-            onClick={() => setOpen(open === 'archive' ? null : 'archive')}
-          />
-        ) : null}
-        {canDelete && canDeleteForGood ? (
-          <Button
-            color='red'
-            icon='lucide:trash-2'
-            label={t`Delete`}
-            size='xs'
-            variant='outline'
-            onClick={() => setOpen(open === 'delete' ? null : 'delete')}
-          />
-        ) : null}
+    <section className={overviewSection} data-testid='agent-manage'>
+      <div className='flex flex-wrap items-center justify-between gap-2'>
+        <h3 className={manageHeading}>{t`Manage this agent`}</h3>
+        <div className='flex flex-wrap gap-2'>
+          {canEdit ? (
+            <Button
+              className={manageGray}
+              color='gray'
+              label={t`Rename`}
+              size='sm'
+              variant='outline'
+              onClick={() => {
+                setNewName(name)
+                setNewPurpose(purpose)
+                setOpen(open === 'rename' ? null : 'rename')
+              }}
+            />
+          ) : null}
+          {canExport ? (
+            <Button
+              className={manageGray}
+              color='gray'
+              label={t`Export`}
+              loading={download.isPending}
+              size='sm'
+              variant='outline'
+              onClick={() => download.mutate()}
+            />
+          ) : null}
+          {canDelete ? (
+            <Button
+              className={manageGray}
+              color='gray'
+              label={t`Archive`}
+              size='sm'
+              variant='outline'
+              onClick={() => setOpen(open === 'archive' ? null : 'archive')}
+            />
+          ) : null}
+          {canDelete && canDeleteForGood ? (
+            <Button
+              className={manageButton}
+              color='red'
+              label={t`Delete`}
+              size='sm'
+              variant='outline'
+              onClick={() => setOpen(open === 'delete' ? null : 'delete')}
+            />
+          ) : null}
+        </div>
       </div>
 
       {open === 'rename' ? (

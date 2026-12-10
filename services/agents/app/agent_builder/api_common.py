@@ -42,7 +42,7 @@ DEFAULT_ROUTE_ACTIONS: dict[str, list[str]] = {
     "copy_write": ["edit"],            # POST /agents/{slug}/workflow-copies, /workflow-copies/{slug}/update-from-shared|clone|archive
     "copy_promote": ["manage"],        # POST /workflow-copies/{slug}/promote (changes the shared agent for every workflow; the .NET API also requires a Tenant Admin or staff)
 }
-ENGINE_ROUTES = frozenset({"run_create", "run_get", "run_list"})  # the only routes of the workflow_engine role, whatever the table says
+ENGINE_ROUTES = frozenset({"run_create", "run_get", "run_list", "chat_fill"})  # the only routes of the workflow_engine role, whatever the table says
 
 
 def norm(t: str) -> str:

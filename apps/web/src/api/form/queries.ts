@@ -178,6 +178,8 @@ export const getPublishedFormsByType = (
         formId: f.formId ?? f.id ?? f.uid,
         id: f.id ?? f.formId ?? f.uid ?? String(Math.random()),
         name: f.name || f.label || f.title || 'Untitled Form',
+        // The API ignores the type filter above, so callers can split by type themselves.
+        type: f.type ?? null,
         uid: f.uid ?? f.formId ?? f.id,
       }))
     },

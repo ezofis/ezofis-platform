@@ -157,14 +157,14 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
             repositoryId,
             cancellationToken);
 
-        // Every OCR call (upload, bulk upload, email ingest) goes through here: 1 credit once OCR succeeded.
+        // Every OCR call (upload, bulk upload, email ingest) goes through here: 1 credit per 2,000 tokens once OCR succeeded.
         await _credits.TryConsumeAsync(
             tenantId,
             null,
             ActivityCreditTypes.OcrActivity,
             ActivityCreditTypes.OcrSubActivity,
             $"OCR: {filename ?? "document"}",
-            ActivityCreditTypes.OcrCredit,
+            ocr.Usage,
             ActivityCreditTypes.RepositoryItem(repositoryId),
             cancellationToken);
 

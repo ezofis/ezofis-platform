@@ -573,6 +573,27 @@ EXISTS (
             if (!string.Equals(formData, row.FormData, StringComparison.Ordinal))
                 items[i] = row with { FormData = formData };
         }
+
+        // Multi-form requests: add the other filled forms' values, so the title and preview fields
+        // can come from any form.
+        var instanceIds = items
+            .Select(r => Guid.TryParse(r.WorkflowInstanceId, out var id) ? id : Guid.Empty)
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .ToArray();
+        var connected = await ConnectedFormValuesMerger.LoadAsync(connection, instanceIds, cancellationToken);
+        if (connected.Count == 0)
+            return;
+        for (var i = 0; i < items.Count; i++)
+        {
+            var row = items[i];
+            if (!Guid.TryParse(row.WorkflowInstanceId, out var instanceId)
+                || !connected.TryGetValue(instanceId.ToString(), out var forms))
+                continue;
+            var merged = ConnectedFormValuesMerger.Merge(row.FormData, row.FormId, forms);
+            if (!string.Equals(merged, row.FormData, StringComparison.Ordinal))
+                items[i] = row with { FormData = merged };
+        }
     }
 
     internal sealed record FormControlNode(int Id, int ParentId, string JsonId, string? Name, string? ColumnName = null);

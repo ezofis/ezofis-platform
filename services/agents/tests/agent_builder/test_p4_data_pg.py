@@ -170,6 +170,7 @@ async def test_delete_and_rename_table_keep_history(c, pool):
     assert gone.status_code == 200 and gone.json()["removed"] is True
     assert (await agent_view(c))["sections"]["tables"] == []
     assert (await c.get(base() + "/tables/price-book/history", headers=h)).status_code == 200  # revisions kept
+    assert "price-book" not in [x["name"] for x in (await c.get(base() + "/overview", headers=h)).json()["tables"]]
 
 
 async def test_gate_on_keeps_a_draft_revision_until_published(c, pool):

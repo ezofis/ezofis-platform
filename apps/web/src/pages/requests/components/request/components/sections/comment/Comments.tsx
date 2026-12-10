@@ -8,6 +8,7 @@ import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import Tooltip from '@/components/base/Tooltip'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
+import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import { useComments } from '@/pages/requests/hooks/useComments'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
@@ -91,6 +92,7 @@ export default function Comments({
   onClose,
 }: Props) {
   const { t } = useLingui()
+  const trialViewOnly = useIsViewOnly()
   const { session } = authUserStore.getState()
   const currentUserEmail = session?.email ?? 'me@app.com'
 
@@ -331,7 +333,15 @@ export default function Comments({
         })}
       </div>
 
-      <div className='shrink-0 border-t border-gray-3 px-3 pt-2 pb-2'>
+      {/* Trial ended (view only): comments can be read; the box shows, disabled. */}
+      <fieldset
+        data-view-only={trialViewOnly || undefined}
+        disabled={trialViewOnly}
+        className={cn(
+          'm-0 min-w-0 shrink-0 border-0 border-t border-gray-3 px-3 pt-2 pb-2',
+          trialViewOnly && 'opacity-60',
+        )}
+      >
         <div className='flex flex-col gap-2'>
           {!!fileOptions.length && (
             <div className='relative w-full'>
@@ -402,7 +412,7 @@ export default function Comments({
             </button>
           </div>
         </div>
-      </div>
+      </fieldset>
     </div>
   )
 }

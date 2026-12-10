@@ -92,6 +92,11 @@ public sealed class CreateUserCommandHandler : IRequestHandler<CreateUserCommand
         if (await _userRepository.GetByEmailAsync(email, cancellationToken) != null)
             return Fail("A user with this email already exists.");
 
+        // A username signs the user in, so two users of one organization cannot share it.
+        if (!string.IsNullOrWhiteSpace(request.UserName)
+            && await _userRepository.LoginNameInUseAsync(request.UserName, null, cancellationToken))
+            return Fail("A user with this username already exists.");
+
         var user = User.Create(
             tenantId,
             email,

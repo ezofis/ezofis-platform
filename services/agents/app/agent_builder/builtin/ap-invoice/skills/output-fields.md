@@ -6,7 +6,7 @@ description: "What goes in each field of the answer."
 - `doc_type`: `invoice` or `other`.
 - `po` and `vendor_similarity`: see the skill `po-match`. For a non-invoice, `po.found` is false and `vendor_similarity` 0.
 - `vendor_check`: see the skill `vendor-check`; for a non-invoice, or without a vendor master in this run, `checked` and `found` are false and the master part is empty.
-- `duplicate`: see the skill `duplicates`; both fields empty when there is no duplicate. `terms` and `invoice.invoice_date_iso`: see the skill `payment-terms`.
+- `duplicate`: see the skill `duplicates`; both fields empty when there is no duplicate. `terms` and the dates: see the skill `payment-terms`. Leave out `invoice.invoice_date_iso`: the platform fills it.
 - `reason`: one or two sentences a Verifier can act on: what the document is and why this decision.
 - `ai_insight`: one sentence for the inbox row, about 100 characters: the supplier, the invoice number and total, and the next step.
 - `confidence`: 0 to 1, how sure you are of the classification and the values you read.

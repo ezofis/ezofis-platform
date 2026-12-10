@@ -196,6 +196,13 @@ export const ALL_FIELDS: FieldType[] = [
     type: 'PARAGRAPH',
   },
   {
+    description: 'Bold caption or sub-heading',
+    icon: 'lucide:tag',
+    label: 'Label',
+    section: 'tier3',
+    type: 'LABEL',
+  },
+  {
     description: 'Spreadsheet-style data entry',
     icon: 'lucide:layout-grid',
     label: 'Table',

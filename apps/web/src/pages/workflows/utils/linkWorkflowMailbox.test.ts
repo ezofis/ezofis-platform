@@ -147,4 +147,18 @@ describe('saved workflow JSON', () => {
     expect(savedHasApAgent({ blocks: [{ type: 'AP_AGENT' }] })).toBe(true)
     expect(savedHasApAgent({ blocks: [{ type: 'START' }] })).toBe(false)
   })
+
+  it('knows an AP Invoice workflow (agent step that writes the AP result)', () => {
+    const agent = (enabled: boolean) => ({
+      blocks: [
+        {
+          type: 'AGENT',
+          settings: { agentNode: { apResult: { enabled } } },
+        },
+      ],
+    })
+    expect(savedHasApAgent(agent(true))).toBe(true)
+    expect(savedHasApAgent(JSON.stringify(agent(true)))).toBe(true)
+    expect(savedHasApAgent(agent(false))).toBe(false)
+  })
 })

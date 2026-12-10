@@ -393,9 +393,11 @@ export const formatCalculatedResult = (
   )
 }
 
+// The builder's "Live Formula" switch (on unless switched off). The old
+// `isCalculationEnabled` key is not read: V5 forms carry it as `false` on every
+// field, which left their calculated fields empty in V6.
 const isCalculationEnabled = (field: Question): boolean =>
-  field.settings?.validation?.isCalculationEnabled !== false &&
-  field.settings?.specific?.isCalculationEnabled !== false
+  field.settings?.specific?.liveFormula !== false
 
 const getDecimalPrecision = (field: FormulaFieldRef): number | undefined => {
   const specific = field.settings?.specific?.decimalPrecision
@@ -572,6 +574,14 @@ export const evaluateFormula = (
       if (hasTableRowsWithCol) {
         return resolveTableSumByIds('', refId, values, fields)
       }
+      // An unfilled number counts as 0 (as in V5); a missing date / time
+      // can't be counted, so the result stays empty.
+      const missingType = (
+        meta.field?.type ||
+        meta.column?.type ||
+        ''
+      ).toUpperCase()
+      if (!['DATE', 'DATE_TIME', 'TIME'].includes(missingType)) return 0
       throw new Error('Missing field value')
     }
 
@@ -602,12 +612,11 @@ export const evaluateFormula = (
 
     const parsed = extractNumericValue(rawVal)
     if (parsed === null) {
-      // A blank Qty / Price / Discount is 0. Throwing here wipes the
-      // calculated Subtotal column back to "" on save.
+      // A blank number counts as 0 (as in V5), in table columns and on the
+      // form alike. Throwing here would leave the calculated field empty.
       const blank =
-        rawVal == null ||
-        (typeof rawVal === 'string' && rawVal.trim() === '')
-      if (blank && meta.isTableColumn) return 0
+        rawVal == null || (typeof rawVal === 'string' && rawVal.trim() === '')
+      if (blank) return 0
       throw new Error('Missing or invalid field value')
     }
     return parsed
@@ -868,8 +877,10 @@ const formulaQuoteScope = (label: string) => {
 const formulaBaseLabel = (label: string) => {
   let compact = compactFormulaLabel(label)
   if (compact.startsWith('quote3')) compact = compact.slice('quote3'.length)
-  else if (compact.startsWith('quote2')) compact = compact.slice('quote2'.length)
-  else if (compact.startsWith('optional')) compact = compact.slice('optional'.length)
+  else if (compact.startsWith('quote2'))
+    compact = compact.slice('quote2'.length)
+  else if (compact.startsWith('optional'))
+    compact = compact.slice('optional'.length)
   else if (compact.startsWith('opt')) compact = compact.slice('opt'.length)
   else if (compact.startsWith('alternative'))
     compact = compact.slice('alternative'.length)

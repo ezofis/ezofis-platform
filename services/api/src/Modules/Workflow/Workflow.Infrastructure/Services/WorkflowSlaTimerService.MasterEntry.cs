@@ -40,12 +40,11 @@ public sealed partial class WorkflowSlaTimerService
         if (string.IsNullOrWhiteSpace(entryId))
             return new MasterSla(null, "no SLA Master entry is selected.");
 
-        var found = await _formEntryService.GetEntriesAsync(masterId, entryId, cancellationToken);
-        var row = found.Entries?.FirstOrDefault();
+        var row = (await LoadSlaRowsAsync(masterId, [entryId], cancellationToken)).FirstOrDefault();
         if (row == null)
             return new MasterSla(null, $"SLA Master entry {entryId} was not found (deleted from the master); no SLA.");
 
-        var fields = await _formEntryService.GetFieldLabelsAsync(masterId, cancellationToken);
+        var fields = await LoadSlaFieldsAsync(masterId, cancellationToken);
         return new MasterSla(WorkflowSlaMasterEntry.Read(entryId, row, fields, sla.MasterFieldId), null);
     }
 
@@ -485,11 +484,10 @@ public sealed partial class WorkflowSlaTimerService
     /// </summary>
     private async Task<AdvancedSnapshot?> RefreshMasterUsersAsync(AdvancedSnapshot snapshot, CancellationToken cancellationToken)
     {
-        var found = await _formEntryService.GetEntriesAsync(snapshot.MasterFormId, snapshot.EntryId, cancellationToken);
-        var row = found.Entries?.FirstOrDefault();
+        var row = (await LoadSlaRowsAsync(snapshot.MasterFormId, [snapshot.EntryId], cancellationToken)).FirstOrDefault();
         if (row == null)
             return null;
-        var fields = await _formEntryService.GetFieldLabelsAsync(snapshot.MasterFormId, cancellationToken);
+        var fields = await LoadSlaFieldsAsync(snapshot.MasterFormId, cancellationToken);
         var values = WorkflowSlaMasterEntry.Read(snapshot.EntryId, row, fields, null);
         return snapshot with { NotifyUsers = values.NotifyUsers, EscalationUsers = values.EscalationUsers };
     }

@@ -114,6 +114,41 @@ async def test_a_computed_field_that_reads_itself_is_still_model_input():
     assert env["status"] == "succeeded" and env["output"]["note"] == "a ver..." and '"note"' in fake.requests[0].messages[0]["content"]
 
 
+# ------------------------------------------- from_tool: a tool's results as an output field
+TOOLED = {"type": "object", "required": ["summary", "decision"], "properties": {
+    "summary": {"type": "string"}, "decision": {"type": "string"},
+    "calcs": {"type": "array", "items": {"type": "object"}, "from_tool": "calculate"},
+    "n_calcs": {"type": "integer", "computed": "size(calcs)"}}}
+
+
+def test_from_tool_definition_rules():
+    d = definition_from_dict(definition(tools=["submit_output", "calculate"], output={"json_schema": TOOLED}))
+    assert d.output.json_schema["properties"]["calcs"]["from_tool"] == "calculate"
+    for tool, text in (("lookup", "not one of this agent's tools"), ("submit_output", "not one of this agent's tools")):
+        bad = {**TOOLED, "properties": {**TOOLED["properties"], "calcs": {"type": "array", "from_tool": tool}}}
+        with pytest.raises(Exception, match=text):
+            definition_from_dict(definition(tools=["submit_output", "calculate"], output={"json_schema": bad}))
+    both = {**TOOLED, "properties": {**TOOLED["properties"], "calcs": {"type": "array", "from_tool": "calculate", "computed": "[]"}}}
+    with pytest.raises(Exception, match="computed"):
+        definition_from_dict(definition(tools=["submit_output", "calculate"], output={"json_schema": both}))
+
+
+async def test_from_tool_field_holds_the_calls_is_not_asked_for_and_overrides_what_the_model_sent():
+    calc2 = ("calculate", {"expression": "2 + 3"})
+    repo, fake, env = await run([tool_turn(CALC), tool_turn(calc2), submit({**BASE, "calcs": [{"fake": True}]})],
+                                tools=["submit_output", "calculate"], output={"json_schema": TOOLED},
+                                validators=[{"id": "V", "expect": "size(calcs) == 2", "message": "validators see the calls"}])
+    assert env["status"] == "succeeded" and env["output"]["n_calcs"] == 2
+    calls = env["output"]["calcs"]
+    assert [c["arguments"] for c in calls] == [{"expression": "1 + 1"}, {"expression": "2 + 3"}] and all(c["result"] for c in calls)
+    assert '"calcs"' not in fake.requests[0].messages[0]["content"]  # the model is not asked for it
+
+
+async def test_from_tool_field_is_an_empty_list_when_the_tool_was_not_called():
+    repo, fake, env = await run([submit(BASE)], tools=["submit_output", "calculate"], output={"json_schema": TOOLED}, validators=[{"id": "V", "expect": "true"}])
+    assert env["status"] == "succeeded" and env["output"]["calcs"] == [] and env["output"]["n_calcs"] == 0
+
+
 # ------------------------------------------- generic derive_variant: an insurance quote
 RULES = [
     {"key": "upgrade", "variant": "2", "order": "1", "title": "Upgrade the cover tier", "rule_ids": "POL-7", "action": "replace", "requires_categories": "cover",

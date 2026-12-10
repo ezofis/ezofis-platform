@@ -22,7 +22,7 @@ from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from app.report_agent_v2.domain.ai_definition import build_ai_spec, build_system_ai_spec, report_type
+from app.report_agent_v2.domain.ai_definition import AGENT_SPEC_KEY, build_ai_spec, build_system_ai_spec, report_type
 from app.report_agent_v2.domain.compiler import CompiledQuery
 from app.report_agent_v2.domain.source_catalog import SourceCatalog
 from app.report_agent_v2.domain.spec import SPEC_SCHEMA_VERSION, ReportSpec
@@ -322,6 +322,60 @@ async def install_missing_default_reports(conn: AsyncConnection, *, tenant_id: u
             _, made = await install_default_report(conn, tenant_id=tenant_id, user_id=user_id, template=template)
             created += made
     return created
+
+
+AGENT_ACTIVITY_SESSION_PREFIX = "agent-activity:"
+
+
+async def find_agent_activity_report(conn: AsyncConnection, *, tenant_id: uuid.UUID, workflow_id: uuid.UUID) -> uuid.UUID | None:
+    """The saved agent activity report of a workflow, if a user created one (SessionId "agent-activity:<workflow id>")."""
+    cur = await conn.execute("""SELECT to_regclass('reporting."ReportAiDefinitions"') IS NOT NULL""")
+    if not (await cur.fetchone())[0]:
+        return None
+    cur = await conn.execute(
+        """SELECT "Id" FROM reporting."ReportAiDefinitions"
+           WHERE "TenantId" = %s AND "SessionId" = %s AND "IsDeleted" = false ORDER BY "CreatedAtUtc" LIMIT 1""",
+        (tenant_id, f"{AGENT_ACTIVITY_SESSION_PREFIX}{workflow_id}"),
+    )
+    found = await cur.fetchone()
+    return found[0] if found else None
+
+
+async def create_agent_activity_report(conn: AsyncConnection, *, tenant_id: uuid.UUID, user_id: uuid.UUID,
+                                       workflow_id: uuid.UUID, workflow_name: str, template) -> tuple[uuid.UUID, bool]:
+    """Create the workflow's agent activity report (fixed template, no LLM) unless it exists. Returns (id, created).
+    Private to the creator, like any new report; they can share it."""
+    existing = await find_agent_activity_report(conn, tenant_id=tenant_id, workflow_id=workflow_id)
+    if existing is not None:
+        return existing, False
+    spec_json, prompt_text = build_system_ai_spec(template)
+    spec_json[AGENT_SPEC_KEY]["workflowId"] = str(workflow_id)
+    name = f"{workflow_name} - {template.name}" if workflow_name else template.name
+    report_id, now = uuid.uuid4(), datetime.now(timezone.utc)
+    async with conn.transaction():
+        await conn.execute(
+            """
+            INSERT INTO reporting."ReportAiDefinitions"
+                ("Id", "TenantId", "OwnerUserId", "SessionId", "Name", "Description", "ReportType",
+                 "WorkflowName", "RepositoryName", "ReportPrompt", "ReportSpecJson", "Status", "Runs",
+                 "CreatedAtUtc", "ModifiedAtUtc", "CreatedBy", "ModifiedBy", "IsDeleted",
+                 "Visibility", "SharedUsers", "SharedGroups")
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NULL, %s, %s, 'Published', 0, %s, %s, %s, %s, false, 'Private', '[]', '[]')
+            """,
+            (report_id, tenant_id, user_id, f"{AGENT_ACTIVITY_SESSION_PREFIX}{workflow_id}", name, template.description,
+             template.report_type, workflow_name or None, prompt_text, json.dumps(spec_json, ensure_ascii=False),
+             now, now, user_id, user_id),
+        )
+    return report_id, True
+
+
+def system_workflow_id(definition: dict) -> uuid.UUID | None:
+    """The workflow an on-demand system report (agent activity) is for."""
+    agent = (definition.get("ReportSpec") or {}).get("agentSpec") or {}
+    try:
+        return uuid.UUID(str(agent["workflowId"])) if agent.get("workflowId") else None
+    except ValueError:
+        return None
 
 
 def system_template_key(definition: dict) -> str | None:

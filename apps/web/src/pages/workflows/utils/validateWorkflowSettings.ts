@@ -1,6 +1,7 @@
 import type { Edge, Node } from '@xyflow/react'
 import { validateAgentNode } from './agentNode'
 import { readAgentNode } from './agentNode'
+import { type MultiFormSettings, validateMultiFormSettings } from './multiForm'
 import { getNodeToolType, NODE_TOOL_TYPE } from './nodeToolTypes'
 
 export type InitiateUsingType = 'DOCUMENT' | 'FORM' | 'DOCUMENT_FORM'
@@ -66,6 +67,8 @@ export const isFilledValue = (val: unknown): boolean => {
 export interface WorkflowValidationErrors {
   folder?: string
   form?: string
+  /** "More than one form" settings (forms list or the pick limit). */
+  multiForm?: string
   name?: string
 }
 
@@ -80,6 +83,8 @@ export const validateWorkflowSettings = (settings: {
   folder?: string | number | null
   form?: string | number | null
   initiateUsing?: string | null
+  /** Checked only when the workflow uses more than one form. */
+  multiForm?: MultiFormSettings | null
   status?: string | null
   workflowName?: string | null
 }): WorkflowValidationResult => {
@@ -143,6 +148,18 @@ export const validateWorkflowSettings = (settings: {
     }
   }
 
+  const multiFormError =
+    isFormRequired && settings.multiForm
+      ? validateMultiFormSettings(settings.multiForm)
+      : null
+  if (multiFormError) {
+    errors.multiForm = multiFormError
+    if (!firstError) {
+      firstError = multiFormError
+      failedSection = 'configuration'
+    }
+  }
+
   return {
     errors,
     failedSection,
@@ -161,7 +178,10 @@ export const validateWorkflowSettings = (settings: {
 export const getAgentNodeErrors = (
   nodes: Array<Pick<Node, 'data' | 'id'>>,
   edges: Array<Pick<Edge, 'id' | 'source'>>,
-  summaries: Record<string, import('@/api/v6/agentBuilder').AgentVersionSummary> = {},
+  summaries: Record<
+    string,
+    import('@/api/v6/agentBuilder').AgentVersionSummary
+  > = {},
 ): string[] =>
   nodes
     .filter((n) => getNodeToolType(n.data as any) === NODE_TOOL_TYPE.AGENT)

@@ -6,6 +6,11 @@ import {
   readInitiatorSettings,
 } from '@/features/sub-workflow/utils/blockSettings'
 import { generateId } from './generateId'
+import {
+  FORMS_CONDITION_MODE,
+  parseFormsCondition,
+  parseStageFormAccess,
+} from './multiForm'
 import { NODE_TOOL_TYPE, normalizeNodeToolType } from './nodeToolTypes'
 import { poSourceToNodeData } from './poSourceConfig'
 import { normalizeSlaSettings } from './slaSettings'
@@ -615,6 +620,24 @@ export const importWorkflow = (
         documentSign: Boolean(block.settings?.documentSign),
         dynamicUserField: block.settings?.dynamicUserField ?? null,
         footerText: block.settings?.footerText ?? '',
+        // Multi-form workflows: this stage's access to each connected form.
+        ...(Array.isArray(block.settings?.formAccess)
+          ? { formAccess: parseStageFormAccess(block.settings.formAccess) }
+          : {}),
+        // Multi-form workflows: this stage's field settings for the other forms, by form id.
+        ...(block.settings?.formFieldAccess &&
+        typeof block.settings.formFieldAccess === 'object'
+          ? { formFieldAccess: block.settings.formFieldAccess }
+          : {}),
+        // Condition "By forms filled".
+        ...(block.settings?.conditionMode === FORMS_CONDITION_MODE
+          ? {
+              conditionMode: FORMS_CONDITION_MODE,
+              formConditions: parseFormsCondition(
+                block.settings?.formConditions,
+              ),
+            }
+          : {}),
         // Manual User - Security & Form Access
         formEditAccess: block.settings?.formEditAccess ?? 'ALL',
         formEditControls: Array.isArray(block.settings?.formEditControls)

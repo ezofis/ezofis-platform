@@ -14,6 +14,7 @@ import Skeleton from '@/components/base/Skeleton'
 import Tooltip from '@/components/base/Tooltip'
 import ApSetupButton from '@/features/sandbox/ApSetupButton'
 import { useApSetupOffer } from '@/features/sandbox/firstSetupActions'
+import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import {
   getRowProcessId,
   SubProcessListContext,
@@ -100,6 +101,7 @@ export default function AllWorkflowsInbox({
 }: AllWorkflowsInboxProps) {
   const { t } = useLingui()
   const isGuestShare = useIsGuestShare()
+  const viewOnly = useIsViewOnly()
   const offerAp = useApSetupOffer()
   const reduceMotion = useReducedMotion()
   const queryClient = useQueryClient()
@@ -388,7 +390,8 @@ export default function AllWorkflowsInbox({
               withinPortal
               target={
                 <Button
-                  disabled={!workflows.length}
+                  data-view-only={viewOnly || undefined}
+                  disabled={!workflows.length || viewOnly}
                   icon='tabler:plus'
                   label={t`New`}
                   size='lg'

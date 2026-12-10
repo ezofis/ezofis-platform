@@ -86,7 +86,7 @@ export default function EvalCases({
       data-testid='eval-cases'
     >
       <div className='flex flex-wrap items-center justify-between gap-2'>
-        <h3 className='text-15 font-semibold text-gray-12'>{t`Test cases`}</h3>
+        <h3 className='text-14 font-semibold text-gray-13'>{t`Test cases`}</h3>
         {current && canRun ? (
           <Button
             color='gray'
@@ -106,8 +106,10 @@ export default function EvalCases({
         </p>
       ) : (
         <InputSegmentedControl
+          className='max-w-full'
           options={options}
           value={options.find((o) => o.id === current?.id) ?? options[0]}
+          variant='compact'
           onChange={(o) => {
             setChosen(String(o.id))
             setAdding(false)
@@ -250,12 +252,14 @@ function CaseEditor({ original, slug, setId, onDone }: FormProps) {
           {t`Write each field as "name: value".`}
         </p>
       ) : null}
-      <InputText
-        description={t`What a person expects the agent to decide, for example "approve".`}
-        label={t`Expected decision`}
-        value={form.decision}
-        onChange={set('decision')}
-      />
+      {original?.inputs.form ? null : (
+        <InputText
+          description={t`What a person expects the agent to decide, for example "approve".`}
+          label={t`Expected decision`}
+          value={form.decision}
+          onChange={set('decision')}
+        />
+      )}
       <InputCheckbox
         checked={form.important}
         label={t`Important case (it must always be right)`}
@@ -329,23 +333,36 @@ function CaseLine({
     )
   const decision =
     item.expected?.decision == null ? null : String(item.expected.decision)
+  const values = item.expected?.values
+  const filled =
+    values && typeof values === 'object' ? Object.keys(values).length : 0
   const files = 'files' in item.inputs || 'ticket' in item.inputs
   return (
-    <li className='space-y-1 p-3' data-testid={`eval-case-${item.id}`}>
-      <div className='flex flex-wrap items-center gap-2'>
-        <span className='text-13 font-medium text-gray-12'>{item.name}</span>
-        {item.important ? <Badge color='violet' label={t`Important`} /> : null}
-        {item.kind === 'holdout' ? (
-          <Badge color='gold' label={t`Holdout (admins only)`} />
-        ) : null}
-        {files ? <Badge color='orange' label={t`Uses files`} /> : null}
-        <span className='flex-1 truncate text-12 text-gray-10'>
-          {decision != null
-            ? t`Expects: ${decision}`
-            : t`No expected decision yet`}
-        </span>
+    <li className='space-y-2 p-3' data-testid={`eval-case-${item.id}`}>
+      <div className='flex items-start gap-3'>
+        <div className='min-w-0 flex-1'>
+          <div className='flex flex-wrap items-center gap-x-2 gap-y-1'>
+            <span className='text-13 leading-5 font-medium text-gray-13'>
+              {item.name}
+            </span>
+            {item.important ? (
+              <Badge color='violet' label={t`Important`} />
+            ) : null}
+            {item.kind === 'holdout' ? (
+              <Badge color='gold' label={t`Holdout (admins only)`} />
+            ) : null}
+            {files ? <Badge color='orange' label={t`Uses files`} /> : null}
+          </div>
+          <p className='mt-0.5 text-12 leading-4 text-gray-10'>
+            {decision != null
+              ? t`Expects: ${decision}`
+              : filled
+                ? t`Expected form fields: ${filled}`
+                : t`No expected decision yet`}
+          </p>
+        </div>
         {canEdit && mode === 'view' ? (
-          <>
+          <div className='flex shrink-0 flex-wrap items-center justify-end gap-2'>
             {onRun && !files ? (
               <Button
                 color='gray'
@@ -375,11 +392,11 @@ function CaseLine({
               variant='outline'
               onClick={() => setMode('confirm')}
             />
-          </>
+          </div>
         ) : null}
       </div>
       {item.inputs.message ? (
-        <p className='line-clamp-2 text-12 text-gray-11'>
+        <p className='line-clamp-2 text-12 leading-4 text-gray-11'>
           {String(item.inputs.message)}
         </p>
       ) : null}

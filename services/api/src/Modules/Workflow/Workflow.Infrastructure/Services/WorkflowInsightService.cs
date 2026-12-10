@@ -137,9 +137,10 @@ public sealed class WorkflowInsightService : IWorkflowInsightService
         string? nextAction = null;
         string? error = null;
         string? rawInsights = null;
+        SaaSApp.Repository.Application.Contracts.AiTokenUsage? usage = null;
         try
         {
-            var lines = await CallAgentAsync(chatUrl, body, cancellationToken);
+            (var lines, usage) = await CallAgentAsync(chatUrl, body, cancellationToken);
             if (lines.Count == 0)
                 error = "Agent returned no insights.";
             else
@@ -159,7 +160,7 @@ public sealed class WorkflowInsightService : IWorkflowInsightService
             connection, suffix, request, owner, completed ? "Completed" : step?.Name ?? owner.Stage,
             summary, nextAction, rawInsights, error, cancellationToken);
 
-        // 1 credit per insight the AI wrote; a failed or empty answer is free.
+        // 1 credit per 2,000 tokens of an insight the AI wrote; a failed or empty answer is free.
         if (summary is not null && _credits is not null)
             await _credits.TryConsumeAsync(
                 request.TenantId,
@@ -167,7 +168,7 @@ public sealed class WorkflowInsightService : IWorkflowInsightService
                 SaaSApp.Repository.Application.Contracts.ActivityCreditTypes.InsightActivity,
                 SaaSApp.Repository.Application.Contracts.ActivityCreditTypes.WorkflowInsightSubActivity,
                 $"Workflow insight {owner.ReferenceNumber ?? request.InstanceId.ToString("D")}",
-                SaaSApp.Repository.Application.Contracts.ActivityCreditTypes.DefaultCredit,
+                usage,
                 $"workflow.instances/{request.WorkflowId:D}/{request.InstanceId:D}",
                 cancellationToken);
     }
@@ -351,7 +352,9 @@ ORDER BY id DESC LIMIT {MaxHistoryRows};";
         return rows;
     }
 
-    private async Task<List<string>> CallAgentAsync(string chatUrl, string body, CancellationToken cancellationToken)
+    /// <summary>The insight lines and the tokens the agent used (its /chat <c>token_usage</c>).</summary>
+    private async Task<(List<string> Lines, SaaSApp.Repository.Application.Contracts.AiTokenUsage? Usage)> CallAgentAsync(
+        string chatUrl, string body, CancellationToken cancellationToken)
     {
         var client = _httpClientFactory.CreateClient(nameof(WorkflowInsightService));
         using var content = new StringContent(body, Encoding.UTF8, "application/json");
@@ -380,7 +383,7 @@ ORDER BY id DESC LIMIT {MaxHistoryRows};";
             }
         }
 
-        return lines;
+        return (lines, SaaSApp.Repository.Application.Contracts.AiTokenUsage.FromElement(doc.RootElement));
     }
 
     private async Task StoreAsync(

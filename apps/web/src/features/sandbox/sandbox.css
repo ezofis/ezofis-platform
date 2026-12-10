@@ -54,6 +54,10 @@ header.sbx-tint {
   color: var(--gray-12);
   white-space: nowrap;
 }
+/* No button at the end (the Upgrade page): the same space on both sides. */
+.sbx-chip:not(:has(button)) {
+  padding-right: 10px;
+}
 .sbx-chip b {
   color: var(--sb-dk);
 }
@@ -66,6 +70,14 @@ header.sbx-tint {
 }
 .sbx-chip.ro {
   border-color: #fca5a5;
+}
+/* The lock: an outline icon in the View only red, the same size as the text (an emoji looked larger and differed by OS). */
+.sbx-chip .sbx-chip-lock {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin-right: -2px;
+  color: var(--bad);
 }
 .sbx-chip.pend {
   border-color: #c7d2fe;
@@ -98,6 +110,20 @@ header.sbx-tint {
   font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
+}
+/* The top bar shrinks when Ask AI is open beside the page: the View only chip gets shorter, never hidden under it. */
+.sbx-topbar {
+  container-type: inline-size;
+}
+@container (max-width: 720px) {
+  .sbx-chip .sbx-chip-more {
+    display: none;
+  }
+}
+@container (max-width: 560px) {
+  .sbx-chip .sbx-chip-label {
+    display: none;
+  }
 }
 .sbx-chip button.bk {
   background: var(--gray-3);
@@ -222,22 +248,24 @@ header.sbx-tint {
 .sbx-tl {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: 1fr;
+  grid-auto-columns: minmax(0, 1fr);
   position: relative;
   margin: 4px 0;
 }
 .sbx-tl::before {
   content: '';
   position: absolute;
-  left: 12%;
-  right: 12%;
-  top: 11px;
+  /* From the first circle's centre to the last one's: the centres of the outer columns (3 equal columns). */
+  left: calc(100% / 6);
+  right: calc(100% / 6);
+  top: 10px;
   height: 2px;
   background: var(--gray-3);
 }
 .sbx-tl > div {
   display: grid;
   justify-items: center;
+  align-content: start;
   text-align: center;
   gap: 4px;
   font-size: 11.5px;
@@ -649,6 +677,40 @@ header.sbx-tint {
 .sbx-prompt {
   border: 0;
   text-align: center;
+  gap: 0;
+  padding: 36px 32px 28px;
+}
+.sbx-prompt h3 {
+  margin-top: 20px;
+  line-height: 1.3;
+}
+.sbx-prompt > p {
+  max-width: 400px;
+  margin: 12px auto 0;
+  font-size: 15px;
+  line-height: 1.65;
+}
+.sbx-prompt > p.sbx-prompt-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 16px;
+  font-size: 13px;
+  color: var(--gray-10);
+}
+/* Soft tinted icon with a halo instead of a solid block. */
+.sbx-prompt .sbx-confirm-ic {
+  width: 68px;
+  height: 68px;
+  border-radius: 20px;
+  color: var(--primary-10);
+  background: var(--primary-2);
+  box-shadow: 0 0 0 8px var(--primary-1);
+}
+.sbx-prompt .sbx-confirm-acts {
+  margin-top: 28px;
+  gap: 12px;
 }
 .sbx-confirm-ic {
   width: 60px;
@@ -1238,4 +1300,22 @@ html.sbx-on .sbx-topbar {
   justify-content: flex-end;
   margin-top: 10px;
   margin-right: -20px;
+}
+
+/* Trial ended (view only): a create or change button disabled for that reason (data-view-only, also on the wrapper
+   of the request's action buttons) shows a lock in place of its own icon. Hovering it shows the View only note
+   (ViewOnlyHint). Lock drawn from the button's text colour. */
+button[data-view-only] > svg:first-child,
+span[data-view-only] > button > svg:first-child {
+  display: none;
+}
+button[data-view-only]::before,
+span[data-view-only] > button::before {
+  content: '';
+  flex: none;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='11' width='18' height='11' rx='2'/%3E%3Cpath d='M7 11V7a5 5 0 0 1 10 0v4'/%3E%3C/svg%3E")
+    center / contain no-repeat;
 }

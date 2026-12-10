@@ -27,8 +27,12 @@ def definition():
     return load_definition_file(DEF_PATH)
 
 
+def group(name: str = "all units", *, requested: str = "yes", equipment: str = "", reason: str = "The request points at it.") -> dict[str, Any]:
+    return {"name": name, "existing_equipment": equipment, "door_type": "", "entrances": "", "doc_id": "email-att1", "page": 3, "requested": requested, "reason": reason}
+
+
 def item(category: str = "roller_guide", *, match: str = "exact", ref: Optional[str] = None, review: Optional[bool] = None, quote: str = "Provide new roller guides for car 1") -> dict[str, Any]:
-    return {"item": f"new {category.replace('_', ' ')}", "category": category, "match": match, "catalog_ref": ref,
+    return {"item": f"new {category.replace('_', ' ')}", "category": category, "match": match, "catalog_ref": ref, "unit_group": "all units",
             "needs_engineering_review": (match == "ambiguous") if review is None else review, "note": "", "evidence": {"doc_id": "email-att1", "page": 3, "quote": quote}}
 
 
@@ -37,11 +41,17 @@ def insight(decision: str) -> str:
             "needs_review": "Review — project type unclear. Confirm before quoting."}[decision]
 
 
+NEWCON_EVIDENCE = {"doc_id": "email-att1", "page": 1, "quote": "PART 1 GENERAL - supply and install new passenger elevators"}
+
+
 def output(decision: str = "qualify", project_type: str = "modernization", items: Optional[list] = None, **over: Any) -> dict[str, Any]:
     o = {"decision": decision, "project_type": project_type, "matched_items": [item()] if items is None else items, "excluded_items": [],
+         "requested_make": "", "unit_groups": [group()],
          "reasons": [{"text": "A grounded roller guide call-out settles it.", "rule_id": "QUAL-001"}], "rule_ids": ["QUAL-001"], "flags": [], "deadline": None,
          "project_name": "10 Example Street", "customer_name": "Example Elevator Co", "reasoning": "Roller guides are requested for car 1 in the schedule.",
          "confidence": 0.8, "missing_content": False, "ai_insight": insight(decision)}
+    if project_type == "new_construction":  # FTL-NEWCON-EVIDENCE: new construction comes with its proof
+        o["project_type_evidence"] = NEWCON_EVIDENCE
     o.update(over)
     return o
 

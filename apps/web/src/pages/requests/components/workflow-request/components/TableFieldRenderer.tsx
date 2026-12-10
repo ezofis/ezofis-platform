@@ -122,6 +122,8 @@ import {
   shouldShowTableSummaryRow,
   updateCurrencyFieldValue,
   updatePhoneFieldValue,
+  getTimeRangeFromFields,
+  isTimeInRange,
 } from '@/pages/requests/components/workflow-request/utils/fieldRendering'
 import { getWorkflowRepositoryId } from '@/pages/requests/components/workflow-request/utils/gmailFormAttachment'
 import {
@@ -229,7 +231,9 @@ export interface TableColumn {
         value: string
       }>
       timeFormat?: '12' | '24'
-      timeLimitType?: 'MAX_TIME' | 'MIN_TIME' | 'NONE' | 'RANGE'
+      timeLimitType?: 'FROM_FIELDS' | 'MAX_TIME' | 'MIN_TIME' | 'NONE' | 'RANGE'
+      timeRangeStartFieldId?: string
+      timeRangeEndFieldId?: string
     }
   }
 }
@@ -643,6 +647,8 @@ export { ApiCatalogSelect }
 
 interface CellActions {
   siblingColumns: TableColumn[]
+  /** The whole form's values, for columns limited by other form fields. */
+  formModel?: Record<string, any>
   /** Label of the row's file column the cell waits on (disabled until then). */
   awaitingFile?: string
   /** The row's file is being read by OCR; the cell stays disabled until it is filled. */
@@ -1653,10 +1659,20 @@ const renderCellInput = (
     }
 
     case 'TIME': {
-      const { maxTime, minTime } = getDateTimeLimits(col)
+      const limits = getDateTimeLimits(col)
+      const fieldRange = getTimeRangeFromFields(col, actions?.formModel || {})
+      const minTime =
+        fieldRange && !fieldRange.overnight ? fieldRange.start : limits.minTime
+      const maxTime =
+        fieldRange && !fieldRange.overnight ? fieldRange.end : limits.maxTime
+      const rangeError =
+        fieldRange && val && !isTimeInRange(val, fieldRange.start, fieldRange.end)
+          ? `${fieldRange.start}–${fieldRange.end}`
+          : undefined
       return (
         <InputTime
           className='w-full'
+          error={rangeError}
           format={col.settings?.validation?.timeFormat === '24' ? '24h' : '12h'}
           maxTime={maxTime}
           minTime={minTime}
@@ -2807,6 +2823,44 @@ const TableFieldRenderer = ({
   // is merged into the current rows instead of overwriting their changes.
   const rowsRef = useRef(rows)
   rowsRef.current = rows
+
+  // A locked dropdown column filtered by another column of the same master
+  // (e.g. "Action Type" read from the row picked in "Action") never shows its
+  // picker, so the single-option auto-select there can't run: fill it here
+  // once the parent leaves exactly one option. A view-only table is left as is.
+  useEffect(() => {
+    if (readOnly || isMasterCascadedFetching) return
+    let changed = false
+    const next = rows.map((row) => {
+      let updated = row
+      for (const col of masterCascadeColumns) {
+        if (!isColumnReadOnly(col) && !isCellRuleReadOnly(col, row)) continue
+        if (col.settings?.specific?.optionalChoice === true) continue
+        const type = resolveRuntimeFieldType(col)
+        const isMulti = type === 'MULTI_SELECT' || type === 'MULTIPLE_CHOICE'
+        if (!isMulti && type !== 'SINGLE_SELECT' && type !== 'SINGLE_CHOICE') {
+          continue
+        }
+        const current = row[col.id] ?? (col.name ? row[col.name] : undefined)
+        const isEmpty =
+          current === undefined ||
+          current === null ||
+          current === '' ||
+          (Array.isArray(current) && current.length === 0)
+        if (!isEmpty) continue
+        const options = getLookupOptionsForCell(col, row)
+        if (options?.length !== 1) continue
+        updated = {
+          ...updated,
+          [col.id]: isMulti ? [options[0].id] : options[0].id,
+        }
+        changed = true
+      }
+      return updated
+    })
+    if (changed) onChange(next)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, masterCascadedOptions, isMasterCascadedFetching, readOnly])
 
   // Applies several cell values to one row at once (an address pick fills
   // the address cell and the chosen sibling cells together), merged into the
@@ -3986,7 +4040,8 @@ const TableFieldRenderer = ({
                                         rowIndex,
                                       ),
                                       row: resolvedRow,
-                                      siblingColumns: tableColumns,
+                                      formModel,
+ siblingColumns: tableColumns,
                                       onFilesAdded: (files) =>
                                         handleFilesAdded(rowIndex, col, files),
                                       onRowPatch: (patch) =>
@@ -4312,7 +4367,8 @@ const TableFieldRenderer = ({
                                   rowIndex,
                                 ),
                                 row: resolvedRow,
-                                siblingColumns: tableColumns,
+                                formModel,
+ siblingColumns: tableColumns,
                                 onFilesAdded: (files) =>
                                   handleFilesAdded(rowIndex, col, files),
                                 onRowPatch: (patch) =>

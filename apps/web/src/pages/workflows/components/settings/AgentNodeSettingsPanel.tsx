@@ -95,25 +95,16 @@ export default function AgentNodeSettingsPanel({
   const [moreOpen, setMoreOpen] = useState(false)
   const previewOn = useSamplePreviewOn()
   const facts = useAgentStepFacts(node.id, agent.agentSlug)
-  // Released by EZOFIS (releases-api.md): the client uses it but its instructions, skills, documents and tables are not readable here,
-  // so they are not loaded; the step's own settings (note, master forms, check severity, routes) still apply.
-  const managed = Boolean(
-    (agents.data || []).find((a) => a.slug === agent.agentSlug)?.managed,
-  )
-  // Wait for the agent list, so a released agent's text is never requested.
-  const editor = useAgentDraftEditor(
-    agents.data && !managed ? agent.agentSlug : '',
-  )
+  // Agents released by EZOFIS (AP Invoice) load and edit here like any other agent (#965).
+  const editor = useAgentDraftEditor(agent.agentSlug)
   const { content, server } = editor
   const editReason = !agent.agentSlug
     ? t`Choose an agent under Basic Setup first.`
-    : managed
-      ? t`EZOFIS provides and updates this agent, so its instructions are not shown or changed here. Use the note below to add instructions for this step.`
-      : editor.isLoading
-        ? t`Loading the agent...`
-        : editor.isError || !content
-          ? t`The agent could not be loaded, so nothing can be edited here.`
-          : undefined
+    : editor.isLoading
+      ? t`Loading the agent...`
+      : editor.isError || !content
+        ? t`The agent could not be loaded, so nothing can be edited here.`
+        : undefined
   const loadStatus: LoadStatus = editor.isLoading
     ? 'loading'
     : editor.isError
@@ -176,15 +167,7 @@ export default function AgentNodeSettingsPanel({
 
   const bannersBlock = (
     <>
-      {managed ? (
-        <div
-          className='mb-2 rounded-xl border border-blue-6 bg-blue-2 p-3 text-12 text-blue-11'
-          data-testid='agent-managed'
-        >
-          {t`Managed by EZOFIS. This agent is provided and updated by EZOFIS for every customer. Change how it works for this workflow here: a note for this step, master forms, check severity and outcome routes.`}
-        </div>
-      ) : null}
-      {agent.agentSlug && !managed && editor.isError ? (
+      {agent.agentSlug && editor.isError ? (
         <div
           className='mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-6 bg-red-2 p-3 text-12 text-red-11'
           data-testid='agent-load-error'
@@ -239,7 +222,7 @@ export default function AgentNodeSettingsPanel({
   )
   const scopeBlock = (
     <>
-      {agent.agentSlug && !managed ? (
+      {agent.agentSlug ? (
         <AgentScopeSection
           agentSlug={agent.agentSlug}
           agentName={
@@ -486,7 +469,7 @@ export default function AgentNodeSettingsPanel({
   const instructionSection = (
     <AgentInstructionSection
       disabledReason={editReason}
-      failed={!managed && editor.isError}
+      failed={editor.isError}
       instructions={content?.instructions ?? ''}
       note={agent.inputs?.nodeNote || ''}
       onInstructions={(value) =>
@@ -536,7 +519,7 @@ export default function AgentNodeSettingsPanel({
   const checksSection = (
     <AgentChecksSection
       agent={agent}
-      slug={managed ? '' : agent.agentSlug}
+      slug={agent.agentSlug}
       summary={summary}
       update={update}
     />
@@ -795,9 +778,7 @@ export default function AgentNodeSettingsPanel({
           </>
         )}
 
-        {(activeTab === 'agent' || activeTab === 'tools') &&
-        agent.agentSlug &&
-        !managed ? (
+        {(activeTab === 'agent' || activeTab === 'tools') && agent.agentSlug ? (
           <div className='flex items-start gap-2 rounded-lg border border-blue-6 bg-blue-2 p-3 text-12 text-blue-11'>
             <Icon className='mt-px size-4 shrink-0' name='lucide:info' />
             {t`Changes on this tab change the agent itself, not only this step. Save them with the bar below.`}
@@ -807,7 +788,7 @@ export default function AgentNodeSettingsPanel({
         {activeTab === 'agent' && (
           <>
             {instructionSection}
-            {managed ? null : skillsSection}
+            {skillsSection}
             {saveBar}
             <SamplePreviewSwitch />
           </>
@@ -815,9 +796,9 @@ export default function AgentNodeSettingsPanel({
 
         {activeTab === 'tools' && (
           <>
-            {managed ? null : knowledgeSections}
+            {knowledgeSections}
             {masterFormsSection}
-            {managed ? null : <AgentToolsSection slug={agent.agentSlug} />}
+            <AgentToolsSection slug={agent.agentSlug} />
             {previewOn && <McpServersPreview />}
             {previewOn && <ToolPermissionsPreview />}
             {saveBar}
@@ -919,16 +900,12 @@ export default function AgentNodeSettingsPanel({
 
         {instructionSection}
 
-        {managed ? null : (
-          <>
-            {skillsSection}
+        {skillsSection}
 
-            {knowledgeSections}
-          </>
-        )}
+        {knowledgeSections}
         {masterFormsSection}
         {checksSection}
-        {managed ? null : <AgentToolsSection slug={agent.agentSlug} />}
+        <AgentToolsSection slug={agent.agentSlug} />
 
         <ConnectionsRouting
           node={node}

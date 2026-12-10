@@ -2,7 +2,7 @@
  * Quick Try sample invoices are static PDFs with fixed dates, so after a few
  * days every ticket made from them shows "Overdue". On each click this finds
  * the dates printed on the sample, covers them, and writes current dates in
- * the same spot and format:
+ * the same spot, always as YYYY-MM-DD (the format AP Invoice fills in):
  *   - a date labelled "Due" becomes today + 30 days
  *   - every other full date moves by the same number of days, so the latest
  *     one (the invoice date) becomes today - 2 days
@@ -37,20 +37,6 @@ const MONTHS = [
   'nov',
   'dec',
 ]
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-]
 const MONTH_RE =
   'Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?'
 
@@ -63,8 +49,6 @@ const PO_DATE_LABEL_RE =
 const NOT_DUE_DATE_RE = /overdue|past\s+due|(?:total|amount|balance)\s+due/i
 
 type FoundDate = {
-  /** Formats a new date the same way the original was written. */
-  format: (d: Date) => string
   index: number
   isDue: boolean
   /** PO / order date: always set a fixed gap before the new invoice date. */
@@ -82,6 +66,10 @@ type TextItem = {
 }
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
+
+/** 2026-12-05: every refreshed date is written this way. */
+const isoDate = (d: Date) =>
+  `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`
 
 const utcDay = (y: number, m: number, d: number) => {
   const date = new Date(Date.UTC(y, m, d, 12))
@@ -102,79 +90,40 @@ const todayPlus = (days: number) => {
 const monthIndex = (token: string) =>
   MONTHS.indexOf(token.slice(0, 3).toLowerCase())
 
-/** Writes a month name in the same style as the original token. */
-const formatMonth = (original: string, m: number) => {
-  const full = MONTH_NAMES[m]
-  const short = full.slice(0, 3)
-  const word = original.replace(/\./g, '').length > 3 ? full : short
-  const styled =
-    original === original.toUpperCase()
-      ? word.toUpperCase()
-      : original === original.toLowerCase()
-        ? word.toLowerCase()
-        : word
-  return original.endsWith('.') && word === short ? `${styled}.` : styled
-}
-
-const formatYear = (original: string, y: number) =>
-  original.length === 2 ? pad2(y % 100) : String(y)
-
-const formatDayNum = (original: string, d: number) =>
-  original.length === 2 ? pad2(d) : String(d)
-
 /** Finds full dates (with a year) in one text item. */
 const findDatesInText = (text: string) => {
   const found: Omit<FoundDate, 'isDue' | 'isPo' | 'itemIndex'>[] = []
   const taken: [number, number][] = []
   const overlaps = (start: number, end: number) =>
     taken.some(([s, e]) => start < e && end > s)
-  const add = (
-    match: RegExpExecArray,
-    value: Date | null,
-    format: (d: Date) => string,
-  ) => {
+  const add = (match: RegExpExecArray, value: Date | null) => {
     if (!value) return
     const end = match.index + match[0].length
     if (overlaps(match.index, end)) return
     taken.push([match.index, end])
-    found.push({ format, index: match.index, text: match[0], value })
+    found.push({ index: match.index, text: match[0], value })
   }
 
   // 2026-11-18
   for (const m of text.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)) {
-    add(
-      m,
-      utcDay(Number(m[1]), Number(m[2]) - 1, Number(m[3])),
-      (d) =>
-        `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`,
-    )
+    add(m, utcDay(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
   }
 
   // 10/18/26 or 10/18/2026 (month first)
   for (const m of text.matchAll(
     /\b(\d{1,2})([/.-])(\d{1,2})\2(\d{4}|\d{2})\b/g,
   )) {
-    const [, mo, sep, day, yr] = m
+    const [, mo, , day, yr] = m
     const year = yr.length === 2 ? 2000 + Number(yr) : Number(yr)
-    add(
-      m,
-      utcDay(year, Number(mo) - 1, Number(day)),
-      (d) =>
-        `${formatDayNum(mo, d.getUTCMonth() + 1)}${sep}${formatDayNum(day, d.getUTCDate())}${sep}${formatYear(yr, d.getUTCFullYear())}`,
-    )
+    add(m, utcDay(year, Number(mo) - 1, Number(day)))
   }
 
   // 28-Oct-2026 / 28 Oct 2026
   for (const m of text.matchAll(
     new RegExp(`\\b(\\d{1,2})([- ])(${MONTH_RE})\\.?([- ,]+)(\\d{4})\\b`, 'gi'),
   )) {
-    const [, day, sep1, mon, sep2, yr] = m
-    add(
-      m,
-      utcDay(Number(yr), monthIndex(mon), Number(day)),
-      (d) =>
-        `${formatDayNum(day, d.getUTCDate())}${sep1}${formatMonth(mon, d.getUTCMonth())}${sep2}${d.getUTCFullYear()}`,
-    )
+    const [, day, , mon, , yr] = m
+    add(m, utcDay(Number(yr), monthIndex(mon), Number(day)))
   }
 
   // Oct 19 2026 / October 19, 2026
@@ -184,24 +133,8 @@ const findDatesInText = (text: string) => {
       'gi',
     ),
   )) {
-    const [, mon, sep1, day, suffix = '', sep2, yr] = m
-    add(
-      m,
-      utcDay(Number(yr), monthIndex(mon), Number(day)),
-      (d) => {
-        const dd = d.getUTCDate()
-        const sfx = suffix
-          ? dd % 10 === 1 && dd !== 11
-            ? 'st'
-            : dd % 10 === 2 && dd !== 12
-              ? 'nd'
-              : dd % 10 === 3 && dd !== 13
-                ? 'rd'
-                : 'th'
-          : ''
-        return `${formatMonth(mon, d.getUTCMonth())}${sep1}${formatDayNum(day, dd)}${sfx}${sep2}${d.getUTCFullYear()}`
-      },
-    )
+    const [, mon, , day, , , yr] = m
+    add(m, utcDay(Number(yr), monthIndex(mon), Number(day)))
   }
 
   return found
@@ -309,8 +242,7 @@ export const refreshSampleInvoiceDates = async (
     }
     const Util = (pdfjs as any).Util
 
-    const pdf = await pdfjs.getDocument({ data: new Uint8Array(data) })
-      .promise
+    const pdf = await pdfjs.getDocument({ data: new Uint8Array(data) }).promise
 
     // 1) Find every full date on every page.
     const pages: {
@@ -424,7 +356,7 @@ export const refreshSampleInvoiceDates = async (
         const background = `rgb(${r}, ${g}, ${b})`
         const isDarkBackground = r * 0.299 + g * 0.587 + b * 0.114 < 110
 
-        const newText = date.format(newValue(date))
+        const newText = isoDate(newValue(date))
         const newWidth = ctx.measureText(newText).width
 
         ctx.fillStyle = background

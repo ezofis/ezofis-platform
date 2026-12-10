@@ -609,6 +609,25 @@ const AskAI = () => {
   const bottomRef = useRef<HTMLDivElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
 
+  // A question handed over when the panel opens (Talk to sales): put it in the box, ready to send or change.
+  // Closed without sending or changing it: it does not come back the next time Ask AI opens.
+  const suggestion = useAskAIStore((state) => state.suggestion)
+  const handedOver = useRef('')
+  useEffect(() => {
+    if (!isOpen || !suggestion) return
+    setView('chat')
+    setInput(suggestion)
+    handedOver.current = suggestion
+    useAskAIStore.getState().setSuggestion('')
+    requestAnimationFrame(() => textareaRef.current?.focus())
+  }, [isOpen, suggestion])
+  useEffect(() => {
+    if (isOpen || !handedOver.current) return
+    const unsent = handedOver.current
+    handedOver.current = ''
+    setInput((current) => (current === unsent ? '' : current))
+  }, [isOpen])
+
   useEffect(() => {
     if (!isActionsMenuOpen) return
     const handleClickOutside = (e: MouseEvent) => {
@@ -992,17 +1011,11 @@ const AskAI = () => {
     setView('chat')
 
     try {
-      // Keep loading (border loop) for at least 4s so answers are not instant
-      const answer = await Promise.all([
-        fetchAskAIAnswer(
-          text,
-          resolvedPageContext,
-          currentHistoryId || chatSessionRef.current,
-        ),
-        new Promise<void>((resolve) => {
-          window.setTimeout(resolve, 4000)
-        }),
-      ]).then(([result]) => result)
+      const answer = await fetchAskAIAnswer(
+        text,
+        resolvedPageContext,
+        currentHistoryId || chatSessionRef.current,
+      )
 
       const blocks = Array.isArray(answer.text?.blocks)
         ? answer.text.blocks
@@ -1099,7 +1112,8 @@ const AskAI = () => {
           className={`fixed right-0 bottom-0 z-[9999] flex flex-col overflow-hidden bg-[var(--bg)] font-['Inter',system-ui,sans-serif] ${
             isMaximized
               ? 'top-[calc(56px+var(--sbx-h,0px))] left-0 w-auto max-w-none border-l border-[var(--border)] xl:left-[56px]'
-              : 'sbx-aside top-[var(--sbx-h,0px)] w-[420px] max-w-[calc(100vw-16px)] border-l border-[var(--border)] shadow-[-8px_0_24px_rgba(0,0,0,.06)]'
+              : // Below 900px it covers the page (the page is not squeezed beside it): same as AppLayout.
+                'sbx-aside top-[var(--sbx-h,0px)] w-full border-l border-[var(--border)] shadow-[-8px_0_24px_rgba(0,0,0,.06)] min-[900px]:w-[420px] min-[900px]:max-w-[calc(100vw-16px)]'
           } ${isOpen ? '' : 'pointer-events-none invisible'}`}
         >
           {/* Same height as the top bar (56px), so the two bottom lines line up when the panel is docked. */}

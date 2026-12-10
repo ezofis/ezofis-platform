@@ -23,7 +23,7 @@ public sealed class SandboxOptions
     /// <summary>One-time "Request 7 more days".</summary>
     public int ExtensionDays { get; set; } = 7;
     /// <summary>A trial App that ended without upgrading is kept this long (view only) before deletion.</summary>
-    public int RetentionDays { get; set; } = 90;
+    public int RetentionDays { get; set; } = 30;
     /// <summary>Off when Brevo automations already send the trial reminder mails.</summary>
     public bool SendReminderEmails { get; set; } = true;
     /// <summary>Told when a customer creates a sandbox (optional).</summary>
@@ -169,7 +169,7 @@ public sealed class SandboxService(
         return new SandboxStatus(
             t.Id, t.Name, t.Environment, app.SubscriptionStatus, t.PairedTenantId, canSwitch,
             app.TrialEndsAtUtc, preLive ? _opt.SandboxTrialDays : brevoOptions.Value.TrialDays, DaysLeft(app, now), locked,
-            app.DeleteAfterUtc, app.TrialExtendedAtUtc != null, _opt.ExtensionDays,
+            DeleteAfter(app, locked), app.TrialExtendedAtUtc != null, _opt.ExtensionDays,
             IsTrialApp(app) && !preLive, plan.Plan, CanCreateSandbox(t, plan, now),
             AppSetUp: !preLive,
             PreLive: preLive,
@@ -462,12 +462,20 @@ public sealed class SandboxService(
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>
+    /// The delete date to show. The daily expiry job stores it; until that job has run for a trial that already ended,
+    /// the same date is worked out here (trial end + retention), so the trial-ended screen always has one.
+    /// </summary>
+    private DateTime? DeleteAfter(Tenant app, bool locked) =>
+        app.DeleteAfterUtc
+        ?? (locked && IsTrialApp(app) && app.TrialEndsAtUtc is { } end ? end.AddDays(_opt.RetentionDays) : null);
+
     /// <summary>Applied by the expiry job to a trial App whose trial ended: view only, plus a delete date.</summary>
     public void Lock(Tenant t, DateTime now)
     {
         if (!IsTrialApp(t)) return;
         t.LockedAtUtc ??= now;
-        t.DeleteAfterUtc ??= now.AddDays(_opt.RetentionDays);
+        t.DeleteAfterUtc ??= (t.TrialEndsAtUtc ?? now).AddDays(_opt.RetentionDays);
         ForgetLocks(t); // the sandbox follows its App
     }
 

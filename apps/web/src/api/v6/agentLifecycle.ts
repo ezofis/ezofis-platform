@@ -49,6 +49,8 @@ export interface AgentTemplateItem {
   comingSoon?: boolean
   /** What it gives back, in plain words. */
   givesBack?: string[]
+  /** True when the account already has an agent made from this template. */
+  installed?: boolean
   tag?: string
 }
 
@@ -56,6 +58,7 @@ export interface CreateAgentInput {
   accepts: AgentAccepts
   name: string
   purpose: string
+  kind?: 'chat'
 }
 
 export interface CreatedAgent {
@@ -143,6 +146,7 @@ export const normalizeTemplate = (raw: Raw): AgentTemplateItem => {
     description: String(raw?.summary ?? raw?.description ?? ''),
     givesBack: strings(pick(raw, 'givesBack', 'gives_back')),
     id: String(raw?.id ?? ''),
+    ...(raw?.installed ? { installed: true } : {}),
     name: String(raw?.title ?? raw?.name ?? ''),
     tag: tag ? String(tag) : undefined,
   }
@@ -198,11 +202,18 @@ export const getAgentsOverview = async (): Promise<AgentOverviewItem[]> => {
   return (rows as Raw[]).map(normalizeOverviewItem)
 }
 
+// The screen's choice as the API takes it: a list of "text" and "documents".
+const ACCEPTED: Record<AgentAccepts, string[]> = {
+  both: ['text', 'documents'],
+  documents: ['documents'],
+  form: ['text'],
+}
+
 export const createAgent = async (
   input: CreateAgentInput,
 ): Promise<CreatedAgent> => {
   const { data } = await axiosV6({
-    data: input,
+    data: { ...input, accepts: ACCEPTED[input.accepts] },
     headers: tenantHeaders(),
     method: 'POST',
     url: `${BASE}/agents`,

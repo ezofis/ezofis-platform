@@ -25,6 +25,7 @@ namespace SaaSApp.Api.Controllers.Playground;
 public sealed class PlaygroundController : ControllerBase
 {
     private const string EndpointsCacheKey = "playground-endpoints";
+    internal const string TrialEndedMessage = "Your trial has ended. Keys can still read data, but new keys and changes need a plan.";
     private const string PublicDocumentCacheKey = "playground-public-openapi";
 
     /// <summary>Longest key name accepted (the database column is wider).</summary>
@@ -71,6 +72,10 @@ public sealed class PlaygroundController : ControllerBase
         mcpScopes = new[] { PlaygroundKeyScope.Mcp, PlaygroundKeyScope.McpRead },
         mcpMaxDaysValid = _configuration.GetValue<int?>("Mcp:KeyMaxDays") ?? 90,
         maxDaysValid = 365,
+        // The EZOFIS MCP server for this site (e.g. https://mcp-nonprod.ezofis.com/mcp on dev) and whether AI tools can
+        // sign in with EZOFIS (OAuth). Null address: not set for this site; the pages fall back by host name.
+        mcpServerUrl = McpServerUrl(),
+        mcpSignIn = HttpContext.RequestServices.GetService<Microsoft.Extensions.Options.IOptions<SaaSApp.Api.Services.OAuth.OAuthOptions>>()?.Value.Configured == true,
         rateLimitPerMinute = int.TryParse(_configuration["Playground:RateLimitPerMinute"], out var perMinute)
             ? perMinute
             : PlaygroundRateLimiter.DefaultPerMinute
@@ -94,6 +99,8 @@ public sealed class PlaygroundController : ControllerBase
         var (caller, denied) = await CallerAsync(cancellationToken);
         if (denied is not null)
             return denied;
+        if (await LiveNeedsPlanAsync(caller!.TenantId, cancellationToken) is { } needsPlan)
+            return needsPlan;
 
         if (PlaygroundKeyScope.IsMcp(request!.Scope)
             && await Mcp().CheckKeyCreationAsync(caller!.TenantId, caller.ConnectionString, caller.Email, request.Scope!, request.DaysValid, cancellationToken)
@@ -107,6 +114,51 @@ public sealed class PlaygroundController : ControllerBase
         return Ok(new { apiKey = created.ApiKey, key = created.Key, message = "Copy this key now. It is not shown again." });
     }
 
+    /// <summary>
+    /// Whether AI tools can connect to this organization (Sandbox or Live) through MCP: MCP is on in EZOFIS, the
+    /// organization's admin switched it on (Settings › MCP), and the caller's role has "Use MCP". Only then does the
+    /// playground show the MCP server address.
+    /// </summary>
+    [HttpGet("mcp")]
+    [Authorize(Policy = AuthorizationPolicies.TenantUser)]
+    public async Task<IActionResult> McpStatus(CancellationToken cancellationToken)
+    {
+        var (caller, denied) = await CallerAsync(cancellationToken);
+        if (denied is not null)
+            return denied;
+
+        var mcp = Mcp();
+        var plan = await Plans().GetAsync(caller!.TenantId, cancellationToken);
+        var platform = mcp.PlatformEnabled;
+        var org = false;
+        var allowed = false;
+        var readOnly = false;
+        if (platform)
+        {
+            await McpStore.EnsureSchemaAsync(caller.TenantId, caller.ConnectionString, cancellationToken);
+            var settings = await McpStore.GetSettingsAsync(caller.ConnectionString, cancellationToken);
+            org = settings.Enabled;
+            readOnly = settings.ReadOnlyKeys;
+            allowed = org && await McpStore.HasPermissionAsync(caller.ConnectionString, caller.Email, cancellationToken);
+        }
+
+        var oauth = HttpContext.RequestServices.GetService<Microsoft.Extensions.Options.IOptions<SaaSApp.Api.Services.OAuth.OAuthOptions>>()?.Value;
+        // "ready": the AI tool can connect now. The server address is given only then.
+        var ready = platform && org && allowed && plan.KeysAllowed;
+        return Ok(new
+        {
+            environment = plan.Environment,
+            platformEnabled = platform,
+            organizationEnabled = org,
+            canUse = allowed,
+            readOnlyKeys = readOnly,
+            keysAllowed = plan.KeysAllowed,
+            ready,
+            serverUrl = ready ? McpServerUrl() : null,
+            signIn = ready && oauth?.Configured == true
+        });
+    }
+
     /// <summary>Your active keys in this organization (only a hint of each key is shown), with when each was last used.</summary>
     [HttpGet("keys")]
     [Authorize(Policy = AuthorizationPolicies.TenantUser)]
@@ -117,7 +169,22 @@ public sealed class PlaygroundController : ControllerBase
             return denied;
 
         var keys = await _keys.ListAsync(caller!.TenantId, caller.ConnectionString, caller.Email, cancellationToken);
-        return Ok(new { totalKeys = keys.Count, keys });
+        var plan = await Plans().GetAsync(caller.TenantId, cancellationToken);
+        // Trial over without a plan: the App and its Sandbox are view only (SandboxLockMiddleware). Keys still read, but
+        // no key can be made or rotated, so the page says so instead of offering Create key.
+        var lockService = HttpContext?.RequestServices.GetService<SaaSApp.Api.Services.Sandbox.SandboxService>();
+        var trialEnded = lockService is not null && await lockService.IsLockedAsync(caller.TenantId, cancellationToken);
+        // environment / keysAllowed: Sandbox keys always work; Live keys only once the App is paid.
+        return Ok(new
+        {
+            totalKeys = keys.Count,
+            keys,
+            environment = plan.Environment,
+            subscriptionStatus = plan.SubscriptionStatus,
+            trialEnded,
+            keysAllowed = plan.KeysAllowed && !trialEnded,
+            keysBlocked = trialEnded ? TrialEndedMessage : plan.Blocked
+        });
     }
 
     /// <summary>
@@ -131,6 +198,9 @@ public sealed class PlaygroundController : ControllerBase
         var (caller, denied) = await CallerAsync(cancellationToken);
         if (denied is not null)
             return denied;
+
+        if (await LiveNeedsPlanAsync(caller!.TenantId, cancellationToken) is { } needsPlan)
+            return needsPlan;
 
         var keys = await _keys.ListAsync(caller!.TenantId, caller.ConnectionString, caller.Email, cancellationToken);
         var old = keys.FirstOrDefault(k => k.Id == id);
@@ -231,6 +301,15 @@ public sealed class PlaygroundController : ControllerBase
             return PublicApiDocument.Strip(FilteredOpenApiJson(swagger.GetSwagger("v1")));
         })!;
 
+    /// <summary>The MCP server address: the OAuth resource when set (<c>Mcp:OAuth:Resource</c>), else <c>Mcp:PublicUrl</c>.</summary>
+    private string? McpServerUrl()
+    {
+        var oauth = HttpContext.RequestServices.GetService<Microsoft.Extensions.Options.IOptions<SaaSApp.Api.Services.OAuth.OAuthOptions>>()?.Value;
+        var url = oauth?.ResourceUri ?? _configuration["Mcp:PublicUrl"]?.Trim().TrimEnd('/');
+        // https only, except a local MCP server on this machine (development).
+        return Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || (u.Scheme == Uri.UriSchemeHttp && u.IsLoopback)) ? url : null;
+    }
+
     /// <summary>The site the caller used, e.g. https://dev.ezofis.com (nginx and Azure pass the scheme in X-Forwarded-Proto).</summary>
     private string SiteUrl()
     {
@@ -248,7 +327,20 @@ public sealed class PlaygroundController : ControllerBase
             foreach (var type in item.Operations.Keys.ToList())
             {
                 if (IsHiddenPath(path) || !item.Operations[type].Extensions.ContainsKey(PublicApiOperationFilter.Extension))
+                {
                     item.Operations.Remove(type);
+                    continue;
+                }
+
+                // Catalogue routes: its reviewed name and description read better than the code's comments.
+                if (PublicApiRoutes.Find(type.ToString(), path) is { } route)
+                {
+                    var operation = item.Operations[type];
+                    if (!string.IsNullOrWhiteSpace(route.Title))
+                        operation.Summary = route.Title;
+                    if (!string.IsNullOrWhiteSpace(route.Description))
+                        operation.Description = route.Description;
+                }
             }
 
             if (item.Operations.Count == 0)
@@ -275,6 +367,17 @@ public sealed class PlaygroundController : ControllerBase
         if (request!.DaysValid is < 0 or > 365)
             return BadRequest(new { error = "daysValid must be between 0 (no expiry) and 365." });
         return null;
+    }
+
+    private IPlaygroundPlanGate Plans() => HttpContext.RequestServices.GetRequiredService<IPlaygroundPlanGate>();
+
+    /// <summary>403 <c>live_needs_plan</c> when this is a Live App that is not paid; null when keys may be made.</summary>
+    private async Task<IActionResult?> LiveNeedsPlanAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var plan = await Plans().GetAsync(tenantId, cancellationToken);
+        return plan.KeysAllowed
+            ? null
+            : StatusCode(StatusCodes.Status403Forbidden, new { error = plan.Blocked, code = PlaygroundKeyPlan.BlockedCode, message = plan.Blocked });
     }
 
     /// <summary>MCP key checks; only resolved when an MCP key is made or rotated.</summary>

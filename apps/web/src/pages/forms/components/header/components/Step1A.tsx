@@ -16,11 +16,6 @@ const Step1A = () => {
       id: 1,
       name: 'Workflow Form',
     },
-    {
-      description: 'Use this form to collect master data',
-      id: 2,
-      name: 'Master Form',
-    },
   ]
 
   return (

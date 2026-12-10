@@ -15,6 +15,7 @@ import {
   getAddressMatchingRows,
   setAddressTargets,
 } from '@/pages/form-builder/helpers/tableColumnShortText'
+import { useFormStore } from '@/pages/form-builder/store/formStore'
 import type { TableColumn } from './TableColumnSettingsPanel'
 import { settingLabelClass } from './settingLabelClasses'
 
@@ -43,6 +44,7 @@ const TIME_LIMIT_OPTIONS = [
   { id: 'MIN_TIME', name: 'Minimum Time (Current)' },
   { id: 'MAX_TIME', name: 'Maximum Time (Current)' },
   { id: 'RANGE', name: 'Select Time Range' },
+  { id: 'FROM_FIELDS', name: 'Between two Time fields on the form' },
 ]
 
 const TIME_FORMAT_OPTIONS = [
@@ -148,6 +150,7 @@ const TableColumnFormatSettings = ({
   siblingColumns = [],
   onUpdate,
 }: Props) => {
+  const panels = useFormStore((state) => state.panels)
   const specific = column.settings?.specific
   const validation = column.settings?.validation
 
@@ -398,15 +401,15 @@ const TableColumnFormatSettings = ({
         {limitType === 'MIN_DATE' && (
           <InputNumber
             description='Current date is the default minimum.'
-            label='Years from Current'
+            label='Days from today'
             value={validation?.minDateOffset ?? ''}
             onChange={(v) => onUpdate({ validation: { minDateOffset: v } })}
           />
         )}
         {limitType === 'MAX_DATE' && (
           <InputNumber
-            description='Current date is the default maximum.'
-            label='Years from Current'
+            description='1 allows today and tomorrow only. 0 or a negative number only sets the latest date; past dates stay open.'
+            label='Days from today'
             value={validation?.maxDateOffset ?? ''}
             onChange={(v) => onUpdate({ validation: { maxDateOffset: v } })}
           />
@@ -436,6 +439,10 @@ const TableColumnFormatSettings = ({
   }
 
   if (column.type === 'TIME') {
+    const formTimeFieldOptions = panels
+      .flatMap((p) => p.fields || [])
+      .filter((f) => f.type === 'TIME')
+      .map((f) => ({ id: f.id, name: f.label || f.id }))
     const limitType = validation?.timeLimitType || 'NONE'
     const format = validation?.timeFormat === '24' ? '24' : '12'
     return (
@@ -460,6 +467,7 @@ const TableColumnFormatSettings = ({
             onUpdate({
               validation: {
                 timeLimitType: (opt?.id || 'NONE') as
+                  | 'FROM_FIELDS'
                   | 'MAX_TIME'
                   | 'MIN_TIME'
                   | 'NONE'
@@ -483,6 +491,41 @@ const TableColumnFormatSettings = ({
             value={validation?.maxTimeOffset ?? ''}
             onChange={(v) => onUpdate({ validation: { maxTimeOffset: v } })}
           />
+        )}
+        {limitType === 'FROM_FIELDS' && (
+          <div className='grid grid-cols-2 gap-2'>
+            <InputSelectBase
+              description='A range ending before it starts runs overnight.'
+              label='Earliest time from'
+              options={formTimeFieldOptions}
+              value={
+                formTimeFieldOptions.find(
+                  (o) => o.id === validation?.timeRangeStartFieldId,
+                ) || null
+              }
+              searchable
+              onChange={(opt) =>
+                onUpdate({
+                  validation: { timeRangeStartFieldId: opt ? String(opt.id) : '' },
+                })
+              }
+            />
+            <InputSelectBase
+              label='Latest time from'
+              options={formTimeFieldOptions}
+              value={
+                formTimeFieldOptions.find(
+                  (o) => o.id === validation?.timeRangeEndFieldId,
+                ) || null
+              }
+              searchable
+              onChange={(opt) =>
+                onUpdate({
+                  validation: { timeRangeEndFieldId: opt ? String(opt.id) : '' },
+                })
+              }
+            />
+          </div>
         )}
         {limitType === 'RANGE' && (
           <div className='grid grid-cols-2 gap-2'>

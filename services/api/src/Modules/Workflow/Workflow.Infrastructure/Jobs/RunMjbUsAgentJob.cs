@@ -28,6 +28,10 @@ public sealed class RunMjbUsAgentJob
     [JobDisplayName("MJB Agent · {0}")]
     public async Task Execute(string tenantDisplay, MjbUsAgentJobArgs args, PerformContext? context)
     {
+        // Trial ended (locked): the tenant is view only, so the step does not run (and is not retried).
+        if (await _scopeFactory.SkipIfTenantLockedAsync(args.TenantId, _logger, "MJB Agent job"))
+            return;
+
         var jobId = context?.BackgroundJob.Id
             ?? throw new InvalidOperationException("Hangfire PerformContext is required for MJB agent jobs.");
 

@@ -9,6 +9,7 @@ import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import Tooltip from '@/components/base/Tooltip'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
+import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import {
   type AttachmentItem,
   useAttachments,
@@ -274,6 +275,8 @@ export default function Attachments({
   onOpenMailShare,
   onSelect,
 }: Props & { initialData?: any[] }) {
+  // Trial ended (view only): Upload shows, disabled.
+  const trialViewOnly = useIsViewOnly()
   const { t } = useLingui()
   const targetInstanceId = instanceId || processId
   const {
@@ -725,7 +728,8 @@ export default function Attachments({
           <div className='flex items-center gap-1'>
             {canUpload && !isLoading && (
               <Button
-                disabled={isUploading}
+                data-view-only={trialViewOnly || undefined}
+                disabled={isUploading || trialViewOnly}
                 icon='tabler:upload'
                 label={isUploading ? t`Uploading...` : t`Upload`}
                 loading={isUploading}
@@ -775,7 +779,8 @@ export default function Attachments({
         {canUpload && !isLoading && !onClose && (
           <div className='mb-3 flex shrink-0 justify-end'>
             <Button
-              disabled={isUploading}
+              data-view-only={trialViewOnly || undefined}
+              disabled={isUploading || trialViewOnly}
               icon='tabler:upload'
               label={isUploading ? t`Uploading...` : t`Upload`}
               loading={isUploading}

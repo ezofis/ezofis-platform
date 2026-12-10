@@ -116,7 +116,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       }
     },
     "/api/agent-activity/workflows/{workflowId}/runs": {
@@ -204,7 +206,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       }
     },
     "/api/agent-activity/workflows/{workflowId}/runs/retry": {
@@ -262,7 +266,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       }
     },
     "/api/agent-builder/status": {
@@ -388,7 +394,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       }
     },
     "/api/agent-builder/agent-versions/{id}/summary": {
@@ -547,7 +555,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       }
     },
     "/api/agent-builder/agent-versions/{id}/publish": {
@@ -2501,7 +2511,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       }
     },
     "/api/agent-builder/agents/{slug}/draft/try/{session}/turns": {
@@ -2723,7 +2735,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       }
     },
     "/api/agent-builder/agents/{slug}": {
@@ -2755,7 +2769,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       },
       "patch": {
         "tags": [
@@ -3085,7 +3101,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       }
     },
     "/api/agent-builder/templates/{id}": {
@@ -3167,7 +3185,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       }
     },
     "/api/agent-builder/mapping/form-schema": {
@@ -3332,7 +3352,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       }
     },
     "/api/agent-builder/agents/{slug}/test-cases": {
@@ -3710,7 +3732,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "agents"
       }
     },
     "/api/agent-builder/agents/{slug}/workflow-copies": {
@@ -4655,7 +4679,7 @@
         "tags": [
           "AiGateway"
         ],
-        "summary": "Install the starter agents (Document Preparation, FTL Qualify) for the customer. Safe to repeat; the answer lists installed, skipped and issues.",
+        "summary": "Install the starter agents (Document Preparation) for the customer. Safe to repeat; the answer lists installed, skipped and issues.",
         "parameters": [
           {
             "name": "tenantId",
@@ -6045,6 +6069,196 @@
         }
       }
     },
+    "/api/chat-forms/files": {
+      "post": {
+        "tags": [
+          "ChatForms"
+        ],
+        "summary": "Files a person adds to the chat, stored in the tenant's own container.",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  }
+                }
+              },
+              "encoding": {
+                "files": {
+                  "style": "form"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/chat-forms/{workflowId}/conversations": {
+      "post": {
+        "tags": [
+          "ChatForms"
+        ],
+        "summary": "The first message of a conversation about the start form of a workflow.",
+        "parameters": [
+          {
+            "name": "workflowId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ezofis-lookup": {
+              "list": "/api/workflows",
+              "value": "id",
+              "label": "name",
+              "items": "items"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatTurnRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatTurnRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatTurnRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/chat-forms/conversations/{conversationId}/turns": {
+      "post": {
+        "tags": [
+          "ChatForms"
+        ],
+        "summary": "The next message of a conversation.",
+        "parameters": [
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatTurnRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatTurnRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatTurnRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/chat-forms/conversations/{conversationId}": {
+      "get": {
+        "tags": [
+          "ChatForms"
+        ],
+        "summary": "The current turn: running, done or failed. The screen reads this while a slow turn runs.",
+        "parameters": [
+          {
+            "name": "conversationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/connector/{id}/gmail-push/enable": {
       "post": {
         "tags": [
@@ -6332,7 +6546,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       }
     },
     "/api/connector/all": {
@@ -6393,7 +6609,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       },
       "post": {
         "tags": [
@@ -6521,7 +6739,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       }
     },
     "/api/connector/oauth/authorize": {
@@ -6870,7 +7090,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       }
     },
     "/api/connector/{id}/files": {
@@ -6927,7 +7149,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       }
     },
     "/api/connector/{id}/files/upload": {
@@ -7274,7 +7498,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       }
     },
     "/api/connector/{id}/mail/messages/top": {
@@ -7468,7 +7694,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       }
     },
     "/api/connector/{id}/gmail/messages/{messageId}": {
@@ -9144,7 +9372,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "reports"
       }
     },
     "/api/dashboard/share": {
@@ -9213,6 +9443,1028 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/data-tables": {
+      "get": {
+        "tags": [
+          "DataTables"
+        ],
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DataTableListItemDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DataTableListItemDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DataTableListItemDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "DataTables"
+        ],
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataTableUpsertDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataTableUpsertDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataTableUpsertDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data-tables/{id}": {
+      "get": {
+        "tags": [
+          "DataTables"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "DataTables"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataTableUpsertDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataTableUpsertDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataTableUpsertDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "DataTables"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data-tables/source-preview": {
+      "post": {
+        "tags": [
+          "DataTables"
+        ],
+        "summary": "Reads a source's fields with a sample value each, for mapping them to columns.",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataTableSourceDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataTableSourceDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataTableSourceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableSourcePreviewDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableSourcePreviewDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableSourcePreviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data-tables/providers": {
+      "get": {
+        "tags": [
+          "DataTables"
+        ],
+        "summary": "Every connection type, and whether tables can read from it yet (others show as coming soon).",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DataTableProviderDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DataTableProviderDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DataTableProviderDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data-tables/{id}/import": {
+      "post": {
+        "tags": [
+          "DataTables"
+        ],
+        "summary": "Imports rows from an external connection into a manual table, mapping source fields to columns.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataTableImportRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataTableImportRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataTableImportRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableImportResultDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableImportResultDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableImportResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data-tables/file-preview": {
+      "post": {
+        "tags": [
+          "DataTables"
+        ],
+        "summary": "Reads the field names of an uploaded Excel (.xlsx) or CSV file, for mapping them to columns.",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "sheetName": {
+                    "type": "string"
+                  }
+                }
+              },
+              "encoding": {
+                "file": {
+                  "style": "form"
+                },
+                "sheetName": {
+                  "style": "form"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableSourcePreviewDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableSourcePreviewDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableSourcePreviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data-tables/{id}/import-file": {
+      "post": {
+        "tags": [
+          "DataTables"
+        ],
+        "summary": "Imports rows from an uploaded Excel (.xlsx) or CSV file. Form fields: file, sheetName, mode, mapping (JSON array of { columnKey, sourceField }).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "sheetName": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "type": "string"
+                  },
+                  "mapping": {
+                    "type": "string"
+                  }
+                }
+              },
+              "encoding": {
+                "file": {
+                  "style": "form"
+                },
+                "sheetName": {
+                  "style": "form"
+                },
+                "mode": {
+                  "style": "form"
+                },
+                "mapping": {
+                  "style": "form"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableImportResultDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableImportResultDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableImportResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data-tables/{id}/sync": {
+      "post": {
+        "tags": [
+          "DataTables"
+        ],
+        "summary": "Replaces a synced table's rows with its source's current data.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data-tables/{id}/rows": {
+      "get": {
+        "tags": [
+          "DataTables"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 25
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortDesc",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableRowPageDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableRowPageDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableRowPageDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "DataTables"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataTableRowRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataTableRowRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataTableRowRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableRowDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableRowDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableRowDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data-tables/{id}/rows/{rowId}": {
+      "put": {
+        "tags": [
+          "DataTables"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "rowId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataTableRowRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataTableRowRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataTableRowRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableRowDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableRowDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableRowDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data-tables/{id}/rows/delete": {
+      "post": {
+        "tags": [
+          "DataTables"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataTableRowDeleteRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataTableRowDeleteRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataTableRowDeleteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/data-tables/webhooks/quickbooks": {
+      "post": {
+        "tags": [
+          "DataTableWebhooks"
+        ],
+        "summary": "QuickBooks change notification (records created, updated or deleted in a company). Intuit expects an\r\nanswer within seconds, so the call is checked, answered, and the tables sync in the background.",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }
@@ -9329,7 +10581,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/Dms/repositories/{repositoryId}/documents": {
@@ -9417,7 +10671,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/repositories/document-intelligent-agent": {
@@ -10567,7 +11823,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       }
     },
     "/api/email-ingest/activity": {
@@ -10834,7 +12092,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       },
       "post": {
         "tags": [
@@ -10960,7 +12220,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       },
       "put": {
         "tags": [
@@ -11146,7 +12408,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       }
     },
     "/api/event-logs": {
@@ -12351,7 +13615,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "forms"
       },
       "post": {
         "tags": [
@@ -12409,7 +13675,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "forms"
       }
     },
     "/api/form/{id}": {
@@ -12662,7 +13930,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "forms"
       }
     },
     "/api/form/{id}/entry/{entryId}": {
@@ -12813,7 +14083,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "forms"
       },
       "put": {
         "tags": [
@@ -13058,7 +14330,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "forms"
       },
       "get": {
         "tags": [
@@ -13166,7 +14440,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "forms"
       }
     },
     "/api/form/{id}/entry/{entryId}/permanent": {
@@ -13560,7 +14836,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "forms"
       }
     },
     "/api/form/{id}/entry/all": {
@@ -13668,7 +14946,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "forms"
       },
       "get": {
         "tags": [
@@ -13889,7 +15169,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "forms"
       },
       "put": {
         "tags": [
@@ -14103,7 +15385,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "forms"
       }
     },
     "/api/form/{id}/access": {
@@ -18236,7 +19520,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "reports"
       },
       "post": {
         "tags": [
@@ -18630,7 +19916,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "reports"
       }
     },
     "/api/playground/info": {
@@ -18704,6 +19992,30 @@
           "Playground"
         ],
         "summary": "Your active keys in this organization (only a hint of each key is shown), with when each was last used.",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/playground/mcp": {
+      "get": {
+        "tags": [
+          "Playground"
+        ],
+        "summary": "Whether AI tools can connect to this organization (Sandbox or Live) through MCP: MCP is on in EZOFIS, the\r\norganization's admin switched it on (Settings › MCP), and the caller's role has \"Use MCP\". Only then does the\r\nplayground show the MCP server address.",
         "parameters": [
           {
             "name": "X-Tenant-Id",
@@ -19597,7 +20909,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "portals"
       },
       "post": {
         "tags": [
@@ -19638,7 +20952,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "portals"
       }
     },
     "/api/portals/page-kinds": {
@@ -19748,7 +21064,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "portals"
       },
       "patch": {
         "tags": [
@@ -20100,7 +21418,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "portals"
       }
     },
     "/api/portals/{id}/publish": {
@@ -20139,7 +21459,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "portals"
       }
     },
     "/api/portals/{id}/unpublish": {
@@ -20171,7 +21493,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "portals"
       }
     },
     "/api/user/avatar": {
@@ -20488,7 +21812,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "reports"
       }
     },
     "/api/reports/agent": {
@@ -20896,7 +22222,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "reports"
       }
     },
     "/api/reports/agent/{id}/run": {
@@ -21049,7 +22377,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "reports"
       },
       "post": {
         "tags": [
@@ -21107,7 +22437,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "reports"
       }
     },
     "/api/report-builder/domains": {
@@ -21422,7 +22754,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "reports"
       },
       "put": {
         "tags": [
@@ -21588,7 +22922,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "reports"
       }
     },
     "/api/report-builder/{id}/publish": {
@@ -21637,7 +22973,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "reports"
       }
     },
     "/api/report-builder/{id}/run": {
@@ -21693,7 +23031,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "reports"
       }
     },
     "/api/report-builder/drafts": {
@@ -22426,7 +23766,8 @@
             "description": "OK"
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/repositories/{id}": {
@@ -22478,7 +23819,8 @@
             "description": "OK"
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       },
       "put": {
         "tags": [
@@ -23143,7 +24485,8 @@
             "description": "OK"
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/repositories/{id}/items": {
@@ -23256,7 +24599,8 @@
             "description": "OK"
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       },
       "post": {
         "tags": [
@@ -23310,7 +24654,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/repositories/{id}/items/query": {
@@ -23368,7 +24714,8 @@
             "description": "OK"
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/repositories/{id}/items/facets/{fieldName}": {
@@ -23430,7 +24777,8 @@
             "description": "OK"
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/repositories/{id}/items/{itemId}": {
@@ -23497,7 +24845,8 @@
             "description": "OK"
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       },
       "delete": {
         "tags": [
@@ -23548,7 +24897,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/repositories/{id}/items/{itemId}/related": {
@@ -24944,7 +26295,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/repositories/{id}/items/{itemId}/ticket": {
@@ -25095,7 +26448,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       },
       "post": {
         "tags": [
@@ -25164,7 +26519,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/repositories/{id}/items/{itemId}/metadata/history": {
@@ -25283,7 +26640,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/repositories/{id}/items/upload-archive": {
@@ -25630,7 +26989,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/repositories/assistant/chatbot": {
@@ -27643,7 +29004,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "sign"
       },
       "get": {
         "tags": [
@@ -27719,7 +29082,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "sign"
       }
     },
     "/api/sign-requests/{signRequestId}": {
@@ -27768,7 +29133,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "sign"
       }
     },
     "/api/sign-requests/{signRequestId}/cancel": {
@@ -27817,7 +29184,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "sign"
       }
     },
     "/api/sign-requests/pending-for-me": {
@@ -27867,7 +29236,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "sign"
       }
     },
     "/api/sign-requests/{signRequestId}/file": {
@@ -28046,7 +29417,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "sign"
       }
     },
     "/api/sign-requests/invite/{inviteToken}/preview": {
@@ -28934,7 +30307,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/ocr/static-metadata/upload": {
@@ -31146,7 +32521,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/uploadAndIndex/index/{id}/fields": {
@@ -31366,7 +32743,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "documents"
       }
     },
     "/api/user-creation/drafts": {
@@ -35428,7 +36807,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "workflow_design"
       }
     },
     "/api/workflows/design": {
@@ -35510,7 +36891,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "workflow_design"
       }
     },
     "/api/workflows/{workflowId}/design/steps": {
@@ -35977,7 +37360,9 @@
           "200": {
             "description": "OK"
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "workflow_design"
       }
     },
     "/api/workflows/{workflowId}/design/preview": {
@@ -37235,7 +38620,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "workflow_design"
       },
       "get": {
         "tags": [
@@ -37275,7 +38662,8 @@
             }
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/workflow/transaction": {
@@ -37409,7 +38797,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/workflow/listByUserId/{wId}": {
@@ -37563,7 +38953,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/{workflowId}/control-values/{controlName}": {
@@ -37782,7 +39174,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/workflow/inboxList/{id}": {
@@ -38279,7 +39673,8 @@
             }
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       },
       "put": {
         "tags": [
@@ -38363,7 +39758,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "workflow_design"
       },
       "delete": {
         "tags": [
@@ -38420,7 +39817,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "workflow_design"
       }
     },
     "/api/Workflows/{id}/sync-steps": {
@@ -38710,7 +40109,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "workflow_design"
       }
     },
     "/api/Workflows/{id}/start": {
@@ -38932,7 +40333,8 @@
             }
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/{id}/raise-ticket": {
@@ -39017,7 +40419,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/{id}/instances": {
@@ -39073,7 +40477,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/{workflowId}/instances/{instanceId}": {
@@ -39158,7 +40564,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/{workflowId}/instances/{instanceId}/history": {
@@ -39243,7 +40651,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/{workflowId}/instances/{instanceId}/locate": {
@@ -39463,7 +40873,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "workflow_design"
       }
     },
     "/api/Workflows/instances/{instanceId}/sla": {
@@ -39656,7 +41068,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/instance-count": {
@@ -39781,7 +41195,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/inbox": {
@@ -39898,7 +41314,8 @@
             }
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/sent": {
@@ -40014,7 +41431,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/completed": {
@@ -40130,7 +41549,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/by-activity": {
@@ -40414,7 +41835,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       },
       "get": {
         "tags": [
@@ -40497,7 +41920,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/{workflowId}/instances/{instanceId}/attachments": {
@@ -40725,7 +42150,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/{workflowId}/instances/{instanceId}/attachments/link": {
@@ -40819,7 +42246,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/{workflowId}/instances/{instanceId}/attachments/extract-eml": {
@@ -41865,7 +43294,8 @@
             }
           }
         },
-        "x-ezofis-public": true
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/instances/{instanceId}/reinitiate": {
@@ -42091,7 +43521,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/instances/{instanceId}/actions": {
@@ -42156,6 +43588,243 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PerformActionCommandResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/Workflows/{workflowId}/instances/{instanceId}/forms": {
+      "get": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "The connected forms of a request that its current stage may see, in tab order, with the stage's access to each.\r\nForms the stage hides, and forms nobody filled that the stage doesn't show, are left out.",
+        "parameters": [
+          {
+            "name": "workflowId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ezofis-lookup": {
+              "list": "/api/workflows",
+              "value": "id",
+              "label": "name",
+              "items": "items"
+            }
+          },
+          {
+            "name": "instanceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestFormsResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestFormsResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestFormsResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "Saves connected forms of a request at its current stage. Every form in the body must be one the stage can edit;\r\notherwise nothing is saved. A form sent with `filled: false` is stored empty.",
+        "parameters": [
+          {
+            "name": "workflowId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ezofis-lookup": {
+              "list": "/api/workflows",
+              "value": "id",
+              "label": "name",
+              "items": "items"
+            }
+          },
+          {
+            "name": "instanceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveRequestFormsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestFormsResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestFormsResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestFormsResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -42257,7 +43926,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "requests"
       }
     },
     "/api/Workflows/instances/next": {
@@ -42636,7 +44307,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "workflow_design"
       }
     },
     "/api/workflow-sla/form-usage": {
@@ -46079,6 +47752,47 @@
         },
         "additionalProperties": false
       },
+      "ChatFile": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "blobPath": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChatTurnRequest": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatFile"
+            },
+            "nullable": true
+          },
+          "values": {
+            "nullable": true
+          },
+          "edited": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "CheckAuthenticateRequest": {
         "type": "object",
         "properties": {
@@ -47504,6 +49218,10 @@
             "items": {
               "type": "string"
             },
+            "nullable": true
+          },
+          "kind": {
+            "type": "string",
             "nullable": true
           }
         },
@@ -49148,6 +50866,498 @@
         },
         "additionalProperties": false
       },
+      "DataTableAccessDto": {
+        "type": "object",
+        "properties": {
+          "principalType": {
+            "type": "string",
+            "nullable": true
+          },
+          "principalId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "principalName": {
+            "type": "string",
+            "nullable": true
+          },
+          "canView": {
+            "type": "boolean"
+          },
+          "canAdd": {
+            "type": "boolean"
+          },
+          "canEdit": {
+            "type": "boolean"
+          },
+          "canDelete": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DataTableColumnDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "nullable": true
+          },
+          "label": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "sourceField": {
+            "type": "string",
+            "nullable": true
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataTableColumnDto"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "DataTableDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataTableColumnDto"
+            },
+            "nullable": true
+          },
+          "source": {
+            "$ref": "#/components/schemas/DataTableSourceDto"
+          },
+          "access": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataTableAccessDto"
+            },
+            "nullable": true
+          },
+          "rowCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastSyncedAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastSyncError": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "modifiedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "modifiedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/DataTablePermissionsDto"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DataTableEntityDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": true
+          },
+          "label": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "DataTableFieldMapDto": {
+        "type": "object",
+        "properties": {
+          "columnKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "sourceField": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "DataTableImportRequestDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/DataTableSourceDto"
+          },
+          "mapping": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataTableFieldMapDto"
+            },
+            "nullable": true
+          },
+          "mode": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "DataTableImportResultDto": {
+        "type": "object",
+        "properties": {
+          "imported": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "mode": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "DataTableListItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "sourceType": {
+            "type": "string",
+            "nullable": true
+          },
+          "columnCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rowCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastSyncedAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "modifiedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "modifiedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/DataTablePermissionsDto"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DataTablePermissionsDto": {
+        "type": "object",
+        "properties": {
+          "canView": {
+            "type": "boolean"
+          },
+          "canAdd": {
+            "type": "boolean"
+          },
+          "canEdit": {
+            "type": "boolean"
+          },
+          "canDelete": {
+            "type": "boolean"
+          },
+          "canManage": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DataTableProviderDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "kind": {
+            "type": "string",
+            "nullable": true
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "entities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataTableEntityDto"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "DataTableRowDeleteRequest": {
+        "type": "object",
+        "properties": {
+          "rowIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "DataTableRowDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "nullable": true
+            },
+            "nullable": true
+          },
+          "modifiedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "modifiedByName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "DataTableRowPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataTableRowDto"
+            },
+            "nullable": true
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DataTableRowRequest": {
+        "type": "object",
+        "properties": {
+          "values": {
+            "type": "object",
+            "additionalProperties": {},
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "DataTableSourceDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "connectorId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "filePath": {
+            "type": "string",
+            "nullable": true
+          },
+          "sheetName": {
+            "type": "string",
+            "nullable": true
+          },
+          "entity": {
+            "type": "string",
+            "nullable": true
+          },
+          "syncIntervalMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "syncMode": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "DataTableSourceFieldDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "sample": {
+            "type": "string",
+            "nullable": true
+          },
+          "subFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "DataTableSourcePreviewDto": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataTableSourceFieldDto"
+            },
+            "nullable": true
+          },
+          "rowCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sampleRows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "DataTableUpsertDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataTableColumnDto"
+            },
+            "nullable": true
+          },
+          "source": {
+            "$ref": "#/components/schemas/DataTableSourceDto"
+          },
+          "access": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataTableAccessDto"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "DecideRequest": {
         "type": "object",
         "properties": {
@@ -49623,7 +51833,7 @@
             "type": "string",
             "nullable": true
           },
-          "discardPendingDraft": {
+          "discard_pending_draft": {
             "type": "boolean",
             "nullable": true
           }
@@ -55951,6 +58161,85 @@
         },
         "additionalProperties": false
       },
+      "RequestFormInput": {
+        "type": "object",
+        "properties": {
+          "formId": {
+            "type": "string",
+            "description": "A form connected to the workflow.",
+            "nullable": true
+          },
+          "filled": {
+            "type": "boolean",
+            "description": "True when the user filled this form; false stores it empty."
+          },
+          "formData": {
+            "description": "Field values keyed by field jsonId (a JSON object).",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "One form sent with a new request or saved at a stage."
+      },
+      "RequestFormItem": {
+        "type": "object",
+        "properties": {
+          "formId": {
+            "type": "string",
+            "nullable": true
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Every requester must fill it (Must fill)."
+          },
+          "filled": {
+            "type": "boolean",
+            "description": "The form has been filled."
+          },
+          "values": {
+            "description": "Field values keyed by field jsonId; empty when not filled."
+          },
+          "access": {
+            "type": "string",
+            "description": "EDIT or VIEW at the open stage.",
+            "nullable": true
+          },
+          "mustComplete": {
+            "type": "boolean",
+            "description": "The open stage must fill the form's required fields before it acts."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "One connected form of a request."
+      },
+      "RequestFormsResult": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "False for one-form workflows: use the request's form as before."
+          },
+          "activityId": {
+            "type": "string",
+            "description": "Designer block id of the open stage; null when the request is closed.",
+            "nullable": true
+          },
+          "forms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequestFormItem"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Forms of a request the current stage may see."
+      },
       "RequestNext": {
         "type": "object",
         "properties": {
@@ -56876,6 +59165,20 @@
           }
         },
         "additionalProperties": false
+      },
+      "SaveRequestFormsRequest": {
+        "type": "object",
+        "properties": {
+          "forms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequestFormInput"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Forms to save on a request at its current stage."
       },
       "SaveUserCreationDraftApiRequest": {
         "type": "object",
@@ -57952,6 +60255,13 @@
             "items": {
               "type": "string",
               "format": "uuid"
+            },
+            "nullable": true
+          },
+          "forms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequestFormInput"
             },
             "nullable": true
           }

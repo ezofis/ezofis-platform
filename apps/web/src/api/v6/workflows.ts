@@ -263,6 +263,12 @@ export interface StartWorkflowJsonPayload {
   context?: string
   envType?: string
   formData?: Record<string, any>
+  /** Workflows with more than one form: every connected form, filled or not. */
+  forms?: {
+    filled: boolean
+    formData?: Record<string, any>
+    formId: string
+  }[]
   stagedFiles?: {
     fieldId?: string
     fieldName?: string
@@ -294,9 +300,16 @@ const startWorkflowJson = async (
     response.data = data
   } catch (e: unknown) {
     console.error(e)
-    const err = e as { message?: string; response?: { data?: string } }
+    const err = e as {
+      message?: string
+      response?: { data?: string | { error?: string } }
+    }
+    const body = err?.response?.data
+    // Plain text, or { error } (e.g. the forms a requester picked break the workflow's settings).
     response.error =
-      err?.response?.data || err?.message || 'error starting workflow'
+      (typeof body === 'string' ? body : body?.error) ||
+      err?.message ||
+      'error starting workflow'
   }
   return response
 }

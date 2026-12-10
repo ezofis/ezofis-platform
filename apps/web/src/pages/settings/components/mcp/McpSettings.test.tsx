@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
@@ -17,6 +18,7 @@ const mocks = vi.hoisted(() => ({
     updateSettings: vi.fn(),
     getSettings: vi.fn(),
   },
+  oauth: { disconnect: vi.fn(), listConnections: vi.fn() },
   toast: vi.fn(),
 }))
 
@@ -27,7 +29,25 @@ vi.mock('@iconify/react', async (importOriginal) => ({
   Icon: () => null,
 }))
 vi.mock('@/components/base/toast/showToast', () => ({ default: mocks.toast }))
-vi.mock('../SettingsPageHeader', () => ({ default: () => null }))
+// The header carries the title, the back button and the admin/developer switch.
+vi.mock('../SettingsPageHeader', () => ({
+  default: ({
+    actions,
+    leading,
+  }: {
+    actions?: ReactNode
+    leading?: ReactNode
+  }) => (
+    <div>
+      {leading}
+      {actions}
+    </div>
+  ),
+}))
+vi.mock('@/api/v6/oauth', async (orig) => {
+  const real = await orig<typeof import('@/api/v6/oauth')>()
+  return { ...real, oauthApi: mocks.oauth }
+})
 vi.mock('@/api/v6/mcp', async (orig) => {
   const real = await orig<typeof import('@/api/v6/mcp')>()
   return { ...real, mcpApi: mocks.api }
@@ -43,10 +63,17 @@ import {
 import { canSave, fromSettings, setupSnippet, toUpdate } from './mcpModel'
 import McpSettings from './McpSettings'
 
-const renderPage = (isTenantAdmin: boolean) =>
+const renderPage = (isTenantAdmin: boolean, onOpenAudit?: () => void) =>
   renderWithProviders(
-    <McpSettings isTenantAdmin={isTenantAdmin} onBack={() => undefined} />,
+    <McpSettings
+      isTenantAdmin={isTenantAdmin}
+      onBack={() => undefined}
+      onOpenAudit={onOpenAudit}
+    />,
   )
+
+const panelHidden = (id: string) =>
+  (document.getElementById(`mcp-panel-${id}`) as HTMLElement).hidden
 
 beforeEach(() => {
   mocks.api.getSettings.mockResolvedValue(normalizeMcpSettings(fx.settingsOff))
@@ -55,6 +82,8 @@ beforeEach(() => {
   mocks.api.listMyKeys.mockResolvedValue(normalizeMyMcpKeys(fx.playgroundKeys))
   mocks.api.revokeOrgKey.mockResolvedValue(undefined)
   mocks.api.revokeMyKey.mockResolvedValue(undefined)
+  mocks.oauth.listConnections.mockResolvedValue([])
+  mocks.oauth.disconnect.mockResolvedValue(undefined)
 })
 
 afterEach(() => {
@@ -98,7 +127,7 @@ describe('mcpModel', () => {
 })
 
 describe('McpSettings', () => {
-  it("shows the connect steps with this site's address when sign-in is on", async () => {
+  it("uses this site's address in the setup command when sign-in is on", async () => {
     const url = 'https://mcp-test.example.com/mcp'
     vi.stubGlobal(
       'fetch',
@@ -108,24 +137,26 @@ describe('McpSettings', () => {
       }),
     )
     renderPage(false)
-    expect((await screen.findByTestId('mcp-connect-url')).textContent).toBe(url)
+    expect(await screen.findByTestId('mcp-connect-flow')).toBeTruthy()
     await waitFor(() =>
       expect(screen.getByTestId('mcp-snippet').textContent).toContain(url),
     )
-    // Keys are folded away, not removed.
-    const advanced = screen.getByTestId('mcp-keys-advanced')
-    expect((advanced as HTMLDetailsElement).open).toBe(false)
-    expect(advanced.contains(screen.getByTestId('mcp-snippet'))).toBe(true)
   })
 
-  it('hides the connect steps when sign-in is off', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: false })
-    vi.stubGlobal('fetch', fetchMock)
+  it('shows the three assistants and sets up the one picked', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }))
     renderPage(false)
     expect(await screen.findByTestId('mcp-my-keys')).toBeTruthy()
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
-    expect(screen.queryByTestId('mcp-connect-steps')).toBeNull()
-    expect(screen.queryByTestId('mcp-keys-advanced')).toBeNull()
+    expect(screen.getAllByRole('radio')).toHaveLength(3)
+    expect(screen.getByTestId('mcp-snippet').textContent).toContain(
+      'claude mcp add',
+    )
+    fireEvent.click(screen.getByText('Codex'))
+    await waitFor(() =>
+      expect(screen.getByTestId('mcp-snippet').textContent).toContain(
+        'config.toml',
+      ),
+    )
   })
 
   it('shows only "My MCP keys" to people who are not Tenant Admins', async () => {
@@ -187,6 +218,22 @@ describe('McpSettings', () => {
     )
     expect(await screen.findByTestId('mcp-activity')).toBeTruthy()
     expect(screen.getByText('doc_delete_permanently')).toBeTruthy()
+  })
+
+  it('offers Revoke all only when there are two or more keys and apps', async () => {
+    const all = normalizeMcpOrgKeys(fx.orgKeys)
+    expect(all.length).toBeGreaterThan(1)
+    renderPage(true)
+    expect(await screen.findByTestId('mcp-org-revoke-k2')).toBeTruthy()
+    expect(screen.getByTestId('mcp-revoke-all')).toBeTruthy()
+    cleanup()
+
+    mocks.api.listOrgKeys.mockResolvedValue(all.slice(0, 1))
+    renderPage(true)
+    expect(
+      await screen.findByTestId(`mcp-org-revoke-${all[0].id}`),
+    ).toBeTruthy()
+    expect(screen.queryByTestId('mcp-revoke-all')).toBeNull()
   })
 
   it('shows a new key once and never logs it', async () => {
@@ -260,6 +307,122 @@ describe('McpSettings', () => {
     fireEvent.click(screen.getByTestId('mcp-my-revoke-k1-confirm'))
     await waitFor(() =>
       expect(mocks.api.revokeMyKey).toHaveBeenCalledWith('k1'),
+    )
+  })
+
+  it('shows Set up first to a Tenant Admin and switches to the developer view', async () => {
+    renderPage(true)
+    expect(await screen.findByTestId('mcp-notice')).toBeTruthy()
+    const tabs = () => screen.getAllByRole('tab').map((x) => x.textContent)
+    expect(tabs()).toEqual(
+      expect.arrayContaining(['Set up', 'Connected apps', 'Activity']),
+    )
+    expect(tabs()).not.toContain('Connect')
+    expect(panelHidden('setup')).toBe(false)
+    expect(panelHidden('connect')).toBe(true)
+
+    fireEvent.click(screen.getByText("I'm a developer"))
+    await waitFor(() => expect(tabs()).toContain('Connect'))
+    expect(tabs()).not.toContain('Set up')
+    expect(panelHidden('connect')).toBe(false)
+    expect(panelHidden('setup')).toBe(true)
+  })
+
+  it('gives a person who is not a Tenant Admin only the developer view', async () => {
+    renderPage(false)
+    expect(await screen.findByTestId('mcp-my-keys')).toBeTruthy()
+    expect(screen.queryByText("I'm an admin")).toBeNull()
+    const names = screen.getAllByRole('tab').map((x) => x.textContent)
+    expect(names).toContain('Connect')
+    expect(names).not.toContain('Set up')
+    expect(names).not.toContain('Activity')
+  })
+
+  it('keeps roles and toolsets locked until MCP is switched on', async () => {
+    renderPage(true)
+    await screen.findByTestId('mcp-notice')
+    const developers = () =>
+      screen.getByRole('checkbox', { name: 'Developers' }) as HTMLInputElement
+    const documents = () =>
+      screen.getByRole('checkbox', { name: 'Documents' }) as HTMLInputElement
+    expect(developers().disabled).toBe(true)
+    expect(documents().disabled).toBe(true)
+    // Unticked while MCP is off; the saved choices come back once it is on.
+    expect(documents().checked).toBe(false)
+
+    fireEvent.click(screen.getByText('Allow MCP for this organization'))
+    await waitFor(() => expect(developers().disabled).toBe(false))
+    expect(documents().disabled).toBe(false)
+    expect(documents().checked).toBe(true)
+
+    fireEvent.click(screen.getByText('Clear all'))
+    await waitFor(() => expect(documents().checked).toBe(false))
+    expect(screen.getByText('Select all')).toBeTruthy()
+  })
+
+  it('sets up the assistant that was picked', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }))
+    renderPage(false)
+    await screen.findByTestId('mcp-my-keys')
+    expect(screen.getAllByRole('radio')).toHaveLength(3)
+    fireEvent.click(screen.getByText('GitHub Copilot'))
+    await waitFor(() =>
+      expect(screen.getByTestId('mcp-snippet').textContent).toContain(
+        '"servers"',
+      ),
+    )
+  })
+
+  it('lists the apps connected by sign-in and disconnects one after asking', async () => {
+    mocks.oauth.listConnections.mockResolvedValue([
+      {
+        createdAt: '2026-12-07T10:00:00Z',
+        expiresAt: '2027-01-06T10:00:00Z',
+        id: 'c1',
+        lastUsedAt: null,
+        name: 'opencode',
+        scope: 'mcp',
+      },
+    ])
+    renderPage(false)
+    expect(await screen.findByTestId('oauth-connected-apps')).toBeTruthy()
+    expect(screen.getByTestId('oauth-connected-apps').textContent).toContain(
+      'opencode',
+    )
+    fireEvent.click(screen.getByTestId('oauth-disconnect-c1'))
+    expect(mocks.oauth.disconnect).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('oauth-disconnect-c1-confirm'))
+    // TanStack Query also passes its own context as a second argument.
+    await waitFor(() => expect(mocks.oauth.disconnect).toHaveBeenCalled())
+    expect(mocks.oauth.disconnect.mock.calls[0][0]).toBe('c1')
+  })
+
+  it('refreshes the activity and opens Audit & Monitoring from it', async () => {
+    const openAudit = vi.fn()
+    renderPage(true, openAudit)
+    await screen.findByTestId('mcp-activity')
+    const before = mocks.api.activity.mock.calls.length
+    fireEvent.click(screen.getByText('Refresh'))
+    await waitFor(() =>
+      expect(mocks.api.activity.mock.calls.length).toBeGreaterThan(before),
+    )
+    fireEvent.click(screen.getByText('Open Audit & Monitoring'))
+    expect(openAudit).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the notice in orange until it is accepted, then in green', async () => {
+    const { unmount } = renderPage(true)
+    const notice = await screen.findByTestId('mcp-notice')
+    expect(notice.className).toContain('bg-orange-2')
+    expect(notice.className).not.toContain('bg-green-2')
+    unmount()
+
+    mocks.api.getSettings.mockResolvedValue(normalizeMcpSettings(fx.settingsOn))
+    renderPage(true)
+    await screen.findByTestId('mcp-notice-accepted')
+    expect(screen.getByTestId('mcp-notice').className).toContain('bg-green-2')
+    expect(screen.getByTestId('mcp-notice').className).not.toContain(
+      'bg-orange-2',
     )
   })
 })

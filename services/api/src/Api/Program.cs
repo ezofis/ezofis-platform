@@ -3,6 +3,8 @@ using Hangfire.Dashboard;
 using Hangfire.PostgreSql;
 using MediatR;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Identity.Web;
 using SaaSApp.Api.AgentBuilder;
 using SaaSApp.Api.Middleware;
@@ -74,6 +76,8 @@ builder.Services.AddCatalog(builder.Configuration);
 // API Playground: key storage (module) plus the X-API-Key check that lets a key call any endpoint.
 builder.Services.AddPlaygroundInfrastructure();
 builder.Services.AddScoped<SaaSApp.Api.Services.Playground.IPlaygroundKeyGate, SaaSApp.Api.Services.Playground.PlaygroundKeyGate>();
+// Sandbox/Live rule for keys: Live keys only for a paid App.
+builder.Services.AddSingleton<SaaSApp.Api.Services.Playground.IPlaygroundPlanGate, SaaSApp.Api.Services.Playground.PlaygroundPlanGate>();
 builder.Services.AddSingleton(sp => new SaaSApp.Api.Services.Playground.PlaygroundRateLimiter(sp.GetRequiredService<IConfiguration>()));
 // MCP keys (ezm_…): the MCP branch of the key middleware, MCP settings and session routes (docs/architecture/mcp-server-design.md).
 builder.Services.AddMcpAccess(builder.Configuration);
@@ -92,6 +96,8 @@ builder.Services.AddScoped<SaaSApp.Api.Services.Brevo.BrevoQueue>();
 builder.Services.AddScoped<SaaSApp.Api.Services.Brevo.TenantSubscriptionService>();
 builder.Services.Configure<SaaSApp.Api.Services.Sandbox.SandboxOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.Sandbox.SandboxOptions.SectionName));
 builder.Services.AddScoped<SaaSApp.Api.Services.Sandbox.SandboxService>();
+// Background work (SLA, retention, email pickup, reports, agent jobs) skips tenants whose trial has ended.
+builder.Services.Replace(ServiceDescriptor.Scoped<SaaSApp.MultiTenancy.ITenantLockCheck, SaaSApp.Api.Services.Sandbox.SandboxTenantLockCheck>());
 builder.Services.AddScoped<SaaSApp.Api.Services.Sandbox.CreateSandboxJob>();
 builder.Services.AddScoped<SaaSApp.Api.Services.Sandbox.GoLiveJob>();
 builder.Services.AddScoped<SaaSApp.Api.Services.Sandbox.ITenantPlanProvider, SaaSApp.Api.Services.Sandbox.LicenseTenantPlanProvider>();
@@ -177,6 +183,8 @@ builder.Services.AddSingleton<SaaSApp.Api.ErrorCapture.PostHogErrorReporter>();
 builder.Services.AddSingleton<SaaSApp.Api.ErrorCapture.IErrorReporter>(
     sp => sp.GetRequiredService<SaaSApp.Api.ErrorCapture.PostHogErrorReporter>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SaaSApp.Api.ErrorCapture.PostHogErrorReporter>());
+// Copies usernames to catalog.UserTenants once after start, for sign-in by username.
+builder.Services.AddHostedService<SaaSApp.Api.Services.UserTenantLoginNameBackfillService>();
 builder.Services.AddScoped<SupportTicketStore>();
 builder.Services.AddScoped<AgentActivityStore>();
 builder.Services.AddScoped<LoginHistoryStore>();
@@ -199,6 +207,17 @@ builder.Services.AddScoped<IWorkflowAttachmentSignService>(sp => sp.GetRequiredS
 builder.Services.AddScoped<SaaSApp.Workflow.Application.Contracts.IWorkflowAttachmentSignGate>(sp => sp.GetRequiredService<WorkflowAttachmentEditService>());
 builder.Services.AddScoped<SaaSApp.Workflow.Application.Contracts.IWorkflowAttachmentPdfConversionService, WorkflowAttachmentPdfConversionService>();
 builder.Services.AddMemoryCache();
+// Data Protection keys (they encrypt authenticator secrets) live in the catalog database, under one fixed app name,
+// so every instance and every redeploy reads the same keys. Without this each container makes new keys on start
+// and the secrets saved before can no longer be read (POST /api/auth/2fa/complete failed with a 500).
+var dataProtection = builder.Services.AddDataProtection().SetApplicationName("ezofis-api");
+var dataProtectionConnection = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? builder.Configuration.GetConnectionString("CatalogConnection");
+if (!string.IsNullOrWhiteSpace(dataProtectionConnection))
+{
+    var keyRepository = new CatalogDataProtectionKeyRepository(dataProtectionConnection);
+    dataProtection.AddKeyManagementOptions(options => options.XmlRepository = keyRepository);
+}
 var redisConnectionString = builder.Configuration.GetConnectionString("Redis");
 if (!string.IsNullOrWhiteSpace(redisConnectionString))
 {

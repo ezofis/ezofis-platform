@@ -165,10 +165,11 @@ def make_search_repo_metadata_handler(tenant_pools: Any, catalog_store: Any = No
         specific_id: str = "",
         workspace_id: str = "",
         limit: int = 20,
+        hydrate: bool = True,
     ) -> list[dict[str, Any]]:
         db = await acquire(tenant_id)
         hits = await search_document_metadata(
-            db, query, specific_id=specific_id, workspace_id=workspace_id, limit=limit
+            db, query, specific_id=specific_id, workspace_id=workspace_id, limit=limit, hydrate_tickets=hydrate
         )
         hits = await drop_deleted_document_hits(db, hits)
         return [h.model_dump() for h in hits]

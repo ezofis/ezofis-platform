@@ -6,6 +6,7 @@ import {
 import { ensureStartAndEndNodes } from '@/services/ai/workflowConfig'
 import useWorkflowStore from '../stores/useWorkflowStore'
 import { serializeBusinessHours } from './businessHours'
+import { EMPTY_MULTI_FORM, serializeMultiFormSettings } from './multiForm'
 import { NODE_TOOL_TYPE, normalizeNodeToolType } from './nodeToolTypes'
 import { resolvePoSource } from './poSourceConfig'
 import { serializeSlaSettings } from './slaSettings'
@@ -75,6 +76,9 @@ const mapToolTypeToLegacyType = (
 
 export const exportWorkflow = (nodes: Node[], edges: Edge[]) => {
   const storeState = useWorkflowStore.getState()
+  const multiFormJson = serializeMultiFormSettings(
+    storeState.multiForm ?? EMPTY_MULTI_FORM,
+  )
 
   const rawBlocks = nodes.map((node, index) => {
     const data = (node.data || {}) as any
@@ -534,6 +538,7 @@ export const exportWorkflow = (nodes: Node[], edges: Edge[]) => {
         isStageBased: hasSelectedStages ? 1 : 0,
         kanbanSettings: storeState.kanbanSettings || [],
         linkMasterFormId: 0,
+        ...(multiFormJson ? { multiForm: multiFormJson } : {}),
         name: storeState.workflowName,
         ocr: {
           credit: 0,
@@ -542,6 +547,7 @@ export const exportWorkflow = (nodes: Node[], edges: Edge[]) => {
         previewValues: storeState.previewValues,
         processNumberPrefix: JSON.stringify(storeState.prefixSegments),
         requestTabs: storeState.requestTabs || [],
+        // One title field from the main form; saving drops older multi-field titles.
         requestTitleField: storeState.requestTitleField,
         scheduleReport: {},
         // Saved as typed; empty falls back to the name's first word.

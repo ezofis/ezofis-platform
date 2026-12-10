@@ -1,3 +1,4 @@
+using SaaSApp.Workflow.Application.Forms;
 using System.Text.Json;
 using MediatR;
 using Microsoft.Extensions.Logging;
@@ -30,6 +31,9 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
     private readonly IWorkflowConditionRouter _conditionRouter;
     private readonly IWorkflowConnectorRunner _connectorRunner;
     private readonly IWorkflowDynamicAssigneeService _dynamicAssignees;
+    private readonly IWorkflowJsonStorageService? _workflowJson;
+    private readonly IWorkflowInstanceFormStore? _instanceForms;
+    private readonly IFormJsonStorageService? _formJsons;
     private readonly ILogger<StartWorkflowCommandHandler> _logger;
 
     public StartWorkflowCommandHandler(
@@ -53,8 +57,14 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
         IWorkflowDynamicAssigneeService dynamicAssignees,
         ILogger<StartWorkflowCommandHandler> logger,
         IAgentJobClient? agentJobClient = null,
-        SaaSApp.SharedKernel.Billing.ICreditGate? creditGate = null)
+        SaaSApp.SharedKernel.Billing.ICreditGate? creditGate = null,
+        IWorkflowJsonStorageService? workflowJson = null,
+        IWorkflowInstanceFormStore? instanceForms = null,
+        IFormJsonStorageService? formJsons = null)
     {
+        _workflowJson = workflowJson;
+        _instanceForms = instanceForms;
+        _formJsons = formJsons;
         _creditGate = creditGate;
         _dynamicAssignees = dynamicAssignees;
         _repository = repository;
@@ -97,6 +107,9 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
         if (workflow.Status != WorkflowStatus.Active)
             throw new InvalidOperationException("Only active workflows can be started.");
 
+        // Multi-form workflows: check the forms the requester filled before a request number is used.
+        var multiFormRows = await PrepareMultiFormRowsAsync(workflow.Id, request.Forms, cancellationToken);
+
         // MJB file start (no mail): store under monitor/Ramco_mjb, open the ticket, queue classification.
         // The mail starter calls start again without the file, so this branch does not run twice.
         if (MjbUsAgent.IsThisWorkflow(workflow.Id, tenantId)
@@ -126,6 +139,15 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
             workflow.Steps.OrderBy(s => s.Order).ToList(),
             request.FormDataFields,
             cancellationToken);
+
+        // Times limited to "Between two other Time fields" (e.g. a shift window).
+        if (_formJsons != null && !string.IsNullOrWhiteSpace(workflow.FormId) && request.FormDataFields is { Count: > 0 })
+        {
+            var timeError = FormTimeRangeRules.FindViolation(
+                await _formJsons.GetFormJsonAsync(workflow.FormId, cancellationToken), request.FormDataFields);
+            if (timeError != null)
+                throw new WorkflowDynamicAssignmentException(timeError);
+        }
 
         var ticketNumber = await _ticketNumbers.AllocateNextAsync(
             workflow.Id, request.FormDataFields, workflow.FormId, cancellationToken);
@@ -177,6 +199,10 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
 
         await _repository.AddInstanceAsync(instance, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        // Stored before the start moves on, so a "By forms filled" condition right after Start can read them.
+        if (multiFormRows is { Count: > 0 } && _instanceForms != null)
+            await _instanceForms.SaveAsync(workflow.Id, instance.Id, multiFormRows, userId, cancellationToken);
 
         Stream? attachmentStream = null;
         if (request.Attachment is { Content.Length: > 0 } att)
@@ -446,5 +472,55 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
         return !string.IsNullOrWhiteSpace(contentType)
             && (contentType.Contains("rfc822", StringComparison.OrdinalIgnoreCase)
                 || contentType.Equals("message/rfc822", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// The connected forms to store for a new multi-form request, in the workflow's tab order: one row per form,
+    /// filled or not. Null for one-form workflows. Throws <see cref="WorkflowMultiFormSelectionException"/> when the
+    /// requester's choice breaks the workflow's settings.
+    /// </summary>
+    private async Task<IReadOnlyList<WorkflowInstanceFormWrite>?> PrepareMultiFormRowsAsync(
+        Guid workflowId,
+        IReadOnlyList<WorkflowInstanceFormWrite>? submitted,
+        CancellationToken cancellationToken)
+    {
+        if (_workflowJson == null)
+            return null;
+
+        var json = await _workflowJson.GetWorkflowJsonAsync(workflowId, cancellationToken);
+        var settings = WorkflowMultiForm.ReadSettings(json);
+        if (!settings.Enabled)
+            return null;
+
+        submitted ??= [];
+        var filledIds = submitted.Where(f => f.Filled).Select(f => f.FormId).ToList();
+        if (WorkflowMultiForm.ValidateStartSelection(settings, filledIds) is { } error)
+            throw new WorkflowMultiFormSelectionException(error);
+
+        return settings.Forms
+            .Select(form =>
+            {
+                var sent = submitted.FirstOrDefault(f => WorkflowMultiForm.SameId(f.FormId, form.FormId));
+                return sent is { Filled: true }
+                    ? new WorkflowInstanceFormWrite(form.FormId, true, NormalizeValues(sent.ValuesJson))
+                    : new WorkflowInstanceFormWrite(form.FormId, false, "{}");
+            })
+            .ToList();
+    }
+
+    /// <summary>Values must be a JSON object; anything else is stored as an empty object.</summary>
+    private static string NormalizeValues(string? valuesJson)
+    {
+        if (string.IsNullOrWhiteSpace(valuesJson))
+            return "{}";
+        try
+        {
+            using var doc = JsonDocument.Parse(valuesJson);
+            return doc.RootElement.ValueKind == JsonValueKind.Object ? doc.RootElement.GetRawText() : "{}";
+        }
+        catch (JsonException)
+        {
+            return "{}";
+        }
     }
 }

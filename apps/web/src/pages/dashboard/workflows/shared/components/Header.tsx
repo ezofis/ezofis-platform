@@ -28,6 +28,7 @@ import { getDashboardData, getDashboardInsights } from '@/api/v6/dashboard'
 import showToast from '@/components/base/toast/showToast'
 import CustomFilter from '@/components/common/CustomFilter'
 import { SkeletonCard } from '@/components/common/skeletons'
+import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import useDashboardStore from '@/pages/dashboard/stores/useDashboardStore'
 import { TODAY } from '@/pages/dashboard/utils/dashboardData'
 import cn from '@/utils/cn'
@@ -106,7 +107,12 @@ const CHART_COLORS = [
   '#847C93',
 ]
 
-export default function DashboardCharts() {
+/** `workflowId`: the selected workflow; the API then counts only that workflow's invoices. */
+export default function DashboardCharts({
+  workflowId,
+}: {
+  workflowId?: string
+}) {
   const { t } = useLingui()
   const {
     currency,
@@ -216,11 +222,15 @@ export default function DashboardCharts() {
   // API response storage
   const [dashboardData, setDashboardData] = React.useState<any>(null)
   const [isFetching, setIsFetching] = React.useState(true)
+  // The last load failed: the banner says so instead of "Loading..." forever.
+  const [loadFailed, setLoadFailed] = React.useState(false)
   // Skeletons only on the very first load; later filter changes keep the old numbers on screen.
   const _isLoading = isFetching && !dashboardData
   // AI insights arrive after the numbers (the language-model call is slow)
   const [insightsList, setInsightsList] = React.useState<string[]>([])
   const [isInsightsLoading, setIsInsightsLoading] = React.useState(true)
+  // Trial ended (view only): AI insights use credits and the API refuses them, so they are not asked for.
+  const viewOnly = useIsViewOnly()
   // Bumped by the refresh icon to re-run the fetch with the same filters
   const [refreshKey, setRefreshKey] = React.useState(0)
 
@@ -329,6 +339,7 @@ export default function DashboardCharts() {
 
     const fetchData = async () => {
       setIsFetching(true)
+      setLoadFailed(false)
       const payload: any = {
         forceRefresh: refreshKey > 0,
         includeInsights: false,
@@ -387,20 +398,30 @@ export default function DashboardCharts() {
         payload.poAmountTier = cleanPoAmount
       }
 
-      // Insights run in parallel, so a slow language model never delays the numbers.
-      setIsInsightsLoading(true)
-      const insightsPayload = { ...payload, includeInvoiceDetails: false }
-      getDashboardInsights(insightsPayload).then((r) => {
-        if (!isMounted) return
-        setInsightsList(r.data)
-        setIsInsightsLoading(false)
-      })
+      // Without it the API adds up every workflow's agent data.
+      if (workflowId) payload.workflowId = workflowId
 
-      const res = await getDashboardData(payload)
+      // Insights run in parallel, so a slow language model never delays the numbers.
+      if (viewOnly) {
+        setInsightsList([])
+        setIsInsightsLoading(false)
+      } else {
+        setIsInsightsLoading(true)
+        const insightsPayload = { ...payload, includeInvoiceDetails: false }
+        getDashboardInsights(insightsPayload).then((r) => {
+          if (!isMounted) return
+          setInsightsList(r.data)
+          setIsInsightsLoading(false)
+        })
+      }
+
+      // View only (trial ended): read the same numbers by GET, which the trial lock lets through.
+      const res = await getDashboardData(payload, { read: viewOnly })
 
       if (!isMounted) return
 
-      if (res.data) {
+      // A failed load still carries data: [] (truthy): check the error first.
+      if (!res.error && res.data) {
         const rawData: any = res.data
         const data: any = Array.isArray(rawData)
           ? rawData.length > 0
@@ -448,10 +469,13 @@ export default function DashboardCharts() {
         })
       } else {
         console.error(res.error)
-        showToast({
-          message: res.error || t`Failed to load dashboard data`,
-          variant: 'error',
-        })
+        setLoadFailed(true)
+        // View only (trial ended): no error note; the banner shows the numbers could not load.
+        if (!viewOnly)
+          showToast({
+            message: res.error || t`Failed to load dashboard data`,
+            variant: 'error',
+          })
       }
       setIsFetching(false)
     }
@@ -470,6 +494,8 @@ export default function DashboardCharts() {
     requestStatus,
     poAmountTier,
     refreshKey,
+    viewOnly,
+    workflowId,
   ])
 
   const filteredInvoices = React.useMemo(() => {
@@ -853,7 +879,7 @@ export default function DashboardCharts() {
   }
 
   return (
-    <div className='flex flex-col gap-4 px-4 pt-3 pb-6'>
+    <div className='@container flex flex-col gap-4 px-4 pt-3 pb-6'>
       {/* 1. QUICK FILTERS ROW */}
       <CustomFilter
         filters={filtersProp}
@@ -903,7 +929,9 @@ export default function DashboardCharts() {
           </h2>
           <div className='mt-1 font-inter text-11 text-text-muted'>
             {formatContextLabel(dashboardData?.header?.contextLabel) ||
-              t`Loading...`}
+              (loadFailed && !isFetching
+                ? t`Couldn't load the numbers. Try again later.`
+                : t`Loading...`)}
           </div>
         </div>
         <div className='relative z-10 flex flex-wrap items-center gap-6'>
@@ -973,9 +1001,9 @@ export default function DashboardCharts() {
         <div className='absolute -top-12 -right-12 h-48 w-48 rounded-full bg-primary-3/20 blur-xl' />
       </div>
 
-      {/* 3. KPI STRIP */}
+      {/* 3. KPI STRIP: columns follow the space the strip has (sidebar and Ask AI take some), not the window. */}
       {isCommandCenterExpanded && (
-        <div className='animate-in fade-in grid grid-cols-1 gap-4 duration-300 sm:grid-cols-2 md:grid-cols-6'>
+        <div className='animate-in fade-in grid grid-cols-1 gap-4 duration-300 @sm:grid-cols-2 @2xl:grid-cols-3 @6xl:grid-cols-6'>
           {_isLoading
             ? Array.from({ length: 6 }).map((_, idx) => (
                 <div
@@ -1021,10 +1049,10 @@ export default function DashboardCharts() {
                     <div className='mt-1.5 font-poppins text-18 font-semibold text-text-primary'>
                       {kpi.displayValue}
                     </div>
-                    <div className='mt-2 flex items-center gap-1.5 text-11 font-semibold'>
+                    <div className='mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-11 font-semibold'>
                       <span
                         className={cn(
-                          'rounded px-1.5 py-0.5',
+                          'rounded px-1.5 py-0.5 whitespace-nowrap',
                           config.isGood
                             ? 'bg-success-light text-success'
                             : 'bg-red-2 text-red-11',
@@ -1033,7 +1061,7 @@ export default function DashboardCharts() {
                         {trendVal}
                       </span>
                       {vsLabel && (
-                        <span className='font-inter font-normal text-text-muted'>
+                        <span className='font-inter font-normal whitespace-nowrap text-text-muted'>
                           {vsLabel}
                         </span>
                       )}
@@ -1155,10 +1183,12 @@ export default function DashboardCharts() {
                       {t`Auto-updates with your filters — the ledger's margin notes`}
                     </div>
                   </div>
-                  <span className='text-10 flex items-center gap-1.5 rounded-full border border-orange-4 bg-transparent px-2 py-0.5 font-semibold text-orange-11'>
-                    <span className='h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-orange-9' />
-                    LIVE
-                  </span>
+                  {!viewOnly && (
+                    <span className='text-10 flex items-center gap-1.5 rounded-full border border-orange-4 bg-transparent px-2 py-0.5 font-semibold text-orange-11'>
+                      <span className='h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-orange-9' />
+                      LIVE
+                    </span>
+                  )}
                 </div>
                 {isInsightsLoading ? (
                   <div className='flex flex-col gap-3 py-2'>
@@ -1183,7 +1213,9 @@ export default function DashboardCharts() {
                   </ul>
                 ) : (
                   <div className='py-6 text-center text-12 text-text-muted'>
-                    No insights available
+                    {viewOnly
+                      ? t`AI insights are paused until you upgrade.`
+                      : 'No insights available'}
                   </div>
                 )}
               </div>
@@ -2009,10 +2041,12 @@ export default function DashboardCharts() {
                       {t`Auto-updates with your filters — the ledger's margin notes`}
                     </div>
                   </div>
-                  <span className='text-10 flex items-center gap-1.5 rounded-full border border-orange-9 bg-transparent px-2 py-0.5 font-semibold text-orange-9'>
-                    <span className='h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-orange-9' />
-                    LIVE
-                  </span>
+                  {!viewOnly && (
+                    <span className='text-10 flex items-center gap-1.5 rounded-full border border-orange-9 bg-transparent px-2 py-0.5 font-semibold text-orange-9'>
+                      <span className='h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-orange-9' />
+                      LIVE
+                    </span>
+                  )}
                 </div>
                 {isInsightsLoading ? (
                   <div className='flex flex-col gap-3 py-2'>
@@ -2037,7 +2071,9 @@ export default function DashboardCharts() {
                   </ul>
                 ) : (
                   <div className='py-6 text-center text-12 text-text-muted'>
-                    No insights available
+                    {viewOnly
+                      ? t`AI insights are paused until you upgrade.`
+                      : 'No insights available'}
                   </div>
                 )}
               </div>

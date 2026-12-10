@@ -102,7 +102,7 @@ async def test_editor_view_has_every_section_and_an_etag(c, pool):
     assert v["etag"].startswith("v1-") and v["pending_draft"] is False and v["head"]["state"] == "published" and v["head"]["live"] is True
     assert v["save"] == {"evaluation_gate": False, "source": "server", "mode": "live", "tenant_value": None, "server_default": False,
                          "gate_off_for_agent": True, "gate_scope": "default"}
-    assert v["writable_sections"] == ["instructions", "skills", "rules", "checks", "formula_tools", "limits", "starter_update"]
+    assert v["writable_sections"] == ["instructions", "skills", "rules", "checks", "formula_tools", "output", "limits", "starter_update"]
     s = v["sections"]
     assert s["instructions"]["text"] == "You qualify requests.\nBe brief."
     assert [x["name"] for x in s["skills"]] == ["tone", "edge-cases"] and s["skills"][1]["mode"] == "on_demand"
@@ -119,6 +119,15 @@ async def test_editor_view_has_every_section_and_an_etag(c, pool):
 async def test_view_shape_equals_the_contract_fixture(c, pool):
     await make_live(pool)
     assert shape(await view(c)) == shape(json.loads((FIX / "draft.get.json").read_text()))
+
+
+async def test_a_chat_agent_can_be_stored_and_has_chat_settings(c, pool):
+    await make_live(pool, definition_dict=toy(kind="chat", chat={"max_follow_ups": 2}))
+    v = await view(c)
+    assert v["agent"]["kind"] == "chat" and v["sections"]["chat"] == {"max_follow_ups": 2} and "chat" in v["writable_sections"]
+    r = await put(c, "chat", {"max_follow_ups": 5}, v["etag"])
+    assert r.status_code == 200, r.text
+    assert (await view(c))["sections"]["chat"] == {"max_follow_ups": 5}
 
 
 # ------------------------------------------------------------------------------------------------------------ concurrency
@@ -179,7 +188,7 @@ async def test_on_demand_skill_without_the_load_tool_is_refused_in_plain_words(c
 async def test_read_only_sections_cannot_be_saved(c, pool):
     await make_live(pool)
     etag = (await view(c))["etag"]
-    for section in ("knowledge", "tables", "tools", "output"):
+    for section in ("knowledge", "tables", "tools", "records"):
         r = await put(c, section, [], etag)
         assert r.status_code == 422 and r.json()["detail"]["error"] == "section_read_only", section
     assert (await put(c, "nope", [], etag)).status_code == 404
@@ -362,6 +371,22 @@ async def test_rollback_with_an_open_draft_needs_the_discard_flag(c, pool):
     assert r.status_code == 200 and r.json()["version"]["number"] == 3
     after = await view(c)
     assert after["pending_draft"] is False and after["sections"]["instructions"]["text"].startswith("You qualify")
+
+
+async def test_discarding_a_draft_that_has_runs_removes_them_with_it(c, pool):
+    """A Try it or evaluation run points at the draft's version row; deleting only the row failed with a foreign-key error."""
+    await make_live(pool)
+    v = await view(c)
+    await put(c, "instructions", "Live two.", v["etag"])
+    await c.put(base() + "/settings", json={"evaluation_gate": True}, headers=hdr())
+    d = await put(c, "instructions", "Waiting draft.", (await view(c))["etag"])
+    draft_id = await pool.fetchval("SELECT id FROM agents.agent_version WHERE state = 'draft' ORDER BY created_at DESC LIMIT 1")
+    await pool.execute("INSERT INTO agents.run (tenant_id, agent_version_id, status, started_at) VALUES ($1, $2::uuid, 'running', now())", A, draft_id)
+    r = await c.post(base() + "/rollback", json={"version": 1, "etag": d.json()["etag"], "discard_pending_draft": True}, headers=hdr())
+    assert r.status_code == 200 and r.json()["version"]["number"] == 3
+    assert await pool.fetchval("SELECT count(*) FROM agents.agent_version WHERE id = $1::uuid", draft_id) == 0
+    assert await pool.fetchval("SELECT count(*) FROM agents.run WHERE agent_version_id = $1::uuid", draft_id) == 0
+    assert (await view(c))["pending_draft"] is False
 
 
 # ------------------------------------------------------------------------------------------------------------------ audit

@@ -19,6 +19,8 @@ const FormTypeBadge = ({ type }: Props) => {
         return 'indigo'
       case 'MASTER':
         return 'violet'
+      case 'EXTRA':
+        return 'teal'
       case 'SLA':
         return 'orange'
       default:
@@ -40,6 +42,8 @@ const FormTypeBadge = ({ type }: Props) => {
         return 'Document Form'
       case 'MASTER':
         return 'Master'
+      case 'EXTRA':
+        return 'Sub Form'
       default:
         return str
     }

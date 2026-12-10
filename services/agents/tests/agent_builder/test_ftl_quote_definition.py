@@ -20,6 +20,7 @@ from app.agent_builder.contracts import ValidationContext  # noqa: E402
 from app.agent_builder.definition import definition_from_dict, load_definition  # noqa: E402
 from app.agent_builder.validators.adapter import CelValidator  # noqa: E402
 from app.agent_builder.validators.integration import check_definition_validators  # noqa: E402
+from app.agent_builder.validators.schema_info import strip_computed_schema  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[4]
 TABLES = {"ftl-price-book", "ftl-freight", "ftl-recommendations"}
@@ -113,6 +114,7 @@ def valid_output() -> dict[str, Any]:
         "outcome": "QUOTED", "quotes": [q1, quote(2), quote(3)], "quote_1_total": q1["total"], "estimate_number": "", "ship_to_place": "mississauga",
         "header": {"company_name": "Example Elevator Co", "contact": "Pat Example", "email": "pat@example.com", "phone": "416-555-0100", "date": "2026-11-01",
                    "billing_address": "", "shipping_address": "10 Example Street, Toronto", "invoice_type": "", "payment_terms": ""},
+        "unit_groups": [{"name": "all units", "result": "quoted", "door_sides": 1, "page": 1, "reason": "The request covers it."}],
         "hold_items": [{"item": "Car safeties", "reason": "Never auto-quoted", "rule_ids": ["RT-014"], "level": "HOLD", "needed": "Speed, load, rail type, Fmax, linkage"},
                        {"item": "Car doors - default adaptor priced", "reason": "Existing OEM not stated", "rule_ids": ["DOOR-006"], "level": "REVIEW", "needed": "Confirm the existing car-door OEM"}],
         "estimator_alignment": {"aligned": True, "items": [
@@ -200,7 +202,7 @@ def test_directory_loader_is_stable_and_rejects_duplicates(tmp_path):
     assert a == b
     assert load_definition(builtin_definition_text("ftl-quote")).to_dict() == definition().to_dict()  # the text the import recipe will store
     ids = [v["id"] for v in a["validators"]]
-    assert len(ids) == len(set(ids)) and all(re.match(r"^Q[1-6]-[A-Z0-9-]+$", i) for i in ids)
+    assert len(ids) == len(set(ids)) and all(re.match(r"^Q[1-7]-[A-Z0-9-]+$", i) for i in ids)
     # a duplicate validator id across two files is refused
     d = tmp_path / "x"
     (d / "validators").mkdir(parents=True)
@@ -229,12 +231,78 @@ async def test_valid_output_passes_every_validator_and_computed_fields_agree():
     assert (await V.finalized(done))["release_status"] == "REVIEW"  # a flagged Quote 1 line (the default adaptor) cannot auto-release
     for l in done["quotes"][0]["lines"]:
         l["needs_engineering_review"] = False
+    assert (await V.finalized(done))["release_status"] == "REVIEW"  # default adaptor: the platform puts the flag and DOOR-006 item back
+    done["car_door_decision"] = "panel_adaptor"
     assert (await V.finalized(done))["release_status"] == "CLEAR"
     fin = await V.finalized(out)
     assert fin["release_reasons"] == ["Car safeties - Never auto-quoted", "Car doors - default adaptor priced - Existing OEM not stated",
                                       "Line SGV2(1S)_PANEL_ADAPTOR_GAL42_LH cannot auto-release."]
     done["hold_items"] = [{**out["hold_items"][0], "level": "REVIEW"}]
     assert (await V.finalized(done))["release_status"] == "REVIEW"
+
+
+@pytest.mark.parametrize("sent", [None, True, False])
+async def test_aligned_is_set_by_the_platform_from_the_alignment_items(sent):
+    # The model kept getting this flag wrong (Q1-ALIGNED-FLAG used up the repairs): it is computed, whatever the model sends.
+    s = definition().output.json_schema["properties"]["estimator_alignment"]
+    assert s["properties"]["aligned"].get("computed") and "aligned" not in s["required"]
+    out = valid_output()
+    if sent is None:
+        del out["estimator_alignment"]["aligned"]
+    else:
+        out["estimator_alignment"]["aligned"] = sent
+    done = await V.finalized(out)
+    assert done["estimator_alignment"]["aligned"] is True  # one item quoted, one held: none dropped
+    assert "Q1-ALIGNED-FLAG" not in await V.errors(done)
+
+    out["estimator_alignment"]["items"][1].update(result="dropped")
+    done = await V.finalized(out)
+    assert done["estimator_alignment"]["aligned"] is False
+    assert "Q1-ALIGNED-FLAG" not in await V.errors(done)
+
+
+async def test_default_adaptor_flag_note_and_hold_are_added_by_the_platform():
+    """DOOR-006: with car_door_decision default_adaptor the platform flags every panel adaptor line, writes the DEFAULT note on an
+    empty one and adds the REVIEW hold item, so Q5-DEFAULT-ADAPTOR and Q5-FLAG-NOTE never cost a repair. It only adds."""
+    s = definition().output.json_schema["properties"]
+    ln = s["quotes"]["items"]["properties"]["lines"]["items"]
+    assert {"needs_engineering_review", "note"} <= set(ln["required"]) and "hold_items" in definition().output.json_schema["required"]  # model input, adjusted
+    contract = strip_computed_schema(definition().output.json_schema)["properties"]
+    assert "hold_items" in contract and "needs_engineering_review" in contract["quotes"]["items"]["properties"]["lines"]["items"]["properties"]
+
+    out = valid_output()
+    adaptor = out["quotes"][0]["lines"][1]
+    adaptor.update(needs_engineering_review=False, note="")
+    out["hold_items"] = [h for h in out["hold_items"] if "DOOR-006" not in h["rule_ids"]]
+    assert {"Q5-DEFAULT-ADAPTOR"} <= set(await V.errors(out))  # the check itself still catches it
+    done = await V.finalized(out)
+    a = done["quotes"][0]["lines"][1]
+    assert a["needs_engineering_review"] is True and a["note"].startswith("DEFAULT adaptor per FTL")
+    added = [h for h in done["hold_items"] if "DOOR-006" in h["rule_ids"]]
+    assert len(added) == 1 and added[0]["level"] == "REVIEW" and added[0]["needed"]
+    assert await V.errors(done) == []
+    assert any(r.startswith("Car doors - default adaptor priced") for r in done["release_reasons"])
+    assert [l["needs_engineering_review"] for l in done["quotes"][0]["lines"] if l["category"] != "panel_adaptor"] == [False] * 4
+
+    again = await V.finalized(done)  # nothing is added twice
+    assert again["hold_items"] == done["hold_items"]
+    mine = await V.finalized(valid_output())  # the model's own note and hold item are kept
+    assert mine["quotes"][0]["lines"][1]["note"] == valid_output()["quotes"][0]["lines"][1]["note"]
+    assert mine["hold_items"] == valid_output()["hold_items"]
+
+    flagged = valid_output()
+    flagged["quotes"][0]["lines"][2].update(needs_engineering_review=True, note="Hand not stated")
+    assert (await V.finalized(flagged))["quotes"][0]["lines"][2]["needs_engineering_review"] is True  # another flag stays
+
+
+async def test_no_adaptor_additions_when_the_decision_is_not_default_adaptor():
+    out = valid_output()
+    out["car_door_decision"] = "panel_adaptor"
+    out["quotes"][0]["lines"][1].update(needs_engineering_review=False, note="")
+    out["hold_items"] = out["hold_items"][:1]
+    done = await V.finalized(out)
+    assert done["quotes"][0]["lines"][1]["needs_engineering_review"] is False and done["quotes"][0]["lines"][1]["note"] == ""
+    assert done["hold_items"] == out["hold_items"]
 
 
 async def test_nested_computed_fields_replace_the_models_figures():
@@ -368,6 +436,9 @@ CASES = {  # validator id -> (mutation of the valid output, [ids that must fail]
     "Q5-COMPARE-REMOVED": (_after_q2(_set(["compare", 0, "removed"], [])), ["Q5-COMPARE-REMOVED"]),
     "Q6-ADAPTOR-PER-OPERATOR": (_replace_lines([BASE[0], BASE[2], RESTRICTOR, BASE[4]]), ["Q6-ADAPTOR-PER-OPERATOR", "Q5-DEFAULT-ADAPTOR"][:1]),
     "Q6-DECISION-MATCHES-LINES": (_set(["car_door_decision"], "universal_doors"), ["Q6-DECISION-MATCHES-LINES"]),
+    "Q7-UNITS-LISTED": (_set(["unit_groups"], []), ["Q7-UNITS-LISTED"]),
+    "Q7-UNITS-REASON": (_set(["unit_groups", 0, "reason"], ""), ["Q7-UNITS-REASON"]),
+    "Q7-UNITS-DOOR-SIDES": (_set(["unit_groups", 0, "door_sides"], 2), ["Q7-UNITS-DOOR-SIDES"]),
     "Q4-NO-TBD": (_set(["header", "company_name"], "TBD"), ["Q4-NO-TBD"]),
     "Q4-REMARKS-STANDARD": (lambda o: o["quotes"][0].update(remarks=""), []),  # severity warn: checked in its own test
 }

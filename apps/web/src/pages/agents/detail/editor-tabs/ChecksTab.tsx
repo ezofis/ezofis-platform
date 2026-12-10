@@ -13,18 +13,23 @@ import type { AgentTabProps } from '../tabs'
 export default function ChecksTab({ slug }: AgentTabProps) {
   const { t } = useLingui()
   const [node, setNode] = useState(() => createAgentNode(slug))
+  const [count, setCount] = useState<number | null>(null)
+  const status =
+    count === null ? undefined : count === 0 ? t`None yet` : t`${count} on`
   return (
     <SettingCard
-      description={t`What a good answer looks like. Checks change the agent for every workflow that uses it. Making a warning stricter for one step is set in that workflow step.`}
+      description={t`What a good answer looks like. Changes apply to every workflow that uses this agent.`}
       icon='lucide:shield-check'
       iconClassName='text-green-10'
-      title={t`Checks`}
+      status={status}
+      title={t`Guardrails`}
     >
       <AgentChecksEditor
         agent={node}
         nodeSeverity={false}
         slug={slug}
         update={setNode}
+        onCountChange={setCount}
       />
     </SettingCard>
   )

@@ -225,7 +225,7 @@ describe('table editor', () => {
 })
 
 describe('tables section', () => {
-  it('creates a table from pasted sheet text and opens it', async () => {
+  it('creates a table from cells pasted into it and opens it', async () => {
     api.overview.mockResolvedValue(overview({ tables: [] }))
     api.createTable.mockResolvedValue({
       etag: 'r1',
@@ -238,21 +238,24 @@ describe('tables section', () => {
     fireEvent.click(screen.getByText('Tables'))
     fireEvent.click(await screen.findByTestId('table-new'))
     fireEvent.change(screen.getByTestId('new-table-name'), {
-      target: { value: 'book' },
+      target: { value: 'price book' },
     })
-    fireEvent.click(screen.getByLabelText('From a sheet'))
-    fireEvent.change(screen.getByTestId('new-table-text'), {
-      target: { value: 'Code\tPrice\nA1\t5' },
+    fireEvent.paste(screen.getByTestId('new-cell-0-0'), {
+      clipboardData: { getData: () => 'Code\tPrice\n007\t5' },
     })
     fireEvent.click(screen.getByTestId('new-table-create'))
     await waitFor(() =>
       expect(api.createTable).toHaveBeenCalledWith('toy', {
+        columns: [
+          { name: 'Code', type: 'text' },
+          { name: 'Price', type: 'money' },
+        ],
         key_columns: ['Code'],
-        name: 'book',
-        text: 'Code\tPrice\nA1\t5',
+        name: 'price-book',
+        rows: [{ Code: '007', Price: '5' }],
       }),
     )
-    expect(await screen.findByTestId('agent-table-editor-book')).toBeTruthy()
+    expect(await screen.findByTestId('agent-table-editor-price-book')).toBeTruthy()
   })
 })
 

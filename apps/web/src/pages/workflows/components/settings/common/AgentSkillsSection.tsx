@@ -20,6 +20,9 @@ interface Props {
   onSkills: (items: AgentTextItem[]) => void
 }
 
+const countStatus = (n: number, one: string, many: string, none: string) =>
+  n === 0 ? none : `${n} ${n === 1 ? one : many}`
+
 /** "Skill" section: Skills (how-tos) and Rules (must-do / must-not-do). */
 export default function AgentSkillsSection({
   disabledReason,
@@ -55,9 +58,15 @@ export default function AgentSkillsSection({
         ) : (
           <>
             <SettingCard
-              description={t`How-tos the agent can follow. Changes apply to every workflow that uses this agent.`}
+              description={t`A skill handles one special case, with its own steps.`}
               icon='lucide:wand-sparkles'
               title={t`Skills`}
+              status={countStatus(
+                skills.length,
+                t`skill`,
+                t`skills`,
+                t`None yet`,
+              )}
             >
               <AgentTextList items={skills} kind='skill' onChange={onSkills} />
             </SettingCard>
@@ -65,6 +74,7 @@ export default function AgentSkillsSection({
               description={t`Short must-do and must-not-do statements.`}
               icon='lucide:list-checks'
               iconClassName='text-orange-10'
+              status={countStatus(rules.length, t`rule`, t`rules`, t`None yet`)}
               title={t`Rules`}
             >
               <AgentTextList items={rules} kind='rule' onChange={onRules} />

@@ -441,7 +441,7 @@ public class AgentBuilderControllerTests
     {
         var client = new RecordingClient();
         var controller = Controller(client, new FakeAuthorizer(true));
-        foreach (var section in new[] { "knowledge", "tables", "tools", "output" })
+        foreach (var section in new[] { "knowledge", "tables", "tools", "records" })
             Assert.Equal(422, StatusOf(await controller.DraftSectionPut("ftl-qualify", section, new(Json("[]"), null, "v1-a"), default)));
         Assert.Equal(404, StatusOf(await controller.DraftSectionPut("ftl-qualify", "nope", new(Json("[]"), null, "v1-a"), default)));
         Assert.Equal(404, StatusOf(await controller.DraftSectionPut("Bad Slug!", "skills", new(Json("[]"), null, "v1-a"), default)));
@@ -567,6 +567,15 @@ public class AgentBuilderControllerTests
     }
 
     [Fact]
+    public void DraftRollbackRequest_ReadsTheSnakeCaseDiscardFlagTheEditorAndMcpSend()
+    {
+        var request = JsonSerializer.Deserialize<AgentBuilderController.DraftRollbackRequest>(
+            "{\"version\":8,\"etag\":\"v2-a\",\"discard_pending_draft\":true}", new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Equal(8, request!.Version);
+        Assert.True(request.DiscardPendingDraft);
+    }
+
+    [Fact]
     public async Task DraftSettings_NeedManage_AndOnlyTakeTrueFalseOrNull()
     {
         var client = new RecordingClient();
@@ -622,6 +631,38 @@ public class AgentBuilderControllerTests
         Assert.Equal("Triage", items[0].GetProperty("node_name").GetString());
         Assert.Equal("pinned", items[1].GetProperty("version_policy").GetString());
         Assert.Equal(3, items[1].GetProperty("pinned_version").GetInt32());
+    }
+
+    [Fact]
+    public async Task DraftGet_CountsAWorkflowWhoseConversationalFormNamesTheAgent()
+    {
+        var chat = SaaSApp.Workflow.Domain.Entities.Workflow.Create(Tenant, "Purchase chat", null, SaaSApp.Workflow.Domain.Enums.TriggerType.Manual, UserId);
+        var plainForm = SaaSApp.Workflow.Domain.Entities.Workflow.Create(Tenant, "Classic form", null, SaaSApp.Workflow.Domain.Enums.TriggerType.Manual, UserId);
+        var broken = SaaSApp.Workflow.Domain.Entities.Workflow.Create(Tenant, "Broken form", null, SaaSApp.Workflow.Domain.Enums.TriggerType.Manual, UserId);
+        chat.SetInitiateLinks(null, "chat", UserId);
+        plainForm.SetInitiateLinks(null, "classic", UserId);
+        broken.SetInitiateLinks(null, "broken", UserId);
+        var form = (string layout) => "{\"settings\":{\"general\":{\"layout\":\"" + layout + "\",\"chatAgent\":\"Purchase-Chat\"}}}";
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection()
+            .AddSingleton(StubProxy.Create<IWorkflowRepository>((name, _) => name == "ListAsync"
+                ? Task.FromResult<IReadOnlyList<SaaSApp.Workflow.Domain.Entities.Workflow>>(new[] { broken, chat, plainForm }) : throw new NotSupportedException(name)))
+            .AddSingleton(StubProxy.Create<IWorkflowJsonStorageService>((name, _) => name == "GetWorkflowJsonAsync"
+                ? Task.FromResult<string?>("{\"Blocks\":[]}") : throw new NotSupportedException(name)))
+            .AddSingleton(StubProxy.Create<IFormJsonStorageService>((_, args) => (string)args[0]! switch
+            {
+                "chat" => Task.FromResult<string?>(form("CONVERSATIONAL")),
+                "classic" => Task.FromResult<string?>(form("CLASSIC")),
+                _ => throw new InvalidOperationException("storage down"),
+            }))
+            .BuildServiceProvider();
+        var client = new RecordingClient { Respond = _ => new AgentBuilderReply(200, "{\"etag\":\"v1-aa\"}") };
+        var content = Assert.IsType<ContentResult>(await Controller(client, new FakeAuthorizer(false, "edit"), services: services).DraftGet("purchase-chat", default));
+        using var doc = JsonDocument.Parse(content.Content!);
+        var used = doc.RootElement.GetProperty("used_by");
+        Assert.Equal(1, used.GetProperty("count").GetInt32());
+        var item = Assert.Single(used.GetProperty("items").EnumerateArray());
+        Assert.Equal("Purchase chat", item.GetProperty("workflow_name").GetString());
+        Assert.Equal("Conversational form", item.GetProperty("node_name").GetString());
     }
 
     [Fact]

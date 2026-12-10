@@ -19,3 +19,25 @@ def test_top_level_value_wins_and_missing_stays_none():
 
 def test_a_declared_fields_path_still_works():
     assert select_fields(_definition("fields.email_body"), {"fields": {"email_body": "x"}}) == {"fields.email_body": "x"}
+
+
+QUALIFY = '{"decision": "qualify", "project_type": "modernization",\n "matched_items": [{"item": "Door operator", "category": "door_operator"}]}'
+
+
+def test_a_dotted_input_typed_under_its_own_name_reaches_the_agent():
+    # Try it sends the "Steps qualify" box as {"steps.qualify": ...}: a flat key, not steps -> qualify.
+    out = select_fields(_definition("email", "steps.qualify"), {"fields": {"email": "hi", "steps.qualify": QUALIFY}})
+    assert out["email"] == "hi"
+    assert out["steps.qualify"] == {"decision": "qualify", "project_type": "modernization",
+                                    "matched_items": [{"item": "Door operator", "category": "door_operator"}]}
+
+
+def test_typed_json_text_is_read_as_data_and_other_text_stays_text():
+    d = _definition("a", "b", "c", "d")
+    out = select_fields(d, {"fields": {"a": "[1, 2]", "b": "{not json", "c": "plain text", "d": "\"quoted\""}})
+    assert out == {"a": [1, 2], "b": "{not json", "c": "plain text", "d": "\"quoted\""}
+
+
+def test_real_nested_input_wins_over_a_typed_value():
+    inputs = {"steps": {"qualify": {"decision": "disqualify"}}, "fields": {"steps.qualify": QUALIFY}}
+    assert select_fields(_definition("steps.qualify"), inputs) == {"steps.qualify": {"decision": "disqualify"}}

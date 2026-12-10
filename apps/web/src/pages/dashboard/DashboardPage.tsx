@@ -1,4 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
+import { useNavigate } from '@tanstack/react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import React, { useEffect, useState } from 'react'
 import type { Option } from '@/types/option'
@@ -7,6 +8,7 @@ import { getRepositorys } from '@/api/v6/folder/folder'
 import workflowsApiV6 from '@/api/v6/workflows'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
+import EmptyState from '@/components/base/EmptyState'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import Skeleton from '@/components/base/Skeleton'
 import showToast from '@/components/base/toast/showToast'
@@ -47,6 +49,7 @@ const isAccountsPayableName = (label: string) => {
 
 const DashboardPage = () => {
   const { t } = useLingui()
+  const navigate = useNavigate()
   const session = authUserStore((state) => state.session)
   const user = authUserStore((state) => state.user)
 
@@ -79,6 +82,7 @@ const DashboardPage = () => {
   )
   const [selectedSourceId, setSelectedSourceId] = useState('')
   const [isLoadingRepos, setIsLoadingRepos] = useState(false)
+  const [sourcesLoaded, setSourcesLoaded] = useState(false)
   const [savedHtmlHeader, setSavedHtmlHeader] =
     useState<SavedHtmlHeaderActions | null>(null)
   const [dashboardSharedEmails, setDashboardSharedEmails] = useState<string[]>(
@@ -150,7 +154,8 @@ const DashboardPage = () => {
           })
           .filter((opt: any) => Boolean(opt.value && opt.label))
 
-        const mapped = [...repoOptions, ...workflowOptions]
+        // Workflows first, then folders.
+        const mapped = [...workflowOptions, ...repoOptions]
         if (!active) return
         setSourceOptions(mapped)
 
@@ -180,7 +185,10 @@ const DashboardPage = () => {
       } catch (err) {
         console.error('Failed to load dashboard sources:', err)
       } finally {
-        if (active) setIsLoadingRepos(false)
+        if (active) {
+          setIsLoadingRepos(false)
+          setSourcesLoaded(true)
+        }
       }
     }
     void loadSources()
@@ -247,23 +255,32 @@ const DashboardPage = () => {
 
   // Default AP command center is for the Accounts Payable workflow only.
   // A repository with the same name uses the repository dashboard.
+  // With no workflow or folder yet, the AP page shows only while AP is being set up or still pending (its intro).
+  // Once AP setup is put off there is nothing to chart, so the empty dashboard below shows instead.
   const isApDashboard =
+    isSetupStarted ||
     (isWorkflowSource && isAccountsPayableName(selectedName)) ||
-    (!selectedSource && (!repositoryId || repositoryId === 'ap'))
+    (!selectedSource &&
+      !isApSetUpCompleted &&
+      (!repositoryId || repositoryId === 'ap'))
+  const hasNoDashboard = !selectedSource && !isApDashboard
 
   const isCustomerDocuments =
+    !hasNoDashboard &&
     !isWorkflowSource &&
     (!activeRepositoryId || selectedName.toLowerCase() === 'customer documents')
-  const displayTitle =
-    selectedSource?.label || selectedName || t`Accounts Payable Automation`
+  const displayTitle = hasNoDashboard
+    ? t`Dashboard`
+    : selectedSource?.label || selectedName || t`Accounts Payable Automation`
 
-  const displayDescription =
-    selectedSource?.description ||
-    (isApDashboard
-      ? t`Connect email, ERP, and storage to start invoice processing.`
-      : isWorkflowSource
-        ? t`Workflow document processing and automation`
-        : t`Manage repository files and document automation`)
+  const displayDescription = hasNoDashboard
+    ? t`Your dashboards show here once you have a workflow or a folder.`
+    : selectedSource?.description ||
+      (isApDashboard
+        ? t`Connect email, ERP, and storage to start invoice processing.`
+        : isWorkflowSource
+          ? t`Workflow document processing and automation`
+          : t`Manage repository files and document automation`)
 
   if (isActivatingAutomation) {
     return (
@@ -437,11 +454,34 @@ const DashboardPage = () => {
                   'flex h-full flex-col',
               )}
             >
-              {isApDashboard ? (
+              {hasNoDashboard ? (
+                sourcesLoaded ? (
+                  <div className='flex justify-center px-4 py-16'>
+                    <EmptyState
+                      description={t`Create a workflow or a folder to start working. Its dashboard shows here.`}
+                      icon='lucide:layout-dashboard'
+                      primaryActionIcon='lucide:plus'
+                      primaryActionLabel={t`Create workflow`}
+                      secondaryActionLabel={t`Go to Folders`}
+                      title={t`No dashboards yet`}
+                      onPrimaryAction={() =>
+                        void navigate({ to: '/workflows' })
+                      }
+                      onSecondaryAction={() =>
+                        void navigate({ to: '/folders' })
+                      }
+                    />
+                  </div>
+                ) : (
+                  <div className='p-4'>
+                    <SkeletonCard height='h-64' />
+                  </div>
+                )
+              ) : isApDashboard ? (
                 <>
                   {isApSetUpCompleted && !isSetupStarted && (
                     <AnimateSlideUp delay={0.1}>
-                      <DashboardCharts />
+                      <DashboardCharts workflowId={activeWorkflowId} />
                     </AnimateSlideUp>
                   )}
                   <AccountsPayable />

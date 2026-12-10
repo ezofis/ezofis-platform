@@ -472,8 +472,14 @@ const QuestionSettings = ({
   }
 
   const logicRules = activeQuestion.settings.logic || []
+  // A rule can only check a field that holds an answer.
   const logicFieldOptions = allQuestions
-    .filter((q) => q?.id && q.id !== activeQuestion.id)
+    .filter(
+      (q) =>
+        q?.id &&
+        q.id !== activeQuestion.id &&
+        !MASTER_NON_VALUE_TYPES.includes(q.type),
+    )
     .map((q) => ({ id: q.id, name: q.label || 'Untitled Field' }))
 
   const nonFillableFieldTypes = [
@@ -549,6 +555,19 @@ const QuestionSettings = ({
       .filter((r) => r.fieldId === activeQuestion.id)
       .map((rule) => ({ panelId: p.id, rule })),
   )
+  // "Show these fields or panels" targets. Panels after the first can be
+  // shown too (the rule engine never hides the first panel).
+  const showRuleTargets: Option[] = [
+    ...panels.slice(1).map((p, i) => ({
+      description: 'Panel',
+      id: p.id,
+      name: p.settings?.title || `Section ${i + 2}`,
+    })),
+    // Dividers are lines, not something worth showing on a rule.
+    ...allQuestions
+      .filter((q) => q.id !== activeQuestion.id && q.type !== 'DIVIDER')
+      .map((q) => ({ id: q.id, name: q.label || q.id })),
+  ]
   const panelActionOptions = [
     { id: 'SHOW', name: 'Show' },
     { id: 'HIDE', name: 'Hide' },
@@ -622,6 +641,11 @@ const QuestionSettings = ({
   const isCalculated = activeQuestion.type === 'CALCULATED'
   const isCountryCode = activeQuestion.type === 'COUNTRY_CODE'
   const isDivider = activeQuestion.type === 'DIVIDER'
+  // Layout-only fields show text but take no input: no placeholder or
+  // starting value.
+  const isLayoutOnly = ['DIVIDER', 'HEADING', 'LABEL', 'PARAGRAPH'].includes(
+    activeQuestion.type,
+  )
   const isPassword = activeQuestion.type === 'PASSWORD'
   const isFileUpload =
     activeQuestion.type === 'FILE_UPLOAD' ||
@@ -721,6 +745,10 @@ const QuestionSettings = ({
     { id: 'CUSTOM', name: 'A fixed date' },
     { id: 'TODAY', name: "Today's date" },
     { id: 'PARENT_FIELD', name: 'Copy from another field' },
+    {
+      id: 'SHIFT_DATE',
+      name: 'Shift date (yesterday for an overnight shift before it ends)',
+    },
   ]
 
   const dateLimitOptions = [
@@ -741,7 +769,28 @@ const QuestionSettings = ({
     { id: 'MIN_TIME', name: 'Minimum Time (Current)' },
     { id: 'MAX_TIME', name: 'Maximum Time (Current)' },
     { id: 'RANGE', name: 'Select Time Range' },
+    { id: 'FROM_FIELDS', name: 'Between two other Time fields' },
   ]
+  // Time fields that can bound another field ("Shift Start" / "Shift End",
+  // usually filled from a master table).
+  const otherTimeFieldOptions: Option[] = allQuestions
+    .filter((q) => q.id !== activeQuestion.id && q.type === 'TIME')
+    .map((q) => ({ id: q.id, name: q.label || q.id }))
+  const pickTimeField = (key: string, group: 'specific' | 'validation') => (
+    <InputSelect
+      options={otherTimeFieldOptions}
+      placeholder='Select a Time field'
+      searchable
+      value={
+        otherTimeFieldOptions.find(
+          (o) =>
+            o.id ===
+            (activeQuestion.settings[group] as Record<string, unknown>)?.[key],
+        ) || null
+      }
+      onChange={(val) => updateNested(group, { [key]: val ? val.id : '' })}
+    />
+  )
 
   const timeFormatOptions = [
     { label: '12 Hour', value: '12' },
@@ -1179,7 +1228,7 @@ const QuestionSettings = ({
             </button>
           </Tooltip>
 
-          {!isCalculated && (
+          {!isCalculated && !isLayoutOnly && (
             <InputText
               description='Grey example text shown inside an empty box.'
               label='Placeholder text'
@@ -1207,7 +1256,8 @@ const QuestionSettings = ({
             !isDate &&
             !isDateTime &&
             !isSelect &&
-            !isCalculated && (
+            !isCalculated &&
+            !isLayoutOnly && (
               <InputText
                 description='What this field shows when the form first opens.'
                 label='Starting value'
@@ -3330,6 +3380,24 @@ const QuestionSettings = ({
                     </SettingRow>
 
                     {activeQuestion.settings.specific.dateDefaultValueType ===
+                      'SHIFT_DATE' && (
+                      <div className='grid grid-cols-2 gap-2 rounded-lg border border-gray-3 bg-surface p-3'>
+                        <SettingRow
+                          help='The Time field holding when the shift starts.'
+                          label='Shift start'
+                        >
+                          {pickTimeField('shiftStartFieldId', 'specific')}
+                        </SettingRow>
+                        <SettingRow
+                          help='The Time field holding when the shift ends.'
+                          label='Shift end'
+                        >
+                          {pickTimeField('shiftEndFieldId', 'specific')}
+                        </SettingRow>
+                      </div>
+                    )}
+
+                    {activeQuestion.settings.specific.dateDefaultValueType ===
                       'CUSTOM' && (
                       <div className='rounded-lg border border-gray-3 bg-surface p-3'>
                         <label className={settingLabelClass}>
@@ -3477,6 +3545,16 @@ const QuestionSettings = ({
                   title='Allow more than one file'
                   onChange={(v) =>
                     updateNested('specific', { allowMultipleFiles: v })
+                  }
+                />
+                <SettingSwitchRow
+                  help='Show a small preview of an uploaded image, and a larger one on hover.'
+                  title='Show image thumbnails'
+                  checked={Boolean(
+                    activeQuestion.settings.specific.showImageThumbnails,
+                  )}
+                  onChange={(v) =>
+                    updateNested('specific', { showImageThumbnails: v })
                   }
                 />
                 <SettingSwitchRow
@@ -4776,13 +4854,10 @@ const QuestionSettings = ({
                       </div>
                       <InputSwitch
                         checked={
-                          activeQuestion.settings.validation
-                            .isCalculationEnabled !== false
+                          activeQuestion.settings.specific.liveFormula !== false
                         }
                         onChange={(checked) =>
-                          updateNested('validation', {
-                            isCalculationEnabled: checked,
-                          })
+                          updateNested('specific', { liveFormula: checked })
                         }
                       />
                     </div>
@@ -4955,8 +5030,8 @@ const QuestionSettings = ({
                     'MIN_DATE' && (
                     <div className='grid grid-cols-2 items-end gap-3'>
                       <SettingRow
-                        help='How many years from the current year. Use a negative number for before now.'
-                        label='Years from now'
+                        help='How many days from today. Use a negative number for before today.'
+                        label='Days from today'
                       >
                         <NumberInput
                           placeholder='0'
@@ -4980,8 +5055,8 @@ const QuestionSettings = ({
                     'MAX_DATE' && (
                     <div className='grid grid-cols-2 items-end gap-3'>
                       <SettingRow
-                        help='How many years from the current year. Use a negative number for before now.'
-                        label='Years from now'
+                        help='1 allows today and tomorrow only. 0 or a negative number only sets the latest date; past dates stay open.'
+                        label='Days from today'
                       >
                         <NumberInput
                           placeholder='0'
@@ -5114,6 +5189,24 @@ const QuestionSettings = ({
                       <div className='pb-2 text-11 text-gray-9'>
                         Current time is default max.
                       </div>
+                    </div>
+                  )}
+
+                  {activeQuestion.settings.validation.timeLimitType ===
+                    'FROM_FIELDS' && (
+                    <div className='grid grid-cols-2 gap-2 rounded-lg border border-gray-3 bg-surface p-3'>
+                      <SettingRow
+                        help='The earliest time comes from this field. A range that ends before it starts runs overnight.'
+                        label='Earliest time from'
+                      >
+                        {pickTimeField('timeRangeStartFieldId', 'validation')}
+                      </SettingRow>
+                      <SettingRow
+                        help='The latest time comes from this field.'
+                        label='Latest time from'
+                      >
+                        {pickTimeField('timeRangeEndFieldId', 'validation')}
+                      </SettingRow>
                     </div>
                   )}
 
@@ -5945,27 +6038,15 @@ const QuestionSettings = ({
                             />
                           )}
                           <SettingRow
-                            help='These fields appear when the rule matches.'
-                            label='Show these fields:'
+                            help='These fields and panels appear when the rule matches.'
+                            label='Show these fields or panels:'
                           >
                             <InputSelectMultiple
-                              placeholder='Select controls to show'
-                              options={allQuestions
-                                .filter((q) => q.id !== activeQuestion.id)
-                                .map((q) => ({
-                                  id: q.id,
-                                  name: q.label || q.id,
-                                }))}
-                              value={allQuestions
-                                .filter(
-                                  (q) =>
-                                    q.id !== activeQuestion.id &&
-                                    (rule.controls || []).includes(q.id),
-                                )
-                                .map((q) => ({
-                                  id: q.id,
-                                  name: q.label || q.id,
-                                }))}
+                              options={showRuleTargets}
+                              placeholder='Select fields or panels to show'
+                              value={showRuleTargets.filter((o) =>
+                                (rule.controls || []).includes(String(o.id)),
+                              )}
                               onChange={(vals) => {
                                 const current = [
                                   ...(activeQuestion.settings.validation

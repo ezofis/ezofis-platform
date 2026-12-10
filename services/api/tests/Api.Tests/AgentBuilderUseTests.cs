@@ -131,6 +131,12 @@ public sealed class AgentBuilderUseTests
         }
     }
 
+    private sealed class ChatForm(string stored) : IFormJsonStorageService
+    {
+        public Task SaveFormJsonAsync(string formId, string json, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<string?> GetFormJsonAsync(string formId, CancellationToken cancellationToken = default) => Task.FromResult<string?>(stored);
+    }
+
     private sealed class FakeMapper : IAgentOutputMapper
     {
         public Task<AgentMapResult> BuildAsync(AgentMapRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -398,6 +404,25 @@ public sealed class AgentBuilderUseTests
         Assert.True(steps[1].GetProperty("workflowLive").GetBoolean());
         Assert.Equal(AgentUseBuilder.CopySlug(Slug, wf), steps[1].GetProperty("copySlug").GetString());
         Assert.Equal("latest", steps[0].GetProperty("versionPolicy").GetString());
+    }
+
+    [Fact]
+    public async Task Where_used_lists_a_workflow_whose_conversational_form_names_the_agent()
+    {
+        var store = new FakeStore();
+        var (wf, formId) = SeedWorkflow(store, live: true);
+        store.Workflows[wf] = store.Workflows[wf] with { FormId = formId };
+        var forms = new ChatForm("{\"settings\":{\"general\":{\"layout\":\"CONVERSATIONAL\",\"chatAgent\":\"" + Slug + "\"}}}");
+        var services = new ServiceCollection().AddSingleton<IAgentUseWorkflowStore>(store).AddSingleton<IFormJsonStorageService>(forms).BuildServiceProvider();
+        var controller = Controller(AgentsClient(), new FakeAuthorizer(false, "view"), services: services);
+
+        var body = Body(await controller.UseWhereUsed(Slug, default));
+
+        Assert.Equal(1, body.GetProperty("count").GetInt32());
+        var row = Assert.Single(body.GetProperty("steps").EnumerateArray());
+        Assert.Equal("Conversational form", row.GetProperty("stepName").GetString());
+        Assert.True(row.GetProperty("workflowLive").GetBoolean());
+        Assert.Equal("latest", row.GetProperty("versionPolicy").GetString());
     }
 
     [Fact]

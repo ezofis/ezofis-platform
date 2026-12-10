@@ -31,6 +31,15 @@ def test_scenario_2_wrong_total_breaks_arithmetic():
     assert not S.score_quote(EXP, quote_actual(LINES, total=1.0))["arith_consistent"]
 
 
+def test_the_tax_rate_comes_from_the_case_and_there_is_none_built_in():
+    quote = {"line_items": [{"product_code": "A", "qty": 1, "unit_price": 1000}], "subtotal": 1000.0, "hst": 120.0, "total": 1120.0}
+    assert S.tax_rate_of({"tax_rate": 0.12}) == S.Decimal("0.12")
+    assert S.tax_rate_of({"subtotal": 2000.0, "freight": 375.0, "hst": 308.75}) == S.Decimal("0.13")
+    assert S.tax_rate_of({"lines": []}) is None
+    for expected, ok in (({"tax_rate": 0.12}, True), ({"tax_rate": 0.13}, False), ({}, True)):  # no rate: only the sums are checked
+        assert S.score_quote(expected, quote)["arith_consistent"] is ok, expected
+
+
 def test_scenario_3_qualify_label_vs_needs_review():
     m = S.score_qualifier({"decision": "qualify"}, {"Qualify": "Needs Review"})
     assert m["decision_match"] is False and m["review_outcome"] is True and m["hard_reversal"] is False
@@ -246,3 +255,17 @@ def test_run_variation_without_repeats_is_just_counts():
 def test_run_variation_line_sets():
     v = S.run_variation({"a": [{"lines": {"X": 1.0}}, {"lines": {"X": 2.0}}], "b": [{"lines": {"X": 1.0}}, {"lines": {"X": 1.0}}]})
     assert v["line_set_unstable_case_rate"] == 0.5
+
+
+@pytest.mark.parametrize("expected", [{"decision": "QUOTED"}, {"outcome": "QUOTED"}])
+def test_an_agent_that_answers_with_outcome_is_scored_on_it(expected):
+    ev = S.evaluate_qualifier(expected, {"outcome": "QUOTED", "quotes": []})
+    assert ev.metrics["decision_match"] is True
+    miss = S.evaluate_qualifier(expected, {"outcome": "NO_QUOTE"})
+    assert miss.metrics["decision_match"] is False
+    assert miss.details["decision"] == {"expected": "quoted", "actual": "no_quote"}
+
+
+def test_decision_wins_over_outcome():
+    assert S.decision_value({"decision": "approve", "outcome": "other"}) == "approve"
+    assert S.decision_value(None) is None

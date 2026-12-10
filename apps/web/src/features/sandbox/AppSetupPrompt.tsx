@@ -10,7 +10,11 @@ import useDmsSetupStore from '@/pages/dashboard/workflows/document-repository/st
 import authUserStore from '@/stores/authUserStore'
 import { isStaffPath } from '@/utils/staffRoutes'
 import { setupModeOf, shouldAskFirstSetup } from './firstSetup'
-import { postponeFirstSetup, startFirstSetup } from './firstSetupActions'
+import {
+  laterLandingPath,
+  postponeFirstSetup,
+  startFirstSetup,
+} from './firstSetupActions'
 import useSandboxStore from './useSandboxStore'
 
 /**
@@ -57,6 +61,7 @@ const AppSetupPrompt = () => {
           : t`You can set up Accounts Payable anytime from Setup guide.`,
       variant: 'success',
     })
+    void navigate({ to: laterLandingPath(choice) })
   }
 
   const now = async () => {
@@ -67,10 +72,11 @@ const AppSetupPrompt = () => {
   }
 
   return (
-    <Modal opened={visible} width={480} onClose={() => void later()}>
+    <Modal opened={visible} width={540} onClose={() => void later()}>
       <div className='sbx-fcard sbx-confirm sbx-prompt'>
         <div className='sbx-confirm-ic'>
           <Icon
+            className='size-8'
             name={
               choice === 'dms' ? 'lucide:folder-cog' : 'tabler:file-invoice'
             }
@@ -83,8 +89,8 @@ const AppSetupPrompt = () => {
         </h3>
         <p>
           {choice === 'dms'
-            ? t`Start using EZOFIS right away, or set up your first folder now. You can always do it later.`
-            : t`Start using EZOFIS right away, or set up Accounts Payable now with your own invoices and PO data. You can always do it later.`}
+            ? t`Start using EZOFIS right away, or set up your first folder now.`
+            : t`Start using EZOFIS right away, or set up Accounts Payable now with your own invoices and PO data.`}
         </p>
         <div className='sbx-confirm-acts'>
           <Button
@@ -107,6 +113,10 @@ const AppSetupPrompt = () => {
             onClick={() => void now()}
           />
         </div>
+        <p className='sbx-prompt-note'>
+          <Icon className='size-3.5' name='lucide:clock' />
+          {t`You can always do it later.`}
+        </p>
       </div>
     </Modal>
   )

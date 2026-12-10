@@ -1,3 +1,4 @@
+import { plural } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
@@ -12,8 +13,10 @@ import {
 } from '@/api/v6/agentEvaluation'
 import { readinessKey } from '@/api/v6/agentReadiness'
 import Button from '@/components/base/button/Button'
+import Icon from '@/components/base/icon/Icon'
 import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
 import Skeleton from '@/components/base/Skeleton'
+import AgentActivityList from '@/pages/requests/components/request/components/agent-result/AgentActivityList'
 import cn from '@/utils/cn'
 import type { AgentTabProps } from '../detail/tabs'
 import useAgentsModule from '../useAgentsModule'
@@ -132,6 +135,10 @@ export default function EvaluationTab({ slug }: AgentTabProps) {
   })
 
   const estimateCases = estimate.data?.cases ?? 0
+  const estimateCasesLabel = plural(estimateCases, {
+    other: '# cases',
+    one: '# case',
+  })
   const estimateTime = estimate.data?.timeText ?? ''
   const estimateTokensRaw = estimate.data?.admin?.tokensTypical ?? null
   const estimateTokens =
@@ -139,6 +146,9 @@ export default function EvaluationTab({ slug }: AgentTabProps) {
   const versionNumber = evaluation?.version?.number ?? 0
   const runsDone = evaluation?.progress.done ?? 0
   const runsTotal = evaluation?.progress.total ?? 0
+
+  // The run being done now: shown as the current step, so the wait looks alive even before the first run finishes.
+  const currentRun = Math.min(runsDone + 1, runsTotal)
 
   const run = (scope: Pick<EvalRunBody, 'cases' | 'sets'> = {}) =>
     start.mutate({ versionId, ...scope })
@@ -174,18 +184,33 @@ export default function EvaluationTab({ slug }: AgentTabProps) {
           </div>
         ) : (
           <>
-            <p
-              data-state={readiness.data.state}
-              data-testid='eval-gate'
-              className={cn(
-                'text-13 font-medium',
-                readiness.data.state === 'blocked'
-                  ? 'text-red-11'
-                  : 'text-green-11',
-              )}
-            >
-              {readiness.data.headline}
-            </p>
+            <div className='flex items-center gap-2'>
+              <Icon
+                className={cn(
+                  'size-4 shrink-0',
+                  readiness.data.state === 'blocked'
+                    ? 'text-red-11'
+                    : 'text-green-11',
+                )}
+                name={
+                  readiness.data.state === 'blocked'
+                    ? 'lucide:circle-alert'
+                    : 'lucide:circle-check'
+                }
+              />
+              <p
+                data-state={readiness.data.state}
+                data-testid='eval-gate'
+                className={cn(
+                  'text-14 font-semibold',
+                  readiness.data.state === 'blocked'
+                    ? 'text-red-11'
+                    : 'text-green-11',
+                )}
+              >
+                {readiness.data.headline}
+              </p>
+            </div>
             <EvalMeters readiness={readiness.data} />
             <p className='text-12 text-gray-10'>
               {t`The pass rules are set by an administrator in the Agent Builder settings.`}
@@ -197,18 +222,21 @@ export default function EvaluationTab({ slug }: AgentTabProps) {
       {/* Run */}
       <section
         aria-label={t`Run the evaluation`}
-        className='space-y-3 rounded-xl border border-gray-4 p-3'
+        className='space-y-3 rounded-xl border border-gray-4 bg-surface p-4'
       >
         {canEdit ? (
-          <div className='flex flex-wrap items-center gap-3'>
+          <div className='flex flex-wrap items-center gap-x-3 gap-y-2'>
             <InputSegmentedControl
+              className='w-72 max-w-full'
               options={targetOptions}
+              variant='compact'
               value={
                 targetOptions.find((o) => o.id === target) ?? targetOptions[0]
               }
               onChange={(o) => setTarget(o.id as Target)}
             />
             <Button
+              className='ml-auto'
               color='primary'
               data-testid='eval-run-all'
               icon='lucide:play'
@@ -233,10 +261,10 @@ export default function EvaluationTab({ slug }: AgentTabProps) {
             ) : null}
             {estimate.data ? (
               <span
-                className='text-12 text-gray-10'
+                className='w-full text-12 text-gray-10'
                 data-testid='eval-estimate'
               >
-                {t`${estimateCases} cases, ${estimateTime}`}
+                {`${estimateCasesLabel}, ${estimateTime}`}
                 {estimateTokens != null
                   ? ` · ${t`about ${estimateTokens} tokens (administrators only)`}`
                   : ''}
@@ -280,12 +308,12 @@ export default function EvaluationTab({ slug }: AgentTabProps) {
           <Skeleton className='h-10' />
         ) : evaluation ? (
           <div className='space-y-2' data-testid='eval-status'>
-            <div className='flex flex-wrap items-center gap-2 text-13 text-gray-12'>
+            <div className='flex flex-wrap items-center gap-2 border-t border-gray-4 pt-3 text-13 text-gray-12'>
               <span data-state={evaluation.state} data-testid='eval-state'>
                 {stateText[evaluation.state]}
               </span>
               {evaluation.version ? (
-                <span className='text-12 text-gray-10'>
+                <span className='rounded-md bg-gray-3 px-1.5 py-0.5 text-12 text-gray-11'>
                   {evaluation.version.state === 'published'
                     ? t`Published version ${versionNumber}`
                     : t`Version ${versionNumber}`}
@@ -293,10 +321,23 @@ export default function EvaluationTab({ slug }: AgentTabProps) {
               ) : null}
             </div>
             {running ? (
-              <div className='space-y-1'>
+              <div className='space-y-3'>
+                <AgentActivityList
+                  icon='lucide:clipboard-check'
+                  name={t`The evaluation`}
+                  startedAt={evaluation.startedAt}
+                  steps={[
+                    {
+                      kind: 'current',
+                      label: runsTotal
+                        ? t`Running test ${currentRun} of ${runsTotal}`
+                        : t`Getting the test cases ready`,
+                    },
+                  ]}
+                />
                 <progress
                   aria-label={t`Progress`}
-                  className='h-2 w-full overflow-hidden rounded-full bg-gray-3 [&::-moz-progress-bar]:bg-primary-9 [&::-webkit-progress-bar]:bg-gray-3 [&::-webkit-progress-value]:bg-primary-9'
+                  className='h-2 w-full animate-pulse overflow-hidden rounded-full bg-gray-3 [&::-moz-progress-bar]:bg-primary-9 [&::-webkit-progress-bar]:bg-gray-3 [&::-webkit-progress-value]:bg-primary-9'
                   data-testid='eval-progress'
                   max={100}
                   value={progressPercent(evaluation)}

@@ -24,8 +24,8 @@ import showToast from '@/components/base/toast/showToast'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import CustomFilter from '@/components/common/CustomFilter'
 import FormStatusBadge from '@/components/common/FormStatusBadge'
-import FormTypeBadge from '@/components/common/FormTypeBadge'
 import PushToAppMenuItem from '@/features/sandbox/PushToAppMenuItem'
+import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import {
   type FormType,
   useFormStore,
@@ -45,10 +45,13 @@ import Table from './components/Table'
 import { getFormRowAccess } from './utils/formAccess'
 import { isSlaForm } from './utils/slaForm'
 
+// Extra forms keep their values on the request, like workflow forms: no entries page.
 const isWorkflowForm = (item: any) =>
-  String(item?._json?.settings?.general?.type || item?.type || '')
-    .trim()
-    .toUpperCase() === 'WORKFLOW'
+  ['EXTRA', 'WORKFLOW'].includes(
+    String(item?._json?.settings?.general?.type || item?.type || '')
+      .trim()
+      .toUpperCase(),
+  )
 
 const isFormDraft = (item: any) => {
   const rawStatus =
@@ -103,6 +106,8 @@ function getStoredState() {
 
 const FormsPage = () => {
   const { t } = useLingui()
+  // Trial ended: view only, so New Form shows disabled.
+  const viewOnly = useIsViewOnly()
   const navigate = useNavigate()
   useSettingsOriginBreadcrumbs(t`Forms`)
   const queryClient = useQueryClient()
@@ -222,20 +227,47 @@ const FormsPage = () => {
             return <span className='font-medium'>{formName}</span>
           }
 
+          const formKey = String(row.uid || row.id)
+          const connected = isSlaForm(row)
+            ? (slaUsageByForm.get(formKey)?.length ?? 0)
+            : 0
+
           return (
-            <span
-              className='cursor-pointer font-medium transition-colors hover:text-gray-13 hover:underline'
-              onClick={() =>
-                navigate({
-                  params: { formId: row.uid || row.id },
-                  to: opensEntries
-                    ? '/forms/$formId/entries'
-                    : '/form-builder/$formId',
-                })
-              }
-            >
-              {formName}
-            </span>
+            <div className='flex items-center gap-1.5'>
+              <span
+                className='cursor-pointer font-medium transition-colors hover:text-gray-13 hover:underline'
+                onClick={() =>
+                  navigate({
+                    params: { formId: row.uid || row.id },
+                    to: opensEntries
+                      ? '/forms/$formId/entries'
+                      : '/form-builder/$formId',
+                  })
+                }
+              >
+                {formName}
+              </span>
+              {connected > 0 && (
+                <IconButton
+                  ariaLabel={t`Connected workflows`}
+                  color='primary'
+                  icon='lucide:workflow'
+                  size='xs'
+                  tooltip={t`Connected workflows (${connected})`}
+                  type='button'
+                  variant='ghost'
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setUsageForm({
+                      id: formKey,
+                      name: String(
+                        row._json?.settings?.general?.name || row.name || '',
+                      ),
+                    })
+                  }}
+                />
+              )}
+            </div>
           )
         },
       },
@@ -263,47 +295,6 @@ const FormsPage = () => {
               '-'}
           </span>
         ),
-      },
-      {
-        enableGrouping: true,
-        id: 'type',
-        label: t`Type`,
-        size: 140,
-        renderCell: (row: any) => {
-          const typeVal = row._json?.settings?.general?.type || row.type
-          if (!typeVal || String(typeVal).trim().toUpperCase() === 'ITEM') {
-            return null
-          }
-          const formKey = String(row.uid || row.id)
-          const connected = isSlaForm(row)
-            ? (slaUsageByForm.get(formKey)?.length ?? 0)
-            : 0
-          return (
-            <div className='flex items-center gap-1.5'>
-              <FormTypeBadge type={typeVal as Form['type']} />
-              {connected > 0 && (
-                <IconButton
-                  ariaLabel={t`Connected workflows`}
-                  color='primary'
-                  icon='lucide:workflow'
-                  size='xs'
-                  tooltip={t`Connected workflows (${connected})`}
-                  type='button'
-                  variant='ghost'
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    setUsageForm({
-                      id: formKey,
-                      name: String(
-                        row._json?.settings?.general?.name || row.name || '',
-                      ),
-                    })
-                  }}
-                />
-              )}
-            </div>
-          )
-        },
       },
       {
         id: 'createdBy',
@@ -724,6 +715,8 @@ const FormsPage = () => {
               <TableExport table={table as any} />
               <Button
                 color='primary'
+                data-view-only={viewOnly || undefined}
+                disabled={viewOnly}
                 icon='lucide:plus'
                 label={t`New Form`}
                 onClick={() => setShowAiBuilder(true)}

@@ -185,6 +185,10 @@ export const getField = (fieldType: string) => {
       v.dateLimitType = 'NONE'
       v.timeFormat = '12'
       break
+    case 'LABEL':
+      // A caption shown on the form (its name is the text); it holds no value.
+      baseField.settings.general.size = 'col-12'
+      break
     case 'PARAGRAPH':
       // Static text shown on the form; it holds no value.
       baseField.settings.general.size = 'col-12'

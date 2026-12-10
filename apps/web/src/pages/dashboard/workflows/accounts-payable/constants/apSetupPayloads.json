@@ -2974,7 +2974,7 @@
                 "optionsType": "CUSTOM",
                 "masterTable": "",
                 "masterTableColumn": "",
-                "customOptions": "Matched,Not Matched",
+                "customOptions": "Matched,Partially Matched,Not Matched,Duplicate,Non-Invoice",
                 "separateOptionsUsing": "COMMA",
                 "allowToAddNewOptions": false,
                 "optionsPerLine": 0,

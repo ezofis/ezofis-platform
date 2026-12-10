@@ -11,10 +11,6 @@ import { axiosV6 } from '../axios'
 const BASE = '/agent-builder'
 
 export interface AgentDraft extends AgentDraftContent {
-  /** Null when the server does not offer the setting. */
-  readingLimit: AgentReadingLimit | null
-  /** Null when there is no newer starter version. */
-  starterUpdate: AgentStarterUpdate | null
   /** Concurrency token to send back with every write. */
   etag: string
   /** Tenant has the optional evaluation gate: saves wait as drafts. */
@@ -24,12 +20,18 @@ export interface AgentDraft extends AgentDraftContent {
   liveVersion: number | null
   /** The newest version is a draft that is not live. */
   pendingDraft: boolean
+  /** Null when the server does not offer the setting. */
+  readingLimit: AgentReadingLimit | null
   slug: string
+  /** Null when there is no newer starter version. */
+  starterUpdate: AgentStarterUpdate | null
   tables: AgentTableInfo[]
   /** Which workflows use the agent; null when that could not be read. */
   usedBy: AgentUsage | null
   /** Sections the editor may save. */
   writable: string[]
+  /** Chat agents only: how many follow-up questions it may ask. */
+  maxFollowUps?: null | number
 }
 export interface AgentDraftContent {
   instructions: string
@@ -74,11 +76,6 @@ export interface AgentReadingLimit {
   tokens: number | null
 }
 
-export interface AgentStarterUpdate {
-  changes: string[]
-  conflicts: Array<{ path: string; shipped: string; yours: string }>
-}
-
 export interface AgentSaveIssue {
   message: string
   path?: string
@@ -96,6 +93,11 @@ export interface AgentSaveResult {
 }
 
 export type AgentSection = 'instructions' | 'rules' | 'skills'
+
+export interface AgentStarterUpdate {
+  changes: string[]
+  conflicts: Array<{ path: string; shipped: string; yours: string }>
+}
 
 export interface AgentTableInfo {
   activeRevision: number | null
@@ -260,12 +262,15 @@ export const normalizeDraft = (raw: unknown, slug: string): AgentDraft => {
     instructions: str(asRecord(sections.instructions).text),
     knowledge: allDocs,
     liveVersion: num(live.number),
+    maxFollowUps: sections.chat
+      ? Number(asRecord(sections.chat).max_follow_ups)
+      : null,
     pendingDraft: Boolean(r.pending_draft),
     readingLimit: readingLimit(sections.limits),
-    starterUpdate: starterUpdate(sections.starter_update),
     rules: normalizeTextItems(sections.rules),
     skills: normalizeTextItems(sections.skills),
     slug: str(asRecord(r.agent).slug, slug),
+    starterUpdate: starterUpdate(sections.starter_update),
     tables: docs(sections.tables),
     usedBy: usage(r.used_by),
     writable: asList(r.writable_sections).map(String),
@@ -408,7 +413,7 @@ export const agentDraftApi = {
   /** Saves one section. `unchanged` means the server found nothing to write. */
   async saveSection(
     slug: string,
-    section: AgentSection | 'limits' | 'starter_update',
+    section: AgentSection | 'chat' | 'limits' | 'output' | 'starter_update',
     value: unknown,
     etag: string,
   ): Promise<AgentSaveResult & { unchanged: boolean }> {

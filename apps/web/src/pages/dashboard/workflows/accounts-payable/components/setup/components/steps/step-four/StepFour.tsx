@@ -17,6 +17,10 @@ import { AnimateFadeIn } from '@/components/common/animations'
 import apSetupPayloads from '@/pages/dashboard/workflows/accounts-payable/constants/apSetupPayloads.json'
 import setupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import {
+  hasApInvoiceAgent,
+  toApInvoiceStep,
+} from '@/pages/dashboard/workflows/accounts-payable/utils/apInvoiceStep'
+import {
   applyEmailAgentSettings,
   mailProviderOf,
 } from '@/pages/dashboard/workflows/accounts-payable/utils/apEmailAgent'
@@ -730,7 +734,7 @@ const StepFour = () => {
       const session = authUserStore.getState().session
       const userId = session?.id || ''
 
-      const workflowPayload = applyApAgentSettings(
+      const apAgentPayload = applyApAgentSettings(
         applyEmailAgentSettings(
           replacePlaceholders(apSetupPayloads.workflowPayload, {
             folderId,
@@ -743,6 +747,16 @@ const StepFour = () => {
         erpSettings,
         masterFormId,
       )
+      // The AP step uses the AP Invoice agent when the tenant has it published; QuickBooks keeps the old AP AGENT
+      // (AP Invoice reads purchase orders from a form only), and so does a tenant without the agent.
+      const workflowPayload =
+        !usesQuickBooks && (await hasApInvoiceAgent())
+          ? toApInvoiceStep(apAgentPayload, {
+              formId,
+              formPayload,
+              masterFormId,
+            })
+          : apAgentPayload
       let createdWorkflowId: string | number = existingWorkflowId
       if (createdWorkflowId) {
         // A workflow left by an earlier run: give it this run's mail connection and ERP / PO source too.

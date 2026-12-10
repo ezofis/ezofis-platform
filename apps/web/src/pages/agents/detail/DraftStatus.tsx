@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import AgentTextDiff from '@/pages/workflows/components/settings/common/AgentTextDiff'
@@ -12,6 +12,13 @@ export function DraftBanners({ session }: { session: AgentDraftSession }) {
   const [showDiff, setShowDiff] = useState(false)
   const { editor } = session
   const { content, save, server } = editor
+  // Kept while the next save runs, so the page below does not jump up and down.
+  const fixes = useRef<string[]>([])
+  if (save.kind !== 'saving')
+    fixes.current =
+      save.kind === 'saved' && save.result.needs === 'fixes'
+        ? (save.result.problems ?? [])
+        : []
 
   if (save.kind === 'conflict') {
     const who = session.otherSaver
@@ -88,7 +95,10 @@ export function DraftBanners({ session }: { session: AgentDraftSession }) {
       </div>
     )
 
-  if (save.kind === 'saved' && save.result.needs === 'fixes')
+  if (
+    (save.kind === 'saved' && save.result.needs === 'fixes') ||
+    (save.kind === 'saving' && fixes.current.length)
+  )
     return (
       <div
         className='rounded-xl border border-orange-4 bg-orange-2 p-3 text-12 text-orange-11'
@@ -97,7 +107,7 @@ export function DraftBanners({ session }: { session: AgentDraftSession }) {
       >
         <p className='font-medium'>{t`Saved as a draft. It cannot go live until these are fixed:`}</p>
         <ul className='list-disc pl-5'>
-          {(save.result.problems ?? []).map((p) => (
+          {fixes.current.map((p) => (
             <li key={p}>{p}</li>
           ))}
         </ul>
@@ -108,16 +118,23 @@ export function DraftBanners({ session }: { session: AgentDraftSession }) {
 }
 
 /** Autosave state for the header: "Saving...", "Saved just now", "Not saved. Retry". */
-export function DraftSaveState({ session }: { session: AgentDraftSession }) {
+export function DraftSaveState({
+  quietWhenSaved,
+  session,
+}: {
+  /** Show nothing while everything is saved; only saving, unsaved and failed states appear. */
+  quietWhenSaved?: boolean
+  session: AgentDraftSession
+}) {
   const { t } = useLingui()
   const { editor } = session
   const { dirty, problems, save } = editor
   if (!editor.server) return null
   const firstProblem = problems[0] ?? ''
   const n = save.kind === 'saved' ? save.result.version : 0
-  const [text, tone]: [string, 'gray' | 'green' | 'red'] =
+  const [text, tone]: [string, 'blue' | 'green' | 'orange' | 'red'] =
     save.kind === 'saving'
-      ? [t`Saving...`, 'gray']
+      ? [t`Saving...`, 'blue']
       : save.kind === 'conflict'
         ? [t`Not saved: someone else changed this agent`, 'red']
         : save.kind === 'error'
@@ -127,24 +144,37 @@ export function DraftSaveState({ session }: { session: AgentDraftSession }) {
             : dirty && problems.length > 0
               ? [t`Not saved yet: ${firstProblem}`, 'red']
               : dirty
-                ? [t`Unsaved changes`, 'gray']
+                ? [t`Unsaved changes`, 'orange']
                 : save.kind === 'saved'
                   ? save.result.state === 'live'
                     ? [t`Saved and live (version ${n})`, 'green']
                     : [t`Saved just now (draft, version ${n})`, 'green']
-                  : [t`All changes saved`, 'gray']
+                  : [t`All changes saved`, 'green']
+
+  if (quietWhenSaved && tone === 'green') return null
 
   return (
     <span
       data-testid='agent-save-state'
       role='status'
       className={cn(
-        'inline-flex items-center gap-1.5 text-12',
+        'inline-flex items-center gap-1.5 text-12 leading-4 font-medium',
+        tone === 'blue' && 'text-primary-11',
         tone === 'green' && 'text-green-11',
+        tone === 'orange' && 'text-orange-11',
         tone === 'red' && 'text-red-11',
-        tone === 'gray' && 'text-gray-10',
       )}
     >
+      <Icon
+        className='size-3.5 shrink-0'
+        name={
+          tone === 'red'
+            ? 'lucide:circle-alert'
+            : save.kind === 'saving'
+              ? 'lucide:loader'
+              : 'lucide:circle-check'
+        }
+      />
       {text}
       {save.kind === 'error' ? (
         <button

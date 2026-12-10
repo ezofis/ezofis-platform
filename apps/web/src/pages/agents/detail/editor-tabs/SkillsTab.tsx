@@ -3,11 +3,11 @@ import AgentSkillsSection from '@/pages/workflows/components/settings/common/Age
 import type { AgentTabProps } from '../tabs'
 import { useEditState } from './editState'
 
-/** Skills and rules (saved with the shared draft), then documents and rule books. */
+/** Skills and rules (saved with the shared draft), then documents and rule books. Each is its own card. */
 export default function SkillsTab({ slug }: AgentTabProps) {
   const { disabledReason, editor, failed, status } = useEditState()
   return (
-    <div className='flex flex-col gap-1'>
+    <div className='flex flex-col gap-3'>
       <AgentSkillsSection
         disabledReason={disabledReason}
         failed={failed}

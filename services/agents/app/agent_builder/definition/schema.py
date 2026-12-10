@@ -346,12 +346,16 @@ def _resolve_schema_path(schema: dict[str, Any], dotted: str) -> bool:
     return True
 
 
+class ChatSpec(_Strict):
+    max_follow_ups: int = Field(3, ge=0, le=10)
+
+
 class AgentDefinition(_Strict):
     agent: str  # slug
     version: Optional[int] = Field(None, ge=1)
     name: Optional[str] = None
     description: str = ""
-    kind: Literal["extract", "classify", "decide", "generate"] = "extract"
+    kind: Literal["extract", "classify", "decide", "generate", "chat"] = "extract"
     model: ModelSpec = Field(default_factory=ModelSpec)
     instructions: str = Field(min_length=1)
     skills: list[Skill] = Field(default_factory=list)
@@ -375,6 +379,7 @@ class AgentDefinition(_Strict):
     validators: list[Validator] = Field(default_factory=list)
     on_failure: OnFailure = Field(default_factory=OnFailure)
     display: Optional[DisplaySpec] = None
+    chat: Optional[ChatSpec] = None  # chat agents only; None (not a default object) keeps other agents' content hash
 
     @field_validator("agent")
     @classmethod
@@ -449,6 +454,15 @@ class AgentDefinition(_Strict):
                     problems.append(f"required_tools: formula tool {rt!r} is switched off")
             elif rt not in self.tools:
                 problems.append(f"required_tools: {rt!r} is not in this agent's tools {self.tools}")
+        props = (self.output.json_schema or {}).get("properties") if isinstance(self.output.json_schema, dict) else None
+        for fname, fspec in (props or {}).items():  # output fields the platform fills from a tool's results
+            ft = fspec.get("from_tool") if isinstance(fspec, dict) else None
+            if ft is None:
+                continue
+            if not isinstance(ft, str) or ft == "submit_output" or (ft not in self.tools and ft not in {**formula, **http, **agents}):
+                problems.append(f"output field {fname!r}: from_tool {ft!r} is not one of this agent's tools")
+            elif "computed" in fspec:
+                problems.append(f"output field {fname!r}: give from_tool or computed, not both")
 
         if self.custom_tools is not None and not self.custom_tools:
             self.custom_tools = None

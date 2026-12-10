@@ -94,6 +94,10 @@
             ],
             "description": "Price-book code, or null."
           },
+          "unit_group": {
+            "type": "string",
+            "description": "name of the unit_groups entry this item is for."
+          },
           "needs_engineering_review": {
             "type": "boolean"
           },
@@ -164,6 +168,137 @@
             "path": "note",
             "label": "Note",
             "width": 15
+          }
+        ]
+      }
+    },
+    "project_type_evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "doc_id",
+        "page",
+        "quote"
+      ],
+      "description": "The words of the documents that show the project type. Required for new_construction.",
+      "properties": {
+        "doc_id": {
+          "type": "string"
+        },
+        "page": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 3,
+          "description": "The exact words from the document."
+        }
+      },
+      "x-display": {
+        "section": "Decision",
+        "order": 6,
+        "label": "Project type evidence",
+        "layout": "kv"
+      }
+    },
+    "requested_make": {
+      "type": "string",
+      "description": "One brand word: the make of the EXISTING equipment the request says it is for; '' when it does not say."
+    },
+    "unit_groups": {
+      "type": "array",
+      "description": "Every unit group the documents describe, requested or not.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "existing_equipment",
+          "door_type",
+          "entrances",
+          "doc_id",
+          "page",
+          "requested",
+          "reason"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The group as the documents name it, with its unit numbers; 'all units' when the documents do not split them."
+          },
+          "existing_equipment": {
+            "type": "string",
+            "description": "Make and model of the EXISTING door operator and car-door equipment of this group, as its schedule states it; '' when not stated."
+          },
+          "door_type": {
+            "type": "string"
+          },
+          "entrances": {
+            "type": "string",
+            "description": "Front and rear entrances as the schedule lists them."
+          },
+          "doc_id": {
+            "type": "string"
+          },
+          "page": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "requested": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no",
+              "unclear"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "description": "The words or facts that settle requested."
+          }
+        }
+      },
+      "x-display": {
+        "section": "Elevator groups",
+        "order": 1,
+        "layout": "table",
+        "label": "Elevator groups",
+        "columns": [
+          {
+            "path": "name",
+            "label": "Group"
+          },
+          {
+            "path": "requested",
+            "label": "Requested",
+            "format": "status"
+          },
+          {
+            "path": "existing_equipment",
+            "label": "Existing equipment"
+          },
+          {
+            "path": "door_type",
+            "label": "Door type"
+          },
+          {
+            "path": "entrances",
+            "label": "Entrances"
+          },
+          {
+            "path": "page",
+            "label": "Page",
+            "format": "integer"
+          },
+          {
+            "path": "reason",
+            "label": "Why"
           }
         ]
       }

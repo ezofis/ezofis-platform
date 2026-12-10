@@ -211,14 +211,14 @@ public sealed class RetentionController : ControllerBase
             try
             {
                 var draft = await _ai.DraftAsync(id, tenantId, GetUserId(), request ?? new RetentionAiDraftRequest(), cancellationToken);
-                // 1 credit once the AI answered; an unavailable AI (503 below) is free.
+                // 1 credit per 2,000 tokens once the AI answered; an unavailable AI (503 below) is free.
                 await _credits.TryConsumeAsync(
                     tenantId,
                     GetUserId(),
                     ActivityCreditTypes.RetentionActivity,
                     ActivityCreditTypes.RetentionDraftSubActivity,
                     "Retention policy AI draft",
-                    ActivityCreditTypes.DefaultCredit,
+                    draft.Usage,
                     ActivityCreditTypes.RepositoryItem(id),
                     cancellationToken);
                 return Ok(draft);

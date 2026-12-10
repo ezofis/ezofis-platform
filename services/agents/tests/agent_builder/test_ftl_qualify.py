@@ -48,7 +48,7 @@ def test_prompt_is_short_and_states_the_policy_up_front():
 
     d = F.definition()
     prompt = build_system_prompt(d, {}, {}, d.output.json_schema)
-    assert len(prompt) < 16_700  # was about 38,000 with every step and guide always on (16_000 before the message-is-not-a-request line)
+    assert len(prompt) < 19_500  # raised for the unit-groups fields and paragraph; was about 38,000 with every step and guide always on (16_000 before the message-is-not-a-request line)
     assert sum(len(s.body) for s in d.skills if s.mode == "always") < 3_000
     head = d.instructions
     assert head.index("Default: QUALIFY") < head.index("Decide in this order") < head.index("## How you work")
@@ -88,6 +88,29 @@ async def test_new_construction_must_disqualify_even_with_grounded_items():  # _
     assert await V.errors(F.output("qualify", "new_construction")) == ["FTL-NEWCON"]
     assert await V.errors(F.output("needs_review", "new_construction")) == ["FTL-NEWCON"]
     assert await V.errors(F.output("disqualify", "new_construction")) == []
+
+
+async def test_new_construction_needs_a_quote_that_does_not_say_modernization():
+    # The shortcut seen on 8 Dec: a "modernization" RFQ with unreadable attachments labelled new_construction to disqualify it.
+    assert await V.errors(F.output("disqualify", "new_construction", project_type_evidence=None)) == ["FTL-NEWCON-EVIDENCE"]
+    no_proof = F.output("disqualify", "new_construction")
+    del no_proof["project_type_evidence"]
+    assert await V.errors(no_proof) == ["FTL-NEWCON-EVIDENCE"]
+    for quote in ("Please see the tender for the 10 Example Street elevator modernization project",
+                  "MODERNISATION OF TWO PASSENGER ELEVATORS"):
+        said_modern = F.output("disqualify", "new_construction", project_type_evidence={"doc_id": "email", "page": None, "quote": quote})
+        assert await V.errors(said_modern) == ["FTL-NEWCON-EVIDENCE"], quote
+    blank_doc = F.output("disqualify", "new_construction", project_type_evidence={**F.NEWCON_EVIDENCE, "doc_id": ""})
+    assert await V.errors(blank_doc) == ["FTL-NEWCON-EVIDENCE"]
+    assert await V.errors(F.output("disqualify", "new_construction")) == []  # a PART 1 GENERAL quote is proof
+    # the other project types do not need it
+    assert await V.errors(F.output("qualify", "modernization")) == []
+    assert await V.errors(F.output("needs_review", "unknown", project_type_evidence={"doc_id": "email", "page": None, "quote": "modernization"})) == []
+
+
+def test_instructions_ask_for_proof_of_new_construction():
+    text = F.definition().instructions
+    assert "project_type_evidence" in text and "never new_construction" in text and "use unknown" in text
 
 
 async def test_unknown_project_type_settles_the_decision_by_itself():  # _enforce_unknown_project_type_needs_review
@@ -218,7 +241,8 @@ async def test_wrong_new_construction_qualify_is_repaired_with_the_rule_cited():
 async def test_stubborn_wrong_answer_goes_to_review_and_is_never_replaced_by_a_guess():
     repo, vid = await world()
     wrong = F.output("qualify", "modernization", items=[F.item("detector")])  # the Central-YMCA shape: lone detector
-    runner, _ = make_runner(repo, [submit(wrong)] * 3, validator_factory=cel_validator_factory())
+    answers = 1 + F.definition().on_failure.max_repairs  # the first answer and every repair
+    runner, _ = make_runner(repo, [submit(wrong)] * answers, validator_factory=cel_validator_factory())
     env = await runner.run_version(vid, INPUTS)
     assert env["status"] == "review" and env["outcome"] == "NEEDS_REVIEW" and env["output"] is None
     assert sorted(w["rule"] for w in env["warnings"]) == ["FTL-LONE", "FTL-ZERO"]
@@ -269,3 +293,22 @@ async def test_unknown_type_with_missing_content_must_be_needs_review_not_disqua
     assert await V.errors(review) == []
     disq = F.output("disqualify", "unknown", items=[], missing_content=True)
     assert "FTL-UNKNOWN" in await V.errors(disq)
+
+
+# -------------------------------------------------------- several unit groups
+async def test_only_the_groups_with_the_requested_make_can_be_requested():
+    def out(first: str, second: str):
+        groups = [F.group("Lobby cars", requested=first, equipment="Acme operator"), F.group("Tower cars", requested=second, equipment="Dover HD operator")]
+        items = [{**F.item(), "unit_group": "Lobby cars" if first == "yes" else "Tower cars"}]
+        return F.output(items=items, requested_make="Dover", unit_groups=groups)
+
+    assert await V.errors(out("no", "yes")) == []
+    assert await V.errors(out("yes", "no")) == ["FTL-UNITS-MAKE"]
+
+
+async def test_units_must_be_listed_items_tied_to_them_and_unclear_ones_flagged():
+    assert await V.errors(F.output(unit_groups=[])) == ["FTL-UNITS-LISTED"]
+    assert await V.errors(F.output(unit_groups=[F.group(requested="no")])) == ["FTL-UNITS-ITEM"]
+    unclear = [F.group(requested="unclear")]
+    assert await V.errors(F.output(unit_groups=unclear)) == ["FTL-UNITS-UNCLEAR"]
+    assert await V.errors(F.output(unit_groups=unclear, flags=["confirm_units"])) == []

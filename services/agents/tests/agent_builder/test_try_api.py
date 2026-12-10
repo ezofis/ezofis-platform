@@ -57,6 +57,7 @@ def test_try_draft_answers_in_plain_language_then_follows_up_and_saves_a_case(tr
     assert t["status"] == "done" and t["output"]["decision"] == "qualify" and t["summary"].startswith("The agent answered: qualify")
     assert t["turn"] == 1 and t["follow_up_allowed"] and t["checks"] and all("ok" in x and "text" in x for x in t["checks"])
     assert t["admin"]["run_id"]
+    assert t["admin"]["model"] == "tenant_default:fake" and t["admin"]["version"] == 2  # the model that ran is recorded and shown, and the version it ran
     # the run is a test run with no ticket
     run = next(iter(c.repo.runs.values()))
     assert (run.get("input_refs") or {}).get("source") == {"kind": "test", "node": "try"} and not run.get("instance_id")
@@ -163,6 +164,20 @@ def test_a_slow_turn_answers_running_and_is_read_until_done(tryc, monkeypatch):
     done = _read_until_done(c, t["session"])
     assert done["status"] == "done" and done["output"]["decision"] == "qualify" and done["turn"] == 1
     assert c.post(f"{AGENT}/draft/try/{t['session']}/save-case", json={"name": "Slow"}, headers=EDITOR).status_code == 201
+
+
+def test_a_running_turn_lists_the_steps_done_so_far(tryc, monkeypatch):
+    c = tryc()
+    _slow(monkeypatch, 30)
+    t = c.post(AGENT + "/draft/try", json={"message": "alpha request"}, headers=EDITOR).json()["try"]
+
+    async def so_far(store, session):
+        return ["Looked up the request"]
+
+    monkeypatch.setattr(try_api, "_steps_so_far", so_far)
+    read = c.get(f"{AGENT}/draft/try/{t['session']}", headers=EDITOR).json()["try"]
+    assert read["status"] == "running" and read["steps"] == ["Looked up the request"] and "admin" not in read
+    c.delete(f"{AGENT}/draft/try/{t['session']}", headers=EDITOR)
 
 
 def test_running_turns_are_limited_stoppable_and_time_bounded(tryc, monkeypatch):

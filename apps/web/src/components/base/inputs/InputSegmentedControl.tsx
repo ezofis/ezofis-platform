@@ -16,6 +16,8 @@ interface Props {
   label?: string
   /** pill (default): fully round. rounded: the workflow builder's rounded rectangle with a plain dark active label. */
   shape?: 'pill' | 'rounded'
+  /** `compact`: a small squared track with a white thumb, for settings rows. */
+  variant?: 'compact' | 'pill'
   onChange: (value: Option) => void
 }
 
@@ -25,9 +27,11 @@ export default function InputSegmentedControl({
   options,
   shape = 'pill',
   value,
+  variant = 'pill',
   onChange,
 }: Props) {
-  const rounded = shape === 'rounded'
+  const compact = variant === 'compact'
+  const rounded = !compact && shape === 'rounded'
   const activeIndex = Math.max(
     0,
     options.findIndex((opt) => String(opt.id) === String(value.id)),
@@ -46,10 +50,12 @@ export default function InputSegmentedControl({
         aria-label={label}
         role='tablist'
         className={cn(
-          'relative flex h-9 w-full items-stretch p-0.5',
-          rounded
-            ? 'rounded-[10px] bg-gray-2'
-            : 'rounded-full border border-gray-3 bg-gray-2',
+          'relative flex w-full items-stretch p-0.5',
+          compact
+            ? 'h-7 rounded-lg bg-gray-3'
+            : rounded
+              ? 'h-9 rounded-[10px] bg-gray-2'
+              : 'h-9 rounded-full border border-gray-3 bg-gray-2',
         )}
       >
         <motion.div
@@ -62,7 +68,11 @@ export default function InputSegmentedControl({
           }}
           className={cn(
             'pointer-events-none absolute inset-y-0.5 bg-surface-contrast shadow-sm',
-            rounded ? 'rounded-lg' : 'rounded-full border border-gray-3',
+            compact
+              ? 'rounded-md'
+              : rounded
+                ? 'rounded-lg'
+                : 'rounded-full border border-gray-3',
           )}
         />
 
@@ -75,13 +85,19 @@ export default function InputSegmentedControl({
               role='tab'
               type='button'
               className={cn(
-                'relative z-10 flex flex-1 items-center justify-center gap-1.5 px-2 text-[12px] font-semibold transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-primary-4',
-                rounded ? 'rounded-lg' : 'rounded-full',
+                'relative z-10 flex flex-1 items-center justify-center gap-1.5 px-2 text-[12px] transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-primary-4',
+                compact
+                  ? 'rounded-md'
+                  : rounded
+                    ? 'rounded-lg'
+                    : 'rounded-full',
                 isActive
-                  ? rounded
-                    ? 'text-gray-13'
-                    : 'text-primary-10'
-                  : 'text-gray-10 hover:text-gray-12',
+                  ? compact || rounded
+                    ? 'font-semibold text-gray-13'
+                    : 'font-semibold text-primary-10'
+                  : compact
+                    ? 'font-medium text-gray-12 hover:text-gray-13'
+                    : 'font-semibold text-gray-10 hover:text-gray-12',
               )}
               onClick={() => onChange(option)}
             >

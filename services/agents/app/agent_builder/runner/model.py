@@ -143,13 +143,15 @@ class ModelConfig:
 
 def capabilities_for(model: str, reasoning: Optional[bool] = None) -> ModelCapabilities:
     """Capabilities by model family (spike S4). Self-hosted Qwen is NOT assumed to
-    support native tool calls (nobody verified the server flags)."""
+    support native tool calls (the server needs its tool flags), except Qwen 3.5,
+    whose EZOFIS server was set up for them. A server that rejects the request
+    still moves on to the next model of the chain."""
     name = (model or "").lower().split("/")[-1]
     if reasoning is True:  # the tenant said so (custom Azure deployment names cannot be recognised)
         return ModelCapabilities(tools=True, temperature=False, seed=True, reasoning=True)
     if reasoning is None and name.startswith(("gpt-5", "gpt-6", "o1", "o3", "o4")):
         return ModelCapabilities(tools=True, temperature=False, seed=True, reasoning=True)
-    if "qwen" in name:
+    if "qwen" in name and not name.startswith("qwen3.5"):
         return ModelCapabilities(tools=False, temperature=True, seed=True)
     return ModelCapabilities()
 

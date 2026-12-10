@@ -202,3 +202,49 @@ routes:
     source: guided
     tools: [form_preview]
     safety: read
+  # DataTablesController (Settings › Tables)
+  - route: GET /api/data-tables
+    include: false
+    reason: New Settings › Tables screens; MCP tools for tables come in a later change
+  - route: POST /api/data-tables
+    include: false
+    reason: New Settings › Tables screens; MCP tools for tables come in a later change
+  - route: GET /api/data-tables/providers
+    include: false
+    reason: New Settings › Tables screens; MCP tools for tables come in a later change
+  - route: POST /api/data-tables/source-preview
+    include: false
+    reason: New Settings › Tables screens; MCP tools for tables come in a later change
+  - route: POST /api/data-tables/file-preview
+    include: false
+    reason: New Settings › Tables screens; MCP tools for tables come in a later change
+  - route: GET /api/data-tables/{id}
+    include: false
+    reason: New Settings › Tables screens; MCP tools for tables come in a later change
+  - route: PUT /api/data-tables/{id}
+    include: false
+    reason: New Settings › Tables screens; MCP tools for tables come in a later change
+  - route: DELETE /api/data-tables/{id}
+    include: false
+    reason: New Settings › Tables screens; MCP tools for tables come in a later change
+  - route: GET /api/data-tables/{id}/rows
+    include: false
+    reason: New Settings › Tables screens; MCP tools for tables come in a later change
+  - route: POST /api/data-tables/{id}/rows
+    include: false
+    reason: New Settings › Tables screens; MCP tools for tables come in a later change
+  - route: PUT /api/data-tables/{id}/rows/{rowId}
+    include: false
+    reason: New Settings › Tables screens; MCP tools for tables come in a later change
+  - route: POST /api/data-tables/{id}/rows/delete
+    include: false
+    reason: New Settings › Tables screens; MCP tools for tables come in a later change
+  - route: POST /api/data-tables/{id}/import
+    include: false
+    reason: New Settings › Tables screens; MCP tools for tables come in a later change
+  - route: POST /api/data-tables/{id}/import-file
+    include: false
+    reason: New Settings › Tables screens; MCP tools for tables come in a later change
+  - route: POST /api/data-tables/{id}/sync
+    include: false
+    reason: New Settings › Tables screens; MCP tools for tables come in a later change

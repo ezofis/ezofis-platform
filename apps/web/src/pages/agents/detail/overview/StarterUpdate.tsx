@@ -4,6 +4,7 @@ import { agentDraftApi } from '@/api/v6/agentDraft'
 import Button from '@/components/base/button/Button'
 import InputCheckbox from '@/components/base/inputs/InputCheckbox'
 import { useAgentDetail } from '../AgentDetailContext'
+import { overviewHeading, overviewSection } from './sectionStyle'
 
 /**
  * A newer version of an agent EZOFIS ships. Taking it writes a draft only; the
@@ -43,8 +44,8 @@ export default function StarterUpdate() {
   }
 
   return (
-    <section className='space-y-2' data-testid='agent-starter-update'>
-      <h3 className='text-12 font-semibold text-gray-11'>{t`Update available`}</h3>
+    <section className={overviewSection} data-testid='agent-starter-update'>
+      <h3 className={overviewHeading}>{t`Update available`}</h3>
       {update ? (
         <>
           {update.changes.length ? (
@@ -69,9 +70,7 @@ export default function StarterUpdate() {
                   label={c.path}
                   onChange={(on) =>
                     setTake((prev) =>
-                      on
-                        ? [...prev, c.path]
-                        : prev.filter((p) => p !== c.path),
+                      on ? [...prev, c.path] : prev.filter((p) => p !== c.path),
                     )
                   }
                 />

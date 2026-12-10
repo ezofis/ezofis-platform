@@ -96,7 +96,8 @@ export function getMeta(workflowId) {
       blocks, rules: wj.rules || [], previewValues: general.previewValues || [], shortName: general.shortName || '',
       requestTabs: (() => { let t = general.requestTabs; if (typeof t === 'string') { try { t = JSON.parse(t); } catch (e) { t = []; } } return (Array.isArray(t) ? t : []).map((x, i) => ({ id: String((x && x.id) || `tab-${i + 1}`), label: String((x && x.label) || '').trim(), nodeIds: Array.isArray(x && x.nodeIds) ? x.nodeIds.map(String).filter(Boolean) : [] })).filter((x) => x.label); })(),
       isStageBased: general.isStageBased === 1 || general.isStageBased === true,
-      isAP: Object.values(blocks).some((b) => b.type === 'AP_AGENT'),
+      // AP: the old AP Agent step, or an agent step that writes the AP result (AP Invoice).
+      isAP: Object.values(blocks).some((b) => b.type === 'AP_AGENT' || (String(b.type).toUpperCase() === 'AGENT' && !!(b.settings.agentNode && b.settings.agentNode.apResult && b.settings.agentNode.apResult.enabled === true))),
       steps: (w.steps || []).slice().sort((a, b) => a.order - b.order),
     };
   });

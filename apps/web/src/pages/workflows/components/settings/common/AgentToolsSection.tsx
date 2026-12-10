@@ -12,6 +12,7 @@ import IconButton from '@/components/base/button/IconButton'
 import ConfirmDialog from '@/components/base/ConfirmDialog'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
 import SettingSwitchRow from '@/components/base/inputs/SettingSwitchRow'
+import { openSettingsPage } from '@/pages/settings/helpers/settingsNavigation'
 import useAgentTools, {
   type ToolSaveOutcome,
 } from '../../../hooks/useAgentTools'
@@ -23,8 +24,12 @@ import { toolSummary } from '../../../utils/agentToolsModel'
 import AgentAskToolDialog from './AgentAskToolDialog'
 import AgentFormulaToolDialog from './AgentFormulaToolDialog'
 import AgentHttpToolDialog from './AgentHttpToolDialog'
+import { AgentEmpty, AgentLoading } from './AgentStates'
 import SettingCard from './SettingCard'
-import SettingsSection, { SectionsOpenByDefault } from './SettingsSection'
+import SettingsSection, {
+  SectionsBare,
+  SectionsOpenByDefault,
+} from './SettingsSection'
 
 interface Props {
   slug: string
@@ -71,10 +76,27 @@ export default function AgentToolsSection({ slug }: Props) {
   const agentNames = Object.fromEntries(
     (data?.editor.agents ?? []).map((a) => [a.slug, a.name]),
   )
-  const comingSoon = (data?.other_kinds ?? []).filter(
+  // The kinds without their own editor yet (MCP): shown with what to do, not as a "coming soon" label.
+  const otherKinds = (data?.other_kinds ?? []).filter(
     (o) => o.status === 'coming_soon',
   )
   const liveEnabled = data?.settings?.live_test_enabled ?? false
+  // In the Agents tabs the MCP link is a button next to the other add buttons, so the card below skips it.
+  const flat = useContext(SectionsBare)
+  const hasMcp = otherKinds.some((o) => o.kind === 'mcp')
+  const cardKinds = flat
+    ? otherKinds.filter((o) => o.kind !== 'mcp')
+    : otherKinds
+  const toolCount = data
+    ? data.formula.length + (data.http ?? []).length + (data.agent ?? []).length
+    : 0
+  const toolsStatus = !data
+    ? undefined
+    : toolCount === 0
+      ? t`None yet`
+      : toolCount === 1
+        ? t`1 tool`
+        : t`${toolCount} tools`
 
   const setSwitch = async (body: {
     allow_insecure_http?: boolean
@@ -107,32 +129,31 @@ export default function AgentToolsSection({ slug }: Props) {
         className='flex flex-col gap-2.5 py-1'
         data-testid='agent-tools-section'
       >
-        {ed.isLoading ? (
-          <p className='text-11 text-gray-9'>{t`Loading the tools...`}</p>
-        ) : null}
+        {ed.isLoading ? <AgentLoading label={t`Loading the tools...`} /> : null}
         {ed.isError ? (
           <p className='text-11 text-gray-9'>{t`Editing the tools is not available yet.`}</p>
         ) : null}
         {data ? (
           <>
             <SettingCard
-              description={t`Tools you define: small calculations, web services and other agents. The agent calls them by name, and every call shows in the run.`}
+              description={t`Actions the agent can take, like looking up live data.`}
               icon='lucide:function-square'
               iconClassName='text-green-10'
+              status={toolsStatus}
               title={t`Your tools`}
             >
               {data.formula.length +
                 (data.http ?? []).length +
                 (data.agent ?? []).length ===
               0 ? (
-                <p className='text-11 text-gray-9'>{t`No tools yet. Add one, for example a budget check that looks up a limit.`}</p>
+                <AgentEmpty icon='lucide:wrench'>{t`No tools yet. Add one, for example a budget check that looks up a limit.`}</AgentEmpty>
               ) : null}
               {data.formula.map((f) => (
                 <ToolRow
                   description={f.description}
                   enabled={f.enabled !== false}
                   key={`formula-${f.name}`}
-                  kindLabel={t`Formula`}
+                  kindLabel={t`Calculation`}
                   name={f.name}
                   required={f.required}
                   summary={toolSummary(f)}
@@ -151,7 +172,7 @@ export default function AgentToolsSection({ slug }: Props) {
                   description={h.description}
                   enabled={h.enabled !== false}
                   key={`http-${h.name}`}
-                  kindLabel={t`Web service`}
+                  kindLabel={t`HTTP call`}
                   name={h.name}
                   required={h.required}
                   summary={httpSummary(h)}
@@ -199,29 +220,43 @@ export default function AgentToolsSection({ slug }: Props) {
                 />
               ))}
               <div className='flex flex-wrap gap-2'>
-                <Button
-                  data-testid='agent-formula-add'
-                  icon='lucide:plus'
-                  label={t`Add tool`}
-                  size='sm'
-                  variant='outline'
-                  onClick={() => setEditing('new')}
-                />
                 {data.http ? (
                   <Button
+                    className='font-semibold'
+                    color='gray'
                     data-testid='agent-http-add'
-                    icon='lucide:globe'
-                    label={t`Add web service`}
+                    label={t`+ HTTP call`}
                     size='sm'
                     variant='outline'
                     onClick={() => setEditingHttp('new')}
                   />
                 ) : null}
+                {flat && hasMcp ? (
+                  <Button
+                    className='font-semibold'
+                    color='gray'
+                    data-testid='agent-mcp-add'
+                    label={t`+ From an MCP server`}
+                    size='sm'
+                    variant='outline'
+                    onClick={() => openSettingsPage('mcp')}
+                  />
+                ) : null}
+                <Button
+                  className='font-semibold'
+                  color='gray'
+                  data-testid='agent-formula-add'
+                  label={t`+ Calculation`}
+                  size='sm'
+                  variant='outline'
+                  onClick={() => setEditing('new')}
+                />
                 {data.agent ? (
                   <Button
+                    className='font-semibold'
+                    color='gray'
                     data-testid='agent-agent-add'
-                    icon='lucide:bot'
-                    label={t`Add agent tool`}
+                    label={t`+ Another agent`}
                     size='sm'
                     variant='outline'
                     onClick={() => setEditingAgent('new')}
@@ -240,10 +275,10 @@ export default function AgentToolsSection({ slug }: Props) {
 
             {data.settings ? (
               <SettingCard
-                description={t`Rules for web service tools in this account. They apply to every agent.`}
+                description={t`Rules for HTTP call tools in this account. They apply to every agent.`}
                 icon='lucide:shield-check'
                 iconClassName='text-blue-10'
-                title={t`Web service settings`}
+                title={t`HTTP call settings`}
               >
                 <SettingSwitchRow
                   checked={data.settings.live_test_enabled}
@@ -268,42 +303,70 @@ export default function AgentToolsSection({ slug }: Props) {
             >
               {data.builtin.map((b) => (
                 <div
-                  className='flex items-start gap-2'
+                  className='flex flex-col gap-0.5 rounded-lg border border-gray-3 px-3 py-2'
                   data-testid={`agent-builtin-${b.name}`}
                   key={b.name}
                 >
-                  <span className='font-mono text-12 text-gray-12'>
-                    {b.name}
+                  <span className='flex items-center gap-1.5'>
+                    <span className='font-mono text-13 leading-5 font-medium text-gray-13'>
+                      {b.name}
+                    </span>
+                    {b.required ? (
+                      <Badge color='blue' label={t`Required`} />
+                    ) : null}
                   </span>
-                  {b.required ? (
-                    <Badge color='blue' label={t`Required`} />
-                  ) : null}
-                  <span className='line-clamp-1 flex-1 text-11 text-gray-9'>
+                  <span className='line-clamp-2 text-12 leading-4 text-gray-10'>
                     {b.description}
                   </span>
                 </div>
               ))}
             </SettingCard>
 
-            <SettingCard
-              icon='lucide:plug'
-              iconClassName='text-gray-9'
-              title={t`Connect other tools`}
-            >
-              {comingSoon.map((o) => (
-                <div
-                  className='flex items-center gap-2'
-                  data-testid={`agent-tool-kind-${o.kind}`}
-                  key={o.kind}
-                >
-                  <span className='text-12 text-gray-12'>{o.label}</span>
-                  <Badge color='gray' label={t`Coming soon`} />
-                  <span className='line-clamp-1 flex-1 text-11 text-gray-9'>
-                    {o.help}
-                  </span>
-                </div>
-              ))}
-            </SettingCard>
+            {cardKinds.length > 0 ? (
+              <SettingCard
+                icon='lucide:plug'
+                iconClassName='text-gray-9'
+                title={t`Connect other tools`}
+              >
+                {cardKinds.map((o) =>
+                  o.kind === 'mcp' ? (
+                    <div
+                      className='flex flex-wrap items-center justify-between gap-3'
+                      data-testid='agent-tool-kind-mcp'
+                      key={o.kind}
+                    >
+                      <div className='min-w-0 space-y-0.5'>
+                        <span className='text-12 font-medium text-gray-12'>
+                          {o.label}
+                        </span>
+                        <p className='text-11 text-gray-9'>
+                          {t`Use tools offered by an MCP server. MCP connections and keys are set up in Settings, under MCP (coding assistants).`}
+                        </p>
+                      </div>
+                      <Button
+                        color='gray'
+                        icon='lucide:settings'
+                        label={t`Open MCP settings`}
+                        size='sm'
+                        variant='outline'
+                        onClick={() => openSettingsPage('mcp')}
+                      />
+                    </div>
+                  ) : (
+                    <div
+                      className='flex items-center gap-2'
+                      data-testid={`agent-tool-kind-${o.kind}`}
+                      key={o.kind}
+                    >
+                      <span className='text-12 text-gray-12'>{o.label}</span>
+                      <span className='line-clamp-1 flex-1 text-11 text-gray-9'>
+                        {o.help}
+                      </span>
+                    </div>
+                  ),
+                )}
+              </SettingCard>
+            ) : null}
 
             {editing ? (
               <AgentFormulaToolDialog
@@ -420,24 +483,26 @@ function ToolRow({
   const { t } = useLingui()
   return (
     <div
-      className='flex items-center gap-2 rounded-lg border border-gray-3 px-2.5 py-1.5'
+      className='flex items-center gap-2 rounded-lg border border-gray-3 px-3 py-2'
       data-testid={testId}
     >
       <button
-        className='flex min-w-0 flex-1 flex-col items-start text-left'
+        className='flex min-w-0 flex-1 flex-col items-start gap-0.5 text-left'
         type='button'
         onClick={onOpen}
       >
         <span className='flex items-center gap-1.5'>
-          <span className='truncate font-mono text-12 font-medium text-gray-12'>
+          <span className='truncate font-mono text-13 leading-5 font-medium text-gray-13'>
             {name}
           </span>
           <Badge color='purple' label={kindLabel} />
           {required ? <Badge color='blue' label={t`Required`} /> : null}
           {enabled ? null : <Badge color='gray' label={t`Off`} />}
         </span>
-        <span className='line-clamp-2 text-11 text-gray-9'>{description}</span>
-        <span className='text-11 text-gray-9'>{summary}</span>
+        <span className='line-clamp-2 text-12 leading-4 text-gray-10'>
+          {description}
+        </span>
+        <span className='text-12 leading-4 text-gray-10'>{summary}</span>
       </button>
       <InputSwitch
         aria-label={t`Switch ${name} on or off`}

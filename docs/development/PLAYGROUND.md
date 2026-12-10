@@ -7,7 +7,7 @@ pages or from their own scripts. It replaced the separate `v6playground` app (Re
 
 | Part | Folder | Runs in |
 |---|---|---|
-| Pages (plain HTML/JS, no build step) | `apps/web/public/playground/` | `app` container (nginx), served at `/playground/` |
+| Pages (plain HTML, CSS and JS; no build step) | `apps/web/public/playground/` | `app` container (nginx), served at `/playground/` |
 | Key storage and usage log | `services/api/src/Modules/Playground/Playground.Infrastructure/` | `api` container |
 | Key check on every request | `services/api/src/Api/Middleware/PlaygroundApiKeyMiddleware.cs` + `Services/Playground/` | `api` container |
 | Key endpoints (`/api/playground/*`) | `services/api/src/Api/Controllers/Playground/PlaygroundController.cs` | `api` container |
@@ -43,9 +43,20 @@ takes effect within a minute.
 
 ## The public API
 
-Keys can call only endpoints marked `[PublicApi]` (`services/api/src/Api/Swagger/PublicApiAttribute.cs`), on the
-action or on the whole controller. Only those are listed in the playground reference (`/api/playground/endpoints`).
-Normal signed-in calls are not affected.
+Keys can call only public endpoints, and only those are listed in the playground reference (`/api/playground/endpoints`).
+Normal signed-in calls are not affected. An endpoint is public when:
+
+- it is marked `[PublicApi]` (`services/api/src/Api/Swagger/PublicApiAttribute.cs`), on the action or the controller; or
+- it is one of the everyday calls listed by tool name in `services/api/src/Api/Swagger/PublicApiRoutes.cs` (`Tools`),
+  taken from the MCP route catalogue (`contracts/mcp/toolsets/*.yaml`, generated into
+  `services/api/src/Api/Services/Mcp/routes.json`): Workflows (requests, My Inbox, approve and move on, comments,
+  attachments), Workflow builder (create, change, publish), Folders (repositories, documents, search, fields, versions,
+  indexing), Forms (forms and entries), Integrations (connectors, mail, email intake), Reports (reports, AI reports,
+  dashboards, PDFs), E-sign (signature requests), Portals (list, create, publish) and AI agents (agents, runs, templates).
+  These take the catalogue's title and description as their name and its toolset as their group. Admin settings,
+  retention, security, builder internals and agent test tooling stay private. A
+  read-only key may also call a listed route whose catalogue safety is `read` (for example a POST search). Adding a tool
+  name makes it public: review it as you would a `[PublicApi]` endpoint.
 
 To make an endpoint public: add `[PublicApi]`, and add it to `ExpectedPublic` in
 `services/api/tests/Api.Tests/PlaygroundPublicApiTests.cs` in the same PR (the test fails otherwise, so the public
@@ -84,20 +95,41 @@ Use `[Lookup(...)]` on an action for anything else. Public operations also carry
 
 ## Pages
 
-| Page | What |
-|---|---|
-| `index.html` | **API Keys**: list, create, rotate, revoke (your EZOFIS sign-in) |
-| `api-reference.html` | **API Reference**: the public endpoints from `/api/playground/endpoints`, grouped by area, with search. Each endpoint shows its inputs, a write-call warning (and a confirm) for POST/PUT/PATCH/DELETE, "Try it" with your key, and code in curl, JavaScript, Python and C# (`js/playground-codegen.js`). The code reads the key from `EZOFIS_API_KEY`, so it never contains the key. `?op=GET%20/api/workflows` opens one endpoint. |
-| `workflow-start.html`, `move-next.html`, `upload-file.html` | **Guides**: tasks that need more than one call (start a request by workflow name, move a request on, upload a file with OCR). Single calls are only in the API Reference. |
-| `usage-report.html` | **API Usage** (your EZOFIS sign-in): 24 hours / 7 days / 30 days, calls and errors per day, recent calls with one search box |
-| `ai.html` | **Use with AI**: links to `llms.txt` and `openapi.json`, a copy-ready prompt (or project rules file) for AI coding assistants, and key-safety tips |
-| `playground-documentation.html` | Developer docs |
+Since December 2026 the pages are **EZOFIS Developers**: one header (logo, "Docs for AI" menu, your initials) and one
+left menu on every page, in the layout of the design "EZOFIS Developers — Live Screens".
 
-**Name dropdowns.** An input with `x-ezofis-lookup` gets a searchable list: it calls the list endpoint with your key when you click the box, shows names and sends the id. Typing an id by hand always works. A list that needs another input (the files of a repository) waits until that input is filled.
+| Page | Menu | What |
+|---|---|---|
+| `index.html` | Get started | Four steps, "With an AI agent" or "With my own code". Each step is marked done from real data: your keys, your calls (usage log) and what you did in this browser (copied the setup, opened Logs). Ends with your five latest calls. |
+| `connect.html` | Connect an AI tool | MCP setup for Claude Code, Claude Desktop, Cursor, VS Code Copilot, Windsurf, OpenCode and Codex (`js/dev-mcp.js`), sign in with EZOFIS (only when the site answers `/.well-known/oauth-authorization-server`) or an MCP key made here, and a connection check that looks for an AI tool's call in your usage. |
+| `console.html` | Console | Every public endpoint, grouped like the app's menus (Workflows, Folders, Documents). Fill it in, send it with your key, see the response, and copy code (cURL, Node, Python, C#) or a prompt for AI. Common tasks pick the endpoint. `?op=POST%20/api/...` opens one endpoint, `?task=start|move|upload|ocr` a common task, `?replay=GET%20/api/repositories/<id>/items` a logged call with its ids filled in. |
+| `api-reference.html` | API reference | Basics (authentication, errors, rate limits) and each endpoint: parameters, responses with examples, code, and "Try it in Console". `?op=` opens one endpoint. |
+| `keys.html` | Keys & access | Your keys (API and MCP): create, rotate, revoke, last used, expiry, a notice for keys never used, and today's calls and errors. `?create=api` or `?create=mcp` opens the form. |
+| `logs.html` | Logs & usage | Your calls over 24 hours to 90 days: filters (app or AI tool, call, success or errors, apps or AI tools), totals, calls per day, and a drawer with one call's details and "Replay in Console". |
 
-**Your key in the pages.** "Try it", the dropdowns and the guides use the key you paste (or the one you just created on the API Keys page). It is kept for this tab only (`sessionStorage`) and is gone when the tab closes. Older versions kept it in `localStorage`; `js/playground-common.js` removes that copy.
+Old addresses (`usage-report.html`, `ai.html`, `workflow-start.html`, `move-next.html`, `upload-file.html`,
+`playground-documentation.html`) are small redirects to their new page, so bookmarks and old links keep working.
 
-**Shared helpers.** `js/playground-session.js` (your EZOFIS sign-in, for keys and usage), `js/playground-common.js` (`apiFetch` sends only `X-API-Key`), `js/playground-codegen.js` (code samples). CSS and JS links carry `?v=<date>`: change it when you change those files, so browsers load the new copy.
+**Sandbox and Live.** The header shows the organization with a Sandbox or Live badge (`GET /api/sandbox/status`); its menu
+switches to the paired organization the same way the app does (`POST /api/sandbox/switch`), then reloads the page. Keys
+belong to the organization they were made in. A Sandbox may always make and use keys. A Live App may only once it is paid
+(`Tenants.SubscriptionStatus = paid`): until then the API refuses to create or rotate keys and refuses every call with an
+existing key, API, MCP key or MCP sign-in alike, with 403 `code: live_needs_plan` (`PlaygroundPlanGate`, cached one
+minute). `GET /api/playground/keys` returns `environment` and `keysAllowed` so Keys & access can show it.
+
+**Connect an AI tool.** The server address comes from `GET /api/playground/info` (`mcpServerUrl`, from `Mcp:OAuth:Resource`
+or `Mcp:PublicUrl`), then the OAuth metadata, then the host name (cloud.ezofis.com: `https://mcp.ezofis.com/mcp`; anything
+else: `https://mcp-nonprod.ezofis.com/mcp`). On localhost there is no MCP server, so the page points at dev and says so.
+
+Not built yet, because the API has nothing behind them: the "Ask EZOFIS AI" assistant, organization-wide token and
+credit meters, the AI steps and approvals of an agent's call in Logs, choosing MCP tools per person, the organization
+switcher and the header search.
+
+**Name dropdowns.** An input with `x-ezofis-lookup` gets a searchable list in the Console: it calls the list endpoint with your key when you click the box, shows names and sends the id. Typing an id by hand always works. A list that needs another input (the files of a repository) waits until that input is filled.
+
+**Your key in the pages.** The Console and "Run it" on Get started use the key you paste (or the one you just created on Keys & access). It is kept for this tab only (`sessionStorage`) and is gone when the tab closes. MCP keys are never kept: they only work through the MCP server. Older versions kept the key in `localStorage`; `js/playground-common.js` removes that copy.
+
+**Files.** `css/dev.css` (the only stylesheet: plain CSS, no build step), `js/dev-shell.js` (header, menu, toast and small helpers), `js/dev-endpoints.js` (reads `/api/playground/endpoints` for the Console and the reference), `js/dev-mcp.js` (AI tool setup), `js/playground-session.js` (your EZOFIS sign-in, for keys and usage), `js/playground-common.js` (`apiFetch` sends only `X-API-Key`), `js/playground-codegen.js` (code samples; they read the key from `EZOFIS_API_KEY`, so they never contain it). CSS and JS links carry `?v=<date>`: change it when you change those files, so browsers load the new copy. `apps/web/src/utils/playgroundPages.test.ts` checks that every page uses the shared files, that every linked file exists and that the old addresses redirect.
 
 The folder is excluded from the web ESLint/Prettier runs.
 

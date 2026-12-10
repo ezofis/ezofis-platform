@@ -7,6 +7,7 @@ import {
   type AgentRunNarrativeLine,
   getAgentRunRecord,
 } from '@/api/v6/agentRuns'
+import { describeRunLimits } from '@/api/v6/agentRunLimits'
 import Button from '@/components/base/button/Button'
 import Modal from '@/components/base/Modal'
 import cn from '@/utils/cn'
@@ -42,6 +43,7 @@ const AgentRunDetailsDialog = ({
   const [showRaw, setShowRaw] = useState(false)
   const runId = env.run_id
   const technical = Boolean(env.model_ref || env.usage || runId)
+  const limits = describeRunLimits(env.model_params)
   const tokensIn = env.usage?.tokens_in ?? 0
   const tokensOut = env.usage?.tokens_out ?? 0
   const seconds = ((env.usage?.latency_ms ?? 0) / 1000).toFixed(1)
@@ -101,6 +103,18 @@ const AgentRunDetailsDialog = ({
                 <>
                   <dt>{t`Model`}</dt>
                   <dd className='break-all'>{env.model_ref}</dd>
+                </>
+              ) : null}
+              {env.agent_version ? (
+                <>
+                  <dt>{t`Version`}</dt>
+                  <dd>{env.agent_version}</dd>
+                </>
+              ) : null}
+              {limits ? (
+                <>
+                  <dt>{t`Limits`}</dt>
+                  <dd>{limits}</dd>
                 </>
               ) : null}
               {env.usage ? (

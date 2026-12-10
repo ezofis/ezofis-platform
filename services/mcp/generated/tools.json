@@ -1443,7 +1443,7 @@
     {
       "name": "agent_create",
       "title": "Create a blank agent",
-      "description": "Creates a new agent as a draft (nothing live): a small valid definition built from the name and purpose. Answers `{agent, version, etag}`; use the etag for the first edit.",
+      "description": "Creates a new agent as a draft (nothing live): a small valid definition built from the name and purpose. Answers `{agent, version, etag}`; use the etag for the first edit. `kind: chat` makes a chat agent, which fills a form through a short conversation.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1472,6 +1472,15 @@
             "default": [
               "text"
             ]
+          },
+          "kind": {
+            "type": "string",
+            "description": "`decide` works on a request. `chat` fills a form through a short chat (`accepts` is then not used).",
+            "enum": [
+              "decide",
+              "chat"
+            ],
+            "default": "decide"
           }
         },
         "additionalProperties": false,
@@ -4990,7 +4999,7 @@
     {
       "name": "agent_try",
       "title": "Try the agent",
-      "description": "Runs the draft (default) or the published version on one input and answers in plain words: `ran.label`, status, output, checks, steps. A test: no workflow, no ticket, side-effect tools are not executed. Starts a try session for follow-up turns (30 minutes idle, 20 turns, per person). The API checks `create` only; the screen also asks for `edit` because it runs the draft text (gap G-12). A slow run answers `status: running`: read it with `agent_try_get`.",
+      "description": "Runs the draft (default) or the published version on one input and answers in plain words: `ran.label`, status, output, checks, steps. A test: no workflow, no ticket, side-effect tools are not executed. Starts a try session for follow-up turns (30 minutes idle, 20 turns, per person). The API checks `create` only; the screen also asks for `edit` because it runs the draft text (gap G-12). A slow run answers `status: running`: read it with `agent_try_get`. A chat agent also needs `form`, the fields to fill, and its answer says what it filled and what is still missing; follow-up turns use the same form.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5048,6 +5057,125 @@
               "published"
             ],
             "default": "draft"
+          },
+          "form": {
+            "type": "array",
+            "description": "Chat agents only (required for them): the form to fill.",
+            "items": {
+              "type": "object",
+              "description": "",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Field id; the key of its value in the answer.",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "label": {
+                  "type": "string",
+                  "description": "Label people see.",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "type": {
+                  "type": "string",
+                  "description": "",
+                  "enum": [
+                    "text",
+                    "long_text",
+                    "number",
+                    "date",
+                    "date_time",
+                    "time",
+                    "boolean",
+                    "choice",
+                    "multi_choice",
+                    "table"
+                  ],
+                  "default": "text"
+                },
+                "required": {
+                  "type": "boolean",
+                  "description": ""
+                },
+                "options": {
+                  "type": "array",
+                  "description": "Allowed answers of a choice field.",
+                  "items": {
+                    "type": "string",
+                    "description": ""
+                  },
+                  "maxItems": 500
+                },
+                "help": {
+                  "type": "string",
+                  "description": "Hint about the field.",
+                  "maxLength": 500
+                },
+                "columns": {
+                  "type": "array",
+                  "description": "Columns of a table field.",
+                  "items": {
+                    "type": "object",
+                    "description": "",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "Field id; the key of its value in the answer.",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "label": {
+                        "type": "string",
+                        "description": "Label people see.",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "type": {
+                        "type": "string",
+                        "description": "",
+                        "enum": [
+                          "text",
+                          "long_text",
+                          "number",
+                          "date",
+                          "date_time",
+                          "time",
+                          "boolean",
+                          "choice",
+                          "multi_choice",
+                          "table"
+                        ],
+                        "default": "text"
+                      },
+                      "required": {
+                        "type": "boolean",
+                        "description": ""
+                      },
+                      "options": {
+                        "type": "array",
+                        "description": "Allowed answers of a choice field.",
+                        "items": {
+                          "type": "string",
+                          "description": ""
+                        },
+                        "maxItems": 500
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "label"
+                    ]
+                  },
+                  "maxItems": 50
+                }
+              },
+              "required": [
+                "id",
+                "label"
+              ]
+            },
+            "maxItems": 200
           }
         },
         "additionalProperties": false,
@@ -10376,6 +10504,33 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "forms": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "formId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "A form connected to the workflow."
+                },
+                "filled": {
+                  "type": "boolean",
+                  "description": "True when the user filled this form; false stores it empty."
+                },
+                "formData": {
+                  "description": "Field values keyed by field jsonId (a JSON object)."
+                }
+              },
+              "additionalProperties": false,
+              "description": "One form sent with a new request or saved at a stage."
+            }
           }
         },
         "required": [
@@ -10415,7 +10570,8 @@
               "formData",
               "stagedFiles",
               "draftId",
-              "uploadIds"
+              "uploadIds",
+              "forms"
             ]
           },
           "uses_model_tokens": false,

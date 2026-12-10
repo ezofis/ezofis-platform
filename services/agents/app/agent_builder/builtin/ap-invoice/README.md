@@ -38,9 +38,15 @@ duplicate check searches it with `search_tickets` by the form's invoice number f
 - **The model** reads the invoice, looks up the PO with `find_record` by the invoice's PO number, copies it into `po`, pairs each invoice
   line with a PO line (`po_line`) and judges two similarities: the supplier (`vendor_similarity`) and each line's description
   (`description_similarity`). It searches earlier tickets for a duplicate (`duplicate`), and turns the payment terms into a basis and a
-  number of days (`terms`) and the invoice date into YYYY-MM-DD. It does not send the decision.
+  number of days (`terms`). It writes the dates exactly as printed. It does not send the decision.
 - **The platform** (computed fields, the same rules as the old `po_match`) works out every score and the decision:
   - number score (`_field_score`): both missing 100, one missing 0, within 1 % 100, within 5 % 80, else 0;
+  - line quantity (`quantity_used`): the quantity read, or amount / price when no quantity was read, or when quantity x price
+    does not give the amount and amount / price is a whole number (a misread quantity). The scores, the back order and the
+    extracted invoice use it, so a lost quantity is not a back order;
+  - supplier similarity (`ap_vendor_similarity`): the model's `vendor_similarity`, unless the platform's name check
+    (`name_similarity`: letter pairs, ignoring case, spaces, punctuation and Ltd/Inc; a different first word caps it at 0.5) is
+    under 0.6: then that lower value. "Vertex Industrial Supply" vs "Vertex Logistics Services" is a mismatch whatever the model says;
   - line score: the average of description, quantity, price and amount (0 without a PO line);
   - match score: PO found 30 + 30 x supplier similarity + 30 when the totals agree within 2 % + 10 x the average line score;
     no PO or PO not found = 0;
@@ -52,8 +58,10 @@ duplicate check searches it with `search_tickets` by the form's invoice number f
     PO decision after the supplier check, with a possible duplicate lowering MATCHED to PARTIALLY_MATCHED;
   - back order (`backorder_detect`): PO lines the invoice does not bill (NO_MATCHING_INVOICE_LINE) or bills short (SHORT_SHIP), only
     when the PO matched at least partially; the recommendation is then WAIT_FOR_BALANCE (it does not change the decision);
-  - payment terms and due date (`payment_terms`): the invoice's terms, else the PO's; the due date is the invoice date plus the days,
-    else the printed due date.
+  - dates: the printed invoice, due and PO dates become YYYY-MM-DD with one fixed rule (`iso_date`): a numeric date with both parts
+    <= 12 (12/05/26) is read in the order the document's other dates show (a part over 12), else day first; not a real date = empty;
+  - payment terms and due date (`payment_terms`): the invoice's terms, else the PO's; the due date is the printed due date (as
+    YYYY-MM-DD) when there is one, else the invoice date plus the days.
   - a gross PO amount (`total_is_gross`) is compared with the invoice's amount before tax (the subtotal, else total minus tax).
 
 ## The AP result (`ap_result`)
@@ -69,7 +77,7 @@ Known differences from the old agent:
   The old agent also gives a description 100 for a pair its own model made; here the model's similarity is used.
 - Line pairing is the model's (`po_line`); the old agent paired by description and, for kits, by its own model. The back order adds
   up every invoice line billed against a PO line; the old agent took one invoice line per PO line (a kit's first piece).
-- Duplicates: an earlier ticket of this workflow with the same invoice number and supplier (the old agent also looked at its own run
+- Duplicates: an earlier ticket of this workflow with the same invoice number (the platform also marks it from the `search_tickets` hits it keeps in `searches`, field `ap_duplicate_of`, so a model that misses it cannot drop the duplicate) (the old agent also looked at its own run
   history and an invoice-history API). A possible duplicate needs a very similar number from the same supplier with the same total.
 - Without a vendor master chosen for the workflow and without a PO, the supplier is UNVERIFIED (the old agent could ask a vendor-master
   API). With one, the vendor master result replaces the PO supplier check in `supplier_validation` (as the old agent's vendor master did).

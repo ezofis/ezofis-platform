@@ -142,9 +142,21 @@ def _walk(node: Mapping[str, Any], path: tuple[str, ...], scopes: tuple[Mapping[
 
 
 # ------------------------------------------------------------ platform-computed fields in submissions
+def from_tool_fields(schema: Any) -> dict[str, str]:
+    """Top-level output properties marked ``"from_tool": "<tool>"``: the platform fills each with what that tool returned in the
+    run (a list of ``{arguments, result}``, oldest first; empty when it was not called), before the computed fields and the
+    validators run, so they can read it (a duplicate search's hits, say). The model never sends them."""
+    props = schema.get("properties") if isinstance(schema, Mapping) else None
+    if not isinstance(props, Mapping):
+        return {}
+    return {n: s["from_tool"] for n, s in props.items() if isinstance(s, Mapping) and isinstance(s.get("from_tool"), str) and s["from_tool"]}
+
+
 def _platform_only(name: str, spec: Any) -> bool:
     """A computed field the model has no part in. One whose expression reads ITSELF (``clip(note, 120)``: the model's text
     is the input) is model-supplied and then adjusted, so it stays in the schema and is not dropped."""
+    if isinstance(spec, Mapping) and isinstance(spec.get("from_tool"), str):
+        return True  # filled by the platform from a tool's results (``from_tool_fields``)
     if not (isinstance(spec, Mapping) and isinstance(spec.get("computed"), str)):
         return False
     n = re.escape(name)

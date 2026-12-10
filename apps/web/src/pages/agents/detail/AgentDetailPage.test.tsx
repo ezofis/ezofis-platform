@@ -15,6 +15,7 @@ vi.mock('@/components/base/icon/Icon', () => ({ default: () => null }))
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
   useNavigate: () => mocks.navigate,
+  useSearch: () => ({}),
 }))
 vi.mock('../useAgentsModule', () => ({
   default: () => ({ can: mocks.can, isLoading: false, visible: true }),
@@ -82,14 +83,11 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('AgentDetailPage', () => {
-  it('shows name, status, version, "Used by" and the gate bar, then the tab', async () => {
+  it('shows name, status, version and the gate bar, then the tab', async () => {
     renderWithProviders(<AgentDetailPage slug='triage' tab='instructions' />)
     expect(await screen.findByText('Purchase triage')).toBeTruthy()
-    expect(screen.getByText('Live · changes not published')).toBeTruthy()
-    expect(await screen.findByText('Version 5 (draft)')).toBeTruthy()
-    expect(screen.getByTestId('agent-used-by-count').textContent).toBe(
-      'Used by 2 workflows',
-    )
+    expect(screen.getByText('Unpublished changes')).toBeTruthy()
+    expect(await screen.findByText('v5 draft')).toBeTruthy()
     expect(await screen.findByText('Ready to publish.')).toBeTruthy()
     expect(screen.getByText('instructions body')).toBeTruthy()
   })
@@ -104,18 +102,15 @@ describe('AgentDetailPage', () => {
     expect(mocks.draft).not.toHaveBeenCalled()
   })
 
-  it('an agent released by EZOFIS is read-only: badge, no draft read, a panel instead of its text', async () => {
+  it('an agent released by EZOFIS opens like any other: its text shows, no Managed badge', async () => {
     mocks.overview.mockResolvedValue([
       { ...row, managed: true, status: 'live' },
     ])
     renderWithProviders(<AgentDetailPage slug='triage' tab='instructions' />)
-    expect(await screen.findAllByText('Managed by EZOFIS')).toHaveLength(2)
-    expect(
-      screen.getByText(/EZOFIS provides and updates this agent/),
-    ).toBeTruthy()
-    expect(screen.queryByText('instructions body')).toBeNull()
+    expect(await screen.findByText('instructions body')).toBeTruthy()
+    expect(screen.queryByText('Managed by EZOFIS')).toBeNull()
     expect(screen.queryByText('View only')).toBeNull()
-    expect(mocks.draft).not.toHaveBeenCalled()
+    await waitFor(() => expect(mocks.draft).toHaveBeenCalled())
   })
 
   it('an unknown tab goes to the overview', async () => {

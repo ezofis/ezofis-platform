@@ -18,6 +18,7 @@ import asyncio
 from typing import Any
 
 from app.agent_builder.docprep import formfields, textlayer as tl
+from app.agent_builder.paging import fit_pages
 from app.agent_builder.tools.base import Tool, ToolContext, ToolError
 
 MAX_READ_CHARS = 20000
@@ -80,12 +81,12 @@ async def read_attachment(args: dict[str, Any], ctx: ToolContext) -> dict[str, A
         chosen = [p for p in pages if lo <= p["page"] <= hi]
         if not chosen:
             raise ToolError(f"no pages in range {lo}-{hi}; the document has pages 1-{len(pages)}")
-        text = "\n\n".join(f"[page {p['page']}]\n{p['text']}" for p in chosen)
-        label = {"pages": [chosen[0]["page"], chosen[-1]["page"]], "page_count": len(pages)}
-    else:
-        text, label = d.get("text") or "", {"pages": None, "page_count": None}
     limit = min(int(args.get("max_chars", MAX_READ_CHARS)), MAX_READ_CHARS)
-    out = {**base, **label, "text": text[:limit], "truncated": len(text) > limit}
+    if pages:
+        out = {**base, **fit_pages([(p["page"], p["text"]) for p in chosen], limit), "page_count": len(pages)}
+    else:
+        text = d.get("text") or ""
+        out = {**base, "pages": None, "page_count": None, "text": text[:limit], "truncated": len(text) > limit}
     if d.get("warnings"):
         out["warnings"] = d["warnings"]
     return out

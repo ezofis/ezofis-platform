@@ -125,7 +125,7 @@ async def test_timeout_is_enforced_per_call():
 
 
 async def test_model_without_tool_support_is_a_clear_error():
-    c, _ = client({"openai/qwen3.5-9b": []}, [cfg("openai/qwen3.5-9b")])
+    c, _ = client({"openai/qwen2.5-7b": []}, [cfg("openai/qwen2.5-7b")])
     with pytest.raises(ModelError) as ei:
         await c.complete(ModelRequest(messages=[], tools=TOOLS))
     assert "tool calling" in str(ei.value)
@@ -135,7 +135,9 @@ def test_capabilities_by_family():
     assert capabilities_for("azure/gpt-5.4-nano").temperature is False and capabilities_for("azure/gpt-5.4-nano").reasoning
     c41 = capabilities_for("azure/gpt-4.1-mini")
     assert c41.temperature and c41.seed and c41.tools and not c41.reasoning
-    assert capabilities_for("openai/qwen3.5-9b").tools is False
+    assert capabilities_for("openai/qwen2.5-7b").tools is False
+    q35 = capabilities_for("openai/qwen3.5-9b")
+    assert q35.tools and q35.temperature and not q35.reasoning
 
 
 def test_config_repr_hides_key():

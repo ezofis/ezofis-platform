@@ -33,6 +33,7 @@ export const generateId = () => {
 export type FormLayout =
   | 'SINGLE'
   | 'CLASSIC'
+  | 'CONVERSATIONAL'
   | 'ACCORDION'
   | 'CARD'
   | 'TAB'
@@ -44,6 +45,8 @@ export interface FormStore {
   activePanelId: string | null
   activeQuestionId: string | null
   addFieldPosition: { index: number; panelId: string } | null
+  /** Slug of the chat agent a Conversational form uses. */
+  chatAgent: string
   conversationalMode: boolean
   coordinator: string
   description: string
@@ -110,6 +113,7 @@ export interface FormStore {
   setActivePanelId: (id: string | null) => void
   setActiveQuestionId: (id: string | null) => void
   setAddFieldPosition: (pos: { index: number; panelId: string } | null) => void
+  setChatAgent: (chatAgent: string) => void
   setClosedMessage: (message: string) => void
   setConversationalMode: (enabled: boolean) => void
   setCoordinator: (coordinator: string) => void
@@ -142,8 +146,15 @@ export interface FormStore {
   setViewUser: (users: string[]) => void
 }
 
+/** EXTRA: a form added to a multi-form workflow next to its main (WORKFLOW) form. */
 export type FormType =
-  'WORKFLOW' | 'FEEDBACK' | 'MASTER' | 'TASK' | 'SLA' | 'Feedback Form'
+  | 'WORKFLOW'
+  | 'EXTRA'
+  | 'FEEDBACK'
+  | 'MASTER'
+  | 'TASK'
+  | 'SLA'
+  | 'Feedback Form'
 
 export interface LogicRule {
   action: 'SHOW' | 'HIDE' | 'ENABLE' | 'DISABLE' | 'REQUIRE'
@@ -268,7 +279,7 @@ export interface Question {
       currencyParentFieldId?: string
       customDefaultValue?: any
       customOptions?: string
-      dateDefaultValueType?: 'CUSTOM' | 'TODAY' | 'PARENT_FIELD'
+      dateDefaultValueType?: 'CUSTOM' | 'TODAY' | 'PARENT_FIELD' | 'SHIFT_DATE'
       decimalPrecision?: number
       defaultCountryCode?: string
       defaultValue?: string
@@ -311,6 +322,8 @@ export interface Question {
       isSameMaster?: boolean
       isSearchField?: 'YES' | 'NO'
       listUsersByGroup?: string | string[]
+      /** Calculated field "Live Formula": recalculated as its sources change (on unless false). */
+      liveFormula?: boolean
       loginType?: string
       lookupMaster?: string
       masterFormColumn?: string
@@ -374,7 +387,10 @@ export interface Question {
       rowsType?: 'ON_DEMAND' | 'FIXED' | 'FROM_FIELD'
       searchFormId?: string | number
       separateOptionsUsing?: string
+      shiftEndFieldId?: string
+      shiftStartFieldId?: string
       showAllData?: boolean
+      showImageThumbnails?: boolean
       showMiddle?: boolean
       showOptionsWrapper?: boolean
       showStatusIndicator?: boolean
@@ -498,7 +514,10 @@ export interface Question {
               value: string
             }>
             timeFormat?: '12' | '24'
-            timeLimitType?: 'MAX_TIME' | 'MIN_TIME' | 'NONE' | 'RANGE'
+            timeLimitType?:
+              'FROM_FIELDS' | 'MAX_TIME' | 'MIN_TIME' | 'NONE' | 'RANGE'
+            timeRangeEndFieldId?: string
+            timeRangeStartFieldId?: string
             verificationRequired?: boolean
           }
         }
@@ -568,8 +587,10 @@ export interface Question {
       requiredValidation?: 'ANY' | 'ALL'
       // Time specific
       timeFormat?: '12' | '24'
-      timeLimitType?: 'NONE' | 'MIN_TIME' | 'MAX_TIME' | 'RANGE'
+      timeLimitType?: 'NONE' | 'MIN_TIME' | 'MAX_TIME' | 'RANGE' | 'FROM_FIELDS'
       timeRange?: string
+      timeRangeEndFieldId?: string
+      timeRangeStartFieldId?: string
       verificationRequired?: boolean
       // verificationRequired?: boolean
     }
@@ -657,6 +678,7 @@ const initialState = {
   activePanelId: null,
   activeQuestionId: null,
   addFieldPosition: null,
+  chatAgent: '',
   closedMessage: 'This form is currently closed.',
   conversationalMode: false,
   coordinator: '',
@@ -1066,6 +1088,7 @@ export const useFormStore = create<FormStore>()(
 
         const validFormTypes = [
           'WORKFLOW',
+          'EXTRA',
           'FEEDBACK',
           'MASTER',
           'TASK',
@@ -1086,6 +1109,7 @@ export const useFormStore = create<FormStore>()(
 
         set({
           activeQuestionId: null,
+          chatAgent: genSettings.chatAgent || '',
           closedMessage:
             genSettings.closedMessage ?? 'This form is currently closed.',
           conversationalMode: Boolean(genSettings.conversationalMode),
@@ -1357,6 +1381,7 @@ export const useFormStore = create<FormStore>()(
       // UI Selection Actions
       setActiveQuestionId: (activeQuestionId) => set({ activeQuestionId }),
       setAddFieldPosition: (addFieldPosition) => set({ addFieldPosition }),
+      setChatAgent: (chatAgent) => set({ chatAgent }),
       setClosedMessage: (closedMessage) => set({ closedMessage }),
       setConversationalMode: (conversationalMode) =>
         set({ conversationalMode }),
@@ -1383,8 +1408,8 @@ export const useFormStore = create<FormStore>()(
           showHeaderFooter: updates.show ?? state.showHeaderFooter,
         })),
       setIsBuilderMode: (isBuilderMode) => set({ isBuilderMode }),
-      setIsPreviewOpen: (isPreviewOpen) => set({ isPreviewOpen }),
 
+      setIsPreviewOpen: (isPreviewOpen) => set({ isPreviewOpen }),
       setLayout: (layout) => set({ layout }),
       setLeftSidebarCollapsed: (isLeftSidebarCollapsed) =>
         set({ isLeftSidebarCollapsed }),

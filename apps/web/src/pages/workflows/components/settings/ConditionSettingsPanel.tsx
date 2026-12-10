@@ -13,8 +13,13 @@ import useDefaultSectionOpen from '@/pages/workflows/utils/useDefaultSectionOpen
 import cn from '@/utils/cn'
 import useWorkflowStore from '../../stores/useWorkflowStore'
 import { generateId } from '../../utils/generateId'
+import {
+  FORMS_CONDITION_MODE,
+  parseFormsCondition,
+} from '../../utils/multiForm'
 import ConnectionsRouting from './common/ConnectionsRouting'
 import SettingsSection from './common/SettingsSection'
+import FormsConditionEditor from './FormsConditionEditor'
 
 interface ConditionRow {
   field: string
@@ -51,8 +56,14 @@ export default function ConditionSettingsPanel({
     return data
   }
 
-  const [mode, setMode] = useState<'standard' | 'advanced'>(
-    nodeData.standardCondition === false ? 'advanced' : 'standard',
+  const isFormsMode = nodeData.conditionMode === FORMS_CONDITION_MODE
+  const multiFormEnabled = useWorkflowStore((s) => s.multiForm.enabled)
+  const [mode, setMode] = useState<'standard' | 'advanced' | 'forms'>(
+    isFormsMode
+      ? 'forms'
+      : nodeData.standardCondition === false
+        ? 'advanced'
+        : 'standard',
   )
 
   const initialConditions = safeParse(nodeData.conditions)
@@ -119,7 +130,11 @@ export default function ConditionSettingsPanel({
   // Keep state in sync with external changes (e.g. undo/redo)
   useEffect(() => {
     const targetMode =
-      nodeData.standardCondition === false ? 'advanced' : 'standard'
+      nodeData.conditionMode === FORMS_CONDITION_MODE
+        ? 'forms'
+        : nodeData.standardCondition === false
+          ? 'advanced'
+          : 'standard'
     if (targetMode !== mode) setMode(targetMode)
 
     const currentConditions = safeParse(nodeData.conditions)
@@ -358,6 +373,7 @@ export default function ConditionSettingsPanel({
                   )}
                   onClick={() => {
                     setMode('standard')
+                    updateNodeData('conditionMode', '')
                     updateNodeData('standardCondition', true)
                   }}
                 >
@@ -372,15 +388,42 @@ export default function ConditionSettingsPanel({
                   )}
                   onClick={() => {
                     setMode('advanced')
+                    updateNodeData('conditionMode', '')
                     updateNodeData('standardCondition', false)
                   }}
                 >
                   Advanced
                 </button>
+                {(multiFormEnabled || mode === 'forms') && (
+                  <button
+                    className={cn(
+                      'flex-1 rounded-md py-1.5 text-12 font-semibold transition-all',
+                      mode === 'forms'
+                        ? 'bg-surface text-primary-9 shadow-sm ring-1 ring-gray-4'
+                        : 'text-gray-9 hover:bg-gray-3',
+                    )}
+                    onClick={() => {
+                      setMode('forms')
+                      updateNodeData('standardCondition', true)
+                      updateNodeData('conditionMode', FORMS_CONDITION_MODE)
+                      updateNodeData(
+                        'formConditions',
+                        parseFormsCondition(nodeData.formConditions),
+                      )
+                    }}
+                  >
+                    By forms filled
+                  </button>
+                )}
               </div>
             </div>
 
-            {mode === 'standard' ? (
+            {mode === 'forms' ? (
+              <FormsConditionEditor
+                value={nodeData.formConditions}
+                onChange={(value) => updateNodeData('formConditions', value)}
+              />
+            ) : mode === 'standard' ? (
               <div className='animate-in fade-in slide-in-from-top-2 duration-300'>
                 {/* Combination Logic Section */}
                 <div className='mb-2 flex items-center gap-3 px-1'>

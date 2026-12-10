@@ -1,15 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import type { Option } from '@/types/option'
-import formApi from '@/api/form/form'
-import { getFormFieldsQueryOptions } from '@/api/form/queries'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import InputCheckbox from '@/components/base/inputs/InputCheckbox'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import {
   entryKey,
-  entryList,
   fieldValue,
   normalizeLabel,
 } from '../../../utils/slaCustomSetup'
@@ -19,6 +16,10 @@ import {
   type SlaSettings,
   type SlaValidationErrors,
 } from '../../../utils/slaSettings'
+import {
+  slaEntriesQueryOptions,
+  slaFieldsQueryOptions,
+} from '../../../utils/slaSource'
 
 interface SlaMasterEntryPickerProps {
   /** Stage = response SLA (Response Time / Type); workflow = resolution SLA (Resolution Time / Type). */
@@ -44,7 +45,7 @@ export default function SlaMasterEntryPicker({
   const config = errors._config ?? {}
 
   const { data: rawFields = [], isLoading: isFieldsLoading } = useQuery({
-    ...getFormFieldsQueryOptions(String(masterId ?? '')),
+    ...slaFieldsQueryOptions(masterId),
     enabled: Boolean(masterId),
   })
   const fields = useMemo(
@@ -62,12 +63,7 @@ export default function SlaMasterEntryPicker({
   )
 
   const { data: entries = [], isLoading: isEntriesLoading } = useQuery({
-    enabled: Boolean(masterId),
-    queryKey: ['sla-master-entries', masterId],
-    queryFn: async () => {
-      const response = await formApi.getFormEntries(String(masterId), 1, 1000)
-      return entryList(response?.data)
-    },
+    ...slaEntriesQueryOptions(masterId),
   })
 
   // The field that names the entries is chosen for you: Policy Name, as new
@@ -138,7 +134,7 @@ export default function SlaMasterEntryPicker({
             config.entryId ??
             (plainRow ? errors[plainRow.id]?.entryId : undefined) ??
             (plainMissing
-              ? 'This time limit rule is no longer in the form. Choose another one.'
+              ? 'This time limit rule is no longer there. Choose another one.'
               : undefined)
           }
           value={
@@ -215,7 +211,7 @@ export default function SlaMasterEntryPicker({
                 error={
                   rowErrors.entryId ??
                   (missingEntry
-                    ? 'This time limit rule is no longer in the form. Choose another one.'
+                    ? 'This time limit rule is no longer there. Choose another one.'
                     : undefined)
                 }
                 value={
@@ -284,8 +280,8 @@ export default function SlaMasterEntryPicker({
 
       {missing.length > 0 && (
         <span className='text-12 text-red-11'>
-          This SLA form has no {missing.join(' or ')} field, so the SLA cannot
-          be calculated. Choose another SLA form.
+          These rules have no {missing.join(' or ')} field, so the SLA cannot be
+          calculated. Choose other rules.
         </span>
       )}
     </div>

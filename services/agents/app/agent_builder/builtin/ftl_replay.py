@@ -83,7 +83,10 @@ def legacy_to_output(result: dict[str, Any], known_codes: Optional[set[str]] = N
     conf = float(conf) / 100 if isinstance(conf, (int, float)) and conf > 1 else float(conf) if isinstance(conf, (int, float)) else 0.5
     return {
         "decision": decision, "project_type": r.get("project_type") if r.get("project_type") in ("modernization", "new_construction", "unknown") else "unknown",
-        "matched_items": items,
+        "matched_items": [{**i, "unit_group": "all units"} for i in items],
+        # a recorded legacy run does not split the units: one group, so the unit-group checks do not judge what was never recorded
+        "requested_make": "", "unit_groups": [{"name": "all units", "existing_equipment": "", "door_type": "", "entrances": "", "doc_id": "", "page": None,
+                                               "requested": "yes", "reason": "Recorded legacy run: units not split."}],
         "excluded_items": [{"item": str(e.get("item") or "")[:500], "reason": str(e.get("reason") or "")[:500]} for e in (r.get("excluded_items") or []) if isinstance(e, dict)],
         "reasons": [{"text": first if len(first) >= 3 else "recorded legacy decision", "rule_id": "QUAL-001"}], "rule_ids": ["QUAL-001"], "flags": flags,
         "deadline": r.get("deadline") if isinstance(r.get("deadline"), str) else None, "project_name": str(r.get("project_name") or ""),

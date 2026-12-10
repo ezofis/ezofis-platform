@@ -29,6 +29,7 @@ from jsonschema.exceptions import SchemaError
 
 from app.agent_builder import observability
 from app.agent_builder.contracts import NullValidator, Validator, ValidatorFactory, rule_is_active
+from app.agent_builder import chat
 from app.agent_builder.definition import AgentDefinition, definition_from_dict
 from app.agent_builder.display import INSIGHT_MAX, resolve_display
 from app.agent_builder.overrides import apply_overrides, resolve_optional_records
@@ -46,6 +47,7 @@ from app.agent_builder.runner.model import (
 from app.agent_builder.runner.openai_client import client_for
 from app.agent_builder.runner.prompt import build_system_prompt, build_user_message, compact_json
 from app.agent_builder.tools import IMPLEMENTED, ToolContext, ToolError, ToolRegistry, ToolResult, registry_for
+from app.agent_builder.tools.base import record_tool_result
 from app.agent_builder.tools.services import Lineage, ToolServices
 
 logger = logging.getLogger("orchestrator.agent_builder")
@@ -184,6 +186,11 @@ class AgentRunner:
         if overrides:  # per-node note / validator severity (already validated by the caller): an in-memory copy, the version is untouched
             definition = apply_overrides(definition, overrides)
         definition = resolve_optional_records(definition)  # an optional master the workflow did not choose is not offered
+        names, model_inputs = None, inputs
+        if definition.kind == chat.KIND:  # the form decides the output; checks inform and never retry
+            names = chat.model_names(chat.parse_form(inputs.get("form")))
+            model_inputs = names.inputs(inputs)  # the model works with readable field names, never the ids
+            definition = chat.for_run(definition, model_inputs)
         if budget_cap:  # a run asked by another agent starts with at most what is left of the asker's budget (tools/agent.py)
             definition = _with_budget_cap(definition, budget_cap)
         correlation_id = correlation_id or uuid.uuid4().hex
@@ -230,7 +237,7 @@ class AgentRunner:
         try:
             if resolution_error or resolved is None:
                 raise RunFailure("model_resolution", resolution_error or "no model resolved")
-            await self._execute(run["id"], version["agent_id"], definition, resolved, inputs, usage, revisions, stats,
+            await self._execute(run["id"], version["agent_id"], definition, resolved, model_inputs, usage, revisions, stats,
                                 cache_key=_cache_key(self.repo.tenant_id, agent["slug"], version["number"]), lineage=lineage,
                                 correlation_id=run.get("correlation_id") or correlation_id,
                                 ticket=(run.get("workflow_id") or workflow_id, run.get("instance_id") or instance_id))
@@ -245,6 +252,8 @@ class AgentRunner:
             logger.exception("agent_builder_run_crashed", extra={"run_id": run["id"]})
             status, outcome, output, error = "failed", None, None, f"internal_error: {type(exc).__name__}"
         latency_ms = int((time.monotonic() - t0) * 1000)
+        if names is not None:
+            output = names.answer(output, back=True)
         await self.repo.finish_run(
             run["id"], status=status, outcome=outcome, output=output, error=error, tokens_in=usage["in"], tokens_out=usage["out"],
             latency_ms=latency_ms, resource_revisions=revisions,
@@ -256,7 +265,7 @@ class AgentRunner:
 
     async def _charge_credit(self, run: dict[str, Any], agent: str, status: str, usage: dict[str, int], lineage: Optional[Lineage],
                              fields: dict[str, Any]) -> None:
-        """1 credit for a finished run (credits.py). Charged: succeeded and review (the agent answered or handed the case to a person).
+        """Credits for a finished run (credits.py: 1 per 2,000 tokens, 1 per run on the tenant's own model). Charged: succeeded and review (the agent answered or handed the case to a person).
         Not charged: failed runs, and runs asked by another agent (depth > 0: part of the asking run, which is charged once). An
         idempotent repeat returns before this point, so a run is never charged twice. A charging problem never fails the run."""
         if self._credit_charger is None or status not in ("succeeded", "review"):
@@ -265,7 +274,8 @@ class AgentRunner:
             return
         try:
             await self._credit_charger(tenant_id=self.repo.tenant_id, agent=agent, run_id=str(run["id"]), status=status,
-                                       instance_id=run.get("instance_id"), tokens_in=usage.get("in", 0), tokens_out=usage.get("out", 0))
+                                       instance_id=run.get("instance_id"), tokens_in=usage.get("in", 0), tokens_out=usage.get("out", 0),
+                                       model_ref=run.get("model_ref"))
         except Exception:  # noqa: BLE001 - billing must not break a finished run
             logger.warning("agent_run_credit_failed", extra=fields)
 
@@ -374,6 +384,7 @@ class AgentRunner:
 
         system = build_system_prompt(definition, ctx.rulebooks, rb_rows, ctx.output_schema)
         user, notes = build_user_message(definition, inputs, ctx.documents, has_read_document="read_document" in definition.tools)
+        ctx.by_reference = set(notes["by_reference"])
         messages: list[dict[str, Any]] = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         if any(notes.values()):
             await self.repo.add_run_step(run_id, kind="tool_call", request={"event": "input_notes"}, response=notes)
@@ -472,6 +483,7 @@ class AgentRunner:
                 stats["tool_calls"] += 1
                 if result.ok and tc.name != "submit_output":
                     ctx.called_tools.add(tc.name)
+                    record_tool_result(ctx, tc.name, tc.arguments, result.content)
                 for ev in ctx.events:
                     if ev["kind"] == "validator":
                         for issue in (ev["response"] or {}).get("issues", []):

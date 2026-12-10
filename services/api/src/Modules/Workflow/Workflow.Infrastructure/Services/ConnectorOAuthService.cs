@@ -604,6 +604,12 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
         return await PrepareOpsAsync(connectorId, files: false, gmail: false, quickBooks: false, sap: true, cancellationToken);
     }
 
+    public async Task<string?> GetExternalAccountIdAsync(Guid connectorId, CancellationToken cancellationToken = default)
+    {
+        var row = await LoadTokenRowAsync(connectorId, cancellationToken);
+        return string.IsNullOrWhiteSpace(row?.ExternalAccountId) ? null : row.ExternalAccountId.Trim();
+    }
+
     private async Task<(IConnectorProviderAdapter Adapter, string AccessToken, string? ConfigJson, string RealmId)> PrepareQuickBooksAsync(
         Guid connectorId, CancellationToken cancellationToken)
     {
@@ -896,7 +902,7 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
 
     /// <summary>
     /// Local testing only (Development): <c>ConnectorProviderOverrides:{CODE}:ClientId / ClientSecret /
-    /// RedirectUri / Scopes</c> in appsettings.Development.json replace the catalog values, so a laptop can sign in
+    /// RedirectUri / Scopes / Environment</c> in appsettings.Development.json replace the catalog values, so a laptop can sign in
     /// with its own test OAuth app that returns to localhost. Works on a copy; the catalog row is never changed.
     /// Email intake providers (catalog.EmailIntakeProviders) read <c>EmailIntakeProviderOverrides:{CODE}</c> instead.
     /// </summary>
@@ -913,9 +919,30 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
         var clientSecret = section["ClientSecret"]?.Trim();
         var redirectUri = section["RedirectUri"]?.Trim();
         var scopes = section["Scopes"]?.Trim();
+        // e.g. "sandbox" for a QuickBooks sandbox company (merged into the provider's extra config).
+        var apiEnvironment = section["Environment"]?.Trim();
         if (string.IsNullOrWhiteSpace(clientId) && string.IsNullOrWhiteSpace(clientSecret)
-            && string.IsNullOrWhiteSpace(redirectUri) && string.IsNullOrWhiteSpace(scopes))
+            && string.IsNullOrWhiteSpace(redirectUri) && string.IsNullOrWhiteSpace(scopes)
+            && string.IsNullOrWhiteSpace(apiEnvironment))
             return provider;
+
+        var extraConfigJson = provider.ExtraConfigJson;
+        if (!string.IsNullOrWhiteSpace(apiEnvironment))
+        {
+            System.Text.Json.Nodes.JsonObject extra;
+            try
+            {
+                extra = System.Text.Json.Nodes.JsonNode.Parse(string.IsNullOrWhiteSpace(extraConfigJson) ? "{}" : extraConfigJson)
+                    as System.Text.Json.Nodes.JsonObject ?? new System.Text.Json.Nodes.JsonObject();
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                extra = new System.Text.Json.Nodes.JsonObject();
+            }
+            extra.Remove("Environment");
+            extra["environment"] = apiEnvironment;
+            extraConfigJson = extra.ToJsonString();
+        }
 
         _logger.LogInformation(
             "Using the local OAuth app override {Section} for provider {ProviderCode}.",
@@ -932,7 +959,7 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
             TokenUrl = provider.TokenUrl,
             Scopes = string.IsNullOrWhiteSpace(scopes) ? provider.Scopes : scopes,
             RedirectUri = string.IsNullOrWhiteSpace(redirectUri) ? provider.RedirectUri : redirectUri,
-            ExtraConfigJson = provider.ExtraConfigJson,
+            ExtraConfigJson = extraConfigJson,
             IsActive = provider.IsActive,
             CreatedAtUtc = provider.CreatedAtUtc,
             ModifiedAtUtc = provider.ModifiedAtUtc,

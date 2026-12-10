@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
@@ -7,11 +8,13 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using SaaSApp.Api.AgentBuilder;
 using SaaSApp.Api.Services;
+using SaaSApp.Api.Services.ChatForms;
 using SaaSApp.BlobStorage;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Security;
 using SaaSApp.Workflow.Application.Contracts;
 using SaaSApp.Workflow.Application.Workflows;
+using SaaSApp.Workflow.Application.Workflows.AgentUse;
 
 namespace SaaSApp.Api.Controllers;
 
@@ -324,13 +327,15 @@ public sealed partial class AgentBuilderController : ControllerBase
     // this controller checks the flag, tenant and action, builds the body from what the browser sent, adds "used_by" to the editor view and
     // passes the answers through unchanged (snake_case, like publish and rollback).
 
-    private static readonly string[] DraftReadSections = { "instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records", "limits", "starter_update" };
-    private static readonly string[] DraftWriteSections = { "instructions", "skills", "rules", "checks", "formula_tools", "limits", "starter_update" };
+    private static readonly string[] DraftReadSections = { "instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records", "limits", "starter_update", "chat" };
+    private static readonly string[] DraftWriteSections = { "instructions", "skills", "rules", "checks", "formula_tools", "output", "limits", "starter_update", "chat" };
     private const int UsedByMaxItems = 50;
     private const int UsedByMaxWorkflows = 1000;
 
     public sealed record DraftSaveRequest(JsonElement? Value, string? Note, string? Etag);
-    public sealed record DraftRollbackRequest(int? Version, string? Note, string? Etag, bool? DiscardPendingDraft);
+    // The wire name is snake_case like the rest of the rollback contract (web editor, MCP tool, draft-api.md). Without the
+    // attribute the flag was silently dropped and a rollback with a waiting draft always answered 409 pending_draft_exists.
+    public sealed record DraftRollbackRequest(int? Version, string? Note, string? Etag, [property: JsonPropertyName("discard_pending_draft")] bool? DiscardPendingDraft);
 
     /// <summary>The editor view of the agent's newest version (instructions, skills, rules and the read-only sections) with the "used by" count.</summary>
     [HttpGet("agents/{slug}/draft")]
@@ -374,7 +379,7 @@ public sealed partial class AgentBuilderController : ControllerBase
         if (denied != null)
             return denied;
         if (!DraftWriteSections.Contains(section))
-            return StatusCode(422, new { error = "section_read_only", section, detail = "Only instructions, skills, rules, checks, formula tools and limits can be saved here." });
+            return StatusCode(422, new { error = "section_read_only", section, detail = "Only instructions, skills, rules, checks, formula tools, limits and chat settings can be saved here." });
         var etag = ReadEtag(request?.Etag);
         if (etag == null)
             return StatusCode(422, new { error = "etag_required", detail = "Send the ETag you read (If-Match header or the body field etag)." });
@@ -665,8 +670,30 @@ public sealed partial class AgentBuilderController : ControllerBase
     [GeneratedRegex(@"^v\d{1,9}-[0-9a-f]{0,16}$")]
     private static partial Regex EtagPattern();
 
+    private const string ChatFormStepName = "Conversational form";
+
     /// <summary>
-    /// Workflows with an Agent node on this agent (counted per workflow). Null when it could not be read (the panel then says so rather than
+    /// True when the workflow's start form has the Conversational layout and names this agent. A form that cannot be read counts as not
+    /// using it, so one bad form does not hide the agent steps of every workflow.
+    /// </summary>
+    private async Task<bool> ChatFormUsesAsync(string? formId, string slug, CancellationToken cancellationToken)
+    {
+        var forms = _services.GetService<IFormJsonStorageService>();
+        if (forms == null || string.IsNullOrWhiteSpace(formId))
+            return false;
+        try
+        {
+            return string.Equals(ChatFormDescriber.AgentOf(await forms.GetFormJsonAsync(formId, cancellationToken)), slug, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Agent Builder: could not read form {FormId} to see whether it uses agent {Slug}", formId, slug);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Workflows with an Agent node on this agent, or a conversational start form that names it (counted per workflow). Null when it could not be read (the panel then says so rather than
     /// showing 0). Reads the stored designer JSON of each workflow of the tenant, at most <see cref="UsedByMaxWorkflows"/>; the list shows
     /// <see cref="UsedByMaxItems"/> items, the count is exact within that limit.
     /// </summary>
@@ -685,11 +712,26 @@ public sealed partial class AgentBuilderController : ControllerBase
                 var json = await storage.GetWorkflowJsonAsync(workflow.Id, cancellationToken);
                 var nodes = WorkflowAgentNodeJson.ReadAll(json)
                     .Where(n => string.Equals(n.Value.AgentSlug, slug, StringComparison.OrdinalIgnoreCase)).ToList();
-                if (nodes.Count == 0)
+                var chatForm = nodes.Count == 0 && await ChatFormUsesAsync(workflow.FormId, slug, cancellationToken);
+                if (nodes.Count == 0 && !chatForm)
                     continue;
                 count++;
                 if (items.Count >= UsedByMaxItems)
                     continue;
+                if (chatForm)
+                {
+                    // A conversational form always runs the published version.
+                    items.Add(new JsonObject
+                    {
+                        ["workflow_id"] = workflow.Id.ToString("D"),
+                        ["workflow_name"] = workflow.Name,
+                        ["node_name"] = ChatFormStepName,
+                        ["version_policy"] = AgentVersionPolicies.Latest,
+                        ["pinned_version"] = null,
+                    });
+                    continue;
+                }
+
                 var first = nodes[0];
                 items.Add(new JsonObject
                 {

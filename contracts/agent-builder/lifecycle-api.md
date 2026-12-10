@@ -52,7 +52,7 @@ Needs `view`. One row per agent for the list page. `filter`: `all` (everything e
 | `review_rate` | share (0 to 1) of those runs that ended with a person's review step; null when there were none. Computed on the server from the run store; `review_rate_basis` names the rule (`review_step`: the run ended in the review state or its outcome sends it to a person) |
 | `needs_attention` | `review_rate` above `attention_threshold` (0.3) |
 | `owner` | user id as stored; the web resolves the name from its user directory |
-| `managed` | the agent was released into this tenant by EZOFIS (`releases-api.md`): read-only here, its instructions are not shown |
+| `managed` | the agent was released into this tenant by EZOFIS (`releases-api.md`); it can be read and changed like any other agent, and a later release keeps those changes (`tenant_edited`) |
 
 No cost, token or model figure is ever in this answer. `counts` feeds the filter chips (every filter's size for the current `q`). Fixture: `overview.get.json`.
 
@@ -97,7 +97,7 @@ Needs `export`. The definition of version number `version` (default: the newest)
 
 ## `GET templates`, `GET templates/{id}`, `POST templates/{id}/install`
 
-* **List** (view): `{ templates: [{ id, title, summary, category, accepts, gives_back }] }`. Templates are EZOFIS-written generic samples (sample data only, no customer content). Fixture: `templates.get.json`.
+* **List** (view): `{ templates: [{ id, title, summary, category, accepts, gives_back, installed? }] }`. `installed: true` appears when an agent already has the template's own short name. Templates are EZOFIS-written generic samples (sample data only, no customer content). Fixture: `templates.get.json`.
 * **Preview** (view): the same plus `what_it_does`, `instructions` (sample text), `counts` of what it brings, `suggested_slug`. `sample_content` is always true. Fixture: `template.get.json`.
 * **Install** (create): `{ name?, slug? }` (defaults: the template's title). Makes a **draft copy owned by the tenant**; later template updates are offered with a diff, never pushed. A template's invented sample data comes with it: its sample tables (stored active, because the agent cannot run without the tables it declares) and its sample test cases (test set "Examples"). 201 `{ agent, version, etag, template: { id, samples: { tables: [names], test_cases: n } } }`; `409 slug_exists` when the slug is taken (never overwrites); 404 `template_not_found`. Fixtures: `template.install.request.json`, `template.install.response.json`.
 

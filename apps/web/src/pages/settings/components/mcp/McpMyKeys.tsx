@@ -17,9 +17,12 @@ import Table from '@/components/base/table/Table'
 import Td from '@/components/base/table/Td'
 import Th from '@/components/base/table/Th'
 import showToast from '@/components/base/toast/showToast'
+import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import copyText from './copyText'
-import { MCP_KEY_ENV } from './mcpModel'
+import { McpActionTd, McpActionTh } from './McpActionCell'
+import { MCP_KEY_ENV, type McpClient } from './mcpModel'
 import McpRevokeButton from './McpRevokeButton'
+import McpSection from './McpSection'
 import McpSetupSnippets from './McpSetupSnippets'
 import useMcpLabels from './useMcpLabels'
 
@@ -30,8 +33,18 @@ const DAYS = [7, 30, MCP_KEY_MAX_DAYS]
  * setup for each coding assistant. A new key is shown once: it lives only in
  * this component's state until "Done", and is never cached, stored or logged.
  */
-export default function McpMyKeys() {
+export default function McpMyKeys({
+  assistant,
+  bare,
+}: {
+  /** The assistant picked in the steps above; shows its setup only. */
+  assistant?: McpClient
+  /** Inside a numbered step: no card of its own and a smaller heading. */
+  bare?: boolean
+} = {}) {
   const { t } = useLingui()
+  // Trial ended (view only): Create key shows, disabled.
+  const viewOnly = useIsViewOnly()
   const labels = useMcpLabels()
   const client = useQueryClient()
   const keys = useQuery({
@@ -125,25 +138,20 @@ export default function McpMyKeys() {
   const rows = keys.data ?? []
   const newKeyName = newKey?.name ?? ''
 
-  return (
-    <section aria-label={t`My MCP keys`} className='space-y-3'>
-      <div className='flex flex-wrap items-start justify-between gap-2'>
-        <div>
-          <h2 className='text-14 font-semibold text-gray-12'>{t`My MCP keys`}</h2>
-          <p className='text-12 text-gray-10'>
-            {t`A key lets a coding assistant use EZOFIS as you, in this organization, with your permissions. Make one key per assistant or computer.`}
-          </p>
-        </div>
-        {!creating ? (
-          <Button
-            data-testid='mcp-create-show'
-            label={t`Create key`}
-            size='sm'
-            onClick={() => setCreating(true)}
-          />
-        ) : null}
-      </div>
+  const intro = t`A key lets a coding assistant use EZOFIS as you, in this organization, with your permissions. Make one key per assistant or computer.`
+  const createButton = !creating ? (
+    <Button
+      data-testid='mcp-create-show'
+      data-view-only={viewOnly || undefined}
+      disabled={viewOnly}
+      label={t`Create key`}
+      size='sm'
+      onClick={() => setCreating(true)}
+    />
+  ) : undefined
 
+  const body = (
+    <>
       {newKey ? (
         <div
           className='space-y-2 rounded-xl border border-green-6 bg-green-2 p-3'
@@ -188,7 +196,7 @@ export default function McpMyKeys() {
 
       {creating ? (
         <form
-          className='space-y-3 rounded-xl border border-gray-4 bg-surface p-3'
+          className='space-y-3 rounded-xl border border-gray-3 bg-gray-2 p-3'
           data-testid='mcp-create-form'
           noValidate
           onSubmit={(e) => {
@@ -260,7 +268,7 @@ export default function McpMyKeys() {
       {keys.isLoading ? (
         <Skeleton className='h-24' />
       ) : keys.isError ? (
-        <div className='flex items-center gap-2 text-13 text-gray-11'>
+        <div className='flex items-center gap-2 text-12 text-gray-11'>
           <span>{t`Could not load your keys.`}</span>
           <Button
             color='gray'
@@ -271,7 +279,7 @@ export default function McpMyKeys() {
           />
         </div>
       ) : rows.length === 0 ? (
-        <p className='text-13 text-gray-10'>{t`You have no MCP keys yet.`}</p>
+        <p className='text-12 text-gray-10'>{t`You have no MCP keys yet.`}</p>
       ) : (
         <div className='overflow-x-auto rounded-xl border border-gray-4'>
           <Table data-testid='mcp-my-keys'>
@@ -283,22 +291,21 @@ export default function McpMyKeys() {
                 <Th>{t`Created`}</Th>
                 <Th>{t`Last used`}</Th>
                 <Th>{t`Expires`}</Th>
-                <Th />
+                <McpActionTh />
               </tr>
             </thead>
             <tbody>
               {rows.map((k) => (
                 <tr key={k.id}>
                   <Td>{k.name}</Td>
-                  <Td className='font-mono text-12'>{k.hint}</Td>
-                  <Td>
-                    <Badge
-                      color={k.scope === 'mcp' ? 'orange' : 'blue'}
-                      label={labels.scope(k.scope)}
-                    />
+                  <Td className='whitespace-nowrap'>{k.hint}</Td>
+                  <Td>{labels.scope(k.scope)}</Td>
+                  <Td className='whitespace-nowrap'>
+                    {labels.date(k.createdAt)}
                   </Td>
-                  <Td>{labels.date(k.createdAt)}</Td>
-                  <Td>{labels.date(k.lastUsedAt)}</Td>
+                  <Td className='whitespace-nowrap'>
+                    {labels.date(k.lastUsedAt)}
+                  </Td>
                   <Td>
                     {k.isExpired ? (
                       <Badge color='red' label={t`Expired`} />
@@ -306,14 +313,14 @@ export default function McpMyKeys() {
                       labels.date(k.expiresAt)
                     )}
                   </Td>
-                  <Td className='text-right'>
+                  <McpActionTd>
                     <McpRevokeButton
                       busy={revoke.isPending}
                       question={t`Revoke this key?`}
                       testId={`mcp-my-revoke-${k.id}`}
                       onConfirm={() => revoke.mutate(k.id)}
                     />
-                  </Td>
+                  </McpActionTd>
                 </tr>
               ))}
             </tbody>
@@ -321,7 +328,28 @@ export default function McpMyKeys() {
         </div>
       )}
 
-      <McpSetupSnippets />
-    </section>
+      <McpSetupSnippets client={assistant} />
+    </>
+  )
+
+  return bare ? (
+    <div className='space-y-3'>
+      <div className='flex flex-wrap items-start justify-between gap-2'>
+        <div className='min-w-0'>
+          <h3 className='text-13 leading-5 font-semibold text-gray-12'>{t`Create a key`}</h3>
+          <p className='text-12 text-gray-10'>{intro}</p>
+        </div>
+        {createButton}
+      </div>
+      {body}
+    </div>
+  ) : (
+    <McpSection
+      actions={createButton}
+      description={intro}
+      title={t`My MCP keys`}
+    >
+      {body}
+    </McpSection>
   )
 }

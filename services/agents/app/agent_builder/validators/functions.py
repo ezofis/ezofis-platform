@@ -17,16 +17,33 @@ arithmetic.
     has_row(table, key)      true when the table has an exact row for the key, false when not (never an error for
                              a missing row; an unknown table is still an error). Use it to guard `lookup`.
     clip(text, n)            text cut to at most n characters, ending in '...' when cut (display strings only)
+    same_text(a, b)          the two texts are equal ignoring case, leading/trailing spaces and repeated inner spaces
+                             ("INV-1001" and " inv-1001 "); false when either is empty
+    iso_date(text, order)    a printed date as YYYY-MM-DD ('' when it is not a real date). 2026-12-05, 05-Dec-26, December 5, 2026
+                             and numeric dates (12/05/26, 05.12.2026); a numeric date with both parts <= 12 is read in
+                             `order` ('DMY' or 'MDY'); a part over 12 decides by itself; a two-digit year is 20yy
+    date_order(texts, dflt)  'DMY' or 'MDY': the order the numeric dates in `texts` show where a part is over 12
+                             (20/05/26 -> DMY, 05/20/26 -> MDY; most such dates win), else `dflt`
+    add_days(date, n)        a YYYY-MM-DD date plus n days, as YYYY-MM-DD ('' when the date is not YYYY-MM-DD)
+    name_similarity(a, b)    0..1, how alike two company names are, ignoring case, punctuation, spaces and
+                             Ltd/Inc/LLC/The (letter pairs); a different first word caps it at 0.5; 0 when one is empty
+    whole_documents_read()   every page of the documents too long for the prompt has been read in this run (true outside a run)
+    terms_addressed(terms, matched, excluded)
+                             every name in `terms` ("name: words | other words") that the documents mention is the `category` of a
+                             `matched` row, or named by an `excluded` row with evidence from a page that mentions it (true outside a run)
     has_rule(output, id)     does the output cite the rule id: in a `rule_ids` list or a
                              `warnings[].rule` field, at any depth (no other string counts)
 """
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Callable, Mapping
 
+from app.agent_builder import run_facts
 from app.agent_builder.validators.engine import Deadline, EvalContext, PlatformFunctionError
 
 INT64_MAX = 2**63 - 1
@@ -53,7 +70,14 @@ FUNCTION_SPECS: tuple[FunctionSpec, ...] = (
         ((("string", "string"), "bool"), (("string", "int"), "bool"), (("string", "double"), "bool")),
     ),
     FunctionSpec("has_rule", ((("map", "string"), "bool"),)),
+    FunctionSpec("whole_documents_read", (((), "bool"),)),
+    FunctionSpec("terms_addressed", ((("list", "list", "list"), "bool"),)),
     FunctionSpec("clip", ((("string", "int"), "string"),)),
+    FunctionSpec("same_text", ((("string", "string"), "bool"),)),
+    FunctionSpec("iso_date", ((("string", "string"), "string"),)),
+    FunctionSpec("date_order", ((("list", "string"), "string"),)),
+    FunctionSpec("add_days", ((("string", "int"), "string"),)),
+    FunctionSpec("name_similarity", ((("string", "string"), "double"),)),
 )
 FUNCTION_NAMES = frozenset(s.name for s in FUNCTION_SPECS)
 
@@ -99,6 +123,13 @@ def round2_div(a: Any, b: Any) -> int:
     sign = -1 if (a < 0) != (b < 0) else 1
     n, d = abs(a), abs(b)
     return sign * ((2 * n + d) // (2 * d))  # half up, away from zero
+
+
+def _deep(x: Any) -> Any:
+    x = _plain(x)
+    if isinstance(x, Mapping):
+        return {str(_plain(k)): _deep(v) for k, v in x.items()}
+    return [_deep(v) for v in x] if isinstance(x, list) else x
 
 
 def _items(lst: Any, fn: str) -> list[Mapping[str, Any]]:
@@ -171,6 +202,159 @@ def _no_row(table: Any, key: Any) -> str:
     return f"lookup: no row {str(key)[:60]!r} in table '{table}'"
 
 
+def _squash(text: Any) -> str:
+    return " ".join(str(text).split()).casefold()
+
+
+def same_text(a: Any, b: Any) -> bool:
+    x, y = _squash(a), _squash(b)
+    return bool(x) and x == y
+
+
+# ------------------------------------------------------------------------------------------------------------- dates
+_MONTHS = {m: i + 1 for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"))}
+_ISO_RE = re.compile(r"^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$")
+_NUMERIC_RE = re.compile(r"^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})$")
+_ORDERS = ("DMY", "MDY")
+
+
+def _ymd(y: int, m: int, d: int) -> str:
+    try:
+        return date(y, m, d).isoformat()
+    except ValueError:
+        return ""
+
+
+def _year(text: str) -> int:
+    return 2000 + int(text) if len(text) == 2 else int(text)
+
+
+def _order(value: Any) -> str:
+    order = str(_plain(value) or "").strip().upper()
+    if order not in _ORDERS:
+        raise PlatformFunctionError("date order must be 'DMY' or 'MDY'")
+    return order
+
+
+def iso_date(text: Any, order: Any) -> str:
+    order = _order(order)
+    raw = " ".join(str(_plain(text) or "").split()).strip(" ,.")
+    if not raw:
+        return ""
+    m = _ISO_RE.match(raw)
+    if m:
+        return _ymd(int(m[1]), int(m[2]), int(m[3]))
+    m = _NUMERIC_RE.match(raw)
+    if m:
+        a, b, y = int(m[1]), int(m[2]), _year(m[3])
+        if a > 12:
+            return _ymd(y, b, a)
+        if b > 12:
+            return _ymd(y, a, b)
+        return _ymd(y, b, a) if order == "DMY" else _ymd(y, a, b)
+    words = re.findall(r"[A-Za-z]+|\d+", raw)
+    months = [w for w in words if w[:3].lower() in _MONTHS and w.isalpha() and len(w) >= 3]
+    numbers = [w for w in words if w.isdigit()]
+    if len(numbers) == 1 and re.fullmatch(r"\d{1,2}(19|20)\d\d", numbers[0]):  # OCR joined "Dec 05 2026" to "Dec 052026"
+        numbers = [numbers[0][:-4], numbers[0][-4:]]
+    if len(months) != 1 or len(numbers) != 2:
+        return ""
+    month = _MONTHS[months[0][:3].lower()]
+    four = [n for n in numbers if len(n) == 4]
+    if four:
+        y = int(four[0])
+        d = int(next(n for n in numbers if n is not four[0]))
+    else:  # 05-Dec-26: the day comes first, the year last
+        d, y = int(numbers[0]), _year(numbers[1]) if len(numbers[1]) == 2 else -1
+        if y < 0:
+            return ""
+    return _ymd(y, month, d)
+
+
+def date_order(texts: Any, default: Any) -> str:
+    fallback = _order(default)
+    votes = {"DMY": 0, "MDY": 0}
+    for text in _items(texts, "date_order"):
+        m = _NUMERIC_RE.match(" ".join(str(_plain(text) or "").split()))
+        if not m:
+            continue
+        a, b = int(m[1]), int(m[2])
+        if 12 < a <= 31 and b <= 12:
+            votes["DMY"] += 1
+        elif 12 < b <= 31 and a <= 12:
+            votes["MDY"] += 1
+    if votes["DMY"] == votes["MDY"]:
+        return fallback
+    return "DMY" if votes["DMY"] > votes["MDY"] else "MDY"
+
+
+def add_days(text: Any, days: Any) -> str:
+    raw, n = str(_plain(text) or "").strip(), _plain(days)
+    if isinstance(n, bool) or not isinstance(n, int):
+        raise PlatformFunctionError("add_days: the number of days must be an integer")
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})$", raw)
+    if not m or not _ymd(int(m[1]), int(m[2]), int(m[3])):
+        return ""
+    try:
+        return (date(int(m[1]), int(m[2]), int(m[3])) + timedelta(days=n)).isoformat()
+    except OverflowError:
+        return ""
+
+
+# ----------------------------------------------------------------------------------------------------- company names
+_LEGAL_WORDS = frozenset(("the", "limited", "ltd", "incorporated", "inc", "llc", "llp", "plc", "corporation", "corp",
+                          "company", "co", "gmbh", "pvt", "private", "pte"))
+# OCR can join a legal word to the last name word ("COMPONENTSLTD"); longest first so "limited" wins over "ltd"
+_JOINED_SUFFIXES = sorted((w for w in _LEGAL_WORDS if len(w) >= 3 and w != "the"), key=len, reverse=True)
+
+
+def _name_words(text: Any) -> list[str]:
+    words = re.findall(r"[a-z0-9]+", str(_plain(text) or "").casefold().replace("&", " and "))
+    return [w for w in words if w not in _LEGAL_WORDS]
+
+
+def _name_key(words: list[str]) -> str:
+    key = "".join(words)  # spaces ignored: OCR drops or adds them ("APEXINDUSTRIAL")
+    for suffix in _JOINED_SUFFIXES:
+        if key.endswith(suffix) and len(key) > len(suffix) + 3:
+            return key[: -len(suffix)]
+    return key
+
+
+def _dice(a: str, b: str) -> float:
+    if a == b:
+        return 1.0 if a else 0.0
+    if len(a) < 2 or len(b) < 2:
+        return 0.0
+    pairs_a = [a[i : i + 2] for i in range(len(a) - 1)]
+    pairs_b = [b[i : i + 2] for i in range(len(b) - 1)]
+    left = list(pairs_b)
+    shared = 0
+    for p in pairs_a:
+        if p in left:
+            left.remove(p)
+            shared += 1
+    return 2.0 * shared / (len(pairs_a) + len(pairs_b))
+
+
+def name_similarity(a: Any, b: Any) -> float:
+    """0..1: how alike two company names are, ignoring case, punctuation, spaces and Ltd/Inc/LLC/The.
+
+    Letter pairs (Dice) over the joined name, so OCR spacing does not matter. A different first word
+    ("Vertex" vs "Apex") caps it at 0.5: the rest of a name ("Industrial Supply") is often shared.
+    """
+    words_a, words_b = _name_words(a), _name_words(b)
+    key_a, key_b = _name_key(words_a), _name_key(words_b)
+    if not key_a or not key_b:
+        return 0.0
+    score = _dice(key_a, key_b)
+    first_a, first_b = words_a[0], words_b[0]
+    same_start = key_a.startswith(first_b) or key_b.startswith(first_a) or _dice(first_a, first_b) >= 0.6
+    if not same_start:
+        score = min(score, 0.5)
+    return round(score, 2)
+
+
 def build_implementations(ctx: EvalContext, deadline: Deadline) -> dict[str, Callable[..., Any]]:
     """One callable per function name, closed over THIS evaluation's context."""
     tables = ctx.lookup_tables
@@ -223,8 +407,32 @@ def build_implementations(ctx: EvalContext, deadline: Deadline) -> dict[str, Cal
             raise PlatformFunctionError("clip: the limit must be at least 4")
         return text if len(text) <= limit else text[: limit - 3].rstrip() + "..."
 
+    def whole_documents_read() -> bool:
+        if ctx.run is None:
+            return True
+        left = run_facts.unread(ctx.run)
+        if left:
+            ctx.notes.append(f"Not read yet: {'; '.join(left)}. Read it with read_document and submit again.")
+        return not left
+
+    def terms_addressed(terms: Any, matched: Any, excluded: Any) -> bool:
+        if ctx.run is None:
+            return True
+        lines = run_facts.unaddressed(ctx.run, [_plain(t) for t in _items(terms, "terms_addressed")],
+                                      [_deep(m) for m in _items(matched, "terms_addressed")], [_deep(e) for e in _items(excluded, "terms_addressed")])
+        if lines:
+            ctx.notes.append("Not addressed:\n" + "\n".join(lines))
+        return not lines
+
     impls = {
+        "whole_documents_read": whole_documents_read,
+        "terms_addressed": terms_addressed,
         "clip": clip,
+        "same_text": same_text,
+        "iso_date": iso_date,
+        "date_order": date_order,
+        "add_days": add_days,
+        "name_similarity": name_similarity,
         "money": money,
         "round2": round2,
         "round2_div": round2_div,

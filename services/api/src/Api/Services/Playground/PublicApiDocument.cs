@@ -18,8 +18,8 @@ public static class PublicApiDocument
     public const string Title = "EZOFIS API";
 
     public const string Summary =
-        "Public REST API of EZOFIS: start and move workflow requests, and work with document repositories " +
-        "(list, filter, upload, download). Call it with an API key in the X-API-Key header.";
+        "Public REST API of EZOFIS: workflows (start requests, My Inbox, approve and move on, build and publish), folders and " +
+        "documents, forms and entries, integrations, reports, e-sign, portals and AI agents. Call it with an API key in the X-API-Key header.";
 
     private const string SchemaRefPrefix = "#/components/schemas/";
     private static readonly string[] Methods = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
@@ -37,7 +37,7 @@ public static class PublicApiDocument
             ["title"] = Title,
             ["version"] = "v1",
             ["description"] = Summary + " Create a key in the API Playground (/playground/) while signed in to EZOFIS. " +
-                              "Read-only keys can only call GET endpoints. Limit: about 60 calls a minute per key."
+                              "Read-only keys can call GET endpoints and searches that only read. Limit: about 60 calls a minute per key."
         };
         root.Remove("servers");
         root.Remove("tags");
@@ -109,7 +109,7 @@ public static class PublicApiDocument
         text.AppendLine("## Authentication").AppendLine();
         text.AppendLine("- Send the key on every call: `" + PlaygroundApiKeys.HeaderName + ": <key>`. Do not also send an Authorization header.");
         text.AppendLine("- A key acts as its owner, in one organization. No tenant or organization header is needed.");
-        text.AppendLine("- Read-only keys can only call GET endpoints. POST, PUT, PATCH and DELETE need a read-write key.");
+        text.AppendLine("- Read-only keys can call GET endpoints and searches that only read. Anything that changes data needs a read-write key.");
         text.AppendLine("- Limit: " + rateLimitPerMinute + " calls a minute per key. Over the limit you get 429 with Retry-After.");
         text.AppendLine("- Keep the key out of source code, logs and web pages. Read it from an environment variable, e.g. `EZOFIS_API_KEY`.").AppendLine();
 

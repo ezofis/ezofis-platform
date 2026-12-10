@@ -198,6 +198,10 @@ Not ported: `_enforce_wittur_allowed_operator_package` (dead code in the legacy 
 enum in the output), the code-computed "structure signal" (the model classifies; Document Preparation provides headings) and the quote-side
 companion logic. A validator with a `rule_id` reports that rule id (`RT-014`, `DET-002`).
 
+Added after the port: `FTL-NEWCON-EVIDENCE`. A `new_construction` answer must carry `project_type_evidence` (doc_id, page, the exact
+words that show an all-new installation), and that quote must not say modernization. It stops a "modernization" RFQ with unreadable
+attachments from being labelled new construction to disqualify it. The field is optional for the other project types.
+
 Offline evaluation without model credentials: `builtin/ftl_replay.py` turns RECORDED legacy runs into a `--fake-script` for the evaluation
 runner (what the new validators accept or reject); it does not measure a model.
 
@@ -294,9 +298,17 @@ required_tools: [derive_variant]     # optional, default []
 - `submit_output` is refused until every listed tool has returned a result (not an error) at least once in the run. The tool result says which tools are missing and what to do; the trace shows a step with `request.event = "required_tools"` (`missing`, `called`). The system prompt tells the model about the gate.
 - A refusal is NOT a repair round (the repair budget is for bad outputs). It is bounded instead: after `2 + len(required_tools)` refusals the run ends in `review` with reason `required_tools_missing`. On the last forced round the missing tools are still offered together with `submit_output`.
 
+## Object arguments sent as JSON text
+
+Some models (small self-hosted ones above all) send an object or list argument as JSON *text*, e.g. `{"output": "{\"decision\": ...}"}`. Before the schema check, `ToolRegistry.execute` reads such a top-level argument as the object (or list) when its schema asks for that kind and does not allow a string, and the text parses as exactly that kind (`unwrap_json_text_args` in `tools/base.py`). It applies to every tool, `submit_output` included, so it no longer costs a repair round. Text that is not JSON, JSON of the other kind, and arguments whose schema allows a string are left for the schema check as before. Each unwrap is recorded as a trace step (`request.event = "json_text_arguments"`, `response.unwrapped = {argument: "object" | "array"}`).
+
+The text is read with `json.loads(..., strict=False)`, so a raw line break or tab inside a text value (common in long fields such as `reasoning`) does not make it fail; anything else that is not valid JSON still does. When such text starts like JSON (`{` or `[`) but does not parse, the model gets the JSON error, its character position and a short piece of text around it (`output: was sent as text that is not valid JSON (Expecting ',' delimiter at character 812, near "…"). Send output as a JSON object, not as a string.`) instead of the plain "is not of type 'object'", so its repair can fix the real mistake. The same details are recorded as a trace step (`request.event = "json_text_not_parsed"`, `response.not_json = {argument: {error, position, near}}`). One slip is fixed instead of reported: valid JSON followed only by extra closing brackets (`{…}}`, seen at the end of long answers) is read without them, and the `json_text_arguments` step lists what was dropped (`response.trimmed = {argument: "}"}`); any other text after the JSON (words, a second object) is still an error.
+
 ## Platform-computed fields in a submission
 
 A property marked `computed` in the output schema (any depth) is filled by the platform, so it is not shown to the model in the output contract, is not required, and is silently dropped if the model sends it anyway (trace step `request.event = "computed_fields_ignored"`, with the paths). Unknown fields still fail the schema check. The platform fills the computed fields before the validators run, so validators can read them. Exception: a computed field whose expression reads itself (`clip(note, 120)`) is model input that the platform adjusts, so it stays in the contract.
+
+A top-level property marked `"from_tool": "<tool>"` (one of the agent's tools, not `submit_output`, not also `computed`) is filled by the platform with that tool's successful calls in the run: a list of `{arguments, result}`, oldest first, the last 10 kept, `[]` when it was not called. Like a computed field it is not shown to the model and is replaced if the model sends it. It is filled before the computed fields and validators run, so they can rely on what a tool really returned (the AP Invoice duplicate check reads its `search_tickets` hits this way instead of trusting the model to copy them).
 
 ## `find_record` (entries of the tenant's own master forms, read only)
 
@@ -359,6 +371,5 @@ happen; states: missing, up_to_date, update_available, tenant_edited (kept; the 
 (the client's own agent, never taken over). A roll-back releases an earlier version as the client's next version. Version 1 releases
 agents without tables or rule books only. Staff routes in `staff_setup.py`; contract `contracts/agent-builder/releases-api.md`.
 
-A released agent is read-only for the client (`api.refuse_released_agent_access`, always on): it can be listed, run and used in workflows,
-and its draft section `records` stays readable (Master forms), but its instructions, skills, rules and checks are neither shown nor
-changed. The client tunes it in the workflow step's settings. Tests: `test_releases_unit.py` (no database), `test_releases_pg.py`.
+A released agent is open to the client like its own agents: it can be listed, run, used in workflows, read and changed. A later release
+that finds the client's changes keeps them and waits as a draft (`tenant_edited`). Tests: `test_releases_unit.py` (no database), `test_releases_pg.py`.

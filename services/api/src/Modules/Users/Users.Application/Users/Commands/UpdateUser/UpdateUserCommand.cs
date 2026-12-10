@@ -44,4 +44,6 @@ public record UpdateUserCommandResult(
     string? Error = null,
     int StatusCode = 204,
     string? RegistryEmail = null,
-    string? RegistryRole = null);
+    string? RegistryRole = null,
+    string? Email = null,
+    string? LoginName = null);
