@@ -304,7 +304,10 @@ export function run(root = findRoot()) {
       }
       if (e.safety) errors.push(`${where}: the safety of Agent Builder tools comes from mcp-tools.json; leave "safety" out`);
       if (e.poll !== undefined && !(typeof e.poll === 'string' && NAME.test(e.poll))) errors.push(`${where}: "poll" is the job kind this status route reports on (for example evaluation)`);
-      if (ready && worst >= 0) routes.push({ method: route.method, route: found.path, safety: SAFETY[worst], toolset: ts, tools: [...names].sort(), ...(e.poll ? { poll: true } : {}) });
+      // The first tool's title names the route in the public API reference; several tools share some routes.
+      const first = abTools.get([...names].sort()[0]);
+      const named = names.length === 1 && first ? { title: first.title, description: String(first.description ?? '').trim() } : {};
+      if (ready && worst >= 0) routes.push({ method: route.method, route: found.path, safety: SAFETY[worst], toolset: ts, tools: [...names].sort(), ...(e.poll ? { poll: true } : {}), ...named });
       continue;
     }
     // Hand-built tools (services/mcp/src/guided/): the route is allowed to keys, the tool itself is not generated.
@@ -414,7 +417,8 @@ export function run(root = findRoot()) {
       annotations: annotationsOf(e.title, e.safety, found.method, e.open_world),
       _meta: { 'ezofis/mcp': meta },
     });
-    routes.push({ method: found.method, route: found.path, safety: e.safety, toolset: ts, tools: [e.tool], ...(e.poll ? { poll: true } : {}), ...(e.idempotency === 'required' ? { idempotency: 'required' } : {}) });
+    // title and description also name the route in the public API reference (API Playground).
+    routes.push({ method: found.method, route: found.path, safety: e.safety, toolset: ts, tools: [e.tool], ...(e.poll ? { poll: true } : {}), ...(e.idempotency === 'required' ? { idempotency: 'required' } : {}), title: e.title, description: String(e.description).trim() });
   }
 
   // 3. The Agent Builder contract tools, merged unchanged (plus the common _meta) into the agents toolset. Aliases (`alias_of`, e.g.

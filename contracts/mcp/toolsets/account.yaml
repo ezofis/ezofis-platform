@@ -45,6 +45,9 @@ routes:
   - route: GET /api/playground/info
     include: false
     reason: Playground page info; the MCP session tool says the same
+  - route: GET /api/playground/mcp
+    include: false
+    reason: Tells the Playground's Connect page whether MCP is switched on; an MCP client is already connected
   - route: POST /api/playground/keys
     include: false
     reason: A key can never make keys; creating an MCP key is done signed in, in the app (decision 4)

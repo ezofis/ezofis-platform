@@ -460,6 +460,7 @@ public class McpKeyMiddlewareTests
             var options = new StaticOptions(Options);
             var services = new ServiceCollection();
             services.AddSingleton(new McpKeyRules(new McpAttestation(options), new FakeAccess(Access), Catalog, Limiter, options));
+            services.AddSingleton<SaaSApp.Api.Services.Playground.IPlaygroundPlanGate>(new SandboxPlan());
             context.RequestServices = services.BuildServiceProvider();
             return context;
         }
@@ -538,4 +539,11 @@ public class McpKeyMiddlewareTests
             return Task.CompletedTask;
         }
     }
+}
+
+/// <summary>A Sandbox: keys always allowed, so the MCP tests see only the MCP rules.</summary>
+internal sealed class SandboxPlan : SaaSApp.Api.Services.Playground.IPlaygroundPlanGate
+{
+    public Task<SaaSApp.Api.Services.Playground.PlaygroundKeyPlan> GetAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(SaaSApp.Api.Services.Playground.PlaygroundPlanGate.Decide("sandbox", "trial"));
 }

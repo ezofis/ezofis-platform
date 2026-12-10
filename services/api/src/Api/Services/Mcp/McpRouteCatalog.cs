@@ -31,6 +31,11 @@ public sealed record McpRoute
     [JsonPropertyName("tools")] public IReadOnlyList<string> Tools { get; init; } = [];
     [JsonPropertyName("poll")] public bool Poll { get; init; }
 
+    /// <summary>The tool's title, e.g. "List forms". Also names the route in the public API reference.</summary>
+    [JsonPropertyName("title")] public string? Title { get; init; }
+
+    [JsonPropertyName("description")] public string? Description { get; init; }
+
     /// <summary>
     /// <c>required</c> when the manifest marks the route <c>idempotency: required</c>: a write sent with an
     /// <c>Idempotency-Key</c> header is answered once and replayed for a retry (<c>IdempotencyMiddleware</c>, N-04).
