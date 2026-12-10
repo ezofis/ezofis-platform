@@ -171,31 +171,36 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "description": "Name of the project, as the documents give it."
         },
         "customer_name": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "description": "The company of the person who asks (see the contact's signature and email domain). In a forwarded thread this is the author of the original request, never the company that forwarded it or received it, and not a building owner, property manager or consultant named in the specification. Write the name as the signature states it, never a web domain or an email address."
         },
         "contact_name": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "description": "Name of the person who sent the request."
         },
         "contact_email": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "description": "Email address of that person."
         },
         "contact_phone": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "description": "Phone number of that person."
         },
         "deadline": {
           "type": [
@@ -208,13 +213,15 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "description": "Address of the site where the work is."
         },
         "request_summary": {
           "type": [
             "string",
             "null"
           ],
+          "description": "The request in one sentence.",
           "maxLength": 300
         }
       },

@@ -61,6 +61,88 @@ def fields_view(definition: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+def _reword(text: str, old: str, new: str) -> str:
+    return re.sub(rf"(?<![\w.])(output\.)?{re.escape(old)}(?!\w)", lambda m: (m.group(1) or "") + new, text)
+
+
+def _reword_cel(text: str, old: str, new: str) -> str:
+    """``_reword`` outside quoted text only."""
+    parts = re.split(r"""('(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")""", text)
+    return "".join(part if i % 2 else _reword(part, old, new) for i, part in enumerate(parts))
+
+
+def _reword_refs(node: Any, old: str, new: str) -> Any:
+    """The structured form of a builder check: whole ``output.<path>`` references only."""
+    if isinstance(node, dict):
+        return {k: _reword_refs(v, old, new) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_reword_refs(v, old, new) for v in node]
+    return f"output.{new}" if node == f"output.{old}" else node
+
+
+def _rename_one(definition: dict[str, Any], old: str, new: str) -> None:
+    schema = definition["output"]["json_schema"]
+    group, _, name = old.rpartition(".")
+    new_name = new.rpartition(".")[2]
+    node = _containers(schema)[group]
+    node["properties"] = {new_name if k == name else k: v for k, v in node["properties"].items()}
+    if isinstance(node.get("required"), list):
+        node["required"] = [new_name if r == name else r for r in node["required"]]
+    routing = definition["output"].get("routing") or {}
+    if routing.get("field") == old:
+        routing["field"] = new
+    display = definition.get("display") or {}
+    for key, value in display.items():
+        if key.endswith("_field") and value == old:
+            display[key] = new
+    for check in definition.get("validators") or []:
+        for key in ("applies_to", "when", "expect"):
+            if isinstance(check.get(key), str):
+                check[key] = _reword_cel(check[key], old, new)
+        if isinstance(check.get("message"), str) and ("." in old or "_" in old):
+            check["message"] = _reword(check["message"], old, new)
+        if check.get("builder"):
+            check["builder"] = _reword_refs(check["builder"], old, new)
+    # Prose is only rewritten for names that cannot be ordinary words ("rfq.deadline", "spec_doc_id").
+    if "." in old or "_" in old:
+        if isinstance(definition.get("instructions"), str):
+            definition["instructions"] = _reword(definition["instructions"], old, new)
+        for item in [*(definition.get("skills") or []), *(definition.get("rules") or [])]:
+            if isinstance(item.get("body"), str):
+                item["body"] = _reword(item["body"], old, new)
+
+
+def apply_renames(definition: dict[str, Any], value: Any) -> tuple[dict[str, Any], Any, list[tuple[str, str]]]:
+    """Fields sent with ``from`` (their current name) are renamed first, with the routing, headline, checks and text that name them.
+    -> (the renamed definition, the value without ``from``, issues)."""
+    wanted = value.get("fields") if isinstance(value, dict) else None
+    if not isinstance(wanted, list) or not any(isinstance(i, dict) and "from" in i for i in wanted):
+        return definition, value, []
+    out = copy.deepcopy(definition)
+    cleaned, issues = [], []
+    for i, item in enumerate(wanted):
+        if not isinstance(item, dict) or "from" not in item:
+            cleaned.append(item)
+            continue
+        old, new = item["from"], item.get("path")
+        cleaned.append({k: v for k, v in item.items() if k != "from"})
+        if old == new:
+            continue
+        at = f"output.fields[{i}]"
+        current = {f["path"] for f in fields_view(out)}
+        if not isinstance(old, str) or old not in current:
+            issues.append((at, f"there is no field {old!r} to rename"))
+            continue
+        group, _, name = (new if isinstance(new, str) else "").rpartition(".")
+        if group != old.rpartition(".")[0] or not NAME_RE.match(name):
+            issues.append((at, "a new name stays in its group and is up to 40 small letters, digits or '_', starting with a letter"))
+        elif name in _containers(out["output"]["json_schema"])[group]["properties"]:
+            issues.append((at, f"{new} already exists"))
+        else:
+            _rename_one(out, old, new)
+    return out, {**value, "fields": cleaned}, issues
+
+
 def apply_fields(definition: dict[str, Any], value: Any) -> tuple[dict[str, Any] | None, list[tuple[str, str]]]:
     """(the new output JSON schema, issues). ``value`` is ``{fields: [{path, type, description?}]}``: the whole list of editable fields."""
     wanted = value.get("fields") if isinstance(value, dict) and set(value) == {"fields"} else None

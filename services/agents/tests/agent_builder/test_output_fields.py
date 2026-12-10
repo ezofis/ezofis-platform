@@ -1,7 +1,7 @@
 """The Output fields editor: plain fields are added, changed and removed; what routing, the headline or a check uses is locked."""
 from app.agent_builder.builtin import builtin_definition
 from app.agent_builder.definition import definition_from_dict
-from app.agent_builder.output_fields import apply_fields, fields_view
+from app.agent_builder.output_fields import apply_fields, apply_renames, fields_view
 
 
 def _definition():
@@ -46,3 +46,27 @@ def test_a_locked_field_stays_and_bad_input_is_refused():
                 {"path": "rfq.x", "type": "list"}):
         assert apply_fields(d, {"fields": _keep(d) + [bad]})[1], bad
     assert apply_fields(d, ["not", "a", "dict"])[1]
+
+
+def test_renaming_a_field_takes_the_headline_and_checks_with_it():
+    d = _definition()
+    fields = _keep(d)
+    for f in fields:
+        if f["path"] in ("rfq.project_name", "spec_doc_id"):
+            f["from"], f["path"] = f["path"], {"rfq.project_name": "rfq.job_name", "spec_doc_id": "spec_id"}[f["path"]]
+    renamed, value, issues = apply_renames(d, {"fields": fields})
+    assert issues == []
+    schema, issues = apply_fields(renamed, value)
+    assert issues == [] and list(schema["properties"]["rfq"]["properties"])[0] == "job_name"
+    assert renamed["display"]["project_field"] == "rfq.job_name"
+    checks = {c["id"]: c for c in renamed["validators"]}
+    assert "rfq.job_name" in checks["DP-FIELDS"]["expect"] and checks["DP-SPEC"]["applies_to"] == "spec_id"
+    assert "project_name" not in str(checks) and "spec_doc_id" not in str(checks)
+    assert d["display"]["project_field"] == "rfq.project_name"  # the head is not changed
+    definition_from_dict({**renamed, "output": {**renamed["output"], "json_schema": schema}})
+
+
+def test_a_rename_onto_another_field_is_refused():
+    d = _definition()
+    clash = [{"path": "rfq.deadline", "from": "rfq.project_name", "type": "string"}]
+    assert apply_renames(d, {"fields": clash})[2]

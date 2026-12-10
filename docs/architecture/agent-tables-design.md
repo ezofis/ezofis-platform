@@ -24,12 +24,15 @@ Agreed: the Fields table replaces the Output fields tab; tables are shared betwe
 
 | Column | Meaning | Editable |
 |---|---|---|
-| Field | Name, for example `rfq.deadline` | New rows only |
+| Field | Name, for example `rfq.deadline` | Yes; a rename takes the headline, routing, checks and instruction text with it |
 | Type | Text, number, whole number, yes/no | Yes, unless locked |
 | What to put here | Instruction to the agent for this field | Yes |
 | Used by | Why a row is locked, for example "headline" or a check id | No |
 
 - **One source.** The table is a view of the definition's output fields, not a second copy. There is nothing to keep in step.
+- **Edited in place.** The table opens inside the Tables card and under Instructions, and saves to the draft as you go.
+- **The description is the instruction.** The agent gets each field's description with its output contract, so built-in instructions do not repeat the field list.
+- **Not updated by a rename:** workflow form mapping and saved test cases still use the old name; the screen says so.
 - **Same safety as now.** Locked rows cannot be removed or change type. A change goes to a draft and is published, with tests if the gate is on.
 - **Agents cannot write it.** It is part of the definition, so table writing (Part C) never reaches it.
 - **Form mapping stays in the workflow step**, because each workflow can have a different form.

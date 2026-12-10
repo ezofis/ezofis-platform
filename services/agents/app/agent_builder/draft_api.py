@@ -319,12 +319,15 @@ def build_candidate(head_definition: dict[str, Any], section: str, value: Any) -
         checks, issues = prepare_save(head_definition, value)
         raw["validators"] = checks
     elif section == "output":  # the Output fields editor: only plain fields change, see output_fields.py
-        from app.agent_builder.output_fields import apply_fields
+        from app.agent_builder.output_fields import apply_fields, apply_renames
 
-        schema, found = apply_fields(head_definition, value)
+        renamed, value, found = apply_renames(raw, value)
+        schema = None
+        if not found:
+            schema, found = apply_fields(renamed, value)
         if found:
             raise _refuse(422, "invalid", issues=[_issue(p, m) for p, m in found][:30])
-        raw["output"] = {**(raw.get("output") or {}), "json_schema": schema}
+        raw = {**renamed, "output": {**(renamed.get("output") or {}), "json_schema": schema}}
     elif section == "formula_tools":  # P4-6a: shape by the loader, expressions by the CEL engine below
         if not isinstance(value, list):
             raise _refuse(422, "invalid", issues=[_issue("formula_tools", "formula_tools must be a list")])
