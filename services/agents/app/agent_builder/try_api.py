@@ -24,7 +24,7 @@ from app.agent_builder.api import RunBody, _body, _prepare_run_inputs, build_run
 from app.agent_builder.api_common import DEFAULT_ROUTE_ACTIONS, ENDPOINT_ROUTES, Actor
 from app.agent_builder.definition import definition_from_dict
 from app.agent_builder.eval_api import _agent_or_404, _clean_expected, _clean_notes, _fail, _log, _tags, case_view, store_for
-from app.agent_builder.evaluation.scoring import decision_value
+from app.agent_builder.evaluation.scoring import decision_value, with_routed_decision
 from app.agent_builder.files import current_run_files
 from app.agent_builder.run_panel_api import _clean_inputs, _clean_name
 from app.agent_builder.try_sessions import MAX_TURNS, TTL_S, Turn, TrySession, conversation, sessions_for
@@ -175,10 +175,12 @@ async def _run_turn(request: Request, tenant_id: str, actor: Actor, store: Any, 
         except Exception:  # noqa: BLE001 - the answer is still useful without its steps
             steps = []
     checks = checks_from_steps(steps)
-    session.turns.append(Turn(inputs=given, output=output, status=status))
+    decided = with_routed_decision(output, version.get("definition"))
+    answered = decision_value(decided) if isinstance(decided, dict) else None
+    session.turns.append(Turn(inputs=given, output=output, status=status, answered=answered if isinstance(answered, str) else None))
     u = env.get("usage") or {}
     _log("agent_try_run", tenant_id, actor, agent=agent["slug"], target=session.target, agent_version=version["number"], turn=len(session.turns), status=status)
-    summary = _summary(status, output, checks)
+    summary = _summary(status, decided, checks)
     if "token_budget_exceeded" in str(env.get("error") or ""):
         summary = "The agent reached its reading limit before it finished. Raise the reading limit on the Overview tab, then try again."
     answer = {"session": session.id, "turn": len(session.turns), "ran": ran_view(session.target, version), "status": status,
@@ -350,7 +352,7 @@ async def tryapi_save_case(tenant_id: str, slug: str, session_id: str, request: 
     set_name = _clean_name(body.test_set or DEFAULT_SET, "test_set")
     inputs = _clean_inputs(turn.inputs)
     expected = _clean_expected(body.expected)
-    answered = decision_value(turn.output) if isinstance(turn.output, dict) else None
+    answered = turn.answered
     if inputs.get("form"):  # a chat case: keep the earlier turns, and expect the fields filled in this one
         if expected is not None and isinstance(expected.get("values"), dict):  # typed with field labels; stored by id
             expected = {**expected, "values": chat.display_names(chat.parse_form(inputs["form"])).values(expected["values"], back=True)}
