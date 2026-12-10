@@ -24,7 +24,7 @@ export interface WorkflowFormOption {
   id: number | string
   name: string
   description?: string
-  /** Form Type: WORKFLOW (main form) or EXTRA (extra form); empty for older forms. */
+  /** Form Type; Master and SLA forms are not offered. */
   type?: null | string
 }
 
@@ -38,7 +38,7 @@ interface Props {
  * Workflow Settings → "Number of forms". One form keeps today's Form picker (rendered by the parent);
  * More than one form lets a request carry several forms, one tab each. The first form is the main
  * form (a Workflow form, always filled; preview and request title come from it), the rest are
- * sub forms (Form Type Sub Form only).
+ * sub forms.
  */
 const MultiFormSettingsSection = ({ error, forms }: Props) => {
   const { t } = useLingui()
@@ -56,8 +56,6 @@ const MultiFormSettingsSection = ({ error, forms }: Props) => {
 
   const mainForm = multiForm.forms[0]
   const extraForms = multiForm.forms.slice(1)
-  const inWorkflow = (id: unknown) =>
-    multiForm.forms.some((m) => sameFormId(m.formId, id))
 
   const mainOptions = mainFormOptions(forms, mainForm?.formId)
     .filter(
@@ -70,9 +68,7 @@ const MultiFormSettingsSection = ({ error, forms }: Props) => {
   const addOptions = extraFormOptions(
     forms,
     multiForm.forms.map((f) => f.formId),
-  )
-    .filter((f) => !inWorkflow(f.id))
-    .map((f) => ({ id: f.id, name: f.name }))
+  ).map((f) => ({ id: f.id, name: f.name }))
 
   // The main form is always filled: the request title and preview come from it.
   const setMainForm = (id: number | string) =>
@@ -242,7 +238,7 @@ const MultiFormSettingsSection = ({ error, forms }: Props) => {
               <p className='text-12 text-red-11'>{error}</p>
             ) : (
               <p className='text-12 text-gray-10'>
-                {t`Only forms with Form Type Sub Form are listed. Required: every requester fills it. Optional: the requester picks it only if it applies.`}
+                {t`Required: every requester fills it. Optional: the requester picks it only if it applies.`}
               </p>
             )}
           </div>

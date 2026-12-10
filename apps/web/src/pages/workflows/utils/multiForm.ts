@@ -210,26 +210,27 @@ const formTypeOf = (form: TypedFormOption) =>
     .trim()
     .toUpperCase()
 
-/** Forms saved before Form Type existed have no type; they are Workflow forms. */
-const isWorkflowType = (form: TypedFormOption) =>
-  ['', 'WORKFLOW'].includes(formTypeOf(form))
+/**
+ * Forms a workflow can use. Forms have no type people choose: the workflow decides which form is the
+ * main one and which are sub forms. Forms once saved as Sub form (EXTRA) count too; Master and SLA
+ * forms hold reference data and are left out.
+ */
+const isUsableForm = (form: TypedFormOption) =>
+  ['', 'EXTRA', 'WORKFLOW'].includes(formTypeOf(form))
 
-/** Main form picker: Workflow forms. The saved form stays listed even when it has another type. */
+/** Main form picker. The saved form stays listed even when it is a Master or SLA form. */
 export const mainFormOptions = <T extends TypedFormOption>(
   forms: T[],
   selected?: unknown,
-): T[] => forms.filter((f) => isWorkflowType(f) || sameFormId(f.id, selected))
+): T[] => forms.filter((f) => isUsableForm(f) || sameFormId(f.id, selected))
 
-/**
- * "Add a sub form" picker of a multi-form workflow: Sub forms (Form Type EXTRA) only. Forms already
- * in the workflow (`keep`) stay listed whatever their type, so their names still show.
- */
+/** "Add a sub form" picker: any form not already in the workflow (`used`). */
 export const extraFormOptions = <T extends TypedFormOption>(
   forms: T[],
-  keep: unknown[] = [],
+  used: unknown[] = [],
 ): T[] =>
   forms.filter(
-    (f) => formTypeOf(f) === 'EXTRA' || keep.some((id) => sameFormId(f.id, id)),
+    (f) => isUsableForm(f) && !used.some((id) => sameFormId(f.id, id)),
   )
 
 /** Forms filled on a new request: Must-fill forms, plus the picked ones (or all, for "fill all"). */

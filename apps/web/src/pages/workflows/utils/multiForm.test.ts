@@ -233,7 +233,7 @@ describe('stage field settings per form', () => {
   })
 })
 
-describe('form pickers by Form Type', () => {
+describe('form pickers', () => {
   const forms = [
     { id: 'w1', type: 'WORKFLOW' },
     { id: 'e1', type: 'EXTRA' },
@@ -243,24 +243,22 @@ describe('form pickers by Form Type', () => {
   ]
   const ids = (list: { id: unknown }[]) => list.map((f) => f.id)
 
-  it('main form: Workflow forms and untyped forms only', () => {
-    expect(ids(mainFormOptions(forms))).toEqual(['w1', 'old'])
+  it('main form: every form except Master forms', () => {
+    expect(ids(mainFormOptions(forms))).toEqual(['w1', 'e1', 'old', 'e2'])
   })
 
   it('main form: keeps the saved form even with another type', () => {
-    expect(ids(mainFormOptions(forms, 'M1'))).toEqual(['w1', 'm1', 'old'])
-  })
-
-  it('sub forms: Sub forms only', () => {
-    expect(ids(extraFormOptions(forms))).toEqual(['e1', 'e2'])
-  })
-
-  it('sub forms: keeps forms already in the workflow', () => {
-    expect(ids(extraFormOptions(forms, ['m1', 'w1']))).toEqual([
+    expect(ids(mainFormOptions(forms, 'M1'))).toEqual([
       'w1',
       'e1',
       'm1',
+      'old',
       'e2',
     ])
+  })
+
+  it('sub forms: every form the workflow does not use yet', () => {
+    expect(ids(extraFormOptions(forms))).toEqual(['w1', 'e1', 'old', 'e2'])
+    expect(ids(extraFormOptions(forms, ['W1', 'e2']))).toEqual(['e1', 'old'])
   })
 })
