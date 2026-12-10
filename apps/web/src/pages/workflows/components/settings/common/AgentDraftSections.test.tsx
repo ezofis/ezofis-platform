@@ -457,6 +457,31 @@ describe('AgentVersionsPanel', () => {
     expect(screen.queryByText(/Go back to v/)).toBeNull()
   })
 
+  it('discards a draft from its own row and offers nothing on the live one', async () => {
+    const onRollback = vi.fn()
+    renderWithProviders(
+      <AgentVersionsPanel
+        loadDiff={() => Promise.resolve({ ...diff, changed: false })}
+        pendingDraft
+        versions={[
+          { id: 'v4', live: false, number: 4, state: 'draft' },
+          ...versions,
+        ]}
+        onRollback={onRollback}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('agent-version-3'))
+    await screen.findByText('Same as the newest version.')
+    expect(screen.queryByText(/Go back to v|Discard draft/)).toBeNull()
+    fireEvent.click(screen.getByTestId('agent-version-4'))
+    fireEvent.click(await screen.findByText('Discard draft'))
+    await screen.findByText('Discard draft v4?')
+    // The dialog's portal can sit before the panel in the page, so look inside it.
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByText('Discard draft'))
+    await waitFor(() => expect(onRollback).toHaveBeenCalledWith(3))
+  })
+
   it('says when a version could not be loaded', async () => {
     renderWithProviders(
       <AgentVersionsPanel

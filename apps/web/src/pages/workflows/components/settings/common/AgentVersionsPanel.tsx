@@ -30,6 +30,17 @@ export default function AgentVersionsPanel({
   const [confirm, setConfirm] = useState(false)
   const pickedNumber = picked?.number ?? 0
   const newest = versions.reduce((m, v) => Math.max(m, v.number), 0)
+  const live = versions.find((v) => v.live)
+  const isDraft = picked?.state === 'draft'
+  // A draft is discarded from its own row. The live version has nothing to go back to.
+  const action =
+    !picked || picked.live || (isDraft && !live)
+      ? null
+      : isDraft
+        ? 'discard'
+        : picked.number !== newest || pendingDraft
+          ? 'goBack'
+          : null
 
   const pick = async (v: AgentHistoryItem) => {
     setPicked(v)
@@ -107,12 +118,16 @@ export default function AgentVersionsPanel({
                   ) : null}
                 </>
               )}
-              {picked.number !== newest || pendingDraft ? (
+              {action ? (
                 <Button
-                  color='gray'
-                  label={t`Go back to v${pickedNumber}`}
+                  color={action === 'discard' ? 'red' : 'gray'}
                   size='sm'
                   variant='outline'
+                  label={
+                    action === 'discard'
+                      ? t`Discard draft`
+                      : t`Go back to v${pickedNumber}`
+                  }
                   onClick={() => setConfirm(true)}
                 />
               ) : null}
@@ -122,18 +137,27 @@ export default function AgentVersionsPanel({
       ) : null}
 
       <ConfirmDialog
-        confirmLabel={t`Go back`}
+        confirmLabel={isDraft ? t`Discard draft` : t`Go back`}
         opened={confirm}
-        title={t`Go back to an earlier version?`}
+        variant={isDraft ? 'danger' : 'default'}
         description={
-          pendingDraft
-            ? t`This saves v${pickedNumber} again as a new version and discards the draft that is waiting. It applies to every workflow that uses this agent.`
-            : t`This saves v${pickedNumber} again as a new version. It applies to every workflow that uses this agent.`
+          isDraft
+            ? t`The changes in this draft are removed, with its test runs. The live version stays as it is.`
+            : pendingDraft
+              ? t`This saves v${pickedNumber} again as a new version and discards the draft that is waiting. It applies to every workflow that uses this agent.`
+              : t`This saves v${pickedNumber} again as a new version. It applies to every workflow that uses this agent.`
+        }
+        title={
+          isDraft
+            ? t`Discard draft v${pickedNumber}?`
+            : t`Go back to an earlier version?`
         }
         onCancel={() => setConfirm(false)}
         onConfirm={() => {
           setConfirm(false)
-          if (picked) onRollback(picked.number)
+          // Naming the live version while a draft is open removes only the draft.
+          const target = isDraft ? live?.number : picked?.number
+          if (target !== undefined) onRollback(target)
         }}
       />
     </div>
