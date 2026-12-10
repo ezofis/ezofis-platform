@@ -1,5 +1,6 @@
 import type { Edge, Node } from '@xyflow/react'
 import { useLingui } from '@lingui/react/macro'
+import useWorkflowStore from '../../stores/useWorkflowStore'
 import { readAgentNode, validateAgentNode } from '../../utils/agentNode'
 import { getNodeToolType, NODE_TOOL_TYPE } from '../../utils/nodeToolTypes'
 import {
@@ -7,6 +8,7 @@ import {
   type ReprocessSettings,
 } from '../../utils/reprocess'
 import { countStepIssues } from '../../utils/stepIssues'
+import { isFilledValue } from '../../utils/validateWorkflowSettings'
 import {
   getHumanTaskIssues,
   type HumanTaskIssueCode,
@@ -26,6 +28,7 @@ export interface StepFix {
  */
 export default function useStepFixes() {
   const { t } = useLingui()
+  const hasFolder = useWorkflowStore((s) => isFilledValue(s.folder))
 
   return (
     node: Node,
@@ -134,8 +137,19 @@ export default function useStepFixes() {
         .map((i) => ({ next: pick, old: notSet, setting: i.message }))
     }
 
+    if (toolType === NODE_TOOL_TYPE.DOCUMENT_GENERATE_AGENT) {
+      const fixes: StepFix[] = outgoing.length === 0 ? [route] : []
+      if (!hasFolder)
+        fixes.push({
+          next: t`Pick it in Workflow settings`,
+          old: notSet,
+          setting: t`Folder for the generated PDF`,
+        })
+      return fixes
+    }
+
     // Other steps: the missing route, plus any other count as generic rows.
-    const count = countStepIssues(node, nodes, edges)
+    const count = countStepIssues(node, nodes, edges, { hasFolder })
     const fixes: StepFix[] = outgoing.length === 0 ? [route] : []
     while (fixes.length < count)
       fixes.push({ next: pick, old: notSet, setting: t`A required setting` })

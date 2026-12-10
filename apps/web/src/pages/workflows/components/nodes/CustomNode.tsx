@@ -12,6 +12,7 @@ import Icon from '@/components/base/icon/Icon'
 import cn from '@/utils/cn'
 import useWorkflowStore from '../../stores/useWorkflowStore'
 import { countStepIssues, getStepKind } from '../../utils/stepIssues'
+import { isFilledValue } from '../../utils/validateWorkflowSettings'
 import useStepKindHints from './useStepKindHints'
 import useStepKindLabels from './useStepKindLabels'
 
@@ -20,10 +21,13 @@ const CustomNode = ({ data, id, selected }: NodeProps) => {
   const isEndNode = data.type === 'end'
   const isDeletable = !isTrigger && !isEndNode
   const { t } = useLingui()
+  const hasFolder = useWorkflowStore((state) => isFilledValue(state.folder))
   // Recounted only when this step's count changes, so other steps don't re-render.
   const fixCount = useStore((state) => {
     const self = state.nodeLookup.get(id)
-    return self ? countStepIssues(self, state.nodes, state.edges) : 0
+    return self
+      ? countStepIssues(self, state.nodes, state.edges, { hasFolder })
+      : 0
   })
   const kindLabels = useStepKindLabels()
   const kind = getStepKind(data)

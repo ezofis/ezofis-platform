@@ -11,6 +11,7 @@ import {
   listPdfTemplates,
   PDF_TEMPLATES_KEY,
 } from '@/api/v6/pdfTemplates'
+import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import ConfirmDialog from '@/components/base/ConfirmDialog'
@@ -18,6 +19,8 @@ import InputSelect from '@/components/base/inputs/InputSelect'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
 import showToast from '@/components/base/toast/showToast'
 import useDefaultSectionOpen from '@/pages/workflows/utils/useDefaultSectionOpen'
+import useWorkflowStore from '../../stores/useWorkflowStore'
+import { isFilledValue } from '../../utils/validateWorkflowSettings'
 import ConnectionsRouting from './common/ConnectionsRouting'
 import SettingsSection from './common/SettingsSection'
 import { hasDesign, withoutLinkedMark } from './document-designer/designerModel'
@@ -84,6 +87,7 @@ export default function DocumentGenerateAgentSettingsPanel({
 }) {
   const { t } = useLingui()
   const { setNodes } = useReactFlow()
+  const hasFolder = useWorkflowStore((s) => isFilledValue(s.folder))
   const liveNodes = useNodes()
 
   const currentNode = initialNode
@@ -281,6 +285,22 @@ export default function DocumentGenerateAgentSettingsPanel({
   return (
     <div className='flex h-full flex-col space-y-3.5 overflow-y-auto p-4 font-sans'>
       {/* Basic Configuration */}
+      {!hasFolder && (
+        <div className='space-y-2'>
+          <Alert
+            text={t`Pick a Folder in Workflow settings. The generated PDF is saved there; without it the step fails when a request reaches it.`}
+            variant='red'
+          />
+          <Button
+            color='gray'
+            size='xs'
+            variant='outline'
+            onClick={() => useWorkflowStore.getState().openSettings()}
+          >
+            {t`Open Workflow settings`}
+          </Button>
+        </div>
+      )}
       <SettingsSection
         icon='lucide:file-code'
         isOpen={openBasic}

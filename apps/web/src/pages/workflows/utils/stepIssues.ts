@@ -5,6 +5,12 @@ import { readAgentNode, validateAgentNode } from './agentNode'
 import { getNodeToolType, NODE_TOOL_TYPE } from './nodeToolTypes'
 import { getReprocessStageOptions, type ReprocessSettings } from './reprocess'
 
+/** Workflow-level settings some step checks need. */
+export interface StepIssueContext {
+  /** Workflow settings › Folder is set. Unknown (undefined) counts nothing. */
+  hasFolder?: boolean
+}
+
 /** What kind of step a node is, as the canvas names it under the step's name. */
 export type StepKind =
   | 'agent'
@@ -52,6 +58,7 @@ export function countStepIssues(
   node: Pick<Node, 'data' | 'id'>,
   nodes: Pick<Node, 'data' | 'id'>[],
   edges: Pick<Edge, 'id' | 'source'>[],
+  context: StepIssueContext = {},
 ): number {
   const data = (node.data || {}) as Record<string, unknown>
   const toolType = getNodeToolType(data)
@@ -116,6 +123,13 @@ export function countStepIssues(
     )
   }
 
+  // The Document Generator saves its PDF in the workflow's folder.
+  if (toolType === NODE_TOOL_TYPE.DOCUMENT_GENERATE_AGENT) {
+    return (
+      (outgoing.length === 0 ? 1 : 0) + (context.hasFolder === false ? 1 : 0)
+    )
+  }
+
   // Steps in the section-tabs panel: the panel flags a missing route.
   if (
     toolType === NODE_TOOL_TYPE.CONDITION ||
@@ -123,7 +137,6 @@ export function countStepIssues(
     toolType === NODE_TOOL_TYPE.SLACK ||
     toolType === NODE_TOOL_TYPE.TEAMS ||
     toolType === NODE_TOOL_TYPE.CLASSIFICATION_AGENT ||
-    toolType === NODE_TOOL_TYPE.DOCUMENT_GENERATE_AGENT ||
     toolType === NODE_TOOL_TYPE.FTP_AGENT ||
     toolType === NODE_TOOL_TYPE.KYC_AGENT ||
     toolType === NODE_TOOL_TYPE.OCR_AGENT ||

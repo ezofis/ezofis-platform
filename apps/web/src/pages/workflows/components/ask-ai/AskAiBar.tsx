@@ -12,6 +12,7 @@ import useAskAiStore from '../../stores/useAskAiStore'
 import useWorkflowStore from '../../stores/useWorkflowStore'
 import { orderSteps, routeAskQuestion } from '../../utils/askAi'
 import { countStepIssues, getStepKind } from '../../utils/stepIssues'
+import { isFilledValue } from '../../utils/validateWorkflowSettings'
 import useStepKindHints from '../nodes/useStepKindHints'
 import BuilderConfirm from './BuilderConfirm'
 import LoadingLine from './LoadingLine'
@@ -100,6 +101,7 @@ export default function AskAiBar() {
   }
   const stepFixes = useStepFixes()
   const workflowName = useWorkflowStore((s) => s.workflowName)
+  const hasFolder = useWorkflowStore((s) => isFilledValue(s.folder))
   const { close, isOpen, open, question } = useAskAiStore()
   const [draft, setDraft] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
@@ -111,7 +113,10 @@ export default function AskAiBar() {
 
   const steps = orderSteps(nodes, edges)
   const issueSteps = steps
-    .map((node) => ({ count: countStepIssues(node, nodes, edges), node }))
+    .map((node) => ({
+      count: countStepIssues(node, nodes, edges, { hasFolder }),
+      node,
+    }))
     .filter((s) => s.count > 0)
   const totalIssues = issueSteps.reduce((sum, s) => sum + s.count, 0)
   const stepCount = steps.length
@@ -236,7 +241,7 @@ export default function AskAiBar() {
       done: totalIssues === 0,
       fixQuestion: totalIssues ? fixChip : undefined,
       items: steps.map((node, i) => {
-        const fix = countStepIssues(node, nodes, edges)
+        const fix = countStepIssues(node, nodes, edges, { hasFolder })
         return {
           key: node.id,
           mark: String(i + 1),
