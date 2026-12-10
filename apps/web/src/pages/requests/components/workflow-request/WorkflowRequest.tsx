@@ -32,6 +32,7 @@ import {
   listWorkflowStages,
   offersFormOnInitiate,
 } from '@/pages/requests/utils/workflow.utils'
+import { sameFormId } from '@/pages/workflows/utils/multiForm'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
 import { useHeaderBudget } from '../../hooks/useMasterFormValue'
@@ -49,12 +50,15 @@ import SubWorkflowRequest from '../sub-workflow/SubWorkflowRequest'
 import ConversationalSlot from './chat/ConversationalSlot'
 import AttachmentsPanel from './components/AttachmentsPanel'
 import CommentsPanel from './components/CommentsPanel'
+import MultiFormStartPanel from './components/MultiFormStartPanel'
 import RepoFieldsPanel from './components/RepoFieldsPanel'
 import UploadedFilePreview from './components/UploadedFilePreview'
+import { useConnectedForms } from './hooks/useConnectedForms'
 import { useWorkflowForm } from './hooks/useWorkflowForm'
 import {
   buildRepoFieldDescriptors,
   getMissingMandatoryFieldIds,
+  getMissingMandatoryFieldsList,
   getRepoFieldValue,
   stringifyFieldValue,
   syntheticFieldId,
@@ -491,6 +495,7 @@ const WorkflowRequest = ({
     applyOcrFieldList,
     attachments,
     cancelPendingUpload,
+    checkFormBeforeLeaving,
     commentDraft,
     comments,
     confirmUpload,
@@ -517,6 +522,44 @@ const WorkflowRequest = ({
     setCommentDraft,
     setFieldValue,
   } = useWorkflowForm(workflow)
+
+  // Multi-form workflows: the optional forms the requester picks and the other forms' tabs.
+  const connectedForms = useConnectedForms(workflow)
+  const [activeFormId, setActiveFormId] = useState('')
+  const [extraSubmitAttempt, setExtraSubmitAttempt] = useState(0)
+
+  /** Multi-form: a form's required fields must be filled before moving to another tab. */
+  const canLeaveForm = (formId: string) => {
+    let labels: string[] = []
+    if (sameFormId(formId, connectedForms.firstFormId)) {
+      labels = checkFormBeforeLeaving().map((m) => m.label)
+    } else {
+      const extra = connectedForms.extraForms.find((f) =>
+        sameFormId(f.formId, formId),
+      )
+      if (extra) {
+        labels = getMissingMandatoryFieldsList([], extra.panels, extra.model, {
+          formRules: extra.rules,
+        }).map((m) => m.label)
+        if (labels.length > 0) setExtraSubmitAttempt((n) => n + 1)
+      }
+    }
+    if (labels.length === 0) return true
+    const formName = connectedForms.names[formId] || t`this form`
+    const fieldList = Array.from(new Set(labels)).join(', ')
+    showToast({
+      autoClose: 8000,
+      id: 'mandatory-validation',
+      message: (
+        <div className='flex flex-col gap-1'>
+          <span>{t`Please fill these mandatory fields in ${formName}:`}</span>
+          <span>{fieldList}</span>
+        </div>
+      ),
+      variant: 'info',
+    })
+    return false
+  }
 
   // Sub-workflow pre-fill: once the form has loaded, copy parent values into
   // fields with the same label, leaving anything already filled alone.
@@ -682,8 +725,50 @@ const WorkflowRequest = ({
       return
     }
 
-    const result = await submit()
+    if (connectedForms.enabled) {
+      const check = connectedForms.check()
+      if (check.kind === 'pick') {
+        showToast({
+          message: check.none
+            ? check.single
+              ? t`Pick one form before you submit.`
+              : t`Pick at least one form before you submit.`
+            : check.max === 1
+              ? t`You can pick only one form.`
+              : t`You can pick up to ${check.max} forms.`,
+          variant: 'error',
+        })
+        return
+      }
+      if (check.kind === 'missing') {
+        const formName = connectedForms.names[check.formId] || t`a form`
+        setActiveFormId(check.formId)
+        setExtraSubmitAttempt((n) => n + 1)
+        showToast({
+          autoClose: 8000,
+          id: 'mandatory-validation',
+          message: (
+            <div className='flex flex-col gap-1'>
+              <span>{t`Please fill these mandatory fields in ${formName}:`}</span>
+              <span>{check.missing.map((m) => m.label).join(', ')}</span>
+            </div>
+          ),
+          variant: 'info',
+        })
+        return
+      }
+    }
+
+    const result = await submit(
+      connectedForms.enabled
+        ? {
+            forms: connectedForms.startForms(),
+            skipFormChecks: !connectedForms.firstFormFilled,
+          }
+        : undefined,
+    )
     if (!result.success) {
+      if (connectedForms.enabled) setActiveFormId(connectedForms.firstFormId)
       const missingLabels =
         ('missingFieldLabels' in result && result.missingFieldLabels) || []
       const missingIds =
@@ -1288,32 +1373,52 @@ const WorkflowRequest = ({
                     // repository-fields screen is reserved solely for the case
                     // below, where the user still has to supply missing data.
                     <div className='flex min-w-0 flex-1 flex-col overflow-hidden'>
-                      <ConversationalSlot
-                        enabled={formLayout === 'CONVERSATIONAL'}
-                        formModel={formModel}
-                        key={workflow?.id}
-                        panels={panels}
-                        workflowId={String(workflow?.id)}
-                        onAttach={addAttachment}
-                        onFieldChange={setFieldValue}
-                      >
-                        <WorkflowFormRenderer
-                          currentActivityId={currentActivityId}
-                          formModel={formModel}
-                          hasAttemptedSubmit={hasAttemptedSubmit}
-                          hiddenFieldIds={stageHiddenFieldIds}
-                          layout={formLayout}
-                          missingMandatoryFieldIds={missingMandatoryFieldIds}
-                          panels={panels}
-                          readOnlyFieldIds={stageReadOnlyFieldIds}
-                          repoFieldHints={repoFieldHints}
-                          repositoryId={workflowRepositoryId}
-                          submitAttempt={submitAttempt}
-                          onAddAttachments={addAttachment}
-                          onFieldChange={setFieldValue}
-                          onOcrFieldList={applyOcrFieldList}
-                        />
-                      </ConversationalSlot>
+                      {(() => {
+                        const firstForm = (
+                          <ConversationalSlot
+                            enabled={formLayout === 'CONVERSATIONAL'}
+                            formModel={formModel}
+                            key={workflow?.id}
+                            panels={panels}
+                            workflowId={String(workflow?.id)}
+                            onAttach={addAttachment}
+                            onFieldChange={setFieldValue}
+                          >
+                            <WorkflowFormRenderer
+                              currentActivityId={currentActivityId}
+                              formModel={formModel}
+                              hasAttemptedSubmit={hasAttemptedSubmit}
+                              hiddenFieldIds={stageHiddenFieldIds}
+                              layout={formLayout}
+                              missingMandatoryFieldIds={missingMandatoryFieldIds}
+                              panels={panels}
+                              readOnlyFieldIds={stageReadOnlyFieldIds}
+                              repoFieldHints={repoFieldHints}
+                              repositoryId={workflowRepositoryId}
+                              submitAttempt={submitAttempt}
+                              onAddAttachments={addAttachment}
+                              onFieldChange={setFieldValue}
+                              onOcrFieldList={applyOcrFieldList}
+                            />
+                          </ConversationalSlot>
+                        )
+                        return connectedForms.enabled ? (
+                          <MultiFormStartPanel
+                            activeFormId={activeFormId}
+                            canLeaveForm={canLeaveForm}
+                            connected={connectedForms}
+                            currentActivityId={currentActivityId}
+                            firstForm={firstForm}
+                            submitAttempt={submitAttempt + extraSubmitAttempt}
+                            hasAttemptedSubmit={
+                              hasAttemptedSubmit || extraSubmitAttempt > 0
+                            }
+                            onActiveFormChange={setActiveFormId}
+                          />
+                        ) : (
+                          firstForm
+                        )
+                      })()}
                     </div>
                   ) : (
                     <div className='flex min-w-0 flex-1 flex-col overflow-hidden'>

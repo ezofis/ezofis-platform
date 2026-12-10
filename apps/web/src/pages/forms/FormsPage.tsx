@@ -45,10 +45,13 @@ import Table from './components/Table'
 import { getFormRowAccess } from './utils/formAccess'
 import { isSlaForm } from './utils/slaForm'
 
+// Extra forms keep their values on the request, like workflow forms: no entries page.
 const isWorkflowForm = (item: any) =>
-  String(item?._json?.settings?.general?.type || item?.type || '')
-    .trim()
-    .toUpperCase() === 'WORKFLOW'
+  ['EXTRA', 'WORKFLOW'].includes(
+    String(item?._json?.settings?.general?.type || item?.type || '')
+      .trim()
+      .toUpperCase(),
+  )
 
 const isFormDraft = (item: any) => {
   const rawStatus =

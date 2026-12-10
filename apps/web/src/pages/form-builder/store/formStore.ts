@@ -146,8 +146,15 @@ export interface FormStore {
   setViewUser: (users: string[]) => void
 }
 
+/** EXTRA: a form added to a multi-form workflow next to its main (WORKFLOW) form. */
 export type FormType =
-  'WORKFLOW' | 'FEEDBACK' | 'MASTER' | 'TASK' | 'SLA' | 'Feedback Form'
+  | 'WORKFLOW'
+  | 'EXTRA'
+  | 'FEEDBACK'
+  | 'MASTER'
+  | 'TASK'
+  | 'SLA'
+  | 'Feedback Form'
 
 export interface LogicRule {
   action: 'SHOW' | 'HIDE' | 'ENABLE' | 'DISABLE' | 'REQUIRE'
@@ -1081,6 +1088,7 @@ export const useFormStore = create<FormStore>()(
 
         const validFormTypes = [
           'WORKFLOW',
+          'EXTRA',
           'FEEDBACK',
           'MASTER',
           'TASK',

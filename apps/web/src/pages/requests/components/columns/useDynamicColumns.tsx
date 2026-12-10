@@ -14,6 +14,7 @@ import MenuItem from '@/components/base/menu/MenuItem'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import RequestStatusBadge from '@/components/common/RequestStatusBadge'
 import { normalizeFieldKey } from '@/pages/folders/utils/repositoryFieldUtils'
+import { resolveDaysUntilDue } from '@/pages/requests/utils/dueDays'
 import {
   buildTableMeta,
   getFieldKey,
@@ -26,7 +27,6 @@ import {
   extractDueDate,
   getCompletedOutcome,
 } from '@/pages/requests/utils/inboxItemDisplay'
-import { resolveDaysUntilDue } from '@/pages/requests/utils/dueDays'
 import {
   extractPreviewValues,
   getGenericStageInfo,
@@ -34,6 +34,11 @@ import {
   safeParse,
 } from '@/pages/requests/utils/workflow.utils'
 import { getWorkflowAiInsightText } from '@/pages/requests/utils/workflowAiInsight'
+import {
+  composeRequestTitle,
+  requestTitleFieldsOf,
+  requestTitleModeOf,
+} from '@/pages/workflows/utils/multiForm'
 import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
 import { parseUtcDate } from '@/utils/utcDate'
@@ -1468,13 +1473,45 @@ export const resolveConfiguredTitle = (
   isDocumentApproval: boolean,
   rawWorkflowData?: any,
 ): string | null => {
-  const titleField =
-    rawWorkflowData?.settings?.general?.requestTitleField ||
-    rawWorkflowData?.workflowJson?.settings?.general?.requestTitleField ||
-    workflow?.workflowJson?.settings?.general?.requestTitleField ||
-    (workflow as any)?.settings?.general?.requestTitleField ||
-    (workflow as any)?.wSettings?.general?.requestTitleField
-  if (!titleField && !isDocumentApproval) return null
+  const general = [
+    rawWorkflowData?.settings?.general,
+    rawWorkflowData?.workflowJson?.settings?.general,
+    workflow?.workflowJson?.settings?.general,
+    (workflow as any)?.settings?.general,
+    (workflow as any)?.wSettings?.general,
+  ].find((g) => requestTitleFieldsOf(g).length > 0)
+  const titleFields = requestTitleFieldsOf(general)
+  // Multi-form workflows can list several title fields: the first one with a value wins.
+  if (titleFields.length > 1)
+    return composeRequestTitle(
+      titleFields.map((field) =>
+        resolveTitleField(
+          row,
+          workflow,
+          isDocumentApproval,
+          rawWorkflowData,
+          field,
+        ),
+      ),
+      requestTitleModeOf(general),
+    )
+  return resolveTitleField(
+    row,
+    workflow,
+    isDocumentApproval,
+    rawWorkflowData,
+    titleFields[0],
+  )
+}
+
+const resolveTitleField = (
+  row: any,
+  workflow: WorkflowOption | null,
+  isDocumentApproval: boolean,
+  rawWorkflowData: any,
+  titleField: string | undefined,
+): string | null => {
+  if (!titleField) return null
   if (isDocumentApproval) {
     const val = row?.repositoryItem?.fields?.[titleField]
     if (val !== undefined && val !== null && val !== '') return String(val)

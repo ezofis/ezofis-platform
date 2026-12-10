@@ -20,7 +20,12 @@ public record StartWorkflowCommand(
     string? FormLineItemsJson = null,
     IReadOnlyList<StartWorkflowStagedFileRef>? StagedFiles = null,
     /// <summary>More files stored next to <see cref="Attachment"/>, such as the original .eml of an attachment ticket.</summary>
-    IReadOnlyList<StartWorkflowAttachmentPayload>? ExtraAttachments = null) : IRequest<StartWorkflowCommandResult>;
+    IReadOnlyList<StartWorkflowAttachmentPayload>? ExtraAttachments = null,
+    /// <summary>
+    /// Multi-form workflows: every connected form with its values and whether the requester filled it.
+    /// Checked against the workflow's multi-form settings before the request is created. Ignored for one-form workflows.
+    /// </summary>
+    IReadOnlyList<WorkflowInstanceFormWrite>? Forms = null) : IRequest<StartWorkflowCommandResult>;
 
 /// <summary>Optional file uploaded during start (also supported via multipart on the API).</summary>
 public record StartWorkflowAttachmentPayload(

@@ -22,6 +22,11 @@ vi.mock('@/api/v6/chatForms', () => ({
   },
 }))
 vi.mock('@/components/common/AiBrandIcon', () => ({ default: () => null }))
+// Icons load over the network and can finish after the test environment is gone, which fails the run.
+vi.mock('@iconify/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@iconify/react')>()),
+  Icon: () => null,
+}))
 
 i18n.loadAndActivate({ locale: 'en', messages: {} })
 

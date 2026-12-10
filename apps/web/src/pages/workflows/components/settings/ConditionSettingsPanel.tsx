@@ -13,8 +13,13 @@ import useDefaultSectionOpen from '@/pages/workflows/utils/useDefaultSectionOpen
 import cn from '@/utils/cn'
 import useWorkflowStore from '../../stores/useWorkflowStore'
 import { generateId } from '../../utils/generateId'
+import {
+  FORMS_CONDITION_MODE,
+  parseFormsCondition,
+} from '../../utils/multiForm'
 import ConnectionsRouting from './common/ConnectionsRouting'
 import SettingsSection from './common/SettingsSection'
+import FormsConditionEditor from './FormsConditionEditor'
 
 interface ConditionRow {
   field: string
@@ -51,8 +56,14 @@ export default function ConditionSettingsPanel({
     return data
   }
 
-  const [mode, setMode] = useState<'standard' | 'advanced'>(
-    nodeData.standardCondition === false ? 'advanced' : 'standard',
+  const isFormsMode = nodeData.conditionMode === FORMS_CONDITION_MODE
+  const multiFormEnabled = useWorkflowStore((s) => s.multiForm.enabled)
+  const [mode, setMode] = useState<'standard' | 'advanced' | 'forms'>(
+    isFormsMode
+      ? 'forms'
+      : nodeData.standardCondition === false
+        ? 'advanced'
+        : 'standard',
   )
 
   const initialConditions = safeParse(nodeData.conditions)
@@ -119,7 +130,11 @@ export default function ConditionSettingsPanel({
   // Keep state in sync with external changes (e.g. undo/redo)
   useEffect(() => {
     const targetMode =
-      nodeData.standardCondition === false ? 'advanced' : 'standard'
+      nodeData.conditionMode === FORMS_CONDITION_MODE
+        ? 'forms'
+        : nodeData.standardCondition === false
+          ? 'advanced'
+          : 'standard'
     if (targetMode !== mode) setMode(targetMode)
 
     const currentConditions = safeParse(nodeData.conditions)
@@ -353,11 +368,12 @@ export default function ConditionSettingsPanel({
                   className={cn(
                     'flex-1 rounded-md py-1.5 text-12 font-semibold transition-all',
                     mode === 'standard'
-                      ? 'ring-gray-4 bg-surface text-primary-9 shadow-sm ring-1'
-                      : 'hover:bg-gray-3 text-gray-9',
+                      ? 'bg-surface text-primary-9 shadow-sm ring-1 ring-gray-4'
+                      : 'text-gray-9 hover:bg-gray-3',
                   )}
                   onClick={() => {
                     setMode('standard')
+                    updateNodeData('conditionMode', '')
                     updateNodeData('standardCondition', true)
                   }}
                 >
@@ -367,20 +383,47 @@ export default function ConditionSettingsPanel({
                   className={cn(
                     'flex-1 rounded-md py-1.5 text-12 font-semibold transition-all',
                     mode === 'advanced'
-                      ? 'ring-gray-4 bg-surface text-primary-9 shadow-sm ring-1'
-                      : 'hover:bg-gray-3 text-gray-9',
+                      ? 'bg-surface text-primary-9 shadow-sm ring-1 ring-gray-4'
+                      : 'text-gray-9 hover:bg-gray-3',
                   )}
                   onClick={() => {
                     setMode('advanced')
+                    updateNodeData('conditionMode', '')
                     updateNodeData('standardCondition', false)
                   }}
                 >
                   Advanced
                 </button>
+                {(multiFormEnabled || mode === 'forms') && (
+                  <button
+                    className={cn(
+                      'flex-1 rounded-md py-1.5 text-12 font-semibold transition-all',
+                      mode === 'forms'
+                        ? 'bg-surface text-primary-9 shadow-sm ring-1 ring-gray-4'
+                        : 'text-gray-9 hover:bg-gray-3',
+                    )}
+                    onClick={() => {
+                      setMode('forms')
+                      updateNodeData('standardCondition', true)
+                      updateNodeData('conditionMode', FORMS_CONDITION_MODE)
+                      updateNodeData(
+                        'formConditions',
+                        parseFormsCondition(nodeData.formConditions),
+                      )
+                    }}
+                  >
+                    By forms filled
+                  </button>
+                )}
               </div>
             </div>
 
-            {mode === 'standard' ? (
+            {mode === 'forms' ? (
+              <FormsConditionEditor
+                value={nodeData.formConditions}
+                onChange={(value) => updateNodeData('formConditions', value)}
+              />
+            ) : mode === 'standard' ? (
               <div className='animate-in fade-in slide-in-from-top-2 duration-300'>
                 {/* Combination Logic Section */}
                 <div className='mb-2 flex items-center gap-3 px-1'>
@@ -420,15 +463,15 @@ export default function ConditionSettingsPanel({
                           {/* Logic Divider */}
                           {index > 0 && (
                             <div className='relative my-4 flex items-center justify-center'>
-                              <div className='bg-gray-3 absolute h-px w-full' />
-                              <span className='bg-surface-muted text-gray-8 relative rounded-full px-3 py-1 text-[10px] font-bold uppercase shadow-sm'>
+                              <div className='absolute h-px w-full bg-gray-3' />
+                              <span className='relative rounded-full bg-surface-muted px-3 py-1 text-[10px] font-bold text-gray-8 uppercase shadow-sm'>
                                 {logicCombine === 'ALL' ? 'AND' : 'OR'}
                               </span>
                             </div>
                           )}
 
                           {/* Individual Rule Card */}
-                          <div className='group hover:border-gray-3/60 relative flex items-center justify-between gap-4 rounded-xl border border-transparent bg-surface p-4 shadow-sm transition-all hover:shadow-md'>
+                          <div className='group relative flex items-center justify-between gap-4 rounded-xl border border-transparent bg-surface p-4 shadow-sm transition-all hover:border-gray-3/60 hover:shadow-md'>
                             <div className='flex flex-1 flex-col gap-3'>
                               {/* Field Selection */}
                               <InputSelect
@@ -469,7 +512,7 @@ export default function ConditionSettingsPanel({
                                   input: 'h-10 bg-surface px-3 text-13',
                                 }}
                                 rightSection={
-                                  <div className='border-gray-3 flex h-full items-center border-l px-2.5'>
+                                  <div className='flex h-full items-center border-l border-gray-3 px-2.5'>
                                     <InputSwitch
                                       checked={!!row.isAction}
                                       onChange={(v: boolean) =>
@@ -490,7 +533,7 @@ export default function ConditionSettingsPanel({
 
                             {/* Removal Action */}
                             <button
-                              className='text-gray-6 hover:text-red-9 hover:bg-red-2 shrink-0 rounded-lg p-2 transition-colors'
+                              className='shrink-0 rounded-lg p-2 text-gray-6 transition-colors hover:bg-red-2 hover:text-red-9'
                               title='Remove Condition'
                               onClick={() => removeCondition(row.id)}
                             >
@@ -506,7 +549,7 @@ export default function ConditionSettingsPanel({
 
                     <div className='pt-1'>
                       <button
-                        className='border-gray-6 text-gray-9 hover:bg-blue-2 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed py-2.5 text-13 font-medium transition-all duration-300 hover:border-primary-9 hover:text-primary-11 active:scale-[0.99]'
+                        className='flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-gray-6 py-2.5 text-13 font-medium text-gray-9 transition-all duration-300 hover:border-primary-9 hover:bg-blue-2 hover:text-primary-11 active:scale-[0.99]'
                         onClick={addCondition}
                       >
                         <Icon className='h-4 w-4' name='lucide:plus' />
@@ -600,7 +643,7 @@ export default function ConditionSettingsPanel({
                             />
                           </div>
                           <button
-                            className='text-gray-8 hover:text-red-9 p-1.5 transition-colors'
+                            className='p-1.5 text-gray-8 transition-colors hover:text-red-9'
                             title='Remove Mapping'
                             onClick={() => removeMapping(row.id)}
                           >

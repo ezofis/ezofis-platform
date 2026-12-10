@@ -6,7 +6,7 @@ import {
   useCombobox,
 } from '@mantine/core'
 import { createColumnHelper, useReactTable } from '@tanstack/react-table'
-import { Check, Folder, Plus } from 'lucide-react'
+import { Check, Plus } from 'lucide-react'
 import { AnimatePresence } from 'motion/react'
 import {
   type Dispatch,
@@ -70,8 +70,6 @@ import useLocalSearch from '@/components/base/inputs/shared/hooks/useLocalSearch
 import Menu from '@/components/base/menu/Menu'
 import MenuItem from '@/components/base/menu/MenuItem'
 import Pagination from '@/components/base/pagination/Pagination'
-import Tab from '@/components/base/tabs/Tab'
-import Tabs from '@/components/base/tabs/Tabs'
 import showToast from '@/components/base/toast/showToast'
 import Tooltip from '@/components/base/Tooltip'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
@@ -177,13 +175,34 @@ type RepositoryRow = {
   description: string
   documents: number
   id: string
+  /** A deleted folder (in Trash): shown as Inactive, with Restore and Delete permanently. */
+  inTrash?: boolean
   name: string
   status: RepositoryStatus
   storage: string
   wizardDraftId?: string
 }
 
-type RepositoryStatus = 'active' | 'archived' | 'draft'
+type RepositoryStatus = 'active' | 'draft' | 'inactive'
+
+/** Row icon by status, so the list reads at a glance. */
+const FOLDER_STATUS_ICON: Record<
+  RepositoryStatus,
+  { className: string; icon: string }
+> = {
+  active: {
+    className: 'bg-[var(--primary-3)] text-[var(--primary-9)]',
+    icon: 'lucide:folder-check',
+  },
+  draft: {
+    className: 'bg-[var(--orange-3)] text-[var(--orange-10)]',
+    icon: 'lucide:folder-pen',
+  },
+  inactive: {
+    className: 'bg-[var(--red-3)] text-[var(--red-10)]',
+    icon: 'lucide:folder-x',
+  },
+}
 
 type SelectOption = {
   description?: string
@@ -280,14 +299,6 @@ const getRepositoryStatus = (
   const status = String(raw ?? '')
     .toLowerCase()
     .trim()
-
-  if (
-    status === 'archived' ||
-    status === '2' ||
-    repository.isArchived === true
-  ) {
-    return 'archived'
-  }
 
   if (
     status === 'draft' ||
@@ -849,13 +860,11 @@ export default function DmsFolderConfiguration({
     string | null
   >(null)
   const [isDeletingRepository, setIsDeletingRepository] = useState(false)
-  // Folder list vs Trash (deleted folders: restore or delete for good).
-  const [folderView, setFolderView] = useState<'folders' | 'trash'>('folders')
+  // Deleted folders (Trash): listed with the others as Inactive, to restore or delete for good.
   const [trashRepositories, setTrashRepositories] = useState<RepositoryRow[]>(
     [],
   )
   const [isLoadingTrash, setIsLoadingTrash] = useState(false)
-  const [trashLoaded, setTrashLoaded] = useState(false)
   const [purgingRepositoryId, setPurgingRepositoryId] = useState<string | null>(
     null,
   )
@@ -1144,8 +1153,14 @@ export default function DmsFolderConfiguration({
   const [isLoadingRepositories, setIsLoadingRepositories] = useState(true)
   const [isLoadingEditRepository, setIsLoadingEditRepository] = useState(false)
 
+  // One list: live folders, then deleted ones (Inactive, from Trash).
+  const allRepositories = useMemo(
+    () => [...repositories, ...trashRepositories],
+    [repositories, trashRepositories],
+  )
+
   const filteredRepositories = useMemo(() => {
-    return repositories.filter((repo) => {
+    return allRepositories.filter((repo) => {
       let matches = true
       Object.entries(activeFilters).forEach(([key, value]) => {
         if (!value) return
@@ -1185,67 +1200,69 @@ export default function DmsFolderConfiguration({
       })
       return matches
     })
-  }, [repositories, activeFilters])
+  }, [allRepositories, activeFilters])
 
   const folderNameOptions = useMemo(
     () =>
       Array.from(
         new Set(
-          repositories.map((r) => String(r.name || '').trim()).filter(Boolean),
+          allRepositories
+            .map((r) => String(r.name || '').trim())
+            .filter(Boolean),
         ),
       )
         .sort((a, b) => a.localeCompare(b))
         .map((name) => ({ label: name, value: name })),
-    [repositories],
+    [allRepositories],
   )
 
   const descriptionOptions = useMemo(
     () =>
       Array.from(
         new Set(
-          repositories
+          allRepositories
             .map((r) => String(r.description || '').trim())
             .filter(Boolean),
         ),
       )
         .sort((a, b) => a.localeCompare(b))
         .map((description) => ({ label: description, value: description })),
-    [repositories],
+    [allRepositories],
   )
 
   const storageFilterOptions = useMemo(
     () =>
       Array.from(
         new Set(
-          repositories
+          allRepositories
             .map((r) => String(r.storage || '').trim())
             .filter(Boolean),
         ),
       )
         .sort((a, b) => a.localeCompare(b))
         .map((storage) => ({ label: storage, value: storage })),
-    [repositories],
+    [allRepositories],
   )
 
   const createdByOptions = useMemo(
     () =>
       Array.from(
         new Set(
-          repositories
+          allRepositories
             .map((r) => String(r.createdBy || '').trim())
             .filter(Boolean),
         ),
       )
         .sort((a, b) => a.localeCompare(b))
         .map((createdBy) => ({ label: createdBy, value: createdBy })),
-    [repositories],
+    [allRepositories],
   )
 
   const createdAtOptions = useMemo(
     () =>
       Array.from(
         new Set(
-          repositories
+          allRepositories
             .map((r) => String(r.createdAt || '').trim())
             .filter(Boolean),
         ),
@@ -1255,13 +1272,13 @@ export default function DmsFolderConfiguration({
           label: formatDatetime(createdAt, 'datetime') || createdAt,
           value: createdAt,
         })),
-    [repositories],
+    [allRepositories],
   )
 
   const statusOptions = [
     { label: t`Active`, value: 'active' },
     { label: t`Draft`, value: 'draft' },
-    { label: t`Archived`, value: 'archived' },
+    { label: t`Inactive`, value: 'inactive' },
   ]
 
   const openEditRepository = useCallback(
@@ -1543,9 +1560,13 @@ export default function DmsFolderConfiguration({
           .map((repository) => mapRepositoryToRow(repository))
           .filter(
             (repository): repository is RepositoryRow => repository !== null,
-          ),
+          )
+          .map((repository) => ({
+            ...repository,
+            inTrash: true,
+            status: 'inactive' as const,
+          })),
       )
-      setTrashLoaded(true)
     } finally {
       if (!superseded) setIsLoadingTrash(false)
     }
@@ -1556,8 +1577,8 @@ export default function DmsFolderConfiguration({
   }, [loadTrash])
 
   const reloadFolderView = useCallback(() => {
-    void (folderView === 'trash' ? loadTrash() : loadRepositories())
-  }, [folderView, loadRepositories, loadTrash])
+    void Promise.all([loadRepositories(), loadTrash()])
+  }, [loadRepositories, loadTrash])
 
   const restoreTrashedRepository = useCallback(
     async (repository: RepositoryRow) => {
@@ -1663,7 +1684,7 @@ export default function DmsFolderConfiguration({
       showToast({
         message: isDraft
           ? t`Folder deleted successfully.`
-          : t`Folder moved to Trash.`,
+          : t`Folder is now Inactive. You can restore it from the list.`,
         variant: 'success',
       })
       setDeletingRepositoryId(null)
@@ -2555,28 +2576,21 @@ export default function DmsFolderConfiguration({
     pagination,
     table: repositoryTable,
     tableSearchOptions,
-  } = useRepositoryTable(
-    folderView === 'trash' ? trashRepositories : filteredRepositories,
-    {
-      busyRepositoryId: trashBusyId,
-      isTrash: folderView === 'trash',
-      onDeleteRepository: openDeleteRepository,
-      onEditRepository: (repository) => {
-        void openEditRepository(repository)
-      },
-      onPurgeRepository: (repository) => setPurgingRepositoryId(repository.id),
-      onRestoreRepository: (repository) => {
-        void restoreTrashedRepository(repository)
-      },
-      onSecurityRepository: openSecurityRepository,
+  } = useRepositoryTable(filteredRepositories, {
+    busyRepositoryId: trashBusyId,
+    onDeleteRepository: openDeleteRepository,
+    onEditRepository: (repository) => {
+      void openEditRepository(repository)
     },
-  )
+    onPurgeRepository: (repository) => setPurgingRepositoryId(repository.id),
+    onRestoreRepository: (repository) => {
+      void restoreTrashedRepository(repository)
+    },
+    onSecurityRepository: openSecurityRepository,
+  })
   const deletingName = deletingRepository?.name ?? ''
   const purgingName = purgingRepository?.name ?? ''
-  const folderCount = repositories.length
-  const trashCount = trashRepositories.length
-  const isLoadingFolderView =
-    folderView === 'trash' ? isLoadingTrash : isLoadingRepositories
+  const isLoadingFolderView = isLoadingRepositories || isLoadingTrash
   const repositoryToolbar = useSettingsTableToolbar({
     isReLoading: isLoadingFolderView,
     table: repositoryTable,
@@ -2717,7 +2731,7 @@ export default function DmsFolderConfiguration({
         description={
           deletingRepository && isWizardDraftRow(deletingRepository)
             ? t`Delete the draft "${deletingName}"? This cannot be undone.`
-            : t`Move "${deletingName}" to Trash? You can restore it from Trash, or delete it for good there.`
+            : t`Delete "${deletingName}"? It stays in the list as Inactive, where you can restore it or delete it for good.`
         }
         onCancel={cancelDeleteRepository}
         onConfirm={() => {
@@ -2749,27 +2763,6 @@ export default function DmsFolderConfiguration({
         />
 
         <div className='flex flex-1 flex-col gap-4 overflow-hidden px-4 py-4'>
-          <div className='-mt-2 border-b border-gray-3'>
-            <Tabs
-              color='primary'
-              tabClassName='h-10'
-              value={folderView}
-              onChange={(value) =>
-                setFolderView(value === 'trash' ? 'trash' : 'folders')
-              }
-            >
-              <Tab
-                icon='tabler:folder'
-                label={t`Folders (${folderCount})`}
-                value='folders'
-              />
-              <Tab
-                icon='lucide:trash-2'
-                label={trashLoaded ? t`Trash (${trashCount})` : t`Trash`}
-                value='trash'
-              />
-            </Tabs>
-          </div>
           <CustomFilter
             activeFilters={activeFilters}
             actionButtons={[
@@ -4511,17 +4504,14 @@ function useRepositoryTable(
   rows: RepositoryRow[],
   {
     busyRepositoryId,
-    isTrash,
     onDeleteRepository,
     onEditRepository,
     onPurgeRepository,
     onRestoreRepository,
     onSecurityRepository,
   }: {
-    /** Trash row with a restore/delete in progress. */
+    /** Inactive (deleted) row with a restore/delete in progress. */
     busyRepositoryId: string | null
-    /** Trash view: rows are deleted folders; actions are Restore and Delete permanently. */
-    isTrash: boolean
     onDeleteRepository: (repository: RepositoryRow) => void
     onEditRepository: (repository: RepositoryRow) => void
     onPurgeRepository: (repository: RepositoryRow) => void
@@ -4553,13 +4543,18 @@ function useRepositoryTable(
         meta: settingsHeaderMeta.center,
         minSize: 48,
         size: 48,
-        cell: () => (
-          <div className='flex justify-center'>
-            <div className='flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--primary-3)] text-[var(--primary-9)]'>
-              <Folder size={16} />
+        cell: ({ row }) => {
+          const look = FOLDER_STATUS_ICON[row.original.status]
+          return (
+            <div className='flex justify-center'>
+              <div
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] ${look.className}`}
+              >
+                <Icon height={16} name={look.icon} width={16} />
+              </div>
             </div>
-          </div>
-        ),
+          )
+        },
       }),
       columnHelper.accessor('name', {
         enableSorting: false,
@@ -4569,8 +4564,8 @@ function useRepositoryTable(
         minSize: 40,
         size: 200,
         cell: ({ row }) =>
-          isTrash ? (
-            <span className='text-sm font-semibold text-[var(--gray-13)]'>
+          row.original.inTrash ? (
+            <span className='text-sm font-semibold text-[var(--gray-10)]'>
               {String(row.original.name || '')}
             </span>
           ) : (
@@ -4627,28 +4622,24 @@ function useRepositoryTable(
         minSize: 40,
         size: 110,
         cell: ({ getValue }) => {
-          if (isTrash) {
+          if (getValue() === 'inactive') {
             return (
               <span className='inline-flex items-center rounded-[10px] border border-[var(--red-5)] bg-[var(--red-2)] px-2.5 py-0.5 text-xs font-normal text-[var(--red-11)]'>
-                {t`In Trash`}
+                {t`Inactive`}
               </span>
             )
           }
-          const status = getValue()
-          const isActive = status === 'active'
-          const isDraft = status === 'draft'
+          const isActive = getValue() === 'active'
           return (
             <span
               className={[
                 'inline-flex items-center rounded-[10px] border px-2.5 py-0.5 text-xs font-normal capitalize',
                 isActive
                   ? 'border-[var(--green-5)] bg-[var(--green-3)] text-[var(--green-11)]'
-                  : isDraft
-                    ? 'border-[var(--orange-5)] bg-[var(--orange-2)] text-[var(--orange-11)]'
-                    : 'border-[var(--gray-4)] bg-[var(--gray-2)] text-[var(--gray-10)]',
+                  : 'border-[var(--orange-5)] bg-[var(--orange-2)] text-[var(--orange-11)]',
               ].join(' ')}
             >
-              {isActive ? t`Active` : isDraft ? t`Draft` : t`Archived`}
+              {isActive ? t`Active` : t`Draft`}
             </span>
           )
         },
@@ -4690,7 +4681,7 @@ function useRepositoryTable(
         cell: ({ row }) => {
           const repository = row.original
 
-          if (isTrash) {
+          if (repository.inTrash) {
             const isBusy = busyRepositoryId === repository.id
             return (
               <div
@@ -4781,7 +4772,6 @@ function useRepositoryTable(
     [
       busyRepositoryId,
       columnHelper,
-      isTrash,
       onDeleteRepository,
       onEditRepository,
       onPurgeRepository,

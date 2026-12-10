@@ -42,3 +42,38 @@ export const applyPanelSelection = (
   }
   return [...result]
 }
+
+/** Field and panel options of a form JSON, keyed by field id (dividers skipped). */
+export const formFieldPanelOptions = (
+  formJson: unknown,
+): { fields: { id: string; name: string }[]; panels: PanelOption[] } => {
+  const form = (
+    typeof formJson === 'string' ? JSON.parse(formJson) : formJson
+  ) as null | Record<string, unknown>
+  const panelList = [
+    ...((form?.panels as unknown[]) || []),
+    ...((form?.secondaryPanels as unknown[]) || []),
+  ] as Array<{
+    fields?: Array<Record<string, unknown>>
+    id?: unknown
+    settings?: { title?: string }
+  }>
+  const fields: { id: string; name: string }[] = []
+  const panels: PanelOption[] = []
+  panelList.forEach((panel, index) => {
+    const fieldIds: string[] = []
+    for (const field of panel?.fields || []) {
+      if (field.type === 'DIVIDER') continue
+      const id = String(field.id)
+      fields.push({ id, name: String(field.label || field.type || id) })
+      fieldIds.push(id)
+    }
+    if (fieldIds.length > 0)
+      panels.push({
+        fieldIds,
+        id: String(panel?.id ?? `panel_${index}`),
+        name: panel?.settings?.title || `Section ${index + 1}`,
+      })
+  })
+  return { fields, panels }
+}

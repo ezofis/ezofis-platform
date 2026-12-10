@@ -23,6 +23,7 @@ import type { PrefixSegment } from '../stores/useWorkflowStore'
 import useWorkflowStore from '../stores/useWorkflowStore'
 import { validateBusinessHours } from '../utils/businessHours'
 import { generateId } from '../utils/generateId'
+import { mainFormOptions } from '../utils/multiForm'
 import { NODE_TOOL_TYPE, normalizeNodeToolType } from '../utils/nodeToolTypes'
 import {
   CURRENT_DATE_OPTIONS,
@@ -52,12 +53,25 @@ import NumberPartsDnd, { NumberPartRow } from './settings/common/NumberPartsDnd'
 import SettingsSection from './settings/common/SettingsSection'
 import SLAConfiguration from './settings/common/SLAConfiguration'
 import KanbanViewSettingsSection from './settings/KanbanViewSettingsSection'
+import MultiFormSettingsSection from './settings/MultiFormSettingsSection'
 import RequestTabsSettingsSection from './settings/RequestTabsSettingsSection'
 
 type PreviewField = {
   key: string
   label: string
   source: 'form' | 'repository'
+}
+
+/** Every field of a form JSON (dividers skipped), panels then secondary panels. */
+const fieldsOfFormJson = (formJson: unknown): any[] => {
+  const parsed = typeof formJson === 'string' ? JSON.parse(formJson) : formJson
+  const panels = [
+    ...((parsed as any)?.panels || []),
+    ...((parsed as any)?.secondaryPanels || []),
+  ]
+  return panels.flatMap((panel: any) =>
+    (panel?.fields || []).filter((field: any) => field.type !== 'DIVIDER'),
+  )
 }
 
 type WorkflowSettingsProps = {
@@ -141,6 +155,7 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
     workflowShortName,
   ])
 
+  const isMultiForm = useWorkflowStore((s) => s.multiForm.enabled)
   const currentInitiateType = normalizeInitiateUsing(initiateUsing)
   const isFolderRequired =
     currentInitiateType === 'DOCUMENT' ||
@@ -242,27 +257,13 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
     queryKey: ['workflow-preview-form-fields', form],
     queryFn: async () => {
       const response = await requestApi.getForm(form as number)
-      const parsedForm =
-        typeof response?.formJson === 'string'
-          ? JSON.parse(response.formJson)
-          : response?.formJson
-      const panels = [
-        ...(parsedForm?.panels || []),
-        ...(parsedForm?.secondaryPanels || []),
-      ]
-
-      const fields: PreviewField[] = []
-      panels.forEach((panel: any) => {
-        ;(panel?.fields || []).forEach((field: any) => {
-          if (field.type === 'DIVIDER') return
-          fields.push({
-            key: String(field.name || field.id),
-            label: field.label || field.type,
-            source: 'form',
-          })
-        })
-      })
-      return fields
+      return fieldsOfFormJson(response?.formJson).map(
+        (field: any): PreviewField => ({
+          key: String(field.name || field.id),
+          label: field.label || field.type,
+          source: 'form',
+        }),
+      )
     },
   })
 
@@ -317,6 +318,8 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
     [previewFields],
   )
 
+  // Preview and request title come from the main form only (in a multi-form workflow, the first
+  // form), so the request list never reads the extra forms.
   const selectedPreviewOptions = useMemo(
     () =>
       previewFieldOptions.filter((option) =>
@@ -593,33 +596,44 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
             }}
           />
 
+          {/* Number of forms: one (today's Form picker) or several */}
+          {isFormRequired && (
+            <MultiFormSettingsSection
+              error={settingsValidationErrors?.multiForm}
+              forms={workflowForms}
+            />
+          )}
+
           {/* Form */}
-          <InputSelect
-            error={settingsValidationErrors?.form}
-            label='Form'
-            options={workflowForms}
-            placeholder='Select'
-            required={isFormRequired}
-            searchable
-            value={
-              form
-                ? {
-                    id: form,
-                    name:
-                      workflowForms.find((f: any) => f.id == form)?.name || '',
-                  }
-                : null
-            }
-            onChange={(val: any) => {
-              setForm(val?.id || null)
-              if (settingsValidationErrors?.form) {
-                setSettingsValidationErrors({
-                  ...settingsValidationErrors,
-                  form: undefined,
-                })
+          {!(isFormRequired && isMultiForm) && (
+            <InputSelect
+              error={settingsValidationErrors?.form}
+              label='Form'
+              options={mainFormOptions(workflowForms, form)}
+              placeholder='Select'
+              required={isFormRequired}
+              searchable
+              value={
+                form
+                  ? {
+                      id: form,
+                      name:
+                        workflowForms.find((f: any) => f.id == form)?.name ||
+                        '',
+                    }
+                  : null
               }
-            }}
-          />
+              onChange={(val: any) => {
+                setForm(val?.id || null)
+                if (settingsValidationErrors?.form) {
+                  setSettingsValidationErrors({
+                    ...settingsValidationErrors,
+                    form: undefined,
+                  })
+                }
+              }}
+            />
+          )}
 
           {/* Field Selection */}
           <InputSelectMultiple
@@ -659,6 +673,11 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
             }
             onChange={(val: any) => setRequestTitleField(val?.id || null)}
           />
+          {isMultiForm && !showRepositoryFields && (
+            <p className='-mt-2 text-12 text-gray-10'>
+              Preview and request title use the main form&apos;s fields.
+            </p>
+          )}
         </SettingsSection>
 
         <SettingsSection
@@ -966,6 +985,7 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
               folder,
               form,
               initiateUsing,
+              multiForm: useWorkflowStore.getState().multiForm,
               status: workflowStatus,
               workflowName,
             })

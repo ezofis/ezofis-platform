@@ -10504,6 +10504,33 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "forms": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "formId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "A form connected to the workflow."
+                },
+                "filled": {
+                  "type": "boolean",
+                  "description": "True when the user filled this form; false stores it empty."
+                },
+                "formData": {
+                  "description": "Field values keyed by field jsonId (a JSON object)."
+                }
+              },
+              "additionalProperties": false,
+              "description": "One form sent with a new request or saved at a stage."
+            }
           }
         },
         "required": [
@@ -10543,7 +10570,8 @@
               "formData",
               "stagedFiles",
               "draftId",
-              "uploadIds"
+              "uploadIds",
+              "forms"
             ]
           },
           "uses_model_tokens": false,
