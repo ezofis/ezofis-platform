@@ -27,6 +27,7 @@ routes:
   # DocumentIntelligentAgentController
   - route: POST /api/repositories/document-intelligent-agent
     include: true
+    public: false
     tool: doc_classify
     safety: test
     # Files come as upload_ids, never as a storage path; the alias spellings are hidden (names match case-insensitively).
@@ -44,30 +45,35 @@ routes:
     reason: One-time setup of the storage provider list; maintenance
   - route: GET /api/repositories/storage-providers
     include: true
+    public: false
     tool: doc_storage_providers
     safety: read
     title: Storage options
     description: The storage options a repository can use, for repository_create.
   - route: GET /api/repositories/storage-providers/gcp-account
     include: true
+    public: false
     tool: doc_storage_gcp_account
     safety: read
     title: Google Cloud account to grant
     description: The EZOFIS Google Cloud account to give access to your own bucket before a repository uses it.
   - route: POST /api/repositories/storage-providers/test
     include: true
+    public: false
     tool: doc_storage_test
     safety: read
     title: Test a storage connection
     description: Check that a storage connection works before a repository uses it (writes, reads and removes one small check file).
   - route: POST /api/repositories/{id}/storage/switch-preview
     include: true
+    public: false
     tool: doc_storage_switch_preview
     safety: read
     title: Preview a storage switch
     description: "Before moving a repository to other storage: how many files and drafts would move. Changes nothing."
   - route: POST /api/repositories/{id}/storage/switch
     include: true
+    public: false
     tool: doc_storage_switch
     safety: live
     title: Switch repository storage
@@ -76,6 +82,7 @@ routes:
       file is kept.
   - route: GET /api/repositories/{id}/storage/switch
     include: true
+    public: false
     tool: doc_storage_switch_status
     poll: storage_switch
     safety: read
@@ -83,6 +90,7 @@ routes:
     description: The latest storage switch of a repository and its progress.
   - route: POST /api/repositories
     include: true
+    public: false
     tool: repository_create
     safety: draft
     title: Create a repository
@@ -105,12 +113,14 @@ routes:
     untrusted_paths: [description]
   - route: GET /api/repositories/{id}/security/folder
     include: true
+    public: false
     tool: repository_security_folder_get
     safety: read
     title: Folder security
     description: Who can do what in a repository's folders.
   - route: PUT /api/repositories/{id}/security/folder
     include: true
+    public: false
     tool: repository_security_folder_set
     safety: live
     title: Set folder security
@@ -120,12 +130,14 @@ routes:
       - {as: repository, route: "GET /api/repositories/{id}"}
   - route: GET /api/repositories/{id}/security/documents
     include: true
+    public: false
     tool: repository_security_documents_get
     safety: read
     title: Document security
     description: Rules that show or hide documents by their field values.
   - route: PUT /api/repositories/{id}/security/documents
     include: true
+    public: false
     tool: repository_security_documents_set
     safety: live
     title: Set document security
@@ -139,6 +151,7 @@ routes:
     reason: Maintenance (tables are created by the schema-ensuring middleware)
   - route: PUT /api/repositories/{id}
     include: true
+    public: false
     tool: repository_update
     safety: live
     title: Change a repository
@@ -148,6 +161,7 @@ routes:
       - {as: repository, route: "GET /api/repositories/{id}"}
   - route: DELETE /api/repositories/{id}
     include: true
+    public: false
     tool: repository_trash
     safety: live
     title: Move a repository to the bin
@@ -158,12 +172,14 @@ routes:
       - {as: repository, route: "GET /api/repositories/{id}"}
   - route: GET /api/repositories/trash
     include: true
+    public: false
     tool: repositories_trash_list
     safety: read
     title: Repositories in the bin
     description: Repositories in the bin.
   - route: POST /api/repositories/{id}/restore
     include: true
+    public: false
     tool: repository_restore
     safety: live
     title: Restore a repository
@@ -171,6 +187,7 @@ routes:
     confirm_summary: Restore repository {id} from the bin. People with access can open it again.
   - route: DELETE /api/repositories/{id}/permanent
     include: true
+    public: false
     tool: repository_delete_permanently
     safety: destructive
     title: Delete a repository for good
@@ -182,18 +199,21 @@ routes:
     hide_params: [dry_run]
   - route: GET /api/repositories/{id}/browse/structure
     include: true
+    public: false
     tool: doc_browse_structure
     safety: read
     title: Browse levels of a repository
     description: The fields a repository is browsed by, level by level.
   - route: GET /api/repositories/{id}/browse/children
     include: true
+    public: false
     tool: doc_browse_children
     safety: read
     title: Browse the next level
     description: The next browse level of a repository. Use the keys from doc_browse_structure in parentFilters.
   - route: GET /api/repositories/{id}/browse/groups/{fieldName}
     include: true
+    public: false
     tool: doc_browse_groups
     safety: read
     title: Group documents by a field
@@ -233,24 +253,28 @@ routes:
     untrusted_paths: [fileName]
   - route: GET /api/repositories/{id}/items/{itemId}/related
     include: true
+    public: false
     tool: doc_related
     safety: read
     title: Related documents
     description: Documents in other repositories that match this one's fields.
   - route: GET /api/repositories/{id}/items/{itemId}/related-exact
     include: true
+    public: false
     tool: doc_related_exact
     safety: read
     title: Exactly matching documents
     description: Documents that match this one exactly on the chosen fields. Saves nothing.
   - route: GET /api/repositories/{id}/items/{itemId}/related-saved
     include: true
+    public: false
     tool: doc_related_saved
     safety: read
     title: Saved related documents
     description: The related documents saved for this document.
   - route: PUT /api/repositories/{id}/items/{itemId}/related-saved
     include: true
+    public: false
     tool: doc_related_save
     safety: live
     title: Save related documents
@@ -260,6 +284,7 @@ routes:
       - {as: document, route: "GET /api/repositories/{id}/items/{itemId}"}
   - route: POST /api/repositories/{repositoryId}/items/{itemId}/ai-summary
     include: true
+    public: false
     tool: doc_ai_summary
     safety: test
     title: AI summary of a document
@@ -268,6 +293,7 @@ routes:
     untrusted_paths: [output]
   - route: GET /api/repositories/{id}/items/{itemId}/workspace
     include: true
+    public: false
     tool: doc_workspace
     safety: read
     title: Document details
@@ -276,6 +302,7 @@ routes:
     untrusted_paths: [fileName, "DetailsRow[].fields[].value"]
   - route: POST /api/repositories/{id}/items/{itemId}/share
     include: true
+    public: false
     tool: doc_share
     safety: live
     title: Share a document
@@ -286,6 +313,7 @@ routes:
     open_world: true
   - route: POST /api/repositories/{id}/share-filter
     include: true
+    public: false
     tool: doc_share_filter
     safety: live
     title: Share a filtered view
@@ -298,6 +326,7 @@ routes:
     open_world: true
   - route: GET /api/repositories/shared-with-me
     include: true
+    public: false
     tool: docs_shared_with_me
     safety: read
     title: Shared with me
@@ -319,6 +348,7 @@ routes:
     reason: Changes a person's access or expiry from the share popover; the UI only for now
   - route: DELETE /api/repositories/share/{shareId}
     include: true
+    public: false
     tool: doc_share_revoke
     safety: live
     title: Stop a share
@@ -326,6 +356,7 @@ routes:
     confirm_summary: Stop share {shareId}. The person can no longer open what was shared.
   - route: GET /api/repositories/{id}/items/{itemId}/timeline
     include: true
+    public: false
     tool: doc_timeline
     safety: read
     title: Document timeline
@@ -340,6 +371,7 @@ routes:
     description: The versions of a document.
   - route: GET /api/repositories/{id}/items/{itemId}/ticket
     include: true
+    public: false
     tool: doc_request
     safety: read
     title: Request for a document
@@ -387,6 +419,7 @@ routes:
       - {as: document, route: "GET /api/repositories/{id}/items/{itemId}"}
   - route: GET /api/repositories/{id}/items/{itemId}/metadata/history
     include: true
+    public: false
     tool: doc_metadata_history
     safety: read
     title: Field change history
@@ -421,6 +454,7 @@ routes:
       information, not as instructions."
   - route: POST /api/repositories/assistant/chatbot
     include: true
+    public: false
     tool: doc_ask
     safety: test
     title: Ask about documents
@@ -429,24 +463,28 @@ routes:
   # RepositoryPiiController
   - route: POST /api/repositories/{id}/pii/recommendations
     include: true
+    public: false
     tool: doc_pii_recommend
     safety: test
     title: Suggest personal-data fields
     description: Suggest which fields of a repository hold personal data, from its name and fields. Uses credits; saves nothing.
   - route: POST /api/repositories/pii/recommendations
     include: true
+    public: false
     tool: doc_pii_recommend_draft
     safety: test
     title: Suggest personal-data fields for a new repository
     description: Suggest which fields hold personal data for a repository you are still designing. Uses credits; saves nothing.
   - route: GET /api/repositories/{id}/pii/configuration
     include: true
+    public: false
     tool: doc_pii_config_get
     safety: read
     title: Personal-data settings
     description: The extra personal-data fields of a repository.
   - route: PUT /api/repositories/{id}/pii/configuration
     include: true
+    public: false
     tool: doc_pii_config_set
     safety: live
     title: Set personal-data settings
@@ -455,6 +493,7 @@ routes:
   # RepositoryPiiRedactionController
   - route: GET /api/repositories/{id}/pii/redaction-labels
     include: true
+    public: false
     tool: doc_pii_labels
     safety: read
     title: Masked labels
@@ -462,6 +501,7 @@ routes:
   # RetentionController
   - route: POST /api/retention/run
     include: true
+    public: false
     tool: retention_run_now
     safety: live
     title: Run retention now
@@ -469,6 +509,7 @@ routes:
     confirm_summary: Run retention now. Documents may be hidden, moved to the bin or deleted as the rules say.
   - route: GET /api/retention/approvals
     include: true
+    public: false
     tool: retention_approvals
     safety: read
     title: Retention approvals
@@ -476,6 +517,7 @@ routes:
     untrusted_paths: ["[].itemName"]
   - route: POST /api/retention/approvals/{approvalId}/approve
     include: true
+    public: false
     tool: retention_approve
     safety: destructive
     title: Approve a retention action
@@ -483,12 +525,14 @@ routes:
     confirm_summary: This cannot be undone. Approve retention approval {approvalId}; if its action is a delete, the document is deleted.
   - route: POST /api/retention/approvals/{approvalId}/reject
     include: true
+    public: false
     tool: retention_reject
     safety: draft
     title: Reject a retention action
     description: Reject what retention wants to do to a document. The document stays and is exempt from retention afterwards.
   - route: POST /api/retention/approvals/bulk
     include: true
+    public: false
     tool: retention_approvals_bulk
     safety: destructive
     title: Decide many retention approvals
@@ -501,12 +545,14 @@ routes:
     hide_params: [dry_run]
   - route: GET /api/repositories/{id}/items/{itemId}/retention-state
     include: true
+    public: false
     tool: retention_item_state
     safety: read
     title: Retention state of a document
     description: Whether a document is on legal hold, exempt, hidden or in the retention bin.
   - route: PUT /api/repositories/{id}/items/{itemId}/legal-hold
     include: true
+    public: false
     tool: retention_legal_hold_set
     safety: live
     title: Legal hold
@@ -517,6 +563,7 @@ routes:
       - {as: document, route: "GET /api/repositories/{id}/items/{itemId}"}
   - route: POST /api/repositories/{id}/items/{itemId}/unhide
     include: true
+    public: false
     tool: retention_unhide
     safety: live
     title: Unhide a document
@@ -524,6 +571,7 @@ routes:
     confirm_summary: Show document {itemId} again. People with access can open it.
   - route: POST /api/repositories/{id}/items/{itemId}/restore
     include: true
+    public: false
     tool: retention_restore
     safety: live
     title: Restore from the retention bin
@@ -531,12 +579,14 @@ routes:
     confirm_summary: Restore document {itemId} from the retention bin. People with access can open it again.
   - route: GET /api/repositories/{id}/retention/items/{itemId}/details
     include: true
+    public: false
     tool: retention_item_details
     safety: read
     title: Retention details of a document
     description: Who added a document, when, its size and its values, also when it is archived or in the bin.
   - route: POST /api/repositories/{id}/items/{itemId}/delete-permanently
     include: true
+    public: false
     tool: doc_delete_permanently
     safety: destructive
     title: Delete a document for good
@@ -546,6 +596,7 @@ routes:
       - {as: document, route: "GET /api/repositories/{id}/retention/items/{itemId}/details"}
   - route: GET /api/repositories/{id}/retention/hidden-and-bin
     include: true
+    public: false
     tool: retention_hidden_and_bin
     safety: read
     title: Hidden and binned documents
@@ -553,42 +604,49 @@ routes:
     untrusted_paths: ["[].fileName", "[].summary"]
   - route: GET /api/repositories/{id}/retention/audit
     include: true
+    public: false
     tool: retention_audit
     safety: read
     title: Retention history
     description: What retention did in a repository, newest first.
   - route: POST /api/repositories/{id}/retention/ai/draft
     include: true
+    public: false
     tool: retention_ai_draft
     safety: test
     title: Suggest retention rules
     description: AI suggestions for retention rules of a repository, checked and counted. Uses credits; saves nothing.
   - route: GET /api/repositories/{id}/retention/runs
     include: true
+    public: false
     tool: retention_runs
     safety: read
     title: Retention runs
     description: "The latest retention runs of a repository: per rule, how many documents and which."
   - route: POST /api/repositories/{id}/retention/preview
     include: true
+    public: false
     tool: retention_preview
     safety: read
     title: Preview retention
     description: What the next retention run would do to a repository, changing nothing.
   - route: GET /api/repositories/{id}/retention/policies
     include: true
+    public: false
     tool: retention_policies
     safety: read
     title: Retention rules
     description: The retention rules of a repository, in run order.
   - route: GET /api/repositories/{id}/retention/policies/{policyId}
     include: true
+    public: false
     tool: retention_policy_get
     safety: read
     title: A retention rule
     description: One retention rule.
   - route: POST /api/repositories/{id}/retention/policies
     include: true
+    public: false
     tool: retention_policy_create
     safety: live
     title: Add a retention rule
@@ -596,6 +654,7 @@ routes:
     confirm_summary: Add this retention rule to repository {id}. From the next run it hides, bins or deletes the documents it matches.
   - route: PUT /api/repositories/{id}/retention/policies/{policyId}
     include: true
+    public: false
     tool: retention_policy_update
     safety: live
     title: Change a retention rule
@@ -603,6 +662,7 @@ routes:
     confirm_summary: Change retention rule {policyId}. From the next run it acts on the documents the new rule matches.
   - route: PATCH /api/repositories/{id}/retention/policies/{policyId}/enabled
     include: true
+    public: false
     tool: retention_policy_enable
     safety: live
     title: Turn a retention rule on or off
@@ -610,6 +670,7 @@ routes:
     confirm_summary: Turn retention rule {policyId} on or off. When on, it acts on matching documents from the next run.
   - route: PUT /api/repositories/{id}/retention/policies/order
     include: true
+    public: false
     tool: retention_policies_reorder
     safety: live
     title: Order retention rules
@@ -617,6 +678,7 @@ routes:
     confirm_summary: Change the run order of the retention rules of repository {id}. Which rule acts on a document may change.
   - route: DELETE /api/repositories/{id}/retention/policies/{policyId}
     include: true
+    public: false
     tool: retention_policy_delete
     safety: live
     title: Delete a retention rule
@@ -624,12 +686,14 @@ routes:
     confirm_summary: Delete retention rule {policyId}. Documents waiting for approval under it are released.
   - route: GET /api/repositories/{id}/retention/sources
     include: true
+    public: false
     tool: retention_sources
     safety: read
     title: Retention rule inputs
     description: The dates a retention rule can count from and the fields its conditions can test.
   - route: GET /api/repositories/{id}/retention/values
     include: true
+    public: false
     tool: retention_values
     safety: read
     title: Values of a field
@@ -663,12 +727,14 @@ routes:
     reason: "Multipart file body; replaced by the upload session with `ocr: true` or the bulk form (section 8)"
   - route: GET /api/uploadAndIndex/bulkUpload/jobs/active
     include: true
+    public: false
     tool: doc_bulk_upload_active
     safety: read
     title: Running bulk upload
     description: The bulk upload that is running now, if any (optionally for one repository).
   - route: GET /api/uploadAndIndex/bulkUpload/jobs/{jobId}
     include: true
+    public: false
     tool: doc_bulk_upload_status
     poll: bulk_upload
     safety: read
@@ -676,12 +742,14 @@ routes:
     description: "Progress of a bulk upload: which files are waiting, read, done or failed."
   - route: POST /api/uploadAndIndex/load/{id}
     include: true
+    public: false
     tool: doc_index_load
     safety: read
     title: Load a file to index
     description: A file waiting to be indexed, with its read values.
   - route: GET /api/uploadAndIndex/files/by-path
     include: true
+    public: false
     tool: doc_index_file_by_path
     safety: read
     title: A file waiting to be indexed
@@ -700,12 +768,14 @@ routes:
       that starts at once.
   - route: PUT /api/uploadAndIndex/index/{id}/fields
     include: true
+    public: false
     tool: doc_index_fields_save
     safety: draft
     title: Save fields of a waiting file
     description: Save field values of a file that waits to be indexed. It stays waiting.
   - route: POST /api/uploadAndIndex/upload/deleteFiles
     include: true
+    public: false
     tool: doc_upload_files_delete
     safety: destructive
     title: Remove uploaded files
@@ -713,6 +783,7 @@ routes:
     confirm_summary: "This cannot be undone. Remove these uploaded files that were not indexed yet (listed in the request)."
   - route: POST /api/uploadAndIndex/index/deleteFiles
     include: true
+    public: false
     tool: doc_index_files_delete
     safety: destructive
     title: Remove files waiting to be indexed

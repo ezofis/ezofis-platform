@@ -11,6 +11,7 @@ routes:
   # WorkflowActionSignaturesController
   - route: POST /api/workflows/{workflowId}/instances/{instanceId}/action-signatures
     include: true
+    public: false
     tool: request_signature_add
     safety: live
     title: Sign an action on a request
@@ -21,6 +22,7 @@ routes:
     idempotency: required
   - route: GET /api/workflows/{workflowId}/instances/{instanceId}/action-signatures
     include: true
+    public: false
     tool: request_signatures
     safety: read
     title: Signatures on a request
@@ -28,6 +30,7 @@ routes:
   # WorkflowAttachmentEditController
   - route: GET /api/workflows/{workflowId}/instances/{instanceId}/attachments/{attachmentId}/sign-access
     include: true
+    public: false
     tool: request_attachment_sign_access
     safety: read
     title: Can I sign this attachment
@@ -41,12 +44,14 @@ routes:
       requests, section 6.8)
   - route: GET /api/workflows/{workflowId}/instances/{instanceId}/sign-status
     include: true
+    public: false
     tool: request_attachment_sign_status
     safety: read
     title: Must I sign before acting
     description: Whether you must sign before you act at your current step of this request, and whether you already did.
   - route: GET /api/workflows/{workflowId}/instances/{instanceId}/attachments/{attachmentId}/edit-access
     include: true
+    public: false
     tool: request_attachment_edit_access
     safety: read
     title: Can I edit this attachment
@@ -57,18 +62,21 @@ routes:
   # WorkflowDelegationsController
   - route: GET /api/workflow-delegations
     include: true
+    public: false
     tool: delegations_list
     safety: read
     title: My delegations
     description: "Your delegations: who acts on your requests while you are away, and for which workflows and dates."
   - route: GET /api/workflow-delegations/{id}
     include: true
+    public: false
     tool: delegation_get
     safety: read
     title: A delegation
     description: One of your delegations with its workflows, dates and what happens to unfinished requests when it ends.
   - route: POST /api/workflow-delegations
     include: true
+    public: false
     tool: delegation_create
     safety: live
     title: Delegate my requests
@@ -78,6 +86,7 @@ routes:
     idempotency: required
   - route: PUT /api/workflow-delegations/{id}
     include: true
+    public: false
     tool: delegation_update
     safety: live
     title: Change a delegation
@@ -85,6 +94,7 @@ routes:
     confirm_summary: Change delegation {id}. Requests follow the new person and dates at once.
   - route: POST /api/workflow-delegations/{id}/end
     include: true
+    public: false
     tool: delegation_end
     safety: live
     title: End a delegation now
@@ -92,6 +102,7 @@ routes:
     confirm_summary: End delegation {id} now. Unfinished requests follow its end rule from this point.
   - route: DELETE /api/workflow-delegations/{id}
     include: true
+    public: false
     tool: delegation_delete
     safety: live
     title: Delete a delegation
@@ -100,18 +111,21 @@ routes:
   # WorkflowRequestDraftsController
   - route: GET /api/workflow-request-drafts
     include: true
+    public: false
     tool: request_drafts
     safety: read
     title: My request drafts
     description: "Your unsent request drafts, newest first. Optional filters: workflow and portal."
   - route: GET /api/workflow-request-drafts/{draftId}
     include: true
+    public: false
     tool: request_draft_get
     safety: read
     title: A request draft
     description: One of your request drafts with its saved form values.
   - route: PUT /api/workflow-request-drafts/{draftId}
     include: true
+    public: false
     tool: request_draft_save
     safety: draft
     title: Save a request draft
@@ -123,6 +137,7 @@ routes:
       (gap N-08)
   - route: DELETE /api/workflow-request-drafts/{draftId}
     include: true
+    public: false
     tool: request_draft_delete
     safety: draft
     title: Delete a request draft
@@ -130,30 +145,35 @@ routes:
   # WorkflowSlaController
   - route: GET /api/workflow-sla/overview
     include: true
+    public: false
     tool: sla_overview
     safety: read
     title: Workflows with SLAs
     description: Which workflows have a response time limit (on a step) or a resolution time limit.
   - route: GET /api/workflow-sla/{workflowId}/report
     include: true
+    public: false
     tool: sla_report
     safety: read
     title: SLA report of a workflow
     description: The time limits of a workflow per request (response per step, resolution) and the reminders they sent.
   - route: GET /api/workflow-sla/{workflowId}/instances/{instanceId}/report
     include: true
+    public: false
     tool: request_sla_report
     safety: read
     title: SLA report of a request
     description: One request's time limits (response per step, resolution) and what they sent.
   - route: POST /api/workflow-sla/live
     include: true
+    public: false
     tool: sla_live
     safety: read
     title: Running SLA timers
     description: Running and passed time limits of the listed requests (at most 200).
   - route: GET /api/workflow-sla/{workflowId}/instances/{instanceId}/history
     include: true
+    public: false
     tool: request_sla_history
     safety: read
     title: SLA history of a request
@@ -161,24 +181,28 @@ routes:
   # WorkflowSubProcessController
   - route: GET /api/workflow/subWorkflow/{workflowId}/{processId}
     include: true
+    public: false
     tool: request_children
     safety: read
     title: Sub-requests of a request
     description: The sub-requests started from a request.
   - route: POST /api/workflow/subWorkflow/{workflowId}/batch
     include: true
+    public: false
     tool: request_children_batch
     safety: read
     title: Sub-requests of many requests
     description: The sub-requests of several requests of one workflow, keyed by the parent request.
   - route: GET /api/workflow/getDetailsforMainworkflow/{workflowId}/{processId}
     include: true
+    public: false
     tool: request_parent
     safety: read
     title: Parent of a request
     description: The request this one was started from, if any (a list of zero or one).
   - route: POST /api/workflow/postSubWorkflow
     include: true
+    public: false
     tool: request_link_child
     safety: live
     title: Link a sub-request
@@ -188,6 +212,7 @@ routes:
   # WorkflowsController
   - route: POST /api/Workflows/document/preview
     include: true
+    public: false
     tool: request_document_preview
     safety: read
     title: Preview a request document
@@ -206,12 +231,14 @@ routes:
     reason: FTL-specific; as above
   - route: GET /api/Workflows/{workflowId}/instances/{instanceId}/agent-runs
     include: true
+    public: false
     tool: request_agent_runs
     safety: read
     title: Agent runs on a request
     description: The latest run of every agent step on a request (or one step), with its result.
   - route: GET /api/Workflows/{workflowId}/instances/{instanceId}/agent-runs/live
     include: true
+    public: false
     tool: request_agent_run_live
     poll: agent_run
     safety: read
@@ -219,6 +246,7 @@ routes:
     description: "Progress of an agent step while it runs on a request: finished parts and the part in progress."
   - route: POST /api/Workflows/{workflowId}/instances/{instanceId}/agent/rerun
     include: true
+    public: false
     tool: request_agent_rerun
     safety: live
     title: Run an agent step again
@@ -245,6 +273,7 @@ routes:
     description: Workflows you can see, with filter, sort, grouping and paging.
   - route: GET /api/workflow/listByUserId/{wId}
     include: true
+    public: false
     tool: requests_workflows_for_me
     safety: read
     title: My workflows with counts
@@ -257,6 +286,7 @@ routes:
     description: The form fields you can filter a workflow's requests by (use with requests_filter).
   - route: GET /api/Workflows/{workflowId}/control-values/{controlName}
     include: true
+    public: false
     tool: workflow_field_values
     safety: read
     title: Values of a field
@@ -269,6 +299,7 @@ routes:
     description: Search a workflow's requests by form field values with operators. Use workflow_filter_fields for the fields.
   - route: POST /api/workflow/inboxList/{id}
     include: true
+    public: false
     tool: request_inbox_by_workflow
     safety: read
     title: My inbox in a workflow
@@ -284,6 +315,7 @@ routes:
     reason: Removes a person's share from the share popover; the UI only for now
   - route: POST /api/Workflows/instances/{instanceId}/share-file
     include: true
+    public: false
     tool: request_file_share
     safety: live
     title: Share a request file by email
@@ -356,6 +388,7 @@ routes:
     description: Who did what on a request and when, from start to now.
   - route: GET /api/Workflows/{workflowId}/instances/{instanceId}/locate
     include: true
+    public: false
     tool: request_locate
     safety: read
     title: Find my request
@@ -363,12 +396,14 @@ routes:
       shows it.
   - route: GET /api/Workflows/instances/{instanceId}/sla
     include: true
+    public: false
     tool: request_sla_status
     safety: read
     title: SLA status of a request
     description: Whether a request is within its time limits, at risk or late.
   - route: GET /api/Workflows/sla/breaches
     include: true
+    public: false
     tool: requests_sla_breaches
     safety: read
     title: Late requests
@@ -411,12 +446,14 @@ routes:
     description: Finished requests you took part in, in one workflow (workflowId is required).
   - route: POST /api/Workflows/by-activity
     include: true
+    public: false
     tool: requests_by_activity
     safety: read
     title: Requests at steps
     description: The current requests at the given steps, as the inbox shows them.
   - route: POST /api/Workflows/by-activity/counts
     include: true
+    public: false
     tool: requests_by_activity_counts
     safety: read
     title: Counts at steps
@@ -465,6 +502,7 @@ routes:
     description: The files attached to a request. Use file_download_link to get one.
   - route: POST /api/Workflows/{workflowId}/instances/{instanceId}/attachments/extract-eml
     include: true
+    public: false
     tool: request_eml_attachments_extract
     safety: draft
     title: Extract email attachments
@@ -480,6 +518,7 @@ routes:
     reason: Written by the AP agent pipeline; a person corrects fields through `request_fields_update` (gap N-09)
   - route: GET /api/Workflows/ap-agent/jobs
     include: true
+    public: false
     tool: ap_agent_jobs
     poll: ap_agent_job
     safety: read
@@ -487,6 +526,7 @@ routes:
     description: Status of invoice processing jobs (waiting, running, done, failed) with the current stage.
   - route: GET /api/Workflows/ap-agent/jobs/{jobId}
     include: true
+    public: false
     tool: ap_agent_job_get
     poll: ap_agent_job
     safety: read
@@ -500,6 +540,7 @@ routes:
     reason: Written by the agents service; not a user action
   - route: POST /api/Workflows/{workflowId}/instances/{instanceId}/ap-agent/run
     include: true
+    public: false
     tool: request_ap_agent_run
     safety: live
     title: Run invoice processing
@@ -524,6 +565,7 @@ routes:
     idempotency: required
   - route: POST /api/Workflows/instances/{instanceId}/reinitiate
     include: true
+    public: false
     tool: request_reinitiate
     safety: live
     title: Re-open a finished request
@@ -534,6 +576,7 @@ routes:
     idempotency: required
   - route: GET /api/Workflows/instances/{instanceId}/reinitiate/eligibility
     include: true
+    public: false
     tool: request_reinitiate_check
     safety: read
     title: Can I re-open this request
@@ -564,12 +607,14 @@ routes:
       who gets it, and whether the app asks for the password first (then act in EZOFIS). Use before acting."
   - route: GET /api/Workflows/instances/next
     include: true
+    public: false
     tool: requests_next
     safety: read
     title: What happens next for many
     description: What happens next for up to 50 requests (comma-separated ids), one line per request.
   - route: PATCH /api/Workflows/{workflowId}/instances/{instanceId}/fields
     include: true
+    public: false
     tool: request_fields_update
     safety: live
     title: Correct request fields

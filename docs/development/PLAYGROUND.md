@@ -47,16 +47,12 @@ Keys can call only public endpoints, and only those are listed in the playground
 Normal signed-in calls are not affected. An endpoint is public when:
 
 - it is marked `[PublicApi]` (`services/api/src/Api/Swagger/PublicApiAttribute.cs`), on the action or the controller; or
-- it is one of the everyday calls listed by tool name in `services/api/src/Api/Swagger/PublicApiRoutes.cs` (`Tools`),
-  taken from the MCP route catalogue (`contracts/mcp/toolsets/*.yaml`, generated into
-  `services/api/src/Api/Services/Mcp/routes.json`): Workflows (requests, My Inbox, approve and move on, comments,
-  attachments), Workflow builder (create, change, publish), Folders (repositories, documents, search, fields, versions,
-  indexing), Forms (forms and entries), Integrations (connectors, mail, email intake), Reports (reports, AI reports,
-  dashboards, PDFs), E-sign (signature requests), Portals (list, create, publish) and AI agents (agents, runs, templates).
-  These take the catalogue's title and description as their name and its toolset as their group. Admin settings,
-  retention, security, builder internals and agent test tooling stay private. A
-  read-only key may also call a listed route whose catalogue safety is `read` (for example a POST search). Adding a tool
-  name makes it public: review it as you would a `[PublicApi]` endpoint.
+- it is a public route of the MCP route catalogue (`contracts/mcp/toolsets/*.yaml`, generated into
+  `services/api/src/Api/Services/Mcp/routes.json`). Every included route of a customer area is public by default:
+  Workflows, Workflow builder, Folders, Forms, Integrations, Reports, E-sign, Portals and AI agents. So a **new MCP tool
+  or agent function shows up in the Console and the reference on its own**, named by its catalogue title and grouped by
+  its toolset; a public route must have a title. To keep one private, add `public: false` to its entry (builder
+  internals, agent test tooling and app-only calls are marked so). Account and admin routes are never public.
 
 To make an endpoint public: add `[PublicApi]`, and add it to `ExpectedPublic` in
 `services/api/tests/Api.Tests/PlaygroundPublicApiTests.cs` in the same PR (the test fails otherwise, so the public

@@ -10,6 +10,7 @@ routes:
   # ApDashboardController
   - route: POST /api/reports/ap-dashboard
     include: true
+    public: false
     tool: ap_dashboard
     safety: read
     title: "Accounts payable dashboard"
@@ -17,6 +18,7 @@ routes:
     hide_params: ["includeInsights"]
   - route: POST /api/reports/ap-dashboard/insights
     include: true
+    public: false
     tool: ap_dashboard_insights
     safety: test
     title: "Accounts payable insights"
@@ -27,6 +29,7 @@ routes:
   # DashboardController
   - route: POST /api/dashboard/schema
     include: true
+    public: false
     tool: dashboard_design_generate
     safety: test
     title: "Suggest dashboard KPIs and charts"
@@ -34,6 +37,7 @@ routes:
     hide_params: ["sessionId", "tenantId", "repositoryId", "workflowId"]
   - route: POST /api/dashboard/prompts
     include: true
+    public: false
     tool: dashboard_prompts
     safety: test
     title: "Suggest a dashboard request"
@@ -41,6 +45,7 @@ routes:
     hide_params: ["sessionId", "tenantId", "repositoryId", "workflowId", "repository", "repositoryName", "workflowName"]
   - route: POST /api/dashboard/schema/save
     include: true
+    public: false
     tool: dashboard_design_save
     safety: live
     title: "Save a dashboard design"
@@ -53,12 +58,14 @@ routes:
     reason: Same action as POST /api/dashboard/schema/save; one tool
   - route: GET /api/dashboard/schema/saved
     include: true
+    public: false
     tool: dashboard_design_get
     safety: read
     title: "Saved dashboard design"
     description: "The saved KPIs and charts of a repository or workflow dashboard, with its etag."
   - route: POST /api/dashboard/data
     include: true
+    public: false
     tool: dashboard_data
     safety: test
     title: "Build the dashboard"
@@ -66,6 +73,7 @@ routes:
     hide_params: ["sessionId", "tenantId", "repositoryId", "workflowId", "dashboardJson"]
   - route: POST /api/dashboard/data/save
     include: true
+    public: false
     tool: dashboard_data_save
     safety: live
     title: "Save the dashboard page"
@@ -86,6 +94,7 @@ routes:
     untrusted_paths: ["dashboardHtml"]
   - route: POST /api/dashboard/share
     include: true
+    public: false
     tool: dashboard_share
     safety: live
     title: "Share a dashboard"
@@ -102,18 +111,21 @@ routes:
     description: "The PDF templates of the organization."
   - route: GET /api/pdf-templates/{id}
     include: true
+    public: false
     tool: pdf_template_get
     safety: read
     title: "A PDF template"
     description: "One PDF template with its design (templateJson) and etag."
   - route: POST /api/pdf-templates
     include: true
+    public: false
     tool: pdf_template_create
     safety: draft
     title: "Create a PDF template"
     description: "Add a PDF template. Nothing uses it until a workflow picks it."
   - route: PUT /api/pdf-templates/{id}
     include: true
+    public: false
     tool: pdf_template_update
     safety: live_if
     title: "Change a PDF template"
@@ -123,6 +135,7 @@ routes:
     etag_input: true
   - route: DELETE /api/pdf-templates/{id}
     include: true
+    public: false
     tool: pdf_template_delete
     safety: destructive
     title: "Delete a PDF template"
@@ -138,12 +151,14 @@ routes:
   # ReportAiBuilderController
   - route: GET /api/report-ai-builder/types
     include: true
+    public: false
     tool: ai_report_types
     safety: read
     title: "AI report types"
     description: "The kinds of AI report you can create."
   - route: GET /api/report-ai-builder/scope-options
     include: true
+    public: false
     tool: ai_report_scopes
     safety: read
     title: "AI report sources"
@@ -156,18 +171,21 @@ routes:
     description: "The AI reports you can open."
   - route: POST /api/report-ai-builder/prompt
     include: true
+    public: false
     tool: ai_report_create_from_prompt
     safety: test
     title: "Create an AI report"
     description: "Create an AI report from a description in plain words. Uses credits."
   - route: GET /api/report-ai-builder/{id}
     include: true
+    public: false
     tool: ai_report_get
     safety: read
     title: "An AI report"
     description: "One AI report with its definition."
   - route: PATCH /api/report-ai-builder/{id}
     include: true
+    public: false
     tool: ai_report_update
     safety: draft
     title: "Change an AI report"
@@ -175,6 +193,7 @@ routes:
     hide_params: ["status", "visibility", "sharedUsers", "sharedGroups"]
   - route: DELETE /api/report-ai-builder/{id}
     include: true
+    public: false
     tool: ai_report_delete
     safety: destructive
     title: "Delete an AI report"
@@ -197,24 +216,28 @@ routes:
     description: "The reports you can open."
   - route: GET /api/report-builder/domains
     include: true
+    public: false
     tool: report_domains
     safety: read
     title: "Report sources"
     description: "The workflows a report can be built on."
   - route: GET /api/report-builder/forms
     include: true
+    public: false
     tool: report_forms
     safety: read
     title: "Report forms"
     description: "The forms a report can be built on."
   - route: GET /api/report-builder/fields
     include: true
+    public: false
     tool: report_fields
     safety: read
     title: "Report fields"
     description: "The fields available for a report source."
   - route: POST /api/report-builder/preview
     include: true
+    public: false
     tool: report_preview
     safety: read
     title: "Preview a report"
@@ -242,6 +265,7 @@ routes:
     hide_params: ["id", "status", "ownerUserId", "owner", "runs", "createdAt", "modified", "canEdit", "access"]
   - route: PUT /api/report-builder/{id}
     include: true
+    public: false
     tool: report_update
     safety: live
     title: "Change a report"
@@ -263,6 +287,7 @@ routes:
     open_world: true
   - route: DELETE /api/report-builder/{id}
     include: true
+    public: false
     tool: report_delete
     safety: destructive
     title: "Delete a report"

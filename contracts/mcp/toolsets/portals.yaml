@@ -17,6 +17,7 @@ routes:
     safety: read
   - route: GET /api/portals/page-kinds
     include: true
+    public: false
     source: guided
     tools: [portal_page_kinds]
     safety: read
@@ -36,31 +37,37 @@ routes:
     safety: draft
   - route: PATCH /api/portals/{id}
     include: true
+    public: false
     source: guided
     tools: [portal_update]
     safety: live_if
   - route: POST /api/portals/{id}/pages
     include: true
+    public: false
     source: guided
     tools: [portal_page_add]
     safety: live_if
   - route: PATCH /api/portals/{id}/pages/{pageId}
     include: true
+    public: false
     source: guided
     tools: [portal_page_update]
     safety: live_if
   - route: DELETE /api/portals/{id}/pages/{pageId}
     include: true
+    public: false
     source: guided
     tools: [portal_page_remove]
     safety: live_if
   - route: POST /api/portals/{id}/pages/{pageId}/move
     include: true
+    public: false
     source: guided
     tools: [portal_page_move]
     safety: live_if
   - route: POST /api/portals/{id}/validate
     include: true
+    public: false
     source: guided
     tools: [portal_validate]
     safety: read

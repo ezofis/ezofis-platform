@@ -17,6 +17,7 @@ routes:
     safety: read
   - route: POST /api/workflows/design
     include: true
+    public: false
     source: guided
     tools: [workflow_new]
     safety: draft
@@ -29,36 +30,43 @@ routes:
     safety: read
   - route: POST /api/workflows/{workflowId}/design/steps
     include: true
+    public: false
     source: guided
     tools: [workflow_step_add]
     safety: live_if
   - route: PATCH /api/workflows/{workflowId}/design/steps/{stepId}
     include: true
+    public: false
     source: guided
     tools: [workflow_step_update]
     safety: live_if
   - route: DELETE /api/workflows/{workflowId}/design/steps/{stepId}
     include: true
+    public: false
     source: guided
     tools: [workflow_step_remove]
     safety: live_if
   - route: POST /api/workflows/{workflowId}/design/steps/{stepId}/move
     include: true
+    public: false
     source: guided
     tools: [workflow_step_move]
     safety: live_if
   - route: POST /api/workflows/{workflowId}/design/connections
     include: true
+    public: false
     source: guided
     tools: [workflow_connect]
     safety: live_if
   - route: DELETE /api/workflows/{workflowId}/design/connections/{connectionId}
     include: true
+    public: false
     source: guided
     tools: [workflow_disconnect]
     safety: live_if
   - route: PUT /api/workflows/{workflowId}/design/steps/{stepId}/assignees
     include: true
+    public: false
     source: guided
     tools: [workflow_step_assignees_set]
     safety: live_if
@@ -71,12 +79,14 @@ routes:
     safety: read
   - route: POST /api/workflows/{workflowId}/design/preview
     include: true
+    public: false
     source: guided
     tools: [workflow_preview]
     safety: read
   # FieldMappingController
   - route: POST /api/field-mapping
     include: true
+    public: false
     tool: design_field_mapping_suggest
     safety: test
     title: Suggest field mappings
@@ -90,6 +100,7 @@ routes:
     description: Work out when a deadline would fall for given SLA settings. Saves nothing.
   - route: GET /api/workflow-sla/form-usage
     include: true
+    public: false
     tool: sla_form_usage
     safety: read
     title: Where a form's dates drive SLAs

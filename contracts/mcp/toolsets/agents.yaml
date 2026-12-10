@@ -34,82 +34,98 @@ routes:
   # AgentBuilderController.Evaluation
   - route: POST /api/agent-builder/agents/{slug}/test-sets
     include: true
+    public: false
     source: agent-builder
     tools:
       - test_set_create
   - route: PATCH /api/agent-builder/test-sets/{setId}
     include: true
+    public: false
     source: agent-builder
     tools:
       - test_set_update
   - route: DELETE /api/agent-builder/test-sets/{setId}
     include: true
+    public: false
     source: agent-builder
     tools:
       - test_set_delete
   - route: GET /api/agent-builder/test-sets/{setId}/cases
     include: true
+    public: false
     source: agent-builder
     tools:
       - test_set_cases
   - route: POST /api/agent-builder/test-sets/{setId}/cases
     include: true
+    public: false
     source: agent-builder
     tools:
       - test_case_add
   - route: POST /api/agent-builder/test-sets/{setId}/import
     include: true
+    public: false
     source: agent-builder
     tools:
       - test_cases_import
   - route: GET /api/agent-builder/test-cases/{caseId}
     include: true
+    public: false
     source: agent-builder
     tools:
       - test_case_get
   - route: PATCH /api/agent-builder/test-cases/{caseId}
     include: true
+    public: false
     source: agent-builder
     tools:
       - test_case_update
   - route: DELETE /api/agent-builder/test-cases/{caseId}
     include: true
+    public: false
     source: agent-builder
     tools:
       - test_case_delete
   - route: POST /api/agent-builder/agents/{slug}/evaluations/estimate
     include: true
+    public: false
     source: agent-builder
     tools:
       - evaluation_estimate
   - route: POST /api/agent-builder/agents/{slug}/evaluations
     include: true
+    public: false
     source: agent-builder
     tools:
       - evaluation_start
   - route: GET /api/agent-builder/agents/{slug}/evaluations
     include: true
+    public: false
     source: agent-builder
     tools:
       - evaluations_list
   - route: GET /api/agent-builder/agents/{slug}/evaluations/{evaluationId}
     include: true
+    public: false
     source: agent-builder
     poll: evaluation
     tools:
       - evaluation_get
   - route: POST /api/agent-builder/agents/{slug}/evaluations/{evaluationId}/cancel
     include: true
+    public: false
     source: agent-builder
     tools:
       - evaluation_cancel
   - route: GET /api/agent-builder/agents/{slug}/evaluations/{evaluationId}/cases/{caseId}
     include: true
+    public: false
     source: agent-builder
     tools:
       - evaluation_case_why
   - route: GET /api/agent-builder/agents/{slug}/publish-readiness
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_publish_readiness
@@ -120,21 +136,25 @@ routes:
       - agent_try
   - route: POST /api/agent-builder/agents/{slug}/draft/try/{session}/turns
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_try_turn
   - route: GET /api/agent-builder/agents/{slug}/draft/try/{session}
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_try_get
   - route: DELETE /api/agent-builder/agents/{slug}/draft/try/{session}
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_try_end
   - route: POST /api/agent-builder/agents/{slug}/draft/try/{session}/save-case
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_try_save_case
@@ -151,41 +171,49 @@ routes:
       - agent_get
   - route: POST /api/agent-builder/agents
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_create
   - route: POST /api/agent-builder/agents/import
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_import
   - route: GET /api/agent-builder/agents/{slug}/definition
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_export
   - route: PUT /api/agent-builder/agents/{slug}/definition
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_definition_put
   - route: PATCH /api/agent-builder/agents/{slug}
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_update
   - route: POST /api/agent-builder/agents/{slug}/archive
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_archive
   - route: POST /api/agent-builder/agents/{slug}/restore
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_restore
   - route: DELETE /api/agent-builder/agents/{slug}
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_delete
@@ -196,6 +224,7 @@ routes:
       - templates_list
   - route: GET /api/agent-builder/templates/{id}
     include: true
+    public: false
     source: agent-builder
     tools:
       - template_get
@@ -222,11 +251,13 @@ routes:
       - agent_run_history
   - route: GET /api/agent-builder/agents/{slug}/test-sets
     include: true
+    public: false
     source: agent-builder
     tools:
       - test_sets_list
   - route: POST /api/agent-builder/agents/{slug}/test-cases
     include: true
+    public: false
     tool: test_case_save
     safety: draft
     title: Save a run as a test case
@@ -235,21 +266,25 @@ routes:
   # AgentBuilderController.Settings
   - route: GET /api/agent-builder/settings
     include: true
+    public: false
     source: agent-builder
     tools:
       - settings_get
   - route: PUT /api/agent-builder/settings
     include: true
+    public: false
     source: agent-builder
     tools:
       - settings_set
   - route: GET /api/agent-builder/agents/{slug}/publish-policy
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_policy_get
   - route: PUT /api/agent-builder/agents/{slug}/publish-policy
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_policy_set
@@ -262,11 +297,13 @@ routes:
   # AgentBuilderController.Use
   - route: POST /api/agent-builder/agents/{slug}/use/new-workflow
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_use_new_workflow
   - route: POST /api/agent-builder/agents/{slug}/use/attach
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_use_attach
@@ -278,11 +315,13 @@ routes:
   # AgentBuilderController.WorkflowCopies
   - route: GET /api/agent-builder/agents/{slug}/workflow-copies
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_copy_list
   - route: POST /api/agent-builder/agents/{slug}/workflow-copies
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_copy_create
@@ -291,27 +330,32 @@ routes:
     reason: Covered by `agent_copy_list` (#616 §7.12)
   - route: POST /api/agent-builder/workflow-copies/{copySlug}/update-from-shared
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_copy_update_from_shared
   - route: POST /api/agent-builder/workflow-copies/{copySlug}/clone
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_copy_clone
   - route: POST /api/agent-builder/workflow-copies/{copySlug}/archive
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_copy_archive
   - route: POST /api/agent-builder/workflow-copies/{copySlug}/promote
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_copy_promote
   # AgentBuilderController
   - route: GET /api/agent-builder/status
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_builder_status
@@ -331,6 +375,7 @@ routes:
     reason: Multipart; sample files come through upload sessions instead (file_upload_finish with target agent_test_file; design 8, closes G-08)
   - route: POST /api/agent-builder/test-runs
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_test_run
@@ -342,6 +387,7 @@ routes:
       - agent_run_get
   - route: POST /api/agent-builder/agent-versions/{id}/publish
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_publish
@@ -350,142 +396,170 @@ routes:
     reason: Legacy rollback without ETag; replaced by `agent_rollback` (#616)
   - route: GET /api/agent-builder/agents/{slug}/draft
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_draft_get
   - route: GET /api/agent-builder/agents/{slug}/draft/sections/{section}
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_section_get
   - route: PUT /api/agent-builder/agents/{slug}/draft/sections/{section}
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_section_set
   - route: GET /api/agent-builder/agents/{slug}/draft/checks/editor
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_checks_editor
   - route: GET /api/agent-builder/agents/{slug}/draft/checks/samples
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_check_samples
   - route: POST /api/agent-builder/agents/{slug}/draft/checks/compile
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_check_compile
   - route: POST /api/agent-builder/agents/{slug}/draft/checks/test
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_check_test
   - route: GET /api/agent-builder/agents/{slug}/draft/tools
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_tools_get
   - route: POST /api/agent-builder/agents/{slug}/draft/tools/formula/test
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_tool_test
   - route: PUT /api/agent-builder/agents/{slug}/draft/tools/formula/{name}
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_tool_set
   - route: DELETE /api/agent-builder/agents/{slug}/draft/tools/formula/{name}
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_tool_delete
   - route: POST /api/agent-builder/agents/{slug}/draft/tools/http/test
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_tool_test
   - route: POST /api/agent-builder/agents/{slug}/draft/tools/agent/test
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_tool_test
   - route: PUT /api/agent-builder/agents/{slug}/draft/tools/http/{name}
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_tool_set
   - route: PUT /api/agent-builder/agents/{slug}/draft/tools/agent/{name}
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_tool_set
   - route: DELETE /api/agent-builder/agents/{slug}/draft/tools/http/{name}
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_tool_delete
   - route: DELETE /api/agent-builder/agents/{slug}/draft/tools/agent/{name}
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_tool_delete
   - route: GET /api/agent-builder/agents/{slug}/draft/tools/settings
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_tool_settings_get
   - route: PUT /api/agent-builder/agents/{slug}/draft/tools/settings
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_tool_settings_set
   - route: GET /api/agent-builder/agents/{slug}/draft/history
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_history
   - route: GET /api/agent-builder/agents/{slug}/draft/diff
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_diff
   - route: POST /api/agent-builder/agents/{slug}/draft/rollback
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_rollback
   - route: GET /api/agent-builder/agents/{slug}/draft/settings
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_gate_get
   - route: PUT /api/agent-builder/agents/{slug}/draft/settings
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_gate_set
   - route: GET /api/agent-builder/agents/{slug}/draft/audit
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_audit
   - route: POST /api/agent-builder/mapping/suggest
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_mapping_suggest
   - route: POST /api/agent-builder/mapping/validate
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_mapping_validate
   # AgentBuilderDataController
   - route: GET /api/agent-builder/agents/{slug}/data/{rest}
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_data_diff
@@ -497,6 +571,7 @@ routes:
       - agent_table_rows_search
   - route: POST /api/agent-builder/agents/{slug}/data/{rest}
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_data_create
@@ -508,11 +583,13 @@ routes:
       - agent_variant_rules_test
   - route: PUT /api/agent-builder/agents/{slug}/data/{rest}
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_data_save
   - route: DELETE /api/agent-builder/agents/{slug}/data/{rest}
     include: true
+    public: false
     source: agent-builder
     tools:
       - agent_data_delete
