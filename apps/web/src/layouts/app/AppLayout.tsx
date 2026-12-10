@@ -39,6 +39,8 @@ interface Props {
 }
 
 const SIDE_PANEL_WIDTH = 420
+/** Below this width the Ask AI panel covers the page (full width) instead of squeezing it beside the panel. */
+const ASK_AI_COVER_MAX_WIDTH = 899
 
 const AppLayout = ({ children }: Props) => {
   const isNewRequestOpen = requestStore((state) => state.newRequest)
@@ -46,9 +48,10 @@ const AppLayout = ({ children }: Props) => {
   const isAskAIOpen = useAskAIStore((state) => state.isOpen)
   const isAskAIMaximized = useAskAIStore((state: any) => state.isMaximized)
   const isPlaygroundOpen = usePlaygroundStore((state) => state.isOpen)
-  // A side panel is docked beside the app (the maximized chat covers it instead).
+  // A side panel is docked beside the app (the maximized chat covers it instead; so does Ask AI on a narrow window).
+  const isNarrowForAskAI = useIsMobile(ASK_AI_COVER_MAX_WIDTH)
   const isSidePanelDocked =
-    (isAskAIOpen && !isAskAIMaximized) || isPlaygroundOpen
+    (isAskAIOpen && !isAskAIMaximized && !isNarrowForAskAI) || isPlaygroundOpen
   const isDemoFormOpen = useRequestDemoStore((s) => s.isDemoFormOpen)
   const closeDemoForm = useRequestDemoStore((s) => s.closeDemoForm)
   const { pathname } = useLocation()

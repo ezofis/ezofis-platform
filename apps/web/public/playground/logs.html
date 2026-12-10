@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Logs & usage - EZOFIS Developers</title>
+    <link rel="icon" href="ezofis-logo.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/dev.css?v=20261209">
+</head>
+<body>
+<header id="dvHeader"></header>
+<div class="dv-body">
+    <nav id="dvNav"></nav>
+    <main class="dv-main">
+        <div class="page-head">
+            <div>
+                <h1>Logs &amp; usage</h1>
+                <p>Every call from your apps and AI tools. Click a row to see what happened.</p>
+            </div>
+        </div>
+
+        <div id="signedOut" hidden></div>
+
+        <div class="stack" id="panel" hidden>
+            <div class="card">
+                <div class="filters">
+                    <label class="field"><span class="lbl">Date</span>
+                        <select class="select" id="fDays">
+                            <option value="1">Last 24 hours</option>
+                            <option value="7" selected>Last 7 days</option>
+                            <option value="30">Last 30 days</option>
+                            <option value="90">Last 90 days</option>
+                        </select>
+                    </label>
+                    <label class="field"><span class="lbl">App or AI tool</span>
+                        <select class="select" id="fWho"><option value="">All</option></select>
+                    </label>
+                    <label class="field"><span class="lbl">Call</span>
+                        <span class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#52525b" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                            <input id="fText" placeholder="e.g. workflows, 403, upload" aria-label="Filter calls"></span>
+                    </label>
+                </div>
+                <div class="row" style="padding:0 16px 16px">
+                    <span class="lbl">Status</span>
+                    <button type="button" class="chip" data-status="" aria-pressed="true">All</button>
+                    <button type="button" class="chip" data-status="ok" aria-pressed="false">Success</button>
+                    <button type="button" class="chip" data-status="err" aria-pressed="false">Errors</button>
+                    <span class="lbl" style="margin-left:12px">Source</span>
+                    <button type="button" class="chip" data-source="" aria-pressed="true">All</button>
+                    <button type="button" class="chip" data-source="api" aria-pressed="false">Apps</button>
+                    <button type="button" class="chip" data-source="mcp" aria-pressed="false">AI tools</button>
+                </div>
+            </div>
+
+            <div class="kpis">
+                <div class="card kpi"><span class="lbl">Calls</span><b id="kCalls">–</b></div>
+                <div class="card kpi"><span class="lbl">Errors</span><b class="err" id="kErrors">–</b></div>
+                <div class="card kpi"><span class="lbl">Avg time</span><b id="kAvg">–</b></div>
+                <div class="card kpi"><span class="lbl">Success rate</span><b id="kRate">–</b></div>
+            </div>
+
+            <div class="card">
+                <div class="card-head"><span>Calls per day</span><span class="tiny muted" style="font-weight:400">Black: calls · red: errors (UTC)</span></div>
+                <div class="chart" id="chart" style="margin-top:14px"></div>
+                <div class="chart-labels" id="chartLabels"></div>
+            </div>
+
+            <div class="card">
+                <div class="tbl-wrap">
+                    <table class="tbl" style="min-width:760px">
+                        <thead><tr><th>Time</th><th>App or AI tool</th><th>Call</th><th>Status</th><th style="text-align:right">Duration</th></tr></thead>
+                        <tbody id="callsBody"><tr><td colspan="5" class="empty">Loading calls…</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+            <p class="tiny muted" style="margin:0" id="foot">Shows your latest 500 calls of the period. Numbers above count every call.</p>
+        </div>
+    </main>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer" hidden aria-labelledby="dTitle" role="dialog">
+    <div class="drawer-head">
+        <div style="min-width:0">
+            <div style="font-weight:600;font-size:16px" id="dTitle"></div>
+            <div class="tiny muted" id="dSub"></div>
+        </div>
+        <span id="dStatus"></span>
+        <button type="button" class="x-btn" id="dClose" aria-label="Close">✕</button>
+    </div>
+    <div class="drawer-body">
+        <div class="tabs" role="tablist">
+            <button type="button" role="tab" aria-selected="true">Request and response</button>
+        </div>
+        <dl class="kv" id="dFacts"></dl>
+        <div class="note" id="dExplain" hidden></div>
+    </div>
+    <div class="drawer-foot">
+        <a class="btn" id="dReplay" href="console.html">Replay in Console</a>
+        <button type="button" class="btn ghost" id="dCopy">Copy ID</button>
+    </div>
+</aside>
+
+<script src="js/playground-base.js?v=20261209"></script>
+<script src="js/playground-common.js?v=20261209"></script>
+<script src="js/playground-session.js?v=20261209"></script>
+<script src="js/dev-shell.js?v=20261209"></script>
+<script>
+(function () {
+    const D = window.DevShell;
+    const PS = window.PlaygroundSession;
+    const $ = (id) => document.getElementById(id);
+    const esc = D.esc;
+    let usage = null;
+    let calls = [];
+    let keysById = {};
+    let status = '';
+    let source = '';
+    let shown = [];
+
+    D.mount('logs');
+    try { sessionStorage.setItem('pgSawLogs', '1'); } catch (e) { /* storage blocked */ }
+
+    function signedOut(state) {
+        $('panel').hidden = true;
+        D.signedOut('signedOut', state, 'see your logs');
+    }
+
+    /** What an error status usually means, in words. */
+    function explain(code) {
+        return ({
+            400: 'The request was not valid: check the parameters and the body.',
+            401: 'The key is unknown, revoked or expired, or its owner can no longer sign in.',
+            403: 'Not allowed: a view-only key on a change, an endpoint that is not public, or a permission the key\'s owner lacks.',
+            404: 'Not found: check the ids in the path.',
+            409: 'Conflict: the item changed or already exists.',
+            413: 'The file or body is too large.',
+            429: 'Over the rate limit. Wait for Retry-After seconds and try again.'
+        })[code] || (code >= 500 ? 'The server could not finish the call. Try again; if it keeps failing, tell EZOFIS support the call ID.' : '');
+    }
+
+    function dayBuckets(daily, days) {
+        const byDay = {};
+        (daily || []).forEach((d) => { byDay[String(d.dateUtc).slice(0, 10)] = d; });
+        const out = [];
+        const now = new Date();
+        for (let i = (days === 1 ? 2 : days) - 1; i >= 0; i--) {
+            const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
+            const hit = byDay[d.toISOString().slice(0, 10)] || {};
+            out.push({ label: d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }), requests: hit.requests || 0, failed: hit.failedRequests || 0 });
+        }
+        return out;
+    }
+
+    function renderChart(days) {
+        const buckets = dayBuckets(usage.daily, days);
+        const max = Math.max(1, ...buckets.map((b) => b.requests));
+        const every = buckets.length > 14 ? Math.ceil(buckets.length / 10) : 1;
+        $('chart').innerHTML = buckets.map((b) => '<div class="bar' + (b.requests ? ' has' : '') + '" style="height:' + Math.max(2, Math.round((b.requests / max) * 100)) + '%" title="' + esc(b.label + ': ' + b.requests + ' calls, ' + b.failed + ' errors') + '">'
+            + (b.failed ? '<i style="height:' + Math.round((b.failed / b.requests) * 100) + '%"></i>' : '') + '</div>').join('');
+        $('chartLabels').innerHTML = buckets.map((b, i) => '<span>' + ((i % every === 0 || i === buckets.length - 1) ? esc(b.label) : '') + '</span>').join('');
+    }
+
+    function renderWho() {
+        const seen = {};
+        calls.forEach((c) => { const who = D.callerOf(c, keysById); seen[who] = (seen[who] || 0) + 1; });
+        const current = $('fWho').value;
+        $('fWho').innerHTML = '<option value="">All</option>' + Object.keys(seen).sort().map((w) => '<option value="' + esc(w) + '">' + esc(w) + ' (' + seen[w] + ')</option>').join('');
+        $('fWho').value = seen[current] ? current : '';
+    }
+
+    function renderCalls() {
+        const who = $('fWho').value;
+        const words = $('fText').value.toLowerCase().split(/\s+/).filter(Boolean);
+        shown = calls.filter((c) => {
+            if (status === 'ok' && c.statusCode >= 400) return false;
+            if (status === 'err' && c.statusCode < 400) return false;
+            if (source === 'mcp' && !c.client && !c.tool) return false;
+            if (source === 'api' && (c.client || c.tool)) return false;
+            if (who && D.callerOf(c, keysById) !== who) return false;
+            const text = (D.callOf(c) + ' ' + c.endpoint + ' ' + c.statusCode + ' ' + c.keyHint + ' ' + D.callerOf(c, keysById)).toLowerCase();
+            return words.every((w) => text.includes(w));
+        });
+        if (!shown.length) {
+            $('callsBody').innerHTML = '<tr><td colspan="5" class="empty">' + (calls.length ? 'No calls match these filters.' : 'No calls in this period yet. Try one in the <a href="console.html">Console</a>.') + '</td></tr>';
+            return;
+        }
+        $('callsBody').innerHTML = shown.slice(0, 300).map((c, i) => {
+            const ok = c.statusCode < 400;
+            return '<tr class="click" tabindex="0" data-i="' + i + '">'
+                + '<td style="white-space:nowrap" title="' + esc(D.dateTime(c.requestedAtUtc)) + '">' + esc(D.dateTime(c.requestedAtUtc)) + '</td>'
+                + '<td>' + esc(D.callerOf(c, keysById)) + (c.client ? ' <span class="pill soft">MCP</span>' : '') + '</td>'
+                + '<td class="mono" style="font-size:12px;word-break:break-all">' + esc(D.callOf(c)) + '</td>'
+                + '<td><span class="pill ' + (ok ? 'ok' : 'err') + '">' + esc(c.statusCode) + '</span></td>'
+                + '<td style="text-align:right;white-space:nowrap" class="muted">' + esc(c.durationMs) + ' ms</td></tr>';
+        }).join('');
+    }
+
+    function renderKpis() {
+        const total = usage.totalRequests || 0;
+        $('kCalls').textContent = total.toLocaleString();
+        $('kErrors').textContent = (usage.failedRequests || 0).toLocaleString();
+        $('kRate').textContent = total ? Math.round(((usage.successfulRequests || 0) / total) * 100) + '%' : '–';
+        const avg = calls.length ? Math.round(calls.reduce((s, c) => s + (c.durationMs || 0), 0) / calls.length) : 0;
+        $('kAvg').textContent = calls.length ? avg + ' ms' : '–';
+    }
+
+    async function load() {
+        const days = parseInt($('fDays').value, 10) || 7;
+        $('callsBody').innerHTML = '<tr><td colspan="5" class="empty">Loading calls…</td></tr>';
+        const [res, keyRes] = await Promise.all([
+            PS.apiFetch('/api/playground/usage?days=' + days),
+            PS.apiFetch('/api/playground/keys')
+        ]);
+        if (res.status === 401) return signedOut('expired');
+        if (!res.ok) {
+            $('callsBody').innerHTML = '<tr><td colspan="5" class="empty">' + esc(D.errorOf(res, 'Your calls could not be loaded.')) + '</td></tr>';
+            return;
+        }
+        keysById = {};
+        ((keyRes.ok && keyRes.data && keyRes.data.keys) || []).forEach((k) => { keysById[k.id] = k; });
+        usage = res.data || {};
+        calls = usage.recentRequests || [];
+        renderKpis();
+        renderChart(days);
+        renderWho();
+        renderCalls();
+    }
+
+    // ---- details ----
+
+    function openCall(c) {
+        const ok = c.statusCode < 400;
+        $('dTitle').textContent = D.callerOf(c, keysById) + ' · ' + D.callOf(c);
+        $('dSub').textContent = (c.client ? 'MCP · ' : 'API key · ') + D.dateTime(c.requestedAtUtc);
+        $('dStatus').innerHTML = '<span class="pill ' + (ok ? 'ok' : 'err') + '">' + esc(c.statusCode) + '</span>';
+        const facts = [
+            ['Call ID', '<span class="mono">' + esc(c.id) + '</span>'],
+            ['Time', esc(new Date(c.requestedAtUtc).toLocaleString())],
+            ['Method', '<span class="m m-' + esc(String(c.httpMethod).toLowerCase()) + '">' + esc(c.httpMethod) + '</span>'],
+            ['Endpoint', '<span class="mono">' + esc(c.endpoint) + '</span>'],
+            ['Status', esc(c.statusCode)],
+            ['Duration', esc(c.durationMs) + ' ms'],
+            ['Key', '<span class="mono">' + esc(c.keyHint) + '</span>' + (keysById[c.apiKeyId] && keysById[c.apiKeyId].keyLabel ? ' · ' + esc(keysById[c.apiKeyId].keyLabel) : '')]
+        ];
+        if (c.client) facts.push(['AI tool', esc(c.client)]);
+        if (c.tool) facts.push(['MCP tool', '<span class="mono">' + esc(c.tool) + '</span>']);
+        $('dFacts').innerHTML = facts.map((f) => '<dt>' + f[0] + '</dt><dd>' + f[1] + '</dd>').join('');
+        const why = ok ? '' : explain(c.statusCode);
+        $('dExplain').hidden = !why;
+        $('dExplain').className = 'note err';
+        $('dExplain').textContent = why;
+        // The Console opens the same endpoint (the logged path has ids filled in, so match its shape).
+        $('dReplay').href = 'console.html?replay=' + encodeURIComponent(c.httpMethod + ' ' + c.endpoint);
+        $('dCopy').onclick = () => D.copyText(String(c.id), 'Call ID copied.');
+        $('scrim').hidden = false;
+        $('drawer').hidden = false;
+        $('dClose').focus();
+    }
+    function closeCall() {
+        $('scrim').hidden = true;
+        $('drawer').hidden = true;
+    }
+
+    $('callsBody').addEventListener('click', (e) => {
+        const row = e.target.closest('tr[data-i]');
+        if (row) openCall(shown[+row.dataset.i]);
+    });
+    $('callsBody').addEventListener('keydown', (e) => {
+        const row = e.target.closest('tr[data-i]');
+        if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openCall(shown[+row.dataset.i]); }
+    });
+    $('dClose').addEventListener('click', closeCall);
+    $('scrim').addEventListener('click', closeCall);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('drawer').hidden) closeCall(); });
+
+    // ---- filters ----
+
+    function pick(attr, value) {
+        document.querySelectorAll('[data-' + attr + ']').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[attr] === value)));
+    }
+    document.querySelectorAll('[data-status]').forEach((b) => b.addEventListener('click', () => { status = b.dataset.status; pick('status', status); renderCalls(); }));
+    document.querySelectorAll('[data-source]').forEach((b) => b.addEventListener('click', () => { source = b.dataset.source; pick('source', source); renderCalls(); }));
+    $('fWho').addEventListener('change', renderCalls);
+    $('fText').addEventListener('input', renderCalls);
+    $('fDays').addEventListener('change', () => load().catch((e) => console.error('Playground: loading calls failed', e)));
+
+    const params = new URLSearchParams(location.search);
+    if (params.get('status') === 'err') { status = 'err'; pick('status', 'err'); }
+
+    const me = PS.current();
+    if (me.state !== 'signed-in') {
+        signedOut(me.state);
+    } else {
+        $('panel').hidden = false;
+        load().catch((e) => {
+            console.error('Playground: loading calls failed', e);
+            $('callsBody').innerHTML = '<tr><td colspan="5" class="empty">Your calls could not be loaded.</td></tr>';
+        });
+    }
+})();
+</script>
+</body>
+</html>

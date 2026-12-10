@@ -64,10 +64,14 @@ public sealed class WorkflowInsightWorker : BackgroundService
         }
     }
 
-    private async Task RunAsync(WorkflowInsightGenerateRequest request, CancellationToken cancellationToken)
+    internal async Task RunAsync(WorkflowInsightGenerateRequest request, CancellationToken cancellationToken)
     {
         using var scope = _scopeFactory.CreateScope();
         var services = scope.ServiceProvider;
+        // Trial ended (locked): no AI insight, the tenant is view only.
+        if (await services.GetRequiredService<ITenantLockCheck>()
+                .SkipIfLockedAsync(request.TenantId, _logger, "AI insight", cancellationToken))
+            return;
 
         var connectionString = await services.GetRequiredService<ITenantConnectionStringResolver>()
             .GetConnectionStringAsync(request.TenantId, cancellationToken);

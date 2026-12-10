@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AgentConflictError,
   type AgentDraft,
@@ -11,7 +11,7 @@ import {
   AgentValidationError,
   sectionValue,
 } from '@/api/v6/agentDraft'
-import { draftProblems, isDirty } from '../utils/agentDraftModel'
+import { draftProblems } from '../utils/agentDraftModel'
 import { agentBuilderKeys } from './useAgentBuilder'
 
 export const agentDraftKey = (slug: string) =>
@@ -69,12 +69,21 @@ export default function useAgentDraftEditor(slug: string) {
   const [work, setWork] = useState<AgentDraftContent | null>(null)
   const [save, setSave] = useState<SaveState>({ kind: 'idle' })
 
-  // A fresh server copy replaces the working copy only when nothing is being edited.
+  /** The server text the working copy was last in step with. */
+  const synced = useRef<AgentDraftContent | null>(null)
+
+  // The working copy exists only once the person types. A fresh server copy
+  // never replaces text that has edits, and leaves identical text untouched so
+  // nothing on screen (cursor, open items) moves after a save.
   useEffect(() => {
     if (!server) return
-    setWork((prev) =>
-      prev && isDirty(prev, toContent(server)) ? prev : toContent(server),
-    )
+    const next = toContent(server)
+    const last = synced.current
+    synced.current = next
+    setWork((prev) => {
+      if (!prev || !changedSections(prev, next).length) return prev
+      return last && !changedSections(prev, last).length ? null : prev
+    })
   }, [server])
 
   useEffect(() => {
@@ -83,12 +92,17 @@ export default function useAgentDraftEditor(slug: string) {
   }, [slug])
 
   const base = useMemo(() => (server ? toContent(server) : null), [server])
-  const dirty = Boolean(work && base && isDirty(work, base))
+  const dirty = Boolean(work && base && changedSections(work, base).length)
+  const baseRef = useRef(base)
+  baseRef.current = base
   const problems = useMemo(() => (work ? draftProblems(work) : []), [work])
 
   const edit = useCallback(
     (patch: (prev: AgentDraftContent) => AgentDraftContent) =>
-      setWork((prev) => (prev ? patch(prev) : prev)),
+      setWork((prev) => {
+        const from = prev ?? baseRef.current
+        return from ? patch(from) : prev
+      }),
     [],
   )
 
@@ -138,9 +152,10 @@ export default function useAgentDraftEditor(slug: string) {
       setSave({ kind: 'idle' })
       return null
     }
-    setSave({ kind: 'saved', result: last })
-    setWork(null)
+    // The working copy stays: it holds anything typed while this was saving.
+    synced.current = work
     await refresh()
+    setSave({ kind: 'saved', result: last })
     return last
   }, [base, fail, problems.length, refresh, server, slug, work])
 
@@ -155,9 +170,9 @@ export default function useAgentDraftEditor(slug: string) {
           server.etag,
           server.pendingDraft,
         )
-        setSave({ kind: 'saved', result })
-        setWork(null)
         await refresh()
+        setWork(null)
+        setSave({ kind: 'saved', result })
         return result
       } catch (error) {
         fail(error)

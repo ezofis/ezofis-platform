@@ -14,6 +14,7 @@ import {
   type ApiPlaygroundContext,
   PLAYGROUND_URL,
 } from '@/components/playground/ApiPlayground'
+import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import {
   hasSubWorkflowSetup,
   useLinkSubProcess,
@@ -1189,7 +1190,7 @@ const normalizeAssigneeEmail = (value: unknown) => {
 const REINITIATE_ACTION = 'Re-initiate'
 
 const Request = ({
-  hideActions,
+  hideActions: hideActionsProp,
   isFourthItem,
   isThirdItem,
   item,
@@ -1208,6 +1209,9 @@ const Request = ({
   onPrev?: () => void
 }) => {
   const { t } = useLingui()
+  // Trial ended (view only): the request can be read; its actions show disabled, and fields and share are locked.
+  const trialViewOnly = useIsViewOnly()
+  const hideActions = Boolean(hideActionsProp)
   const {
     activeTabValue,
     closeRequest,
@@ -2271,7 +2275,7 @@ const Request = ({
     selectedItem?.completedAtUtc,
   ])
 
-  const headerActions = useMemo(() => {
+  const stageActions = useMemo(() => {
     if (!canActOnRequest) return []
 
     if (ruleActions.length > 0) return ruleActions
@@ -2296,6 +2300,22 @@ const Request = ({
     rawWorkflowData,
     selectedWorkflow?.flowJson,
   ])
+  const headerActions = useMemo(
+    () =>
+      trialViewOnly
+        ? stageActions.map((a: any) => ({
+            ...a,
+            disabled: true,
+            // Hovering says why (the app-wide View only note).
+            renderWrapper: (btn: React.ReactNode) => (
+              <span className='inline-flex' data-view-only>
+                {btn}
+              </span>
+            ),
+          }))
+        : stageActions,
+    [stageActions, trialViewOnly],
+  )
 
   const [formModel, setFormModel] = useState<any>({})
   const [genericFormModel, setGenericFormModel] = useState<Record<string, any>>(
@@ -2330,13 +2350,13 @@ const Request = ({
   // Only on the End block the request finished on, when its setting is on,
   // and only for users who actioned the request at the stages it allows.
   const isReinitiateEnabled = useMemo(() => {
-    if (hideActions || !currentActivityId) return false
+    if (hideActions || trialViewOnly || !currentActivityId) return false
     return canReinitiateFromBlock(
       (workflowGraph.blocks || []).find(
         (b: any) => String(b?.id) === String(currentActivityId),
       ),
     )
-  }, [currentActivityId, hideActions, workflowGraph])
+  }, [currentActivityId, hideActions, trialViewOnly, workflowGraph])
   const reinitiateInstanceId =
     selectedItem?.workflowInstanceId || request?.workflowInstanceId
   const { data: isReinitiateAllowed = false } = useQuery({
@@ -3671,7 +3691,7 @@ const Request = ({
           budget={isAtEndBlock ? null : headerBudget}
           currency={currency}
           hideActions={hideActions}
-          hideShare={isViewOnlyShare}
+          hideShare={isViewOnlyShare || trialViewOnly}
           isEditing={isEditing}
           isFourthItem={isFourthItem}
           isLoading={isLoading}
@@ -3892,7 +3912,7 @@ const Request = ({
                 selectedItem={request || selectedItem}
                 signatureConfirmed={signatureConfirmed}
                 userSignatureRequired={!!currentBlockSettings.userSignature}
-                viewOnly={hideActions || !canActOnRequest}
+                viewOnly={hideActions || trialViewOnly || !canActOnRequest}
                 attachmentsLoading={
                   isGenericWorkflow &&
                   !!genericInstanceId &&
@@ -3930,7 +3950,7 @@ const Request = ({
                 selectedItem={request || selectedItem}
                 selectedWorkflow={selectedWorkflow}
                 transactionId={selectedItem?.transactionId as any}
-                viewOnly={isViewOnlyShare}
+                viewOnly={isViewOnlyShare || trialViewOnly}
                 workflowId={resolvedWorkflowId}
                 actions={(hideActions ? [] : headerActions).map((a: any) => {
                   if (

@@ -49,6 +49,7 @@ import CustomFilter from '@/components/common/CustomFilter'
 import { USER_SETUP_VIDEOS } from '@/constants/helpVideos'
 import { USER_SETUP_GUIDES } from '@/constants/pageGuides'
 import { useCurrentLicense } from '@/features/license/api'
+import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import PasswordRequirements, {
   requirementsConfig,
 } from '@/layouts/auth/components/PasswordRequirements'
@@ -423,6 +424,8 @@ type ManageUserProps = {
 
 export default function ManageUser({ onBack }: ManageUserProps) {
   const { i18n, t } = useLingui()
+  // Trial ended (view only): Add User shows, disabled.
+  const viewOnly = useIsViewOnly()
   // Starter is a flat 10-user plan: no Add User beyond its limit (the API refuses it too).
   const { data: license, refetch: refetchLicense } = useCurrentLicense()
   const [groupOptions, setGroupOptions] = useState<SettingsOption[]>([])
@@ -1584,6 +1587,7 @@ export default function ManageUser({ onBack }: ManageUserProps) {
               },
             ]}
             addButton={{
+              disabled: viewOnly,
               tooltip: t`Add User`,
               onClick: openAddUser,
             }}

@@ -135,6 +135,8 @@ export interface CheckTemplate {
 
 export interface CheckTemplateParam {
   name: string
+  /** A `field` that picks a list of rows. */
+  lists?: boolean
   type:
     | 'bool'
     | 'choice'

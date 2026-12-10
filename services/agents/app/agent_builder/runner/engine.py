@@ -265,7 +265,7 @@ class AgentRunner:
 
     async def _charge_credit(self, run: dict[str, Any], agent: str, status: str, usage: dict[str, int], lineage: Optional[Lineage],
                              fields: dict[str, Any]) -> None:
-        """1 credit for a finished run (credits.py). Charged: succeeded and review (the agent answered or handed the case to a person).
+        """Credits for a finished run (credits.py: 1 per 2,000 tokens, 1 per run on the tenant's own model). Charged: succeeded and review (the agent answered or handed the case to a person).
         Not charged: failed runs, and runs asked by another agent (depth > 0: part of the asking run, which is charged once). An
         idempotent repeat returns before this point, so a run is never charged twice. A charging problem never fails the run."""
         if self._credit_charger is None or status not in ("succeeded", "review"):
@@ -274,7 +274,8 @@ class AgentRunner:
             return
         try:
             await self._credit_charger(tenant_id=self.repo.tenant_id, agent=agent, run_id=str(run["id"]), status=status,
-                                       instance_id=run.get("instance_id"), tokens_in=usage.get("in", 0), tokens_out=usage.get("out", 0))
+                                       instance_id=run.get("instance_id"), tokens_in=usage.get("in", 0), tokens_out=usage.get("out", 0),
+                                       model_ref=run.get("model_ref"))
         except Exception:  # noqa: BLE001 - billing must not break a finished run
             logger.warning("agent_run_credit_failed", extra=fields)
 
@@ -383,6 +384,7 @@ class AgentRunner:
 
         system = build_system_prompt(definition, ctx.rulebooks, rb_rows, ctx.output_schema)
         user, notes = build_user_message(definition, inputs, ctx.documents, has_read_document="read_document" in definition.tools)
+        ctx.by_reference = set(notes["by_reference"])
         messages: list[dict[str, Any]] = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         if any(notes.values()):
             await self.repo.add_run_step(run_id, kind="tool_call", request={"event": "input_notes"}, response=notes)

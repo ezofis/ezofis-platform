@@ -441,7 +441,7 @@ public class AgentBuilderControllerTests
     {
         var client = new RecordingClient();
         var controller = Controller(client, new FakeAuthorizer(true));
-        foreach (var section in new[] { "knowledge", "tables", "tools", "output" })
+        foreach (var section in new[] { "knowledge", "tables", "tools", "records" })
             Assert.Equal(422, StatusOf(await controller.DraftSectionPut("ftl-qualify", section, new(Json("[]"), null, "v1-a"), default)));
         Assert.Equal(404, StatusOf(await controller.DraftSectionPut("ftl-qualify", "nope", new(Json("[]"), null, "v1-a"), default)));
         Assert.Equal(404, StatusOf(await controller.DraftSectionPut("Bad Slug!", "skills", new(Json("[]"), null, "v1-a"), default)));
@@ -564,6 +564,15 @@ public class AgentBuilderControllerTests
         Assert.Equal(2, body.RootElement.GetProperty("version").GetInt32());
         Assert.True(body.RootElement.GetProperty("discard_pending_draft").GetBoolean());
         Assert.Equal("Back", body.RootElement.GetProperty("note").GetString());
+    }
+
+    [Fact]
+    public void DraftRollbackRequest_ReadsTheSnakeCaseDiscardFlagTheEditorAndMcpSend()
+    {
+        var request = JsonSerializer.Deserialize<AgentBuilderController.DraftRollbackRequest>(
+            "{\"version\":8,\"etag\":\"v2-a\",\"discard_pending_draft\":true}", new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Equal(8, request!.Version);
+        Assert.True(request.DiscardPendingDraft);
     }
 
     [Fact]

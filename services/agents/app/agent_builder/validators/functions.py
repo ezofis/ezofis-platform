@@ -27,6 +27,10 @@ arithmetic.
     add_days(date, n)        a YYYY-MM-DD date plus n days, as YYYY-MM-DD ('' when the date is not YYYY-MM-DD)
     name_similarity(a, b)    0..1, how alike two company names are, ignoring case, punctuation, spaces and
                              Ltd/Inc/LLC/The (letter pairs); a different first word caps it at 0.5; 0 when one is empty
+    whole_documents_read()   every page of the documents too long for the prompt has been read in this run (true outside a run)
+    terms_addressed(terms, matched, excluded)
+                             every name in `terms` ("name: words | other words") that the documents mention is the `category` of a
+                             `matched` row, or named by an `excluded` row with evidence from a page that mentions it (true outside a run)
     has_rule(output, id)     does the output cite the rule id: in a `rule_ids` list or a
                              `warnings[].rule` field, at any depth (no other string counts)
 """
@@ -39,6 +43,7 @@ from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Callable, Mapping
 
+from app.agent_builder import run_facts
 from app.agent_builder.validators.engine import Deadline, EvalContext, PlatformFunctionError
 
 INT64_MAX = 2**63 - 1
@@ -65,6 +70,8 @@ FUNCTION_SPECS: tuple[FunctionSpec, ...] = (
         ((("string", "string"), "bool"), (("string", "int"), "bool"), (("string", "double"), "bool")),
     ),
     FunctionSpec("has_rule", ((("map", "string"), "bool"),)),
+    FunctionSpec("whole_documents_read", (((), "bool"),)),
+    FunctionSpec("terms_addressed", ((("list", "list", "list"), "bool"),)),
     FunctionSpec("clip", ((("string", "int"), "string"),)),
     FunctionSpec("same_text", ((("string", "string"), "bool"),)),
     FunctionSpec("iso_date", ((("string", "string"), "string"),)),
@@ -116,6 +123,13 @@ def round2_div(a: Any, b: Any) -> int:
     sign = -1 if (a < 0) != (b < 0) else 1
     n, d = abs(a), abs(b)
     return sign * ((2 * n + d) // (2 * d))  # half up, away from zero
+
+
+def _deep(x: Any) -> Any:
+    x = _plain(x)
+    if isinstance(x, Mapping):
+        return {str(_plain(k)): _deep(v) for k, v in x.items()}
+    return [_deep(v) for v in x] if isinstance(x, list) else x
 
 
 def _items(lst: Any, fn: str) -> list[Mapping[str, Any]]:
@@ -393,7 +407,26 @@ def build_implementations(ctx: EvalContext, deadline: Deadline) -> dict[str, Cal
             raise PlatformFunctionError("clip: the limit must be at least 4")
         return text if len(text) <= limit else text[: limit - 3].rstrip() + "..."
 
+    def whole_documents_read() -> bool:
+        if ctx.run is None:
+            return True
+        left = run_facts.unread(ctx.run)
+        if left:
+            ctx.notes.append(f"Not read yet: {'; '.join(left)}. Read it with read_document and submit again.")
+        return not left
+
+    def terms_addressed(terms: Any, matched: Any, excluded: Any) -> bool:
+        if ctx.run is None:
+            return True
+        lines = run_facts.unaddressed(ctx.run, [_plain(t) for t in _items(terms, "terms_addressed")],
+                                      [_deep(m) for m in _items(matched, "terms_addressed")], [_deep(e) for e in _items(excluded, "terms_addressed")])
+        if lines:
+            ctx.notes.append("Not addressed:\n" + "\n".join(lines))
+        return not lines
+
     impls = {
+        "whole_documents_read": whole_documents_read,
+        "terms_addressed": terms_addressed,
         "clip": clip,
         "same_text": same_text,
         "iso_date": iso_date,

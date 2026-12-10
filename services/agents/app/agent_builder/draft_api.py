@@ -39,7 +39,7 @@ logger = logging.getLogger("orchestrator.agent_builder")
 router = APIRouter(prefix="/internal/agent-builder", tags=["agent-builder-drafts"], dependencies=[Depends(require_key)])
 
 READ_SECTIONS = ("instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records", "limits", "starter_update", "chat")
-WRITE_SECTIONS = ("instructions", "skills", "rules", "checks", "formula_tools", "limits", "starter_update", "chat")
+WRITE_SECTIONS = ("instructions", "skills", "rules", "checks", "formula_tools", "output", "limits", "starter_update", "chat")
 # "Reading limit": the token budget of one run, offered as named levels (smallest first). The highest a save may pick is the server's
 # ``agent_builder_max_reading_level``.
 READING_LEVELS = {"standard": 120_000, "large": 300_000, "very_large": 600_000}
@@ -229,8 +229,10 @@ async def section_value(repo: Any, version: dict[str, Any], section: str) -> Any
     if section == "formula_tools":  # user-defined formula tools (P4-6a), saved as a whole list; per-tool routes live in formula_api.py
         return list(raw.get("custom_tools") or [])
     if section == "output":
+        from app.agent_builder.output_fields import fields_view
+
         return {"json_schema": raw.get("output", {}).get("json_schema"), "routing": raw.get("output", {}).get("routing"),
-                "display": raw.get("display"), "inputs": raw.get("inputs")}
+                "display": raw.get("display"), "inputs": raw.get("inputs"), "fields": fields_view(raw)}
     res = await _resolved(repo, version)
     if section == "knowledge":
         return {"rulebooks": [{"name": r.name, "revision": r.revision, "active_revision": res["rulebooks"].get(r.name)} for r in d.rulebooks],
@@ -316,6 +318,13 @@ def build_candidate(head_definition: dict[str, Any], section: str, value: Any) -
 
         checks, issues = prepare_save(head_definition, value)
         raw["validators"] = checks
+    elif section == "output":  # the Output fields editor: only plain fields change, see output_fields.py
+        from app.agent_builder.output_fields import apply_fields
+
+        schema, found = apply_fields(head_definition, value)
+        if found:
+            raise _refuse(422, "invalid", issues=[_issue(p, m) for p, m in found][:30])
+        raw["output"] = {**(raw.get("output") or {}), "json_schema": schema}
     elif section == "formula_tools":  # P4-6a: shape by the loader, expressions by the CEL engine below
         if not isinstance(value, list):
             raise _refuse(422, "invalid", issues=[_issue("formula_tools", "formula_tools must be a list")])
@@ -502,7 +511,7 @@ async def draft_put_section(tenant_id: str, slug: str, section: str, request: Re
 
     _section_or_404(section)
     if section not in WRITE_SECTIONS:
-        raise _refuse(422, "section_read_only", section=section, detail="Only instructions, skills, rules, checks, formula tools, limits and starter updates can be saved here.")
+        raise _refuse(422, "section_read_only", section=section, detail="Only instructions, skills, rules, checks, formula tools, output fields, limits and starter updates can be saved here.")
     body = await _body(request, SectionBody)
     expected = _etag_from(request, body.etag)
     note = _note(body.note)
@@ -546,7 +555,7 @@ async def apply_starter_update(repo: Any, agent: dict[str, Any], head: dict[str,
     version = result["version"]
     if result["outcome"] != "unchanged":
         await starter_updates.record_taken(repo, str(agent["id"]), version["number"], actor=actor.id, actor_role=actor.role,
-                                           shipped=starter_updates.shipped_definition(agent["slug"]))
+                                           shipped=await starter_updates.shipped_for(repo, agent))
     logger.info("agent_starter_update_taken", extra={"tenant_id": tenant_id, "agent": slug, "agent_version": version["number"], "actor": actor.id})
     agent = await repo.get_agent(str(agent["id"]))
     return {"etag": etag_of(version), "outcome": result["outcome"], "version": _version_view(version, agent.get("current_version_id")),

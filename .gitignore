@@ -46,3 +46,6 @@ Thumbs.db
 
 # Local-only helper: resets a sign-up in the local database
 scripts/local-db/reset-signup.ps1
+
+# Graphify knowledge graph (each developer builds it locally)
+graphify-out/

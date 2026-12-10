@@ -272,7 +272,59 @@ public class PlaygroundApiKeyMiddlewareTests
         Assert.Contains("example.invalid", connection);
     }
 
+    // ---- Sandbox / Live ----
+
+    [Theory]
+    [InlineData("sandbox", "trial", true)]
+    [InlineData("sandbox", "expired", true)]
+    [InlineData("sandbox", "paid", true)]
+    [InlineData("live", "paid", true)]
+    [InlineData("live", "trial", false)]
+    [InlineData("live", "expired", false)]
+    [InlineData(null, null, false)]
+    public void Keys_work_in_a_sandbox_and_in_a_paid_live_app_only(string? environment, string? status, bool allowed)
+    {
+        var plan = PlaygroundPlanGate.Decide(environment, status);
+
+        Assert.Equal(allowed, plan.KeysAllowed);
+        Assert.Equal(allowed, plan.Blocked is null);
+    }
+
+    [Theory]
+    [InlineData(PlaygroundKeyScope.Read)]
+    [InlineData(PlaygroundKeyScope.Mcp)]
+    public async Task A_key_of_an_unpaid_live_app_is_refused_and_logged(string scope)
+    {
+        var (gate, next, _) = Setup("GET", "/api/workflows", scope: scope);
+        var context = Context("GET", "/api/workflows", Key, PlaygroundPlanGate.Decide("live", "trial"));
+
+        await Run(gate, next, context);
+
+        Assert.Equal(StatusCodes.Status403Forbidden, context.Response.StatusCode);
+        Assert.False(next.Called);
+        Assert.Single(gate.Usage);
+        context.Response.Body.Position = 0;
+        using var doc = await JsonDocument.ParseAsync(context.Response.Body);
+        Assert.Equal(PlaygroundKeyPlan.BlockedCode, doc.RootElement.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task A_key_of_a_paid_live_app_works()
+    {
+        var (gate, next, _) = Setup("GET", "/api/workflows");
+        var context = Context("GET", "/api/workflows", Key, PlaygroundPlanGate.Decide("live", "paid"));
+
+        await Run(gate, next, context);
+
+        Assert.True(next.Called);
+    }
+
     // ---- helpers ----
+
+    private sealed class FixedPlanGate(PlaygroundKeyPlan plan) : IPlaygroundPlanGate
+    {
+        public Task<PlaygroundKeyPlan> GetAsync(Guid tenantId, CancellationToken cancellationToken = default) => Task.FromResult(plan);
+    }
 
     private static (FakeGate Gate, Next Next, HttpContext Context) Setup(string method, string path, string? key = Key, string scope = PlaygroundKeyScope.Read)
     {
@@ -286,9 +338,12 @@ public class PlaygroundApiKeyMiddlewareTests
         return (gate, new Next(), Context(method, path, key));
     }
 
-    private static HttpContext Context(string method, string path, string? key)
+    private static HttpContext Context(string method, string path, string? key, PlaygroundKeyPlan? plan = null)
     {
         var context = new DefaultHttpContext();
+        var services = new ServiceCollection();
+        services.AddSingleton<IPlaygroundPlanGate>(new FixedPlanGate(plan ?? PlaygroundPlanGate.Decide("sandbox", "trial")));
+        context.RequestServices = services.BuildServiceProvider();
         context.Request.Method = method;
         context.Request.Path = path;
         context.Response.Body = new MemoryStream();

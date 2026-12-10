@@ -1,0 +1,129 @@
+"""The editable fields of an agent's output (the "Output fields" editor).
+
+A field is a plain value (text, number, whole number, yes/no) at the top of the output or inside one of its groups (``rfq.project_name``).
+Lists, groups and fixed choices are not edited here and are never touched. A field that routing, the ticket headline or a check uses is
+locked: it cannot be removed or change type, so a save can never leave one of them pointing at nothing.
+"""
+from __future__ import annotations
+
+import copy
+import re
+from typing import Any
+
+TYPES = ("string", "number", "integer", "boolean")
+NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+FIELDS_MAX = 60
+DESCRIPTION_MAX = 500
+
+
+def _type_of(prop: Any) -> str | None:
+    """The plain type of an editable property, else None."""
+    if not isinstance(prop, dict) or "enum" in prop or "const" in prop:
+        return None
+    t = prop.get("type")
+    names = [x for x in (t if isinstance(t, list) else [t]) if x != "null"]
+    return names[0] if len(names) == 1 and names[0] in TYPES else None
+
+
+def _containers(schema: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """{group name ("" is the top): the schema object that holds the group's fields}."""
+    out = {"": schema} if isinstance(schema.get("properties"), dict) else {}
+    for name, prop in (schema.get("properties") or {}).items():
+        if isinstance(prop, dict) and prop.get("type") == "object" and isinstance(prop.get("properties"), dict):
+            out[name] = prop
+    return out
+
+
+def _lock(definition: dict[str, Any], path: str) -> str | None:
+    """Why the field is locked, else None."""
+    routing = (definition.get("output") or {}).get("routing") or {}
+    if routing.get("field") == path:
+        return "the routing uses it"
+    for key, value in (definition.get("display") or {}).items():
+        if key.endswith("_field") and value == path:
+            return "the headline of a request shows it"
+    word = re.compile(rf"(?<![\w.]){re.escape(path)}(?![\w])")
+    for check in definition.get("validators") or []:
+        if check.get("applies_to") == path or any(word.search(str(check.get(k) or "")) for k in ("when", "expect")):
+            return f"the check {check.get('name') or check.get('id')} uses it"
+    return None
+
+
+def fields_view(definition: dict[str, Any]) -> list[dict[str, Any]]:
+    schema = (definition.get("output") or {}).get("json_schema") or {}
+    out = []
+    for group, node in _containers(schema).items():
+        for name, prop in node["properties"].items():
+            kind = _type_of(prop)
+            if kind:
+                path = f"{group}.{name}" if group else name
+                out.append({"path": path, "type": kind, "description": prop.get("description") or "", "locked": _lock(definition, path)})
+    return out
+
+
+def apply_fields(definition: dict[str, Any], value: Any) -> tuple[dict[str, Any] | None, list[tuple[str, str]]]:
+    """(the new output JSON schema, issues). ``value`` is ``{fields: [{path, type, description?}]}``: the whole list of editable fields."""
+    wanted = value.get("fields") if isinstance(value, dict) and set(value) == {"fields"} else None
+    if not isinstance(wanted, list):
+        return None, [("output", "the value must be {fields: [...]}")]
+    if len(wanted) > FIELDS_MAX:
+        return None, [("output.fields", f"at most {FIELDS_MAX} fields")]
+    schema = copy.deepcopy((definition.get("output") or {}).get("json_schema") or {})
+    groups = _containers(schema)
+    current = {f["path"]: f for f in fields_view(definition)}
+    issues: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for i, item in enumerate(wanted):
+        at = f"output.fields[{i}]"
+        if not isinstance(item, dict) or not isinstance(item.get("path"), str):
+            issues.append((at, "each field needs a name"))
+            continue
+        path, kind, text = item["path"], item.get("type"), item.get("description") or ""
+        group, _, name = path.rpartition(".")
+        node = groups.get(group)
+        if path in seen:
+            issues.append((at, f"{path} is listed twice"))
+        elif kind not in TYPES:
+            issues.append((at, f"the type of {path} must be one of: {', '.join(TYPES)}"))
+        elif not isinstance(text, str) or len(text) > DESCRIPTION_MAX:
+            issues.append((at, f"the description of {path} is at most {DESCRIPTION_MAX} characters"))
+        elif node is None:
+            issues.append((at, f"there is no group {group!r} in this output"))
+        elif path not in current and not NAME_RE.match(name):
+            issues.append((at, "a field name is up to 40 small letters, digits or '_', starting with a letter"))
+        elif path not in current and name in node["properties"]:
+            issues.append((at, f"{path} already exists and cannot be edited here"))
+        else:
+            seen.add(path)
+            old = current.get(path)
+            if old is None:
+                prop: dict[str, Any] = {"type": [kind, "null"]}
+                node["properties"][name] = prop
+                if isinstance(node.get("required"), list):
+                    node["required"].append(name)
+            else:
+                prop = node["properties"][name]
+                if old["type"] != kind:
+                    if old["locked"]:
+                        issues.append((at, f"{path} cannot change type: {old['locked']}"))
+                        continue
+                    prop["type"] = [kind, "null"] if isinstance(prop.get("type"), list) else kind
+                    for key in ("format", "pattern", "minLength", "maxLength", "minimum", "maximum"):
+                        prop.pop(key, None)
+            if text.strip():
+                prop["description"] = text.strip()
+            else:
+                prop.pop("description", None)
+    listed = {item.get("path") for item in wanted if isinstance(item, dict)}
+    for path, field in current.items():
+        if path in listed:
+            continue
+        if field["locked"]:
+            issues.append(("output.fields", f"{path} cannot be removed: {field['locked']}"))
+            continue
+        group, _, name = path.rpartition(".")
+        node = groups[group]
+        node["properties"].pop(name, None)
+        if isinstance(node.get("required"), list):
+            node["required"] = [r for r in node["required"] if r != name]
+    return (None, issues) if issues else (schema, [])

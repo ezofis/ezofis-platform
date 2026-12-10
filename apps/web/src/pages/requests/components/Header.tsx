@@ -28,6 +28,8 @@ interface Props {
     loading?: boolean
     tooltip?: string
     variant?: any
+    /** Disabled because the trial ended: hovering says why. */
+    viewOnly?: boolean
     onClick: () => void
   }[]
   connectedWatchEmail?: string | null
@@ -230,6 +232,7 @@ const Header = ({
         {actionButtons?.map((btn) => (
           <Button
             color={btn.color || 'primary'}
+            data-view-only={btn.viewOnly || undefined}
             disabled={btn.disabled || btn.loading}
             icon={btn.icon}
             key={btn.id}

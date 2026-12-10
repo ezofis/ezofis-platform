@@ -49,6 +49,7 @@
     "rules",
     "checks",
     "formula_tools",
+    "output",
     "limits",
     "starter_update"
   ],
@@ -134,7 +135,15 @@
       "inputs": {
         "documents": [],
         "fields": []
-      }
+      },
+      "fields": [
+        {
+          "path": "summary",
+          "type": "string",
+          "description": "",
+          "locked": null
+        }
+      ]
     },
     "limits": {
       "level": "none",

@@ -91,7 +91,7 @@ async def test_save_builder_checks_round_trips_and_goes_live(c, pool):
     assert by["CLUTCH-PER-OPERATOR"]["builder"] == SUM_EQ and by["CLUTCH-PER-OPERATOR"]["expect"].startswith("output.orders.all(row1,")
     assert by["CLUTCH-PER-OPERATOR"]["plain"]["kind"] == "builder" and "must equal" in by["CLUTCH-PER-OPERATOR"]["plain"]["text"]
     assert by["FREIGHT-ALLOWED"]["severity"] == "warn" and by["ADV-1"]["plain"] == {"kind": "advanced", "text": "Orders cannot be empty.", "source": "saved"}
-    assert len(ed["templates"]) == 8 and {f["path"] for f in ed["fields"]} >= {"orders[]", "orders[].lines[].qty", "freight"}
+    assert len(ed["templates"]) == 10 and {f["path"] for f in ed["fields"]} >= {"orders[]", "orders[].lines[].qty", "freight"}
     # the section read returns the same checks and the diff against the previous version names them
     assert (await c.get(BASE + "/sections/checks", headers=hdr())).json()["writable"] is True
     d = (await c.get(BASE + "/diff", headers=hdr())).json()

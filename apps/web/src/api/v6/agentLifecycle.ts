@@ -49,6 +49,8 @@ export interface AgentTemplateItem {
   comingSoon?: boolean
   /** What it gives back, in plain words. */
   givesBack?: string[]
+  /** True when the account already has an agent made from this template. */
+  installed?: boolean
   tag?: string
 }
 
@@ -144,6 +146,7 @@ export const normalizeTemplate = (raw: Raw): AgentTemplateItem => {
     description: String(raw?.summary ?? raw?.description ?? ''),
     givesBack: strings(pick(raw, 'givesBack', 'gives_back')),
     id: String(raw?.id ?? ''),
+    ...(raw?.installed ? { installed: true } : {}),
     name: String(raw?.title ?? raw?.name ?? ''),
     tag: tag ? String(tag) : undefined,
   }

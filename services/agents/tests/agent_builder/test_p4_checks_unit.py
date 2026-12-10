@@ -19,7 +19,9 @@ from app.agent_builder.checks_model import (
     plain_summary,
     prepare_save,
 )
+from app.agent_builder.validators.engine import EvalContext
 from app.agent_builder.validators.integration import get_default_engine
+from app.agent_builder.validators.runner import ValidatorSet
 from app.agent_builder.validators.schema_info import OutputSchema
 from app.agent_builder.validators.tester import test_validator as eval_check
 
@@ -48,8 +50,8 @@ def measure_sum(cat):
     return {"kind": "sum", "array": "item.lines", "field": "qty", "where": [{"field": "each.category", "op": "eq", "value": cat}]}
 
 
-def test_eight_templates():
-    assert [t["id"] for t in TEMPLATES] == ["equals_lookup", "count_equals", "value_in_list", "sum_equals", "required_when", "none_of_category", "at_most", "text_not_empty"]
+def test_the_templates():
+    assert [t["id"] for t in TEMPLATES] == ["equals_lookup", "count_equals", "value_in_list", "sum_equals", "required_when", "none_of_category", "at_most", "text_not_empty", "whole_documents_read", "terms_addressed"]
 
 
 def test_sum_equals_per_row_fails_on_the_second_order_only():
@@ -70,6 +72,21 @@ def test_count_equals_value_in_list_at_most_none_of_text_not_empty():
     assert run({"v": 1, "template": "none_of_category", "scope": {"path": "orders[]"}, "params": {"array": "item.lines", "field": "category", "values": ["panel"]}}).outcome == "passed"
     assert run({"v": 1, "template": "text_not_empty", "params": {"field": "output.ship_to"}}).outcome == "passed"
     assert run({"v": 1, "template": "text_not_empty", "params": {"field": "output.ship_to"}}, {**OUT, "ship_to": "  "}).outcome == "failed"
+
+
+def test_the_run_checks_pass_without_a_run_and_say_what_is_missing_inside_one():
+    from app.agent_builder.run_facts import RunFacts
+
+    read_all = {"v": 1, "template": "whole_documents_read", "params": {}}
+    named = {"v": 1, "template": "terms_addressed", "params": {"terms": ["clutch: clutch", "governor"], "matched_list": "output.orders", "ruled_out_list": "output.orders"}}
+    assert run(read_all).outcome == "passed" and run(named).outcome == "passed"
+    seen = RunFacts({"spec": {"pages": [{"page": 1, "text": "Replace the governor."}]}}, {"spec"}, {})
+    ctx = EvalContext(run=seen)
+    for builder, words in ((read_all, "spec (not read at all)"), (named, "governor: spec page 1")):
+        comp = compile_builder(builder, SCHEMA)
+        vset = ValidatorSet.compile([{"id": "C", "expect": comp["expect"]}], SCHEMA, get_default_engine())
+        [result] = vset.run(OUT, ctx).results
+        assert result.outcome == "failed" and words in result.message
 
 
 def test_required_when_uses_row_conditions_and_output_conditions_become_the_check_when():

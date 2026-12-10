@@ -24,6 +24,10 @@ namespace SaaSApp.Api.Middleware;
 /// carry <see cref="McpCallContext"/> and the <c>Via</c> items for the audit.
 /// </para>
 /// <para>
+/// Keys of a Live App work only once the App is paid; a Sandbox's keys always work (<see cref="IPlaygroundPlanGate"/>).
+/// A refused call answers 403 with <c>code: live_needs_plan</c>.
+/// </para>
+/// <para>
 /// An MCP connection made by browser sign-in (OAuth) sends its access token in <c>X-Mcp-Access-Token</c> instead. It is
 /// swapped the same way and gets the same MCP rules, attestation included (design 4.6).
 /// </para>
@@ -104,6 +108,9 @@ public sealed class PlaygroundApiKeyMiddleware
             return;
         }
 
+        if (await RefuseUnpaidLiveAsync(context, gate, pass, method, path, McpKeyRules.ToolName(context.Request)))
+            return;
+
         if (PlaygroundKeyScope.IsMcp(pass.Key.Scope))
         {
             await InvokeMcpAsync(context, gate, pass, method, path, pass.KeyHash);
@@ -120,7 +127,7 @@ public sealed class PlaygroundApiKeyMiddleware
             return;
         }
 
-        if (!IsPublicEndpoint(context.GetEndpoint(), path))
+        if (!IsPublicEndpoint(context.GetEndpoint(), path, method))
         {
             await WriteErrorAsync(context, StatusCodes.Status403Forbidden,
                 "This endpoint is not part of the public API, so API keys can't call it.");
@@ -128,7 +135,7 @@ public sealed class PlaygroundApiKeyMiddleware
             return;
         }
 
-        if (!PlaygroundKeyScope.Allows(pass.Key.Scope, method))
+        if (!PlaygroundKeyScope.Allows(pass.Key.Scope, method) && !PublicApiRoutes.ReadsOnly(method, context.GetEndpoint()))
         {
             await WriteErrorAsync(context, StatusCodes.Status403Forbidden,
                 $"This API key is read-only, so it can't call {method} endpoints. Create a read-write key for that.");
@@ -181,6 +188,9 @@ public sealed class PlaygroundApiKeyMiddleware
             await WriteErrorAsync(context, StatusCodes.Status401Unauthorized, check.Error ?? "Invalid access token.");
             return;
         }
+
+        if (await RefuseUnpaidLiveAsync(context, gate, pass, method, path, McpKeyRules.ToolName(context.Request)))
+            return;
 
         // The MCP server signs with the hash of the token it sends.
         await InvokeMcpAsync(context, gate, pass, method, path, OAuthRules.Hash(token));
@@ -244,7 +254,7 @@ public sealed class PlaygroundApiKeyMiddleware
     /// playground's own key endpoints. No matched endpoint (unknown path) is let through, so the caller gets the
     /// normal 404 instead of a misleading 403.
     /// </summary>
-    public static bool IsPublicEndpoint(Endpoint? endpoint, PathString path)
+    public static bool IsPublicEndpoint(Endpoint? endpoint, PathString path, string? method = null)
     {
         if (endpoint is null)
             return true;
@@ -253,7 +263,30 @@ public sealed class PlaygroundApiKeyMiddleware
 
         var action = endpoint.Metadata.GetMetadata<ControllerActionDescriptor>();
         return endpoint.Metadata.GetMetadata<PublicApiAttribute>() is not null
-               || PublicApiOperationFilter.IsPublic(action?.MethodInfo);
+               || PublicApiOperationFilter.IsPublic(action?.MethodInfo)
+               || PublicApiRoutes.Find(method, endpoint) is not null;
+    }
+
+    /// <summary>
+    /// A Live App that is not paid may not use keys (Sandbox keys always work). Answers 403 <c>live_needs_plan</c> and logs
+    /// the call; true when refused.
+    /// </summary>
+    private static async Task<bool> RefuseUnpaidLiveAsync(
+        HttpContext context, IPlaygroundKeyGate gate, PlaygroundKeyPass pass, string method, PathString path, string? tool)
+    {
+        var plan = await context.RequestServices.GetRequiredService<IPlaygroundPlanGate>().GetAsync(pass.Key.TenantId, context.RequestAborted);
+        if (plan.KeysAllowed)
+            return false;
+
+        context.Request.Headers.Remove(McpAttestation.HeaderName);
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await context.Response.WriteAsJsonAsync(
+            new { error = plan.Blocked, code = PlaygroundKeyPlan.BlockedCode, message = plan.Blocked }, context.RequestAborted);
+        if (PlaygroundKeyScope.IsMcp(pass.Key.Scope) || tool is not null)
+            await gate.RecordMcpUsageAsync(pass, method, path, StatusCodes.Status403Forbidden, 0, tool, null);
+        else
+            await gate.RecordUsageAsync(pass, method, path, StatusCodes.Status403Forbidden, 0);
+        return true;
     }
 
     private static Task WriteErrorAsync(HttpContext context, int status, string error)

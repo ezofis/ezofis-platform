@@ -141,7 +141,7 @@ public sealed class AiGatewayController : ControllerBase
     private bool AgentBuilderOff(string tenantId) =>
         _agentBuilder is null || !_agentBuilder.Value.Enabled || !Guid.TryParse(tenantId, out var guid) || !_agentBuilder.Value.IsTenantAllowed(guid);
 
-    /// <summary>Install the starter agents (Document Preparation, FTL Qualify) for the customer. Safe to repeat; the answer lists installed, skipped and issues.</summary>
+    /// <summary>Install the starter agents (Document Preparation) for the customer. Safe to repeat; the answer lists installed, skipped and issues.</summary>
     [HttpPost("tenants/{tenantId}/agent-builder/starter-agents/install")]
     public async Task<IActionResult> InstallStarterAgents(string tenantId, CancellationToken cancellationToken)
     {

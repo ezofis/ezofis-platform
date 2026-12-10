@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connect an AI tool - EZOFIS Developers</title>
+    <link rel="icon" href="ezofis-logo.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/dev.css?v=20261209">
+</head>
+<body>
+<header id="dvHeader"></header>
+<div class="dv-body">
+    <nav id="dvNav"></nav>
+    <main class="dv-main">
+        <div class="page-head">
+            <div>
+                <h1>Connect an AI tool</h1>
+                <p>Let Claude, Cursor, Codex or Copilot work with EZOFIS through our MCP server.
+                    <button type="button" class="ii" aria-label="About MCP" data-tip="MCP is how AI tools call other apps. The tool acts as you, with only the access you give it.">i</button></p>
+            </div>
+            <div style="min-width:220px" id="progressBox">
+                <div class="row tiny" style="justify-content:space-between"><span class="muted">Progress</span><b id="progressText">0 of 4 done</b></div>
+                <div class="meter brand" style="margin-top:6px"><span id="progressBar" style="width:0"></span></div>
+            </div>
+        </div>
+
+        <div class="note info" id="localNote" hidden style="margin-bottom:16px">This is your local copy of EZOFIS, which has no MCP server. The setup below connects your AI tool to the <b>dev</b> MCP server: sign in with your dev.ezofis.com account, or make the MCP key on <a href="https://dev.ezofis.com/playground/connect.html" target="_blank" rel="noopener">dev.ezofis.com</a>. Keys made here only exist in your local database.</div>
+        <div class="banner" id="planNote" hidden style="margin-bottom:16px"></div>
+        <div class="card" id="mcpGate" hidden style="margin-bottom:16px">
+            <h3 style="margin:0 0 6px" id="mcpGateTitle">MCP is not switched on</h3>
+            <p class="small muted" style="margin:0 0 14px" id="mcpGateText"></p>
+            <div class="row" id="mcpGateActions"></div>
+        </div>
+
+        <ol class="steps" id="steps">
+            <li class="step" id="st1">
+                <div class="step-rail"><span class="step-dot">1</span><span class="step-line"></span></div>
+                <div class="step-body"><div class="card card-pad">
+                    <div class="step-title"><b>Choose your AI tool</b><span class="pill" id="st1Pill"></span></div>
+                    <p class="small muted" style="margin:-6px 0 12px">You can connect more than one later.</p>
+                    <div class="tool-grid" id="tools"></div>
+                </div></div>
+            </li>
+            <li class="step" id="st2">
+                <div class="step-rail"><span class="step-dot">2</span><span class="step-line"></span></div>
+                <div class="step-body"><div class="card card-pad">
+                    <div class="step-title"><b>Add the EZOFIS server</b><span class="pill" id="st2Pill"></span></div>
+                    <p class="small muted" style="margin:-6px 0 8px">Paste this into your tool. One line or one config block.</p>
+                    <p class="small" id="where" style="margin:0 0 8px"></p>
+                    <div class="code-wrap"><pre class="code" id="snippet"></pre><button type="button" class="copy" id="copySnippet">Copy</button></div>
+                    <p class="tiny muted" style="margin:10px 0 0">Server address <span class="mono" id="serverUrl"></span>
+                        <button type="button" class="ii" aria-label="About the address" data-tip="The address of the EZOFIS MCP server. It is the same for every tool.">i</button></p>
+                </div></div>
+            </li>
+            <li class="step" id="st3">
+                <div class="step-rail"><span class="step-dot">3</span><span class="step-line"></span></div>
+                <div class="step-body"><div class="card card-pad">
+                    <div class="step-title"><b>Sign in</b><span class="pill" id="st3Pill"></span></div>
+                    <p class="small muted" style="margin:-6px 0 12px">Pick how your tool proves who it is. You can change it later in Keys &amp; access.</p>
+                    <div class="choice-grid">
+                        <button type="button" class="choice" data-auth="oauth" id="authOauth"><b>Sign in with EZOFIS</b> <span class="pill brand" id="oauthTag">Recommended</span><small id="oauthText">A browser window opens. No key to copy or leak.</small></button>
+                        <button type="button" class="choice" data-auth="key" id="authKey"><b>Use an MCP key</b><small>For tools that can't open a sign-in window. It expires within 90 days.</small></button>
+                    </div>
+                    <div id="oauthBox" class="note info" style="margin-top:12px" hidden></div>
+                    <div id="keyBox" style="margin-top:12px" hidden>
+                        <div id="keySignedOut" hidden></div>
+                        <div class="row" id="keyForm">
+                            <select class="select" id="keyAccess" style="width:auto;min-width:220px" aria-label="What the tool can do">
+                                <option value="mcp-read" selected>View only (recommended)</option>
+                                <option value="mcp">View and change</option>
+                            </select>
+                            <select class="select" id="keyDays" style="width:auto" aria-label="Expires">
+                                <option value="7">7 days</option>
+                                <option value="30" selected>30 days</option>
+                                <option value="90">90 days</option>
+                            </select>
+                            <button type="button" class="btn" id="makeKey">Create MCP key</button>
+                        </div>
+                        <div class="note err" id="keyError" hidden style="margin-top:10px"></div>
+                        <div id="keyMade" hidden style="margin-top:12px">
+                            <div class="row"><input class="input mono" id="keyValue" readonly style="flex:1;min-width:220px" aria-label="Your MCP key"><button type="button" class="btn" id="copyKey">Copy key</button></div>
+                            <p class="small muted" style="margin:10px 0 6px">Shown once. Put it in an environment variable before you start your tool (the snippet above reads it from there):</p>
+                            <div class="code-wrap"><pre class="code" id="envSnippet"></pre><button type="button" class="copy" id="copyEnv">Copy</button></div>
+                        </div>
+                    </div>
+                </div></div>
+            </li>
+            <li class="step" id="st4">
+                <div class="step-rail"><span class="step-dot">4</span><span class="step-line"></span></div>
+                <div class="step-body"><div class="card card-pad">
+                    <div class="step-title"><b>Test the connection</b><span class="pill" id="st4Pill"></span></div>
+                    <p class="small muted" style="margin:-6px 0 12px">Ask your tool something simple, like <i>"List my EZOFIS workflows"</i>. Then check here: we look for its call in your logs.</p>
+                    <div class="row">
+                        <button type="button" class="btn" id="check">Check connection</button>
+                        <span class="small" id="checkResult"></span>
+                    </div>
+                </div></div>
+            </li>
+        </ol>
+        <p class="small muted">An EZOFIS admin switches MCP on for the organization and chooses who may use it (Settings › MCP). Every call your tool makes is in <a href="logs.html">Logs &amp; usage</a>.</p>
+    </main>
+</div>
+
+<script src="js/playground-base.js?v=20261209"></script>
+<script src="js/playground-common.js?v=20261209"></script>
+<script src="js/playground-session.js?v=20261209"></script>
+<script src="js/dev-shell.js?v=20261209"></script>
+<script src="js/dev-mcp.js?v=20261209"></script>
+<script>
+(function () {
+    const D = window.DevShell;
+    const M = window.DevMcp;
+    const PS = window.PlaygroundSession;
+    const $ = (id) => document.getElementById(id);
+    const esc = D.esc;
+    const STATE_KEY = 'pgConnect';
+    let state = { tool: 'claude-code', copied: false, auth: 'oauth', connected: false };
+    try { Object.assign(state, JSON.parse(localStorage.getItem(STATE_KEY) || '{}')); } catch (e) { /* first visit */ }
+    let serverUrl = M.SERVER_URL;
+    let oauthOn = false;
+
+    D.mount('connect');
+
+    function save() {
+        try { localStorage.setItem(STATE_KEY, JSON.stringify({ tool: state.tool, copied: state.copied, auth: state.auth, connected: state.connected })); } catch (e) { /* storage blocked */ }
+    }
+
+    function tool() { return M.tool(state.tool); }
+
+    function render() {
+        const t = tool();
+        const useKey = state.auth === 'key' || !oauthOn || !t.oauth;
+        $('tools').innerHTML = M.TOOLS.map((x) => '<button type="button" class="tool" data-tool="' + x.id + '" aria-pressed="' + (x.id === state.tool) + '">'
+            + '<span class="tool-ico">' + esc(x.mark) + '</span><span><b style="font-weight:500">' + esc(x.name) + '</b><small>' + esc(x.kind) + '</small></span></button>').join('');
+        $('where').innerHTML = esc(t.keyless && !oauthOn
+            ? t.name + ' connects with EZOFIS sign-in, which is not switched on for this site yet. Pick another tool for now.'
+            : t.where);
+        $('snippet').textContent = M.snippet(t.id, serverUrl, useKey);
+        $('serverUrl').textContent = serverUrl;
+        $('envSnippet').textContent = M.envSnippet();
+
+        // Sign-in choice: browser sign-in only where the site and the tool support it.
+        const oauthUsable = oauthOn && t.oauth;
+        $('authOauth').disabled = !oauthUsable;
+        $('oauthTag').hidden = !oauthUsable;
+        $('oauthText').textContent = !oauthOn ? 'Not switched on for this site yet. Use an MCP key.'
+            : (!t.oauth ? t.name + ' needs an MCP key.' : 'A browser window opens. No key to copy or leak.');
+        $('authOauth').setAttribute('aria-pressed', String(!useKey));
+        $('authKey').setAttribute('aria-pressed', String(useKey));
+        $('oauthBox').hidden = useKey;
+        $('oauthBox').innerHTML = esc(t.oauthHow || 'Start your tool. When it asks, sign in with your EZOFIS account in the browser window and allow access.');
+        $('keyBox').hidden = !useKey;
+
+        // Steps done so far.
+        const done = [true, state.copied, state.connected || (useKey && !$('keyMade').hidden), state.connected];
+        const now = done.indexOf(false);
+        ['st1', 'st2', 'st3', 'st4'].forEach((id, i) => {
+            const li = $(id);
+            li.classList.toggle('done', done[i]);
+            li.classList.toggle('now', i === now);
+            li.querySelector('.step-dot').textContent = done[i] ? '✓' : String(i + 1);
+            const pill = $(id + 'Pill');
+            pill.textContent = done[i] ? 'Done' : (i === now ? 'Do now' : 'Later');
+            pill.className = 'pill ' + (done[i] ? 'ok' : (i === now ? 'brand' : ''));
+        });
+        const count = done.filter(Boolean).length;
+        $('progressText').textContent = count + ' of 4 done';
+        $('progressBar').style.width = (count / 4 * 100) + '%';
+    }
+
+    $('tools').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-tool]');
+        if (!b) return;
+        state.tool = b.dataset.tool;
+        state.copied = false;
+        save();
+        render();
+    });
+    $('copySnippet').addEventListener('click', async () => {
+        if (await D.copyText($('snippet').textContent, 'Copied. Paste it into ' + tool().name + '.')) { state.copied = true; save(); render(); }
+    });
+    document.querySelectorAll('[data-auth]').forEach((b) => b.addEventListener('click', () => {
+        if (b.disabled) return;
+        state.auth = b.dataset.auth;
+        save();
+        render();
+    }));
+
+    // ---- MCP key ----
+
+    $('makeKey').addEventListener('click', async () => {
+        $('keyError').hidden = true;
+        $('makeKey').disabled = true;
+        try {
+            const res = await PS.apiFetch('/api/playground/keys', {
+                method: 'POST',
+                body: { name: tool().name + ' (MCP)', scope: $('keyAccess').value, daysValid: parseInt($('keyDays').value, 10) || 30 }
+            });
+            if (res.status === 401) return keySignedOut('expired');
+            if (!res.ok) {
+                $('keyError').textContent = D.errorOf(res, 'The MCP key could not be created.');
+                $('keyError').hidden = false;
+                return;
+            }
+            $('keyValue').value = res.data.apiKey;
+            $('keyMade').hidden = false;
+            $('keyForm').hidden = true;
+            render();
+        } finally {
+            $('makeKey').disabled = false;
+        }
+    });
+    $('copyKey').addEventListener('click', () => D.copyText($('keyValue').value, 'MCP key copied.'));
+    $('copyEnv').addEventListener('click', () => D.copyText($('envSnippet').textContent, 'Copied.'));
+
+    function keySignedOut(st) {
+        $('keyForm').hidden = true;
+        D.signedOut('keySignedOut', st, 'create an MCP key');
+    }
+
+    // ---- check ----
+
+    $('check').addEventListener('click', async () => {
+        $('check').disabled = true;
+        $('checkResult').innerHTML = '<span class="muted">Checking…</span>';
+        try {
+            const res = await PS.apiFetch('/api/playground/usage?days=1');
+            if (res.status === 401) { $('checkResult').innerHTML = 'Sign in to EZOFIS to check. <a href="' + esc(PS.signInUrl()) + '">Sign in</a>'; return; }
+            if (!res.ok) { $('checkResult').textContent = D.errorOf(res, 'Could not check right now.'); return; }
+            const last = ((res.data && res.data.recentRequests) || []).find((c) => c.client || c.tool);
+            if (last) {
+                state.connected = true;
+                save();
+                $('checkResult').innerHTML = '<span style="color:var(--ok);font-weight:500">● Connected</span> <span class="muted">' + esc(last.client || 'AI tool') + ' called ' + esc(D.callOf(last)) + ' ' + esc(D.ago(last.requestedAtUtc)) + '.</span> <a href="logs.html">See it in Logs</a>';
+            } else {
+                $('checkResult').innerHTML = '<span class="muted">No AI tool call in the last 24 hours yet. Ask your tool to list your EZOFIS workflows, then check again.</span>';
+            }
+            render();
+        } finally {
+            $('check').disabled = false;
+        }
+    });
+
+    if (PS.current().state !== 'signed-in') keySignedOut(PS.current().state);
+
+    // The server address and steps show only once MCP is on for this organization (Sandbox or Live) and this person.
+    const signedIn = PS.current().state === 'signed-in';
+    Promise.all([
+        M.server(),
+        signedIn ? PS.apiFetch('/api/playground/mcp').catch(() => null) : Promise.resolve(null)
+    ]).then(([s, res]) => {
+        const status = res && res.ok ? res.data : null;
+        oauthOn = s.signIn;
+        serverUrl = (status && status.serverUrl) || s.url;
+        $('localNote').hidden = !s.local;
+        if (status && !status.ready) {
+            showGate(status);
+            return;
+        }
+        render();
+    });
+
+    function showGate(status) {
+        const where = status.environment === 'sandbox' ? 'Sandbox' : 'Live';
+        const badge = status.environment === 'sandbox' ? '<span class="pill teal">Sandbox</span>' : '<span class="pill dark">Live</span>';
+        let title = 'MCP is not switched on for this ' + where;
+        let text = 'An EZOFIS admin switches MCP on for each organization, Sandbox and Live separately, in Settings › MCP. Once it is on, the EZOFIS server address and the setup show here.';
+        let actions = '<a class="btn" href="/settings?page=mcp">Open Settings › MCP</a>';
+        if (!status.platformEnabled) {
+            title = 'MCP is switched off in EZOFIS';
+            text = 'MCP is switched off for every organization at the moment. Try again later.';
+            actions = '';
+        } else if (status.organizationEnabled && !status.canUse) {
+            title = 'Your role can’t use MCP';
+            text = 'MCP is on for this ' + where + ', but your role does not have the "Use MCP" permission. Ask your EZOFIS admin to add it in Settings › MCP.';
+            actions = '';
+        } else if (status.organizationEnabled && !status.keysAllowed) {
+            // The plan banner explains it (Live without a paid plan).
+            title = 'Live needs a paid plan';
+            text = 'MCP is on, but a Live App connects AI tools only once it is paid. Use your Sandbox to try it now.';
+            actions = '<a class="btn" href="/upgrade">Buy a plan</a>';
+        }
+        $('mcpGateTitle').innerHTML = D.esc(title) + ' ' + badge;
+        $('mcpGateText').textContent = text;
+        $('mcpGateActions').innerHTML = actions;
+        $('mcpGate').hidden = false;
+        $('localNote').hidden = true;
+        $('steps').hidden = true;
+        $('progressBox').hidden = true;
+    }
+
+    // Live App without a paid plan: its keys and sign-ins don't work (the API refuses them).
+    if (PS.current().state === 'signed-in') {
+        PS.apiFetch('/api/playground/keys').then((res) => {
+            if (!res.ok || !res.data || res.data.keysAllowed !== false) return;
+            $('planNote').innerHTML = '<span><b>You are in Live, without a paid plan.</b> AI tools can connect to your Sandbox now; Live works once you buy a plan.</span>'
+                + '<a class="btn sm" href="/upgrade" style="margin-left:auto">Buy a plan</a>';
+            $('planNote').hidden = false;
+            $('keyForm').hidden = true;
+            $('keyError').textContent = res.data.keysBlocked || 'Live keys need a paid plan.';
+            $('keyError').hidden = false;
+        }).catch(() => { /* the form stays; the API refuses anyway */ });
+    }
+    render();
+})();
+</script>
+</body>
+</html>

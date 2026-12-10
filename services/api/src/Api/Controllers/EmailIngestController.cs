@@ -458,6 +458,18 @@ public sealed class EmailIngestController : ControllerBase
 
         try
         {
+            // A disconnected (revoked or deleted) mailbox is not linked again: the builder's Save and the node can still
+            // hold its id, and linking it would bring back a mailbox the user removed, shown as Live while it cannot
+            // read mail. A new sign-in makes the connection Connected again, so "Add mailbox" still works.
+            var requested = await _services.GetRequiredService<IConnectorService>()
+                .GetByIdAsync(request.ConnectorId, cancellationToken);
+            if (requested == null
+                || requested.IsDeleted
+                || string.Equals(requested.OAuthStatus, "Revoked", StringComparison.OrdinalIgnoreCase))
+            {
+                return Conflict(new { error = "This mailbox is disconnected. Add it again to read its mail." });
+            }
+
             var mailboxes = await EmailIngest.ListMailboxesAsync(cancellationToken);
             var existing = mailboxes
                 .FirstOrDefault(m => m.ConnectorId == request.ConnectorId && m.WorkflowId == request.WorkflowId);

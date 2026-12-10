@@ -490,12 +490,13 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "aligned",
         "items"
       ],
       "properties": {
         "aligned": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Platform-computed: true when no Qualify item was dropped (quoted or held items are aligned). Do not send it.",
+          "computed": "!item.items.exists(i, i.result == 'dropped')"
         },
         "items": {
           "type": "array",

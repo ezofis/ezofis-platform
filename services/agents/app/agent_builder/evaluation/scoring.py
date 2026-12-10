@@ -17,7 +17,6 @@ from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Iterable, Optional
 
-HST_RATE = Decimal("0.13")
 # the prototype tolerated 2 cents between the printed and the recomputed figure (per-line rounding); keep that
 ARITH_TOLERANCE_CENTS = 2
 
@@ -246,11 +245,25 @@ def lines_of(quote: Any) -> dict[str, dict[str, Any]]:
     return out
 
 
-def arith_check(quote: Any, *, rate: Decimal = HST_RATE, tolerance_cents: int = ARITH_TOLERANCE_CENTS,
+def tax_rate_of(expected: Any) -> Optional[Decimal]:
+    """The tax rate of a case, from the case itself: its ``tax_rate`` (0.13 for 13 %), else the rate its expected figures show
+    (``hst`` over ``subtotal`` + ``freight``). None when the case says neither: there is no built-in rate."""
+    e = norm(expected or {})
+    if e.get("tax_rate") is not None:
+        return _dec(e["tax_rate"])
+    tax, base = to_cents(e.get("hst")), to_cents(e.get("subtotal"))
+    if tax is None or base is None:
+        return None
+    base += to_cents(e.get("freight", e.get("freight_estimate"))) or 0
+    return (Decimal(tax) / Decimal(base)).quantize(Decimal("0.00001")) if base else None
+
+
+def arith_check(quote: Any, *, rate: Optional[Decimal] = None, tolerance_cents: int = ARITH_TOLERANCE_CENTS,
                 require_totals: bool = False) -> dict[str, Any]:
     """Totals recomputed from the quote's own lines in integer cents:
     ``subtotal = sum(qty * price)`` (a line's ``subtotal_override`` / ``line_total`` wins, for discounts),
-    ``hst = round_half_up(rate * (subtotal + freight))``, ``total = subtotal + freight + hst``.
+    ``hst = round_half_up(rate * (subtotal + freight))``, ``total = subtotal + freight + hst``. Without a ``rate`` the tax cannot be
+    judged: the stated tax is taken as it is and only the sums are checked.
 
     ``ok`` is None when the quote states none of subtotal/hst/total (nothing to check) unless ``require_totals``."""
     q = norm(quote or {})
@@ -259,7 +272,7 @@ def arith_check(quote: Any, *, rate: Decimal = HST_RATE, tolerance_cents: int = 
         ov = to_cents(l.get("subtotal_override", l.get("line_total")))
         sub += ov if ov is not None else _half_up(_dec(l.get("qty", l.get("quantity"))) * _dec(l.get("unit_price", l.get("price"))) * 100)
     frt = to_cents(q.get("freight", q.get("freight_estimate"))) or 0
-    hst = _half_up(Decimal(sub + frt) * rate)
+    hst = _half_up(Decimal(sub + frt) * rate) if rate is not None else to_cents(q.get("hst")) or 0
     computed = {"subtotal": sub, "hst": hst, "total": sub + frt + hst}
     stated = {k: to_cents(q.get(k)) for k in computed}
     mismatches = {k: {"stated": stated[k], "computed": computed[k]} for k in computed
@@ -310,7 +323,7 @@ def evaluate_quote(expected: Any, actual: Any, *, price_agnostic: bool = False, 
         if not ev.metrics["freight_match"]:
             ev.details["freight"] = {"expected": ef / 100, "actual": af / 100}
             ev.failures.append("freight_mismatch")
-    ar = arith_check(a, require_totals=require_totals)
+    ar = arith_check(a, rate=tax_rate_of(e), require_totals=require_totals)
     if ar["ok"] is not None:
         ev.metrics["arith_consistent"] = ar["ok"]
         if not ar["ok"]:

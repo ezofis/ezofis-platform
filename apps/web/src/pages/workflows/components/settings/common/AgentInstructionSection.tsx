@@ -8,6 +8,7 @@ import {
   INSTRUCTION_WARN_TOKENS,
   NOTE_LIMIT,
 } from '../../../utils/agentDraftModel'
+import AgentLongText from './AgentLongText'
 import AgentTextDiff from './AgentTextDiff'
 import SettingCard from './SettingCard'
 import SettingsSection from './SettingsSection'
@@ -99,12 +100,12 @@ export default function AgentInstructionSection({
               {t`This instruction belongs to the agent. It applies to the agent in every workflow of your company, not only this one.`}
             </div>
 
-            <InputTextarea
+            <AgentLongText
               aria-label={t`Instruction`}
               disabled={Boolean(disabledReason)}
-              maxRows={24}
-              minRows={8}
-              resize='vertical'
+              maxRows={32}
+              minRows={16}
+              title={t`Instruction`}
               value={instructions}
               autosize
               onChange={onInstructions}

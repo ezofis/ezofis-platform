@@ -67,7 +67,7 @@ skills:
     - matched_items: each with category (roller_guide, governor, car_safety, clutch, car_door_panel, door_operator, detector, power_supply, other), match exact or ambiguous, catalog_ref (price-book code or null), needs_engineering_review (true for every ambiguous item; car safeties are always ambiguous), a note, and evidence = doc_id, page (null if none) and the exact words of the document that request the item. No evidence, no item.
     - requested_make, unit_groups (see 'Several unit groups'; always send them when you qualify); each matched item carries unit_group, the name of its group.
     - excluded_items: dropped candidates with the reason. reasons: the few reasons that settle the decision, each with a rule id (QUAL-001 is the general one, RT-018 an incomplete survey; null if none) and optionally a reference (doc_id, page, quote). rule_ids: every id you cite.
-    - flags, deadline (as written or null), project_name, customer_name (the company that sent the RFQ; empty if not stated).
+    - flags, deadline (as written or null), project_name, customer_name (the company of whoever first asked, never one that forwarded or received the RFQ, nor an owner or consultant it names; empty if not stated).
     - ai_insight: one sentence for the inbox row, about 100 characters, starting with Pursue (qualify), Skip (disqualify) or Review (needs_review), then the product(s) that decide it and the next step. No lists, no prices.
   enabled: true
 - name: step-1-ground-every-item
@@ -337,8 +337,7 @@ skills:
     - reasons: the short list of reasons that settle the decision, each with the rule id it applies (QUAL-001 is the general one; a
       review trigger such as RT-018 when a survey is incomplete; null if none applies) and, where it rests on the documents, a
       reference (doc_id, page, quote). rule_ids lists every rule id you cite; only ids that exist in the rule books are accepted.
-    - flags (short strings), deadline (as written, or null; never invent one), project_name, customer_name (the company that sent the
-      RFQ; empty if not stated), reasoning (specific enough that a reviewer sees which items and signals drove it, including what you
+    - flags (short strings), deadline (as written, or null; never invent one), project_name, customer_name (the company of whoever first asked, never one that forwarded or received the RFQ, nor an owner or consultant it names; empty if not stated), reasoning (specific enough that a reviewer sees which items and signals drove it, including what you
       excluded under Step 1 and why), confidence 0 to 1, missing_content (true when the RFQ refers to an attachment or section that
       was not provided, or the text is obviously cut off; false otherwise), ai_insight.
     - ai_insight: one sentence for the inbox row, aim for about 100 characters (the platform cuts it at 120). Start with Pursue (qualify), Skip (disqualify) or Review
@@ -842,8 +841,32 @@ validators:
   message: rule_ids may only contain rule ids that exist in the rule books. Look them up with search_rules
     or get_rule, or leave the list out.
   applies_to: rule_ids
+- id: "FTL-READ-ALL"
+  name: "Whole document read before a disqualify"
+  severity: "error"
+  when: "output.decision == \"disqualify\""
+  expect: "whole_documents_read()"
+  message: "A disqualify needs the whole document read. If it cannot be read, set missing_content true and decide needs_review."
+  applies_to: "decision"
+  builder: {"v": 1, "template": "whole_documents_read", "scope": null, "when": [{"field": "output.decision", "op": "eq", "value": "disqualify"}], "params": {}}
+- id: "FTL-MENTIONS"
+  name: "Named products are matched or ruled out"
+  severity: "error"
+  when: "output.decision == \"disqualify\" && output.project_type != \"new_construction\""
+  expect: "terms_addressed([\"door_operator: door operator\", \"detector: door detector | door protective device | electronic door edge | light curtain\", \"clutch: clutch\", \"car_door_panel: car door panel\", \"governor: governor\", \"car_safety: safety gear | safeties\", \"roller_guide: roller guide\"], output.matched_items, output.excluded_items)"
+  message: "The documents name FTL products that the answer neither matches nor rules out. Judge each line below: add a requested item to matched_items and decide again, or add it to excluded_items with the reason and the doc_id, page and quote of that line."
+  applies_to: "decision"
+  builder: {"v": 1, "template": "terms_addressed", "scope": null, "when": [{"field": "output.decision", "op": "eq", "value": "disqualify"}, {"field": "output.project_type", "op": "ne", "value": "new_construction"}], "params": {"terms": ["door_operator: door operator", "detector: door detector | door protective device | electronic door edge | light curtain", "clutch: clutch", "car_door_panel: car door panel", "governor: governor", "car_safety: safety gear | safeties", "roller_guide: roller guide"], "matched_list": "output.matched_items", "ruled_out_list": "output.excluded_items"}}
+- id: "FTL-NEWCON-MODERN"
+  name: "A modernization is not new construction"
+  severity: "error"
+  when: "output.project_type == \"new_construction\""
+  expect: "terms_addressed([\"modernization: modernization | modernisation\"], output.matched_items, output.excluded_items)"
+  message: "The documents call this a modernization, so it is not new_construction. Set project_type to modernization and decide again from the items requested."
+  applies_to: "project_type"
+  builder: {"v": 1, "template": "terms_addressed", "scope": null, "when": [{"field": "output.project_type", "op": "eq", "value": "new_construction"}], "params": {"terms": ["modernization: modernization | modernisation"], "matched_list": "output.matched_items", "ruled_out_list": "output.excluded_items"}}
 on_failure:
-  max_repairs: 2
+  max_repairs: 3
   outcome: needs_review
   reason: validator_errors
 display:

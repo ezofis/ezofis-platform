@@ -237,7 +237,7 @@ public sealed class StaticMetadataOcrController : ControllerBase
                     ActivityCreditTypes.OcrActivity,
                     ActivityCreditTypes.OcrSubActivity,
                     $"Static metadata OCR {Path.GetFileName(sourceName)}",
-                    ActivityCreditTypes.OcrCredit,
+                    result.Usage,
                     repositoryId is null ? null : ActivityCreditTypes.RepositoryItem(repositoryId),
                     cancellationToken);
             }

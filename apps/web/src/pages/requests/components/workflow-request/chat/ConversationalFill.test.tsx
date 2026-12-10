@@ -77,7 +77,10 @@ describe('ConversationalFill', () => {
 
     await waitFor(() => expect(screen.getByText('Done.')).toBeTruthy())
     expect(onFieldChange).toHaveBeenCalledWith('title', 'Laptop')
-    expect(screen.getByText('the form').className).toContain('ring-1')
+    // The mark is set in an effect after the render that shows the reply, so wait for it too.
+    await waitFor(() =>
+      expect(screen.getByText('the form').className).toContain('ring-1'),
+    )
   })
 
   it("shows the server's reason and keeps the message when it fails", async () => {

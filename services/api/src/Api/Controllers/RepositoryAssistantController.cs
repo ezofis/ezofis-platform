@@ -111,7 +111,7 @@ public sealed class RepositoryAssistantController : ControllerBase
         return Bare(authorizationHeader) ?? Bare(bodyToken);
     }
 
-    /// <summary>1 credit (<see cref="ActivityCreditTypes.DefaultCredit"/>) once the agent answered; a failed call is free.</summary>
+    /// <summary>1 credit per 2,000 tokens (<see cref="ActivityCreditTypes.CreditsForTokens"/>) once the agent answered; a failed call is free.</summary>
     private async Task ChargeAsync(
         RepositoryPythonProxyResult result,
         Guid? tenantId,
@@ -128,7 +128,7 @@ public sealed class RepositoryAssistantController : ControllerBase
             ActivityCreditTypes.AssistantActivity,
             subActivity,
             remarks.Length > 200 ? remarks[..200] : remarks,
-            ActivityCreditTypes.DefaultCredit,
+            AiTokenUsage.FromAgentJson(result.Body),
             "repository.assistant",
             cancellationToken);
     }

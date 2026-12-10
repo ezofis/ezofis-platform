@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
@@ -327,12 +328,14 @@ public sealed partial class AgentBuilderController : ControllerBase
     // passes the answers through unchanged (snake_case, like publish and rollback).
 
     private static readonly string[] DraftReadSections = { "instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records", "limits", "starter_update", "chat" };
-    private static readonly string[] DraftWriteSections = { "instructions", "skills", "rules", "checks", "formula_tools", "limits", "starter_update", "chat" };
+    private static readonly string[] DraftWriteSections = { "instructions", "skills", "rules", "checks", "formula_tools", "output", "limits", "starter_update", "chat" };
     private const int UsedByMaxItems = 50;
     private const int UsedByMaxWorkflows = 1000;
 
     public sealed record DraftSaveRequest(JsonElement? Value, string? Note, string? Etag);
-    public sealed record DraftRollbackRequest(int? Version, string? Note, string? Etag, bool? DiscardPendingDraft);
+    // The wire name is snake_case like the rest of the rollback contract (web editor, MCP tool, draft-api.md). Without the
+    // attribute the flag was silently dropped and a rollback with a waiting draft always answered 409 pending_draft_exists.
+    public sealed record DraftRollbackRequest(int? Version, string? Note, string? Etag, [property: JsonPropertyName("discard_pending_draft")] bool? DiscardPendingDraft);
 
     /// <summary>The editor view of the agent's newest version (instructions, skills, rules and the read-only sections) with the "used by" count.</summary>
     [HttpGet("agents/{slug}/draft")]

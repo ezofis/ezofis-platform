@@ -4,23 +4,25 @@ import { useEffect, useRef, useState } from 'react'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
+import AppShellSkeleton from '@/components/common/AppShellSkeleton'
+import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
+import talkToSales, {
+  closeSalesChatOffPage,
+} from '@/components/common/ask-ai/talkToSales'
 import Logo from '@/components/common/Logo'
-import PageLoader from '@/components/common/PageLoader'
 import SuccessCelebration from '@/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/components/SuccessCelebration'
 import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import useDmsSetupStore from '@/pages/dashboard/workflows/document-repository/stores/useDmsSetupStore'
 import authUserStore from '@/stores/authUserStore'
+import usePlaygroundStore from '@/stores/usePlaygroundStore'
 import cn from '@/utils/cn'
 import type { TenantJob } from './api'
-import {
-  extendTrial,
-  getSandboxJob,
-  createSandbox as startCreateSandbox,
-} from './api'
+import { getSandboxJob, createSandbox as startCreateSandbox } from './api'
 import AppSetupPrompt from './AppSetupPrompt'
 import { isSetupPostponed, setupModeOf } from './firstSetup'
 import PushAllDialog from './PushAllDialog'
 import PushToAppDialog from './PushToAppDialog'
+import { TRIAL_CARD_SHOWN_KEY } from './sandboxLocked'
 import {
   AUTO_OPEN_SANDBOX_KEY,
   flag,
@@ -28,7 +30,9 @@ import {
   START_IN_SANDBOX_KEY,
   takePendingSetup,
 } from './startInSandbox'
+import useCanUpgrade from './useCanUpgrade'
 import useSandboxStore, { getRememberedEnv } from './useSandboxStore'
+import ViewOnlyHint from './ViewOnlyHint'
 import './sandbox.css'
 
 const fmt = (iso?: null | string) =>
@@ -125,31 +129,14 @@ const SandboxEndedScreen = () => {
   )
 }
 
-/** "Your 7-day trial has ended": upgrade, request 7 more days (once), see what you built (view only). */
+/** "Your 7-day trial has ended": upgrade, see what you built (view only) or talk to sales. */
 const TrialEndedScreen = () => {
   const { t } = useLingui()
   const status = useSandboxStore((s) => s.status)!
   const setOpen = useSandboxStore((s) => s.setOpen)
   const openUpgrade = useSandboxStore((s) => s.openUpgrade)
-  const setStatus = useSandboxStore((s) => s.setStatus)
-  const [busy, setBusy] = useState(false)
   const deleteOn = status.deleteAfterUtc
   const left = daysUntil(deleteOn)
-
-  const extend = async () => {
-    setBusy(true)
-    const { data, error } = await extendTrial()
-    setBusy(false)
-    if (!data) {
-      showToast({ message: error, variant: 'error' })
-      return
-    }
-    setStatus(data)
-    showToast({
-      message: t`Your trial has ${data.extensionDays} more days`,
-      variant: 'success',
-    })
-  }
 
   return (
     <div aria-modal='true' className='sbx-full' role='dialog'>
@@ -175,21 +162,25 @@ const TrialEndedScreen = () => {
           <div className='done'>
             <i>✓</i>
             <b>{fmt(status.trialEndsAtUtc)}</b>
-            {t`Trial ended`}
-            <br />
-            {t`view only`}
+            <span>
+              {t`Trial ended`}
+              <br />
+              {t`view only`}
+            </span>
           </div>
           <div className='now'>
             <i />
             <b>{t`Today`}</b>
-            {t`Upgrade or ask for more days`}
+            <span>{t`Choose a plan`}</span>
           </div>
           <div className='end'>
             <i />
             <b>{fmt(deleteOn)}</b>
-            {t`Account`}
-            <br />
-            {t`deleted`}
+            <span>
+              {t`Account`}
+              <br />
+              {t`deleted`}
+            </span>
           </div>
         </div>
         <div className='sbx-callout'>
@@ -204,41 +195,34 @@ const TrialEndedScreen = () => {
             onClick={openUpgrade}
           />
           <Button
-            className='justify-center'
-            color='gray'
-            disabled={status.extensionUsed}
-            loading={busy}
-            size='lg'
-            variant='outline'
-            label={
-              status.extensionUsed
-                ? t`${status.extensionDays} more days (used)`
-                : t`Request ${status.extensionDays} more days`
-            }
-            onClick={extend}
-          />
-          <Button
-            className='justify-center'
+            className='full2 justify-center'
             color='gray'
             label={t`See what you built`}
             size='lg'
             variant='outline'
             onClick={() => setOpen({ viewOnly: true })}
           />
+          <small className='full2 -mt-1 text-center text-12 text-gray-10'>
+            {t`Look around. You can't create or change anything until you upgrade.`}
+          </small>
+        </div>
+        <div className='flex items-center justify-center gap-1 text-12 text-gray-10'>
+          {t`Questions?`}
           <Button
-            className='full2 justify-center'
-            color='gray'
+            color='primary'
             label={t`Talk to sales`}
-            size='lg'
+            size='sm'
             variant='ghost'
-            onClick={() =>
-              globalThis.open('mailto:sales@ezofis.com', '_blank', 'noopener')
-            }
+            onClick={() => {
+              // Like Talk to sales on the Upgrade page: the AI Assistant, opened there (this screen does not cover it).
+              openUpgrade()
+              talkToSales(
+                t`I'd like to talk to sales about a plan for my team.`,
+                '/upgrade',
+              )
+            }}
           />
         </div>
-        <small className='text-center text-12 text-gray-10'>
-          {t`"Request ${status.extensionDays} more days" can be used once. "See what you built" is view only: nothing can be changed and workflows do not run.`}
-        </small>
       </div>
     </div>
   )
@@ -741,16 +725,32 @@ const SignInRoutingScreen = () => {
   const setOpen = useSandboxStore((s) => s.setOpen)
   // Never stuck: a slow status or switch shows the App after a few seconds.
   useEffect(() => {
-    const id = setTimeout(() => setOpen({ routingSignIn: false }), 8000)
+    const id = setTimeout(
+      () => setOpen({ lockedCover: false, routingSignIn: false }),
+      8000,
+    )
     return () => clearTimeout(id)
   }, [setOpen])
   return (
-    // Looks like the app still loading (same spinner, same spot as the boot splash), not like a dialog. No logo:
-    // white-label sites must not show an EZOFIS brand here.
-    <div className='fixed inset-0 z-200 bg-surface'>
-      <PageLoader />
-    </div>
+    // Looks like the app still loading (the app's outline, like the boot splash), not like a dialog.
+    <AppShellSkeleton />
   )
+}
+
+const readCardShown = () => {
+  try {
+    return sessionStorage.getItem(TRIAL_CARD_SHOWN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+const markCardShown = () => {
+  try {
+    sessionStorage.setItem(TRIAL_CARD_SHOWN_KEY, '1')
+  } catch {
+    // Private mode: the screen may show again after a reload.
+  }
 }
 
 /** Mounted once in the app shell: loads the sandbox status and shows the sandbox screens. */
@@ -762,6 +762,11 @@ const SandboxOverlays = () => {
   const onUpgradePage = useRouterState({
     select: (s) => s.location.pathname === '/upgrade',
   })
+  // Talk to sales opened the AI Assistant for one page (the Upgrade page): leaving it closes the assistant.
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  useEffect(() => {
+    closeSalesChatOffPage(pathname)
+  }, [pathname])
   const progressOpen = useSandboxStore((s) => s.progressOpen)
   const confirmCreateOpen = useSandboxStore((s) => s.confirmCreateOpen)
   const chooserOpen = useSandboxStore((s) => s.chooserOpen)
@@ -771,11 +776,46 @@ const SandboxOverlays = () => {
   const setOpen = useSandboxStore((s) => s.setOpen)
   const navigate = useNavigate()
   const routingSignIn = useSandboxStore((s) => s.routingSignIn)
+  const lockedCover = useSandboxStore((s) => s.lockedCover)
 
   const tenantId = authUserStore((s) => s.session?.tenantId)
   useEffect(() => {
     if (isAuthenticated) void load()
   }, [isAuthenticated, tenantId, load])
+
+  // The trial-ended screen shows once per sign-in. Marked as shown when it appears; once it is left (See what you
+  // built, Upgrade now, Talk to sales), it does not come back in this tab, also not after a reload.
+  // Admins only: the card is about choosing a plan, which only an admin can do. Other users go straight to the
+  // view-only app; the top-bar chip and the locked buttons tell them to ask their admin.
+  const canUpgrade = useCanUpgrade()
+  const [endedCardDone, setEndedCardDone] = useState(() => readCardShown())
+  const endedCardOpen = Boolean(
+    status?.locked &&
+    canUpgrade &&
+    !viewOnly &&
+    !onUpgradePage &&
+    !endedCardDone,
+  )
+  useEffect(() => {
+    if (endedCardOpen) markCardShown()
+    else if (readCardShown()) setEndedCardDone(true)
+  }, [endedCardOpen])
+
+  // A full-screen card (trial ended, sign-in routing, sandbox progress…) is never half hidden under a side panel:
+  // Ask AI and the API Playground close while one shows.
+  const fullScreenCard =
+    (isAuthenticated && (routingSignIn || lockedCover)) ||
+    endedCardOpen ||
+    preparingOpen ||
+    chooserOpen ||
+    confirmCreateOpen ||
+    progressOpen
+  useEffect(() => {
+    if (!fullScreenCard) return
+    if (useAskAIStore.getState().isOpen) useAskAIStore.getState().close()
+    if (usePlaygroundStore.getState().isOpen)
+      usePlaygroundStore.getState().close()
+  }, [fullScreenCard])
 
   // Right after sign-up the first call can run before the workspace exists and come back empty. Keep asking
   // (every 5 s, for up to 2 minutes) until the status arrives, so the trial chip and Upgrade show up.
@@ -871,19 +911,20 @@ const SandboxOverlays = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [environment, setupMode, status?.canSwitch, status?.canCreateSandbox])
 
-  if (isAuthenticated && routingSignIn) return <SignInRoutingScreen />
+  // Also while a trial that ended last time is loading again, so its landing page does not flash before the card.
+  if (isAuthenticated && (routingSignIn || lockedCover))
+    return <SignInRoutingScreen />
   if (!status) return null
   return (
     <>
-      {status.locked &&
-        !viewOnly &&
-        !onUpgradePage &&
+      {endedCardOpen &&
         (status.environment === 'sandbox' ? (
           <SandboxEndedScreen />
         ) : (
           <TrialEndedScreen />
         ))}
       {!status.locked && !viewOnly && !onUpgradePage && <AppSetupPrompt />}
+      {status.locked && <ViewOnlyHint />}
       {preparingOpen && <GettingReadyScreen />}
       {chooserOpen && <EnvChooser />}
       {confirmCreateOpen && !progressOpen && <ConfirmCreateScreen />}

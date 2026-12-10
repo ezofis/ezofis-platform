@@ -9,4 +9,5 @@ public interface IRepositoryAiSummaryService
         CancellationToken cancellationToken = default);
 }
 
-public sealed record AiSummaryResult(string Output, bool WasGenerated);
+/// <param name="Usage">Tokens the summary agent used (only when <paramref name="WasGenerated"/>), for the credit charge.</param>
+public sealed record AiSummaryResult(string Output, bool WasGenerated, AiTokenUsage? Usage = null);

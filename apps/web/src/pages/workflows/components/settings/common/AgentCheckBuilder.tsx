@@ -32,6 +32,32 @@ interface Props {
   onChange: (next: CheckBuilder) => void
 }
 
+/** A comma-separated list. It keeps what is typed, so a space or a comma does not vanish before the next word. */
+function ListInput({
+  description,
+  label,
+  value,
+  onChange,
+}: {
+  description: string
+  label: string
+  value: unknown
+  onChange: (next: Array<number | string>) => void
+}) {
+  const [text, setText] = useState(() => listText(value))
+  return (
+    <InputText
+      description={description}
+      label={label}
+      value={text}
+      onChange={(next) => {
+        setText(next)
+        onChange(parseList(next))
+      }}
+    />
+  )
+}
+
 /** The plain-language form of one check: rows it looks at, an optional "only when", and the template's parts. No CEL is shown. */
 export default function AgentCheckBuilder({
   builder,
@@ -78,19 +104,18 @@ export default function AgentCheckBuilder({
     const value = builder.params[p.name]
     const label = p.name.replace(/_/g, ' ')
     switch (p.type) {
-      case 'field':
+      case 'field': {
+        const options = p.lists || p.name === 'array' ? lists : plain
         return (
           <InputSelect
             label={label}
-            options={p.name === 'array' ? lists : plain}
+            options={options}
             placeholder={t`Choose a field`}
-            value={pick(
-              p.name === 'array' ? lists : plain,
-              String(value ?? ''),
-            )}
+            value={pick(options, String(value ?? ''))}
             onChange={(v) => setParam(p.name, v ? String(v.id) : '')}
           />
         )
+      }
       case 'table':
         return (
           <InputSelect
@@ -103,11 +128,12 @@ export default function AgentCheckBuilder({
         )
       case 'list':
         return (
-          <InputText
+          <ListInput
             description={t`Separate values with commas.`}
+            key={`${builder.template}.${p.name}`}
             label={label}
-            value={listText(value)}
-            onChange={(text) => setParam(p.name, parseList(text))}
+            value={value}
+            onChange={(next) => setParam(p.name, next)}
           />
         )
       case 'number':
