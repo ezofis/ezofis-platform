@@ -38,7 +38,7 @@ def test_a_name_is_addressed_by_matching_it_or_ruling_it_out_with_a_page_that_na
 
 def test_the_shipped_qualify_checks_are_what_their_plain_form_compiles_to():
     shipped = {v["id"]: v for v in builtin_definition_dict("ftl-qualify")["validators"]}
-    for check_id in ("FTL-READ-ALL", "FTL-MENTIONS"):
+    for check_id in ("FTL-READ-ALL", "FTL-MENTIONS", "FTL-NEWCON-MODERN"):
         check = shipped[check_id]
         compiled = compile_builder(check["builder"])
         assert (compiled["when"], compiled["expect"]) == (check["when"], check["expect"])
