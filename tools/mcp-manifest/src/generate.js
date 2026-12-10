@@ -320,7 +320,9 @@ export function run(root = findRoot()) {
         if (toolNames.has(n)) errors.push(`${where}: tool name "${n}" is also used by ${toolNames.get(n)}`);
         toolNames.set(n, where);
       }
-      if (ready && SAFETY.includes(e.safety) && Array.isArray(names)) routes.push({ method: found.method, route: found.path, safety: e.safety, toolset: ts, tools: [...names].sort() });
+      // An optional title and description name the route in the public API reference.
+      const named = e.title ? { title: e.title, description: String(e.description ?? '').trim() } : {};
+      if (ready && SAFETY.includes(e.safety) && Array.isArray(names)) routes.push({ method: found.method, route: found.path, safety: e.safety, toolset: ts, tools: [...names].sort(), ...named });
       continue;
     }
     if (e.source !== undefined) errors.push(`${where}: unknown source "${e.source}" (agent-builder or guided)`);

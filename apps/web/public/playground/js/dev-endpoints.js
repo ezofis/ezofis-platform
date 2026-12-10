@@ -26,7 +26,11 @@
         'GET /api/repositories', 'GET /api/repositories/{id}', 'GET /api/repositories/{id}/items',
         'POST /api/repositories/{id}/items/query', 'POST /api/repositories/{id}/items/upload', 'GET /api/repositories/{id}/items/{itemid}/file',
         'GET /api/form/all', 'GET /api/form/{id}', 'POST /api/form/{id}/entry/all', 'POST /api/form/{id}/entry/{entryid}',
-        'GET /api/connector/all', 'GET /api/connector/{id}'
+        'GET /api/connector/all', 'GET /api/connector/{id}',
+        'POST /api/workflows', 'PUT /api/workflows/{id}', 'POST /api/workflows/{id}/publish',
+        'GET /api/report-builder', 'GET /api/report-builder/{id}', 'POST /api/report-builder/{id}/run',
+        'GET /api/sign-requests/pending-for-me', 'GET /api/portals', 'GET /api/portals/{id}',
+        'GET /api/agent-builder/agents/overview', 'GET /api/agent-builder/agents/{slug}'
     ];
 
     /** The older [PublicApi] endpoints have no catalogue group: their controller decides. */

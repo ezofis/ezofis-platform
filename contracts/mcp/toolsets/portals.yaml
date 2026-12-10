@@ -11,6 +11,8 @@ routes:
   - route: GET /api/portals
     include: true
     source: guided
+    title: Portals
+    description: The portals of the organization, with their pages and links.
     tools: [portals_list]
     safety: read
   - route: GET /api/portals/page-kinds
@@ -21,11 +23,15 @@ routes:
   - route: GET /api/portals/{id}
     include: true
     source: guided
+    title: A portal
+    description: One portal with its pages, settings and whether it is published.
     tools: [portal_get]
     safety: read
   - route: POST /api/portals
     include: true
     source: guided
+    title: Create a portal
+    description: Create a new portal as a draft.
     tools: [portal_create]
     safety: draft
   - route: PATCH /api/portals/{id}
@@ -61,16 +67,22 @@ routes:
   - route: POST /api/portals/{id}/preview-link
     include: true
     source: guided
+    title: Portal preview link
+    description: A short-lived link to preview the portal before it is published.
     tools: [portal_preview_link]
     safety: read
   - route: POST /api/portals/{id}/publish
     include: true
     source: guided
+    title: Publish a portal
+    description: Make the portal live at its link.
     tools: [portal_publish]
     safety: live
   - route: POST /api/portals/{id}/unpublish
     include: true
     source: guided
+    title: Unpublish a portal
+    description: Take the portal offline; its link stops working.
     tools: [portal_unpublish]
     safety: live
   - route: DELETE /api/portals/{id}
