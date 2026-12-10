@@ -347,6 +347,8 @@ export function TablesList({
                 options: (
                   [
                     'MANUAL',
+                    'SLA',
+                    'GOOGLE_SHEETS',
                     'ONEDRIVE',
                     'DROPBOX',
                     'QUICKBOOKS',

@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { Textarea } from '@mantine/core'
-import { AnimatePresence, motion } from 'motion/react'
+import { motion } from 'motion/react'
 import { useState } from 'react'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
@@ -8,7 +8,7 @@ import InfoCard from '@/components/base/InfoCard'
 import showToast from '@/components/base/toast/showToast'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import AiDisclaimer from '@/components/common/AiDisclaimer'
-import { AI_FORM_BUILDER_GUIDES } from '@/constants/pageGuides'
+import { AI_FORM_BUILDER_GUIDE } from '@/constants/pageGuides'
 import {
   buildFormPayloadFromAiSuggestion,
   type FormTypeOption,
@@ -20,19 +20,12 @@ import {
 interface AiFormBuilderProps {
   onApply: (payload: any) => void
   onBack: () => void
-  // Opens the empty builder with the type picked on the first step
-  onManualCreate?: (formType: FormTypeOption | null) => void
+  /** Opens the empty builder. */
+  onManualCreate?: (formType: FormTypeOption) => void
 }
 
-const FORM_TYPE_OPTIONS = [
-  {
-    description: 'Use this form in workflows',
-    icon: 'lucide:workflow',
-    id: 'WORKFLOW',
-    name: 'Workflow Form',
-  },
-  // Master and SLA forms are replaced by Settings › Tables (lookup data).
-]
+// Every new form is a plain form: a workflow decides which is its main form and which are sub forms.
+const FORM_TYPE: FormTypeOption = 'WORKFLOW'
 
 const SAMPLE_PROMPTS = [
   {
@@ -69,13 +62,12 @@ export default function AiFormBuilder({
 }: AiFormBuilderProps) {
   const { i18n, t } = useLingui()
 
-  const [formType, setFormType] = useState<FormTypeOption | null>(null)
   const [prompt, setPrompt] = useState('')
   const [isGenerating, setIsGenerating] = useState(false)
 
   const handleManual = () => {
     if (onManualCreate) {
-      onManualCreate(formType)
+      onManualCreate(FORM_TYPE)
     } else {
       onApply(null)
     }
@@ -83,7 +75,7 @@ export default function AiFormBuilder({
 
   const handleGenerate = async () => {
     const text = prompt.trim()
-    if (!text || !formType) {
+    if (!text) {
       showToast({
         message: t`Please describe the form you want to create.`,
         variant: 'error',
@@ -98,7 +90,7 @@ export default function AiFormBuilder({
       const shortDesc = shortenDescription(text)
       const result = await generateFormConfigViaQwen({
         description: shortDesc,
-        formType,
+        formType: FORM_TYPE,
         name: shortName,
         prompt: text,
       })
@@ -138,15 +130,9 @@ export default function AiFormBuilder({
       <div className='flex flex-1 flex-col items-center justify-start gap-6 overflow-y-auto p-6 pt-6 sm:pt-8 md:pt-10'>
         <div className='w-full max-w-3xl'>
           <InfoCard
-            key={formType ? 'describe' : 'type'}
+            description={i18n._(AI_FORM_BUILDER_GUIDE.description)}
+            title={i18n._(AI_FORM_BUILDER_GUIDE.title)}
             showVideo
-            description={i18n._(
-              AI_FORM_BUILDER_GUIDES[formType ? 'describe' : 'type']
-                .description,
-            )}
-            title={i18n._(
-              AI_FORM_BUILDER_GUIDES[formType ? 'describe' : 'type'].title,
-            )}
           />
         </div>
         <div className='flex flex-col items-center gap-3 text-center'>
@@ -154,135 +140,86 @@ export default function AiFormBuilder({
             <AiBrandIcon className='size-6' variant='outline-purple' />
           </div>
           <h1 className='text-xl font-semibold text-gray-12 md:text-2xl'>
-            {formType
-              ? t`What form shall we create?`
-              : t`What type of form do you want to create?`}
+            {t`What form shall we create?`}
           </h1>
         </div>
 
-        <AnimatePresence initial={false} mode='wait'>
-          {!formType ? (
-            <motion.div
-              animate={{ opacity: 1, y: 0 }}
-              className='grid w-full max-w-3xl grid-cols-1 gap-3 sm:grid-cols-2'
-              exit={{ opacity: 0, y: -8 }}
-              initial={{ opacity: 0, y: 8 }}
-              key='type-select'
-              transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-            >
-              {FORM_TYPE_OPTIONS.map((option) => (
+        <motion.div
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          className='flex w-full max-w-2xl flex-col gap-3'
+          initial={{ opacity: 0, scale: 0.98, y: 12 }}
+          transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+        >
+          <div className='w-full rounded-3xl border border-gray-4 bg-surface-primary p-4 shadow-xs transition-colors focus-within:border-primary-9'>
+            <Textarea
+              disabled={isGenerating}
+              maxRows={6}
+              minRows={2}
+              placeholder={t`Describe the form you want to create...`}
+              value={prompt}
+              autoFocus
+              autosize
+              classNames={{
+                input:
+                  'border-none bg-transparent p-0 text-sm text-gray-12 placeholder:text-gray-8 focus:outline-none md:text-base',
+              }}
+              onChange={(e) => setPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault()
+                  handleGenerate()
+                }
+              }}
+            />
+
+            <div className='mt-3 flex items-center justify-end gap-3'>
+              <IconButton
+                ariaLabel={t`Send`}
+                color='primary'
+                disabled={!prompt.trim() || isGenerating}
+                icon='lucide:arrow-up'
+                loading={isGenerating}
+                size='md'
+                variant='solid'
+                onClick={handleGenerate}
+              />
+            </div>
+          </div>
+
+          <AiDisclaimer className='px-1' />
+
+          <div className='flex w-full flex-wrap items-center justify-center gap-2'>
+            {SAMPLE_PROMPTS.map((sample) => {
+              const isSelected = prompt === sample.prompt
+              return (
                 <button
-                  className='flex flex-col items-start gap-2.5 rounded-2xl border border-gray-4 bg-surface-primary p-5 text-left transition-all hover:border-primary-9/50 hover:shadow-xs'
-                  key={option.id}
+                  key={sample.label}
                   type='button'
-                  onClick={() => setFormType(option.id as FormTypeOption)}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition-all ${
+                    isSelected
+                      ? 'border-primary-9 bg-primary-2 text-primary-11 shadow-xs ring-2 ring-primary-5/20'
+                      : 'border-gray-4 bg-surface-primary text-gray-11 hover:border-primary-9/50 hover:text-primary-10'
+                  }`}
+                  onClick={() => setPrompt(sample.prompt)}
                 >
-                  <div className='flex h-10 w-10 items-center justify-center rounded-xl bg-primary-2 text-primary-9'>
-                    <Icon className='size-5' name={option.icon} />
-                  </div>
-                  <span className='text-sm font-semibold text-gray-12'>
-                    {option.name}
-                  </span>
-                  <span className='text-xs text-gray-9'>
-                    {option.description}
-                  </span>
+                  {sample.label}
                 </button>
-              ))}
-            </motion.div>
-          ) : (
-            <motion.div
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              className='flex w-full max-w-2xl flex-col gap-3'
-              exit={{ opacity: 0, scale: 0.98, y: -8 }}
-              initial={{ opacity: 0, scale: 0.98, y: 12 }}
-              key='describe'
-              transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+              )
+            })}
+          </div>
+
+          <div className='mt-2 flex items-center justify-center gap-2 text-xs text-gray-9'>
+            <span>{t`Or prefer to build from scratch?`}</span>
+            <button
+              className='inline-flex items-center gap-1 font-semibold text-primary-9 hover:underline'
+              type='button'
+              onClick={handleManual}
             >
-              <button
-                className='inline-flex items-center gap-1.5 self-center text-xs font-medium text-gray-9 hover:text-primary-9'
-                type='button'
-                onClick={() => setFormType(null)}
-              >
-                <Icon className='size-3.5' name='lucide:arrow-left' />
-                <span>
-                  {t`Type:`}{' '}
-                  {FORM_TYPE_OPTIONS.find((o) => o.id === formType)!.name}
-                </span>
-                <span className='text-primary-9 underline'>{t`Change`}</span>
-              </button>
-
-              <div className='w-full rounded-3xl border border-gray-4 bg-surface-primary p-4 shadow-xs transition-colors focus-within:border-primary-9'>
-                <Textarea
-                  disabled={isGenerating}
-                  maxRows={6}
-                  minRows={2}
-                  placeholder={t`Describe the form you want to create...`}
-                  value={prompt}
-                  autoFocus
-                  autosize
-                  classNames={{
-                    input:
-                      'border-none bg-transparent p-0 text-sm text-gray-12 placeholder:text-gray-8 focus:outline-none md:text-base',
-                  }}
-                  onChange={(e) => setPrompt(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault()
-                      handleGenerate()
-                    }
-                  }}
-                />
-
-                <div className='mt-3 flex items-center justify-end gap-3'>
-                  <IconButton
-                    ariaLabel={t`Send`}
-                    color='primary'
-                    disabled={!prompt.trim() || isGenerating}
-                    icon='lucide:arrow-up'
-                    loading={isGenerating}
-                    size='md'
-                    variant='solid'
-                    onClick={handleGenerate}
-                  />
-                </div>
-              </div>
-
-              <AiDisclaimer className='px-1' />
-
-              <div className='flex w-full flex-wrap items-center justify-center gap-2'>
-                {SAMPLE_PROMPTS.map((sample) => {
-                  const isSelected = prompt === sample.prompt
-                  return (
-                    <button
-                      key={sample.label}
-                      type='button'
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition-all ${
-                        isSelected
-                          ? 'border-primary-9 bg-primary-2 text-primary-11 shadow-xs ring-2 ring-primary-5/20'
-                          : 'border-gray-4 bg-surface-primary text-gray-11 hover:border-primary-9/50 hover:text-primary-10'
-                      }`}
-                      onClick={() => setPrompt(sample.prompt)}
-                    >
-                      {sample.label}
-                    </button>
-                  )
-                })}
-              </div>
-
-              <div className='mt-2 flex items-center justify-center gap-2 text-xs text-gray-9'>
-                <span>{t`Or prefer to build from scratch?`}</span>
-                <button
-                  className='inline-flex items-center gap-1 font-semibold text-primary-9 hover:underline'
-                  type='button'
-                  onClick={handleManual}
-                >
-                  <Icon className='size-3.5' name='lucide:pencil' />
-                  <span>{t`Build Manually`}</span>
-                </button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+              <Icon className='size-3.5' name='lucide:pencil' />
+              <span>{t`Build Manually`}</span>
+            </button>
+          </div>
+        </motion.div>
       </div>
     </motion.div>
   )

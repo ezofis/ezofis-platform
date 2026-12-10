@@ -26,11 +26,14 @@ const innerColumn = (
  */
 export default function TableInnerColumns({
   column,
+  locked = false,
   subFields,
   synced,
   onChange,
 }: {
   column: DataTableColumn
+  /** Shown only: no adding, editing or removing. */
+  locked?: boolean
   /** Fields of the nested records, when the source field is a list. */
   subFields: null | string[]
   synced: boolean
@@ -83,14 +86,16 @@ export default function TableInnerColumns({
               }
             />
           ) : null}
-          <Button
-            color='gray'
-            icon='lucide:plus'
-            label={t`Add column`}
-            size='sm'
-            variant='ghost'
-            onClick={() => onChange([...inner, innerColumn()])}
-          />
+          {locked ? null : (
+            <Button
+              color='gray'
+              icon='lucide:plus'
+              label={t`Add column`}
+              size='sm'
+              variant='ghost'
+              onClick={() => onChange([...inner, innerColumn()])}
+            />
+          )}
         </div>
       </div>
 
@@ -112,6 +117,7 @@ export default function TableInnerColumns({
               key={`${item.key || 'new'}-${index}`}
             >
               <InputText
+                disabled={locked}
                 placeholder={t`Column name`}
                 value={item.label}
                 onChange={(value) => update(index, { label: value })}
@@ -141,6 +147,7 @@ export default function TableInnerColumns({
                 />
               ) : null}
               <InputSelect
+                disabled={locked}
                 options={typeOptions}
                 value={
                   typeOptions.find((option) => option.id === item.type) || null
@@ -151,14 +158,16 @@ export default function TableInnerColumns({
                   })
                 }
               />
-              <IconButton
-                ariaLabel={t`Remove column`}
-                color='red'
-                icon='lucide:x'
-                size='sm'
-                variant='ghost'
-                onClick={() => onChange(inner.filter((_, i) => i !== index))}
-              />
+              {locked ? null : (
+                <IconButton
+                  ariaLabel={t`Remove column`}
+                  color='red'
+                  icon='lucide:x'
+                  size='sm'
+                  variant='ghost'
+                  onClick={() => onChange(inner.filter((_, i) => i !== index))}
+                />
+              )}
             </div>
           ))}
         </div>

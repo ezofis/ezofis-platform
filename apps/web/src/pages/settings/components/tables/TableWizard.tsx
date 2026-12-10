@@ -43,6 +43,7 @@ import {
   emptySource,
   humanize,
   isSyncedSource,
+  slaTableColumns,
   suggestSourceField,
 } from './tableHelpers'
 import TableInnerColumns from './TableInnerColumns'
@@ -148,6 +149,7 @@ export default function TableWizard({
   }, [tableQuery.data])
 
   const synced = isSyncedSource(source.type)
+  const isSla = !useUpload && source.type === 'SLA'
   // Columns are mapped to source fields for synced tables and for a file upload.
   const mapped = synced || useUpload
   // Connections and file uploads: one row per source field; users untick the fields they don't want.
@@ -209,10 +211,10 @@ export default function TableWizard({
     try {
       const body = {
         access,
-        // No required columns: the option was removed from the wizard.
+        // Only an SLA table's fixed columns can be required.
         columns: keptColumns
           .filter((column) => column.label.trim())
-          .map((column) => ({ ...column, required: false })),
+          .map((column) => ({ ...column, required: isSla && column.required })),
         description,
         name: name.trim(),
         // A table filled from an uploaded file keeps its rows by hand (no sync).
@@ -351,7 +353,13 @@ export default function TableWizard({
   const steps: SettingsWizardStep[] = STEPS.map((step, index) => ({
     clickable: true,
     description: i18n._(step.description),
-    guide: step.guide,
+    guide:
+      isSla && index === 2
+        ? {
+            ...step.guide,
+            description: msg`An SLA table's columns are ready-made, so workflows can read its rules. There is nothing to change here.`,
+          }
+        : step.guide,
     icon: step.icon,
     id: index,
     label: i18n._(step.title),
@@ -391,10 +399,19 @@ export default function TableWizard({
               showSchedule
               upload={{
                 selected: useUpload,
-                onSelect: () => setUseUpload(true),
+                onSelect: () => {
+                  if (source.type === 'SLA') {
+                    setColumns([newColumn()])
+                    setSource(emptySource())
+                  }
+                  setUseUpload(true)
+                },
               }}
               onChange={(next) => {
                 setUseUpload(false)
+                // An SLA table's columns are fixed; leaving SLA starts afresh.
+                if (next.type === 'SLA') setColumns(slaTableColumns())
+                else if (source.type === 'SLA') setColumns([newColumn()])
                 setSource(next)
               }}
             />
@@ -436,11 +453,12 @@ export default function TableWizard({
         {activeStep === 2 ? (
           <AnimateFadeIn className='flex flex-col gap-4' key='step-2'>
             <ColumnsStep
-              allowAdd={!synced || useUpload}
+              allowAdd={!isSla && (!synced || useUpload)}
               columns={columns}
               excluded={excluded}
               fields={fields}
               isLoading={isLoadingFields}
+              locked={isSla}
               pickFields={pickFields}
               showErrors={showErrors}
               synced={mapped}
@@ -468,14 +486,13 @@ export default function TableWizard({
   )
 }
 
-// ── Columns & mapping ───────────────────────────────────────────────────────
-
 function ColumnsStep({
   allowAdd,
   columns,
   excluded,
   fields,
   isLoading,
+  locked,
   pickFields,
   showErrors,
   synced,
@@ -489,6 +506,8 @@ function ColumnsStep({
   excluded: Set<string>
   fields: DataTableSourceField[]
   isLoading: boolean
+  /** SLA tables: the columns can be seen but not renamed, retyped, moved or removed. */
+  locked: boolean
   /** Connection source: tick the fields to keep; no add, delete, mapping or required. */
   pickFields: boolean
   showErrors: boolean
@@ -609,12 +628,14 @@ function ColumnsStep({
                   : t`${columnCount} columns`}
             </span>
           </div>
-          <p className='truncate text-13 text-gray-11'>
-            {pickFields
-              ? t`Untick the fields you don't need. Drag to reorder.`
-              : synced
-                ? t`Map each column to a source field. Drag to reorder.`
-                : t`Add the table's columns. Drag to reorder.`}
+          <p className='text-13 text-gray-11'>
+            {locked
+              ? t`Ready-made for time limit rules, so they can't be changed. Add the rules as entries after you create the table.`
+              : pickFields
+                ? t`Untick the fields you don't need. Drag to reorder.`
+                : synced
+                  ? t`Map each column to a source field. Drag to reorder.`
+                  : t`Add the table's columns. Drag to reorder.`}
           </p>
         </div>
         <div className='ml-auto flex shrink-0 items-center gap-2'>
@@ -679,7 +700,7 @@ function ColumnsStep({
               {columns.map((column, index) => (
                 <SortableItem
                   className='items-start bg-surface py-2 pr-3 pl-1 transition-colors hover:bg-gray-2'
-                  handlerClassName='mt-1'
+                  handlerClassName={locked ? 'invisible mt-1' : 'mt-1'}
                   handlerPosition='before'
                   id={ids[index]}
                   key={ids[index]}
@@ -715,6 +736,7 @@ function ColumnsStep({
                   >
                     <div className={`grid min-w-0 items-center gap-3 ${grid}`}>
                       <InputText
+                        disabled={locked}
                         placeholder={t`e.g. PO Number`}
                         value={column.label}
                         error={
@@ -747,6 +769,7 @@ function ColumnsStep({
                         />
                       ) : null}
                       <InputSelect
+                        disabled={locked}
                         options={typeOptions}
                         leftSection={
                           <Icon
@@ -765,7 +788,7 @@ function ColumnsStep({
                           })
                         }
                       />
-                      {pickFields ? null : (
+                      {pickFields || locked ? null : (
                         <>
                           <IconButton
                             ariaLabel={t`Remove column`}
@@ -784,6 +807,7 @@ function ColumnsStep({
                     {column.type === 'TABLE' && isOn(column) ? (
                       <TableInnerColumns
                         column={column}
+                        locked={locked}
                         synced={synced}
                         subFields={
                           fields.find(
@@ -813,6 +837,8 @@ function ColumnsStep({
     </>
   )
 }
+
+// ── Columns & mapping ───────────────────────────────────────────────────────
 
 // ── Access ──────────────────────────────────────────────────────────────────
 

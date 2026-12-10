@@ -101,9 +101,9 @@ const CONFIGURATION_SETTINGS_KEYS = [
   'portal-configuration',
   'report-builder',
   'agent-builder',
+  'tables',
   'pdf-templates',
   'delegation',
-  'tables',
 ]
 
 const ACCESS_SETTINGS_KEYS = [
@@ -455,6 +455,12 @@ function SettingsLanding({
         title: t`Agent Builder`,
       },
       {
+        description: t`Build lookup tables by hand or sync them from OneDrive or QuickBooks for use in forms.`,
+        icon: Table2,
+        key: 'tables',
+        title: t`Tables`,
+      },
+      {
         description: t`Design quote, invoice and letter templates for workflow documents.`,
         icon: FileStack,
         key: 'pdf-templates',
@@ -466,12 +472,6 @@ function SettingsLanding({
         icon: UserRoundCog,
         key: 'delegation',
         title: t`Delegation`,
-      },
-      {
-        description: t`Build lookup tables by hand or sync them from OneDrive or QuickBooks for use in forms.`,
-        icon: Table2,
-        key: 'tables',
-        title: t`Tables`,
       },
       {
         description: t`Add, edit, and manage platform users. Configure authentication and assign roles.`,

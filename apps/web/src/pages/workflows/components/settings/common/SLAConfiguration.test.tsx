@@ -42,6 +42,7 @@ vi.mock('@/api/form/queries', () => ({
             {
               id: 'req',
               label: 'Request Type',
+              type: 'SINGLE_SELECT',
               settings: {
                 specific: {
                   customOptions: 'Support,Other',
@@ -49,7 +50,6 @@ vi.mock('@/api/form/queries', () => ({
                   separateOptionsUsing: 'COMMA',
                 },
               },
-              type: 'SINGLE_SELECT',
             },
           ]
         : [
@@ -62,6 +62,22 @@ vi.mock('@/api/form/queries', () => ({
   getSlaFormsQueryOptions: () => ({
     queryKey: ['sla-forms'],
     queryFn: async () => [{ id: 'm1', name: 'SLA Master' }],
+  }),
+}))
+vi.mock('@/api/v6/dataTables', () => ({
+  listDataTableRows: async () => ({
+    items: [{ id: 'row1', values: { policy_name: 'Gold', sla_steps: [] } }],
+    total: 1,
+  }),
+  listDataTables: async () => [
+    { id: 't9', name: 'SLA rules', sourceType: 'SLA' },
+    { id: 't8', name: 'Vendors', sourceType: 'MANUAL' },
+  ],
+  getDataTable: async () => ({
+    columns: [
+      { key: 'policy_name', label: 'Policy Name', type: 'TEXT' },
+      { columns: [], key: 'sla_steps', label: 'SLA Steps', type: 'TABLE' },
+    ],
   }),
 }))
 vi.mock('@/api/form/form', () => ({
@@ -189,7 +205,7 @@ describe('Advanced SLA entries', () => {
   it('adds and removes entries, each with its own Notify and Escalate', async () => {
     render(<Harness initial={advanced()} />)
     expect(
-      await screen.findByText('Which form has your time limit rules?'),
+      await screen.findByText('Where are your time limit rules?'),
     ).toBeTruthy()
     expect(screen.queryByText('Entry Display Field')).toBeNull()
     expect(screen.getByText('SLA Rules & Entries')).toBeTruthy()
@@ -321,8 +337,26 @@ describe('Advanced SLA entries', () => {
     expect(await screen.findByText('Move to the chosen group')).toBeTruthy()
   }, 20000)
 
+  it('lists SLA tables next to SLA forms, and their rows as rules', async () => {
+    render(
+      <Harness
+        initial={{ ...advanced(), masterEntries: [], slaMasterId: null }}
+      />,
+    )
+    fireEvent.click(await screen.findByText('Select an SLA form or table...'))
+    expect(await screen.findByText('SLA Master')).toBeTruthy()
+    expect(screen.queryByText('Vendors')).toBeNull()
+    fireEvent.click(await screen.findByText('SLA rules'))
+    expect(latest?.slaMasterId).toBe('table:t9')
+
+    fireEvent.click(await screen.findByText('Choose a time limit rule...'))
+    fireEvent.click(await screen.findByText('Gold'))
+    expect(latest?.masterEntries?.[0].entryId).toBe('row1')
+    expect(latest?.masterFieldId).toBe('policy_name')
+  })
+
   it('says when the master form has no time field for this SLA', async () => {
     render(<Harness initial={advanced()} />)
-    expect(await screen.findByText(/has no Response Type field/)).toBeTruthy()
+    expect(await screen.findByText(/have no Response Type field/)).toBeTruthy()
   })
 })

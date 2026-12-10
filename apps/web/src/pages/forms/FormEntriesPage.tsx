@@ -49,7 +49,6 @@ import Tabs from '@/components/base/tabs/Tabs'
 import showToast from '@/components/base/toast/showToast'
 import BarcodeScannerPanel from '@/components/common/barcode-scanner/BarcodeScannerPanel'
 import CustomFilter from '@/components/common/CustomFilter'
-import FormTypeBadge from '@/components/common/FormTypeBadge'
 import CalculatedFieldInput from '@/pages/form-builder/components/common/CalculatedFieldInput'
 import {
   LegacyInlineFieldRenderer,
@@ -3695,9 +3694,6 @@ const FormEntriesPage = () => {
         </div>
 
         <div className='ml-auto flex items-center gap-2 py-2'>
-          {formType && formType !== 'ITEM' ? (
-            <FormTypeBadge type={formType} />
-          ) : null}
           {canAddEntries && (
             <>
               <Button

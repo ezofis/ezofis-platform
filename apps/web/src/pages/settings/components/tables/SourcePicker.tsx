@@ -32,6 +32,7 @@ import {
 import cn from '@/utils/cn'
 import {
   emptySource,
+  isByHandSource,
   PROVIDER_ICONS,
   SOURCE_META,
   SYNC_INTERVALS,
@@ -49,7 +50,7 @@ export const useDataTableProviders = () =>
 export const sourceMissing = (
   source: DataTableSource,
 ): MessageDescriptor | null => {
-  if (source.type === 'MANUAL') return null
+  if (isByHandSource(source.type)) return null
   // A Google Sheet can be read through its share link, with no connection.
   if (source.type === 'GOOGLE_SHEETS')
     return source.filePath ? null : msg`Paste the link of the Google Sheet.`
@@ -83,7 +84,7 @@ export default function SourcePicker({
 }) {
   const { i18n, t } = useLingui()
   const providersQuery = useDataTableProviders()
-  const isManual = source.type === 'MANUAL'
+  const isManual = isByHandSource(source.type)
   const isFile = FILE_SOURCES.includes(source.type)
   const provider = providersQuery.data?.find((p) => p.code === source.type)
 
@@ -229,7 +230,7 @@ export default function SourcePicker({
     onChange({
       ...emptySource(),
       entity: entities[0]?.id ?? null,
-      syncIntervalMinutes: code === 'MANUAL' || !showSchedule ? 0 : 1440,
+      syncIntervalMinutes: isByHandSource(code) || !showSchedule ? 0 : 1440,
       type: code as DataTableSourceType,
     })
 
@@ -248,6 +249,13 @@ export default function SourcePicker({
             description: i18n._(SOURCE_META.MANUAL.description),
             entities: [],
             name: i18n._(SOURCE_META.MANUAL.label),
+          },
+          {
+            available: true,
+            code: 'SLA',
+            description: i18n._(SOURCE_META.SLA.description),
+            entities: [],
+            name: i18n._(SOURCE_META.SLA.label),
           },
         ]
       : []),
@@ -300,7 +308,7 @@ export default function SourcePicker({
               // selected card is shown in the primary colour.
               const connected =
                 selected &&
-                (card.code === 'MANUAL' ||
+                (isByHandSource(card.code) ||
                   card.code === 'UPLOAD' ||
                   (card.code === 'GOOGLE_SHEETS' && sheetsByLink
                     ? Boolean(source.filePath)
@@ -336,8 +344,8 @@ export default function SourcePicker({
                       name={
                         card.code === 'UPLOAD'
                           ? 'vscode-icons:file-type-excel'
-                          : card.code === 'MANUAL'
-                            ? SOURCE_META.MANUAL.icon
+                          : isByHandSource(card.code)
+                            ? SOURCE_META[card.code as 'MANUAL' | 'SLA'].icon
                             : PROVIDER_ICONS[card.code] || 'lucide:plug'
                       }
                     />

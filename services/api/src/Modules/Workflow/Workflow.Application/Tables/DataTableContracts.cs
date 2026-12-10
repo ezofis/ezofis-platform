@@ -69,6 +69,12 @@ public static class DataTableSourceTypes
     public const string QuickBooks = "QUICKBOOKS";
     public const string SapXsuaa = "SAP_XSUAA";
 
+    /// <summary>
+    /// SLA rules: filled by hand with the SLA form's columns; a workflow's SLA can read its rows
+    /// (see <see cref="SlaDataTable"/>).
+    /// </summary>
+    public const string Sla = "SLA";
+
     /// <summary>A Google Sheet, read through its link; handled like an Excel/CSV file (first tab).</summary>
     public const string GoogleSheets = "GOOGLE_SHEETS";
 
@@ -76,14 +82,56 @@ public static class DataTableSourceTypes
     public static readonly string[] FileSources = [OneDrive, Dropbox, GoogleSheets];
 
     /// <summary>Every source a table can sync or import from today.</summary>
-    public static readonly string[] Supported = [Manual, OneDrive, Dropbox, GoogleSheets, QuickBooks, SapXsuaa];
+    public static readonly string[] Supported = [Manual, Sla, OneDrive, Dropbox, GoogleSheets, QuickBooks, SapXsuaa];
 
     public static bool IsFile(string? sourceType) =>
         FileSources.Contains(sourceType?.ToUpperInvariant());
 
     public static bool IsSynced(string? sourceType) =>
         !string.IsNullOrWhiteSpace(sourceType)
-        && !string.Equals(sourceType, Manual, StringComparison.OrdinalIgnoreCase);
+        && !IsByHand(sourceType);
+
+    /// <summary>Rows are typed in or imported; there is no source to read.</summary>
+    public static bool IsByHand(string? sourceType) =>
+        string.Equals(sourceType, Manual, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(sourceType, Sla, StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>
+/// An SLA table as a workflow's SLA rules. Workflows save the table as <c>table:{id}</c> in slaMasterId,
+/// where an SLA form's id would be; each row is a rule, as each form entry is.
+/// </summary>
+public static class SlaDataTable
+{
+    public const string IdPrefix = "table:";
+
+    /// <summary>The table id when a saved slaMasterId names a table; false for a form id.</summary>
+    public static bool TryParse(string? slaMasterId, out Guid tableId)
+    {
+        tableId = Guid.Empty;
+        var text = slaMasterId?.Trim();
+        return text != null
+            && text.StartsWith(IdPrefix, StringComparison.OrdinalIgnoreCase)
+            && Guid.TryParse(text[IdPrefix.Length..], out tableId);
+    }
+
+    /// <summary>The columns an SLA needs (found by name when it runs) that the table does not have.</summary>
+    public static IReadOnlyList<string> MissingColumns(IReadOnlyList<DataTableColumnDto> columns)
+    {
+        bool Has(IEnumerable<DataTableColumnDto> list, string label) => list.Any(c =>
+            Workflows.WorkflowSlaMasterEntry.NormalizeLabel(c.Label) == Workflows.WorkflowSlaMasterEntry.NormalizeLabel(label));
+
+        var missing = new List<string>();
+        if (!Has(columns, "Policy Name"))
+            missing.Add("Policy Name");
+        var steps = columns.Where(c => c.Type == "TABLE"
+            && Has([c], Workflows.WorkflowSlaMasterEntry.SlaSteps)).SelectMany(c => c.Columns ?? []).ToList();
+        if (steps.Count == 0)
+            missing.Add(Workflows.WorkflowSlaMasterEntry.SlaSteps);
+        else
+            missing.AddRange(new[] { "After", "Time unit" }.Where(label => !Has(steps, label)));
+        return missing;
+    }
 }
 
 /// <summary>

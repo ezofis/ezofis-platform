@@ -42,6 +42,7 @@ import { formatDatetime } from '@/utils/dayjs'
 import SettingsPageHeader from '../SettingsPageHeader'
 import ImportPanel from './ImportPanel'
 import NestedRowsField from './NestedRowsField'
+import SlaStepsField, { slaStepsProblem } from './SlaStepsField'
 import {
   DATA_TABLES_KEY,
   isSyncedSource,
@@ -200,8 +201,8 @@ export default function TableEntries({
       showToast({
         message:
           deletingIds.length === 1
-            ? t`Row deleted`
-            : t`${deletedCount} rows deleted`,
+            ? t`Entry deleted`
+            : t`${deletedCount} entries deleted`,
         variant: 'success',
       })
       setDeletingIds([])
@@ -210,7 +211,7 @@ export default function TableEntries({
         message:
           error instanceof Error
             ? error.message
-            : t`Could not delete the rows.`,
+            : t`Could not delete the entries.`,
         variant: 'error',
       })
     } finally {
@@ -308,7 +309,7 @@ export default function TableEntries({
                     width={180}
                     target={
                       <IconButton
-                        ariaLabel={t`Row actions`}
+                        ariaLabel={t`Entry actions`}
                         color='gray'
                         icon='lucide:more-vertical'
                         size='md'
@@ -319,7 +320,7 @@ export default function TableEntries({
                     {permissions?.canEdit ? (
                       <MenuItem
                         icon='lucide:pencil'
-                        label={t`Edit row`}
+                        label={t`Edit entry`}
                         onClick={() => setEditing({ row: row.__row })}
                       />
                     ) : null}
@@ -327,7 +328,7 @@ export default function TableEntries({
                       <MenuItem
                         icon='lucide:trash-2'
                         iconClass='text-red-11'
-                        label={t`Delete row`}
+                        label={t`Delete entry`}
                         onClick={() => setDeletingIds([row.__row.id])}
                       />
                     ) : null}
@@ -402,6 +403,7 @@ export default function TableEntries({
     return (
       <RowEditor
         columns={model.columns}
+        isSla={model.source.type === 'SLA'}
         key={editing.row?.id ?? 'new'}
         row={editing.row}
         tableId={tableId}
@@ -450,7 +452,7 @@ export default function TableEntries({
                 onClick={onEdit}
               />
             ) : null}
-            {permissions?.canAdd ? (
+            {permissions?.canAdd && model?.source.type !== 'SLA' ? (
               <Button
                 color='gray'
                 icon='lucide:download'
@@ -465,7 +467,7 @@ export default function TableEntries({
             {permissions?.canAdd ? (
               <Button
                 icon='lucide:plus'
-                label={t`Add row`}
+                label={t`Add entry`}
                 onClick={() => setEditing({ row: null })}
               />
             ) : null}
@@ -571,7 +573,7 @@ export default function TableEntries({
           <CustomFilter
             activeFilters={{}}
             filters={[]}
-            searchPlaceholder={t`Search rows...`}
+            searchPlaceholder={t`Search entries...`}
             searchQuery={search}
             showReset={Boolean(search)}
             trailingActions={
@@ -579,7 +581,7 @@ export default function TableEntries({
                 exportName={model?.name || 'table'}
                 isRefreshing={rowsQuery.isFetching}
                 loadAllRows={loadAllRows}
-                refreshLabel={t`Refresh rows`}
+                refreshLabel={t`Refresh entries`}
                 rowSize={rowSize}
                 table={table}
                 onRefresh={() => void refreshAll()}
@@ -602,7 +604,7 @@ export default function TableEntries({
           <div className='min-h-0 flex-1 overflow-hidden'>
             <DataTable
               emptyIcon='lucide:rows-3'
-              emptyTitle={t`No rows yet`}
+              emptyTitle={t`No entries yet`}
               hideActionBar={true}
               hideFilters={true}
               hideGrouping={true}
@@ -631,10 +633,10 @@ export default function TableEntries({
               }
               emptyDescription={
                 synced
-                  ? t`Nothing came from the source yet. Click Sync now, or add a row.`
+                  ? t`Nothing came from the source yet. Click Sync now, or add an entry.`
                   : permissions?.canAdd
-                    ? t`Add the first row to start using this table.`
-                    : t`This table has no rows yet.`
+                    ? t`Add the first entry to start using this table.`
+                    : t`This table has no entries yet.`
               }
               onEmptyPrimaryAction={
                 permissions?.canAdd
@@ -646,7 +648,7 @@ export default function TableEntries({
           </div>
           <Pagination
             className='mt-4 shrink-0'
-            itemLabel={t`Rows`}
+            itemLabel={t`Entries`}
             page={page}
             pageSize={pageSize}
             showPageNumbers={false}
@@ -665,12 +667,12 @@ export default function TableEntries({
         confirmLabel={t`Yes, Delete`}
         isConfirming={isDeleting}
         opened={deletingIds.length > 0}
-        title={t`Delete Rows`}
+        title={t`Delete Entries`}
         variant='danger'
         description={
           deletingIds.length === 1
-            ? t`Delete this row? This can't be undone.`
-            : t`Delete ${deletedCount} rows? This can't be undone.`
+            ? t`Delete this entry? This can't be undone.`
+            : t`Delete ${deletedCount} entries? This can't be undone.`
         }
         onCancel={() => setDeletingIds([])}
         onConfirm={() => void handleDelete()}
@@ -681,6 +683,7 @@ export default function TableEntries({
 
 function RowEditor({
   columns,
+  isSla,
   row,
   tableId,
   tableName,
@@ -689,6 +692,8 @@ function RowEditor({
   onSaved,
 }: {
   columns: DataTableModel['columns']
+  /** The SLA Steps column gets the SLA step editor. */
+  isSla: boolean
   row: DataTableRow | null
   tableId: string
   tableName: string
@@ -696,7 +701,7 @@ function RowEditor({
   onCancel: () => void
   onSaved: () => Promise<void> | void
 }) {
-  const { t } = useLingui()
+  const { i18n, t } = useLingui()
   const [values, setValues] = useState<Record<string, DataTableRowValue>>(
     () => ({ ...(row?.values || {}) }),
   )
@@ -725,19 +730,27 @@ function RowEditor({
       })
       return
     }
+    const stepsProblem = isSla
+      ? slaStepsProblem(toNestedRows(values.sla_steps))
+      : null
+    if (stepsProblem) {
+      setShowErrors(true)
+      showToast({ message: i18n._(stepsProblem), variant: 'error' })
+      return
+    }
     setIsSaving(true)
     try {
       if (row) await updateDataTableRow(tableId, row.id, values)
       else await addDataTableRow(tableId, values)
       showToast({
-        message: row ? t`Row saved` : t`Row added`,
+        message: row ? t`Entry saved` : t`Entry added`,
         variant: 'success',
       })
       await onSaved()
     } catch (error) {
       showToast({
         message:
-          error instanceof Error ? error.message : t`Could not save the row.`,
+          error instanceof Error ? error.message : t`Could not save the entry.`,
         variant: 'error',
       })
     } finally {
@@ -759,8 +772,8 @@ function RowEditor({
               onClick={onCancel}
             />
             <Button
-              icon={row ? 'lucide:check' : 'lucide:plus'}
-              label={row ? t`Save row` : t`Add row`}
+              icon='lucide:check'
+              label={t`Save`}
               loading={isSaving}
               onClick={() => void handleSave()}
             />
@@ -769,7 +782,7 @@ function RowEditor({
         leading={
           <div className='flex min-w-0 items-center gap-3'>
             <IconButton
-              ariaLabel={t`Back to rows`}
+              ariaLabel={t`Back to entries`}
               color='gray'
               icon='lucide:arrow-left'
               variant='ghost'
@@ -777,7 +790,7 @@ function RowEditor({
             />
             <div className='min-w-0'>
               <p className='truncate text-15 font-semibold text-gray-12'>
-                {row ? t`Edit row` : t`Add row`}
+                {row ? t`Edit entry` : t`Add entry`}
               </p>
               <p className='truncate text-12 text-gray-11'>{tableName}</p>
             </div>
@@ -793,6 +806,18 @@ function RowEditor({
               showErrors && missing.some((item) => item.key === column.key)
                 ? t`Required`
                 : ''
+            if (isSla && column.key === 'sla_steps') {
+              return (
+                <SlaStepsField
+                  key={column.key}
+                  rows={toNestedRows(value)}
+                  showErrors={showErrors}
+                  onChange={(next) =>
+                    setValues((prev) => ({ ...prev, [column.key]: next }))
+                  }
+                />
+              )
+            }
             if (column.type === 'TABLE') {
               return (
                 <NestedRowsField

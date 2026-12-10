@@ -151,6 +151,7 @@ export type DataTableSourceType =
   | 'ONEDRIVE'
   | 'QUICKBOOKS'
   | 'SAP_XSUAA'
+  | 'SLA'
 
 /** File sources hold Excel/CSV files; the rest return business records. */
 export const FILE_SOURCES: DataTableSourceType[] = [

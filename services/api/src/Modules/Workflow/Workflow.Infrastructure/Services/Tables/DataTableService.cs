@@ -473,7 +473,7 @@ public sealed partial class DataTableService : IDataTableService
         ImportCoreAsync(tenantId, caller, id, request.Mapping, request.Mode, async ct =>
         {
             var source = NormalizeSource(request.Source);
-            if (source.Type == DataTableSourceTypes.Manual)
+            if (DataTableSourceTypes.IsByHand(source.Type))
                 throw new ArgumentException("Choose a connection to import from.");
             return await ReadSourceAsync(source, ct);
         }, cancellationToken);
@@ -1040,8 +1040,10 @@ public sealed partial class DataTableService : IDataTableService
                 type == "TABLE" ? NormalizeInnerColumns(label, c.Columns) : null));
         }
 
-        if (columns.Count == 0 && source.Type == DataTableSourceTypes.Manual)
+        if (columns.Count == 0 && DataTableSourceTypes.IsByHand(source.Type))
             throw new ArgumentException("Add at least one column.");
+        if (source.Type == DataTableSourceTypes.Sla && SlaDataTable.MissingColumns(columns) is { Count: > 0 } missing)
+            throw new ArgumentException($"An SLA table needs these columns: {string.Join(", ", missing)}.");
 
         return (columns, source);
     }
@@ -1074,7 +1076,7 @@ public sealed partial class DataTableService : IDataTableService
         var type = (source?.Type ?? DataTableSourceTypes.Manual).Trim().ToUpperInvariant();
         if (!DataTableSourceTypes.Supported.Contains(type))
             throw new ArgumentException("Tables can't read from this connection yet.");
-        if (type == DataTableSourceTypes.Manual)
+        if (DataTableSourceTypes.IsByHand(type))
             return new DataTableSourceDto(type, null, null, null, null, 0, DataTableSyncModes.Replace);
         // A Google Sheet shared by link needs no connection.
         var connectorId = source!.ConnectorId == Guid.Empty ? null : source.ConnectorId;

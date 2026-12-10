@@ -1,12 +1,17 @@
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import type {
+  DataTableColumn,
   DataTableColumnType,
   DataTableNestedRows,
   DataTableSource,
   DataTableSourceType,
 } from '@/api/v6/dataTables'
 import Badge, { type BadgeColor } from '@/components/base/Badge'
+import {
+  buildSlaStepColumns,
+  SLA_STEPS_LABEL,
+} from '@/pages/forms/utils/slaForm'
 
 export const DATA_TABLES_KEY = ['data-tables']
 
@@ -54,6 +59,12 @@ export const SOURCE_META: Record<
     description: msg`Sync purchase orders from SAP BTP.`,
     icon: 'logos:sap',
     label: msg`SAP BTP`,
+  },
+  SLA: {
+    color: 'orange',
+    description: msg`Time limit rules for your workflows. The columns are ready-made; each row is one rule.`,
+    icon: 'lucide:timer',
+    label: msg`SLA`,
   },
 }
 
@@ -217,7 +228,37 @@ export const emptySource = (): DataTableSource => ({
 })
 
 export const isSyncedSource = (type?: DataTableSourceType | string) =>
-  Boolean(type) && type !== 'MANUAL'
+  Boolean(type) && !isByHandSource(type)
+
+/** Rows are typed in: no connection, no sync. */
+export const isByHandSource = (type?: DataTableSourceType | string) =>
+  type === 'MANUAL' || type === 'SLA'
+
+/**
+ * An SLA table has the SLA form's columns. The API finds them by label when an
+ * SLA runs, so labels are not translated and the wizard keeps them fixed.
+ */
+export const slaTableColumns = (): DataTableColumn[] => [
+  { key: 'policy_name', label: 'Policy Name', required: true, type: 'TEXT' },
+  {
+    key: 'description',
+    label: 'Description',
+    required: false,
+    type: 'LONG_TEXT',
+  },
+  {
+    columns: buildSlaStepColumns().map((column) => ({
+      key: column.id,
+      label: column.label,
+      required: false,
+      type: column.type === 'NUMBER' ? ('NUMBER' as const) : ('TEXT' as const),
+    })),
+    key: 'sla_steps',
+    label: SLA_STEPS_LABEL,
+    required: true,
+    type: 'TABLE',
+  },
+]
 
 /**
  * Best source field for a column: same name ignoring case, spaces and
