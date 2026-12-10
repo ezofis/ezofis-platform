@@ -1,3 +1,4 @@
+using SaaSApp.Workflow.Application.Forms;
 using System.Text.Json;
 using MediatR;
 using Microsoft.Extensions.Logging;
@@ -32,6 +33,7 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
     private readonly IWorkflowDynamicAssigneeService _dynamicAssignees;
     private readonly IWorkflowJsonStorageService? _workflowJson;
     private readonly IWorkflowInstanceFormStore? _instanceForms;
+    private readonly IFormJsonStorageService? _formJsons;
     private readonly ILogger<StartWorkflowCommandHandler> _logger;
 
     public StartWorkflowCommandHandler(
@@ -57,10 +59,12 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
         IAgentJobClient? agentJobClient = null,
         SaaSApp.SharedKernel.Billing.ICreditGate? creditGate = null,
         IWorkflowJsonStorageService? workflowJson = null,
-        IWorkflowInstanceFormStore? instanceForms = null)
+        IWorkflowInstanceFormStore? instanceForms = null,
+        IFormJsonStorageService? formJsons = null)
     {
         _workflowJson = workflowJson;
         _instanceForms = instanceForms;
+        _formJsons = formJsons;
         _creditGate = creditGate;
         _dynamicAssignees = dynamicAssignees;
         _repository = repository;
@@ -135,6 +139,15 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
             workflow.Steps.OrderBy(s => s.Order).ToList(),
             request.FormDataFields,
             cancellationToken);
+
+        // Times limited to "Between two other Time fields" (e.g. a shift window).
+        if (_formJsons != null && !string.IsNullOrWhiteSpace(workflow.FormId) && request.FormDataFields is { Count: > 0 })
+        {
+            var timeError = FormTimeRangeRules.FindViolation(
+                await _formJsons.GetFormJsonAsync(workflow.FormId, cancellationToken), request.FormDataFields);
+            if (timeError != null)
+                throw new WorkflowDynamicAssignmentException(timeError);
+        }
 
         var ticketNumber = await _ticketNumbers.AllocateNextAsync(
             workflow.Id, request.FormDataFields, workflow.FormId, cancellationToken);

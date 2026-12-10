@@ -35,7 +35,14 @@ export default function McpSection({
         className,
       )}
     >
-      <header className='flex flex-wrap items-start justify-between gap-2 px-4 py-3'>
+      {/* A flush card holds a table, whose first and last cells are padded 24px: the heading lines up with them. */}
+      <header
+        className={cn(
+          // Buttons centred on the title and description together, like the steps.
+          'flex flex-wrap items-center justify-between gap-2 py-3',
+          flush ? 'px-6' : 'px-4',
+        )}
+      >
         <div className='min-w-0'>
           <h2 className='text-14 font-semibold text-gray-12'>{title}</h2>
           {description ? (

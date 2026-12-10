@@ -46,7 +46,7 @@ export default function ConnectedApps() {
       flush
     >
       {apps.data.length === 0 ? (
-        <p className='px-4 py-3 text-13 text-gray-10'>{t`You have no connected apps.`}</p>
+        <p className='px-6 py-3 text-13 text-gray-10'>{t`You have no connected apps.`}</p>
       ) : (
         <div className='overflow-x-auto'>
           <Table data-testid='oauth-connected-apps'>

@@ -64,14 +64,14 @@ export default function McpConnectFlow() {
               role='radio'
               type='button'
               className={cn(
-                'flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-all duration-200 active:scale-[0.99]',
+                'group flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-all duration-200 hover:-translate-y-px hover:shadow-md active:translate-y-0 active:scale-[0.99]',
                 client === a.id
                   ? 'border-primary-9 bg-primary-2 shadow-sm ring-1 ring-primary-9/30'
                   : 'border-gray-4 bg-surface hover:border-primary-5',
               )}
               onClick={() => setClient(a.id)}
             >
-              <span className='flex size-9 shrink-0 items-center justify-center rounded-md border border-gray-4 bg-white'>
+              <span className='flex size-9 shrink-0 items-center justify-center rounded-md border border-gray-4 bg-white transition-transform duration-200 group-hover:scale-110'>
                 <Icon className='size-5' name={a.icon} />
               </span>
               <span className='min-w-0'>
