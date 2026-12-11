@@ -9,6 +9,7 @@ import {
   type OutputField,
   type OutputFieldType,
 } from '@/api/v6/agentOutputFields'
+import { readinessKey } from '@/api/v6/agentReadiness'
 import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
 import ConfirmDialog from '@/components/base/ConfirmDialog'
@@ -475,6 +476,8 @@ export function useFieldRows(slug: string, disabled = false) {
         void client.invalidateQueries({ queryKey: outputKey(slug) })
         void client.invalidateQueries({ queryKey: agentDraftKey(slug) })
         void client.invalidateQueries({ queryKey: agentHistoryKey(slug) })
+        void client.invalidateQueries({ queryKey: ['agents-overview'] })
+        void client.invalidateQueries({ queryKey: readinessKey(slug) })
       } catch (error) {
         refused.current = key
         setProblem(
