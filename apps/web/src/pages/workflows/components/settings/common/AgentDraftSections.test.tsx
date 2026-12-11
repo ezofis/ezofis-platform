@@ -482,6 +482,23 @@ describe('AgentVersionsPanel', () => {
     await waitFor(() => expect(onRollback).toHaveBeenCalledWith(3))
   })
 
+  it('drops the details of a draft once it has left the list', async () => {
+    const panel = (list: typeof versions) => (
+      <AgentVersionsPanel
+        loadDiff={() => Promise.resolve({ ...diff, changed: false })}
+        pendingDraft={list.length > versions.length}
+        versions={list}
+        onRollback={vi.fn()}
+      />
+    )
+    const draft = { id: 'v4', live: false, number: 4, state: 'draft' }
+    const { rerender } = renderWithProviders(panel([draft, ...versions]))
+    fireEvent.click(screen.getByTestId('agent-version-4'))
+    await screen.findByText('Discard draft')
+    rerender(panel(versions))
+    expect(screen.queryByText('Discard draft')).toBeNull()
+  })
+
   it('says when a version could not be loaded', async () => {
     renderWithProviders(
       <AgentVersionsPanel
