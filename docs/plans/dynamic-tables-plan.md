@@ -1,6 +1,6 @@
 # Dynamic tables for agents
 
-Status: plan, not built. Seth agreed the three points under "Agreed" on 2026-12-10.
+Status: plan agreed by Seth on 2026-12-10. Phase 1 is being built.
 
 ## Agreed
 
@@ -28,7 +28,7 @@ Status: plan, not built. Seth agreed the three points under "Agreed" on 2026-12-
 
 An agent asks for changes during a run. The platform applies them, through the same service and validation as a person's edit.
 
-Proposed rules (to confirm):
+Rules (agreed 2026-12-10):
 
 1. **Add and update only.** An agent never deletes rows.
 2. **Off by default.** Someone who manages the table allows each agent to write, in Settings > Tables.
@@ -38,6 +38,9 @@ Proposed rules (to confirm):
 6. **Optional approval.** Per agent and table, "a person approves changes" holds them until approved.
 7. **History.** Every change keeps the agent, run, old and new values, and can be undone. If a person changed the row in between, the agent's change is not applied and the run says so.
 8. **Limits.** A cap on changes per run.
+9. **Chat agents write too.** Nothing is written during the conversation. Changes are applied when the person submits the form they have reviewed. If chat is later opened to anonymous website visitors, their changes always need approval.
+
+A chat agent is known by `kind: chat` in its definition, set when it is created (Start from blank > Chat agent, or the Request assistant template).
 
 Synced tables are read-only for agents.
 
@@ -49,8 +52,7 @@ Each phase is its own pull request and is useful alone.
 2. **Reuse.** "Turn into a Dynamic table" on a Lookup, and "Copy from another agent" for field tables.
 3. **Write.** The rules above, starting with workflow runs.
 
-## Open questions
+## Decided
 
-- Are rules 1 to 8 right? In particular, should approval be on by default?
-- Should chat agents (conversational forms) write? The proposal is not in the first release, as the person typing may be anyone.
-- SLA tables drive workflow deadlines. The proposal is that agents may read them and not write them.
+- Approval is off by default.
+- SLA tables drive workflow deadlines: agents may read them and not write them.
