@@ -1,6 +1,6 @@
 {
   "$comment": "MCP tools of the Agent Builder (contract M0). Shape of an MCP tools/list result plus `_meta[\"ezofis/agent-builder\"]` with the HTTP route, route key, Agent Builder action and confirmation rule each tool maps to. The prose contract is mcp-tools.md in this folder; this file and that one change together.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "tools": [
     {
       "name": "agent_builder_status",
@@ -779,7 +779,7 @@
     {
       "name": "agent_section_get",
       "title": "Read one section",
-      "description": "One section: `{section, writable, etag, head, value}`. Readable also: knowledge, tables, tools, output.",
+      "description": "One section: `{section, writable, etag, head, value}`. Read-only: knowledge, tables, tools, records. output: `fields` ([{path, type, description, locked}]) plus the routing, display, inputs and full shape of the answer. limits: `{level, token_budget, levels}`. starter_update: whether EZOFIS has a newer starter agent, with its conflicts. chat: chat agents only (null otherwise).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -801,7 +801,11 @@
               "knowledge",
               "tables",
               "tools",
-              "output"
+              "output",
+              "records",
+              "limits",
+              "starter_update",
+              "chat"
             ]
           }
         },
@@ -834,7 +838,7 @@
     {
       "name": "agent_section_set",
       "title": "Save one section",
-      "description": "Replaces a whole section and saves a new version. instructions: a string; skills / rules: the whole list `[{name, mode: always|on_demand|example, enabled?, description?, body}]`; checks: the whole list of checks (builder form preferred, see agent_check_compile); formula_tools: the whole list. With the evaluation gate on the version stays a draft (`outcome: draft`); with the gate off it is LIVE at once, so the server asks for confirmation then. Unchanged content writes nothing (`outcome: unchanged`).",
+      "description": "Replaces a whole section and saves a new version. instructions: a string; skills / rules: the whole list `[{name, mode: always|on_demand|example, enabled?, description?, body}]`; checks: the whole list of checks (builder form preferred, see agent_check_compile); formula_tools: the whole list. output: `{fields: [{path, type: string|number|integer|boolean, description?, from?}]}`, the whole list of editable fields (read `output` first and send every field you keep; a field left out is removed). `group.name` is a field of the field table `group`; a new group name creates the table. `from` is the current path of a field being renamed. A field marked `locked` cannot be removed or change type. limits: `{level}`, one of the allowed levels (a higher level uses more AI credits per run). chat: `{max_follow_ups: 0-10}`, chat agents only. starter_update: `{take: [conflict paths]}`, takes the newer starter agent into a draft only, never live. With the evaluation gate on the version stays a draft (`outcome: draft`); with the gate off it is LIVE at once, so the server asks for confirmation then. Unchanged content writes nothing (`outcome: unchanged`).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -852,14 +856,19 @@
               "skills",
               "rules",
               "checks",
-              "formula_tools"
+              "formula_tools",
+              "output",
+              "limits",
+              "chat",
+              "starter_update"
             ]
           },
           "value": {
-            "description": "The new content: a string for instructions, a list for the other sections.",
+            "description": "The new content: a string for instructions; a list for skills, rules, checks and formula_tools; an object for output, limits, chat and starter_update.",
             "type": [
               "string",
-              "array"
+              "array",
+              "object"
             ]
           },
           "note": {
@@ -902,7 +911,7 @@
           "confirm": "when_save_is_live",
           "uses_model_tokens": false,
           "query_params": [],
-          "confirm_summary": "Save the {section} of {agent.name} straight to live: the evaluation gate is off for this agent, so the {agent.used_by.count} workflows that use it run the change at once.",
+          "confirm_summary": "Save the {section} of {agent.name}. The evaluation gate is off for this agent, so a saved change runs at once in the {agent.used_by.count} workflows that use it (a starter update stays a draft).",
           "confirm_facts": [
             {
               "as": "agent",
@@ -1148,7 +1157,7 @@
     {
       "name": "agent_rollback",
       "title": "Go back to an earlier version",
-      "description": "Re-publishes an earlier version as a NEW live version (history stays linear; not gated again because it passed before). Changes what every workflow using the agent runs. 409 `pending_draft_exists` while a draft is open unless `discard_pending_draft` is true (the draft is deleted). Needs confirmation.",
+      "description": "Re-publishes an earlier version as a NEW live version (history stays linear; not gated again because it passed before). Changes what every workflow using the agent runs. 409 `pending_draft_exists` while a draft is open unless `discard_pending_draft` is true: the draft is deleted with its Try it and evaluation runs. With `discard_pending_draft` and the live version as `version`, it only discards the draft: no new version is published and the live agent does not change. Needs confirmation.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1175,7 +1184,7 @@
           },
           "discard_pending_draft": {
             "type": "boolean",
-            "description": "Delete the open draft. Its edits are lost."
+            "description": "Delete the open draft. Its edits are lost. With the live version as `version`, nothing else happens."
           },
           "confirm": {
             "type": "string",
@@ -1206,7 +1215,7 @@
           "confirm": "always",
           "uses_model_tokens": false,
           "query_params": [],
-          "confirm_summary": "Make version {version} of {agent.name} live again as a new version. The {agent.used_by.count} workflows that use it run it at once.",
+          "confirm_summary": "Go back to version {version} of {agent.name} (live now: version {agent.live.number}). If {version} is already live, only the open draft is discarded; otherwise it becomes live again as a new version, which the {agent.used_by.count} workflows that use it run at once.",
           "confirm_facts": [
             {
               "as": "agent",
