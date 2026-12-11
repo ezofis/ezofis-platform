@@ -22,6 +22,8 @@ public sealed class LegacyWorkflowTransactionService : ILegacyWorkflowTransactio
     private readonly ITenantConnectionProvider _tenantConnection;
     private readonly ITenantProvider _tenantProvider;
     private readonly ILogger<LegacyWorkflowTransactionService> _logger;
+    private readonly ICurrentUserProvider? _currentUser;
+    private readonly IWorkflowFormCompletionGate? _formCompletionGate;
     private readonly IWorkflowTableCreator _workflowTableCreator;
     private readonly IWorkflowRepository _workflowRepository;
     private readonly IWorkflowLegacyMailboxSyncService _mailboxSync;
@@ -36,8 +38,12 @@ public sealed class LegacyWorkflowTransactionService : ILegacyWorkflowTransactio
         IWorkflowRepository workflowRepository,
         IWorkflowLegacyMailboxSyncService mailboxSync,
         IWorkflowTicketNumberService ticketNumbers,
-        ILogger<LegacyWorkflowTransactionService> logger)
+        ILogger<LegacyWorkflowTransactionService> logger,
+        ICurrentUserProvider? currentUser = null,
+        IWorkflowFormCompletionGate? formCompletionGate = null)
     {
+        _currentUser = currentUser;
+        _formCompletionGate = formCompletionGate;
         _httpClientFactory = httpClientFactory;
         _configuration = configuration;
         _tenantConnection = tenantConnection;
@@ -385,6 +391,30 @@ public sealed class LegacyWorkflowTransactionService : ILegacyWorkflowTransactio
             }
             workflowInstanceId = r.GetGuid(0);
             currentActivityId = r.IsDBNull(1) ? null : r.GetString(1);
+        }
+
+        // Stage option "Must complete" on a connected form, before the review is written.
+        if (_formCompletionGate != null && !string.IsNullOrWhiteSpace(currentActivityId))
+        {
+            var fields = body.TryGetProperty("formData", out var sentForm) && sentForm.ValueKind == JsonValueKind.Object
+                && sentForm.TryGetProperty("fields", out var sentFields) && sentFields.ValueKind == JsonValueKind.Object
+                    ? sentFields.GetRawText()
+                    : null;
+            var incomplete = await _formCompletionGate.GetIncompleteFormMessageAsync(
+                workflowId, workflowInstanceId, currentActivityId, review, _currentUser?.GetUserId() ?? Guid.Empty,
+                new WorkflowSubmittedForm(FormDataJson: fields), cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (incomplete != null)
+            {
+                var refused = JsonSerializer.Serialize(new V5ProcessResultDto
+                {
+                    RequestNo = incomplete,
+                    ProcessId = -1,
+                    WorkflowInstanceId = workflowInstanceId,
+                    TransactionId = FormatTransactionId(transactionRef.Guid),
+                    Log = incomplete
+                }, JsonCamel);
+                return (400, "application/json", refused);
+            }
         }
 
         var modifiedBy = createdBy;

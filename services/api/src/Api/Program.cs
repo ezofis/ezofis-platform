@@ -205,6 +205,7 @@ builder.Services.AddScoped<WorkflowAttachmentEditService>();
 builder.Services.AddScoped<IWorkflowAttachmentEditService>(sp => sp.GetRequiredService<WorkflowAttachmentEditService>());
 builder.Services.AddScoped<IWorkflowAttachmentSignService>(sp => sp.GetRequiredService<WorkflowAttachmentEditService>());
 builder.Services.AddScoped<SaaSApp.Workflow.Application.Contracts.IWorkflowAttachmentSignGate>(sp => sp.GetRequiredService<WorkflowAttachmentEditService>());
+builder.Services.AddScoped<SaaSApp.Workflow.Application.Contracts.IWorkflowFormCompletionGate, SaaSApp.Api.Services.Requests.WorkflowFormCompletionGate>();
 builder.Services.AddScoped<SaaSApp.Workflow.Application.Contracts.IWorkflowAttachmentPdfConversionService, WorkflowAttachmentPdfConversionService>();
 builder.Services.AddMemoryCache();
 // Data Protection keys (they encrypt authenticator secrets) live in the catalog database, under one fixed app name,
