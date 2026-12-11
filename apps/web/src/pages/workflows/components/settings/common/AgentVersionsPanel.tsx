@@ -24,7 +24,9 @@ export default function AgentVersionsPanel({
   onRollback,
 }: Props) {
   const { t } = useLingui()
-  const [picked, setPicked] = useState<AgentHistoryItem | null>(null)
+  const [pickedId, setPickedId] = useState<null | string>(null)
+  // Looked up each time: a discarded draft leaves the list, and its details go with it.
+  const picked = versions.find((v) => v.id === pickedId) ?? null
   const [diff, setDiff] = useState<AgentVersionDiff | null>(null)
   const [failed, setFailed] = useState(false)
   const [confirm, setConfirm] = useState(false)
@@ -43,7 +45,7 @@ export default function AgentVersionsPanel({
           : null
 
   const pick = async (v: AgentHistoryItem) => {
-    setPicked(v)
+    setPickedId(v.id)
     setDiff(null)
     setFailed(false)
     try {
