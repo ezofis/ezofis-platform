@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using SaaSApp.Api.Middleware;
 using SaaSApp.Api.Services.Mcp;
 using SaaSApp.Api.Services.OAuth;
+using SaaSApp.Api.Services.Playground;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Playground.Infrastructure;
 using SaaSApp.Security;
@@ -26,14 +27,17 @@ public sealed class OAuthConsentController : ControllerBase
     private readonly McpSettingsService _settings;
     private readonly ITenantProvider _tenant;
     private readonly ITenantConnectionProvider _connection;
+    private readonly IPlaygroundPlanGate _plans;
 
     public OAuthConsentController(
-        OAuthService oauth, McpSettingsService settings, ITenantProvider tenant, ITenantConnectionProvider connection)
+        OAuthService oauth, McpSettingsService settings, ITenantProvider tenant, ITenantConnectionProvider connection,
+        IPlaygroundPlanGate plans)
     {
         _oauth = oauth;
         _settings = settings;
         _tenant = tenant;
         _connection = connection;
+        _plans = plans;
     }
 
     /// <summary>What the consent page shows. Changes nothing.</summary>
@@ -51,6 +55,8 @@ public sealed class OAuthConsentController : ControllerBase
             return Error(new OAuthError("invalid_request", "Organization database could not be resolved."));
         var (settings, _) = await _settings.GetAsync(person.TenantId, connection, ct);
         var organization = await _settings.OrganizationAsync(person.TenantId, ct);
+        // A connection the key rules would refuse on every call is refused here, where the person can read why.
+        var plan = await _plans.GetAsync(person.TenantId, ct);
         // The lowest access decides whether the person may connect at all.
         var problem = await _settings.CheckKeyCreationAsync(
             person.TenantId, connection, person.Email, PlaygroundKeyScope.McpRead, null, ct);
@@ -68,7 +74,9 @@ public sealed class OAuthConsentController : ControllerBase
             email = person.Email,
             scopes,
             toolsets = settings.ToolsetsAllowed,
-            blocked = problem is null ? null : new { error = problem.Error, message = problem.Message }
+            blocked = !plan.KeysAllowed
+                ? new { error = PlaygroundKeyPlan.BlockedCode, message = plan.Blocked! }
+                : problem is null ? null : new { error = problem.Error, message = problem.Message }
         });
     }
 
@@ -83,6 +91,9 @@ public sealed class OAuthConsentController : ControllerBase
             return Error(checkedRequest.Error!);
         if (request.Decision != "approve")
             return Ok(new { redirect_url = _oauth.DenyRedirect(authorization) });
+        var plan = await _plans.GetAsync(person.TenantId, ct);
+        if (!plan.KeysAllowed)
+            return Error(new OAuthError(PlaygroundKeyPlan.BlockedCode, plan.Blocked!, StatusCodes.Status403Forbidden));
 
         var approved = await _oauth.ApproveAsync(
             authorization, person.TenantId, person.Email, request.GrantedScope ?? "", request.AcknowledgeNotice == true, ct);
