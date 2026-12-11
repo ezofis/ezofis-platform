@@ -154,7 +154,7 @@ class OcrEngineClient:
         )
         # An email saved under another name (e.g. "Sample Mail.pdf") cannot be opened as a PDF or OCR'd: read it as one.
         if bytes_look_like_eml(data):
-            logger.info("ocr_content_is_email", extra={"filename": name})
+            logger.info("ocr_content_is_email", extra={"file_name": name})
             return self._eml_result(data, name, source)
 
         qr_task = None
