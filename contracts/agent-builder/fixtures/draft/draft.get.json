@@ -50,6 +50,7 @@
     "checks",
     "formula_tools",
     "output",
+    "data_tables",
     "limits",
     "starter_update"
   ],
@@ -170,6 +171,7 @@
       "available": false,
       "changes": [],
       "conflicts": []
-    }
+    },
+    "data_tables": []
   }
 }

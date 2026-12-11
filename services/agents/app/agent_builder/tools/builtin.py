@@ -332,6 +332,9 @@ ALL_TOOLS.extend(VARIANT_TOOLS)
 from app.agent_builder.tools.records import RECORD_TOOLS  # noqa: E402  (find_record: the tenant's own master forms, read only)
 
 ALL_TOOLS.extend(RECORD_TOOLS)
+from app.agent_builder.tools.data_tables import DATA_TABLE_TOOLS  # noqa: E402  (find_rows: shared tables of Settings > Tables, read only)
+
+ALL_TOOLS.extend(DATA_TABLE_TOOLS)
 from app.agent_builder.tools.tickets import TICKET_TOOLS  # noqa: E402  (search_tickets: earlier tickets of a workflow, read only)
 
 ALL_TOOLS.extend(TICKET_TOOLS)

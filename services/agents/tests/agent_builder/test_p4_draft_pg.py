@@ -102,7 +102,7 @@ async def test_editor_view_has_every_section_and_an_etag(c, pool):
     assert v["etag"].startswith("v1-") and v["pending_draft"] is False and v["head"]["state"] == "published" and v["head"]["live"] is True
     assert v["save"] == {"evaluation_gate": False, "source": "server", "mode": "live", "tenant_value": None, "server_default": False,
                          "gate_off_for_agent": True, "gate_scope": "default"}
-    assert v["writable_sections"] == ["instructions", "skills", "rules", "checks", "formula_tools", "output", "limits", "starter_update"]
+    assert v["writable_sections"] == ["instructions", "skills", "rules", "checks", "formula_tools", "output", "data_tables", "limits", "starter_update"]
     s = v["sections"]
     assert s["instructions"]["text"] == "You qualify requests.\nBe brief."
     assert [x["name"] for x in s["skills"]] == ["tone", "edge-cases"] and s["skills"][1]["mode"] == "on_demand"
@@ -128,6 +128,47 @@ async def test_a_chat_agent_can_be_stored_and_has_chat_settings(c, pool):
     r = await put(c, "chat", {"max_follow_ups": 5}, v["etag"])
     assert r.status_code == 200, r.text
     assert (await view(c))["sections"]["chat"] == {"max_follow_ups": 5}
+
+
+async def make_shared_table(pool):
+    """The two tables the .NET API owns, as much of them as the agents service reads."""
+    table_id = "33333333-3333-3333-3333-333333333333"
+    await pool.execute(
+        "CREATE SCHEMA IF NOT EXISTS workflow;"
+        "CREATE TABLE IF NOT EXISTS workflow.data_tables (id uuid PRIMARY KEY, tenant_id uuid, name text, columns_json jsonb, is_deleted boolean DEFAULT false);"
+        "CREATE TABLE IF NOT EXISTS workflow.data_table_rows (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), table_id uuid, data jsonb, created_at_utc timestamptz DEFAULT now())")
+    await pool.execute("DELETE FROM workflow.data_table_rows")
+    await pool.execute("DELETE FROM workflow.data_tables")
+    await pool.execute("INSERT INTO workflow.data_tables (id, tenant_id, name, columns_json) VALUES ($1::uuid, $2::uuid, 'Price list', $3::jsonb)",
+                       table_id, A, json.dumps([{"key": "c1", "label": "Part", "type": "text"}]))
+    for part in ("A-1", "50% off", "B_2"):
+        await pool.execute("INSERT INTO workflow.data_table_rows (table_id, data) VALUES ($1::uuid, $2::jsonb)", table_id, json.dumps({"c1": part}))
+    return table_id
+
+
+async def test_a_shared_table_is_linked_by_an_administrator_and_read_as_it_is(c, pool):
+    from app.agent_builder.store.data_tables_repo import DataTablesRepository
+
+    await make_live(pool)
+    table_id = await make_shared_table(pool)
+    link = [{"name": "price_list", "table_id": table_id}]
+    refused = await put(c, "data_tables", link, (await view(c))["etag"], role="tenant_user", perms="view,edit")
+    assert refused.status_code == 422, refused.text
+    unknown = await put(c, "data_tables", [{"name": "gone", "table_id": "44444444-4444-4444-4444-444444444444"}], (await view(c))["etag"])
+    assert unknown.status_code == 422
+    saved = await put(c, "data_tables", link, (await view(c))["etag"])
+    assert saved.status_code == 200, saved.text
+    after = await view(c)
+    assert after["sections"]["data_tables"][0]["title"] == "Price list" and "find_rows" in after["sections"]["tools"]["enabled"]
+
+    shared = DataTablesRepository(AgentBuilderRepository(pool, A))
+    assert [r["c1"] for r in await shared.rows(table_id, [("c1", " a-1 ")], None, 5)] == ["A-1"]
+    assert [r["c1"] for r in await shared.rows(table_id, [], "50%", 5)] == ["50% off"]
+    assert [r["c1"] for r in await shared.rows(table_id, [], "_", 5)] == ["B_2"]
+    assert await DataTablesRepository(AgentBuilderRepository(pool, B)).table(table_id) is None
+
+    removed = await put(c, "data_tables", [], after["etag"])
+    assert removed.status_code == 200 and "find_rows" not in (await view(c))["sections"]["tools"]["enabled"]
 
 
 # ------------------------------------------------------------------------------------------------------------ concurrency

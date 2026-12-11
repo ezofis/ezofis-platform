@@ -132,6 +132,14 @@ def _find_record(f: StepFacts) -> str:
     return base
 
 
+def _find_rows(f: StepFacts) -> str:
+    table = f.arg("table")
+    base = f"Read the {table} table" if table else "Read a shared table"
+    if f.ok and f.response.get("found") is False:
+        return base + ": nothing found"
+    return base
+
+
 def _search_tickets(f: StepFacts) -> str:
     source = f.arg("source")
     match = f.args.get("match")
@@ -199,7 +207,7 @@ for _name, _fn in {
     "read_document": _read_document, "read_attachment": _read_document, "lookup": _lookup, "lookup_many": _lookup_many,
     "search_table": _search_table, "search_rules": _search_rules, "get_rule": _get_rule, "load_rule": _load_rule,
     "load_skill": _load_skill, "search_memory": _search_memory, "calculate": _calculate, "derive_variant": _derive_variant,
-    "submit_output": _submit_output, "find_record": _find_record, "search_tickets": _search_tickets,
+    "submit_output": _submit_output, "find_record": _find_record, "find_rows": _find_rows, "search_tickets": _search_tickets,
     "read_email": lambda f: "Read the email", "list_attachments": lambda f: "Listed the attachments",
     "detect_headings": lambda f: "Found the sections of the document", "read_form_fields": lambda f: "Read the form fields",
 }.items():

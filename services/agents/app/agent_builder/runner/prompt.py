@@ -125,6 +125,7 @@ def build_system_prompt(
         parts.append(head + "\n" + "\n".join(lines))
 
     res = [f"- {r.name} ({r.kind})" for r in definition.resources]
+    res += [f"- {t.name} (shared table, read with find_rows)" + (f": {t.description}" if t.description else "") for t in (definition.data_tables or [])]
     if res:
         parts.append("## Resources available through tools\n" + "\n".join(res))
 

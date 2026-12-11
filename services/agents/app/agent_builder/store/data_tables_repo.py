@@ -1,0 +1,79 @@
+"""Read-only access to the tenant's shared tables (Settings > Tables) for "Dynamic" tables linked to an agent.
+
+The .NET API owns ``workflow.data_tables`` / ``data_table_rows``; this only reads them, from the run's tenant database, always filtered by the
+run's tenant. Rows are read at the moment of the call and never copied into the agent. Table and column names are never put into SQL.
+"""
+from __future__ import annotations
+
+import json
+import uuid
+from typing import Any, Optional
+
+from fastapi import HTTPException
+
+MAX_ROWS = 20
+LINK_ROLES = ("staff", "tenant_admin")
+
+
+def require_admin_for_new_links(before: Optional[dict[str, Any]], after: dict[str, Any], role: str) -> None:
+    """Settings > Tables limits who sees a table and an agent run has no user, so only an administrator (who sees every table) may link one."""
+    def linked(definition: Optional[dict[str, Any]]) -> set[str]:
+        return {str(t.get("table_id") or "").lower() for t in ((definition or {}).get("data_tables") or [])}
+
+    if role not in LINK_ROLES and linked(after) - linked(before):
+        raise HTTPException(status_code=422, detail={"error": "invalid", "issues": [
+            {"path": "data_tables", "message": "Only an administrator can link a table from Settings > Tables to an agent."}]})
+
+
+def _json(value: Any, fallback: Any) -> Any:
+    if value is None:
+        return fallback
+    return json.loads(value) if isinstance(value, str) else value
+
+
+def _uuid(value: Any) -> Optional[str]:
+    try:
+        return str(uuid.UUID(str(value)))
+    except ValueError:
+        return None
+
+
+class DataTablesRepository:
+    def __init__(self, repo: Any):
+        self._pool = repo._pool  # noqa: SLF001 - same package, same tenant binding
+        self.tenant_id = repo.tenant_id
+
+    async def table(self, table_id: str) -> Optional[dict[str, Any]]:
+        """``{id, name, columns: [{key, label, type}]}`` or None (not this tenant's, deleted, or the tenant has no tables yet)."""
+        import asyncpg
+
+        tid = _uuid(table_id)
+        if tid is None:
+            return None
+        try:
+            rec = await self._pool.fetchrow(
+                "SELECT id, name, columns_json FROM workflow.data_tables WHERE id = $1::uuid AND tenant_id = $2::uuid AND is_deleted = false",
+                tid, self.tenant_id)
+        except (asyncpg.UndefinedTableError, asyncpg.InvalidSchemaNameError):
+            return None
+        if rec is None:
+            return None
+        columns = [{"key": c["key"], "label": c.get("label") or c["key"], "type": c.get("type")} for c in _json(rec["columns_json"], [])]
+        return {"id": str(rec["id"]), "name": rec["name"], "columns": columns}
+
+    async def rows(self, table_id: str, match: list[tuple[str, str]], text: Optional[str], limit: int) -> list[dict[str, Any]]:
+        """Up to ``limit`` + 1 rows (so the caller knows there are more). ``match``: (column key, value), exact, trimmed, case ignored.
+        ``text``: a word or phrase found in any value."""
+        args: list[Any] = [table_id, self.tenant_id]
+        where = ["t.id = $1::uuid", "t.tenant_id = $2::uuid", "t.is_deleted = false"]
+        for key, value in match:
+            args += [key, value]
+            where.append(f"lower(btrim(r.data ->> ${len(args) - 1}::text)) = lower(btrim(${len(args)}::text))")
+        if text:
+            args.append("%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
+            where.append(f"EXISTS (SELECT 1 FROM jsonb_each_text(r.data) v WHERE v.value ILIKE ${len(args)})")
+        args.append(limit + 1)
+        found = await self._pool.fetch(
+            "SELECT r.data FROM workflow.data_table_rows r JOIN workflow.data_tables t ON t.id = r.table_id WHERE "
+            + " AND ".join(where) + f" ORDER BY r.created_at_utc, r.id LIMIT ${len(args)}", *args)
+        return [_json(r["data"], {}) for r in found]

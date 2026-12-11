@@ -6,6 +6,7 @@ import {
   useEffect,
   useState,
 } from 'react'
+import type { AgentDataTable } from '@/api/v6/agentDataTables'
 import { agentDataApi, type DataOverview } from '@/api/v6/agentData'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
@@ -17,6 +18,12 @@ import NewAgentTable from './NewAgentTable'
 import { type NewField } from './NewFieldGrid'
 import SettingCard from './SettingCard'
 import SettingsSection, { SectionsOpenByDefault } from './SettingsSection'
+
+export interface AgentDynamicTables {
+  tables: AgentDataTable[]
+  link: (table: { id: string; name: string }) => Promise<void>
+  unlink: (name: string) => Promise<void>
+}
 
 export interface AgentFieldTables {
   /** One table per group of fields, besides the top-level "Fields". */
@@ -31,6 +38,8 @@ export interface AgentFieldTables {
 interface Props {
   slug: string
   disabledReason?: string
+  /** Tables of Settings the agent reads. */
+  dynamic?: AgentDynamicTables
   /** The agent's field tables: listed first and edited right there. */
   fields?: AgentFieldTables
   /** Load state of the agent itself: an error is shown, never an empty list. */
@@ -43,6 +52,7 @@ interface Props {
 /** "Tables" section: price books, limits, option rules. Create a table, edit its rows like a sheet, see the history. */
 export default function AgentTablesEditor({
   disabledReason,
+  dynamic,
   fields,
   slug,
   status = 'ready',
@@ -74,7 +84,8 @@ export default function AgentTablesEditor({
   const tables = overview?.tables ?? []
   // A field table is a table like any other: listed when it has rows.
   const fieldTables = fields?.groups ?? []
-  const tableCount = tables.length + fieldTables.length
+  const shared = dynamic?.tables ?? []
+  const tableCount = tables.length + fieldTables.length + shared.length
   // A table just created is shown before the list has caught up.
   const listed =
     openTable && !tables.some((x) => x.name === openTable)
@@ -147,6 +158,15 @@ export default function AgentTablesEditor({
                 <div className='rounded-lg border border-primary-8 p-3'>
                   <NewAgentTable
                     slug={slug}
+                    dynamic={
+                      dynamic && {
+                        linked: shared.map((x) => x.tableId),
+                        onAdd: async (table) => {
+                          await dynamic.link(table)
+                          setCreating(false)
+                        },
+                      }
+                    }
                     fields={
                       fields && {
                         taken: fields.taken,
@@ -190,6 +210,25 @@ export default function AgentTablesEditor({
               {overview && tableCount === 0 && !creating ? (
                 <AgentEmpty icon='lucide:table'>{t`This agent has no tables yet. Add the details it gives back, or a list it looks things up in.`}</AgentEmpty>
               ) : null}
+              {shared.map((tb) => (
+                <TableItem
+                  badge={t`Dynamic`}
+                  isOpen={openTable === tb.name}
+                  key={tb.name}
+                  name={tb.title ?? tb.name}
+                  note={tb.missing ? t`No longer in Settings` : undefined}
+                  testId={`agent-dynamic-table-${tb.name}`}
+                  onToggle={() =>
+                    setOpenTable((open) => (open === tb.name ? null : tb.name))
+                  }
+                >
+                  <SharedTable
+                    disabled={disabled}
+                    table={tb}
+                    onRemove={() => void dynamic?.unlink(tb.name)}
+                  />
+                </TableItem>
+              ))}
               {listed.map((tb) => (
                 <TableItem
                   badge={tb.template ? t`Policy` : t`Lookup`}
@@ -225,6 +264,39 @@ export default function AgentTablesEditor({
         )}
       </div>
     </SettingsSection>
+  )
+}
+
+/** A table of Settings the agent reads: its columns, and unlinking it. */
+function SharedTable({
+  disabled,
+  table,
+  onRemove,
+}: {
+  disabled: boolean
+  table: AgentDataTable
+  onRemove: () => void
+}) {
+  const { t } = useLingui()
+  const columns = table.columns.join(', ')
+  const name = table.name
+  return (
+    <div className='flex flex-wrap items-start justify-between gap-2'>
+      <div className='space-y-1 text-12 text-gray-11'>
+        <p>{t`Columns: ${columns}`}</p>
+        <p className='text-11 text-gray-9'>
+          {t`The agent reads the rows as they are now in Settings. It calls this table ${name}.`}
+        </p>
+      </div>
+      <Button
+        color='red'
+        disabled={disabled}
+        label={t`Remove from agent`}
+        size='xs'
+        variant='ghost'
+        onClick={onRemove}
+      />
+    </div>
   )
 }
 
