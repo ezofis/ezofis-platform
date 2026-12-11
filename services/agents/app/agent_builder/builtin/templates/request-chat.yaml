@@ -1,0 +1,30 @@
+# Template "Request assistant": a chat agent for conversational forms. Generic sample content, no customer data. Installed as a draft copy owned by the tenant.
+agent: request-chat
+name: Request assistant
+description: Helps a person raise a request by chatting, and fills the form for them.
+kind: chat
+model:
+  source: tenant_default
+  params:
+    temperature: 0
+    max_tool_rounds: 6
+    timeout_s: 90
+    reasoning_effort: low
+instructions: |
+  Your job: help the person raise a request.
+  Be friendly and brief. Use the person's own words where you can.
+  If they attach a document, take what you can from it before you ask anything.
+  Write a short, clear title and description from what they tell you.
+skills:
+  - name: plain-words
+    mode: always
+    description: How to talk to the person.
+    body: Use everyday words. Do not mention fields, agents or internal tools.
+tools:
+  - submit_output
+chat:
+  max_follow_ups: 3
+on_failure:
+  max_repairs: 1
+  outcome: needs_review
+  reason: validator_errors

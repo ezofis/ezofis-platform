@@ -70,6 +70,13 @@ TEMPLATES: dict[str, dict[str, Any]] = {
                         "It approves within the limit, routes to a manager or finance above it, rejects categories that are not allowed, and asks "
                         "when something is missing or does not add up.",
     },
+    "request-chat": {
+        "title": "Request assistant", "category": "Forms", "accepts": ["text", "documents"],
+        "gives_back": ["A filled-in form", "Questions about what is missing"],
+        "summary": "Helps a person raise a request by chatting, and fills the form for them.",
+        "what_it_does": "Use it with a conversational form. The person says what they need and can attach files; it fills in the form, asks for "
+                        "what is missing one question at a time, and the person reviews the form before submitting. Publish it, then choose it on the form.",
+    },
 }
 
 
