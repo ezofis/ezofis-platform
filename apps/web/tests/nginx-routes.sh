@@ -13,7 +13,8 @@ trap 'docker rm -f "$NAME" >/dev/null 2>&1; docker network rm "$NET" >/dev/null 
 # A named network gives nginx a DNS server, so a missing upstream fails fast with 502.
 docker network create "$NET" >/dev/null || exit 1
 docker run -d --name "$NAME" --network "$NET" -p 127.0.0.1:0:80 \
-  -e API_UPSTREAM=api:5000 -e AGENTS_UPSTREAM=agents:8000 -e MCP_UPSTREAM=mcp:8100 -e NGINX_ENVSUBST_FILTER=_UPSTREAM \
+  -e API_UPSTREAM=api:5000 -e AGENTS_UPSTREAM=agents:8000 -e MCP_UPSTREAM=mcp:8100 \
+  -e V5_APP_UPSTREAM=ezprodapp.azurewebsites.net -e V5_API_UPSTREAM=api.ezofis.com -e NGINX_ENVSUBST_FILTER=_UPSTREAM \
   -v "$CONF:/etc/nginx/templates/default.conf.template:ro" nginx:alpine >/dev/null || exit 1
 PORT="$(docker port "$NAME" 80/tcp | head -1 | sed 's/.*://')"
 for _ in $(seq 1 20); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 0.5; done
@@ -49,4 +50,4 @@ for h in mcp.ezofis.com mcp-nonprod.ezofis.com; do
 done
 check /mcp           404       "a customer domain starting with mcp. is not the MCP host" mcp.customer.example.com
 check /              "200"     "a customer domain starting with mcp. still gets the web app" mcp.customer.example.com
-[[ $fail -eq 0 ]] && echo "nginx routes OK" || { echo "nginx routes FAILED"; exit 1; }
+[[ $fail -eq 0 ]] && echo "nginx routes OK" || { echo "nginx routes FAILED"; docker logs "$NAME" 2>&1 | tail -20; exit 1; }
