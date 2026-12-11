@@ -46,11 +46,36 @@ public sealed class AgentActivityStore
         await QueryAsync(sql, cmd => cmd.Parameters.AddWithValue("chatOnly", ChatOnlyAgents), reader =>
             rows.Add((reader.GetGuid(0), reader.GetString(1), reader.GetInt32(2))), cancellationToken);
 
-        return rows
-            .GroupBy(r => r.WorkflowId)
-            .Select(g => new AgentWorkflowSummary(
-                g.Key,
-                g.Select(r => new AgentRunCount(r.Agent, r.Runs)).ToList()))
+        // Agents made in Agent Builder record their runs in agents.run (workflow_id is text there). They are listed
+        // apart, so the Agent Activity popup (which reads ai.agent_request_logs) gets no tab without runs, while the
+        // Report Builder still offers the Agent Activity report for the workflow.
+        const string builderSql = """
+            SELECT r.workflow_id, a.name, count(*)::int AS runs
+            FROM agents.run r
+            JOIN agents.agent_version v ON v.id = r.agent_version_id
+            JOIN agents.agent a ON a.id = v.agent_id
+            WHERE r.workflow_id IS NOT NULL
+            GROUP BY r.workflow_id, a.name
+            """;
+        var builderRows = new List<(Guid WorkflowId, string Agent, int Runs)>();
+        await QueryAsync(builderSql, _ => { }, reader =>
+        {
+            if (Guid.TryParse(reader.GetString(0), out var workflowId))
+                builderRows.Add((workflowId, reader.GetString(1), reader.GetInt32(2)));
+        }, cancellationToken);
+
+        return rows.Select(r => r.WorkflowId)
+            .Concat(builderRows.Select(r => r.WorkflowId))
+            .Distinct()
+            .OrderBy(id => id)
+            .Select(id => new AgentWorkflowSummary(
+                id,
+                rows.Where(r => r.WorkflowId == id).Select(r => new AgentRunCount(r.Agent, r.Runs)).ToList(),
+                builderRows.Where(r => r.WorkflowId == id)
+                    .GroupBy(r => r.Agent)
+                    .OrderBy(g => g.Key)
+                    .Select(g => new AgentRunCount(g.Key, g.Sum(r => r.Runs)))
+                    .ToList()))
             .ToList();
     }
 
@@ -488,14 +513,19 @@ public sealed class AgentActivityStore
         catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.InvalidSchemaName)
         {
             // No agent has run for this tenant yet, so the table does not exist: nothing to show.
-            _logger.LogDebug("Agent activity: ai.agent_request_logs not found for this tenant.");
+            _logger.LogDebug("Agent activity: an agent run table was not found for this tenant.");
         }
     }
 }
 
 public sealed record AgentRunCount(string AgentName, int Runs);
 
-public sealed record AgentWorkflowSummary(Guid WorkflowId, IReadOnlyList<AgentRunCount> Agents);
+/// <param name="Agents">Built-in agents with runs (ai.agent_request_logs), each with its own Agent Activity tab.</param>
+/// <param name="BuilderAgents">Agents made in Agent Builder with runs in this workflow (agents.run).</param>
+public sealed record AgentWorkflowSummary(
+    Guid WorkflowId,
+    IReadOnlyList<AgentRunCount> Agents,
+    IReadOnlyList<AgentRunCount> BuilderAgents);
 
 /// <summary>One step of an agent run: its name, status and, for AI steps, the time it took.</summary>
 public sealed record AgentRunStep(string Name, string Status, int? DurationMs, string? Error = null);
