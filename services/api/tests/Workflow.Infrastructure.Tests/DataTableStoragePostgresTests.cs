@@ -1,0 +1,345 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Text;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Npgsql;
+using SaaSApp.MultiTenancy;
+using SaaSApp.Workflow.Application.Connectors;
+using SaaSApp.Workflow.Application.Contracts;
+using SaaSApp.Workflow.Application.Tables;
+using SaaSApp.Workflow.Infrastructure.Services.Tables;
+using Xunit.Abstractions;
+
+namespace SaaSApp.Workflow.Infrastructure.Tests;
+
+/// <summary>
+/// Data table rows in a real database: each table's own storage, moving the old shared table, and big imports.
+/// Runs when AB_TEST_PG names a PostgreSQL server (admin connection); TABLE_TEST_ROWS sets the size of the big import.
+/// </summary>
+public sealed class DataTableStoragePostgresTests(ITestOutputHelper output)
+{
+    private static readonly string? Admin = Environment.GetEnvironmentVariable("AB_TEST_PG");
+    private static readonly int BigRows = int.TryParse(Environment.GetEnvironmentVariable("TABLE_TEST_ROWS"), out var n) ? n : 12_000;
+    private static readonly Guid Tenant = Guid.NewGuid();
+    private static readonly DataTableCaller User = new(Guid.NewGuid(), true);
+
+    private const string OldSchema = """
+        CREATE SCHEMA workflow;
+        CREATE TABLE workflow.data_tables (
+            id uuid NOT NULL CONSTRAINT pk_data_tables PRIMARY KEY, tenant_id uuid NOT NULL, name varchar(200) NOT NULL,
+            description text NULL, columns_json jsonb NOT NULL DEFAULT '[]'::jsonb, source_type varchar(32) NOT NULL DEFAULT 'MANUAL',
+            source_config_json jsonb NULL, sync_interval_minutes integer NOT NULL DEFAULT 0, last_synced_at_utc timestamptz NULL,
+            last_sync_error text NULL, row_count integer NOT NULL DEFAULT 0, created_by uuid NULL,
+            created_at_utc timestamptz NOT NULL DEFAULT now(), modified_by uuid NULL, modified_at_utc timestamptz NOT NULL DEFAULT now(),
+            is_deleted boolean NOT NULL DEFAULT false);
+        CREATE TABLE workflow.data_table_rows (
+            id uuid NOT NULL CONSTRAINT pk_data_table_rows PRIMARY KEY,
+            table_id uuid NOT NULL REFERENCES workflow.data_tables(id) ON DELETE CASCADE,
+            external_id varchar(200) NULL, data jsonb NOT NULL DEFAULT '{}'::jsonb, created_by uuid NULL,
+            created_at_utc timestamptz NOT NULL DEFAULT now(), modified_by uuid NULL, modified_at_utc timestamptz NOT NULL DEFAULT now());
+        CREATE INDEX ix_data_table_rows_table ON workflow.data_table_rows (table_id, created_at_utc DESC);
+        """;
+
+    [Fact]
+    public async Task Old_rows_move_to_their_own_tables()
+    {
+        if (string.IsNullOrWhiteSpace(Admin))
+            return;
+        var (conn, drop) = await ScratchAsync();
+        try
+        {
+            var ids = Enumerable.Range(0, 3).Select(_ => Guid.NewGuid()).ToArray();
+            await ExecAsync(conn, OldSchema);
+            for (var t = 0; t < 3; t++)
+                await ExecAsync(conn, $$"""
+                    INSERT INTO workflow.data_tables (id, tenant_id, name, columns_json, source_type, row_count, is_deleted)
+                    VALUES ('{{ids[t]}}', '{{Tenant}}', 'T{{t}}', '[{"key":"n","label":"N","type":"NUMBER","required":false}]', '{{(t == 1 ? "QUICKBOOKS" : "MANUAL")}}', {{(t + 1) * 100}}, {{(t == 2 ? "true" : "false")}});
+                    INSERT INTO workflow.data_table_rows (id, table_id, external_id, data, created_at_utc)
+                    SELECT gen_random_uuid(), '{{ids[t]}}', 'x' || i, jsonb_build_object('n', i), timestamptz '2026-01-01' + i * interval '1 minute'
+                    FROM generate_series(1, {{(t + 1) * 100}}) i;
+                    """);
+            const string fingerprint = "SELECT md5(string_agg(concat_ws('|', id, table_id, external_id, data, created_at_utc, modified_at_utc), ',' ORDER BY id)) FROM workflow.";
+            var before = await ScalarAsync<string>(conn, fingerprint + "data_table_rows");
+
+            var service = Service(conn);
+            var page = await service.ListRowsAsync(Tenant, User, ids[0], new DataTableRowQuery(1, 100, null, "__created", false));
+
+            Assert.Equal(100, page!.Total);
+            Assert.Equal(Enumerable.Range(1, 100).Select(i => (decimal)i), page.Items.Select(r => Convert.ToDecimal(r.Values["n"]!.ToString())));
+            Assert.Equal(before, await ScalarAsync<string>(conn, fingerprint + "data_table_rows"));
+            Assert.Equal(before, await ScalarAsync<string>(conn, fingerprint + "data_table_rows_old"));
+            for (var t = 0; t < 3; t++)
+                Assert.Equal((t + 1) * 100L, await ScalarAsync<long>(conn, $"SELECT COUNT(*) FROM ONLY workflow.data_table_rows_{ids[t]:N}"));
+            Assert.Equal(0L, await ScalarAsync<long>(conn, "SELECT COUNT(*) FROM workflow.data_table_rows_default"));
+            // Rows of a connected table count as the source's; rows of a table filled by hand do not.
+            Assert.Equal(200L, await ScalarAsync<long>(conn, "SELECT COUNT(*) FROM workflow.data_table_rows WHERE source_data IS NOT NULL"));
+
+            // Safe to run again, as is the script an older API still runs on the same database.
+            await ExecAsync(conn, DataTableSchemaSql.Ensure);
+            await ExecAsync(conn, "CREATE INDEX IF NOT EXISTS ix_data_table_rows_table ON workflow.data_table_rows (table_id, created_at_utc DESC);");
+            Assert.Equal(before, await ScalarAsync<string>(conn, fingerprint + "data_table_rows"));
+
+            // A table that API makes has no storage of its own: its rows wait in the default part and move out later.
+            var late = Guid.NewGuid();
+            await ExecAsync(conn, $$"""
+                INSERT INTO workflow.data_tables (id, tenant_id, name, columns_json, row_count)
+                VALUES ('{{late}}', '{{Tenant}}', 'Late', '[{"key":"n","label":"N","type":"NUMBER","required":false}]', 1);
+                INSERT INTO workflow.data_table_rows (id, table_id, data) VALUES (gen_random_uuid(), '{{late}}', '{"n": 1}');
+                """);
+            Assert.Equal(1L, await ScalarAsync<long>(conn, "SELECT COUNT(*) FROM workflow.data_table_rows_default"));
+            await service.AddRowAsync(Tenant, User, late, new Dictionary<string, object?> { ["n"] = 2 });
+            Assert.Equal(0L, await ScalarAsync<long>(conn, "SELECT COUNT(*) FROM workflow.data_table_rows_default"));
+            Assert.Equal(2L, await ScalarAsync<long>(conn, $"SELECT COUNT(*) FROM ONLY workflow.data_table_rows_{late:N}"));
+            Assert.Equal(2, (await service.GetAsync(Tenant, User, late))!.RowCount);
+        }
+        finally
+        {
+            await drop();
+        }
+    }
+
+    [Fact]
+    public async Task A_big_file_is_imported_whole_and_in_order()
+    {
+        if (string.IsNullOrWhiteSpace(Admin))
+            return;
+        var (conn, drop) = await ScratchAsync();
+        try
+        {
+            var service = Service(conn);
+            var table = await service.CreateAsync(Tenant, User, Upsert("Big"));
+            await service.CreateAsync(Tenant, User, Upsert("Other"));
+            var (code, amount) = (table.Columns[0].Key, table.Columns[1].Key);
+            DataTableFieldMapDto[] map = [new(code, "Code"), new(amount, "Amount")];
+
+            var csv = new StringBuilder("Code,Amount,Note\n");
+            for (var i = 1; i <= BigRows; i++)
+                csv.Append("V").Append(i).Append(',').Append(i).Append(",\"Some text, number ").Append(i).Append("\"\n");
+            var bytes = Encoding.UTF8.GetBytes(csv.ToString());
+
+            var clock = Stopwatch.StartNew();
+            var preview = await service.PreviewFileAsync(new MemoryStream(bytes), "big.csv", null);
+            output.WriteLine($"{BigRows} rows, {bytes.Length / 1_000_000.0:0.0} MB. Preview: {clock.ElapsedMilliseconds} ms");
+            Assert.Equal(BigRows, preview.RowCount);
+
+            clock.Restart();
+            var first = await service.ImportFileAsync(Tenant, User, table.Id, new MemoryStream(bytes), "big.csv", null, map, "APPEND");
+            var job = await WaitAsync(service, table.Id);
+            output.WriteLine($"Import: {clock.ElapsedMilliseconds} ms (answered as running: {first!.Running})");
+            Assert.Equal(("IMPORT", "DONE", BigRows), (job!.Kind, job.Status, job.Rows));
+
+            async Task<DataTableRowPageDto> Timed(string what, DataTableRowQuery query)
+            {
+                clock.Restart();
+                var result = await service.ListRowsAsync(Tenant, User, table.Id, query);
+                output.WriteLine($"{what}: {clock.ElapsedMilliseconds} ms");
+                return result!;
+            }
+
+            var page = await Timed("First page", new(1, 25, null, "__created", false));
+            Assert.Equal(BigRows, page.Total);
+            Assert.Equal(Enumerable.Range(1, 25).Select(i => "V" + i), page.Items.Select(r => r.Values[code]!.ToString()));
+            var last = await Timed("Last page", new((BigRows + 24) / 25, 25, null, "__created", false));
+            Assert.Equal("V" + BigRows, last.Items[^1].Values[code]!.ToString());
+            var sorted = await Timed("Sorted by number", new(1, 25, null, amount, true));
+            Assert.Equal("V" + BigRows, sorted.Items[0].Values[code]!.ToString());
+            var found = await Timed("Search, one match", new(1, 25, "V" + (BigRows - 1), "__created", false));
+            Assert.Equal(1, found.Total);
+            var many = await Timed("Search, all match", new(1, 25, "V", "__created", false));
+            Assert.Equal(BigRows, many.Total);
+
+            clock.Restart();
+            await service.AddRowAsync(Tenant, User, table.Id, new Dictionary<string, object?> { [code] = "Mine" });
+            output.WriteLine($"Add a row: {clock.ElapsedMilliseconds} ms");
+            clock.Restart();
+            await service.DeleteRowsAsync(Tenant, User, table.Id, [page.Items[0].Id, page.Items[1].Id]);
+            output.WriteLine($"Delete two rows: {clock.ElapsedMilliseconds} ms");
+            Assert.Equal(BigRows - 1, (await service.GetAsync(Tenant, User, table.Id))!.RowCount);
+            Assert.Equal((long)BigRows - 1, await ScalarAsync<long>(conn, $"SELECT COUNT(*) FROM ONLY workflow.data_table_rows_{table.Id:N}"));
+
+            // A file that breaks off part way changes nothing.
+            var broken = Xlsx(3000, breakOff: true);
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                service.ImportFileAsync(Tenant, User, table.Id, broken, "broken.xlsx", null, map, "REPLACE"));
+            Assert.Equal("FAILED", (await service.GetJobAsync(Tenant, User, table.Id))!.Status);
+            Assert.Equal((long)BigRows - 1, await ScalarAsync<long>(conn, $"SELECT COUNT(*) FROM workflow.data_table_rows WHERE table_id = '{table.Id}'"));
+
+            clock.Restart();
+            await service.ImportFileAsync(Tenant, User, table.Id, Xlsx(BigRows), "big.xlsx", null, map, "REPLACE");
+            Assert.Equal("DONE", (await WaitAsync(service, table.Id))!.Status);
+            output.WriteLine($"Replace all from Excel: {clock.ElapsedMilliseconds} ms");
+            Assert.Equal(BigRows, (await service.GetAsync(Tenant, User, table.Id))!.RowCount);
+            output.WriteLine($"Memory: {GC.GetTotalMemory(true) / 1_000_000} MB; most used {Process.GetCurrentProcess().PeakWorkingSet64 / 1_000_000} MB");
+        }
+        finally
+        {
+            await drop();
+        }
+    }
+
+    [Fact]
+    public async Task A_connection_is_read_to_its_last_page_and_only_changes_are_merged()
+    {
+        if (string.IsNullOrWhiteSpace(Admin))
+            return;
+        var (conn, drop) = await ScratchAsync();
+        try
+        {
+            var connectors = DispatchProxy.Create<IConnectorOAuthService, FakeConnectors>();
+            var fake = (FakeConnectors)(object)connectors;
+            fake.Customers = Enumerable.Range(1, 2500).Select(i => $"Customer {i}").ToList();
+            var service = Service(conn, connectors);
+
+            var upsert = Upsert("Customers") with
+            {
+                Columns = [new("name", "Name", "TEXT", false, "DisplayName")],
+                Source = new DataTableSourceDto(DataTableSourceTypes.QuickBooks, Guid.NewGuid(), null, null, "Customer", 0, DataTableSyncModes.New),
+            };
+            var table = await service.CreateAsync(Tenant, User, upsert);
+            Assert.Null(table.LastSyncError);
+            Assert.Equal(2500, table.RowCount);
+
+            await service.AddRowAsync(Tenant, User, table.Id, new Dictionary<string, object?> { [table.Columns[0].Key] = "Typed by hand" });
+            fake.Customers[9] = "Renamed";
+            fake.Customers.Add("New customer");
+            var synced = await service.SyncAsync(Tenant, User, table.Id);
+            Assert.Equal(2502, synced!.RowCount);
+            Assert.Equal(1, (await service.ListRowsAsync(Tenant, User, table.Id, new(1, 25, "Renamed", null, false)))!.Total);
+            Assert.Equal(1, (await service.ListRowsAsync(Tenant, User, table.Id, new(1, 25, "Typed by hand", null, false)))!.Total);
+
+            var preview = await service.PreviewSourceAsync(upsert.Source);
+            Assert.Equal((1000, true), (preview.RowCount, preview.MoreRows));
+
+            fake.Fails = true;
+            await Assert.ThrowsAsync<ArgumentException>(() => service.SyncAsync(Tenant, User, table.Id));
+            var after = await service.GetAsync(Tenant, User, table.Id);
+            Assert.Equal(2502, after!.RowCount);
+            Assert.Equal("QuickBooks is down.", after.LastSyncError);
+        }
+        finally
+        {
+            await drop();
+        }
+    }
+
+    public class FakeConnectors : DispatchProxy
+    {
+        public List<string> Customers = [];
+        public bool Fails;
+
+        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        {
+            if (Fails)
+                throw new InvalidOperationException("QuickBooks is down.");
+            if (method!.Name == nameof(IConnectorOAuthService.GetExternalAccountIdAsync))
+                return Task.FromResult<string?>(null);
+            var (max, start) = ((int)args![2]!, (int)args[4]!);
+            return Task.FromResult(new ConnectorQuickBooksMasterListResponse("Customer", Customers
+                .Select((name, i) => new ConnectorQuickBooksMasterDto((i + 1).ToString(), "Customer", name, null, true, $$"""{"Id":"{{i + 1}}","DisplayName":"{{name}}"}"""))
+                .Skip(start - 1).Take(max).ToList()));
+        }
+    }
+
+    private static DataTableUpsertDto Upsert(string name) => new(
+        name, null,
+        [new("code", "Code", "TEXT", true), new("amount", "Amount", "NUMBER", false)],
+        new DataTableSourceDto(DataTableSourceTypes.Manual, null, null, null, null, 0), []);
+
+    private static async Task<DataTableJobDto?> WaitAsync(IDataTableService service, Guid id)
+    {
+        while (true)
+        {
+            var job = await service.GetJobAsync(Tenant, User, id);
+            if (job?.Status != "RUNNING")
+                return job;
+            await Task.Delay(200);
+        }
+    }
+
+    private static IDataTableService Service(string conn, IConnectorOAuthService? connectors = null)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddHttpClient();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        services.AddSingleton(connectors ?? DispatchProxy.Create<IConnectorOAuthService, FakeConnectors>());
+        services.AddScoped<ITenantConnectionProvider, TenantConnectionProvider>();
+        services.AddScoped<JobExecutionContext>();
+        services.AddScoped<ITenantContext, FakeTenant>();
+        services.AddSingleton<DataTableWebhookRegistry>();
+        services.AddSingleton<DataTableJobRunner>();
+        services.AddScoped<IDataTableService, DataTableService>();
+        var scope = services.BuildServiceProvider().CreateScope();
+        scope.ServiceProvider.GetRequiredService<ITenantConnectionProvider>().SetConnectionString(conn);
+        return scope.ServiceProvider.GetRequiredService<IDataTableService>();
+    }
+
+    private sealed class FakeTenant(ITenantConnectionProvider connections) : ITenantContext
+    {
+        public Guid? TenantId => Tenant;
+        public string? ConnectionString => connections.ConnectionString;
+    }
+
+    private static MemoryStream Xlsx(int rows, bool breakOff = false)
+    {
+        var file = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(file, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        {
+            void Part(string path, Action<StreamWriter> write)
+            {
+                using var writer = new StreamWriter(zip.CreateEntry(path).Open());
+                write(writer);
+            }
+
+            Part("xl/workbook.xml", w => w.Write("""<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"""));
+            Part("xl/sharedStrings.xml", w => w.Write("""<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>Code</t></si><si><t>Amount</t></si></sst>"""));
+            Part("xl/worksheets/sheet1.xml", w =>
+            {
+                w.Write("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>""");
+                for (var i = 1; i <= rows; i++)
+                    w.Write($"<row r=\"{i + 1}\"><c r=\"A{i + 1}\" t=\"inlineStr\"><is><t>V{i}</t></is></c><c r=\"B{i + 1}\"><v>{i}</v></c></row>");
+                if (!breakOff)
+                    w.Write("</sheetData></worksheet>");
+            });
+        }
+
+        file.Position = 0;
+        return file;
+    }
+
+    private static async Task<(string Conn, Func<Task> Drop)> ScratchAsync()
+    {
+        var name = "ab_tables_" + Guid.NewGuid().ToString("N")[..12];
+        await ExecAsync(Admin!, $"CREATE DATABASE \"{name}\"");
+        var conn = new NpgsqlConnectionStringBuilder(Admin!) { Database = name }.ConnectionString;
+        await ExecAsync(conn, """
+            CREATE SCHEMA users;
+            CREATE TABLE users."Users" ("Id" uuid PRIMARY KEY, "DisplayName" text, "Email" text);
+            CREATE TABLE users."Groups" ("Id" uuid PRIMARY KEY, "Name" text);
+            CREATE TABLE users."UserGroups" ("UserId" uuid, "GroupId" uuid);
+            """);
+        return (conn, async () =>
+        {
+            NpgsqlConnection.ClearAllPools();
+            await ExecAsync(Admin!, $"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)");
+        });
+    }
+
+    private static async Task ExecAsync(string conn, string sql)
+    {
+        await using var c = new NpgsqlConnection(conn);
+        await c.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, c) { CommandTimeout = 300 };
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<T> ScalarAsync<T>(string conn, string sql)
+    {
+        await using var c = new NpgsqlConnection(conn);
+        await c.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, c) { CommandTimeout = 300 };
+        return (T)(await cmd.ExecuteScalarAsync())!;
+    }
+}

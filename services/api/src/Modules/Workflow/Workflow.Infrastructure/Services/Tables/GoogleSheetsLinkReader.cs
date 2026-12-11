@@ -12,7 +12,7 @@ namespace SaaSApp.Workflow.Infrastructure.Services.Tables;
 internal static class GoogleSheetsLinkReader
 {
     public const string HttpClientName = nameof(GoogleSheetsLinkReader);
-    private const long MaxBytes = 25L * 1024 * 1024;
+    private const long MaxBytes = 500L * 1024 * 1024;
     private static readonly Regex GidInLink = new(@"[#?&]gid=(\d+)", RegexOptions.Compiled);
 
     public static async Task<(Stream Content, string FileName)> ReadAsync(
@@ -36,20 +36,27 @@ internal static class GoogleSheetsLinkReader
                 "\"Anyone with the link\" (Viewer), then try again, or choose a Google Sheets connection.");
 
         if (response.Content.Headers.ContentLength > MaxBytes)
-            throw new ArgumentException("The Google Sheet is larger than 25 MB.");
+            throw new ArgumentException("The Google Sheet is larger than 500 MB.");
 
-        var buffer = new MemoryStream();
-        await using (var body = await response.Content.ReadAsStreamAsync(cancellationToken))
+        var buffer = TabularFileReader.TempFile();
+        try
         {
+            await using var body = await response.Content.ReadAsStreamAsync(cancellationToken);
             var chunk = new byte[81920];
             int read;
             while ((read = await body.ReadAsync(chunk, cancellationToken)) > 0)
             {
                 if (buffer.Length + read > MaxBytes)
-                    throw new ArgumentException("The Google Sheet is larger than 25 MB.");
-                buffer.Write(chunk, 0, read);
+                    throw new ArgumentException("The Google Sheet is larger than 500 MB.");
+                await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken);
             }
         }
+        catch
+        {
+            await buffer.DisposeAsync();
+            throw;
+        }
+
         buffer.Position = 0;
 
         var name = response.Content.Headers.ContentDisposition?.FileNameStar

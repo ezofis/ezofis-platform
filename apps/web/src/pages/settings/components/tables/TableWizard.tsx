@@ -32,6 +32,7 @@ import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn } from '@/components/common/animations'
 import FileUpload from '@/components/common/file-upload/FIleUpload'
 import cn from '@/utils/cn'
+import type { TableDraft } from './tableChat'
 import SettingsWizardLayout, {
   type SettingsWizardStep,
 } from '../SettingsWizardLayout'
@@ -50,6 +51,8 @@ import TableInnerColumns from './TableInnerColumns'
 
 const DETAILS_STEP = 0
 const SOURCE_STEP = 1
+const COLUMNS_STEP = 2
+const ACCESS_STEP = 3
 
 const STEPS = [
   {
@@ -98,15 +101,37 @@ const newColumn = (): DataTableColumn => ({
   type: 'TEXT',
 })
 
+/** Identifies what the columns are read from; changes when another source or file is chosen. */
+const getSourceKey = (
+  source: DataTableSource,
+  useUpload = false,
+  uploadFile: File | null = null,
+) =>
+  JSON.stringify([
+    useUpload ? 'UPLOAD' : '',
+    uploadFile?.name,
+    uploadFile?.size,
+    source.type,
+    source.connectorId,
+    source.filePath,
+    source.sheetName,
+    source.entity,
+  ])
+
 type Props = {
+  /** A new table: what the chat made so far. */
+  initial?: TableDraft
   tableId?: string
+  onBackToChat?: (draft: TableDraft) => void
   onBackToSettings: () => void
   onCancel: () => void
   onSaved: (id: string) => void
 }
 
 export default function TableWizard({
+  initial,
   tableId,
+  onBackToChat,
   onBackToSettings,
   onCancel,
   onSaved,
@@ -115,19 +140,25 @@ export default function TableWizard({
   const queryClient = useQueryClient()
   const isEdit = Boolean(tableId)
   const [activeStep, setActiveStep] = useState(0)
-  const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
-  const [source, setSource] = useState<DataTableSource>(emptySource)
-  const [columns, setColumns] = useState<DataTableColumn[]>([newColumn()])
-  const [access, setAccess] = useState<DataTableAccess[]>([])
+  const [name, setName] = useState(initial?.name ?? '')
+  const [description, setDescription] = useState(initial?.description ?? '')
+  const [source, setSource] = useState<DataTableSource>(
+    initial?.source ?? emptySource,
+  )
+  const [columns, setColumns] = useState<DataTableColumn[]>(() =>
+    initial?.columns.length ? initial.columns : [newColumn()],
+  )
+  const [access, setAccess] = useState<DataTableAccess[]>(initial?.access ?? [])
   const [fields, setFields] = useState<DataTableSourceField[]>([])
   const [fieldsFor, setFieldsFor] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const [isLoadingFields, setIsLoadingFields] = useState(false)
   const [showErrors, setShowErrors] = useState(false)
   // New tables can start from an Excel / CSV file: its rows are imported when the table is created.
-  const [useUpload, setUseUpload] = useState(false)
-  const [uploadFile, setUploadFile] = useState<File | null>(null)
+  const [useUpload, setUseUpload] = useState(Boolean(initial?.file))
+  const [uploadFile, setUploadFile] = useState<File | null>(
+    initial?.file ?? null,
+  )
   const [sampleRows, setSampleRows] = useState<
     Array<Record<string, null | string>>
   >([])
@@ -158,16 +189,13 @@ export default function TableWizard({
   const isIncluded = (column: DataTableColumn) =>
     !pickFields || !column.sourceField || !excluded.has(column.sourceField)
   const keptColumns = columns.filter(isIncluded)
-  const sourceKey = JSON.stringify([
-    useUpload ? 'UPLOAD' : '',
-    uploadFile?.name,
-    uploadFile?.size,
-    source.type,
-    source.connectorId,
-    source.filePath,
-    source.sheetName,
-    source.entity,
-  ])
+  const sourceKey = getSourceKey(source, useUpload, uploadFile)
+  // The columns belong to another source: the steps can be opened in any order, so
+  // Columns may not have been opened since the source changed.
+  const columnsOutdated =
+    mapped &&
+    fieldsFor !== sourceKey &&
+    !(tableQuery.data && getSourceKey(tableQuery.data.source) === sourceKey)
 
   const stepError = (step: number): null | string => {
     if (step === SOURCE_STEP) {
@@ -176,7 +204,8 @@ export default function TableWizard({
       return missing ? i18n._(missing) : null
     }
     if (step === DETAILS_STEP && !name.trim()) return t`Enter a table name.`
-    if (step === 2) {
+    if (step === COLUMNS_STEP) {
+      if (columnsOutdated) return t`Reading fields from the source…`
       const named = keptColumns.filter((column) => column.label.trim())
       if (named.length === 0)
         return pickFields
@@ -190,23 +219,38 @@ export default function TableWizard({
     return null
   }
 
-  const goTo = (target: number) => {
-    for (let index = activeStep; index < target; index += 1) {
-      const error = stepError(index)
+  /** Opens the first step in from..to with something missing, and says what. True when nothing is. */
+  const checkSteps = (from: number, to: number) => {
+    for (let step = from; step <= to; step += 1) {
+      const error = stepError(step)
       if (error) {
         setShowErrors(true)
-        setActiveStep(index)
+        setActiveStep(step)
         showToast({ message: error, variant: 'error' })
         return false
       }
     }
-    setShowErrors(false)
-    setActiveStep(target)
     return true
   }
 
+  // Any step can be opened, except Access (the last one, with Create / Save):
+  // every step before it must be complete first.
+  const goTo = (target: number) => {
+    if (target === ACCESS_STEP && !checkSteps(DETAILS_STEP, COLUMNS_STEP))
+      return
+    setShowErrors(false)
+    setActiveStep(target)
+  }
+
+  const goNext = () => {
+    if (checkSteps(activeStep, activeStep)) {
+      goTo(Math.min(activeStep + 1, ACCESS_STEP))
+    }
+  }
+
   const handleSave = async () => {
-    if (!goTo(STEPS.length - 1)) return
+    if (!checkSteps(DETAILS_STEP, COLUMNS_STEP)) return
+    setShowErrors(false)
     setIsSaving(true)
     try {
       const body = {
@@ -226,6 +270,7 @@ export default function TableWizard({
       // Save the table with its rows: a new synced table is synced by the API on create;
       // an edited one is synced here; an uploaded file's rows are imported.
       let imported: null | number = null
+      let isLoading = false
       if (useUpload && uploadFile) {
         const result = await importUploadedFile(saved.id, {
           file: uploadFile,
@@ -238,13 +283,15 @@ export default function TableWizard({
           mode: 'REPLACE',
         })
         imported = result.imported
+        isLoading = Boolean(result.running)
       } else if (tableId && synced) {
         await syncDataTable(saved.id).catch(() => null)
       }
       await queryClient.invalidateQueries({ queryKey: DATA_TABLES_KEY })
       showToast({
-        message:
-          imported !== null
+        message: isLoading
+          ? t`Table saved. Its rows are still loading.`
+          : imported !== null
             ? isEdit
               ? t`Table saved with ${imported} rows`
               : t`Table created with ${imported} rows`
@@ -344,7 +391,12 @@ export default function TableWizard({
   }
 
   useEffect(() => {
-    if (activeStep === 2 && mapped && fieldsFor !== sourceKey) {
+    if (
+      activeStep === COLUMNS_STEP &&
+      mapped &&
+      fieldsFor !== sourceKey &&
+      !stepError(SOURCE_STEP)
+    ) {
       void loadFields()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -353,8 +405,9 @@ export default function TableWizard({
   const steps: SettingsWizardStep[] = STEPS.map((step, index) => ({
     clickable: true,
     description: i18n._(step.description),
+    disabled: false,
     guide:
-      isSla && index === 2
+      isSla && index === COLUMNS_STEP
         ? {
             ...step.guide,
             description: msg`An SLA table's columns are ready-made, so workflows can read its rules. There is nothing to change here.`,
@@ -364,6 +417,12 @@ export default function TableWizard({
     id: index,
     label: i18n._(step.title),
   }))
+
+  // The chat can't show another source's columns, so it is only offered while the table is still the chat's.
+  const canGoBackToChat =
+    useUpload === Boolean(initial?.file) &&
+    (!useUpload || uploadFile === initial?.file) &&
+    getSourceKey(source) === getSourceKey(initial?.source ?? emptySource())
 
   return (
     <SettingsWizardLayout
@@ -376,18 +435,38 @@ export default function TableWizard({
       isSaving={isSaving}
       moduleTitle={msg`Tables`}
       saveLabel={isEdit ? t`Save changes` : t`Create table`}
+      startsUnsaved={Boolean(initial?.name || initial?.columns.length)}
       steps={steps}
       unsavedValue={{ access, columns, description, name, source }}
       unsavedValueReady={!isEdit || Boolean(tableQuery.data)}
+      headerAction={
+        onBackToChat && canGoBackToChat ? (
+          <Button
+            color='gray'
+            disabled={isSaving}
+            icon='lucide:message-square'
+            label={t`Back to chat`}
+            variant='ghost'
+            onClick={() =>
+              onBackToChat({
+                access,
+                columns: keptColumns,
+                description,
+                file: uploadFile,
+                name,
+                source,
+              })
+            }
+          />
+        ) : null
+      }
       setupTitle={isEdit ? msg`Edit Table` : msg`New Table`}
       onBack={() => setActiveStep((step) => Math.max(step - 1, 0))}
       onBackToSettings={onBackToSettings}
       onCancel={onCancel}
-      onNext={() => goTo(Math.min(activeStep + 1, STEPS.length - 1))}
+      onNext={goNext}
       onSave={() => void handleSave()}
-      onStepChange={(step) =>
-        step <= activeStep ? setActiveStep(step) : goTo(step)
-      }
+      onStepChange={goTo}
     >
       <AnimatePresence initial={false} mode='wait'>
         {activeStep === SOURCE_STEP ? (
@@ -420,7 +499,7 @@ export default function TableWizard({
                 <FileUpload
                   accept='.xlsx,.csv'
                   heightClassName='h-[150px]'
-                  helperText={t`Excel (.xlsx) or CSV, up to 25 MB. The first sheet is used; its first row must be the column names.`}
+                  helperText={t`Excel (.xlsx) or CSV, up to 500 MB. The first sheet is used; its first row must be the column names.`}
                   selectedFileName={uploadFile?.name ?? null}
                   subtitle={t`Drag and drop the file here, or click to browse.`}
                   title={t`Upload Excel or CSV`}
@@ -450,7 +529,7 @@ export default function TableWizard({
           </AnimateFadeIn>
         ) : null}
 
-        {activeStep === 2 ? (
+        {activeStep === COLUMNS_STEP ? (
           <AnimateFadeIn className='flex flex-col gap-4' key='step-2'>
             <ColumnsStep
               allowAdd={!isSla && (!synced || useUpload)}
@@ -476,7 +555,7 @@ export default function TableWizard({
           </AnimateFadeIn>
         ) : null}
 
-        {activeStep === 3 ? (
+        {activeStep === ACCESS_STEP ? (
           <AnimateFadeIn className='flex flex-col gap-4' key='step-3'>
             <AccessStep access={access} onChange={setAccess} />
           </AnimateFadeIn>
@@ -849,11 +928,14 @@ const PERMISSIONS = [
   { key: 'canDelete', label: msg`Delete` },
 ] as const
 
-function AccessStep({
+export function AccessStep({
   access,
+  dropdownZIndex,
   onChange,
 }: {
   access: DataTableAccess[]
+  /** Needed inside a popup, which is drawn above the usual dropdowns. */
+  dropdownZIndex?: number
   onChange: (access: DataTableAccess[]) => void
 }) {
   const { i18n, t } = useLingui()
@@ -922,6 +1004,7 @@ function AccessStep({
   return (
     <>
       <InputSelect
+        dropdownZIndex={dropdownZIndex}
         label={t`Add user or group`}
         loading={usersQuery.isLoading || groupsQuery.isLoading}
         options={principalOptions}

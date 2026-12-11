@@ -189,6 +189,21 @@ const PageTitle = () => {
       )
     }
 
+    // Creating or editing a table from the Tables menu: "Tables > <table name>".
+    if (routeId === '/_app/tables') {
+      const tableBreadcrumbs = settingsBreadcrumbs.filter(
+        (item) => item.key !== 'settings',
+      )
+      if (tableBreadcrumbs.length > 1) {
+        return (
+          <SettingsBreadcrumbs
+            items={tableBreadcrumbs}
+            onNavigate={settingsNavigate}
+          />
+        )
+      }
+    }
+
     // Agent detail: "Agents > <agent name>" (the page sets it through the settings topbar store).
     const isAgentDetailRoute =
       routeId === '/_app/agents/$slug/$tab' ||

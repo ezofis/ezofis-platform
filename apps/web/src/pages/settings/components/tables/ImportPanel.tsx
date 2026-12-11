@@ -53,6 +53,8 @@ export default function ImportPanel({
   const [showErrors, setShowErrors] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [isImporting, setIsImporting] = useState(false)
+  // Rows so far, for an import that takes long.
+  const [importedSoFar, setImportedSoFar] = useState<null | number>(null)
 
   const fieldOptions: Option[] = useMemo(
     () =>
@@ -68,6 +70,8 @@ export default function ImportPanel({
   )
   const mappedCount = columns.filter((column) => mapping[column.key]).length
   const rowCount = preview?.rowCount ?? 0
+  const hasMore = preview?.moreRows
+  const soFar = i18n.number(importedSoFar ?? 0)
 
   const changeSource = (next: DataTableSource) => {
     setMethod('CONNECTION')
@@ -167,16 +171,16 @@ export default function ImportPanel({
         .map(([columnKey, sourceField]) => ({ columnKey, sourceField }))
       const result =
         method === 'UPLOAD' && file
-          ? await importUploadedFile(tableId, {
-              file,
-              mapping: mapped,
-              mode,
-            })
-          : await importDataTableRows(tableId, {
-              mapping: mapped,
-              mode,
-              source,
-            })
+          ? await importUploadedFile(
+              tableId,
+              { file, mapping: mapped, mode },
+              setImportedSoFar,
+            )
+          : await importDataTableRows(
+              tableId,
+              { mapping: mapped, mode, source },
+              setImportedSoFar,
+            )
       const imported = result.imported
       const skipped = result.skipped
       showToast({
@@ -193,6 +197,7 @@ export default function ImportPanel({
       })
     } finally {
       setIsImporting(false)
+      setImportedSoFar(null)
     }
   }
 
@@ -230,7 +235,7 @@ export default function ImportPanel({
           <FileUpload
             accept='.xlsx,.csv'
             heightClassName='h-[150px]'
-            helperText={t`Excel (.xlsx) or CSV, up to 25 MB. The first row must be the column names.`}
+            helperText={t`Excel (.xlsx) or CSV, up to 500 MB. The first row must be the column names.`}
             isLoading={isLoading}
             loadingText={t`Reading the file…`}
             selectedFileName={file?.name ?? null}
@@ -254,7 +259,9 @@ export default function ImportPanel({
                 : loadError
                   ? ''
                   : preview
-                    ? t`${rowCount} records loaded from the connection.`
+                    ? hasMore
+                      ? t`The first ${rowCount} records are shown. Import adds them all.`
+                      : t`${rowCount} records loaded from the connection.`
                     : t`Choose a connection and records to load them.`}
             </p>
             <Button
@@ -325,7 +332,11 @@ export default function ImportPanel({
             <p className='text-13 font-semibold text-gray-12'>
               {t`Map columns`}
             </p>
-            <p className='text-12 text-gray-11'>{t`${rowCount} rows found`}</p>
+            <p className='text-12 text-gray-11'>
+              {hasMore
+                ? t`More than ${rowCount} rows found`
+                : t`${rowCount} rows found`}
+            </p>
           </div>
           <div className='overflow-hidden rounded-xl border border-gray-4'>
             <div className='grid grid-cols-[1fr_24px_1fr] items-center gap-3 border-b border-gray-3 bg-gray-2 px-4 py-2 text-12 font-medium text-gray-11'>
@@ -412,10 +423,16 @@ export default function ImportPanel({
         </div>
       ) : null}
 
+      {importedSoFar !== null ? (
+        <p
+          className='mt-4 text-right text-12 text-gray-11'
+          role='status'
+        >{t`Importing: ${soFar} rows so far. You can close this; the import goes on.`}</p>
+      ) : null}
       <div className='mt-4 flex justify-end gap-2'>
         <Button
           color='gray'
-          label={t`Cancel`}
+          label={importedSoFar !== null ? t`Close` : t`Cancel`}
           variant='outline'
           onClick={onClose}
         />

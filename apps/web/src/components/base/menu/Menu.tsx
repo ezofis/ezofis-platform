@@ -15,6 +15,8 @@ interface Props {
   position?: BaseProps['position']
   width?: BaseProps['width']
   withinPortal?: BaseProps['withinPortal']
+  /** Above something it opens in, such as a Modal. */
+  zIndex?: BaseProps['zIndex']
   onChange?: BaseProps['onChange']
 }
 

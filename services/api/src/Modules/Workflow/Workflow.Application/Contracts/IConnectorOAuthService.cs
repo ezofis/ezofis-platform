@@ -85,7 +85,8 @@ public interface IConnectorOAuthService
         Guid connectorId,
         string masterType,
         int maxResults,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int startPosition = 1);
 
     /// <summary>The account id the provider gave at sign-in (QuickBooks: the company's realmId), or null.</summary>
     Task<string?> GetExternalAccountIdAsync(Guid connectorId, CancellationToken cancellationToken = default);
@@ -94,7 +95,8 @@ public interface IConnectorOAuthService
         Guid connectorId,
         string documentType,
         int maxResults,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int startPosition = 1);
 
     Task<(Stream Content, string ContentType, string FileName)> DownloadQuickBooksDocumentPdfAsync(
         Guid connectorId,
@@ -118,5 +120,12 @@ public interface IConnectorOAuthService
     Task<ConnectorSapPoSampleResponse> SampleSapPurchaseOrdersAsync(
         Guid connectorId,
         ConnectorSapPoSampleRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>One page of the SAP purchase orders, in number order (at most 1,000 a page).</summary>
+    Task<IReadOnlyList<ConnectorSapXsuaaPurchaseOrderDto>> ListSapPurchaseOrdersAsync(
+        Guid connectorId,
+        int skip,
+        int top,
         CancellationToken cancellationToken = default);
 }

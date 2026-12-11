@@ -103,7 +103,8 @@ public interface IConnectorProviderAdapter
         string masterType,
         int maxResults,
         string? extraConfigJson,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int startPosition = 1);
 
     Task<IReadOnlyList<(string Id, string Type, string? DocNumber, string? TxnDate, decimal? TotalAmount, string? PartyName, string? Status, string? RawJson)>> ListQuickBooksDocumentsAsync(
         string accessToken,
@@ -111,7 +112,8 @@ public interface IConnectorProviderAdapter
         string documentType,
         int maxResults,
         string? extraConfigJson,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int startPosition = 1);
 
     Task<(Stream Content, string ContentType, string FileName)> DownloadQuickBooksDocumentPdfAsync(
         string accessToken,
@@ -136,10 +138,11 @@ public interface IConnectorProviderAdapter
         string? extraConfigJson,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Return raw SAP OData list JSON for a small sample of purchase orders ($top).</summary>
+    /// <summary>Return raw SAP OData list JSON: a small sample of purchase orders ($top), or with skip, one page of them all.</summary>
     Task<string> ListSapPurchaseOrdersRawAsync(
         string accessToken,
         int top,
         string? extraConfigJson,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        int? skip = null);
 }

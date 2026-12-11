@@ -9778,6 +9778,69 @@
         }
       }
     },
+    "/api/data-tables/ai/draft": {
+      "post": {
+        "tags": [
+          "DataTables"
+        ],
+        "summary": "The New Table chat: AI suggests the table's columns from a message. Nothing is saved; the caller then creates the\r\ntable with POST /api/data-tables. 503 when it is turned off or the agents service cannot answer.",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TableAiDraftRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TableAiDraftRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/TableAiDraftRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableAiDraftResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableAiDraftResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableAiDraftResult"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/data-tables/source-preview": {
       "post": {
         "tags": [
@@ -10108,6 +10171,59 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/data-tables/{id}/job": {
+      "get": {
+        "tags": [
+          "DataTables"
+        ],
+        "summary": "The table's last import or sync: rows so far and whether it finished. 204 when it had none.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableJobDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableJobDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataTableJobDto"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -51211,6 +51327,39 @@
           "mode": {
             "type": "string",
             "nullable": true
+          },
+          "running": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DataTableJobDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "rows": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "startedAtUtc": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "additionalProperties": false
@@ -51472,6 +51621,9 @@
               }
             },
             "nullable": true
+          },
+          "moreRows": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -60614,6 +60766,149 @@
           "stepCount": {
             "type": "integer",
             "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TableAiChatTurn": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "description": "user or assistant.",
+            "nullable": true
+          },
+          "text": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "TableAiColumn": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The screen's id of a column the table already has; null for a new one.",
+            "nullable": true
+          },
+          "label": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TableAiInnerColumn"
+            },
+            "description": "TABLE columns only: the inner columns.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "TableAiDraftRequest": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "What the person typed.",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TableAiColumn"
+            },
+            "description": "The table's columns now; empty for a new table.",
+            "nullable": true
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TableAiChatTurn"
+            },
+            "description": "The chat before this message, oldest first.",
+            "nullable": true
+          },
+          "locale": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "TableAiDraftResult": {
+        "type": "object",
+        "properties": {
+          "reply": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TableAiColumn"
+            },
+            "nullable": true
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "description": "Sample rows, only when asked for: column label to value.",
+            "nullable": true
+          },
+          "clearRows": {
+            "type": "boolean"
+          },
+          "thinking": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "How the AI got to the answer, in short steps.",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "The whole table as it should be after the message."
+      },
+      "TableAiInnerColumn": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false

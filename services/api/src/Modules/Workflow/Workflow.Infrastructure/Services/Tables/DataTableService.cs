@@ -18,8 +18,6 @@ namespace SaaSApp.Workflow.Infrastructure.Services.Tables;
 /// </summary>
 public sealed partial class DataTableService : IDataTableService
 {
-    private const int QuickBooksMaxResults = 1000;
-    private const int SapMaxResults = 500;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly DataTablePermissionsDto Full = new(true, true, true, true, true);
     private static readonly DataTablePermissionsDto None = new(false, false, false, false, false);
@@ -28,17 +26,20 @@ public sealed partial class DataTableService : IDataTableService
     private readonly IConnectorOAuthService _connectors;
     private readonly DataTableWebhookRegistry _webhooks;
     private readonly IHttpClientFactory _httpClientFactory;
+    private readonly DataTableJobRunner _jobs;
 
     public DataTableService(
         ITenantContext tenantContext,
         IConnectorOAuthService connectors,
         DataTableWebhookRegistry webhooks,
-        IHttpClientFactory httpClientFactory)
+        IHttpClientFactory httpClientFactory,
+        DataTableJobRunner jobs)
     {
         _tenantContext = tenantContext;
         _connectors = connectors;
         _webhooks = webhooks;
         _httpClientFactory = httpClientFactory;
+        _jobs = jobs;
     }
 
     // ── Webhooks ──────────────────────────────────────────────────────────────
@@ -194,9 +195,10 @@ public sealed partial class DataTableService : IDataTableService
 
         await SaveAccessAsync(connection, tx, id, request.Access, cancellationToken);
         await tx.CommitAsync(cancellationToken);
+        await EnsureStorageAsync(connection, id, cancellationToken);
 
         if (DataTableSourceTypes.IsSynced(source.Type))
-            await SyncInternalAsync(connection, tenantId, id, caller.UserId, cancellationToken, throwOnError: false);
+            await SyncInBackgroundAsync(tenantId, id, caller.UserId, JobWait, cancellationToken);
 
         return (await LoadAsync(connection, tenantId, caller, id, cancellationToken))!;
     }
@@ -234,7 +236,7 @@ public sealed partial class DataTableService : IDataTableService
         await tx.CommitAsync(cancellationToken);
 
         if (DataTableSourceTypes.IsSynced(source.Type))
-            await SyncInternalAsync(connection, tenantId, id, caller.UserId, cancellationToken, throwOnError: false);
+            await SyncInBackgroundAsync(tenantId, id, caller.UserId, JobWait, cancellationToken);
 
         return await LoadAsync(connection, tenantId, caller, id, cancellationToken);
     }
@@ -261,6 +263,9 @@ public sealed partial class DataTableService : IDataTableService
         return await cmd.ExecuteNonQueryAsync(cancellationToken) > 0;
     }
 
+    /// <summary>The most rows one page can hold (a download of a whole table asks for this many at a time).</summary>
+    private const int MaxPageSize = 5000;
+
     // ── Rows ──────────────────────────────────────────────────────────────────
 
     public async Task<DataTableRowPageDto?> ListRowsAsync(
@@ -274,42 +279,49 @@ public sealed partial class DataTableService : IDataTableService
             throw new DataTableForbiddenException("You don't have access to this table.");
 
         if (IsSyncDue(table))
-            await SyncInternalAsync(connection, tenantId, id, caller.UserId, cancellationToken, throwOnError: false);
+            await SyncInBackgroundAsync(tenantId, id, caller.UserId, DueSyncWait, cancellationToken);
 
         var page = Math.Max(1, query.Page);
-        var pageSize = Math.Clamp(query.PageSize, 1, 500);
+        var pageSize = Math.Clamp(query.PageSize, 1, MaxPageSize);
+        var offset = (long)(page - 1) * pageSize;
         var search = string.IsNullOrWhiteSpace(query.Search) ? null : $"%{EscapeLike(query.Search.Trim())}%";
         var sortColumn = table.Columns.FirstOrDefault(c => c.Key == query.SortBy);
         var direction = query.SortDesc ? "DESC" : "ASC";
         var orderBy = sortColumn is null
-            ? "r.created_at_utc DESC"
-            : DataTableColumnTypes.IsNumeric(sortColumn.Type)
+            ? query.SortBy == "__created" ? $"r.row_no {direction}" : "r.row_no DESC"
+            : (DataTableColumnTypes.IsNumeric(sortColumn.Type)
                 ? $"CASE WHEN (r.data->>@SortKey) ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN (r.data->>@SortKey)::numeric END {direction} NULLS LAST"
-                : $"lower(r.data->>@SortKey) {direction} NULLS LAST";
+                : $"lower(r.data->>@SortKey) {direction} NULLS LAST") + ", r.row_no";
 
-        var where = "r.table_id = @TableId" + (search is null ? string.Empty : " AND r.data::text ILIKE @Search");
+        // The page's ids first, then its values: rows before the page are never read in full. Counting matches
+        // means reading every row, so it is done for a search only; otherwise the table knows its own count.
         var sql = $"""
-            SELECT r.id, r.data::text, r.modified_at_utc, COALESCE(NULLIF(u."DisplayName", ''), u."Email"),
-                   COUNT(*) OVER()
-            FROM workflow.data_table_rows r
+            WITH page AS MATERIALIZED (
+                SELECT r.id, {(search is null ? "NULL::bigint" : "COUNT(*) OVER()")} AS total
+                FROM workflow.data_table_rows r
+                WHERE r.table_id = @TableId{(search is null ? string.Empty : " AND r.data::text ILIKE @Search")}
+                ORDER BY {orderBy}
+                LIMIT @Limit OFFSET @Offset
+            )
+            SELECT r.id, r.data::text, r.modified_at_utc, COALESCE(NULLIF(u."DisplayName", ''), u."Email"), page.total
+            FROM page
+            JOIN workflow.data_table_rows r ON r.table_id = @TableId AND r.id = page.id
             LEFT JOIN users."Users" u ON u."Id" = r.modified_by
-            WHERE {where}
-            ORDER BY {orderBy}
-            LIMIT @Limit OFFSET @Offset;
+            ORDER BY {orderBy};
             """;
         var items = new List<DataTableRowDto>();
-        var total = 0;
-        await using (var cmd = new NpgsqlCommand(sql, connection))
+        long? found = null;
+        await using (var cmd = new NpgsqlCommand(sql, connection) { CommandTimeout = 120 })
         {
             cmd.Parameters.AddWithValue("@TableId", id);
             if (search is not null) cmd.Parameters.AddWithValue("@Search", search);
             if (sortColumn is not null) cmd.Parameters.AddWithValue("@SortKey", sortColumn.Key);
             cmd.Parameters.AddWithValue("@Limit", pageSize);
-            cmd.Parameters.AddWithValue("@Offset", (page - 1) * pageSize);
+            cmd.Parameters.AddWithValue("@Offset", offset);
             await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {
-                total = (int)reader.GetInt64(4);
+                found = reader.IsDBNull(4) ? null : reader.GetInt64(4);
                 items.Add(new DataTableRowDto(
                     reader.GetGuid(0),
                     ParseValues(reader.GetString(1)),
@@ -318,10 +330,18 @@ public sealed partial class DataTableService : IDataTableService
             }
         }
 
-        if (items.Count == 0 && page > 1)
-            total = await CountRowsAsync(connection, id, search, cancellationToken);
+        // A page that is not full is the last one, so it tells the count too.
+        long total;
+        if (found is { } matches)
+            total = matches;
+        else if (items.Count == 0)
+            total = page == 1 ? 0 : await CountRowsAsync(connection, id, search, cancellationToken);
+        else if (items.Count < pageSize)
+            total = offset + items.Count;
+        else
+            total = Math.Max(table.RowCount, offset + items.Count);
 
-        return new DataTableRowPageDto(items, total, page, pageSize);
+        return new DataTableRowPageDto(items, (int)total, page, pageSize);
     }
 
     public async Task<DataTableRowDto?> AddRowAsync(
@@ -338,11 +358,13 @@ public sealed partial class DataTableService : IDataTableService
 
         var data = NormalizeRow(table.Columns, values);
         var rowId = Guid.NewGuid();
+        await EnsureStorageAsync(connection, id, cancellationToken);
+        await using var tx = await connection.BeginTransactionAsync(cancellationToken);
         const string sql = """
             INSERT INTO workflow.data_table_rows (id, table_id, data, created_by, created_at_utc, modified_by, modified_at_utc)
             VALUES (@Id, @TableId, @Data, @UserId, now(), @UserId, now());
             """;
-        await using (var cmd = new NpgsqlCommand(sql, connection))
+        await using (var cmd = new NpgsqlCommand(sql, connection, tx))
         {
             cmd.Parameters.AddWithValue("@Id", rowId);
             cmd.Parameters.AddWithValue("@TableId", id);
@@ -351,7 +373,8 @@ public sealed partial class DataTableService : IDataTableService
             await cmd.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        await TouchTableAsync(connection, id, caller.UserId, cancellationToken);
+        await TouchTableAsync(connection, id, caller.UserId, 1, cancellationToken, tx);
+        await tx.CommitAsync(cancellationToken);
         return new DataTableRowDto(rowId, data, DateTime.UtcNow, null);
     }
 
@@ -383,7 +406,7 @@ public sealed partial class DataTableService : IDataTableService
                 return null;
         }
 
-        await TouchTableAsync(connection, id, caller.UserId, cancellationToken);
+        await TouchTableAsync(connection, id, caller.UserId, 0, cancellationToken);
         return new DataTableRowDto(rowId, data, DateTime.UtcNow, null);
     }
 
@@ -402,14 +425,17 @@ public sealed partial class DataTableService : IDataTableService
             return true;
 
         const string sql = "DELETE FROM workflow.data_table_rows WHERE table_id = @TableId AND id = ANY(@Ids);";
-        await using (var cmd = new NpgsqlCommand(sql, connection))
+        await using var tx = await connection.BeginTransactionAsync(cancellationToken);
+        int deleted;
+        await using (var cmd = new NpgsqlCommand(sql, connection, tx))
         {
             cmd.Parameters.AddWithValue("@TableId", id);
             cmd.Parameters.AddWithValue("@Ids", rowIds.ToArray());
-            await cmd.ExecuteNonQueryAsync(cancellationToken);
+            deleted = await cmd.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        await TouchTableAsync(connection, id, caller.UserId, cancellationToken);
+        await TouchTableAsync(connection, id, caller.UserId, -deleted, cancellationToken, tx);
+        await tx.CommitAsync(cancellationToken);
         return true;
     }
 
@@ -418,22 +444,27 @@ public sealed partial class DataTableService : IDataTableService
     public async Task<DataTableSourcePreviewDto> PreviewSourceAsync(
         DataTableSourceDto source, CancellationToken cancellationToken = default)
     {
-        var data = await ReadSourceAsync(NormalizeSource(source), cancellationToken);
-        return ToPreview(data);
+        var normalized = NormalizeSource(source);
+        await using var data = await ReadSourceAsync(normalized, cancellationToken);
+        // A file is here already, so all its rows are counted; a connection's other records are left for the import.
+        return await ToPreviewAsync(data, countAll: DataTableSourceTypes.IsFile(normalized.Type));
     }
 
-    public Task<DataTableSourcePreviewDto> PreviewFileAsync(
-        Stream content, string fileName, string? sheetName, CancellationToken cancellationToken = default) =>
-        Task.FromResult(ToPreview(ReadFile(content, fileName, sheetName)));
+    public async Task<DataTableSourcePreviewDto> PreviewFileAsync(
+        Stream content, string fileName, string? sheetName, CancellationToken cancellationToken = default)
+    {
+        await using var data = await ReadFileAsync(content, fileName, sheetName);
+        return await ToPreviewAsync(data, countAll: true);
+    }
 
     private const int PreviewSampleRows = 5;
 
-    private static DataTableSourcePreviewDto ToPreview(SourceRecords data)
+    private static async Task<DataTableSourcePreviewDto> ToPreviewAsync(SourceRecords data, bool countAll)
     {
         var fields = data.Fields
             .Select(f =>
             {
-                var values = data.Rows.Select(r => r.Values.GetValueOrDefault(f)).ToList();
+                var values = data.Head.Select(r => r.Values.GetValueOrDefault(f)).ToList();
                 var type = TabularFileReader.GuessType(values);
                 return new DataTableSourceFieldDto(
                     f,
@@ -448,8 +479,22 @@ public sealed partial class DataTableService : IDataTableService
                         : null);
             })
             .ToList();
-        var sampleRows = data.Rows.Take(PreviewSampleRows).Select(r => r.Values).ToList();
-        return new DataTableSourcePreviewDto(fields, data.Rows.Count, sampleRows);
+        var sampleRows = data.Head.Take(PreviewSampleRows).Select(r => r.Values).ToList();
+        if (!countAll)
+            return new DataTableSourcePreviewDto(fields, data.Head.Count, sampleRows, MoreRows: data.Head.Count >= SourcePageSize);
+
+        var count = 0;
+        try
+        {
+            await foreach (var _ in data.AllAsync())
+                count++;
+        }
+        catch (Exception ex) when (IsBadFile(ex))
+        {
+            throw new ArgumentException("The file could not be read. Save it again as Excel (.xlsx) or CSV, then try again.", ex);
+        }
+
+        return new DataTableSourcePreviewDto(fields, count, sampleRows);
     }
 
     public async Task<DataTableDto?> SyncAsync(
@@ -464,319 +509,10 @@ public sealed partial class DataTableService : IDataTableService
         if (!DataTableSourceTypes.IsSynced(table.Source.Type))
             throw new ArgumentException("This table isn't connected to an external source.");
 
-        await SyncInternalAsync(connection, tenantId, id, caller.UserId, cancellationToken);
+        await RunJobAsync(tenantId, id, caller.UserId, "SYNC", JobWait,
+            (service, job, own) => service.SyncInternalAsync(own, tenantId, id, caller.UserId, CancellationToken.None, job: job),
+            cancellationToken);
         return await LoadAsync(connection, tenantId, caller, id, cancellationToken);
-    }
-
-    public Task<DataTableImportResultDto?> ImportAsync(
-        Guid tenantId, DataTableCaller caller, Guid id, DataTableImportRequestDto request, CancellationToken cancellationToken = default) =>
-        ImportCoreAsync(tenantId, caller, id, request.Mapping, request.Mode, async ct =>
-        {
-            var source = NormalizeSource(request.Source);
-            if (DataTableSourceTypes.IsByHand(source.Type))
-                throw new ArgumentException("Choose a connection to import from.");
-            return await ReadSourceAsync(source, ct);
-        }, cancellationToken);
-
-    public Task<DataTableImportResultDto?> ImportFileAsync(
-        Guid tenantId, DataTableCaller caller, Guid id, Stream content, string fileName, string? sheetName,
-        IReadOnlyList<DataTableFieldMapDto> mapping, string? mode, CancellationToken cancellationToken = default) =>
-        ImportCoreAsync(tenantId, caller, id, mapping, mode, _ => Task.FromResult(ReadFile(content, fileName, sheetName)), cancellationToken);
-
-    private async Task<DataTableImportResultDto?> ImportCoreAsync(
-        Guid tenantId, DataTableCaller caller, Guid id, IReadOnlyList<DataTableFieldMapDto>? requestMapping, string? requestMode,
-        Func<CancellationToken, Task<SourceRecords>> read, CancellationToken cancellationToken)
-    {
-        await using var connection = await OpenAsync(cancellationToken);
-        var table = await LoadAsync(connection, tenantId, caller, id, cancellationToken);
-        if (table is null)
-            return null;
-        var mode = string.Equals(requestMode, DataTableImportModes.Replace, StringComparison.OrdinalIgnoreCase)
-            ? DataTableImportModes.Replace
-            : DataTableImportModes.Append;
-        if (!table.Permissions.CanAdd)
-            throw new DataTableForbiddenException("You don't have permission to add rows to this table.");
-        if (mode == DataTableImportModes.Replace && !table.Permissions.CanDelete)
-            throw new DataTableForbiddenException("Replacing rows needs delete permission on this table.");
-
-        var mapping = (requestMapping ?? [])
-            .Where(m => !string.IsNullOrWhiteSpace(m.SourceField) && table.Columns.Any(c => c.Key == m.ColumnKey))
-            .GroupBy(m => m.ColumnKey)
-            .ToDictionary(g => g.Key, g => g.First().SourceField.Trim(), StringComparer.Ordinal);
-        if (mapping.Count == 0)
-            throw new ArgumentException("Map at least one column to a source field.");
-
-        var data = await read(cancellationToken);
-        var payloads = new List<string>(data.Rows.Count);
-        var externalIds = new List<string?>(data.Rows.Count);
-        var skipped = 0;
-        foreach (var record in data.Rows)
-        {
-            var values = new Dictionary<string, object?>(StringComparer.Ordinal);
-            var missingRequired = false;
-            foreach (var column in table.Columns)
-            {
-                var raw = mapping.TryGetValue(column.Key, out var field) ? record.Values.GetValueOrDefault(field) : null;
-                var typed = ToTyped(column, raw);
-                if (typed is null && column.Required)
-                    missingRequired = true;
-                values[column.Key] = typed;
-            }
-
-            if (missingRequired || values.Values.All(v => v is null))
-            {
-                skipped++;
-                continue;
-            }
-
-            payloads.Add(JsonSerializer.Serialize(values, JsonOptions));
-            externalIds.Add(record.ExternalId);
-        }
-
-        await using var tx = await connection.BeginTransactionAsync(cancellationToken);
-        if (mode == DataTableImportModes.Replace)
-        {
-            await using var del = new NpgsqlCommand("DELETE FROM workflow.data_table_rows WHERE table_id = @TableId;", connection, tx);
-            del.Parameters.AddWithValue("@TableId", id);
-            await del.ExecuteNonQueryAsync(cancellationToken);
-        }
-
-        await InsertRowsAsync(connection, tx, id, caller.UserId, payloads, externalIds, cancellationToken);
-        await tx.CommitAsync(cancellationToken);
-        await TouchTableAsync(connection, id, caller.UserId, cancellationToken);
-        return new DataTableImportResultDto(payloads.Count, skipped, mode);
-    }
-
-    /// <summary>Source rows keyed by source field name (file header or record field such as "BillAddr.City").</summary>
-    private sealed record SourceRecords(
-        IReadOnlyList<string> Fields,
-        IReadOnlyList<(string? ExternalId, IReadOnlyDictionary<string, string?> Values)> Rows);
-
-    private async Task<SourceRecords> ReadSourceAsync(DataTableSourceDto source, CancellationToken cancellationToken)
-    {
-        // A Google Sheet with no connection: read it through its "anyone with the link" share.
-        if (source.Type == DataTableSourceTypes.GoogleSheets && source.ConnectorId is null)
-        {
-            if (string.IsNullOrWhiteSpace(source.FilePath))
-                throw new ArgumentException("Paste the link of the Google Sheet.");
-            var (content, fileName) = await GoogleSheetsLinkReader.ReadAsync(_httpClientFactory, source.FilePath, cancellationToken);
-            await using var _ = content;
-            return ReadFile(content, fileName, null);
-        }
-
-        if (source.ConnectorId is not { } connectorId)
-            throw new ArgumentException("Choose a connection.");
-
-        if (DataTableSourceTypes.IsFile(source.Type))
-        {
-            if (string.IsNullOrWhiteSpace(source.FilePath))
-                throw new ArgumentException(source.Type == DataTableSourceTypes.GoogleSheets
-                    ? "Paste the link of the Google Sheet."
-                    : "Choose an Excel or CSV file.");
-            var (content, _, fileName) = await _connectors.DownloadFileAsync(connectorId, source.FilePath, cancellationToken);
-            await using var _ = content;
-            var name = string.IsNullOrWhiteSpace(fileName) ? source.FilePath : fileName;
-            return ReadFile(content, name, source.SheetName);
-        }
-
-        if (source.Type == DataTableSourceTypes.QuickBooks)
-        {
-            var entity = source.Entity ?? "Customer";
-            List<(string? Id, Dictionary<string, string?> Fields)> records;
-            if (entity is "Customer" or "Vendor" or "Item")
-            {
-                var result = await _connectors.ListQuickBooksMastersAsync(connectorId, entity, QuickBooksMaxResults, cancellationToken);
-                records = result.Items
-                    .Select(i => ((string?)i.Id, FlattenJson(i.RawJson, new Dictionary<string, string?>
-                    {
-                        ["Id"] = i.Id,
-                        ["DisplayName"] = i.DisplayName,
-                        ["Email"] = i.Email,
-                        ["Active"] = i.Active ? "true" : "false",
-                    })))
-                    .ToList();
-            }
-            else
-            {
-                var result = await _connectors.ListQuickBooksDocumentsAsync(connectorId, entity, QuickBooksMaxResults, cancellationToken);
-                records = result.Items
-                    .Select(i => ((string?)i.Id, FlattenJson(i.RawJson, new Dictionary<string, string?>
-                    {
-                        ["Id"] = i.Id,
-                        ["DocNumber"] = i.DocNumber,
-                        ["TxnDate"] = i.TxnDate,
-                        ["TotalAmt"] = i.TotalAmount?.ToString(CultureInfo.InvariantCulture),
-                        ["PartyName"] = i.CustomerVendorName,
-                        ["Status"] = i.Status,
-                    })))
-                    .ToList();
-            }
-
-            return ToRecords(records);
-        }
-
-        if (source.Type == DataTableSourceTypes.SapXsuaa)
-        {
-            var result = await _connectors.SampleSapPurchaseOrdersAsync(
-                connectorId, new ConnectorSapPoSampleRequest(Top: SapMaxResults), cancellationToken);
-            var records = result.Items
-                .Select(po => ((string?)po.PoNumber, FlattenJson(po.RawJson, new Dictionary<string, string?>
-                {
-                    ["PoNumber"] = po.PoNumber,
-                    ["Vendor"] = po.Vendor,
-                    ["VendorName"] = po.VendorName,
-                    ["PoDate"] = po.PoDate,
-                    ["PoAmount"] = po.PoAmount?.ToString(CultureInfo.InvariantCulture),
-                    ["Currency"] = po.Currency,
-                    ["CompanyCode"] = po.CompanyCode,
-                    ["PurchasingOrganization"] = po.PurchasingOrganization,
-                    ["Status"] = po.Status,
-                })))
-                .ToList();
-            return ToRecords(records);
-        }
-
-        throw new ArgumentException("Tables can't read from this connection yet.");
-    }
-
-    /// <summary>An .xlsx or .csv file: first row is the field names.</summary>
-    private static SourceRecords ReadFile(Stream content, string fileName, string? sheetName)
-    {
-        var sheet = TabularFileReader.Read(content, fileName, string.IsNullOrWhiteSpace(sheetName) ? null : sheetName.Trim());
-        var headers = UniqueNames(sheet.Headers);
-        var rows = sheet.Rows
-            .Select(r => ((string?)null, (IReadOnlyDictionary<string, string?>)headers
-                .Select((h, i) => (h, v: r[i]))
-                .ToDictionary(x => x.h, x => x.v, StringComparer.Ordinal)))
-            .ToList();
-        return new SourceRecords(headers, rows);
-    }
-
-    private static SourceRecords ToRecords(List<(string? Id, Dictionary<string, string?> Fields)> records)
-    {
-        var fields = new List<string>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var record in records)
-        foreach (var key in record.Fields.Keys)
-            if (seen.Add(key))
-                fields.Add(key);
-        return new SourceRecords(
-            fields,
-            records.Select(r => (r.Id, (IReadOnlyDictionary<string, string?>)r.Fields)).ToList());
-    }
-
-    private async Task SyncInternalAsync(
-        NpgsqlConnection connection, Guid tenantId, Guid id, Guid userId, CancellationToken cancellationToken, bool throwOnError = true)
-    {
-        var (columns, source) = await LoadSyncInfoAsync(connection, tenantId, id, cancellationToken);
-        SourceRecords data;
-        try
-        {
-            data = await ReadSourceAsync(source, cancellationToken);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NotSupportedException or HttpRequestException)
-        {
-            await SetSyncErrorAsync(connection, id, ex.Message, cancellationToken);
-            if (throwOnError)
-                throw new ArgumentException($"Sync failed: {ex.Message}", ex);
-            return;
-        }
-
-        // A table saved without columns takes every source field as a column.
-        var keep = columns.Count > 0
-            ? columns
-            : AutoColumns(data);
-
-        // Older columns have no SourceField: match them to the field whose key they were made from.
-        var bySlug = data.Fields.GroupBy(Slug).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
-        keep = keep
-            .Select(c => c.SourceField is null && bySlug.TryGetValue(c.Key, out var f) ? c with { SourceField = f } : c)
-            .ToList();
-
-        var payloads = data.Rows
-            .Select(r => JsonSerializer.Serialize(
-                keep.ToDictionary(
-                    c => c.Key,
-                    c => ToTyped(c, c.SourceField is null ? null : r.Values.GetValueOrDefault(c.SourceField))),
-                JsonOptions))
-            .ToList();
-        var externalIds = data.Rows.Select(r => r.ExternalId).ToList();
-
-        await using var tx = await connection.BeginTransactionAsync(cancellationToken);
-        if (source.SyncMode == DataTableSyncModes.New)
-        {
-            await MergeRowsAsync(connection, tx, id, userId, payloads, externalIds, cancellationToken);
-        }
-        else
-        {
-            // Replace only the rows that came from the source; rows people added stay.
-            await using (var del = new NpgsqlCommand(
-                "DELETE FROM workflow.data_table_rows WHERE table_id = @TableId AND source_data IS NOT NULL;", connection, tx))
-            {
-                del.Parameters.AddWithValue("@TableId", id);
-                await del.ExecuteNonQueryAsync(cancellationToken);
-            }
-
-            await InsertRowsAsync(connection, tx, id, userId, payloads, externalIds, cancellationToken, fromSource: true);
-        }
-
-        const string updateSql = """
-            UPDATE workflow.data_tables
-            SET row_count = (SELECT COUNT(*) FROM workflow.data_table_rows WHERE table_id = @TableId), last_synced_at_utc = now(), last_sync_error = NULL,
-                columns_json = @Columns, modified_by = @UserId, modified_at_utc = now()
-            WHERE id = @TableId;
-            """;
-        await using (var upd = new NpgsqlCommand(updateSql, connection, tx))
-        {
-            upd.Parameters.AddWithValue("@TableId", id);
-            upd.Parameters.AddWithValue("@UserId", userId);
-            upd.Parameters.AddWithValue("@Columns", NpgsqlDbType.Jsonb, JsonSerializer.Serialize(keep, JsonOptions));
-            await upd.ExecuteNonQueryAsync(cancellationToken);
-        }
-
-        await tx.CommitAsync(cancellationToken);
-        await RegisterWebhookAccountAsync(tenantId, source, cancellationToken);
-    }
-
-    /// <summary>
-    /// NEW sync mode: adds records the table doesn't have yet and updates a row only when its record
-    /// changed in the source (matched on the record's id), so edits made here stay until then. Rows people
-    /// added are never touched. Records without an id are added only when no source row holds the same values.
-    /// </summary>
-    private static async Task MergeRowsAsync(
-        NpgsqlConnection connection, NpgsqlTransaction tx, Guid tableId, Guid userId,
-        IReadOnlyList<string> payloads, IReadOnlyList<string?> externalIds, CancellationToken cancellationToken)
-    {
-        if (payloads.Count == 0)
-            return;
-        const string mergeSql = """
-            WITH src AS (
-                SELECT DISTINCT ON (COALESCE(x.ext, x.payload)) x.payload::jsonb AS data, x.ext
-                FROM unnest(@Payloads, @ExternalIds) AS x(payload, ext)
-            ),
-            upd AS (
-                UPDATE workflow.data_table_rows r
-                SET data = src.data, source_data = src.data, modified_by = @UserId, modified_at_utc = now()
-                FROM src
-                WHERE r.table_id = @TableId AND src.ext IS NOT NULL AND r.external_id = src.ext
-                  AND r.source_data IS DISTINCT FROM src.data
-                RETURNING r.id
-            )
-            INSERT INTO workflow.data_table_rows (id, table_id, external_id, data, source_data, created_by, created_at_utc, modified_by, modified_at_utc)
-            SELECT gen_random_uuid(), @TableId, src.ext, src.data, src.data, @UserId, now(), @UserId, now()
-            FROM src
-            WHERE NOT EXISTS (
-                SELECT 1 FROM workflow.data_table_rows r
-                WHERE r.table_id = @TableId
-                  AND ((src.ext IS NOT NULL AND r.external_id = src.ext)
-                    OR (src.ext IS NULL AND r.source_data = src.data)));
-            """;
-        await using var cmd = new NpgsqlCommand(mergeSql, connection, tx) { CommandTimeout = 300 };
-        cmd.Parameters.AddWithValue("@TableId", tableId);
-        cmd.Parameters.AddWithValue("@UserId", userId);
-        cmd.Parameters.AddWithValue("@Payloads", NpgsqlDbType.Array | NpgsqlDbType.Text, payloads.ToArray());
-        cmd.Parameters.AddWithValue("@ExternalIds", NpgsqlDbType.Array | NpgsqlDbType.Text, externalIds.Select(e => (object?)e ?? DBNull.Value).ToArray());
-        await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private static List<DataTableColumnDto> AutoColumns(SourceRecords data)
@@ -786,31 +522,10 @@ public sealed partial class DataTableService : IDataTableService
             .Select((f, i) => new DataTableColumnDto(
                 keys[i],
                 Humanize(f),
-                TabularFileReader.GuessType(data.Rows.Select(r => r.Values.GetValueOrDefault(f))),
+                TabularFileReader.GuessType(data.Head.Select(r => r.Values.GetValueOrDefault(f))),
                 false,
                 f))
             .ToList();
-    }
-
-    private static async Task InsertRowsAsync(
-        NpgsqlConnection connection, NpgsqlTransaction tx, Guid tableId, Guid userId,
-        IReadOnlyList<string> payloads, IReadOnlyList<string?> externalIds, CancellationToken cancellationToken,
-        bool fromSource = false)
-    {
-        if (payloads.Count == 0)
-            return;
-        // Synced rows also keep their source values, so later syncs can tell them from rows people added.
-        var insertSql = $"""
-            INSERT INTO workflow.data_table_rows (id, table_id, external_id, data, source_data, created_by, created_at_utc, modified_by, modified_at_utc)
-            SELECT gen_random_uuid(), @TableId, x.ext, x.payload::jsonb, {(fromSource ? "x.payload::jsonb" : "NULL")}, @UserId, now(), @UserId, now()
-            FROM unnest(@Payloads, @ExternalIds) AS x(payload, ext);
-            """;
-        await using var ins = new NpgsqlCommand(insertSql, connection, tx) { CommandTimeout = 300 };
-        ins.Parameters.AddWithValue("@TableId", tableId);
-        ins.Parameters.AddWithValue("@UserId", userId);
-        ins.Parameters.AddWithValue("@Payloads", NpgsqlDbType.Array | NpgsqlDbType.Text, payloads.ToArray());
-        ins.Parameters.AddWithValue("@ExternalIds", NpgsqlDbType.Array | NpgsqlDbType.Text, externalIds.Select(e => (object?)e ?? DBNull.Value).ToArray());
-        await ins.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private static bool IsSyncDue(DataTableDto table) =>
@@ -1405,17 +1120,20 @@ public sealed partial class DataTableService : IDataTableService
         cmd.Parameters.AddWithValue("@SyncInterval", source.SyncIntervalMinutes);
     }
 
-    private static async Task TouchTableAsync(NpgsqlConnection connection, Guid id, Guid userId, CancellationToken cancellationToken)
+    /// <summary>The table was changed. <paramref name="added"/>: how many more rows it has (fewer when negative), or null to count them.</summary>
+    private static async Task TouchTableAsync(
+        NpgsqlConnection connection, Guid id, Guid userId, int? added, CancellationToken cancellationToken, NpgsqlTransaction? tx = null)
     {
-        const string sql = """
+        var sql = $"""
             UPDATE workflow.data_tables
-            SET row_count = (SELECT COUNT(*) FROM workflow.data_table_rows WHERE table_id = @Id),
+            SET row_count = {(added is null ? "(SELECT COUNT(*) FROM workflow.data_table_rows WHERE table_id = @Id)" : "GREATEST(0, row_count + @Added)")},
                 modified_by = @UserId, modified_at_utc = now()
             WHERE id = @Id;
             """;
-        await using var cmd = new NpgsqlCommand(sql, connection);
+        await using var cmd = new NpgsqlCommand(sql, connection, tx) { CommandTimeout = WriteTimeout };
         cmd.Parameters.AddWithValue("@Id", id);
         cmd.Parameters.AddWithValue("@UserId", userId);
+        if (added is not null) cmd.Parameters.AddWithValue("@Added", added.Value);
         await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -1447,7 +1165,7 @@ public sealed partial class DataTableService : IDataTableService
         await connection.OpenAsync(cancellationToken);
         if (!SchemaEnsured.ContainsKey(conn))
         {
-            await using var cmd = new NpgsqlCommand(DataTableSchemaSql.Ensure, connection) { CommandTimeout = 60 };
+            await using var cmd = new NpgsqlCommand(DataTableSchemaSql.Ensure, connection) { CommandTimeout = 900 };
             await cmd.ExecuteNonQueryAsync(cancellationToken);
             SchemaEnsured.TryAdd(conn, true);
         }
@@ -1457,70 +1175,4 @@ public sealed partial class DataTableService : IDataTableService
 
     /// <summary>Tenant databases whose data-table schema was already ensured by this process.</summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> SchemaEnsured = new();
-}
-
-/// <summary>Same DDL as scripts/postgres/Create_DataTables.sql; idempotent.</summary>
-public static class DataTableSchemaSql
-{
-    public const string Ensure = """
-        CREATE SCHEMA IF NOT EXISTS workflow;
-
-        CREATE TABLE IF NOT EXISTS workflow.data_tables (
-            id uuid NOT NULL CONSTRAINT pk_data_tables PRIMARY KEY,
-            tenant_id uuid NOT NULL,
-            name varchar(200) NOT NULL,
-            description text NULL,
-            columns_json jsonb NOT NULL DEFAULT '[]'::jsonb,
-            source_type varchar(32) NOT NULL DEFAULT 'MANUAL',
-            source_config_json jsonb NULL,
-            sync_interval_minutes integer NOT NULL DEFAULT 0,
-            last_synced_at_utc timestamptz NULL,
-            last_sync_error text NULL,
-            row_count integer NOT NULL DEFAULT 0,
-            created_by uuid NULL,
-            created_at_utc timestamptz NOT NULL DEFAULT now(),
-            modified_by uuid NULL,
-            modified_at_utc timestamptz NOT NULL DEFAULT now(),
-            is_deleted boolean NOT NULL DEFAULT false
-        );
-        CREATE INDEX IF NOT EXISTS ix_data_tables_tenant ON workflow.data_tables (tenant_id, is_deleted);
-
-        CREATE TABLE IF NOT EXISTS workflow.data_table_access (
-            table_id uuid NOT NULL REFERENCES workflow.data_tables(id) ON DELETE CASCADE,
-            principal_type varchar(16) NOT NULL,
-            principal_id uuid NOT NULL,
-            can_view boolean NOT NULL DEFAULT true,
-            can_add boolean NOT NULL DEFAULT false,
-            can_edit boolean NOT NULL DEFAULT false,
-            can_delete boolean NOT NULL DEFAULT false,
-            CONSTRAINT pk_data_table_access PRIMARY KEY (table_id, principal_type, principal_id)
-        );
-
-        CREATE TABLE IF NOT EXISTS workflow.data_table_rows (
-            id uuid NOT NULL CONSTRAINT pk_data_table_rows PRIMARY KEY,
-            table_id uuid NOT NULL REFERENCES workflow.data_tables(id) ON DELETE CASCADE,
-            external_id varchar(200) NULL,
-            data jsonb NOT NULL DEFAULT '{}'::jsonb,
-            created_by uuid NULL,
-            created_at_utc timestamptz NOT NULL DEFAULT now(),
-            modified_by uuid NULL,
-            modified_at_utc timestamptz NOT NULL DEFAULT now()
-        );
-        CREATE INDEX IF NOT EXISTS ix_data_table_rows_table ON workflow.data_table_rows (table_id, created_at_utc DESC);
-
-        -- source_data: a row's values as last read from the source (NULL for rows people added).
-        -- Syncs replace or update only these rows, so rows people add or edit stay.
-        DO $$
-        BEGIN
-            IF NOT EXISTS (
-                SELECT 1 FROM information_schema.columns
-                WHERE table_schema = 'workflow' AND table_name = 'data_table_rows' AND column_name = 'source_data') THEN
-                ALTER TABLE workflow.data_table_rows ADD COLUMN source_data jsonb NULL;
-                -- Rows already in synced tables all came from their source.
-                UPDATE workflow.data_table_rows r SET source_data = r.data
-                FROM workflow.data_tables t
-                WHERE t.id = r.table_id AND t.source_type <> 'MANUAL';
-            END IF;
-        END $$;
-        """;
 }

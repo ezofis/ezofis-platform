@@ -22,6 +22,7 @@ import showToast from '@/components/base/toast/showToast'
 import CustomFilter from '@/components/common/CustomFilter'
 import { formatDatetime } from '@/utils/dayjs'
 import SettingsPageHeader from '../SettingsPageHeader'
+import TableCreate from './TableCreate'
 import {
   DATA_TABLES_KEY,
   isSyncedSource,
@@ -35,7 +36,7 @@ type View = { id: string; kind: 'edit' } | { kind: 'create' } | { kind: 'list' }
 
 /**
  * The tables list. "manage" (Settings): create, edit and delete tables.
- * "use" (the Tables menu): open a table to work with its rows.
+ * "use" (the Tables menu): open a table to work with its rows, as well as the above.
  */
 export function TablesList({
   mode,
@@ -123,6 +124,45 @@ export function TablesList({
     ]
   }, [filtered, page, pageSize])
 
+  const actionsMenu = (row: DataTableListItem) =>
+    row.permissions.canManage && onEdit ? (
+      <Menu
+        position='bottom-end'
+        width={180}
+        target={
+          mode === 'use' ? (
+            <button
+              aria-label={t`Table actions`}
+              className='flex w-7 items-center justify-center border-l border-gray-6 text-gray-12 transition-colors hover:bg-gray-3 active:bg-gray-4'
+              type='button'
+            >
+              <Icon className='size-4' name='lucide:more-vertical' />
+            </button>
+          ) : (
+            <IconButton
+              ariaLabel={t`Table actions`}
+              color='gray'
+              icon='lucide:more-vertical'
+              size='md'
+              variant='ghost'
+            />
+          )
+        }
+      >
+        <MenuItem
+          icon='lucide:pencil'
+          label={t`Edit table`}
+          onClick={() => onEdit?.(row.id)}
+        />
+        <MenuItem
+          icon='lucide:trash-2'
+          iconClass='text-red-11'
+          label={t`Delete`}
+          onClick={() => setDeleting(row)}
+        />
+      </Menu>
+    ) : null
+
   const columns: Column[] = useMemo(
     () => [
       {
@@ -209,18 +249,10 @@ export function TablesList({
         id: 'actions',
         isDisplayColumn: true,
         label: t`Actions`,
-        size: mode === 'use' ? 152 : 48,
+        size: mode === 'use' ? 184 : 48,
         renderCell: (row: DataTableListItem) =>
           mode === 'use' ? (
-            <div className='flex items-center justify-end gap-1.5'>
-              <button
-                className='inline-flex h-7 items-center gap-1.5 rounded-md border border-gray-6 px-2.5 text-13 font-medium whitespace-nowrap text-primary-11 transition-colors hover:bg-primary-4 hover:text-primary-12 active:scale-95'
-                type='button'
-                onClick={() => onOpen?.(row.id)}
-              >
-                <Icon className='size-4' name='lucide:layers' />
-                {t`Entries`}
-              </button>
+            <div className='flex items-center justify-end gap-1.5 pr-2'>
               {isSyncedSource(row.sourceType) ? (
                 <IconButton
                   ariaLabel={t`Sync now`}
@@ -233,41 +265,23 @@ export function TablesList({
                   variant='outline'
                   onClick={() => void handleSync(row)}
                 />
-              ) : (
-                <span className='size-7 shrink-0' />
-              )}
+              ) : null}
+              {/* Entries and the menu, as one split button. */}
+              <div className='inline-flex h-7 items-stretch overflow-hidden rounded-md border border-gray-6'>
+                <button
+                  className='inline-flex items-center gap-1.5 px-2.5 text-13 font-medium whitespace-nowrap text-primary-11 transition-colors hover:bg-primary-4 hover:text-primary-12 active:bg-primary-5'
+                  type='button'
+                  onClick={() => onOpen?.(row.id)}
+                >
+                  <Icon className='size-4' name='lucide:layers' />
+                  {t`Entries`}
+                </button>
+                {actionsMenu(row)}
+              </div>
             </div>
-          ) : !row.permissions.canManage ? null : (
+          ) : (
             <div className='flex items-center justify-center'>
-              <Menu
-                position='bottom-end'
-                width={180}
-                target={
-                  <IconButton
-                    ariaLabel={t`Table actions`}
-                    color='gray'
-                    icon='lucide:more-vertical'
-                    size='md'
-                    variant='ghost'
-                  />
-                }
-              >
-                {row.permissions.canManage ? (
-                  <>
-                    <MenuItem
-                      icon='lucide:pencil'
-                      label={t`Edit table`}
-                      onClick={() => onEdit?.(row.id)}
-                    />
-                    <MenuItem
-                      icon='lucide:trash-2'
-                      iconClass='text-red-11'
-                      label={t`Delete`}
-                      onClick={() => setDeleting(row)}
-                    />
-                  </>
-                ) : null}
-              </Menu>
+              {actionsMenu(row)}
             </div>
           ),
       },
@@ -324,7 +338,7 @@ export function TablesList({
               ...(accessFilter ? { access: accessFilter } : {}),
             }}
             addButton={
-              mode === 'manage' && onCreate
+              onCreate
                 ? {
                     label: t`New Table`,
                     tooltip: t`New Table`,
@@ -410,11 +424,11 @@ export function TablesList({
               stickyHeader={true}
               table={table}
               emptyDescription={
-                mode === 'manage'
+                onCreate
                   ? t`Add rows by hand or sync them from a connection, then use them in your forms.`
                   : t`No tables are shared with you yet.`
               }
-              onEmptyPrimaryAction={mode === 'manage' ? onCreate : undefined}
+              onEmptyPrimaryAction={onCreate}
               onReload={() => void tablesQuery.refetch()}
             />
           </div>
@@ -459,10 +473,20 @@ export default function TablesSettings({ onBack }: { onBack: () => void }) {
   const [view, setView] = useState<View>({ kind: 'list' })
   const toList = () => setView({ kind: 'list' })
 
-  if (view.kind === 'create' || view.kind === 'edit') {
+  if (view.kind === 'create') {
+    return (
+      <TableCreate
+        onBackToSettings={onBack}
+        onCancel={toList}
+        onSaved={toList}
+      />
+    )
+  }
+
+  if (view.kind === 'edit') {
     return (
       <TableWizard
-        tableId={view.kind === 'edit' ? view.id : undefined}
+        tableId={view.id}
         onBackToSettings={onBack}
         onCancel={toList}
         onSaved={toList}

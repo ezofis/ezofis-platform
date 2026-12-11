@@ -236,6 +236,9 @@ routes:
   - route: GET /api/data-tables/providers
     include: false
     reason: Choices for the table setup screen only
+  - route: POST /api/data-tables/ai/draft
+    include: false
+    reason: The New Table chat in Settings > Tables; an assistant can design the columns itself
   - route: POST /api/data-tables/source-preview
     include: false
     reason: Reads a connected outside source during table setup
@@ -256,6 +259,9 @@ routes:
   - route: DELETE /api/data-tables/{id}
     include: false
     reason: Deletes a whole table that forms look up; done in Settings > Tables
+  - route: GET /api/data-tables/{id}/job
+    include: false
+    reason: Progress of a large import or sync; shown in Settings > Tables
   - route: GET /api/data-tables/{id}/rows
     include: true
     public: false

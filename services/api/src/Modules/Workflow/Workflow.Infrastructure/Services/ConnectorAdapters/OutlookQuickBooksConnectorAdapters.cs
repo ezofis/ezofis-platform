@@ -394,11 +394,11 @@ internal sealed class QuickBooksConnectorAdapter : ConnectorProviderAdapterBase
     }
 
     public override async Task<IReadOnlyList<(string Id, string Type, string? DisplayName, string? Email, bool Active, string? RawJson)>> ListQuickBooksMastersAsync(
-        string accessToken, string realmId, string masterType, int maxResults, string? extraConfigJson, CancellationToken cancellationToken = default)
+        string accessToken, string realmId, string masterType, int maxResults, string? extraConfigJson, CancellationToken cancellationToken = default, int startPosition = 1)
     {
         var type = NormalizeEntity(masterType, MasterTypes, "Customer");
         maxResults = Math.Clamp(maxResults, 1, 1000);
-        var query = $"select * from {type} maxresults {maxResults}";
+        var query = $"select * from {type}{(startPosition > 1 ? $" startposition {startPosition}" : string.Empty)} maxresults {maxResults}";
         var root = await QueryAsync(accessToken, realmId, query, extraConfigJson, cancellationToken);
         var items = new List<(string, string, string?, string?, bool, string?)>();
 
@@ -427,11 +427,11 @@ internal sealed class QuickBooksConnectorAdapter : ConnectorProviderAdapterBase
     }
 
     public override async Task<IReadOnlyList<(string Id, string Type, string? DocNumber, string? TxnDate, decimal? TotalAmount, string? PartyName, string? Status, string? RawJson)>> ListQuickBooksDocumentsAsync(
-        string accessToken, string realmId, string documentType, int maxResults, string? extraConfigJson, CancellationToken cancellationToken = default)
+        string accessToken, string realmId, string documentType, int maxResults, string? extraConfigJson, CancellationToken cancellationToken = default, int startPosition = 1)
     {
         var type = NormalizeEntity(documentType, DocumentTypes, "Invoice");
         maxResults = Math.Clamp(maxResults, 1, 1000);
-        var query = $"select * from {type} maxresults {maxResults}";
+        var query = $"select * from {type}{(startPosition > 1 ? $" startposition {startPosition}" : string.Empty)} maxresults {maxResults}";
         var root = await QueryAsync(accessToken, realmId, query, extraConfigJson, cancellationToken);
         var items = new List<(string, string, string?, string?, decimal?, string?, string?, string?)>();
 

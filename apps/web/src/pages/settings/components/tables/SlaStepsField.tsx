@@ -6,11 +6,12 @@ import { useMemo } from 'react'
 import type { DataTableNestedRows } from '@/api/v6/dataTables'
 import type { Option } from '@/types/option'
 import { getGroups, getUsers } from '@/api/v6/user'
-import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
+import Icon from '@/components/base/icon/Icon'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
 import InputText from '@/components/base/inputs/InputText'
+import cn from '@/utils/cn'
 
 type Step = DataTableNestedRows[number]
 
@@ -62,7 +63,11 @@ export const slaStepsProblem = (
   return null
 }
 
-const newStep = (): Step => ({ after: '', sendBy: 'Email', unit: 'Hours' })
+export const newStep = (): Step => ({
+  after: '',
+  sendBy: 'Email',
+  unit: 'Hours',
+})
 
 /**
  * The SLA Steps of one rule in an SLA table: after this long, notify these
@@ -70,10 +75,13 @@ const newStep = (): Step => ({ after: '', sendBy: 'Email', unit: 'Hours' })
  * by the API, so they are not translated.
  */
 export default function SlaStepsField({
+  dropdownZIndex,
   rows,
   showErrors,
   onChange,
 }: {
+  /** The lists' layer, when shown in a popup. */
+  dropdownZIndex?: number
   rows: DataTableNestedRows
   showErrors: boolean
   onChange: (rows: DataTableNestedRows) => void
@@ -137,191 +145,279 @@ export default function SlaStepsField({
   const update = (index: number, patch: Step) =>
     onChange(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)))
 
+  const headings = [
+    t`After`,
+    t`Time unit`,
+    t`Send by`,
+    t`Notify initiator`,
+    t`Notify users`,
+    t`Notify group`,
+    t`Escalate to`,
+    t`Escalate who`,
+  ]
+  const head =
+    'sticky top-0 z-20 h-11 border-b border-gray-4 bg-gray-2 px-4 text-left text-13 font-semibold whitespace-nowrap text-gray-12'
+  // A global style takes the line under the last row away.
+  const cell = 'border-r border-b! border-gray-3 p-2 align-top'
+  const addStep = (index: number) =>
+    onChange([...rows.slice(0, index), newStep(), ...rows.slice(index)])
+
   return (
-    <div className='col-span-full flex flex-col gap-3'>
-      <div className='flex flex-col gap-0.5'>
-        <p className='text-13 font-medium text-gray-12'>
-          {t`SLA Steps`}
-          <span className='text-red-11'> *</span>
-        </p>
-        <p className='text-12 text-gray-11'>
-          {t`What happens as time passes: after this long, notify people, escalate, or both.`}
-        </p>
+    <div className='flex h-full min-h-0 flex-col gap-3'>
+      <div className='isolate min-h-0 flex-1 overflow-auto rounded-xl border border-gray-4 bg-surface shadow-sm'>
+        <table className='min-w-full border-separate border-spacing-0'>
+          <thead>
+            <tr>
+              <th className={cn(head, 'left-0 z-30 w-px border-r')} />
+              {headings.map((heading) => (
+                <th className={cn(head, 'border-r')} key={heading} scope='col'>
+                  {heading}
+                </th>
+              ))}
+              <th className={cn(head, 'right-0 z-30 w-px border-l')} />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((step, index) => {
+              const stepNumber = index + 1
+              const target = text(step.escalateTo)
+              const unreached = showErrors && !reachesSomeone(step)
+              const targetError =
+                showErrors && targetMissing(step) ? t`Required` : undefined
+              return (
+                <tr
+                  key={index}
+                  className={cn(
+                    'group/row hover:bg-gray-2',
+                    unreached && 'bg-red-2',
+                  )}
+                  title={
+                    unreached
+                      ? t`Choose someone to notify, or where to escalate.`
+                      : undefined
+                  }
+                >
+                  <td
+                    className={cn(
+                      cell,
+                      'sticky left-0 z-10 bg-surface p-0 align-middle group-hover/row:z-20 group-hover/row:bg-gray-2',
+                    )}
+                  >
+                    <div className='relative flex h-14 w-11 items-center justify-center text-13 text-gray-11'>
+                      {stepNumber}
+                      <button
+                        aria-label={t`Add a step here`}
+                        className='absolute -bottom-2.5 left-3 flex size-5 items-center justify-center rounded-full border border-primary-7 bg-surface text-primary-11 opacity-0 shadow-sm transition-opacity group-hover/row:opacity-100 hover:bg-primary-3 focus-visible:opacity-100'
+                        title={t`Add a step here`}
+                        type='button'
+                        onClick={() => addStep(index + 1)}
+                      >
+                        <Icon className='size-3' name='lucide:plus' />
+                      </button>
+                    </div>
+                  </td>
+                  <td className={cell}>
+                    <div className='min-w-24'>
+                      <InputText
+                        aria-label={t`After`}
+                        placeholder={t`e.g. 4`}
+                        type='number'
+                        value={text(step.after)}
+                        error={
+                          showErrors && !isPositive(step.after)
+                            ? t`Required`
+                            : ''
+                        }
+                        onChange={(value) => update(index, { after: value })}
+                      />
+                    </div>
+                  </td>
+                  <td className={cell}>
+                    <div className='min-w-32'>
+                      <InputSelect
+                        aria-label={t`Time unit`}
+                        dropdownZIndex={dropdownZIndex}
+                        options={unitOptions}
+                        value={one(unitOptions, step.unit)}
+                        error={
+                          showErrors && !text(step.unit)
+                            ? t`Required`
+                            : undefined
+                        }
+                        onChange={(option) =>
+                          update(index, {
+                            unit: option ? String(option.id) : '',
+                          })
+                        }
+                      />
+                    </div>
+                  </td>
+                  <td className={cell}>
+                    <div className='min-w-44'>
+                      <InputSelectMultiple
+                        aria-label={t`Send by`}
+                        dropdownZIndex={dropdownZIndex}
+                        options={sendOptions}
+                        value={many(sendOptions, step.sendBy)}
+                        onChange={(options) =>
+                          update(index, {
+                            sendBy: options
+                              .map((option) => option.id)
+                              .join(','),
+                          })
+                        }
+                      />
+                    </div>
+                  </td>
+                  <td className={cell}>
+                    <div className='min-w-28'>
+                      <InputSelect
+                        aria-label={t`Notify initiator`}
+                        dropdownZIndex={dropdownZIndex}
+                        options={yesNoOptions}
+                        placeholder={t`No`}
+                        value={one(yesNoOptions, step.notifyInitiator)}
+                        clearable
+                        onChange={(option) =>
+                          update(index, {
+                            notifyInitiator: option ? String(option.id) : '',
+                          })
+                        }
+                      />
+                    </div>
+                  </td>
+                  <td className={cell}>
+                    <div className='min-w-56'>
+                      <InputSelectMultiple
+                        aria-label={t`Notify users`}
+                        dropdownZIndex={dropdownZIndex}
+                        loading={usersQuery.isLoading}
+                        options={userOptions}
+                        placeholder={t`Choose people…`}
+                        value={many(userOptions, step.notifyUsers)}
+                        searchable
+                        onChange={(options) =>
+                          update(index, {
+                            notifyUsers: options
+                              .map((option) => option.id)
+                              .join(','),
+                          })
+                        }
+                      />
+                    </div>
+                  </td>
+                  <td className={cell}>
+                    <div className='min-w-44'>
+                      <InputSelect
+                        aria-label={t`Notify group`}
+                        dropdownZIndex={dropdownZIndex}
+                        loading={groupsQuery.isLoading}
+                        options={groupOptions}
+                        placeholder={t`Choose a group…`}
+                        value={one(groupOptions, step.notifyGroup)}
+                        clearable
+                        searchable
+                        onChange={(option) =>
+                          update(index, {
+                            notifyGroup: option ? String(option.id) : '',
+                          })
+                        }
+                      />
+                    </div>
+                  </td>
+                  <td className={cell}>
+                    <div className='min-w-44'>
+                      <InputSelect
+                        aria-label={t`Escalate to`}
+                        dropdownZIndex={dropdownZIndex}
+                        options={targetOptions}
+                        placeholder={t`Don't escalate`}
+                        value={one(targetOptions, target)}
+                        clearable
+                        onChange={(option) =>
+                          update(index, {
+                            escalateGroup: '',
+                            escalateStage: '',
+                            escalateTo: option ? String(option.id) : '',
+                            escalateUser: '',
+                          })
+                        }
+                      />
+                    </div>
+                  </td>
+                  <td className={cell}>
+                    <div className='min-w-44'>
+                      {target === 'User' ? (
+                        <InputSelect
+                          aria-label={t`Escalate user`}
+                          dropdownZIndex={dropdownZIndex}
+                          error={targetError}
+                          loading={usersQuery.isLoading}
+                          options={userOptions}
+                          placeholder={t`Choose a person…`}
+                          value={one(userOptions, step.escalateUser)}
+                          searchable
+                          onChange={(option) =>
+                            update(index, {
+                              escalateUser: option ? String(option.id) : '',
+                            })
+                          }
+                        />
+                      ) : target === 'Group' ? (
+                        <InputSelect
+                          aria-label={t`Escalate group`}
+                          dropdownZIndex={dropdownZIndex}
+                          error={targetError}
+                          loading={groupsQuery.isLoading}
+                          options={groupOptions}
+                          placeholder={t`Choose a group…`}
+                          value={one(groupOptions, step.escalateGroup)}
+                          searchable
+                          onChange={(option) =>
+                            update(index, {
+                              escalateGroup: option ? String(option.id) : '',
+                            })
+                          }
+                        />
+                      ) : target === 'Stage' ? (
+                        <InputText
+                          aria-label={t`Escalate stage`}
+                          error={targetError}
+                          placeholder={t`The stage's name in the workflow`}
+                          value={text(step.escalateStage)}
+                          onChange={(value) =>
+                            update(index, { escalateStage: value })
+                          }
+                        />
+                      ) : null}
+                    </div>
+                  </td>
+                  <td
+                    className={cn(
+                      cell,
+                      'sticky right-0 z-10 border-r-0 border-l bg-surface text-center align-middle group-hover/row:bg-gray-2',
+                    )}
+                  >
+                    <IconButton
+                      ariaLabel={t`Remove step`}
+                      color='red'
+                      icon='lucide:trash-2'
+                      size='sm'
+                      variant='ghost'
+                      onClick={() =>
+                        onChange(rows.filter((_, i) => i !== index))
+                      }
+                    />
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
       </div>
-
-      {rows.map((step, index) => {
-        const stepNumber = index + 1
-        const target = text(step.escalateTo)
-        const unreached = showErrors && !reachesSomeone(step)
-        const targetError =
-          showErrors && targetMissing(step) ? t`Required` : undefined
-        return (
-          <div
-            className='animate-in fade-in slide-in-from-top-1 flex flex-col gap-4 rounded-xl border border-gray-4 bg-surface p-4 duration-200'
-            key={index}
-          >
-            <div className='flex items-center justify-between'>
-              <p className='text-13 font-semibold text-gray-12'>
-                {t`Step ${stepNumber}`}
-              </p>
-              <IconButton
-                ariaLabel={t`Remove step`}
-                color='red'
-                icon='lucide:trash-2'
-                size='sm'
-                variant='ghost'
-                onClick={() => onChange(rows.filter((_, i) => i !== index))}
-              />
-            </div>
-            <div className='grid gap-4 md:grid-cols-2 xl:grid-cols-4'>
-              <InputText
-                error={showErrors && !isPositive(step.after) ? t`Required` : ''}
-                label={t`After`}
-                placeholder={t`e.g. 4`}
-                type='number'
-                value={text(step.after)}
-                required
-                onChange={(value) => update(index, { after: value })}
-              />
-              <InputSelect
-                error={showErrors && !text(step.unit) ? t`Required` : undefined}
-                label={t`Time unit`}
-                options={unitOptions}
-                value={one(unitOptions, step.unit)}
-                required
-                onChange={(option) =>
-                  update(index, { unit: option ? String(option.id) : '' })
-                }
-              />
-              <InputSelectMultiple
-                label={t`Send by`}
-                options={sendOptions}
-                value={many(sendOptions, step.sendBy)}
-                onChange={(options) =>
-                  update(index, {
-                    sendBy: options.map((option) => option.id).join(','),
-                  })
-                }
-              />
-              <InputSelect
-                label={t`Notify initiator`}
-                options={yesNoOptions}
-                placeholder={t`No`}
-                value={one(yesNoOptions, step.notifyInitiator)}
-                clearable
-                onChange={(option) =>
-                  update(index, {
-                    notifyInitiator: option ? String(option.id) : '',
-                  })
-                }
-              />
-              <InputSelectMultiple
-                label={t`Notify users`}
-                loading={usersQuery.isLoading}
-                options={userOptions}
-                placeholder={t`Choose people…`}
-                value={many(userOptions, step.notifyUsers)}
-                searchable
-                onChange={(options) =>
-                  update(index, {
-                    notifyUsers: options.map((option) => option.id).join(','),
-                  })
-                }
-              />
-              <InputSelect
-                label={t`Notify group`}
-                loading={groupsQuery.isLoading}
-                options={groupOptions}
-                placeholder={t`Choose a group…`}
-                value={one(groupOptions, step.notifyGroup)}
-                clearable
-                searchable
-                onChange={(option) =>
-                  update(index, {
-                    notifyGroup: option ? String(option.id) : '',
-                  })
-                }
-              />
-              <InputSelect
-                label={t`Escalate to`}
-                options={targetOptions}
-                placeholder={t`Don't escalate`}
-                value={one(targetOptions, target)}
-                clearable
-                onChange={(option) =>
-                  update(index, {
-                    escalateGroup: '',
-                    escalateStage: '',
-                    escalateTo: option ? String(option.id) : '',
-                    escalateUser: '',
-                  })
-                }
-              />
-              {target === 'User' ? (
-                <InputSelect
-                  error={targetError}
-                  label={t`Escalate user`}
-                  loading={usersQuery.isLoading}
-                  options={userOptions}
-                  placeholder={t`Choose a person…`}
-                  value={one(userOptions, step.escalateUser)}
-                  required
-                  searchable
-                  onChange={(option) =>
-                    update(index, {
-                      escalateUser: option ? String(option.id) : '',
-                    })
-                  }
-                />
-              ) : target === 'Group' ? (
-                <InputSelect
-                  error={targetError}
-                  label={t`Escalate group`}
-                  loading={groupsQuery.isLoading}
-                  options={groupOptions}
-                  placeholder={t`Choose a group…`}
-                  value={one(groupOptions, step.escalateGroup)}
-                  required
-                  searchable
-                  onChange={(option) =>
-                    update(index, {
-                      escalateGroup: option ? String(option.id) : '',
-                    })
-                  }
-                />
-              ) : target === 'Stage' ? (
-                <InputText
-                  error={targetError}
-                  label={t`Escalate stage`}
-                  placeholder={t`The stage's name in the workflow`}
-                  value={text(step.escalateStage)}
-                  required
-                  onChange={(value) => update(index, { escalateStage: value })}
-                />
-              ) : null}
-            </div>
-            {unreached ? (
-              <p className='text-12 text-red-11'>
-                {t`Choose someone to notify, or where to escalate.`}
-              </p>
-            ) : null}
-          </div>
-        )
-      })}
-
       {showErrors && !rows.length ? (
         <p className='text-12 text-red-11'>{t`Add at least one SLA step.`}</p>
       ) : null}
-      <div>
-        <Button
-          color='gray'
-          icon='lucide:plus'
-          label={t`Add step`}
-          size='sm'
-          variant='outline'
-          onClick={() => onChange([...rows, newStep()])}
-        />
-      </div>
     </div>
   )
 }

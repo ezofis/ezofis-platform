@@ -41,6 +41,11 @@ const Sidebar = () => {
           ? [{ icon: 'lucide:bot', label: t`Agents`, route: '/agents' }]
           : []),
         {
+          icon: 'lucide:table-2',
+          label: t`Tables`,
+          route: '/tables',
+        },
+        {
           icon: 'lucide:folder',
           label: t`Folders`,
           permissionKey: 'folder',
@@ -51,11 +56,6 @@ const Sidebar = () => {
           label: t`Reports`,
           permissionKey: 'report',
           route: '/reports',
-        },
-        {
-          icon: 'lucide:table-2',
-          label: t`Tables`,
-          route: '/tables',
         },
       ],
       label: t`Insights`,
