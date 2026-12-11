@@ -34,6 +34,8 @@ check /api/pdf/x     "502|404" "reaches agents"
 check /api/ezDataImport "502|405" "reaches agents"
 check /api/report-agent-v2/x "502|404" "reaches agents"
 check /api/workflows "502"     "reaches api"
+check /api/data-tables "502"   "reaches api, no redirect to a trailing slash"
+check /api/data-tables/x "502" "reaches api"
 check /swagger       "502"     "reaches api"
 # MCP server (design 3.3): on the app's host (and customer custom domains) only the health check passes through.
 check /mcp/health    "502"     "app host: reaches mcp (smoke check)"
