@@ -44676,6 +44676,155 @@
         }
       }
     },
+    "/api/workflow/rowSubWorkflows/{workflowId}/{processId}": {
+      "post": {
+        "tags": [
+          "WorkflowSubProcess"
+        ],
+        "summary": "Starts the missing sub-requests for a step's \"Start a sub-workflow for each table row\" setting.\r\nSafe to call again: rows that already started one are skipped.",
+        "parameters": [
+          {
+            "name": "workflowId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ezofis-lookup": {
+              "list": "/api/workflows",
+              "value": "id",
+              "label": "name",
+              "items": "items"
+            }
+          },
+          {
+            "name": "processId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "blockId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRowSubWorkflowResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRowSubWorkflowResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRowSubWorkflowResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workflow/rowSubWorkflows/{processId}": {
+      "post": {
+        "tags": [
+          "WorkflowSubProcess"
+        ],
+        "summary": "Same as above when only the request id is known (after an action).",
+        "parameters": [
+          {
+            "name": "processId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "blockId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRowSubWorkflowResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRowSubWorkflowResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowRowSubWorkflowResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workflow/subWorkflow/{workflowId}/{processId}": {
       "get": {
         "tags": [
@@ -63382,6 +63531,27 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WorkflowRowSubWorkflowResult": {
+        "type": "object",
+        "properties": {
+          "started": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false

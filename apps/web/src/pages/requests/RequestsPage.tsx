@@ -30,6 +30,7 @@ import type {
   RequestViewMode,
   WorkflowOption,
 } from './types'
+import { parseListReportButtons } from '../workflows/utils/listReportButtons'
 import AllWorkflowsInbox from './components/AllWorkflowsInbox'
 import Header from './components/Header'
 import InboxList from './components/InboxList'
@@ -2064,6 +2065,37 @@ const RequestsPage = () => {
       }
     }
 
+    // Workflow Settings → Report Buttons: open saved reports; a shared
+    // menu name groups them into one menu button.
+    const reportButtons = parseListReportButtons(
+      rawWorkflowData?.workflowJson?.settings?.general?.listReportButtons,
+    )
+    const openReport = (reportId: string) =>
+      navigate({ params: { reportId }, to: '/reports/$reportId' })
+    const groups = new Map<string, typeof reportButtons>()
+    for (const b of reportButtons) {
+      const key = b.group ? `group:${b.group}` : `button:${b.id}`
+      groups.set(key, [...(groups.get(key) || []), b])
+    }
+    for (const [key, items] of groups) {
+      const isGroup = key.startsWith('group:')
+      buttons.push({
+        color: 'gray',
+        icon: 'lucide:file-bar-chart',
+        id: `report-${key}`,
+        label: isGroup ? items[0].group : items[0].label,
+        menuItems: isGroup
+          ? items.map((b) => ({
+              id: b.id,
+              label: b.label,
+              onClick: () => openReport(b.reportId),
+            }))
+          : undefined,
+        variant: 'outline',
+        onClick: () => openReport(items[0].reportId),
+      })
+    }
+
     if (isPortalOnlyWorkflow) {
       buttons.push({
         color: 'gray',
@@ -2101,7 +2133,9 @@ const RequestsPage = () => {
     handleCancelConnectWatchEmail,
     handleConnectWatchEmail,
     isConnectingWatchEmail,
+    navigate,
     openNewRequest,
+    rawWorkflowData,
     t,
     viewOnly,
   ])

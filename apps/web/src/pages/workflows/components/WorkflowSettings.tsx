@@ -58,6 +58,7 @@ import BusinessHoursSettingsSection from './settings/BusinessHoursSettingsSectio
 import NumberPartsDnd, { NumberPartRow } from './settings/common/NumberPartsDnd'
 import SLAConfiguration from './settings/common/SLAConfiguration'
 import KanbanViewSettingsSection from './settings/KanbanViewSettingsSection'
+import ListReportButtonsSettingsSection from './settings/ListReportButtonsSettingsSection'
 import MultiFormSettingsSection from './settings/MultiFormSettingsSection'
 import RequestTabsSettingsSection from './settings/RequestTabsSettingsSection'
 
@@ -99,6 +100,7 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
     initiateUsing,
     isSettingsOpen,
     kanbanSettings,
+    listReportButtons,
     prefixSegments,
     previewValues,
     requestTabs,
@@ -117,6 +119,7 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
     setForm,
     setInitiateUsing,
     setKanbanSettings,
+    setListReportButtons,
     setPrefixSegments,
     setPreviewValues,
     setRequestTabs,
@@ -969,6 +972,18 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
               nodes={nodes}
               tabs={requestTabs}
               onChange={setRequestTabs}
+            />
+          </PanelCard>
+        )}
+
+        {activeTab === 'views' && (
+          <PanelCard
+            description={t`Buttons on the request list that open a saved report, alone or grouped in a menu.`}
+            title={t`Report buttons`}
+          >
+            <ListReportButtonsSettingsSection
+              buttons={listReportButtons}
+              onChange={setListReportButtons}
             />
           </PanelCard>
         )}

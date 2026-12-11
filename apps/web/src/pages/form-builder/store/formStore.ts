@@ -347,6 +347,8 @@ export interface Question {
       masterPreselectEnabled?: boolean
       masterPreselectSourceFieldId?: string
       masterSyncField?: string
+      /** Master fill: open (not completed) requests get the new value when the master row changes. */
+      masterUpdateOpenRequests?: boolean
       matrixColumnLabels?: string[]
       matrixColumns?: string[]
       matrixRowLabels?: string[]
@@ -371,6 +373,14 @@ export interface Question {
       prefixLabel?: string
       preventNegative?: boolean
       qrCodeEnabled?: boolean
+      /** What one scan fills: see parseQrScan (requests/.../utils/qrScanFormat.ts). */
+      qrScanFormat?: {
+        keys?: { fieldId: string; key: string }[]
+        keyValueSeparator?: string
+        pairSeparator?: string
+        secondFieldId?: string
+        splitOn?: string
+      }
       qrValue?: boolean
       repositoryField?: string
       repositoryFieldParent?: string
@@ -388,6 +398,9 @@ export interface Question {
       searchFormId?: string | number
       separateOptionsUsing?: string
       shiftEndFieldId?: string
+      /** Shift date: leave empty while this field holds one of shiftSkipValue's values. */
+      shiftSkipFieldId?: string
+      shiftSkipValue?: string
       shiftStartFieldId?: string
       showAllData?: boolean
       showImageThumbnails?: boolean

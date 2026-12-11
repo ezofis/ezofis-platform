@@ -451,6 +451,7 @@ export const importWorkflow = (
           const initiator = readInitiatorSettings(block.settings)
           return {
             ...initiator,
+            rowSubWorkflow: block.settings?.rowSubWorkflow,
             subWorkflowName: initiator.workflowInitiator
               ? String(block.settings?.subWorkflowName || '')
               : '',
@@ -712,6 +713,11 @@ export const importWorkflow = (
         masterConditions: block.settings?.masterConditions,
         masterUserColumn: block.settings?.masterUserColumn ?? '',
         partialApprove: block.settings?.partialApprove ?? 'ALL',
+        selectedCoordinators: Array.isArray(
+          block.settings?.selectedCoordinators,
+        )
+          ? block.settings.selectedCoordinators.map(String)
+          : [],
         selectedGroups: Array.isArray(block.settings?.groups)
           ? block.settings.groups
               .map((g: any) => {

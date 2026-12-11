@@ -10,6 +10,10 @@ import {
   parseKanbanSettings,
 } from '../utils/kanbanSettings'
 import {
+  type ListReportButton,
+  parseListReportButtons,
+} from '../utils/listReportButtons'
+import {
   EMPTY_MULTI_FORM,
   type MultiFormSettings,
   parseMultiFormSettings,
@@ -102,6 +106,8 @@ type Store = {
   isRunningTest: boolean
   isSettingsOpen: boolean
   kanbanSettings: KanbanCardSetting[]
+  /** `settings.general.listReportButtons`: report buttons on this workflow's request list. */
+  listReportButtons: ListReportButton[]
   loadedEdges: Edge[] | null
   loadedNodes: Node[] | null
   /** `settings.general.multiForm`: the workflow uses more than one form. Disabled = the one-form flow. */
@@ -158,6 +164,7 @@ type Store = {
   setForm: (value: number | null) => void
   setInitiateUsing: (value: string) => void
   setKanbanSettings: (cards: KanbanCardSetting[]) => void
+  setListReportButtons: (buttons: ListReportButton[]) => void
   /** Also keeps `form` on the first connected form, so code that reads the workflow's form still finds one. */
   setMultiForm: (value: MultiFormSettings) => void
   setPrefixSegments: (segments: PrefixSegment[]) => void
@@ -201,6 +208,7 @@ const useWorkflowStore = create<Store>()((set) => ({
   isRunningTest: false,
   isSettingsOpen: false,
   kanbanSettings: [],
+  listReportButtons: [],
   loadedEdges: null,
   loadedNodes: null,
   multiForm: EMPTY_MULTI_FORM,
@@ -294,6 +302,10 @@ const useWorkflowStore = create<Store>()((set) => ({
       requestTabs = []
     }
 
+    const listReportButtons = parseListReportButtons(
+      legacyJson.settings?.general?.listReportButtons,
+    )
+
     const rawStatus =
       apiData?.publishOption ||
       apiData?.status ||
@@ -346,6 +358,7 @@ const useWorkflowStore = create<Store>()((set) => ({
       kanbanSettings: parseKanbanSettings(
         legacyJson.settings?.general?.kanbanSettings,
       ),
+      listReportButtons,
       loadedEdges: edges,
       loadedNodes: nodes,
       multiForm: parseMultiFormSettings(
@@ -406,6 +419,7 @@ const useWorkflowStore = create<Store>()((set) => ({
       form: null,
       initiateUsing: 'document-form',
       kanbanSettings: [],
+      listReportButtons: [],
       loadedEdges: null,
       loadedNodes: null,
       multiForm: EMPTY_MULTI_FORM,
@@ -464,6 +478,7 @@ const useWorkflowStore = create<Store>()((set) => ({
   setForm: (value) => set({ form: value }),
   setInitiateUsing: (value) => set({ initiateUsing: value }),
   setKanbanSettings: (cards) => set({ kanbanSettings: cards }),
+  setListReportButtons: (buttons) => set({ listReportButtons: buttons }),
   setMultiForm: (value) =>
     set(() => {
       const first = value.enabled ? value.forms[0]?.formId : undefined

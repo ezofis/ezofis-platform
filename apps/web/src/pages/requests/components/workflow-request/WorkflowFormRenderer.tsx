@@ -794,6 +794,11 @@ const WorkflowFormRenderer = ({
                   onChange={(value) =>
                     handleFieldChangeWithCascade(field.id, value)
                   }
+                  onMultiFieldChange={(patch) => {
+                    Object.entries(patch).forEach(([fId, val]) => {
+                      handleFieldChangeWithCascade(fId, val)
+                    })
+                  }}
                   onOcrFieldList={onOcrFieldList}
                   onOpenAttachment={onOpenAttachment}
                   onRequestUpload={

@@ -568,6 +568,18 @@ const QuestionSettings = ({
       .filter((q) => q.id !== activeQuestion.id && q.type !== 'DIVIDER')
       .map((q) => ({ id: q.id, name: q.label || q.id })),
   ]
+  // "Make these fields required" / "Lock these fields" targets: a panel
+  // stands for every field in it (the rule engine expands it).
+  const requiredLockRuleTargets: Option[] = [
+    ...panels.map((p, i) => ({
+      description: 'Panel',
+      id: p.id,
+      name: p.settings?.title || `Section ${i + 1}`,
+    })),
+    ...allQuestions
+      .filter((q) => q.id !== activeQuestion.id && q.type !== 'DIVIDER')
+      .map((q) => ({ id: q.id, name: q.label || q.id })),
+  ]
   const panelActionOptions = [
     { id: 'SHOW', name: 'Show' },
     { id: 'HIDE', name: 'Hide' },
@@ -973,8 +985,129 @@ const QuestionSettings = ({
           }
         />
       </SettingRow>
+      <SettingSwitchRow
+        help='When this master row is edited, requests still in progress get the new value. Completed requests never change.'
+        title='Update open requests when the master changes'
+        checked={Boolean(
+          activeQuestion.settings.specific.masterUpdateOpenRequests,
+        )}
+        onChange={(checked: boolean) =>
+          updateNested('specific', { masterUpdateOpenRequests: checked })
+        }
+      />
     </div>
   )
+
+  // What one scan fills (read by parseQrScan in the request form). JSON codes
+  // always fill fields by label; these settings handle plain-text codes.
+  const renderQrScanFormatConfig = () => {
+    const fmt = activeQuestion.settings.specific.qrScanFormat || {}
+    const keys = fmt.keys || []
+    const fieldOptions = allQuestions
+      .filter((q) => q.id !== activeQuestion.id)
+      .map((q) => ({ id: q.id, name: q.label || 'Untitled Field' }))
+    const setFmt = (patch: Partial<typeof fmt>) =>
+      updateNested('specific', { qrScanFormat: { ...fmt, ...patch } })
+    const setKey = (
+      index: number,
+      patch: Partial<{ fieldId: string; key: string }>,
+    ) =>
+      setFmt({
+        keys: keys.map((k, i) => (i === index ? { ...k, ...patch } : k)),
+      })
+    const splitOptions = [
+      { id: '', name: 'Do not split' },
+      { id: 'TAB', name: 'Tab' },
+      { id: 'SPACE', name: 'Space' },
+      { id: ',', name: 'Comma' },
+      { id: '|', name: 'Pipe ( | )' },
+    ]
+    return (
+      <div className='mt-3 space-y-3 rounded-lg border border-gray-3 bg-surface p-3'>
+        <div className='text-11 text-gray-9'>
+          A JSON code fills fields by their names. For plain-text codes, set
+          what each part fills below.
+        </div>
+        <div className='text-xs font-bold text-gray-13'>
+          Codes like B=123|E=Oil
+        </div>
+        <div className='grid grid-cols-2 gap-2'>
+          <InputText
+            label='Between pairs'
+            placeholder='|'
+            value={fmt.pairSeparator || ''}
+            onChange={(val: string) => setFmt({ pairSeparator: val })}
+          />
+          <InputText
+            label='Between key and value'
+            placeholder='='
+            value={fmt.keyValueSeparator || ''}
+            onChange={(val: string) => setFmt({ keyValueSeparator: val })}
+          />
+        </div>
+        {keys.map((k, i) => (
+          <div className='flex items-end gap-2' key={i}>
+            <div className='w-20 shrink-0'>
+              <InputText
+                label={i === 0 ? 'Key' : undefined}
+                placeholder='B'
+                value={k.key}
+                onChange={(val: string) => setKey(i, { key: val })}
+              />
+            </div>
+            <div className='min-w-0 flex-1'>
+              <InputSelect
+                label={i === 0 ? 'Fills' : undefined}
+                options={fieldOptions}
+                placeholder='Select a field'
+                value={fieldOptions.find((o) => o.id === k.fieldId) || null}
+                onChange={(val) =>
+                  setKey(i, { fieldId: String(val?.id ?? '') })
+                }
+              />
+            </div>
+            <IconButton
+              aria-label='Remove key'
+              color='gray'
+              icon='lucide:trash-2'
+              size='sm'
+              variant='ghost'
+              onClick={() => setFmt({ keys: keys.filter((_, j) => j !== i) })}
+            />
+          </div>
+        ))}
+        <button
+          className='text-xs font-medium text-primary-9 transition-colors hover:text-primary-10 active:text-primary-11'
+          type='button'
+          onClick={() => setFmt({ keys: [...keys, { fieldId: '', key: '' }] })}
+        >
+          + Add key
+        </button>
+        <div className='text-xs font-bold text-gray-13'>Other codes</div>
+        <div className='text-11 text-gray-9'>
+          The code goes into this field. Optionally split it and send the second
+          part to another field.
+        </div>
+        <div className='grid grid-cols-2 gap-2'>
+          <InputSelect
+            label='Split on'
+            options={splitOptions}
+            value={
+              splitOptions.find((o) => o.id === (fmt.splitOn || '')) || null
+            }
+            onChange={(val) => setFmt({ splitOn: String(val?.id ?? '') })}
+          />
+          <InputSelect
+            label='Second part fills'
+            options={fieldOptions}
+            placeholder='Select a field'
+            value={fieldOptions.find((o) => o.id === fmt.secondFieldId) || null}
+            onChange={(val) => setFmt({ secondFieldId: String(val?.id ?? '') })}
+          />
+        </div>
+      </div>
+    )
+  }
 
   const renderParentFieldFillConfig = (allowedTypes: string[]) => (
     <div>
@@ -1696,6 +1829,8 @@ const QuestionSettings = ({
                     }
                   />
                 </div>
+                {activeQuestion.settings.specific.qrValue &&
+                  renderQrScanFormatConfig()}
               </div>
             )}
 
@@ -3174,6 +3309,9 @@ const QuestionSettings = ({
                             />
                           </div>
                         </div>
+                        {(activeQuestion.settings.specific.qrValue ||
+                          activeQuestion.settings.specific.qrCodeEnabled) &&
+                          renderQrScanFormatConfig()}
                       </>
                     )}
                   </>
@@ -3394,6 +3532,55 @@ const QuestionSettings = ({
                         >
                           {pickTimeField('shiftEndFieldId', 'specific')}
                         </SettingRow>
+                        <SettingRow
+                          help='Leave the date empty for the person to pick while this field has one of these values, e.g. Shift = Shift 2.'
+                          label='Leave empty when'
+                        >
+                          <InputSelect
+                            placeholder='Any field (optional)'
+                            clearable
+                            searchable
+                            options={allQuestions
+                              .filter((q) => q.id !== activeQuestion.id)
+                              .map((q) => ({
+                                id: q.id,
+                                name: q.label || q.id,
+                              }))}
+                            value={
+                              allQuestions
+                                .filter(
+                                  (q) =>
+                                    q.id ===
+                                    activeQuestion.settings.specific
+                                      .shiftSkipFieldId,
+                                )
+                                .map((q) => ({
+                                  id: q.id,
+                                  name: q.label || q.id,
+                                }))[0] || null
+                            }
+                            onChange={(val) =>
+                              updateNested('specific', {
+                                shiftSkipFieldId: val ? val.id : '',
+                              })
+                            }
+                          />
+                        </SettingRow>
+                        <SettingRow
+                          help='One value, or several separated by commas.'
+                          label='Equals'
+                        >
+                          <InputText
+                            placeholder='e.g. Shift 2'
+                            value={
+                              activeQuestion.settings.specific.shiftSkipValue ||
+                              ''
+                            }
+                            onChange={(v) =>
+                              updateNested('specific', { shiftSkipValue: v })
+                            }
+                          />
+                        </SettingRow>
                       </div>
                     )}
 
@@ -3548,8 +3735,8 @@ const QuestionSettings = ({
                   }
                 />
                 <SettingSwitchRow
-                  help='Show a small preview of an uploaded image, and a larger one on hover.'
-                  title='Show image thumbnails'
+                  help='Show a small preview of an uploaded image or the first page of a PDF, and a large one on hover.'
+                  title='Show image and PDF thumbnails'
                   checked={Boolean(
                     activeQuestion.settings.specific.showImageThumbnails,
                   )}
@@ -5683,27 +5870,15 @@ const QuestionSettings = ({
                             />
                           )}
                           <SettingRow
-                            help='These fields must be filled in when the rule matches.'
-                            label='Make these fields required:'
+                            help='These fields (and every field in these panels) must be filled in when the rule matches.'
+                            label='Make these fields or panels required:'
                           >
                             <InputSelectMultiple
+                              options={requiredLockRuleTargets}
                               placeholder='Select target controls'
-                              options={allQuestions
-                                .filter((q) => q.id !== activeQuestion.id)
-                                .map((q) => ({
-                                  id: q.id,
-                                  name: q.label || q.id,
-                                }))}
-                              value={allQuestions
-                                .filter(
-                                  (q) =>
-                                    q.id !== activeQuestion.id &&
-                                    (rule.controls || []).includes(q.id),
-                                )
-                                .map((q) => ({
-                                  id: q.id,
-                                  name: q.label || q.id,
-                                }))}
+                              value={requiredLockRuleTargets.filter((o) =>
+                                (rule.controls || []).includes(String(o.id)),
+                              )}
                               onChange={(vals) => {
                                 const current = [
                                   ...(activeQuestion.settings.validation
@@ -5874,26 +6049,14 @@ const QuestionSettings = ({
                           )}
                           <SettingRow
                             help="These fields can't be changed when the rule matches."
-                            label='Lock these fields:'
+                            label='Lock these fields or panels:'
                           >
                             <InputSelectMultiple
+                              options={requiredLockRuleTargets}
                               placeholder='Select target controls'
-                              options={allQuestions
-                                .filter((q) => q.id !== activeQuestion.id)
-                                .map((q) => ({
-                                  id: q.id,
-                                  name: q.label || q.id,
-                                }))}
-                              value={allQuestions
-                                .filter(
-                                  (q) =>
-                                    q.id !== activeQuestion.id &&
-                                    (rule.controls || []).includes(q.id),
-                                )
-                                .map((q) => ({
-                                  id: q.id,
-                                  name: q.label || q.id,
-                                }))}
+                              value={requiredLockRuleTargets.filter((o) =>
+                                (rule.controls || []).includes(String(o.id)),
+                              )}
                               onChange={(vals) => {
                                 const current = [
                                   ...(activeQuestion.settings.validation

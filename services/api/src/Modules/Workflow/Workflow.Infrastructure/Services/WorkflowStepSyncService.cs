@@ -65,7 +65,8 @@ public sealed class WorkflowStepSyncService : IWorkflowStepSyncService
             if (string.IsNullOrWhiteSpace(label))
                 label = block.Type;
 
-            var (assignedToUserId, approversJson) = ResolveAssignees(block.Settings?.Users, block.Settings?.Groups);
+            var stepUsers = WithCoordinators(block.Settings, workflowJson.Settings?.General?.Coordinator);
+            var (assignedToUserId, approversJson) = ResolveAssignees(stepUsers, block.Settings?.Groups);
             var actionsJson = BuildActionsJsonForBlock(block.Id, workflowJson.Rules);
             var step = WorkflowStep.Create(
                 workflowId,
@@ -305,6 +306,24 @@ WHERE si.id = i.id
             "WAIT" or "WAIT_FOR_EVENT" => StepType.WaitForEvent,
             _ => StepType.Manual
         };
+
+    /// <summary>
+    /// The step's users plus, when "The workflow coordinators" is on, the coordinators picked on the step,
+    /// or every workflow coordinator (<c>settings.general.coordinator</c>) when none are picked.
+    /// </summary>
+    internal static string[]? WithCoordinators(WorkflowBlockSettingsDto? settings, string[]? workflowCoordinators)
+    {
+        if (settings?.IsCoordinatorEnabled != true)
+            return settings?.Users;
+
+        var picked = (settings.SelectedCoordinators ?? []).Where(c => !string.IsNullOrWhiteSpace(c)).ToArray();
+        var coordinators = picked.Length > 0 ? picked : workflowCoordinators ?? [];
+        return (settings.Users ?? [])
+            .Concat(coordinators)
+            .Where(u => !string.IsNullOrWhiteSpace(u))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
 
     internal static (Guid? AssignedToUserId, string? ApproversJson) ResolveAssignees(
         string[]? users,

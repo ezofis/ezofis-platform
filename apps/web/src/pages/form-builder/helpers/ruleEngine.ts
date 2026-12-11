@@ -13,10 +13,10 @@ export interface DeclarativeRule {
 
 export interface FieldComputedState {
   disabled: boolean
-  /** True when a conditional read-only rule (validation.readonlySettings) is locking this field. */
-  lockedByRule?: boolean
   required: boolean
   visible: boolean
+  /** True when a conditional read-only rule (validation.readonlySettings) is locking this field. */
+  lockedByRule?: boolean
 }
 
 export interface RuleAction {
@@ -457,9 +457,19 @@ for (const [alias, target] of Object.entries(OPERATOR_ALIASES)) {
   OPERATORS[alias] = OPERATORS[target]
 }
 
+export interface LogicRuleResult {
+  disabled?: boolean
+  required?: boolean
+  visible?: boolean
+}
+
+export interface PanelComputedState {
+  disabled: boolean
+  visible: boolean
+}
+
 type BoolToken =
-  | { type: 'AND' | 'OR' | 'LPAREN' | 'RPAREN' }
-  | { type: 'VAL'; value: boolean }
+  { type: 'AND' | 'OR' | 'LPAREN' | 'RPAREN' } | { type: 'VAL'; value: boolean }
 
 export class FormRuleEngine {
   fields: Question[]
@@ -479,6 +489,18 @@ export class FormRuleEngine {
     this.dependencyMap = new Map()
     this.aliasMap = buildFieldAliasMap(fields)
     this.buildDependencyGraph()
+  }
+
+  /** A rule target as field ids: a panel id stands for every field in that panel. */
+  resolveTargetFieldIds(rawId: string): string[] {
+    const panel = (this.panels || []).find(
+      (p: { id?: string }) => String(p?.id) === String(rawId),
+    )
+    if (panel)
+      return (panel.fields || []).map((f: { id: string }) =>
+        this.resolveTargetId(f.id),
+      )
+    return [this.resolveTargetId(rawId)]
   }
 
   resolveTargetId(rawId: string): string {
@@ -561,7 +583,9 @@ export class FormRuleEngine {
         field.type === 'CALCULATED' ||
         Boolean(field.settings?.general?.readOnly) ||
         Boolean((field.settings?.specific as any)?.isReadOnly) ||
-        Boolean((field.settings?.validation as any)?.readonlySettings?.isReadOnly) ||
+        Boolean(
+          (field.settings?.validation as any)?.readonlySettings?.isReadOnly,
+        ) ||
         Boolean((field.settings?.validation as any)?.readonlySettings?.state) ||
         field.settings?.general?.visibility === 'READ_ONLY' ||
         field.settings?.general?.visibility === 'DISABLE' ||
@@ -649,7 +673,10 @@ export class FormRuleEngine {
         rawEnable.conditions.length > 0
       ) {
         const targetId = this.resolveTargetId(src.id)
-        if (targetId && (!this.panels[0]?.id || targetId !== this.panels[0].id)) {
+        if (
+          targetId &&
+          (!this.panels[0]?.id || targetId !== this.panels[0].id)
+        ) {
           enableControlledIds.add(targetId)
         }
       }
@@ -727,7 +754,9 @@ export class FormRuleEngine {
           : rule.elseActions || (rule as any).else || []
         if (activeActions) {
           for (const action of activeActions) {
-            const aType = String(action.type || action.action || '').toUpperCase()
+            const aType = String(
+              action.type || action.action || '',
+            ).toUpperCase()
             if (
               aType === 'SET_VISIBLE' ||
               aType === 'SHOW' ||
@@ -757,9 +786,13 @@ export class FormRuleEngine {
       for (const src of allControlSources) {
         const rawEnable = src.validation?.enableSettings
         const enableRules = Array.isArray(rawEnable) ? rawEnable : []
-        if (enableRules.length > 0 && isSourceVisible(src.id, src.parentFieldId)) {
+        if (
+          enableRules.length > 0 &&
+          isSourceVisible(src.id, src.parentFieldId)
+        ) {
           for (const rule of enableRules) {
-            if (!Array.isArray(rule?.controls) || !rule.controls.length) continue
+            if (!Array.isArray(rule?.controls) || !rule.controls.length)
+              continue
             const isMatched = evaluateEnableRuleMatch(
               src.id,
               rule,
@@ -832,11 +865,7 @@ export class FormRuleEngine {
       if (activeActions) {
         for (const action of activeActions) {
           const aType = String(action.type || action.action || '').toUpperCase()
-          if (
-            aType !== 'SET_VISIBLE' &&
-            aType !== 'SHOW' &&
-            aType !== 'HIDE'
-          ) {
+          if (aType !== 'SET_VISIBLE' && aType !== 'SHOW' && aType !== 'HIDE') {
             this.applyAction(action, fieldStates)
           }
         }
@@ -935,9 +964,10 @@ export class FormRuleEngine {
               )
         if (isMatched) {
           for (const rawTargetId of rule.controls) {
-            const targetId = this.resolveTargetId(rawTargetId)
-            if (fieldStates[targetId]) {
-              fieldStates[targetId].required = true
+            for (const targetId of this.resolveTargetFieldIds(rawTargetId)) {
+              if (fieldStates[targetId]) {
+                fieldStates[targetId].required = true
+              }
             }
           }
         }
@@ -957,8 +987,10 @@ export class FormRuleEngine {
           rule.value,
           rule.operator || rule.logic,
         )
-        for (const rawTargetId of rule.controls) {
-          const targetId = this.resolveTargetId(rawTargetId)
+        const targetIds = rule.controls.flatMap((rawTargetId: string) =>
+          this.resolveTargetFieldIds(rawTargetId),
+        )
+        for (const targetId of targetIds) {
           if (!fieldStates[targetId]) continue
           if (rule.notEqual) {
             notEqualState.set(
@@ -1028,12 +1060,6 @@ export class FormRuleEngine {
   }
 }
 
-export interface LogicRuleResult {
-  disabled?: boolean
-  required?: boolean
-  visible?: boolean
-}
-
 /**
  * Combines every logic rule of one field/section (OR per axis) instead of
  * letting the last rule overwrite the earlier ones. SHOW / ENABLE / REQUIRE
@@ -1066,30 +1092,6 @@ export function combineLogicRules(
 
   if (require.has) result.required = require.any
   return result
-}
-
-export interface PanelComputedState {
-  disabled: boolean
-  visible: boolean
-}
-
-/** Computes the show/hide/enable/disable state of every section. */
-export function evaluatePanelRules(
-  panels: any[],
-  formValues: Record<string, any>,
-): Record<string, PanelComputedState> {
-  const states: Record<string, PanelComputedState> = {}
-  for (const panel of panels || []) {
-    const result = combineLogicRules(
-      (panel.settings?.logic as LogicRule[]) || [],
-      formValues,
-    )
-    states[panel.id] = {
-      disabled: result.disabled ?? false,
-      visible: result.visible ?? true,
-    }
-  }
-  return states
 }
 
 export function evaluateCondition(
@@ -1191,6 +1193,25 @@ export function evaluateFormRules(
     }
   }
   return fieldStates
+}
+
+/** Computes the show/hide/enable/disable state of every section. */
+export function evaluatePanelRules(
+  panels: any[],
+  formValues: Record<string, any>,
+): Record<string, PanelComputedState> {
+  const states: Record<string, PanelComputedState> = {}
+  for (const panel of panels || []) {
+    const result = combineLogicRules(
+      (panel.settings?.logic as LogicRule[]) || [],
+      formValues,
+    )
+    states[panel.id] = {
+      disabled: result.disabled ?? false,
+      visible: result.visible ?? true,
+    }
+  }
+  return states
 }
 
 /**
@@ -1325,28 +1346,6 @@ export function evaluateRuleConditions(
 }
 
 /**
- * Clears values of fields that are currently hidden by conditional rules,
- * matching V5's behavior of resetting child field values when hidden by a parent rule.
- */
-export function sanitizeHiddenFieldValues(
-  panels: any[],
-  formModel: Record<string, any>,
-  declarativeRules: DeclarativeRule[] = [],
-): Record<string, any> {
-  const states = evaluateFormRules(panels, formModel, declarativeRules)
-  const next = { ...formModel }
-  const allFields: Question[] = (panels || []).flatMap((p) => p?.fields || [])
-
-  for (const field of allFields) {
-    if (!field?.id) continue
-    if (states[field.id] && !states[field.id].visible && field.id in next) {
-      next[field.id] = Array.isArray(next[field.id]) ? [] : ''
-    }
-  }
-  return next
-}
-
-/**
  * Call after a user edit. Clears the value of every field that the edit just
  * hid or locked via a conditional read-only rule, repeating so fields that
  * only appeared because of a now-cleared value (e.g. extra sections shown by
@@ -1384,6 +1383,28 @@ export function resetRuleDrivenValues(
     if (!changed) break
   }
   return model
+}
+
+/**
+ * Clears values of fields that are currently hidden by conditional rules,
+ * matching V5's behavior of resetting child field values when hidden by a parent rule.
+ */
+export function sanitizeHiddenFieldValues(
+  panels: any[],
+  formModel: Record<string, any>,
+  declarativeRules: DeclarativeRule[] = [],
+): Record<string, any> {
+  const states = evaluateFormRules(panels, formModel, declarativeRules)
+  const next = { ...formModel }
+  const allFields: Question[] = (panels || []).flatMap((p) => p?.fields || [])
+
+  for (const field of allFields) {
+    if (!field?.id) continue
+    if (states[field.id] && !states[field.id].visible && field.id in next) {
+      next[field.id] = Array.isArray(next[field.id]) ? [] : ''
+    }
+  }
+  return next
 }
 
 function buildFieldAliasMap(fields: Question[] = []): Map<string, string> {

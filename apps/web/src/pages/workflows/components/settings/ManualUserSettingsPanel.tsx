@@ -64,7 +64,9 @@ import RequestNumberPreview from './manual-user/RequestNumberPreview'
 import SecurityTab from './manual-user/SecurityTab'
 import StartEmailCard from './manual-user/StartEmailCard'
 import StartSourceCard from './manual-user/StartSourceCard'
-import WorkflowInitiatorTab from './manual-user/WorkflowInitiatorTab'
+import WorkflowInitiatorTab, {
+  type SourceFieldOption,
+} from './manual-user/WorkflowInitiatorTab'
 
 // Layout-only fields hold no value, so they can never name an assignee.
 const DISPLAY_ONLY_TYPES = new Set(['DIVIDER', 'HEADING', 'LABEL', 'PARAGRAPH'])
@@ -161,6 +163,11 @@ export default function ManualUserSettingsPanel({
   const [fieldOptions, setFieldOptions] = useState<Option[]>([])
   const previewOn = useSamplePreviewOn()
   const workflowId = useWorkflowStore((s) => s.workflowId)
+  // Fields that hold a value (tables with their columns), for "Start a
+  // sub-workflow from a field".
+  const [sourceFieldOptions, setSourceFieldOptions] = useState<
+    SourceFieldOption[]
+  >([])
   // Form panels (sections) and their fields, so Security rules can pick a whole panel.
   const [panelOptions, setPanelOptions] = useState<PanelOption[]>([])
   // The subset of fields that can hold assignee emails, for dynamic-user routing.
@@ -190,6 +197,7 @@ export default function ManualUserSettingsPanel({
         const panelList: PanelOption[] = []
         const emailOptions: Option[] = []
         const noEmailOptionIds: string[] = []
+        const sources: SourceFieldOption[] = []
         panels.forEach((panel: any, panelIndex: number) => {
           const fieldIds: string[] = []
           ;(panel?.fields || []).forEach((field: any) => {
@@ -202,6 +210,26 @@ export default function ManualUserSettingsPanel({
               name: field.label || field.type,
             }
             options.push(option)
+            const isTable = ['TABLE', 'DYNAMIC_TABLE'].includes(
+              String(field.type),
+            )
+            if (
+              isTable ||
+              !DISPLAY_ONLY_TYPES.has(String(field.type || '').toUpperCase())
+            ) {
+              sources.push({
+                ...option,
+                columns: isTable
+                  ? (field.settings?.specific?.tableColumns || []).map(
+                      (c: any) => ({
+                        id: String(c.id),
+                        name: c.name || c.label || c.id,
+                      }),
+                    )
+                  : [],
+                isTable,
+              })
+            }
             // Dynamic User lists every field that holds a value, hidden ones
             // included: a hidden or plain text field can carry the email too.
             if (
@@ -222,6 +250,7 @@ export default function ManualUserSettingsPanel({
         })
         if (!cancelled) {
           setFieldOptions(options)
+          setSourceFieldOptions(sources)
           setPanelOptions(panelList)
           setEmailFieldOptions(emailOptions)
           setNoEmailOptionFieldIds(noEmailOptionIds)
@@ -462,7 +491,11 @@ export default function ManualUserSettingsPanel({
     />
   )
   const workflowInitiatorTab = (
-    <WorkflowInitiatorTab nodeData={nodeData} updateNodeData={updateNodeData} />
+    <WorkflowInitiatorTab
+      nodeData={nodeData}
+      sourceFieldOptions={sourceFieldOptions}
+      updateNodeData={updateNodeData}
+    />
   )
   const generatePdfTemplate = (
     <div className='space-y-3 rounded-xl bg-surface p-4 shadow-sm'>

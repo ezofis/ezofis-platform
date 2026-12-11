@@ -209,6 +209,13 @@ routes:
     description: Link a request to a parent request as its sub-request. People on both requests see the link.
     confirm_summary: Link request {subProcessId} as a sub-request of request {mainProcessId}. People on both requests see the link.
     idempotency: required
+  - route: POST /api/workflow/rowSubWorkflows/{processId}
+    include: false
+    reason: Internal; the app calls it after a request starts or moves on, to start the sub-requests a step's "Start a
+      sub-workflow from a field" setting asks for
+  - route: POST /api/workflow/rowSubWorkflows/{workflowId}/{processId}
+    include: false
+    reason: Internal; as above, for a known workflow
   # WorkflowsController
   - route: POST /api/Workflows/document/preview
     include: true

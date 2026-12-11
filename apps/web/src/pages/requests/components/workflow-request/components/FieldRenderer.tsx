@@ -65,6 +65,7 @@ import {
   getTimeRangeFromFields,
   isFieldReadOnly,
   isFieldRequired,
+  isShiftDateSkipped,
   isStructuredCurrencyValue,
   isTimeInRange,
   normalizeScannedValue,
@@ -76,10 +77,11 @@ import {
   updatePhoneFieldValue,
   withExtraFieldOptions,
 } from '../utils/fieldRendering'
+import { parseQrScan } from '../utils/qrScanFormat'
 import CompactDropzone from './CompactDropzone'
 import ImageFileThumb, {
   getPickedImage,
-  isImageExtension,
+  isThumbnailExtension,
   rememberPickedImage,
 } from './ImageFileThumb'
 import MasterFillSync from './MasterFillSync'
@@ -618,6 +620,7 @@ interface ShortTextSmartInputProps {
   readOnly?: boolean
   onChange: (val: any) => void
   onMultiFieldChange?: (patch: Record<string, any>) => void
+  onScan?: (raw: string) => void
   onTriggerSearch: () => void
 }
 
@@ -634,6 +637,7 @@ const ShortTextSmartInput = ({
   value,
   onChange,
   onMultiFieldChange,
+  onScan,
   onTriggerSearch,
 }: ShortTextSmartInputProps) => {
   const specific = field.settings?.specific || {}
@@ -765,7 +769,8 @@ const ShortTextSmartInput = ({
           <BarcodeScannerPanel
             onClose={() => setIsScannerOpen(false)}
             onScan={(rawValue) => {
-              onChange(rawValue)
+              if (onScan) onScan(String(rawValue))
+              else onChange(rawValue)
               setIsScannerOpen(false)
             }}
           />
@@ -1005,15 +1010,24 @@ const ShiftDateSync = ({
   onChange: (value: any) => void
 }) => {
   const shiftDate = getShiftDate(field, formModel || {})
+  const skipped = isShiftDateSkipped(field, formModel || {})
   const lastSet = useRef<null | string>(null)
   useEffect(() => {
-    if (readOnly || !shiftDate) return
+    if (readOnly) return
     const current = value ? String(value).slice(0, 10) : ''
+    if (!shiftDate) {
+      // "Leave empty when" now matches: clear only the date we filled in.
+      if (skipped && current && current === lastSet.current) {
+        lastSet.current = null
+        onChange('')
+      }
+      return
+    }
     if (current && current !== lastSet.current) return
     if (current === shiftDate) return
     lastSet.current = shiftDate
     onChange(shiftDate)
-  }, [shiftDate, readOnly, value, onChange])
+  }, [shiftDate, skipped, readOnly, value, onChange])
   return null
 }
 
@@ -1045,6 +1059,7 @@ const FieldRendererBase = ({
   const [isUploading, setIsUploading] = useState(false)
   const [isSearching, setIsSearching] = useState(false)
   const [isMasterFilling, setIsMasterFilling] = useState(false)
+  const [isSelectScannerOpen, setIsSelectScannerOpen] = useState(false)
   const [clearedAttachmentKeys, setClearedAttachmentKeys] = useState<string[]>(
     [],
   )
@@ -1069,6 +1084,15 @@ const FieldRendererBase = ({
         }
       },
     })
+  }
+  // A scan can fill several fields (the field's QR scan format settings).
+  const handleQrScan = (raw: string) => {
+    const allFields = (panels || []).flatMap((p: any) => p?.fields || [])
+    const patch = parseQrScan(raw, field, allFields)
+    const { [String(field.id)]: own, ...others } = patch
+    if (own !== undefined) onChange(own)
+    if (Object.keys(others).length && onMultiFieldChange)
+      onMultiFieldChange(others)
   }
   const general = field?.settings?.general || {}
   const required = isFieldRequired(field)
@@ -1480,6 +1504,7 @@ const FieldRendererBase = ({
             value={value}
             onChange={onChange}
             onMultiFieldChange={onMultiFieldChange}
+            onScan={handleQrScan}
             onTriggerSearch={handleTriggerSearch}
           />
           {fillSync}
@@ -1724,7 +1749,7 @@ const FieldRendererBase = ({
           </div>
         )
       }
-      return (
+      const selectInput = (
         <InputSelect
           {...common}
           clearable={!readOnly}
@@ -1741,6 +1766,39 @@ const FieldRendererBase = ({
             onChange(opt ? selectOptionStoredValue(opt, selectOptions) : null)
           }
         />
+      )
+      const selectQr =
+        !readOnly &&
+        Boolean(
+          field.settings?.specific?.qrValue ||
+          field.settings?.specific?.qrCodeEnabled,
+        )
+      if (!selectQr) return selectInput
+      return (
+        <div className='relative w-full'>
+          <div className='flex w-full items-end gap-1.5'>
+            <div className='min-w-0 flex-1'>{selectInput}</div>
+            <button
+              className='flex size-[38px] shrink-0 items-center justify-center rounded-lg border border-gray-3 bg-surface text-gray-9 shadow-2xs transition-all hover:border-primary-5 hover:text-primary-9 active:scale-95'
+              title={t`Scan QR code`}
+              type='button'
+              onClick={() => setIsSelectScannerOpen((o) => !o)}
+            >
+              <Icon className='size-4' name='lucide:qr-code' />
+            </button>
+          </div>
+          {isSelectScannerOpen && (
+            <div className='absolute top-full z-20 mt-1.5 w-full'>
+              <BarcodeScannerPanel
+                onClose={() => setIsSelectScannerOpen(false)}
+                onScan={(raw) => {
+                  handleQrScan(String(raw))
+                  setIsSelectScannerOpen(false)
+                }}
+              />
+            </div>
+          )}
+        </div>
       )
     }
 
@@ -2058,7 +2116,7 @@ const FieldRendererBase = ({
                 (value?.rawFile instanceof Blob ? value.rawFile : undefined) ||
                 getPickedImage(field.id, stagedName)
               return field.settings?.specific?.showImageThumbnails &&
-                isImageExtension(ext) &&
+                isThumbnailExtension(ext) &&
                 (thumbItemId || localImage) ? (
                 <ImageFileThumb
                   fallback={iconBox}

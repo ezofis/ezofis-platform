@@ -3,6 +3,8 @@ import { useRef } from 'react'
 import type { Option } from '@/types/option'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
+import Menu from '@/components/base/menu/Menu'
+import MenuItem from '@/components/base/menu/MenuItem'
 import Skeleton from '@/components/base/Skeleton'
 import Tab from '@/components/base/tabs/Tab'
 import Tabs from '@/components/base/tabs/Tabs'
@@ -26,6 +28,8 @@ interface Props {
     id: string
     label?: string
     loading?: boolean
+    /** When set, the button opens a menu of these items instead. */
+    menuItems?: { id: string; label: string; onClick: () => void }[]
     tooltip?: string
     variant?: any
     /** Disabled because the trial ended: hovering says why. */
@@ -157,7 +161,7 @@ const Header = ({
       ) : (
         // Plain text tabs with a primary underline on the active one; the
         // list scrolls sideways instead of wrapping on narrow screens.
-        <div className='-mb-px max-w-full min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'>
+        <div className='-mb-px max-w-full min-w-0 [scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden'>
           <Tabs
             color='primary'
             listClassName='flex-nowrap'
@@ -229,21 +233,35 @@ const Header = ({
             )}
           </div>
         )}
-        {actionButtons?.map((btn) => (
-          <Button
-            color={btn.color || 'primary'}
-            data-view-only={btn.viewOnly || undefined}
-            disabled={btn.disabled || btn.loading}
-            icon={btn.icon}
-            key={btn.id}
-            label={btn.label}
-            loading={btn.loading}
-            size='lg'
-            title={btn.tooltip}
-            variant={btn.variant || 'solid'}
-            onClick={btn.onClick}
-          />
-        ))}
+        {actionButtons?.map((btn) => {
+          const button = (
+            <Button
+              color={btn.color || 'primary'}
+              data-view-only={btn.viewOnly || undefined}
+              disabled={btn.disabled || btn.loading}
+              icon={btn.icon}
+              key={btn.id}
+              label={btn.label}
+              loading={btn.loading}
+              size='lg'
+              title={btn.tooltip}
+              variant={btn.variant || 'solid'}
+              onClick={btn.menuItems?.length ? undefined : btn.onClick}
+            />
+          )
+          if (!btn.menuItems?.length) return button
+          return (
+            <Menu key={btn.id} position='bottom-end' target={button}>
+              {btn.menuItems.map((item) => (
+                <MenuItem
+                  key={item.id}
+                  label={item.label}
+                  onClick={item.onClick}
+                />
+              ))}
+            </Menu>
+          )
+        })}
       </div>
     </div>
   )
