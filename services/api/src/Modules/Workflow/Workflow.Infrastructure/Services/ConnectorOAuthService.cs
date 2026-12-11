@@ -475,20 +475,20 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
     }
 
     public async Task<ConnectorQuickBooksMasterListResponse> ListQuickBooksMastersAsync(
-        Guid connectorId, string masterType, int maxResults, CancellationToken cancellationToken = default)
+        Guid connectorId, string masterType, int maxResults, CancellationToken cancellationToken = default, int startPosition = 1)
     {
         var (adapter, accessToken, configJson, realmId) = await PrepareQuickBooksAsync(connectorId, cancellationToken);
-        var items = await adapter.ListQuickBooksMastersAsync(accessToken, realmId, masterType, maxResults, configJson, cancellationToken);
+        var items = await adapter.ListQuickBooksMastersAsync(accessToken, realmId, masterType, maxResults, configJson, cancellationToken, startPosition);
         return new ConnectorQuickBooksMasterListResponse(
             masterType,
             items.Select(i => new ConnectorQuickBooksMasterDto(i.Id, i.Type, i.DisplayName, i.Email, i.Active, i.RawJson)).ToList());
     }
 
     public async Task<ConnectorQuickBooksDocumentListResponse> ListQuickBooksDocumentsAsync(
-        Guid connectorId, string documentType, int maxResults, CancellationToken cancellationToken = default)
+        Guid connectorId, string documentType, int maxResults, CancellationToken cancellationToken = default, int startPosition = 1)
     {
         var (adapter, accessToken, configJson, realmId) = await PrepareQuickBooksAsync(connectorId, cancellationToken);
-        var items = await adapter.ListQuickBooksDocumentsAsync(accessToken, realmId, documentType, maxResults, configJson, cancellationToken);
+        var items = await adapter.ListQuickBooksDocumentsAsync(accessToken, realmId, documentType, maxResults, configJson, cancellationToken, startPosition);
         return new ConnectorQuickBooksDocumentListResponse(
             documentType,
             items.Select(i => new ConnectorQuickBooksDocumentDto(
@@ -574,6 +574,14 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
         var raw = await adapter.ListSapPurchaseOrdersRawAsync(accessToken, top, configJson, cancellationToken);
         var items = SapPurchaseOrderMapper.FromListRawJson(raw);
         return new ConnectorSapPoSampleResponse(items.Count, items);
+    }
+
+    public async Task<IReadOnlyList<ConnectorSapXsuaaPurchaseOrderDto>> ListSapPurchaseOrdersAsync(
+        Guid connectorId, int skip, int top, CancellationToken cancellationToken = default)
+    {
+        var (adapter, accessToken, configJson) = await PrepareSapAsync(connectorId, cancellationToken);
+        return SapPurchaseOrderMapper.FromListRawJson(
+            await adapter.ListSapPurchaseOrdersRawAsync(accessToken, top, configJson, cancellationToken, skip));
     }
 
     private async Task<(IConnectorProviderAdapter Adapter, string AccessToken, string? ConfigJson)> PrepareOpsAsync(

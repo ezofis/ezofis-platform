@@ -88,6 +88,8 @@ export type SettingsWizardLayoutProps = {
   saveLabel?: string
   setupTitle?: Translatable
   skipLabel?: string
+  /** Opened with something not saved yet (e.g. made by a chat): leaving asks even before an edit. */
+  startsUnsaved?: boolean
   steps: SettingsWizardStep[]
   /** The record being edited (form values). When given, leaving with changes asks to save or leave. */
   unsavedValue?: unknown
@@ -124,6 +126,7 @@ export default function SettingsWizardLayout({
   nextLabel,
   saveLabel,
   skipLabel,
+  startsUnsaved = false,
   steps,
   unsavedValue,
   unsavedValueReady = true,
@@ -151,11 +154,12 @@ export default function SettingsWizardLayout({
 
   // Unsaved changes: the sidebar, the breadcrumb and closing the tab ask to save or leave.
   const trackChanges = unsavedValue !== undefined
-  const isDirty = useUnsavedChanges(
+  const hasEdits = useUnsavedChanges(
     unsavedValue,
     unsavedValueReady,
     trackChanges,
   )
+  const isDirty = startsUnsaved || hasEdits
   const latest = useRef({ isDirty, isNewItem, trimmedEntityName, onSave })
   latest.current = { isDirty, isNewItem, trimmedEntityName, onSave }
   // "Save and leave": runs the page's own Save and waits for it. The page closes itself when it saved (this layout unmounts):

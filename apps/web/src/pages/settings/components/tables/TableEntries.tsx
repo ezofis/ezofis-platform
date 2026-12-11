@@ -5,44 +5,40 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { AnimatePresence } from 'motion/react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { RowSize } from '@/components/base/data-table/types'
 import type { Column } from '@/components/base/data-table/types'
 import {
-  addDataTableRow,
   type DataTableColumn,
-  type DataTable as DataTableModel,
   type DataTableRow,
+  type DataTableRowPage,
   type DataTableRowValue,
   deleteDataTableRows,
   getDataTable,
+  getDataTableJob,
   listDataTableRows,
   syncDataTable,
-  updateDataTableRow,
+  updateDataTable,
 } from '@/api/v6/dataTables'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import ConfirmDialog from '@/components/base/ConfirmDialog'
-import DataTable from '@/components/base/data-table/DataTable'
 import useDataTable from '@/components/base/data-table/hooks/useDataTable'
 import useDataTableState from '@/components/base/data-table/hooks/useDataTableState'
 import Icon from '@/components/base/icon/Icon'
-import InputSwitch from '@/components/base/inputs/InputSwitch'
-import InputText from '@/components/base/inputs/InputText'
-import InputTextarea from '@/components/base/inputs/InputTextarea'
-import Menu from '@/components/base/menu/Menu'
-import MenuItem from '@/components/base/menu/MenuItem'
-import Modal from '@/components/base/Modal'
 import Pagination from '@/components/base/pagination/Pagination'
 import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn } from '@/components/common/animations'
 import CustomFilter from '@/components/common/CustomFilter'
+import authUserStore from '@/stores/authUserStore'
+import useLeaveGuardStore, { useLeaveGuard } from '@/stores/useLeaveGuardStore'
 import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
 import SettingsPageHeader from '../SettingsPageHeader'
 import ImportPanel from './ImportPanel'
-import NestedRowsField from './NestedRowsField'
-import SlaStepsField, { slaStepsProblem } from './SlaStepsField'
+import TableEntriesGrid, {
+  type TableEntriesGridHandle,
+} from './TableEntriesGrid'
 import {
   DATA_TABLES_KEY,
   isSyncedSource,
@@ -51,28 +47,11 @@ import {
 } from './tableHelpers'
 import TableTools from './TableTools'
 
-type Editing = { row: DataTableRow | null } | null
-
 /** Column ids are prefixed so a user column called "id" can't clash with the row id. */
 const cellId = (key: string) => `c_${key}`
 
-const displayValue = (column: DataTableColumn, value: DataTableRowValue) => {
-  if (value === null || value === undefined || value === '') return '-'
-  if (column.type === 'BOOLEAN')
-    return value === true || value === 'true' ? '✓' : '✗'
-  if (column.type === 'DATE') return formatDatetime(String(value))
-  if (column.type === 'DATETIME')
-    return formatDatetime(String(value), 'datetime')
-  if (column.type === 'CURRENCY' && !Number.isNaN(Number(value)))
-    return Number(value).toLocaleString(undefined, {
-      maximumFractionDigits: 2,
-      minimumFractionDigits: 2,
-    })
-  return String(value)
-}
-
 /**
- * Settings › Tables › {table}: the table's rows in the data table, with
+ * Tables › {table}: the table's rows in a grid they are edited in, with
  * search and paging done by the API. Add, edit and delete appear only when
  * the user's access allows them; synced tables also offer
  * Sync now.
@@ -98,19 +77,13 @@ export default function TableEntries({
   /** Shows 'Edit table' when given (and the user may manage the table). */
   onEdit?: () => void
 }) {
-  const { t } = useLingui()
+  const { i18n, t } = useLingui()
   const queryClient = useQueryClient()
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(25)
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
-  const [editing, setEditing] = useState<Editing>(null)
   const [importing, setImporting] = useState(false)
-  // The Table-column chip opens its nested rows in a popup.
-  const [nestedView, setNestedView] = useState<null | {
-    column: DataTableModel['columns'][number]
-    rows: ReturnType<typeof toNestedRows>
-  }>(null)
   const [deletingIds, setDeletingIds] = useState<string[]>([])
   const [isDeleting, setIsDeleting] = useState(false)
   const [isSyncing, setIsSyncing] = useState(false)
@@ -123,6 +96,17 @@ export default function TableEntries({
     return () => window.clearTimeout(timer)
   }, [search])
 
+  const state = useDataTableState({
+    storageKey: `ezofis_data_table_rows_v3_${tableId}`,
+  })
+  const sort = state.sortState[0]
+  const rowQuery = {
+    search: debouncedSearch || undefined,
+    // Newest last, so a row added at the end stays there.
+    sortBy: sort?.id.startsWith('c_') ? sort.id.slice(2) : '__created',
+    sortDesc: sort?.id.startsWith('c_') ? sort.desc : false,
+  }
+
   // While open, a table that follows new records re-checks every 5 minutes (the API syncs when due).
   const [followNew, setFollowNew] = useState(false)
   const tableQuery = useQuery({
@@ -130,24 +114,46 @@ export default function TableEntries({
     refetchInterval: followNew ? 5 * 60_000 : false,
     queryFn: () => getDataTable(tableId),
   })
+  const rowsKey = [
+    ...DATA_TABLES_KEY,
+    tableId,
+    'rows',
+    page,
+    pageSize,
+    rowQuery,
+  ]
   const rowsQuery = useQuery({
     placeholderData: keepPreviousData,
-    queryKey: [
-      ...DATA_TABLES_KEY,
-      tableId,
-      'rows',
-      page,
-      pageSize,
-      debouncedSearch,
-    ],
+    queryKey: rowsKey,
     refetchInterval: followNew ? 5 * 60_000 : false,
     queryFn: () =>
       listDataTableRows(tableId, {
         page,
         pageSize,
-        search: debouncedSearch || undefined,
+        ...rowQuery,
       }),
   })
+
+  // A big import or sync goes on at the server: show how far it is, then its rows.
+  const jobQuery = useQuery({
+    queryKey: [...DATA_TABLES_KEY, tableId, 'job'],
+    retry: false,
+    queryFn: () => getDataTableJob(tableId),
+    refetchInterval: ({ state: { data } }) =>
+      data?.status === 'RUNNING' ? 2000 : false,
+  })
+  const job = jobQuery.data
+  const isLoadingRows = job?.status === 'RUNNING'
+  const wasLoadingRows = useRef(false)
+  useEffect(() => {
+    if (wasLoadingRows.current && !isLoadingRows) {
+      void queryClient.invalidateQueries({ queryKey: DATA_TABLES_KEY })
+      if (job?.status === 'FAILED')
+        showToast({ message: job.error || t`Import failed.`, variant: 'error' })
+    }
+    wasLoadingRows.current = isLoadingRows
+  }, [isLoadingRows, job, queryClient, t])
+  const loadedRows = i18n.number(job?.rows ?? 0)
 
   const model = tableQuery.data
   useEffect(() => {
@@ -172,6 +178,82 @@ export default function TableEntries({
             ? t`Syncs every ${Math.round(interval / 60)} hours`
             : t`Syncs daily`
   const lastSyncError = model?.lastSyncError ?? ''
+
+  const gridRef = useRef<TableEntriesGridHandle>(null)
+  useLeaveGuard(true, {
+    save: () => gridRef.current?.saveAll() ?? Promise.resolve(true),
+    getChangeCount: () => gridRef.current?.getUnsavedCount() ?? 0,
+    getItemName: () => model?.name,
+  })
+  // The row being left is still saving: wait for it before asking about unsaved rows.
+  const leave = async (proceed: () => void) => {
+    await gridRef.current?.saveAll()
+    useLeaveGuardStore.getState().requestLeave(proceed)
+  }
+
+  const addEntry = () => {
+    // A new row goes after the last one.
+    const lastPage = Math.max(
+      1,
+      Math.ceil((rowsQuery.data?.total ?? 0) / pageSize),
+    )
+    setImporting(false)
+    if (page < lastPage) setPage(lastPage)
+    gridRef.current?.addRow()
+  }
+
+  const session = authUserStore((current) => current.session)
+  const withMyName = (row: DataTableRow): DataTableRow => ({
+    ...row,
+    modifiedByName:
+      row.modifiedByName ||
+      [session?.firstName, session?.lastName].filter(Boolean).join(' ') ||
+      null,
+  })
+  const changeRows = (change: (rows: DataTableRow[]) => DataTableRow[]) => {
+    queryClient.setQueryData<DataTableRowPage>(rowsKey, (current) => {
+      if (!current) return current
+      const items = change(current.items)
+      return {
+        ...current,
+        items,
+        total: current.total + items.length - current.items.length,
+      }
+    })
+    // The tables list shows the number of rows.
+    void queryClient.invalidateQueries({
+      exact: true,
+      queryKey: DATA_TABLES_KEY,
+    })
+  }
+
+  const changeColumns = async (
+    change: (columns: DataTableColumn[]) => DataTableColumn[],
+  ) => {
+    try {
+      // From the saved table, so someone else's change is kept.
+      const current = await getDataTable(tableId)
+      const saved = await updateDataTable(tableId, {
+        access: current.access,
+        columns: change(current.columns),
+        description: current.description || '',
+        name: current.name,
+        source: current.source,
+      })
+      queryClient.setQueryData([...DATA_TABLES_KEY, tableId], saved)
+      showToast({ message: t`Columns saved`, variant: 'success' })
+      return true
+    } catch (error) {
+      showToast({
+        message:
+          error instanceof Error
+            ? error.message
+            : t`Could not save the columns.`,
+        variant: 'error',
+      })
+      return false
+    }
+  }
 
   const refreshAll = async () => {
     await queryClient.invalidateQueries({ queryKey: DATA_TABLES_KEY })
@@ -235,111 +317,25 @@ export default function TableEntries({
         if (column.type === 'TABLE') return JSON.stringify(toNestedRows(value))
         return (value as number | string | null) ?? ''
       },
-      renderCell: (row: Record<string, DataTableRowValue>) => {
-        const value = row[cellId(column.key)]
-        if (column.type === 'TABLE') {
-          const nested = toNestedRows(value)
-          const count = nested.length
-          return count ? (
-            <button
-              className='inline-flex cursor-pointer items-center gap-1 rounded-full bg-primary-3 px-2 py-0.5 text-12 font-medium text-primary-11 transition-colors hover:bg-primary-4 active:bg-primary-5'
-              type='button'
-              onClick={(event) => {
-                event.stopPropagation()
-                setNestedView({ column, rows: nested })
-              }}
-            >
-              <Icon className='size-3.5' name='lucide:table-2' />
-              {count === 1 ? t`1 row` : t`${count} rows`}
-            </button>
-          ) : (
-            '-'
-          )
-        }
-        if (column.type === 'URL' && typeof value === 'string' && value)
-          return (
-            <a
-              className='text-primary-11 hover:underline'
-              href={value}
-              rel='noreferrer'
-              target='_blank'
-              onClick={(event) => event.stopPropagation()}
-            >
-              {value}
-            </a>
-          )
-        return displayValue(column, value)
-      },
     }))
-    // Synced (connector) tables show no row menu; their rows come from the source.
-    const canChange =
-      !isSyncedSource(model?.source.type) &&
-      (permissions?.canEdit || permissions?.canDelete)
     return [
       ...dataColumns,
       {
         id: '__modifiedAt',
         label: t`Modified At`,
         size: 180,
-        renderCell: (row: { __row: DataTableRow }) =>
+        exportValue: (row: { __row: DataTableRow }) =>
           formatDatetime(row.__row.modifiedAtUtc, 'datetime'),
       },
       {
         id: '__modifiedBy',
         label: t`Modified By`,
         size: 160,
-        renderCell: (row: { __row: DataTableRow }) =>
+        exportValue: (row: { __row: DataTableRow }) =>
           row.__row.modifiedByName || '-',
       },
-      ...(canChange
-        ? [
-            {
-              className: 'p-1',
-              enableHiding: false,
-              enableSorting: false,
-              hideHeader: true,
-              id: 'actions',
-              isDisplayColumn: true,
-              label: t`Actions`,
-              size: 48,
-              renderCell: (row: { __row: DataTableRow }) => (
-                <div className='flex items-center justify-center'>
-                  <Menu
-                    position='bottom-end'
-                    width={180}
-                    target={
-                      <IconButton
-                        ariaLabel={t`Entry actions`}
-                        color='gray'
-                        icon='lucide:more-vertical'
-                        size='md'
-                        variant='ghost'
-                      />
-                    }
-                  >
-                    {permissions?.canEdit ? (
-                      <MenuItem
-                        icon='lucide:pencil'
-                        label={t`Edit entry`}
-                        onClick={() => setEditing({ row: row.__row })}
-                      />
-                    ) : null}
-                    {permissions?.canDelete ? (
-                      <MenuItem
-                        icon='lucide:trash-2'
-                        iconClass='text-red-11'
-                        label={t`Delete entry`}
-                        onClick={() => setDeletingIds([row.__row.id])}
-                      />
-                    ) : null}
-                  </Menu>
-                </div>
-              ),
-            } satisfies Column,
-          ]
-        : []),
     ]
-  }, [model, permissions, t])
+  }, [model, t])
 
   const rows = useMemo(() => {
     const items = (rowsQuery.data?.items || []).map(toRecord)
@@ -354,38 +350,14 @@ export default function TableEntries({
     ]
   }, [rowsQuery.data])
 
-  // Checkbox and first column stay on the left while scrolling; actions on the right.
-  const firstColumnKey = model?.columns[0]?.key
-  const state = useDataTableState({
-    initialPinState: { left: ['select'] },
-    storageKey: `ezofis_data_table_rows_v2_${tableId}`,
-  })
-  const { setPinState } = state
-  useEffect(() => {
-    if (!firstColumnKey) return
-    const first = cellId(firstColumnKey)
-    setPinState((prev) =>
-      prev.left?.includes(first)
-        ? prev
-        : {
-            ...prev,
-            left: [
-              ...(prev.left || []).filter(
-                (id) => id.startsWith('c_') === false,
-              ),
-              first,
-            ],
-          },
-    )
-  }, [firstColumnKey, setPinState])
   const [rowSize, setRowSize] = useState<RowSize>('default')
   const loadAllRows = async () => {
     const all: DataTableRow[] = []
     for (let next = 1; ; next++) {
       const result = await listDataTableRows(tableId, {
         page: next,
-        pageSize: 500,
-        search: debouncedSearch || undefined,
+        pageSize: 5000,
+        ...rowQuery,
       })
       all.push(...result.items)
       if (!result.items.length || all.length >= result.total) break
@@ -394,29 +366,10 @@ export default function TableEntries({
   }
   const { table } = useDataTable({
     columns,
-    enableRowSelection: Boolean(permissions?.canDelete),
+    enableRowSelection: false,
     rows,
     state,
   })
-
-  if (editing && model) {
-    return (
-      <RowEditor
-        columns={model.columns}
-        isSla={model.source.type === 'SLA'}
-        key={editing.row?.id ?? 'new'}
-        row={editing.row}
-        tableId={tableId}
-        tableName={model.name}
-        onBackToSettings={onBackToSettings}
-        onCancel={() => setEditing(null)}
-        onSaved={async () => {
-          setEditing(null)
-          await refreshAll()
-        }}
-      />
-    )
-  }
 
   return (
     <div className='flex h-full min-h-0 flex-col'>
@@ -452,23 +405,22 @@ export default function TableEntries({
                 onClick={onEdit}
               />
             ) : null}
-            {permissions?.canAdd && model?.source.type !== 'SLA' ? (
+            {permissions?.canAdd && model?.source.type === 'MANUAL' ? (
               <Button
                 color='gray'
                 icon='lucide:download'
                 label={t`Import`}
                 variant='outline'
                 onClick={() => {
-                  setEditing(null)
                   setImporting(true)
                 }}
               />
             ) : null}
-            {permissions?.canAdd ? (
+            {permissions?.canAdd && !synced ? (
               <Button
                 icon='lucide:plus'
                 label={t`Add entry`}
-                onClick={() => setEditing({ row: null })}
+                onClick={addEntry}
               />
             ) : null}
           </div>
@@ -480,7 +432,7 @@ export default function TableEntries({
               color='gray'
               icon='lucide:arrow-left'
               variant='ghost'
-              onClick={onBack}
+              onClick={() => void leave(onBack)}
             />
             <div className='min-w-0'>
               <div className='flex items-center gap-2'>
@@ -492,46 +444,8 @@ export default function TableEntries({
             </div>
           </div>
         }
-        onBack={onBackToSettings}
+        onBack={() => void leave(onBackToSettings)}
       />
-
-      <Modal
-        opened={Boolean(nestedView)}
-        width={960}
-        onClose={() => setNestedView(null)}
-      >
-        {nestedView ? (
-          <div className='flex flex-col gap-3 p-5'>
-            <div className='flex items-center justify-between gap-3'>
-              <div className='flex min-w-0 items-center gap-2'>
-                <span className='flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-3 text-primary-11'>
-                  <Icon className='size-4' name='lucide:table-2' />
-                </span>
-                <h2 className='truncate text-15 font-semibold text-gray-12'>
-                  {nestedView.column.label}
-                </h2>
-              </div>
-              <IconButton
-                ariaLabel={t`Close`}
-                color='gray'
-                icon='lucide:x'
-                size='sm'
-                variant='ghost'
-                onClick={() => setNestedView(null)}
-              />
-            </div>
-            <NestedRowsField
-              columns={nestedView.column.columns}
-              label=''
-              readOnly={true}
-              required={false}
-              rows={nestedView.rows}
-              tall={true}
-              onChange={() => {}}
-            />
-          </div>
-        ) : null}
-      </Modal>
 
       {tableQuery.isError ? (
         <div className='mx-4 mt-4 flex items-center gap-3 rounded-xl border border-red-3 bg-red-2 p-4 text-red-11'>
@@ -551,6 +465,19 @@ export default function TableEntries({
         </div>
       ) : null}
 
+      {isLoadingRows ? (
+        <div
+          className='mx-4 mt-4 flex items-center gap-3 rounded-xl border border-primary-5 bg-primary-2 p-3 text-13 text-primary-11'
+          role='status'
+        >
+          <Icon
+            className='size-4 shrink-0 animate-spin'
+            name='lucide:loader-circle'
+          />
+          <p>{t`Rows are loading: ${loadedRows} so far. You can keep working or leave this page.`}</p>
+        </div>
+      ) : null}
+
       <div className='flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-muted/50 p-4'>
         <AnimatePresence initial={false}>
           {importing && model ? (
@@ -559,7 +486,10 @@ export default function TableEntries({
                 canReplace={Boolean(permissions?.canDelete)}
                 columns={model.columns}
                 tableId={tableId}
-                onClose={() => setImporting(false)}
+                onClose={() => {
+                  setImporting(false)
+                  void jobQuery.refetch()
+                }}
                 onImported={async () => {
                   setImporting(false)
                   await refreshAll()
@@ -602,49 +532,41 @@ export default function TableEntries({
 
         <div className='flex min-h-0 flex-1 flex-col'>
           <div className='min-h-0 flex-1 overflow-hidden'>
-            <DataTable
-              emptyIcon='lucide:rows-3'
-              emptyTitle={t`No entries yet`}
-              hideActionBar={true}
-              hideFilters={true}
-              hideGrouping={true}
-              hideGroupItemCountOnHover={true}
-              hideReload={true}
-              hideSearch={true}
-              isLoading={tableQuery.isLoading || rowsQuery.isLoading}
-              isReLoading={rowsQuery.isFetching && !rowsQuery.isLoading}
-              isSticky={true}
-              pageSize={pageSize}
-              rowSize={rowSize}
-              stickyHeader={true}
-              table={table}
-              bulkActions={
-                permissions?.canDelete
-                  ? [
-                      {
-                        danger: true,
-                        icon: 'lucide:trash-2',
-                        id: 'delete',
-                        label: t`Delete`,
-                        onClick: (ids) => setDeletingIds(ids),
-                      },
-                    ]
-                  : undefined
-              }
-              emptyDescription={
-                synced
-                  ? t`Nothing came from the source yet. Click Sync now, or add an entry.`
-                  : permissions?.canAdd
-                    ? t`Add the first entry to start using this table.`
-                    : t`This table has no entries yet.`
-              }
-              onEmptyPrimaryAction={
-                permissions?.canAdd
-                  ? () => setEditing({ row: null })
-                  : undefined
-              }
-              onReload={() => void rowsQuery.refetch()}
-            />
+            {model ? (
+              <TableEntriesGrid
+                isLoading={rowsQuery.isLoading}
+                model={model}
+                ref={gridRef}
+                rows={rowsQuery.data?.items ?? []}
+                rowSize={rowSize}
+                visibleColumns={table
+                  .getVisibleLeafColumns()
+                  .map(({ id }) => (id.startsWith('c_') ? id.slice(2) : id))}
+                onColumnsChange={changeColumns}
+                onDelete={setDeletingIds}
+                onRowAdded={(row, afterId) =>
+                  changeRows((items) => {
+                    const at = afterId
+                      ? items.findIndex((item) => item.id === afterId)
+                      : -1
+                    const next = [...items]
+                    next.splice(
+                      at < 0 ? next.length : at + 1,
+                      0,
+                      withMyName(row),
+                    )
+                    return next
+                  })
+                }
+                onRowSaved={(row) =>
+                  changeRows((items) =>
+                    items.map((item) =>
+                      item.id === row.id ? withMyName(row) : item,
+                    ),
+                  )
+                }
+              />
+            ) : null}
           </div>
           <Pagination
             className='mt-4 shrink-0'
@@ -677,224 +599,6 @@ export default function TableEntries({
         onCancel={() => setDeletingIds([])}
         onConfirm={() => void handleDelete()}
       />
-    </div>
-  )
-}
-
-function RowEditor({
-  columns,
-  isSla,
-  row,
-  tableId,
-  tableName,
-  onBackToSettings,
-  onCancel,
-  onSaved,
-}: {
-  columns: DataTableModel['columns']
-  /** The SLA Steps column gets the SLA step editor. */
-  isSla: boolean
-  row: DataTableRow | null
-  tableId: string
-  tableName: string
-  onBackToSettings: () => void
-  onCancel: () => void
-  onSaved: () => Promise<void> | void
-}) {
-  const { i18n, t } = useLingui()
-  const [values, setValues] = useState<Record<string, DataTableRowValue>>(
-    () => ({ ...(row?.values || {}) }),
-  )
-  const [isSaving, setIsSaving] = useState(false)
-  const [showErrors, setShowErrors] = useState(false)
-
-  const missing = columns.filter(
-    (column) =>
-      column.required &&
-      column.type !== 'BOOLEAN' &&
-      (column.type === 'TABLE'
-        ? toNestedRows(values[column.key]).length === 0
-        : values[column.key] === null ||
-          values[column.key] === undefined ||
-          String(values[column.key]).trim() === ''),
-  )
-
-  const missingLabel = missing[0]?.label ?? ''
-
-  const handleSave = async () => {
-    if (missing.length) {
-      setShowErrors(true)
-      showToast({
-        message: t`${missingLabel} is required.`,
-        variant: 'error',
-      })
-      return
-    }
-    const stepsProblem = isSla
-      ? slaStepsProblem(toNestedRows(values.sla_steps))
-      : null
-    if (stepsProblem) {
-      setShowErrors(true)
-      showToast({ message: i18n._(stepsProblem), variant: 'error' })
-      return
-    }
-    setIsSaving(true)
-    try {
-      if (row) await updateDataTableRow(tableId, row.id, values)
-      else await addDataTableRow(tableId, values)
-      showToast({
-        message: row ? t`Entry saved` : t`Entry added`,
-        variant: 'success',
-      })
-      await onSaved()
-    } catch (error) {
-      showToast({
-        message:
-          error instanceof Error ? error.message : t`Could not save the entry.`,
-        variant: 'error',
-      })
-    } finally {
-      setIsSaving(false)
-    }
-  }
-
-  // A page of its own: back arrow and actions in the header, the form scrolls below.
-  return (
-    <div className='flex h-full min-h-0 flex-col'>
-      <SettingsPageHeader
-        title={tableName}
-        actions={
-          <div className='flex items-center gap-2'>
-            <Button
-              color='gray'
-              label={t`Cancel`}
-              variant='outline'
-              onClick={onCancel}
-            />
-            <Button
-              icon='lucide:check'
-              label={t`Save`}
-              loading={isSaving}
-              onClick={() => void handleSave()}
-            />
-          </div>
-        }
-        leading={
-          <div className='flex min-w-0 items-center gap-3'>
-            <IconButton
-              ariaLabel={t`Back to entries`}
-              color='gray'
-              icon='lucide:arrow-left'
-              variant='ghost'
-              onClick={onCancel}
-            />
-            <div className='min-w-0'>
-              <p className='truncate text-15 font-semibold text-gray-12'>
-                {row ? t`Edit entry` : t`Add entry`}
-              </p>
-              <p className='truncate text-12 text-gray-11'>{tableName}</p>
-            </div>
-          </div>
-        }
-        onBack={onBackToSettings}
-      />
-      <div className='min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5'>
-        <div className='mx-auto grid w-full max-w-6xl gap-x-5 gap-y-4 md:grid-cols-2 xl:grid-cols-3'>
-          {columns.map((column) => {
-            const value = values[column.key]
-            const error =
-              showErrors && missing.some((item) => item.key === column.key)
-                ? t`Required`
-                : ''
-            if (isSla && column.key === 'sla_steps') {
-              return (
-                <SlaStepsField
-                  key={column.key}
-                  rows={toNestedRows(value)}
-                  showErrors={showErrors}
-                  onChange={(next) =>
-                    setValues((prev) => ({ ...prev, [column.key]: next }))
-                  }
-                />
-              )
-            }
-            if (column.type === 'TABLE') {
-              return (
-                <NestedRowsField
-                  columns={column.columns}
-                  key={column.key}
-                  label={column.label}
-                  readOnly={false}
-                  required={column.required}
-                  rows={toNestedRows(value)}
-                  onChange={(next) =>
-                    setValues((prev) => ({ ...prev, [column.key]: next }))
-                  }
-                />
-              )
-            }
-            if (column.type === 'LONG_TEXT') {
-              return (
-                <div className='md:col-span-2' key={column.key}>
-                  <InputTextarea
-                    error={error}
-                    label={column.label}
-                    required={column.required}
-                    value={
-                      value === null || value === undefined ? '' : String(value)
-                    }
-                    onChange={(next) =>
-                      setValues((prev) => ({ ...prev, [column.key]: next }))
-                    }
-                  />
-                </div>
-              )
-            }
-            if (column.type === 'BOOLEAN') {
-              return (
-                <div className='flex items-end pb-2' key={column.key}>
-                  <InputSwitch
-                    checked={value === true || value === 'true'}
-                    label={column.label}
-                    onChange={(checked) =>
-                      setValues((prev) => ({ ...prev, [column.key]: checked }))
-                    }
-                  />
-                </div>
-              )
-            }
-            return (
-              <InputText
-                error={error}
-                key={column.key}
-                label={column.label}
-                required={column.required}
-                type={
-                  column.type === 'NUMBER' || column.type === 'CURRENCY'
-                    ? 'number'
-                    : column.type === 'DATE'
-                      ? 'date'
-                      : column.type === 'DATETIME'
-                        ? 'datetime-local'
-                        : column.type === 'EMAIL'
-                          ? 'email'
-                          : column.type === 'PHONE'
-                            ? 'tel'
-                            : column.type === 'URL'
-                              ? 'url'
-                              : 'text'
-                }
-                value={
-                  value === null || value === undefined ? '' : String(value)
-                }
-                onChange={(next) =>
-                  setValues((prev) => ({ ...prev, [column.key]: next }))
-                }
-              />
-            )
-          })}
-        </div>
-      </div>
     </div>
   )
 }

@@ -248,6 +248,7 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<SaaSApp.Workflow.Application.Tables.IDataTableService, Services.Tables.DataTableService>();
         services.Configure<DataTableWebhookOptions>(configuration.GetSection(DataTableWebhookOptions.SectionName));
         services.AddSingleton<Services.Tables.DataTableWebhookRegistry>();
+        services.AddSingleton<Services.Tables.DataTableJobRunner>();
         services.AddScoped<SaaSApp.Workflow.Application.Tables.IDataTableWebhookService, Services.Tables.DataTableWebhookService>();
         services.AddScoped<IPdfTemplateService, PdfTemplateService>();
         services.AddScoped<IWorkflowSubProcessService, WorkflowSubProcessService>();

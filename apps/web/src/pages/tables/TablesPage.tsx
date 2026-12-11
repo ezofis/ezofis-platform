@@ -1,23 +1,67 @@
 import { useState } from 'react'
+import TableCreate from '@/pages/settings/components/tables/TableCreate'
 import TableEntries from '@/pages/settings/components/tables/TableEntries'
 import { TablesList } from '@/pages/settings/components/tables/TablesSettings'
+import TableWizard from '@/pages/settings/components/tables/TableWizard'
+import authUserStore from '@/stores/authUserStore'
+import { isPermissionVisible } from '@/utils/sessionPermissions'
+
+type View =
+  | { id: string; kind: 'edit' | 'entries' }
+  | { kind: 'create' }
+  | { kind: 'list' }
 
 /**
- * The Tables menu: the tables the user may view, and each table's rows
- * (add rows, import). Creating and editing tables lives in Settings › Tables.
+ * The Tables menu: the tables the user may view, and each table's rows (add rows, import). People who can open Settings
+ * also create tables here, and a table's managers edit or delete it.
  */
 export default function TablesPage() {
-  const [openId, setOpenId] = useState<null | string>(null)
+  const session = authUserStore((state) => state.session)
+  const canCreate = isPermissionVisible(
+    'settings',
+    session?.permissionKeys,
+    session?.role,
+  )
+  const [view, setView] = useState<View>({ kind: 'list' })
+  const toList = () => setView({ kind: 'list' })
 
-  if (openId) {
+  if (view.kind === 'entries') {
     return (
       <TableEntries
-        tableId={openId}
-        onBack={() => setOpenId(null)}
-        onBackToSettings={() => setOpenId(null)}
+        tableId={view.id}
+        onBack={toList}
+        onBackToSettings={toList}
       />
     )
   }
 
-  return <TablesList mode='use' onOpen={setOpenId} />
+  if (view.kind === 'create' || view.kind === 'edit') {
+    return (
+      <div className='flex h-full min-h-0 flex-col overflow-hidden'>
+        {view.kind === 'create' ? (
+          <TableCreate
+            onBackToSettings={toList}
+            onCancel={toList}
+            onSaved={toList}
+          />
+        ) : (
+          <TableWizard
+            tableId={view.id}
+            onBackToSettings={toList}
+            onCancel={toList}
+            onSaved={toList}
+          />
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <TablesList
+      mode='use'
+      onCreate={canCreate ? () => setView({ kind: 'create' }) : undefined}
+      onEdit={(id) => setView({ id, kind: 'edit' })}
+      onOpen={(id) => setView({ id, kind: 'entries' })}
+    />
+  )
 }

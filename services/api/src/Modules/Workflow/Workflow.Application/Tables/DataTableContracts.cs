@@ -48,8 +48,11 @@ public interface IDataTableService
     /// <summary>One-off import of rows from an external connection into a manual table, using a field → column mapping.</summary>
     Task<DataTableImportResultDto?> ImportAsync(Guid tenantId, DataTableCaller caller, Guid id, DataTableImportRequestDto request, CancellationToken cancellationToken = default);
 
-    /// <summary>Replaces a synced table's rows with the source's current data.</summary>
+    /// <summary>Replaces a synced table's rows with the source's current data. A long sync goes on after this returns (see <see cref="GetJobAsync"/>).</summary>
     Task<DataTableDto?> SyncAsync(Guid tenantId, DataTableCaller caller, Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>The table's last import or sync: how far it got and whether it finished. Null when it had none.</summary>
+    Task<DataTableJobDto?> GetJobAsync(Guid tenantId, DataTableCaller caller, Guid id, CancellationToken cancellationToken = default);
 }
 
 /// <summary>The signed-in user calling the API.</summary>
@@ -293,10 +296,12 @@ public sealed record DataTableRowPageDto(IReadOnlyList<DataTableRowDto> Items, i
 public sealed record DataTableSourceFieldDto(string Name, string Type, string? Sample, IReadOnlyList<string>? SubFields = null);
 
 /// <summary>Fields of a source, how many records it has, and its first few records (field name → value).</summary>
+/// <param name="MoreRows">True when only the first RowCount records were read and the source may have more.</param>
 public sealed record DataTableSourcePreviewDto(
     IReadOnlyList<DataTableSourceFieldDto> Fields,
     int RowCount,
-    IReadOnlyList<IReadOnlyDictionary<string, string?>>? SampleRows = null);
+    IReadOnlyList<IReadOnlyDictionary<string, string?>>? SampleRows = null,
+    bool MoreRows = false);
 
 public sealed record DataTableFieldMapDto(string ColumnKey, string SourceField);
 
@@ -312,7 +317,15 @@ public sealed record DataTableImportRequestDto(
     IReadOnlyList<DataTableFieldMapDto> Mapping,
     string? Mode);
 
-public sealed record DataTableImportResultDto(int Imported, int Skipped, string Mode);
+/// <param name="Running">True when the import is still going: follow it with GET {id}/job. Imported and Skipped are the counts so far.</param>
+public sealed record DataTableImportResultDto(int Imported, int Skipped, string Mode, bool Running = false);
+
+/// <summary>The last import or sync of a table.</summary>
+/// <param name="Kind">IMPORT or SYNC.</param>
+/// <param name="Status">RUNNING, DONE or FAILED.</param>
+/// <param name="Rows">Rows read so far.</param>
+/// <param name="Error">Why it failed. A failed import or sync changes nothing.</param>
+public sealed record DataTableJobDto(string Kind, string Status, int Rows, int Skipped, string? Error, DateTime StartedAtUtc);
 
 /// <summary>Receives webhooks from connections and syncs the tables they feed.</summary>
 public interface IDataTableWebhookService

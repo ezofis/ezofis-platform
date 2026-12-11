@@ -110,11 +110,11 @@ internal abstract class ConnectorProviderAdapterBase : IConnectorProviderAdapter
         throw new NotSupportedException($"{ProviderCode} does not support Gmail watch.");
 
     public virtual Task<IReadOnlyList<(string Id, string Type, string? DisplayName, string? Email, bool Active, string? RawJson)>> ListQuickBooksMastersAsync(
-        string accessToken, string realmId, string masterType, int maxResults, string? extraConfigJson, CancellationToken cancellationToken = default) =>
+        string accessToken, string realmId, string masterType, int maxResults, string? extraConfigJson, CancellationToken cancellationToken = default, int startPosition = 1) =>
         throw new NotSupportedException($"{ProviderCode} does not support QuickBooks masters.");
 
     public virtual Task<IReadOnlyList<(string Id, string Type, string? DocNumber, string? TxnDate, decimal? TotalAmount, string? PartyName, string? Status, string? RawJson)>> ListQuickBooksDocumentsAsync(
-        string accessToken, string realmId, string documentType, int maxResults, string? extraConfigJson, CancellationToken cancellationToken = default) =>
+        string accessToken, string realmId, string documentType, int maxResults, string? extraConfigJson, CancellationToken cancellationToken = default, int startPosition = 1) =>
         throw new NotSupportedException($"{ProviderCode} does not support QuickBooks documents.");
 
     public virtual Task<(Stream Content, string ContentType, string FileName)> DownloadQuickBooksDocumentPdfAsync(
@@ -130,7 +130,7 @@ internal abstract class ConnectorProviderAdapterBase : IConnectorProviderAdapter
         throw new NotSupportedException($"{ProviderCode} does not support SAP purchase order lookup.");
 
     public virtual Task<string> ListSapPurchaseOrdersRawAsync(
-        string accessToken, int top, string? extraConfigJson, CancellationToken cancellationToken = default) =>
+        string accessToken, int top, string? extraConfigJson, CancellationToken cancellationToken = default, int? skip = null) =>
         throw new NotSupportedException($"{ProviderCode} does not support SAP purchase order list.");
 
     protected HttpClient CreateClient() => _httpClientFactory.CreateClient(nameof(IConnectorProviderAdapter));

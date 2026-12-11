@@ -68,6 +68,7 @@ export const sourceMissing = (
  */
 export default function SourcePicker({
   allowManual,
+  hideTypes = false,
   showErrors,
   showSchedule,
   source,
@@ -75,6 +76,8 @@ export default function SourcePicker({
   onChange,
 }: {
   allowManual: boolean
+  /** The source's type is already chosen: shows its settings only. */
+  hideTypes?: boolean
   showErrors: boolean
   showSchedule: boolean
   source: DataTableSource
@@ -289,7 +292,7 @@ export default function SourcePicker({
 
   return (
     <div className='flex flex-col gap-5'>
-      <div>
+      <div className={hideTypes ? 'hidden' : undefined}>
         <p className='mb-2 text-13 font-medium text-gray-12'>
           {allowManual ? t`Select Source` : t`Import from`}{' '}
           <span className='text-red-11'>*</span>

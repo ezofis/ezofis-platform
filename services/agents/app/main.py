@@ -118,6 +118,7 @@ from app.agents.field_map_agent import FieldMapAgent
 from app.workflow_assistant import router as workflow_assistant_router
 from app.retention_agent.schemas import DraftRequest as RetentionDraftRequest
 from app.retention_agent.service import RetentionDraftService
+from app.table_agent.api import router as table_agent_router
 from app.agents.chat_agent import ChatAgent
 from app.catalog.store import CatalogConflictError, CatalogStore, CatalogStoreUnavailableError
 from app.catalog.tenant_llm import apply_tenant_agent_llm, fallback_override_chain, restore_runtime_llm
@@ -832,6 +833,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="AI Orchestrator", version="0.1.0", lifespan=lifespan)
 app.include_router(ftl_router)
 app.include_router(workflow_assistant_router)
+app.include_router(table_agent_router)
 from app.llm.gateway_admin import router as gateway_admin_router  # noqa: E402
 
 app.include_router(gateway_admin_router)

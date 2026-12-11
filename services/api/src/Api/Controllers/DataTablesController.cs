@@ -2,7 +2,9 @@ using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SaaSApp.Api.Services;
 using SaaSApp.MultiTenancy;
+using SaaSApp.Repository.Application.Contracts;
 using SaaSApp.Security;
 using SaaSApp.Workflow.Application.Tables;
 
@@ -20,11 +22,16 @@ public sealed class DataTablesController : ControllerBase
 {
     private readonly IDataTableService _tables;
     private readonly ITenantProvider _tenantProvider;
+    private readonly ITableAiService _ai;
+    private readonly IActivityCreditCharger _credits;
 
-    public DataTablesController(IDataTableService tables, ITenantProvider tenantProvider)
+    public DataTablesController(
+        IDataTableService tables, ITenantProvider tenantProvider, ITableAiService ai, IActivityCreditCharger credits)
     {
         _tables = tables;
         _tenantProvider = tenantProvider;
+        _ai = ai;
+        _credits = credits;
     }
 
     [HttpGet]
@@ -64,6 +71,36 @@ public sealed class DataTablesController : ControllerBase
     public Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken) =>
         Run(async () => await _tables.DeleteAsync(RequireTenantId(), Caller(), id, cancellationToken) ? NoContent() : NotFound());
 
+    /// <summary>
+    /// The New Table chat: AI suggests the table's columns from a message. Nothing is saved; the caller then creates the
+    /// table with POST /api/data-tables. 503 when it is turned off or the agents service cannot answer.
+    /// </summary>
+    [SaaSApp.Api.Filters.RequiresCredits]
+    [HttpPost("ai/draft")]
+    [ProducesResponseType(typeof(TableAiDraftResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public Task<IActionResult> AiDraft([FromBody] TableAiDraftRequest? body, CancellationToken cancellationToken) =>
+        Run(async () =>
+        {
+            if (body is null)
+                return BadRequest(new { error = "Request body is required." });
+            var tenantId = RequireTenantId();
+            var userId = RequireUserId();
+            try
+            {
+                var draft = await _ai.DraftAsync(tenantId, userId, body, cancellationToken);
+                // Charged once the AI answered; an unavailable AI (503 below) is free.
+                await _credits.TryConsumeAsync(
+                    tenantId, userId, ActivityCreditTypes.TableActivity, ActivityCreditTypes.TableDraftSubActivity,
+                    "Table AI draft", draft.Usage, cancellationToken: cancellationToken);
+                return Ok(draft);
+            }
+            catch (TableAiUnavailableException ex)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = ex.Message });
+            }
+        });
+
     /// <summary>Reads a source's fields with a sample value each, for mapping them to columns.</summary>
     [HttpPost("source-preview")]
     [ProducesResponseType(typeof(DataTableSourcePreviewDto), StatusCodes.Status200OK)]
@@ -88,19 +125,21 @@ public sealed class DataTablesController : ControllerBase
     /// <summary>Reads the field names of an uploaded Excel (.xlsx) or CSV file, for mapping them to columns.</summary>
     [HttpPost("file-preview")]
     [RequestSizeLimit(MaxUploadBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxUploadBytes)]
     [ProducesResponseType(typeof(DataTableSourcePreviewDto), StatusCodes.Status200OK)]
     public Task<IActionResult> PreviewFile(IFormFile? file, [FromForm] string? sheetName, CancellationToken cancellationToken) =>
         Run(async () =>
         {
             if (file is null || file.Length == 0)
                 return BadRequest(new { error = "Choose an Excel or CSV file." });
-            await using var stream = await BufferAsync(file, cancellationToken);
+            await using var stream = file.OpenReadStream();
             return Ok(await _tables.PreviewFileAsync(stream, file.FileName, sheetName, cancellationToken));
         });
 
     /// <summary>Imports rows from an uploaded Excel (.xlsx) or CSV file. Form fields: file, sheetName, mode, mapping (JSON array of { columnKey, sourceField }).</summary>
     [HttpPost("{id:guid}/import-file")]
     [RequestSizeLimit(MaxUploadBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxUploadBytes)]
     [ProducesResponseType(typeof(DataTableImportResultDto), StatusCodes.Status200OK)]
     public Task<IActionResult> ImportFile(
         Guid id,
@@ -123,21 +162,20 @@ public sealed class DataTablesController : ControllerBase
                 return BadRequest(new { error = "Column mapping is not valid." });
             }
 
-            await using var stream = await BufferAsync(file, cancellationToken);
+            await using var stream = file.OpenReadStream();
             return OkOrNotFound(await _tables.ImportFileAsync(
                 RequireTenantId(), Caller(), id, stream, file.FileName, sheetName, map, mode, cancellationToken));
         });
 
-    private const long MaxUploadBytes = 25 * 1024 * 1024;
+    private const long MaxUploadBytes = 500L * 1024 * 1024;
     private static readonly JsonSerializerOptions MappingJson = new(JsonSerializerDefaults.Web);
 
-    private static async Task<MemoryStream> BufferAsync(IFormFile file, CancellationToken cancellationToken)
-    {
-        var buffer = new MemoryStream();
-        await file.CopyToAsync(buffer, cancellationToken);
-        buffer.Position = 0;
-        return buffer;
-    }
+    /// <summary>The table's last import or sync: rows so far and whether it finished. 204 when it had none.</summary>
+    [HttpGet("{id:guid}/job")]
+    [ProducesResponseType(typeof(DataTableJobDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public Task<IActionResult> Job(Guid id, CancellationToken cancellationToken) =>
+        Run(async () => await _tables.GetJobAsync(RequireTenantId(), Caller(), id, cancellationToken) is { } job ? Ok(job) : NoContent());
 
     /// <summary>Replaces a synced table's rows with its source's current data.</summary>
     [HttpPost("{id:guid}/sync")]

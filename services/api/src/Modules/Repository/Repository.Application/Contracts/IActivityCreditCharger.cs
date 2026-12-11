@@ -144,4 +144,6 @@ public static class ActivityCreditTypes
     public const string DashboardDataSubActivity = "Data";
     public const string RetentionActivity = "Retention Agent";
     public const string RetentionDraftSubActivity = "Policy Draft";
+    public const string TableActivity = "Table Agent";
+    public const string TableDraftSubActivity = "Table Draft";
 }

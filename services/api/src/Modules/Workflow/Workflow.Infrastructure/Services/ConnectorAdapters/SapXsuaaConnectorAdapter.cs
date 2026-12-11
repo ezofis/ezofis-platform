@@ -120,9 +120,10 @@ internal sealed class SapXsuaaConnectorAdapter : ConnectorProviderAdapterBase
         string accessToken,
         int top,
         string? extraConfigJson,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? skip = null)
     {
-        top = Math.Clamp(top, 1, 10);
+        top = Math.Clamp(top, 1, skip is null ? 10 : 1000);
         var apiBaseUrl = ReadExtra(extraConfigJson, "apiBaseUrl")
             ?? ReadExtra(extraConfigJson, "ApiBaseUrl")
             ?? throw new InvalidOperationException(
@@ -140,10 +141,10 @@ internal sealed class SapXsuaaConnectorAdapter : ConnectorProviderAdapterBase
             ? string.Empty
             : $"sap-client={Uri.EscapeDataString(sapClient.Trim())}&";
 
-        // Small sample only — never pull full 69k set.
+        // A small sample unless a page is asked for (skip): pages are in number order, so none is missed or read twice.
         var url =
             $"{baseRoot}/sap/opu/odata/sap/{service}/A_PurchaseOrder" +
-            $"?{clientQs}$top={top}&$select=PurchaseOrder,Supplier,SupplierName,PurchaseOrderDate,DocumentCurrency,CompanyCode,PurchasingOrganization,PurchasingProcessingStatus" +
+            $"?{clientQs}$top={top}{(skip is null ? string.Empty : $"&$skip={skip}&$orderby=PurchaseOrder")}&$select=PurchaseOrder,Supplier,SupplierName,PurchaseOrderDate,DocumentCurrency,CompanyCode,PurchasingOrganization,PurchasingProcessingStatus" +
             "&$format=json";
 
         using var client = CreateClient();
