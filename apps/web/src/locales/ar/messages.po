@@ -32659,3 +32659,35 @@ msgstr "إزالة من الوكيل"
 #: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
 msgid "In use: {locked}"
 msgstr "قيد الاستخدام: {locked}"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "The Dynamic table was added, but {name} could not be removed because the agent still relies on it. Both are listed."
+msgstr "أُضيف الجدول الديناميكي، لكن تعذرت إزالة {name} لأن الوكيل لا يزال يعتمد عليه. كلاهما مدرج."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Turn into a Dynamic table"
+msgstr "تحويل إلى جدول ديناميكي"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Turn into Dynamic"
+msgstr "تحويل إلى ديناميكي"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "The saved rows are copied to Settings > Tables, and the agent reads them there. A Dynamic table is searched by column values and words only: also-known-as columns and variant rules do not apply. Check any instruction that names {name}."
+msgstr "تُنسخ الصفوف المحفوظة إلى الإعدادات > الجداول، ويقرؤها الوكيل من هناك. يُبحث في الجدول الديناميكي بقيم الأعمدة والكلمات فقط: لا تنطبق أعمدة الأسماء البديلة ولا قواعد المتغيرات. راجع أي تعليمات تذكر {name}."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Turn {name} into a Dynamic table?"
+msgstr "هل تريد تحويل {name} إلى جدول ديناميكي؟"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Copy from another agent"
+msgstr "نسخ من وكيل آخر"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Agent to copy from"
+msgstr "الوكيل المنسوخ منه"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "This agent has no fields."
+msgstr "لا توجد حقول لهذا الوكيل."

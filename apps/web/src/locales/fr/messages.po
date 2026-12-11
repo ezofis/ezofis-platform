@@ -32659,3 +32659,35 @@ msgstr "Retirer de l’agent"
 #: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
 msgid "In use: {locked}"
 msgstr "Utilisé : {locked}"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "The Dynamic table was added, but {name} could not be removed because the agent still relies on it. Both are listed."
+msgstr "Le tableau dynamique a été ajouté, mais {name} n’a pas pu être retiré car l’agent en dépend encore. Les deux sont listés."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Turn into a Dynamic table"
+msgstr "Convertir en tableau dynamique"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Turn into Dynamic"
+msgstr "Convertir en dynamique"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "The saved rows are copied to Settings > Tables, and the agent reads them there. A Dynamic table is searched by column values and words only: also-known-as columns and variant rules do not apply. Check any instruction that names {name}."
+msgstr "Les lignes enregistrées sont copiées dans Paramètres > Tableaux, et l’agent les y lit. Un tableau dynamique est consulté par valeurs de colonne et par mots uniquement : les colonnes d’alias et les règles de variantes ne s’appliquent pas. Vérifiez toute instruction qui mentionne {name}."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Turn {name} into a Dynamic table?"
+msgstr "Convertir {name} en tableau dynamique ?"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Copy from another agent"
+msgstr "Copier d’un autre agent"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Agent to copy from"
+msgstr "Agent à copier"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "This agent has no fields."
+msgstr "Cet agent n’a aucun champ."

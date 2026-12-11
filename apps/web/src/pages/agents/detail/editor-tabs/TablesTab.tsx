@@ -46,17 +46,18 @@ export default function TablesTab({ slug }: AgentTabProps) {
       status={status}
       dynamic={{
         tables: shared.data?.tables ?? [],
-        link: (table) =>
+        link: (table, taken = []) =>
           saveShared((now) => [
             ...now,
             {
               columns: [],
               description: table.name,
               missing: false,
-              name: tableLinkName(
-                table.name,
-                now.map((x) => x.name),
-              ),
+              name: tableLinkName(table.name, [
+                ...now.map((x) => x.name),
+                ...taken,
+                ...fields.taken,
+              ]),
               tableId: table.id,
               title: table.name,
             },

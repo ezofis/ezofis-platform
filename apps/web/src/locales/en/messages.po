@@ -32665,3 +32665,35 @@ msgstr "Remove from agent"
 #: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
 msgid "In use: {locked}"
 msgstr "In use: {locked}"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "The Dynamic table was added, but {name} could not be removed because the agent still relies on it. Both are listed."
+msgstr "The Dynamic table was added, but {name} could not be removed because the agent still relies on it. Both are listed."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Turn into a Dynamic table"
+msgstr "Turn into a Dynamic table"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Turn into Dynamic"
+msgstr "Turn into Dynamic"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "The saved rows are copied to Settings > Tables, and the agent reads them there. A Dynamic table is searched by column values and words only: also-known-as columns and variant rules do not apply. Check any instruction that names {name}."
+msgstr "The saved rows are copied to Settings > Tables, and the agent reads them there. A Dynamic table is searched by column values and words only: also-known-as columns and variant rules do not apply. Check any instruction that names {name}."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Turn {name} into a Dynamic table?"
+msgstr "Turn {name} into a Dynamic table?"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Copy from another agent"
+msgstr "Copy from another agent"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Agent to copy from"
+msgstr "Agent to copy from"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "This agent has no fields."
+msgstr "This agent has no fields."
