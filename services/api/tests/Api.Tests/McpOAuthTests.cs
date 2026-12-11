@@ -426,7 +426,7 @@ public class McpOAuthTests
         };
         if (keyRequest)
             http.Items[PlaygroundApiKeyMiddleware.PassItemKey] = new object();
-        var controller = new OAuthConsentController(w.Service, null!, new FixedTenant(sameTenant ? Tenant : Guid.NewGuid()), null!)
+        var controller = new OAuthConsentController(w.Service, null!, new FixedTenant(sameTenant ? Tenant : Guid.NewGuid()), null!, new SandboxPlan())
         {
             ControllerContext = new ControllerContext { HttpContext = http }
         };
@@ -441,6 +441,40 @@ public class McpOAuthTests
                  })
             Assert.Equal(403, Assert.IsType<ObjectResult>(result).StatusCode);
         Assert.Empty(w.Store.Codes);
+    }
+
+    [Fact]
+    public async Task An_unpaid_live_app_cannot_be_allowed_and_says_why()
+    {
+        var w = new World();
+        var request = await w.Request();
+        var http = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim("email", "me@example.com"), new Claim("tid", Tenant.ToString())], "test", "name", "role"))
+        };
+        var controller = new OAuthConsentController(w.Service, null!, new FixedTenant(Tenant), null!, new UnpaidLivePlan())
+        {
+            ControllerContext = new ControllerContext { HttpContext = http }
+        };
+
+        var refused = Assert.IsType<ObjectResult>(await controller.Decide(new OAuthConsentRequest
+        {
+            ResponseType = request.ResponseType, ClientId = request.ClientId, RedirectUri = request.RedirectUri,
+            CodeChallenge = request.CodeChallenge, CodeChallengeMethod = request.CodeChallengeMethod,
+            Resource = request.Resource, State = request.State,
+            Decision = "approve", GrantedScope = "mcp-read", AcknowledgeNotice = true
+        }, default));
+
+        Assert.Equal(403, refused.StatusCode);
+        Assert.Contains("paid plan", System.Text.Json.JsonSerializer.Serialize(refused.Value));
+        Assert.Empty(w.Store.Codes);
+    }
+
+    private sealed class UnpaidLivePlan : SaaSApp.Api.Services.Playground.IPlaygroundPlanGate
+    {
+        public Task<SaaSApp.Api.Services.Playground.PlaygroundKeyPlan> GetAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(SaaSApp.Api.Services.Playground.PlaygroundPlanGate.Decide("live", "trial"));
     }
 
     [Fact]
@@ -539,7 +573,7 @@ public class McpOAuthTests
         }
 
         var controller = new OAuthConsentController(
-            w.Service, null!, new HttpTenantProvider(new HttpContextAccessor { HttpContext = http }), null!)
+            w.Service, null!, new HttpTenantProvider(new HttpContextAccessor { HttpContext = http }), null!, new SandboxPlan())
         {
             ControllerContext = new ControllerContext { HttpContext = http }
         };
