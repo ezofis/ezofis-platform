@@ -16,7 +16,7 @@ export default function TablesTab({ slug }: AgentTabProps) {
         groups: fields.groups,
         taken: fields.taken,
         sheet: (group) => <FieldSheet group={group} state={fields} />,
-        onCreate: (group) => fields.add(group),
+        onCreate: (group, rows) => fields.addTable(group, rows),
       }}
       onRetry={editor.retry}
     />

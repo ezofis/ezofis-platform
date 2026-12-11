@@ -14,6 +14,7 @@ import { type LoadStatus, StatusNote } from './AgentReadOnlySections'
 import { AgentEmpty } from './AgentStates'
 import AgentTableEditor from './AgentTableEditor'
 import NewAgentTable from './NewAgentTable'
+import { type NewField } from './NewFieldGrid'
 import SettingCard from './SettingCard'
 import SettingsSection, { SectionsOpenByDefault } from './SettingsSection'
 
@@ -24,7 +25,7 @@ export interface AgentFieldTables {
   taken: string[]
   /** The rows of one table; `''` is the top-level one. */
   sheet: (group: string) => ReactNode
-  onCreate: (name: string) => void
+  onCreate: (name: string, rows: NewField[]) => void
 }
 
 interface Props {
@@ -143,12 +144,11 @@ export default function AgentTablesEditor({
                 <div className='rounded-lg border border-primary-8 p-3'>
                   <NewAgentTable
                     slug={slug}
-                    templates={overview?.templates ?? []}
                     fields={
                       fields && {
                         taken: fields.taken,
-                        onCreate: (name) => {
-                          fields.onCreate(name)
+                        onCreate: (name, rows) => {
+                          fields.onCreate(name, rows)
                           setOpenFields((open) => [...open, name])
                           setCreating(false)
                         },

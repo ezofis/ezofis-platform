@@ -530,6 +530,25 @@ export function useFieldRows(slug: string, disabled = false) {
     })
   }
 
+  /** A new table with the fields typed for it; with none, one blank row to start from. */
+  const addTable = (
+    group: string,
+    fields: Pick<Row, 'description' | 'name' | 'type'>[],
+  ) => {
+    if (!fields.length) return add(group)
+    const created = fields.map((field) => {
+      added.current += 1
+      return {
+        ...field,
+        from: null,
+        group,
+        id: `new-${added.current}`,
+        locked: null,
+      }
+    })
+    setRows((now) => [...(now ?? []), ...created])
+  }
+
   const reload = async () => {
     const result = await loaded.refetch()
     if (result.data) start(result.data.fields)
@@ -542,6 +561,7 @@ export function useFieldRows(slug: string, disabled = false) {
 
   return {
     add,
+    addTable,
     change,
     dirty,
     disabled,

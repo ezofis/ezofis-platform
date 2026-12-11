@@ -32531,3 +32531,59 @@ msgstr ""
 #: src/pages/workflows/components/settings/common/AgentVersionsPanel.tsx:149
 msgid "The changes in this draft are removed, with its test runs. The live version stays as it is."
 msgstr ""
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "What to put here"
+msgstr "Apa yang perlu diisi"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Say what to look for"
+msgstr "Nyatakan apa yang perlu dicari"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Whole number"
+msgstr "Nombor bulat"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Yes or no"
+msgstr "Ya atau tidak"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Select all fields"
+msgstr "Pilih semua medan"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Select row {0}"
+msgstr "Pilih baris {0}"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Name of field {0}"
+msgstr "Nama medan {0}"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Type of field {0}"
+msgstr "Jenis medan {0}"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "What to put in field {0}"
+msgstr "Apa yang perlu diisi dalam medan {0}"
+
+#: src/pages/workflows/components/settings/common/NewAgentTable.tsx
+msgid "{twice} is listed twice."
+msgstr "{twice} disenaraikan dua kali."
+
+#: src/pages/workflows/components/settings/common/NewAgentTable.tsx
+msgid "Name every field that has a description. A name needs a letter."
+msgstr "Namakan setiap medan yang mempunyai penerangan. Nama memerlukan huruf."
+
+#: src/pages/workflows/components/settings/common/NewAgentTable.tsx
+msgid "Field: a set of details the agent gives back, one per row."
+msgstr "Medan: set butiran yang diberikan oleh ejen, satu setiap baris."
+
+#: src/pages/workflows/components/settings/common/NewAgentTable.tsx
+msgid "Or paste a list from your spreadsheet: field name, type, what to put here."
+msgstr "Atau tampal senarai daripada hamparan anda: nama medan, jenis, apa yang perlu diisi."
+
+#: src/pages/workflows/components/settings/common/NewAgentTable.tsx
+msgid "Create table with {0} fields"
+msgstr "Cipta jadual dengan {0} medan"
