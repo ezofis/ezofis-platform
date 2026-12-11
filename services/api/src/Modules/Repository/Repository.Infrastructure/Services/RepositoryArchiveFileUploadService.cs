@@ -133,12 +133,18 @@ public sealed class RepositoryArchiveFileUploadService : IRepositoryArchiveFileU
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
 
+        // The staged name is the "File name" field when a repository has one (same column), so it can lose or
+        // change the extension ("Sample Mail", "Sample Mail.pdf" for Sample Mail.eml). The copied file's own
+        // extension wins, then the content type, so an email is never filed as .pdf.
+        var originalFileName = RepositoryFilePathHelper.MatchSourceExtension(
+            request.FileName, request.ContentType, request.SourceStoragePath);
+
         var archiveBaseFileName = request.KeepOriginalFileName
-            ? RepositoryArchiveFileNameResolver.OriginalBaseFileName(request.FileName)
+            ? RepositoryArchiveFileNameResolver.OriginalBaseFileName(originalFileName)
             : RepositoryArchiveFileNameResolver.ResolveArchiveBaseFileName(
                 repo.Fields,
                 fieldValues,
-                request.FileName);
+                originalFileName);
 
         // Same folder + same name as a file already there: the folder's version strategy decides the name
         // (name_v2, name_yyyyMMdd_HHmmss, or the same name with the earlier file trashed).
