@@ -154,3 +154,10 @@ def test_overview_marks_agents_released_by_ezofis_as_managed():
     assert rows["ap"]["managed"] is True and rows["ap"]["owner"] == "EZOFIS"
     assert rows["own"]["managed"] is False
     assert overview.agent_row(agent("x"), data())["managed"] is False  # no release data at all
+
+
+def test_the_chat_template_is_a_chat_agent_for_forms():
+    from app.agent_builder.definition import load_definition
+
+    d = load_definition(templates_api.load_template("request-chat"))
+    assert d.kind == "chat" and d.chat.max_follow_ups == 3 and not d.output.json_schema
