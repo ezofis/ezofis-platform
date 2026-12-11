@@ -2898,6 +2898,34 @@ export const getTimeRangeFromFields = (
   }
 }
 
+const shiftValueText = (value: any): string[] => {
+  if (value === null || value === undefined) return []
+  if (Array.isArray(value)) return value.flatMap(shiftValueText)
+  if (typeof value === 'object')
+    return shiftValueText(value.name ?? value.label ?? value.value ?? value.id)
+  return String(value)
+    .split(',')
+    .map((v) => v.trim().toLowerCase())
+    .filter(Boolean)
+}
+
+/**
+ * Shift date setting "Leave empty when": true while the chosen field
+ * (`shiftSkipFieldId`) holds one of the values in `shiftSkipValue`
+ * (comma-separated, case ignored), e.g. Shift = "Shift 2".
+ */
+export const isShiftDateSkipped = (
+  field: any,
+  formModel: Record<string, any> = {},
+): boolean => {
+  const sp = field?.settings?.specific || {}
+  if (!sp.shiftSkipFieldId) return false
+  const expected = shiftValueText(sp.shiftSkipValue)
+  if (expected.length === 0) return false
+  const actual = shiftValueText(formModel[sp.shiftSkipFieldId])
+  return actual.some((v) => expected.includes(v))
+}
+
 /**
  * "Shift date" default: today, or yesterday while an overnight shift (start
  * after end, e.g. 19:00–07:00) is still in its after-midnight part.
@@ -2910,6 +2938,7 @@ export const getShiftDate = (
 ): null | string => {
   const sp = field?.settings?.specific || {}
   if (sp.dateDefaultValueType !== 'SHIFT_DATE') return null
+  if (isShiftDateSkipped(field, formModel)) return null
   const s = toMinutes(formModel[sp.shiftStartFieldId])
   const e = toMinutes(formModel[sp.shiftEndFieldId])
   if (s === null || e === null) return null

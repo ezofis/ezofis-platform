@@ -65,6 +65,7 @@ import {
   getTimeRangeFromFields,
   isFieldReadOnly,
   isFieldRequired,
+  isShiftDateSkipped,
   isStructuredCurrencyValue,
   isTimeInRange,
   normalizeScannedValue,
@@ -1009,15 +1010,24 @@ const ShiftDateSync = ({
   onChange: (value: any) => void
 }) => {
   const shiftDate = getShiftDate(field, formModel || {})
+  const skipped = isShiftDateSkipped(field, formModel || {})
   const lastSet = useRef<null | string>(null)
   useEffect(() => {
-    if (readOnly || !shiftDate) return
+    if (readOnly) return
     const current = value ? String(value).slice(0, 10) : ''
+    if (!shiftDate) {
+      // "Leave empty when" now matches: clear only the date we filled in.
+      if (skipped && current && current === lastSet.current) {
+        lastSet.current = null
+        onChange('')
+      }
+      return
+    }
     if (current && current !== lastSet.current) return
     if (current === shiftDate) return
     lastSet.current = shiftDate
     onChange(shiftDate)
-  }, [shiftDate, readOnly, value, onChange])
+  }, [shiftDate, skipped, readOnly, value, onChange])
   return null
 }
 

@@ -3532,6 +3532,55 @@ const QuestionSettings = ({
                         >
                           {pickTimeField('shiftEndFieldId', 'specific')}
                         </SettingRow>
+                        <SettingRow
+                          help='Leave the date empty for the person to pick while this field has one of these values, e.g. Shift = Shift 2.'
+                          label='Leave empty when'
+                        >
+                          <InputSelect
+                            placeholder='Any field (optional)'
+                            clearable
+                            searchable
+                            options={allQuestions
+                              .filter((q) => q.id !== activeQuestion.id)
+                              .map((q) => ({
+                                id: q.id,
+                                name: q.label || q.id,
+                              }))}
+                            value={
+                              allQuestions
+                                .filter(
+                                  (q) =>
+                                    q.id ===
+                                    activeQuestion.settings.specific
+                                      .shiftSkipFieldId,
+                                )
+                                .map((q) => ({
+                                  id: q.id,
+                                  name: q.label || q.id,
+                                }))[0] || null
+                            }
+                            onChange={(val) =>
+                              updateNested('specific', {
+                                shiftSkipFieldId: val ? val.id : '',
+                              })
+                            }
+                          />
+                        </SettingRow>
+                        <SettingRow
+                          help='One value, or several separated by commas.'
+                          label='Equals'
+                        >
+                          <InputText
+                            placeholder='e.g. Shift 2'
+                            value={
+                              activeQuestion.settings.specific.shiftSkipValue ||
+                              ''
+                            }
+                            onChange={(v) =>
+                              updateNested('specific', { shiftSkipValue: v })
+                            }
+                          />
+                        </SettingRow>
                       </div>
                     )}
 

@@ -398,6 +398,9 @@ export interface Question {
       searchFormId?: string | number
       separateOptionsUsing?: string
       shiftEndFieldId?: string
+      /** Shift date: leave empty while this field holds one of shiftSkipValue's values. */
+      shiftSkipFieldId?: string
+      shiftSkipValue?: string
       shiftStartFieldId?: string
       showAllData?: boolean
       showImageThumbnails?: boolean
