@@ -10,6 +10,8 @@ export interface AgentDataTable {
   name: string
   tableId: string
   title: null | string
+  /** The key column, when the agent may add and update rows. */
+  writeKey?: null | string
 }
 
 interface Wire {
@@ -19,6 +21,7 @@ interface Wire {
   description?: string
   missing?: boolean
   title?: null | string
+  write?: null | { key: string }
 }
 
 /** The short name the agent uses for a linked table: letters, digits and "_", unique within the agent. */
@@ -47,6 +50,7 @@ export async function changeAgentDataTables(
       description: t.description,
       name: t.name,
       table_id: t.tableId,
+      ...(t.writeKey ? { write: { key: t.writeKey } } : {}),
     })),
     now.etag,
   )
@@ -66,6 +70,7 @@ export async function getAgentDataTables(slug: string) {
       name: t.name,
       tableId: t.table_id,
       title: t.title ?? null,
+      writeKey: t.write?.key ?? null,
     })),
   }
 }

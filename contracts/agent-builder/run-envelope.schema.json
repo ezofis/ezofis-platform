@@ -31,6 +31,9 @@
       "reason": {"type": ["string", "null"]}, "repairs": {"type": ["integer", "null"]},
       "errors": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": ["string", "null"]}, "message": {"type": ["string", "null"]}, "path": {"type": "string"}}}},
       "rejected_output": {"type": ["object", "null"]}, "note": {"type": "string"}}}]},
+    "table_changes": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["table_id", "table", "action", "key", "key_value", "values"], "properties": {
+      "table_id": {"type": "string"}, "table": {"type": "string"}, "action": {"enum": ["add", "update"]}, "key": {"type": "string"}, "key_value": {"type": "string"},
+      "values": {"type": "object", "additionalProperties": {"type": "string"}}}}},
     "display": {"type": "object", "additionalProperties": false, "required": ["tab_title", "insight", "summary", "headline_amount", "currency", "score", "reference_no", "project", "party", "chip"],
       "properties": {
         "tab_title": {"type": ["string", "null"]}, "insight": {"type": ["string", "null"], "maxLength": 120}, "summary": {"type": ["string", "null"]},

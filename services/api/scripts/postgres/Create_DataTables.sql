@@ -124,3 +124,28 @@ CREATE TABLE IF NOT EXISTS workflow.data_table_jobs (
     started_at_utc timestamptz NOT NULL DEFAULT now(),
     updated_at_utc timestamptz NOT NULL DEFAULT now()
 );
+
+-- Agents allowed to add and update a table's rows, and every change they asked for (saved or not).
+CREATE TABLE IF NOT EXISTS workflow.data_table_agent_writers (
+    table_id uuid NOT NULL REFERENCES workflow.data_tables(id) ON DELETE CASCADE,
+    agent varchar(80) NOT NULL,
+    allowed_by uuid NULL,
+    allowed_at_utc timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT pk_data_table_agent_writers PRIMARY KEY (table_id, agent)
+);
+
+CREATE TABLE IF NOT EXISTS workflow.data_table_agent_changes (
+    id uuid NOT NULL CONSTRAINT pk_data_table_agent_changes PRIMARY KEY,
+    table_id uuid NOT NULL REFERENCES workflow.data_tables(id) ON DELETE CASCADE,
+    row_id uuid NULL,
+    agent varchar(80) NOT NULL,
+    run_id varchar(80) NOT NULL,
+    seq integer NOT NULL,
+    action varchar(8) NOT NULL,
+    old_data jsonb NULL,
+    new_data jsonb NULL,
+    applied boolean NOT NULL,
+    reason text NULL,
+    created_at_utc timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_data_table_agent_changes_run ON workflow.data_table_agent_changes (table_id, run_id, seq);

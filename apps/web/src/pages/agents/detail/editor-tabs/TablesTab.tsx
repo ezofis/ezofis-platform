@@ -49,6 +49,7 @@ export default function TablesTab({ slug }: AgentTabProps) {
         link: (table, taken = []) =>
           saveShared((now) => {
             // Linking a table again only renames its link.
+            const before = now.find((x) => x.tableId === table.id)
             const others = now.filter((x) => x.tableId !== table.id)
             return [
               ...others,
@@ -63,11 +64,16 @@ export default function TablesTab({ slug }: AgentTabProps) {
                 ]),
                 tableId: table.id,
                 title: table.name,
+                writeKey: before?.writeKey,
               },
             ]
           }),
         unlink: (name) =>
           saveShared((now) => now.filter((x) => x.name !== name)),
+        setWriteKey: (name, writeKey) =>
+          saveShared((now) =>
+            now.map((x) => (x.name === name ? { ...x, writeKey } : x)),
+          ),
       }}
       fields={{
         groups: fields.groups,

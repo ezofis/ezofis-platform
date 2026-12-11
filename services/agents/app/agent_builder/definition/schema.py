@@ -29,6 +29,7 @@ BUILTIN_TOOLS = frozenset(
         "derive_variant",
         "find_record",
         "find_rows",
+        "change_rows",
         "search_tickets",
         "search_rules",
         "get_rule",
@@ -118,6 +119,12 @@ RECORD_SOURCE_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 MAX_DATA_TABLES = 10
 
 
+class DataTableWrite(_Strict):
+    """The agent may add and update rows of the table (``change_rows``); ``key`` is the column that says which row is meant."""
+
+    key: str = Field(min_length=1, max_length=100)
+
+
 class DataTableLink(_Strict):
     """A shared table of Settings > Tables the agent reads with ``find_rows`` ("Dynamic" table). The rows stay there; only the link is
     part of the agent version."""
@@ -125,6 +132,7 @@ class DataTableLink(_Strict):
     name: str = Field(min_length=1)  # what the model passes as ``table``
     table_id: str = Field(min_length=1, max_length=40)
     description: str = ""
+    write: Optional[DataTableWrite] = None
 
     @field_validator("name")
     @classmethod
@@ -506,6 +514,11 @@ class AgentDefinition(_Strict):
             problems.append("the 'find_rows' tool needs at least one entry in 'data_tables' (the shared tables it may read)")
         if self.data_tables and "find_rows" not in self.tools:
             problems.append("'data_tables' are read by the 'find_rows' tool; add it to tools")
+        writable = any(t.write for t in (self.data_tables or []))
+        if "change_rows" in self.tools and not writable:
+            problems.append("the 'change_rows' tool needs a 'data_tables' entry with 'write' (the key column of the table it may change)")
+        if writable and "change_rows" not in self.tools:
+            problems.append("a 'data_tables' entry with 'write' is changed by the 'change_rows' tool; add it to tools")
         if self.tickets is not None and not self.tickets:
             self.tickets = None
         dupes("ticket source name", [t.name for t in (self.tickets or [])])

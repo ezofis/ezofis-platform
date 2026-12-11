@@ -233,7 +233,9 @@ async def section_value(repo: Any, version: dict[str, Any], section: str) -> Any
             table = await shared.table(link["table_id"])
             out.append({"name": link["name"], "table_id": link["table_id"], "description": link.get("description") or "",
                         "title": table["name"] if table else None, "missing": table is None,
-                        "columns": [c["label"] for c in table["columns"]] if table else []})
+                        "columns": [c["label"] for c in table["columns"]] if table else [],
+                        "column_keys": [{"key": c["key"], "label": c["label"]} for c in table["columns"]] if table else [],
+                        "write": link.get("write")})
         return out
     if section == "tools":
         return {"enabled": list(d.tools), "required": list(d.required_tools)}
@@ -325,13 +327,16 @@ def build_candidate(head_definition: dict[str, Any], section: str, value: Any) -
             raise _refuse(422, "invalid", issues=[_issue("chat.max_follow_ups", "a chat agent takes 0 to 10 follow-up questions")])
         raw["chat"] = {"max_follow_ups": n}
     elif section == "data_tables":
-        items = value if isinstance(value, list) and all(isinstance(x, dict) and set(x) <= {"name", "table_id", "description"} for x in value) else None
+        items = value if isinstance(value, list) and all(isinstance(x, dict) and set(x) <= {"name", "table_id", "description", "write"} for x in value) else None
         if items is None:
-            raise _refuse(422, "invalid", issues=[_issue("data_tables", "give a list of {name, table_id, description}")])
+            raise _refuse(422, "invalid", issues=[_issue("data_tables", "give a list of {name, table_id, description, write}")])
+        items = [{k: v for k, v in x.items() if not (k == "write" and not v)} for x in items]
         raw["data_tables"] = items or None
-        tools = [t for t in (raw.get("tools") or ["submit_output"]) if t != "find_rows"]
-        raw["tools"] = [*tools, "find_rows"] if items else tools
-        raw["required_tools"] = [t for t in (raw.get("required_tools") or []) if items or t != "find_rows"]
+        writable = any(x.get("write") for x in items)
+        tools = [t for t in (raw.get("tools") or ["submit_output"]) if t not in ("find_rows", "change_rows")]
+        raw["tools"] = tools + (["find_rows"] if items else []) + (["change_rows"] if writable else [])
+        raw["required_tools"] = [t for t in (raw.get("required_tools") or [])
+                                 if not (t == "find_rows" and not items) and not (t == "change_rows" and not writable)]
     elif section == "checks":  # the Checks editor (P4-4): checks_model.prepare_save recompiles builder checks and runs the import's static checks
         from app.agent_builder.checks_model import prepare_save
 

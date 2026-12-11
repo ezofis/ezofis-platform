@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from app.agent_builder.definition import DefinitionError, definition_from_dict
 from app.agent_builder.store.data_tables_repo import require_admin_for_new_links
 from app.agent_builder.tools.base import ToolContext, ToolError
-from app.agent_builder.tools.data_tables import find_rows
+from app.agent_builder.tools.data_tables import change_rows, find_rows, proposed_changes
 
 LINK = {"name": "price_list", "table_id": "11111111-1111-1111-1111-111111111111"}
 RAW = {"agent": "toy", "instructions": "Do it.", "tools": ["find_rows", "submit_output"], "data_tables": [LINK]}
@@ -58,3 +58,52 @@ def test_only_an_administrator_adds_a_link():
         require_admin_for_new_links({}, RAW, "tenant_user")
     require_admin_for_new_links({}, RAW, "tenant_admin")
     require_admin_for_new_links(RAW, RAW, "tenant_user")  # an unrelated edit of an agent that already has one
+
+
+WRITABLE = {**RAW, "tools": ["find_rows", "change_rows", "submit_output"], "data_tables": [{**LINK, "write": {"key": "c1"}}]}
+
+
+def change(args, definition=WRITABLE, shared=None):
+    ctx = ToolContext(repo=type("R", (), {"data_tables_repository": shared or Shared([])})(), agent_id="a",
+                      definition=definition_from_dict(definition))
+    return asyncio.run(change_rows(args, ctx))
+
+
+def step(response):
+    return {"kind": "tool_call", "request": {"name": "change_rows"}, "response": {"ok": True, **response}}
+
+
+def test_writing_needs_the_key_column_and_the_tool():
+    for broken in ({**WRITABLE, "tools": ["find_rows", "submit_output"]}, {**RAW, "tools": ["find_rows", "change_rows", "submit_output"]}):
+        with pytest.raises(DefinitionError):
+            definition_from_dict(broken)
+    assert "write" not in definition_from_dict(RAW).to_dict()["data_tables"][0]  # agents already saved keep their content hash
+
+
+def test_a_change_is_recorded_and_not_saved():
+    out = change({"table": "price_list", "changes": [{"action": "update", "values": {"Part Number": "A1", "price": 7}}]})
+    assert out["saved"] is False
+    assert out["recorded"] == [{"table_id": LINK["table_id"], "table": "price_list", "action": "update", "key": "c1", "key_value": "A1",
+                                "values": {"c1": "A1", "c2": "7"}}]
+
+
+def test_a_change_without_its_key_a_delete_or_a_read_only_table_is_refused():
+    for args in ({"table": "price_list", "changes": [{"action": "add", "values": {"Price": 1}}]},
+                 {"table": "price_list", "changes": [{"action": "delete", "values": {"Part Number": "A1"}}]},
+                 {"table": "price_list", "changes": []}):
+        with pytest.raises(ToolError):
+            change(args)
+    with pytest.raises(ToolError, match="unknown table"):
+        change({"table": "price_list", "changes": []}, definition=RAW)
+
+
+def test_the_last_request_for_a_row_wins():
+    first = change({"table": "price_list", "changes": [{"action": "add", "values": {"Part Number": "A1", "Price": 1}}]})
+    second = change({"table": "price_list", "changes": [{"action": "add", "values": {"Part Number": " a1 ", "Price": 2}}]})
+    assert [c["values"]["c2"] for c in proposed_changes([step(first), step(second)])] == ["2"]
+
+
+def test_letting_an_agent_write_needs_an_administrator():
+    with pytest.raises(HTTPException):
+        require_admin_for_new_links(RAW, WRITABLE, "tenant_user")
+    require_admin_for_new_links(WRITABLE, RAW, "tenant_user")  # taking the right away is open to whoever edits the agent

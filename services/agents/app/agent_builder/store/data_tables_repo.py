@@ -17,8 +17,11 @@ LINK_ROLES = ("staff", "tenant_admin")
 
 def require_admin_for_new_links(before: Optional[dict[str, Any]], after: dict[str, Any], role: str) -> None:
     """Settings > Tables limits who sees a table and an agent run has no user, so only an administrator (who sees every table) may link one."""
-    def linked(definition: Optional[dict[str, Any]]) -> set[str]:
-        return {str(t.get("table_id") or "").lower() for t in ((definition or {}).get("data_tables") or [])}
+    def linked(definition: Optional[dict[str, Any]]) -> set[tuple[str, bool]]:
+        # Letting an agent change a table is as much a new right as linking it.
+        links = (definition or {}).get("data_tables") or []
+        ids = [(str(t.get("table_id") or "").lower(), bool(t.get("write"))) for t in links]
+        return {(i, False) for i, _ in ids} | {(i, True) for i, w in ids if w}
 
     if role not in LINK_ROLES and linked(after) - linked(before):
         raise HTTPException(status_code=422, detail={"error": "invalid", "issues": [

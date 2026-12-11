@@ -215,6 +215,25 @@ public sealed class DataTablesController : ControllerBase
             ? NoContent()
             : NotFound());
 
+    /// <summary>The agents allowed to add and update this table's rows. For people who manage the table.</summary>
+    [HttpGet("{id:guid}/agents")]
+    [ProducesResponseType(typeof(IReadOnlyList<string>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> ListAgentWriters(Guid id, CancellationToken cancellationToken) =>
+        Run(async () => OkOrNotFound(await _tables.ListAgentWritersAsync(RequireTenantId(), Caller(), id, cancellationToken)));
+
+    /// <summary>Allows an agent to add and update this table's rows, or stops it. Agents never delete rows.</summary>
+    [HttpPut("{id:guid}/agents/{agent}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> SetAgentWriter(
+        Guid id, string agent, [FromBody] DataTableAgentWriterRequest? body, CancellationToken cancellationToken) =>
+        Run(async () => body is null
+            ? BadRequest(new { error = "Request body is required." })
+            : await _tables.SetAgentWriterAsync(RequireTenantId(), Caller(), id, agent, body.Allowed, cancellationToken)
+                ? NoContent()
+                : NotFound());
+
     private async Task<IActionResult> Run(Func<Task<IActionResult>> action)
     {
         try
@@ -276,3 +295,5 @@ public sealed record DataTableRowRequest(Dictionary<string, JsonElement>? Values
 }
 
 public sealed record DataTableRowDeleteRequest(List<Guid>? RowIds);
+
+public sealed record DataTableAgentWriterRequest(bool Allowed);

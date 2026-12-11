@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setAgentWriter } from '@/api/v6/dataTables'
 import { renderWithProviders } from '@/test-utils/renderWithProviders'
 import AgentTablesEditor, { type AgentDynamicTables } from './AgentTablesEditor'
 
+// Icons load on a timer that can outlive the test environment.
+vi.mock('@iconify/react', async (original) => ({
+  ...(await original<object>()),
+  Icon: () => null,
+}))
 vi.mock('@/api/v6/agentData', () => ({
   agentDataApi: {
     overview: vi.fn().mockResolvedValue({
@@ -16,6 +22,7 @@ vi.mock('@/api/v6/agentData', () => ({
 }))
 vi.mock('@/api/v6/dataTables', async (original) => ({
   ...(await original<object>()),
+  listAgentWriters: vi.fn().mockResolvedValue([]),
   listDataTableRows: vi.fn().mockResolvedValue({
     items: [
       {
@@ -41,6 +48,7 @@ vi.mock('@/api/v6/dataTables', async (original) => ({
     },
     source: { syncIntervalMinutes: 0, type: 'MANUAL' },
   }),
+  setAgentWriter: vi.fn().mockResolvedValue(undefined),
 }))
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<object>()),
@@ -56,9 +64,11 @@ const prices = {
   title: 'Prices',
 }
 
+const setWriteKey = vi.fn().mockResolvedValue(undefined)
+
 const editor = (tables: AgentDynamicTables['tables']) => (
   <AgentTablesEditor
-    dynamic={{ link: vi.fn(), tables, unlink: vi.fn() }}
+    dynamic={{ link: vi.fn(), tables, unlink: vi.fn(), setWriteKey }}
     slug='toy'
     status='ready'
   />
@@ -79,6 +89,20 @@ describe('a Dynamic table of the agent', () => {
     expect(screen.getByText('Code')).toBeTruthy()
     expect(screen.queryByText('Lookup')).toBeNull()
     expect(screen.queryByLabelText('Remove column')).toBeNull()
+  })
+
+  it('lets a manager allow the agent to write, keyed by a column', async () => {
+    renderWithProviders(editor([prices]))
+    await open()
+    const box = await screen.findByLabelText(
+      'Let this agent add and update rows',
+    )
+    await waitFor(() => expect(box).toHaveProperty('disabled', false))
+    fireEvent.click(box)
+    await waitFor(() =>
+      expect(setAgentWriter).toHaveBeenCalledWith('t1', 'toy', true),
+    )
+    expect(setWriteKey).toHaveBeenCalledWith('prices', 'code')
   })
 
   it('leaves nothing behind once it is removed', async () => {

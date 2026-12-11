@@ -32719,3 +32719,19 @@ msgstr "يسمي الوكيل هذا الجدول {name}."
 #: src/pages/workflows/components/settings/common/DynamicTableRows.tsx
 msgid "Could not delete the entries."
 msgstr "تعذر حذف الإدخالات."
+
+#: src/pages/workflows/components/settings/common/AgentWriteAccess.tsx
+msgid "The change could not be saved."
+msgstr "تعذر حفظ التغيير."
+
+#: src/pages/workflows/components/settings/common/AgentWriteAccess.tsx
+msgid "Let this agent add and update rows"
+msgstr "السماح لهذا الوكيل بإضافة الصفوف وتحديثها"
+
+#: src/pages/workflows/components/settings/common/AgentWriteAccess.tsx
+msgid "Column that identifies a row"
+msgstr "العمود الذي يحدد الصف"
+
+#: src/pages/workflows/components/settings/common/AgentWriteAccess.tsx
+msgid "Rows are saved after the published agent finishes a workflow step and its checks pass. Try it saves nothing. Rows are never deleted."
+msgstr "تُحفظ الصفوف بعد أن ينهي الوكيل المنشور خطوة سير العمل وتنجح فحوصاته. التجربة لا تحفظ شيئًا. لا تُحذف الصفوف أبدًا."

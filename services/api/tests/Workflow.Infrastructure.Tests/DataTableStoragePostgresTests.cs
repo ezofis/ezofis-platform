@@ -242,6 +242,56 @@ public sealed class DataTableStoragePostgresTests(ITestOutputHelper output)
         }
     }
 
+    [Fact]
+    public async Task Agents_add_and_update_only_where_allowed_and_never_twice()
+    {
+        if (string.IsNullOrWhiteSpace(Admin))
+            return;
+        var (conn, drop) = await ScratchAsync();
+        try
+        {
+            var service = Service(conn);
+            var table = await service.CreateAsync(Tenant, User, Upsert("Stock"));
+            await service.AddRowAsync(Tenant, User, table.Id, new Dictionary<string, object?> { ["code"] = "A1", ["amount"] = 5 });
+
+            DataTableAgentChange Change(string action, string code, string amount) => new()
+            {
+                TableId = table.Id.ToString(), Table = "stock", Action = action, Key = "code", KeyValue = code,
+                Values = new() { ["code"] = code, ["amount"] = amount },
+            };
+            Task<IReadOnlyList<DataTableAgentResult>> Apply(string run, params DataTableAgentChange[] changes) =>
+                service.ApplyAgentChangesAsync(Tenant, "toy", run, changes);
+            async Task<List<string>> Rows() =>
+                (await service.ListRowsAsync(Tenant, User, table.Id, new DataTableRowQuery(1, 50, null, "__created", false)))!
+                    .Items.Select(r => $"{r.Values["code"]}={r.Values["amount"]}").ToList();
+
+            Assert.False((await Apply("run1", Change("update", "a1", "9")))[0].Applied);
+            Assert.Equal(["A1=5"], await Rows());
+
+            await service.SetAgentWriterAsync(Tenant, User, table.Id, "toy", true);
+            Assert.Equal(["toy"], await service.ListAgentWritersAsync(Tenant, User, table.Id));
+            var results = await Apply("run2", Change("update", "a1", "9"), Change("add", "B2", "3"), Change("add", "A1", "1"),
+                Change("update", "Z9", "1"), Change("add", "C3", "lots"));
+            Assert.Equal([true, true, false, false, false], results.Select(r => r.Applied));
+            // The key keeps the spelling of the row.
+            Assert.Equal(["A1=9", "B2=3"], await Rows());
+
+            // The same run again saves nothing.
+            Assert.Empty(await Apply("run2", Change("update", "a1", "100"), Change("add", "D4", "1")));
+            Assert.Equal(["A1=9", "B2=3"], await Rows());
+            Assert.Equal(6L, await ScalarAsync<long>(conn, "SELECT COUNT(*) FROM workflow.data_table_agent_changes"));
+            Assert.Equal("5", await ScalarAsync<string>(conn,
+                "SELECT old_data ->> 'amount' FROM workflow.data_table_agent_changes WHERE run_id = 'run2' AND seq = 0"));
+
+            await Assert.ThrowsAsync<DataTableForbiddenException>(() =>
+                service.SetAgentWriterAsync(Tenant, new DataTableCaller(Guid.NewGuid(), false), table.Id, "toy", true));
+        }
+        finally
+        {
+            await drop();
+        }
+    }
+
     private static DataTableUpsertDto Upsert(string name) => new(
         name, null,
         [new("code", "Code", "TEXT", true), new("amount", "Amount", "NUMBER", false)],

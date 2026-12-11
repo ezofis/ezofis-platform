@@ -32719,3 +32719,19 @@ msgstr "Ejen memanggil jadual ini {name}."
 #: src/pages/workflows/components/settings/common/DynamicTableRows.tsx
 msgid "Could not delete the entries."
 msgstr "Entri tidak dapat dipadam."
+
+#: src/pages/workflows/components/settings/common/AgentWriteAccess.tsx
+msgid "The change could not be saved."
+msgstr "Perubahan tidak dapat disimpan."
+
+#: src/pages/workflows/components/settings/common/AgentWriteAccess.tsx
+msgid "Let this agent add and update rows"
+msgstr "Benarkan ejen ini menambah dan mengemas kini baris"
+
+#: src/pages/workflows/components/settings/common/AgentWriteAccess.tsx
+msgid "Column that identifies a row"
+msgstr "Lajur yang mengenal pasti baris"
+
+#: src/pages/workflows/components/settings/common/AgentWriteAccess.tsx
+msgid "Rows are saved after the published agent finishes a workflow step and its checks pass. Try it saves nothing. Rows are never deleted."
+msgstr "Baris disimpan selepas ejen yang diterbitkan menamatkan langkah aliran kerja dan semakannya lulus. Cuba tidak menyimpan apa-apa. Baris tidak pernah dipadam."

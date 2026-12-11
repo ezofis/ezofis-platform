@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SaaSApp.Workflow.Application.Tables;
 
 /// <summary>
@@ -34,6 +36,18 @@ public interface IDataTableService
 
     Task<bool> DeleteRowsAsync(Guid tenantId, DataTableCaller caller, Guid id, IReadOnlyList<Guid> rowIds, CancellationToken cancellationToken = default);
 
+    /// <summary>Agents (slugs) allowed to add and update rows. Null when the table does not exist; managers only.</summary>
+    Task<IReadOnlyList<string>?> ListAgentWritersAsync(Guid tenantId, DataTableCaller caller, Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>Allows or stops an agent writing to the table; managers only. False when the table does not exist.</summary>
+    Task<bool> SetAgentWriterAsync(Guid tenantId, DataTableCaller caller, Guid id, string agent, bool allowed, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Saves the changes a finished agent run asked for, those it is allowed to make. Safe to call again for the same run.
+    /// </summary>
+    Task<IReadOnlyList<DataTableAgentResult>> ApplyAgentChangesAsync(
+        Guid tenantId, string agent, string runId, IReadOnlyList<DataTableAgentChange> changes, CancellationToken cancellationToken = default);
+
     /// <summary>Reads the source's fields (file header or record fields) with sample values, without saving anything.</summary>
     Task<DataTableSourcePreviewDto> PreviewSourceAsync(DataTableSourceDto source, CancellationToken cancellationToken = default);
 
@@ -54,6 +68,23 @@ public interface IDataTableService
     /// <summary>The table's last import or sync: how far it got and whether it finished. Null when it had none.</summary>
     Task<DataTableJobDto?> GetJobAsync(Guid tenantId, DataTableCaller caller, Guid id, CancellationToken cancellationToken = default);
 }
+
+/// <summary>A row an agent run asked to add or update (<c>table_changes</c> of the run result).</summary>
+public sealed record DataTableAgentChange
+{
+    [JsonPropertyName("table_id")] public string TableId { get; init; } = string.Empty;
+    /// <summary>The name the agent knows the table by.</summary>
+    [JsonPropertyName("table")] public string Table { get; init; } = string.Empty;
+    /// <summary><c>add</c> or <c>update</c>.</summary>
+    [JsonPropertyName("action")] public string Action { get; init; } = string.Empty;
+    /// <summary>The column that says which row is meant.</summary>
+    [JsonPropertyName("key")] public string Key { get; init; } = string.Empty;
+    [JsonPropertyName("key_value")] public string KeyValue { get; init; } = string.Empty;
+    [JsonPropertyName("values")] public Dictionary<string, string> Values { get; init; } = new();
+}
+
+/// <summary>What became of one change; <c>Reason</c> says why it was not saved.</summary>
+public sealed record DataTableAgentResult(string TableName, string Action, string KeyValue, bool Applied, string? Reason);
 
 /// <summary>The signed-in user calling the API.</summary>
 public sealed record DataTableCaller(Guid UserId, bool IsAdmin);

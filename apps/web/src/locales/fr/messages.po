@@ -32719,3 +32719,19 @@ msgstr "L'agent appelle ce tableau {name}."
 #: src/pages/workflows/components/settings/common/DynamicTableRows.tsx
 msgid "Could not delete the entries."
 msgstr "Impossible de supprimer les entrées."
+
+#: src/pages/workflows/components/settings/common/AgentWriteAccess.tsx
+msgid "The change could not be saved."
+msgstr "La modification n’a pas pu être enregistrée."
+
+#: src/pages/workflows/components/settings/common/AgentWriteAccess.tsx
+msgid "Let this agent add and update rows"
+msgstr "Autoriser cet agent à ajouter et modifier des lignes"
+
+#: src/pages/workflows/components/settings/common/AgentWriteAccess.tsx
+msgid "Column that identifies a row"
+msgstr "Colonne qui identifie une ligne"
+
+#: src/pages/workflows/components/settings/common/AgentWriteAccess.tsx
+msgid "Rows are saved after the published agent finishes a workflow step and its checks pass. Try it saves nothing. Rows are never deleted."
+msgstr "Les lignes sont enregistrées après que l’agent publié a terminé une étape de flux de travail et que ses contrôles ont réussi. Essayer n’enregistre rien. Les lignes ne sont jamais supprimées."
