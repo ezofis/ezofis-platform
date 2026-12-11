@@ -41,3 +41,8 @@ def test_typed_json_text_is_read_as_data_and_other_text_stays_text():
 def test_real_nested_input_wins_over_a_typed_value():
     inputs = {"steps": {"qualify": {"decision": "disqualify"}}, "fields": {"steps.qualify": QUALIFY}}
     assert select_fields(_definition("steps.qualify"), inputs) == {"steps.qualify": {"decision": "disqualify"}}
+
+
+def test_a_dotted_field_mapped_in_a_workflow_step_arrives_under_its_flat_name():
+    inputs = {"files": [], "ticket.body": "Please change the price", "ticket.subject": ""}
+    assert select_fields(_definition("ticket.subject", "ticket.body"), inputs) == {"ticket.subject": "", "ticket.body": "Please change the price"}

@@ -65,6 +65,8 @@ def select_fields(definition: AgentDefinition, inputs: dict[str, Any]) -> dict[s
         picked = {}
         for p in definition.inputs.fields:
             value = get_path(inputs, p)
+            if value is None:
+                value = inputs.get(p)  # a workflow step sends each mapped field under its declared name ("ticket.body")
             picked[p] = _typed_value(typed, p) if value is None else value
     else:
         picked = {k: v for k, v in inputs.items() if k != "documents"}
