@@ -2932,7 +2932,10 @@ const FormEntriesPage = () => {
     return (
       <div className='flex h-full flex-col bg-surface font-inter'>
         {isPoMasterForm ? (
-          <PoSetupFlowPage onClose={() => setIsImportOpen(false)} />
+          <PoSetupFlowPage
+            formId={formId ? String(formId) : undefined}
+            onClose={() => setIsImportOpen(false)}
+          />
         ) : (
           <GenericFormImportModal
             fields={fields}
@@ -3861,16 +3864,11 @@ const FormEntriesPage = () => {
             onSearchChange={() => {}}
           />
           <div className='flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-gray-3 bg-surface shadow-xs'>
-            {tabValue === 'Trash' ? (
-              <div className='flex items-center gap-2 border-b border-gray-3 bg-orange-1/60 px-4 py-2 text-12 text-orange-11'>
-                <Icon className='size-4 shrink-0' name='lucide:info' />
-                {t`Entries in Trash can be restored. Tick several to restore or delete them together.`}
-              </div>
-            ) : null}
             <div className='min-h-0 flex-1 overflow-hidden'>
               <DataTable
                 actions={[]}
                 bulkActions={bulkActions}
+                emptyTitle={t`Nothing found`}
                 hideActionBar={true}
                 hideExport={true}
                 hideFilters={true}
@@ -3882,6 +3880,11 @@ const FormEntriesPage = () => {
                 pageSize={pageSize}
                 stickyHeader={true}
                 table={table}
+                emptyDescription={
+                  tabValue === 'Trash'
+                    ? t`No entries in the trash.`
+                    : t`No entries to show here.`
+                }
                 onReload={() => {
                   refetch()
                   refetchEntries()
