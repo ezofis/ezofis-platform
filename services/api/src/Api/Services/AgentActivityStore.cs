@@ -520,8 +520,8 @@ public sealed class AgentActivityStore
 
 public sealed record AgentRunCount(string AgentName, int Runs);
 
-/// <param name="Agents">Built-in agents with runs (ai.agent_request_logs), each with its own Agent Activity tab.</param>
-/// <param name="BuilderAgents">Agents made in Agent Builder with runs in this workflow (agents.run).</param>
+/// <param name="Agents">Built-in agents with runs in this workflow, each with its own Agent Activity tab.</param>
+/// <param name="BuilderAgents">Agents made in Agent Builder with runs in this workflow.</param>
 public sealed record AgentWorkflowSummary(
     Guid WorkflowId,
     IReadOnlyList<AgentRunCount> Agents,
