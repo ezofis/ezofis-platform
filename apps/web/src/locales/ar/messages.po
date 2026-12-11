@@ -32611,3 +32611,7 @@ msgstr "التفاصيل التي يعيدها هذا الوكيل. تخبر \"�
 #: src/pages/workflows/components/settings/common/NewAgentTable.tsx
 msgid "Or paste a list from your spreadsheet: field name, type, agent guidance."
 msgstr "أو الصق قائمة من جدول البيانات: اسم الحقل، النوع، إرشادات الوكيل."
+
+#: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
+msgid "In use: {locked}"
+msgstr "قيد الاستخدام: {locked}"

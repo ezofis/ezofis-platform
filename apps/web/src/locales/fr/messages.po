@@ -32611,3 +32611,7 @@ msgstr "Les détails que cet agent renvoie. « Consignes pour l’agent » indiq
 #: src/pages/workflows/components/settings/common/NewAgentTable.tsx
 msgid "Or paste a list from your spreadsheet: field name, type, agent guidance."
 msgstr "Ou collez une liste depuis votre feuille de calcul : nom du champ, type, consignes pour l’agent."
+
+#: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
+msgid "In use: {locked}"
+msgstr "Utilisé : {locked}"

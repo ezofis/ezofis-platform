@@ -32611,3 +32611,7 @@ msgstr "Butiran yang diberikan oleh ejen ini. \"Panduan ejen\" memberitahu ejen 
 #: src/pages/workflows/components/settings/common/NewAgentTable.tsx
 msgid "Or paste a list from your spreadsheet: field name, type, agent guidance."
 msgstr "Atau tampal senarai daripada hamparan anda: nama medan, jenis, panduan ejen."
+
+#: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
+msgid "In use: {locked}"
+msgstr "Digunakan: {locked}"

@@ -13,7 +13,9 @@ import { readinessKey } from '@/api/v6/agentReadiness'
 import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
 import ConfirmDialog from '@/components/base/ConfirmDialog'
+import Icon from '@/components/base/icon/Icon'
 import Skeleton from '@/components/base/Skeleton'
+import Tooltip from '@/components/base/Tooltip'
 import GridInsert, {
   GRID_CELL,
   GRID_TABLE,
@@ -243,7 +245,7 @@ export function FieldSheet({
                   onClick={() => add(group ?? '')}
                 />
               </th>
-              {[t`Field`, t`Type`, t`Agent guidance`, t`Used by`].map((h) => (
+              {[t`Field`, t`Type`, t`Agent guidance`].map((h) => (
                 <th className={HEAD} key={h} scope='col'>
                   {h}
                 </th>
@@ -293,6 +295,18 @@ export function FieldSheet({
                         value={row.name}
                         onCommit={(name) => change(row.id, { name })}
                       />
+                      {locked ? (
+                        <Tooltip content={t`In use: ${locked}`}>
+                          <span
+                            aria-label={t`In use: ${locked}`}
+                            className='shrink-0 text-gray-9'
+                            data-testid='field-in-use'
+                            role='img'
+                          >
+                            <Icon className='size-3.5' name='lucide:lock' />
+                          </span>
+                        </Tooltip>
+                      ) : null}
                     </div>
                   </td>
                   <td className={`${CELL} w-32`}>
@@ -327,9 +341,6 @@ export function FieldSheet({
                         change(row.id, { description: e.target.value })
                       }
                     />
-                  </td>
-                  <td className={`${CELL} w-40 px-3 text-11 text-gray-10`}>
-                    {locked ?? ''}
                   </td>
                   <td className={`${CELL} w-10 text-center`}>
                     <RowDelete

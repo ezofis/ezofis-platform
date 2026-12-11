@@ -32617,3 +32617,7 @@ msgstr "The details this agent gives back. \"Agent guidance\" tells the agent wh
 #: src/pages/workflows/components/settings/common/NewAgentTable.tsx
 msgid "Or paste a list from your spreadsheet: field name, type, agent guidance."
 msgstr "Or paste a list from your spreadsheet: field name, type, agent guidance."
+
+#: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
+msgid "In use: {locked}"
+msgstr "In use: {locked}"
