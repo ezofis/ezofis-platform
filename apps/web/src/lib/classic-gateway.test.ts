@@ -15,6 +15,7 @@ const at = (pathname: string, search = '', hash = '') => ({
 
 describe('isClassicGatewayHost', () => {
   it('accepts the V6 hosts that proxy Classic', () => {
+    expect(isClassicGatewayHost('cloud.ezofis.com')).toBe(true)
     expect(isClassicGatewayHost('ezofis-prod-app.azurewebsites.net')).toBe(true)
     expect(
       isClassicGatewayHost('ezofis-prod-app-staging.azurewebsites.net'),
@@ -24,7 +25,6 @@ describe('isClassicGatewayHost', () => {
 
   it('rejects other hosts', () => {
     expect(isClassicGatewayHost('ezprodapp.azurewebsites.net')).toBe(false)
-    expect(isClassicGatewayHost('cloud.ezofis.com')).toBe(false)
     expect(isClassicGatewayHost('dev.ezofis.com')).toBe(false)
     expect(isClassicGatewayHost('customer.example.com')).toBe(false)
   })

@@ -52,6 +52,7 @@ export const isClassicIdentity = (value: unknown) => {
 const CLASSIC_GATEWAY_HOSTS = new Set([
   '127.0.0.1',
   'app.ezofis.com',
+  'cloud.ezofis.com',
   'ezofis-prod-app-staging.azurewebsites.net',
   'ezofis-prod-app.azurewebsites.net',
   'localhost',
