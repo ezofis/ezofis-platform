@@ -32531,3 +32531,59 @@ msgstr ""
 #: src/pages/workflows/components/settings/common/AgentVersionsPanel.tsx:149
 msgid "The changes in this draft are removed, with its test runs. The live version stays as it is."
 msgstr ""
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "What to put here"
+msgstr "ما يجب وضعه هنا"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Say what to look for"
+msgstr "اذكر ما يجب البحث عنه"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Whole number"
+msgstr "عدد صحيح"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Yes or no"
+msgstr "نعم أو لا"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Select all fields"
+msgstr "تحديد كل الحقول"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Select row {0}"
+msgstr "تحديد الصف {0}"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Name of field {0}"
+msgstr "اسم الحقل {0}"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Type of field {0}"
+msgstr "نوع الحقل {0}"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "What to put in field {0}"
+msgstr "ما يجب وضعه في الحقل {0}"
+
+#: src/pages/workflows/components/settings/common/NewAgentTable.tsx
+msgid "{twice} is listed twice."
+msgstr "{twice} مذكور مرتين."
+
+#: src/pages/workflows/components/settings/common/NewAgentTable.tsx
+msgid "Name every field that has a description. A name needs a letter."
+msgstr "سمِّ كل حقل له وصف. يجب أن يحتوي الاسم على حرف."
+
+#: src/pages/workflows/components/settings/common/NewAgentTable.tsx
+msgid "Field: a set of details the agent gives back, one per row."
+msgstr "الحقل: مجموعة تفاصيل يعيدها الوكيل، واحد في كل صف."
+
+#: src/pages/workflows/components/settings/common/NewAgentTable.tsx
+msgid "Or paste a list from your spreadsheet: field name, type, what to put here."
+msgstr "أو الصق قائمة من جدول البيانات: اسم الحقل، النوع، ما يجب وضعه هنا."
+
+#: src/pages/workflows/components/settings/common/NewAgentTable.tsx
+msgid "Create table with {0} fields"
+msgstr "إنشاء جدول بعدد {0} من الحقول"

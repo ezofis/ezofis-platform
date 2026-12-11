@@ -32537,3 +32537,59 @@ msgstr "Discard draft v{pickedNumber}?"
 #: src/pages/workflows/components/settings/common/AgentVersionsPanel.tsx:149
 msgid "The changes in this draft are removed, with its test runs. The live version stays as it is."
 msgstr "The changes in this draft are removed, with its test runs. The live version stays as it is."
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "What to put here"
+msgstr "What to put here"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Say what to look for"
+msgstr "Say what to look for"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Whole number"
+msgstr "Whole number"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Yes or no"
+msgstr "Yes or no"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Select all fields"
+msgstr "Select all fields"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Select row {0}"
+msgstr "Select row {0}"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Name of field {0}"
+msgstr "Name of field {0}"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Type of field {0}"
+msgstr "Type of field {0}"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "What to put in field {0}"
+msgstr "What to put in field {0}"
+
+#: src/pages/workflows/components/settings/common/NewAgentTable.tsx
+msgid "{twice} is listed twice."
+msgstr "{twice} is listed twice."
+
+#: src/pages/workflows/components/settings/common/NewAgentTable.tsx
+msgid "Name every field that has a description. A name needs a letter."
+msgstr "Name every field that has a description. A name needs a letter."
+
+#: src/pages/workflows/components/settings/common/NewAgentTable.tsx
+msgid "Field: a set of details the agent gives back, one per row."
+msgstr "Field: a set of details the agent gives back, one per row."
+
+#: src/pages/workflows/components/settings/common/NewAgentTable.tsx
+msgid "Or paste a list from your spreadsheet: field name, type, what to put here."
+msgstr "Or paste a list from your spreadsheet: field name, type, what to put here."
+
+#: src/pages/workflows/components/settings/common/NewAgentTable.tsx
+msgid "Create table with {0} fields"
+msgstr "Create table with {0} fields"

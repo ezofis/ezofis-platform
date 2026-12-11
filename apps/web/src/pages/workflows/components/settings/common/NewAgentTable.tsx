@@ -4,7 +4,6 @@ import {
   agentDataApi,
   AgentDataIssues,
   type ColumnType,
-  type DataOverview,
 } from '@/api/v6/agentData'
 import { fieldName } from '@/api/v6/agentOutputFields'
 import Button from '@/components/base/button/Button'
@@ -18,6 +17,11 @@ import {
 } from '../../../utils/agentDataModel'
 import GridInsert, { GRID_CELL, GRID_TABLE, GRID_TICK } from './GridInsert'
 import { RowDelete, RowTick, SelectionBar, useRowSelection } from './GridRows'
+import NewFieldGrid, {
+  blankFields,
+  fieldsFrom,
+  type NewField,
+} from './NewFieldGrid'
 
 interface Col {
   name: string
@@ -38,20 +42,20 @@ const inputClass =
 export default function NewAgentTable({
   fields,
   slug,
-  templates,
   onCancel,
   onCreated,
 }: {
   /** Offers the Field type: a new table of fields the agent gives back. */
-  fields?: { taken: string[]; onCreate: (name: string) => void }
+  fields?: {
+    taken: string[]
+    onCreate: (name: string, rows: NewField[]) => void
+  }
   slug: string
-  templates: DataOverview['templates']
   onCancel: () => void
   onCreated: (name: string) => void
 }) {
   const { t } = useLingui()
   const [name, setName] = useState('')
-  const [rules, setRules] = useState(false)
   const [asFields, setAsFields] = useState(false)
   const [cols, setCols] = useState<Col[]>([
     { name: 'Code', type: 'text' },
@@ -59,7 +63,7 @@ export default function NewAgentTable({
   ])
   const [rows, setRows] = useState<string[][]>(() => blankRows(2))
   const [key, setKey] = useState(0)
-  const [template, setTemplate] = useState(templates[0]?.id ?? '')
+  const [fieldRows, setFieldRows] = useState(() => blankFields(BLANK_ROWS))
   const [problems, setProblems] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const file = useRef<HTMLInputElement>(null)
@@ -70,6 +74,16 @@ export default function NewAgentTable({
   const saveName = asFields ? fieldName(name) : tableNameFrom(name)
   const nameTaken = asFields && Boolean(fields?.taken.includes(saveName))
   const filled = rows.filter((r) => r.some((c) => c.trim()))
+  const newFields = fieldRows
+    .filter((r) => r.name.trim() || r.description.trim())
+    .map((r) => ({ ...r, name: fieldName(r.name) }))
+  const fieldNames = newFields.map((r) => r.name)
+  const twice = fieldNames.find((n, i) => n && fieldNames.indexOf(n) !== i)
+  const fieldProblem = fieldNames.includes('')
+    ? t`Name every field that has a description. A name needs a letter.`
+    : twice
+      ? t`${twice} is listed twice.`
+      : ''
   const typeNames: Record<ColumnType, string> = {
     money: t`Money`,
     number: t`Number`,
@@ -112,6 +126,11 @@ export default function NewAgentTable({
         : blankRows(width),
     )
     setProblems([])
+  }
+
+  const takeFile = (grid: string[][]) => {
+    if (asFields) setFieldRows(fieldsFrom(grid))
+    else fill(grid)
   }
 
   const insertRow = (at: number) =>
@@ -173,7 +192,7 @@ export default function NewAgentTable({
     try {
       const grid = await readFile(picked)
       if (!grid.length) throw new Error('empty')
-      fill(grid)
+      takeFile(grid)
       if (!name.trim()) setName(picked.name.replace(/\.[^.]+$/, ''))
     } catch {
       setProblems([t`That file could not be read. Use Excel or CSV.`])
@@ -182,23 +201,20 @@ export default function NewAgentTable({
 
   const create = async () => {
     if (asFields) {
-      fields?.onCreate(saveName)
+      fields?.onCreate(saveName, newFields)
       return
     }
     setBusy(true)
     setProblems([])
     try {
-      if (rules)
-        await agentDataApi.createTable(slug, { name: saveName, template })
-      else
-        await agentDataApi.createTable(slug, {
-          columns: cols,
-          key_columns: [cols[key].name],
-          name: saveName,
-          rows: filled.map((r) =>
-            Object.fromEntries(cols.map((c, i) => [c.name, r[i] ?? ''])),
-          ),
-        })
+      await agentDataApi.createTable(slug, {
+        columns: cols,
+        key_columns: [cols[key].name],
+        name: saveName,
+        rows: filled.map((r) =>
+          Object.fromEntries(cols.map((c, i) => [c.name, r[i] ?? ''])),
+        ),
+      })
       onCreated(saveName)
     } catch (e) {
       setProblems(
@@ -244,46 +260,24 @@ export default function NewAgentTable({
             label={t`Field`}
             size='xs'
             variant={asFields ? 'solid' : 'outline'}
-            onClick={() => {
-              setAsFields(true)
-              setRules(false)
-            }}
+            onClick={() => setAsFields(true)}
           />
         ) : null}
         <Button
-          aria-pressed={!rules && !asFields}
-          color={rules || asFields ? 'gray' : 'primary'}
+          aria-pressed={!asFields}
+          color={asFields ? 'gray' : 'primary'}
+          data-testid='new-table-lookup'
           icon='lucide:table'
           label={t`Lookup`}
           size='xs'
-          variant={rules || asFields ? 'outline' : 'solid'}
-          onClick={() => {
-            setAsFields(false)
-            setRules(false)
-          }}
+          variant={asFields ? 'outline' : 'solid'}
+          onClick={() => setAsFields(false)}
         />
-        {templates.length ? (
-          <Button
-            aria-pressed={rules}
-            color={rules ? 'primary' : 'gray'}
-            data-testid='new-table-rules'
-            icon='lucide:list-checks'
-            label={t`Policy`}
-            size='xs'
-            variant={rules ? 'solid' : 'outline'}
-            onClick={() => {
-              setAsFields(false)
-              setRules(true)
-            }}
-          />
-        ) : null}
       </div>
       <p className='text-11 text-gray-9'>
         {asFields
-          ? t`Field: a set of details the agent gives back. You add the fields next.`
-          : rules
-            ? t`Policy: which options are allowed, filled from a template.`
-            : t`Lookup: a list the agent searches, such as a price book.`}
+          ? t`Field: a set of details the agent gives back, one per row.`
+          : t`Lookup: a list the agent searches, such as a price book.`}
       </p>
       {nameTaken ? (
         <p className='text-12 text-red-10' role='alert'>
@@ -291,250 +285,249 @@ export default function NewAgentTable({
         </p>
       ) : null}
 
-      {asFields ? null : rules ? (
-        <div className='space-y-1 text-12 text-gray-11'>
-          {templates.length > 1 ? (
-            <select
-              aria-label={t`Template`}
-              className='rounded-md border border-gray-4 px-1 py-1 text-12'
-              value={template}
-              onChange={(e) => setTemplate(e.target.value)}
-            >
-              {templates.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.title}
-                </option>
-              ))}
-            </select>
-          ) : null}
-          <p className='text-11 text-gray-9'>
-            {templates.find((x) => x.id === template)?.description}
-          </p>
-        </div>
-      ) : (
-        <div className='space-y-2'>
-          <div className='flex flex-wrap items-center gap-2'>
-            <Button
-              color='gray'
-              icon='lucide:upload'
-              label={t`Upload Excel or CSV`}
-              size='xs'
-              variant='outline'
-              onClick={() => file.current?.click()}
-            />
-            <input
-              accept='.csv,.tsv,.txt,.xlsx,.xls,.xlsm'
-              className='hidden'
-              data-testid='new-table-file'
-              ref={file}
-              type='file'
-              onChange={(e) => void upload(e)}
-            />
-            <span className='text-11 text-gray-9'>
-              {t`Or copy cells from your spreadsheet, with the column names, and paste them into the first box.`}
-            </span>
-          </div>
-
-          <SelectionBar
-            count={selected.size}
-            onClear={clear}
-            onDelete={() => setRows(rows.filter((_, i) => !selected.has(i)))}
+      <div className='space-y-2'>
+        <div className='flex flex-wrap items-center gap-2'>
+          <Button
+            color='gray'
+            icon='lucide:upload'
+            label={t`Upload Excel or CSV`}
+            size='xs'
+            variant='outline'
+            onClick={() => file.current?.click()}
           />
-          <div className='max-h-96 overflow-auto px-2.5 pb-2.5'>
-            <table className={GRID_TABLE}>
-              <thead className='sticky top-0 z-[3]'>
-                <tr className='group/row'>
-                  <th className={cn(GRID_TICK, 'group/col py-2')}>
-                    <input
-                      aria-label={t`Select all rows`}
-                      checked={rows.length > 0 && selected.size === rows.length}
-                      className='mx-auto block size-4 accent-primary-9'
-                      disabled={!rows.length}
-                      type='checkbox'
-                      onChange={(e) =>
-                        setAll(
-                          rows.map((_, i) => i),
-                          e.target.checked,
-                        )
-                      }
-                    />
-                    <GridInsert
-                      axis='row'
-                      label={t`Add row`}
-                      testId={rows.length ? undefined : 'new-add-row'}
-                      onClick={() => insertRow(0)}
-                    />
-                    <GridInsert
-                      axis='column'
-                      label={t`Add column`}
-                      onClick={() => insertColumn(0)}
-                    />
-                  </th>
-                  {cols.map((c, i) => (
-                    <th
-                      key={i}
-                      className={cn(
-                        GRID_CELL,
-                        'group/col px-1.5 py-1.5 align-top',
-                      )}
-                    >
-                      <div className='flex items-center gap-0.5'>
-                        <input
-                          aria-label={t`Column ${i + 1} name`}
-                          className={cn(inputClass, 'font-medium')}
-                          data-testid={`new-col-${i}`}
-                          value={c.name}
-                          onChange={(e) =>
-                            setCols(
-                              cols.map((x, j) =>
-                                j === i ? { ...x, name: e.target.value } : x,
-                              ),
-                            )
-                          }
-                          onPaste={(e) => pasteAt(e, -1, i)}
-                        />
-                        {cols.length > 1 ? (
-                          <IconButton
-                            ariaLabel={t`Remove column ${i + 1}`}
-                            color='gray'
-                            icon='lucide:x'
-                            size='xs'
-                            tooltip={t`Remove column`}
-                            variant='ghost'
-                            onClick={() => {
-                              setCols(cols.filter((_, j) => j !== i))
-                              setRows(
-                                rows.map((r) => r.filter((_, j) => j !== i)),
-                              )
-                              setKey(key > i ? key - 1 : key === i ? 0 : key)
-                            }}
-                          />
-                        ) : null}
-                      </div>
-                      <select
-                        aria-label={t`Column ${i + 1} type`}
-                        className='rounded-md border border-transparent bg-transparent px-0.5 text-11 font-normal text-gray-10'
-                        value={c.type}
+          <input
+            accept='.csv,.tsv,.txt,.xlsx,.xls,.xlsm'
+            className='hidden'
+            data-testid='new-table-file'
+            ref={file}
+            type='file'
+            onChange={(e) => void upload(e)}
+          />
+          <span className='text-11 text-gray-9'>
+            {asFields
+              ? t`Or paste a list from your spreadsheet: field name, type, what to put here.`
+              : t`Or copy cells from your spreadsheet, with the column names, and paste them into the first box.`}
+          </span>
+        </div>
+
+        {asFields ? (
+          <NewFieldGrid rows={fieldRows} onChange={setFieldRows} />
+        ) : (
+          <>
+            <SelectionBar
+              count={selected.size}
+              onClear={clear}
+              onDelete={() => setRows(rows.filter((_, i) => !selected.has(i)))}
+            />
+            <div className='max-h-96 overflow-auto px-2.5 pb-2.5'>
+              <table className={GRID_TABLE}>
+                <thead className='sticky top-0 z-[3]'>
+                  <tr className='group/row'>
+                    <th className={cn(GRID_TICK, 'group/col py-2')}>
+                      <input
+                        aria-label={t`Select all rows`}
+                        className='mx-auto block size-4 accent-primary-9'
+                        disabled={!rows.length}
+                        type='checkbox'
+                        checked={
+                          rows.length > 0 && selected.size === rows.length
+                        }
                         onChange={(e) =>
-                          setCols(
-                            cols.map((x, j) =>
-                              j === i
-                                ? { ...x, type: e.target.value as ColumnType }
-                                : x,
-                            ),
+                          setAll(
+                            rows.map((_, i) => i),
+                            e.target.checked,
                           )
                         }
-                      >
-                        {(Object.keys(typeNames) as ColumnType[]).map((k) => (
-                          <option key={k} value={k}>
-                            {typeNames[k]}
-                          </option>
-                        ))}
-                      </select>
-                      <GridInsert
-                        axis='column'
-                        label={t`Add column`}
-                        onClick={() => insertColumn(i + 1)}
-                      />
-                    </th>
-                  ))}
-                  <th className={cn(GRID_CELL, 'w-10')} />
-                </tr>
-              </thead>
-              <tbody>
-                {rows.slice(0, SHOWN).map((row, r) => (
-                  <tr className='group/row' key={r}>
-                    <td className={GRID_TICK}>
-                      <RowTick
-                        checked={selected.has(r)}
-                        label={t`Select row ${r + 1}`}
-                        shown={selected.size > 0}
-                        onChange={() => toggle(r)}
                       />
                       <GridInsert
                         axis='row'
                         label={t`Add row`}
-                        testId={
-                          r === rows.length - 1 ? 'new-add-row' : undefined
-                        }
-                        onClick={() => insertRow(r + 1)}
+                        testId={rows.length ? undefined : 'new-add-row'}
+                        onClick={() => insertRow(0)}
                       />
-                    </td>
+                      <GridInsert
+                        axis='column'
+                        label={t`Add column`}
+                        onClick={() => insertColumn(0)}
+                      />
+                    </th>
                     {cols.map((c, i) => (
-                      <td
-                        className={cn(GRID_CELL, 'px-1.5 py-1.5 align-middle')}
+                      <th
                         key={i}
+                        className={cn(
+                          GRID_CELL,
+                          'group/col px-1.5 py-1.5 align-top',
+                        )}
                       >
-                        <input
-                          aria-label={`${c.name} ${r + 1}`}
-                          data-testid={`new-cell-${r}-${i}`}
-                          value={row[i] ?? ''}
-                          className={cn(
-                            inputClass,
-                            (c.type === 'number' || c.type === 'money') &&
-                              'text-right tabular-nums',
-                          )}
+                        <div className='flex items-center gap-0.5'>
+                          <input
+                            aria-label={t`Column ${i + 1} name`}
+                            className={cn(inputClass, 'font-medium')}
+                            data-testid={`new-col-${i}`}
+                            value={c.name}
+                            onChange={(e) =>
+                              setCols(
+                                cols.map((x, j) =>
+                                  j === i ? { ...x, name: e.target.value } : x,
+                                ),
+                              )
+                            }
+                            onPaste={(e) => pasteAt(e, -1, i)}
+                          />
+                          {cols.length > 1 ? (
+                            <IconButton
+                              ariaLabel={t`Remove column ${i + 1}`}
+                              color='gray'
+                              icon='lucide:x'
+                              size='xs'
+                              tooltip={t`Remove column`}
+                              variant='ghost'
+                              onClick={() => {
+                                setCols(cols.filter((_, j) => j !== i))
+                                setRows(
+                                  rows.map((r) => r.filter((_, j) => j !== i)),
+                                )
+                                setKey(key > i ? key - 1 : key === i ? 0 : key)
+                              }}
+                            />
+                          ) : null}
+                        </div>
+                        <select
+                          aria-label={t`Column ${i + 1} type`}
+                          className='rounded-md border border-transparent bg-transparent px-0.5 text-11 font-normal text-gray-10'
+                          value={c.type}
                           onChange={(e) =>
-                            setRows(
-                              rows.map((x, j) =>
-                                j === r
-                                  ? cols.map((_, k) =>
-                                      k === i ? e.target.value : (x[k] ?? ''),
-                                    )
+                            setCols(
+                              cols.map((x, j) =>
+                                j === i
+                                  ? { ...x, type: e.target.value as ColumnType }
                                   : x,
                               ),
                             )
                           }
-                          onPaste={(e) => pasteAt(e, r, i)}
+                        >
+                          {(Object.keys(typeNames) as ColumnType[]).map((k) => (
+                            <option key={k} value={k}>
+                              {typeNames[k]}
+                            </option>
+                          ))}
+                        </select>
+                        <GridInsert
+                          axis='column'
+                          label={t`Add column`}
+                          onClick={() => insertColumn(i + 1)}
+                        />
+                      </th>
+                    ))}
+                    <th className={cn(GRID_CELL, 'w-10')} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.slice(0, SHOWN).map((row, r) => (
+                    <tr className='group/row' key={r}>
+                      <td className={GRID_TICK}>
+                        <RowTick
+                          checked={selected.has(r)}
+                          label={t`Select row ${r + 1}`}
+                          shown={selected.size > 0}
+                          onChange={() => toggle(r)}
+                        />
+                        <GridInsert
+                          axis='row'
+                          label={t`Add row`}
+                          testId={
+                            r === rows.length - 1 ? 'new-add-row' : undefined
+                          }
+                          onClick={() => insertRow(r + 1)}
                         />
                       </td>
-                    ))}
-                    <td
-                      className={cn(GRID_CELL, 'px-1 text-center align-middle')}
-                    >
-                      <RowDelete
-                        label={t`Delete row ${r + 1}`}
-                        onClick={() => setRows(rows.filter((_, j) => j !== r))}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      {cols.map((c, i) => (
+                        <td
+                          key={i}
+                          className={cn(
+                            GRID_CELL,
+                            'px-1.5 py-1.5 align-middle',
+                          )}
+                        >
+                          <input
+                            aria-label={`${c.name} ${r + 1}`}
+                            data-testid={`new-cell-${r}-${i}`}
+                            value={row[i] ?? ''}
+                            className={cn(
+                              inputClass,
+                              (c.type === 'number' || c.type === 'money') &&
+                                'text-right tabular-nums',
+                            )}
+                            onChange={(e) =>
+                              setRows(
+                                rows.map((x, j) =>
+                                  j === r
+                                    ? cols.map((_, k) =>
+                                        k === i ? e.target.value : (x[k] ?? ''),
+                                      )
+                                    : x,
+                                ),
+                              )
+                            }
+                            onPaste={(e) => pasteAt(e, r, i)}
+                          />
+                        </td>
+                      ))}
+                      <td
+                        className={cn(
+                          GRID_CELL,
+                          'px-1 text-center align-middle',
+                        )}
+                      >
+                        <RowDelete
+                          label={t`Delete row ${r + 1}`}
+                          onClick={() =>
+                            setRows(rows.filter((_, j) => j !== r))
+                          }
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
-          <div className='flex flex-wrap items-center justify-end gap-2'>
-            <label className='flex items-center gap-1 text-12 text-gray-11'>
-              {t`Find rows by`}
-              <select
-                className='rounded-md border border-gray-4 px-1 py-1 text-12'
-                data-testid='new-table-key'
-                value={key}
-                onChange={(e) => setKey(Number(e.target.value))}
-              >
-                {cols.map((c, i) => (
-                  <option key={i} value={i}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          {rows.length > SHOWN ? (
-            <p className='text-11 text-gray-9'>
-              {t`Showing the first ${SHOWN} of ${rows.length} rows. All of them are saved.`}
-            </p>
-          ) : null}
-        </div>
-      )}
+            <div className='flex flex-wrap items-center justify-end gap-2'>
+              <label className='flex items-center gap-1 text-12 text-gray-11'>
+                {t`Find rows by`}
+                <select
+                  className='rounded-md border border-gray-4 px-1 py-1 text-12'
+                  data-testid='new-table-key'
+                  value={key}
+                  onChange={(e) => setKey(Number(e.target.value))}
+                >
+                  {cols.map((c, i) => (
+                    <option key={i} value={i}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {rows.length > SHOWN ? (
+              <p className='text-11 text-gray-9'>
+                {t`Showing the first ${SHOWN} of ${rows.length} rows. All of them are saved.`}
+              </p>
+            ) : null}
+          </>
+        )}
+      </div>
 
-      {problems.length || (!rules && !asFields && columnProblem) ? (
+      {problems.length || (asFields ? fieldProblem : columnProblem) ? (
         <ul
           className='list-disc space-y-0.5 pl-4 text-12 text-red-10'
           data-testid='new-table-problems'
           role='alert'
         >
-          {(problems.length ? problems : [columnProblem])
+          {(problems.length
+            ? problems
+            : [asFields ? fieldProblem : columnProblem]
+          )
             .slice(0, 8)
             .map((p) => (
               <li key={p}>{p}</li>
@@ -549,12 +542,14 @@ export default function NewAgentTable({
             busy ||
             !saveName ||
             nameTaken ||
-            (!rules && !asFields && !!columnProblem)
+            !!(asFields ? fieldProblem : columnProblem)
           }
           label={
-            !rules && !asFields && filled.length
-              ? t`Create table with ${filled.length} rows`
-              : t`Create table`
+            asFields && newFields.length
+              ? t`Create table with ${newFields.length} fields`
+              : !asFields && filled.length
+                ? t`Create table with ${filled.length} rows`
+                : t`Create table`
           }
           onClick={() => void create()}
         />

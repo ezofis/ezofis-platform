@@ -461,6 +461,38 @@ describe('knowledge section', () => {
     ])
   })
 
+  it('does not create a field table with a repeated field name', async () => {
+    api.overview.mockResolvedValue(overview({ tables: [] }))
+    renderWithProviders(
+      <AgentTablesEditor
+        slug='toy'
+        fields={{
+          groups: [''],
+          taken: [],
+          sheet: () => null,
+          onCreate: vi.fn(),
+        }}
+      />,
+    )
+    fireEvent.click(screen.getByText('Tables'))
+    fireEvent.click(await screen.findByTestId('table-new'))
+    fireEvent.click(screen.getByTestId('new-table-field'))
+    fireEvent.change(screen.getByTestId('new-table-name'), {
+      target: { value: 'Details' },
+    })
+    for (const row of [0, 1])
+      fireEvent.change(screen.getByTestId(`new-field-name-${row}`), {
+        target: { value: 'total' },
+      })
+    expect(screen.getByTestId('new-table-problems').textContent).toMatch(
+      /total is listed twice/,
+    )
+    expect(screen.getByTestId('new-table-create')).toHaveProperty(
+      'disabled',
+      true,
+    )
+  })
+
   it('creates a new field table without leaving the list', async () => {
     api.overview.mockResolvedValue(overview({ tables: [] }))
     const onCreate = vi.fn()
@@ -481,8 +513,22 @@ describe('knowledge section', () => {
     fireEvent.change(screen.getByTestId('new-table-name'), {
       target: { value: 'Invoice details' },
     })
+    // one grid, like a lookup table: typed, or pasted as a block
+    fireEvent.change(screen.getByTestId('new-field-name-0'), {
+      target: { value: 'Invoice number' },
+    })
+    fireEvent.paste(screen.getByTestId('new-field-name-1'), {
+      clipboardData: {
+        getData: () => 'Total\tMoney\tAmount due\nPaid\tYes or no\t',
+      },
+    })
+    expect(screen.queryByText('Policy')).toBeNull()
     fireEvent.click(screen.getByTestId('new-table-create'))
-    expect(onCreate).toHaveBeenCalledWith('invoice_details')
+    expect(onCreate).toHaveBeenCalledWith('invoice_details', [
+      { description: '', name: 'invoice_number', type: 'string' },
+      { description: 'Amount due', name: 'total', type: 'number' },
+      { description: '', name: 'paid', type: 'boolean' },
+    ])
     expect(screen.getByTestId('agent-fields-table-rfq')).toBeTruthy()
     expect(api.createTable).not.toHaveBeenCalledWith(
       'toy',
