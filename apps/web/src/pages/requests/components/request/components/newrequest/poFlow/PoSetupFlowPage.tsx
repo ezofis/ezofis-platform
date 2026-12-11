@@ -11,6 +11,7 @@ import {
   AnimateFadeIn,
   AnimateSlideUp,
 } from '@/components/common/animations'
+import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import ApColumnMapping from '@/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-two/components/ApColumnMapping'
 import requestStore from '@/pages/requests/stores/useRequestStore'
 import {
@@ -107,6 +108,11 @@ export default function PoSetupFlowPage({ onClose }: Props) {
     useState<MasterDataChoice>(null)
   const [importStrategy, setImportStrategy] = useState<ImportStrategy>(null)
   const [isLoadingDemoData, setIsLoadingDemoData] = useState(false)
+  // Demo data is a Sandbox thing: the App goes straight to uploading the file.
+  const isSandbox = useSandboxStore((s) => s.status?.environment === 'sandbox')
+  useEffect(() => {
+    if (!isSandbox && masterDataChoice === null) setMasterDataChoice('file')
+  }, [isSandbox, masterDataChoice])
   // TODO: replace with a real check against the PO master API
   // (e.g. GET /po-master/count) once the endpoint exists. Assuming records
   // already exist is the safer default until that lands.
@@ -729,113 +735,115 @@ export default function PoSetupFlowPage({ onClose }: Props) {
                     {t`Import PO master records to validate invoices against approved purchase orders.`}
                   </p>
                 </div>
-                <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
-                  <button
-                    aria-pressed={masterDataChoice === 'demo'}
-                    disabled={isLoadingDemoData}
-                    type='button'
-                    className={cn(
-                      'group relative flex min-h-[76px] w-full flex-row items-center gap-3 rounded-lg border px-4 py-3.5 text-left transition-all duration-200',
-                      isLoadingDemoData
-                        ? 'cursor-not-allowed opacity-70'
-                        : 'cursor-pointer',
-                      masterDataChoice === 'demo'
-                        ? 'border-green-9 bg-green-1 shadow-sm ring-2 ring-green-9/25'
-                        : 'border-gray-4 bg-surface hover:border-gray-5 hover:bg-gray-2',
-                    )}
-                    onClick={() => setMasterDataChoice('demo')}
-                  >
-                    <div
+                {isSandbox && (
+                  <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
+                    <button
+                      aria-pressed={masterDataChoice === 'demo'}
+                      disabled={isLoadingDemoData}
+                      type='button'
                       className={cn(
-                        'flex size-9 shrink-0 items-center justify-center rounded-md p-1.5',
+                        'group relative flex min-h-[76px] w-full flex-row items-center gap-3 rounded-lg border px-4 py-3.5 text-left transition-all duration-200',
+                        isLoadingDemoData
+                          ? 'cursor-not-allowed opacity-70'
+                          : 'cursor-pointer',
                         masterDataChoice === 'demo'
-                          ? 'bg-surface shadow-sm'
-                          : 'bg-gray-2 group-hover:bg-gray-3',
+                          ? 'border-green-9 bg-green-1 shadow-sm ring-2 ring-green-9/25'
+                          : 'border-gray-4 bg-surface hover:border-gray-5 hover:bg-gray-2',
                       )}
+                      onClick={() => setMasterDataChoice('demo')}
                     >
-                      {isLoadingDemoData ? (
-                        <Icon
-                          className='size-5 animate-spin text-gray-10'
-                          name='tabler:loader-2'
-                        />
-                      ) : (
-                        <Icon
-                          name='tabler:database-search'
+                      <div
+                        className={cn(
+                          'flex size-9 shrink-0 items-center justify-center rounded-md p-1.5',
+                          masterDataChoice === 'demo'
+                            ? 'bg-surface shadow-sm'
+                            : 'bg-gray-2 group-hover:bg-gray-3',
+                        )}
+                      >
+                        {isLoadingDemoData ? (
+                          <Icon
+                            className='size-5 animate-spin text-gray-10'
+                            name='tabler:loader-2'
+                          />
+                        ) : (
+                          <Icon
+                            name='tabler:database-search'
+                            className={cn(
+                              'size-5',
+                              masterDataChoice === 'demo'
+                                ? 'text-green-11'
+                                : 'text-primary-11',
+                            )}
+                          />
+                        )}
+                      </div>
+                      <div className='min-w-0 flex-1'>
+                        <div
                           className={cn(
-                            'size-5',
+                            'truncate text-14/5 font-medium',
                             masterDataChoice === 'demo'
                               ? 'text-green-11'
-                              : 'text-primary-11',
+                              : 'text-gray-13',
                           )}
-                        />
+                        >
+                          {t`Use demo data`}
+                        </div>
+                        <p className='mt-0.5 line-clamp-2 text-12/4.5 text-pretty text-gray-10'>
+                          {t`Try the platform with sample invoices and records.`}
+                        </p>
+                      </div>
+                      {masterDataChoice === 'demo' && !isLoadingDemoData && (
+                        <div className='flex size-5 shrink-0 items-center justify-center rounded-full bg-green-9'>
+                          <Icon
+                            className='size-3 text-white'
+                            name='tabler:check'
+                          />
+                        </div>
                       )}
-                    </div>
-                    <div className='min-w-0 flex-1'>
-                      <div
-                        className={cn(
-                          'truncate text-14/5 font-medium',
-                          masterDataChoice === 'demo'
-                            ? 'text-green-11'
-                            : 'text-gray-13',
-                        )}
-                      >
-                        {t`Use demo data`}
-                      </div>
-                      <p className='mt-0.5 line-clamp-2 text-12/4.5 text-pretty text-gray-10'>
-                        {t`Try the platform with sample invoices and records.`}
-                      </p>
-                    </div>
-                    {masterDataChoice === 'demo' && !isLoadingDemoData && (
-                      <div className='flex size-5 shrink-0 items-center justify-center rounded-full bg-green-9'>
-                        <Icon
-                          className='size-3 text-white'
-                          name='tabler:check'
-                        />
-                      </div>
-                    )}
-                  </button>
+                    </button>
 
-                  <button
-                    aria-pressed={masterDataChoice === 'file'}
-                    type='button'
-                    className={cn(
-                      'group relative flex min-h-[76px] w-full cursor-pointer flex-row items-center gap-3 rounded-lg border px-4 py-3.5 text-left transition-all duration-200',
-                      masterDataChoice === 'file'
-                        ? 'border-primary-9 bg-primary-1 shadow-sm ring-2 ring-primary-9/20'
-                        : 'border-gray-4 bg-surface hover:border-gray-5 hover:bg-gray-2',
-                    )}
-                    onClick={() => setMasterDataChoice('file')}
-                  >
-                    <div
+                    <button
+                      aria-pressed={masterDataChoice === 'file'}
+                      type='button'
                       className={cn(
-                        'flex size-9 shrink-0 items-center justify-center rounded-md p-1.5',
+                        'group relative flex min-h-[76px] w-full cursor-pointer flex-row items-center gap-3 rounded-lg border px-4 py-3.5 text-left transition-all duration-200',
                         masterDataChoice === 'file'
-                          ? 'bg-surface shadow-sm'
-                          : 'bg-gray-2 group-hover:bg-gray-3',
+                          ? 'border-primary-9 bg-primary-1 shadow-sm ring-2 ring-primary-9/20'
+                          : 'border-gray-4 bg-surface hover:border-gray-5 hover:bg-gray-2',
                       )}
+                      onClick={() => setMasterDataChoice('file')}
                     >
-                      <Icon
-                        className='size-5 text-primary-11'
-                        name='tabler:table-import'
-                      />
-                    </div>
-                    <div className='min-w-0 flex-1'>
                       <div
                         className={cn(
-                          'truncate text-14/5 font-medium',
+                          'flex size-9 shrink-0 items-center justify-center rounded-md p-1.5',
                           masterDataChoice === 'file'
-                            ? 'text-primary-12'
-                            : 'text-gray-13',
+                            ? 'bg-surface shadow-sm'
+                            : 'bg-gray-2 group-hover:bg-gray-3',
                         )}
                       >
-                        {t`Upload PO master file`}
+                        <Icon
+                          className='size-5 text-primary-11'
+                          name='tabler:table-import'
+                        />
                       </div>
-                      <p className='mt-0.5 line-clamp-2 text-12/4.5 text-pretty text-gray-10'>
-                        {t`Import your records via CSV or Excel.`}
-                      </p>
-                    </div>
-                  </button>
-                </div>
+                      <div className='min-w-0 flex-1'>
+                        <div
+                          className={cn(
+                            'truncate text-14/5 font-medium',
+                            masterDataChoice === 'file'
+                              ? 'text-primary-12'
+                              : 'text-gray-13',
+                          )}
+                        >
+                          {t`Upload PO master file`}
+                        </div>
+                        <p className='mt-0.5 line-clamp-2 text-12/4.5 text-pretty text-gray-10'>
+                          {t`Import your records via CSV or Excel.`}
+                        </p>
+                      </div>
+                    </button>
+                  </div>
+                )}
               </AnimateSlideUp>
 
               {/* Drop Zone / Selection state — only once "Upload PO master file" is chosen */}
@@ -1708,7 +1716,7 @@ export default function PoSetupFlowPage({ onClose }: Props) {
               )}
 
               <Button
-                className='w-full cursor-pointer rounded-xl bg-primary-9 py-3 text-[14px] font-bold text-white shadow-md transition-all hover:scale-[1.01] hover:bg-primary-10 active:scale-[0.99]'
+                className='w-full cursor-pointer justify-center rounded-xl bg-primary-9 py-3 text-[14px] font-bold text-white shadow-md transition-all hover:scale-[1.01] hover:bg-primary-10 active:scale-[0.99]'
                 color='primary'
                 label={t`Done`}
                 size='lg'
