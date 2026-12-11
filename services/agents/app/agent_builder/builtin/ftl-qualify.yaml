@@ -46,6 +46,10 @@ instructions: |-
   - FTL's catalogue is the price book: search_memory (collection `ftl-price-book`) finds items, lookup (table `ftl-price-book`) fetches a code exactly. low_confidence means the result is only the closest entry, not a match. catalog_ref is a price-book code or null; never invent one.
   - FTL's written rules are in two rule books (search_rules, get_rule). `ftl-overrides` wins over `ftl-rulebook` for the same rule id. Cite only real rule ids.
   - Load a skill or rule when you need its detail (the catalogue below lists them). The grounding and product-line guides are worth loading on any RFQ.
+  - When a read says more pages are left, ask for the page ranges you still need together in one turn, as separate read_document calls. Do not ask for them one turn at a time.
+  ## Check before you submit
+  - project_type: a project that the email, the subject or the documents call a modernization, or that retrofits or replaces existing equipment, is modernization, never new_construction. A PART 1/2/3 layout inside such a specification is not proof of new construction. new_construction needs project_type_evidence quoting words that show an all-new installation, and its decision is disqualify.
+  - unit_groups: required and never empty when you qualify. Send one entry per unit group, or one entry named 'all units' when the documents do not split them, and give every matched item the unit_group name of its entry.
   - Finish only with submit_output. The platform checks the output against FTL's rules and returns the rule that failed; correct the output and submit again.
 skills:
 - name: grounding-rule

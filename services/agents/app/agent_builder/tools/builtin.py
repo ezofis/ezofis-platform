@@ -9,12 +9,13 @@ from typing import Any, Optional
 from jsonschema import Draft202012Validator
 
 from app.agent_builder.contracts import ValidationIssue, rule_is_active
-from app.agent_builder.paging import fit_pages
+from app.agent_builder.paging import fit_pages, page_ranges
 from app.agent_builder.tools import calculate as calc
 from app.agent_builder.tools.base import Tool, ToolContext, ToolError, ToolRegistry
 from app.agent_builder.validators.schema_info import drop_computed_values, from_tool_fields, strip_computed_schema
 
 MAX_DOC_CHARS = 20000
+MAX_NAMED_RANGES = 4  # a very long document is not offered whole in one go
 _WORD = re.compile(r"[a-z0-9]+")
 
 
@@ -264,6 +265,10 @@ async def read_document(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
             got = fit_pages([(p, pages[p]) for p in chosen], MAX_DOC_CHARS)
             first, last = got["pages"]
             ctx.pages_read.setdefault(doc_id, set()).update(p for p in chosen if first <= p <= last)
+            if "next_page" in got:  # name the ranges that are left, so they can be asked for in one turn instead of one turn each
+                left = page_ranges([(p, pages[p]) for p in chosen if p > last], MAX_DOC_CHARS)
+                got["remaining_ranges"] = [{"page_start": a, "page_end": b} for a, b in left[:MAX_NAMED_RANGES]]
+                got["note"] += " Ask for the ranges in remaining_ranges that you need together in one turn, as separate calls."
             return {"doc_id": doc_id, **got, "page_count": len(pages)}
     if not pages:
         ctx.pages_read.setdefault(doc_id, set())
