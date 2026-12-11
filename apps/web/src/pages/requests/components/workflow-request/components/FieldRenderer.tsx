@@ -81,7 +81,7 @@ import { parseQrScan } from '../utils/qrScanFormat'
 import CompactDropzone from './CompactDropzone'
 import ImageFileThumb, {
   getPickedImage,
-  isImageExtension,
+  isThumbnailExtension,
   rememberPickedImage,
 } from './ImageFileThumb'
 import MasterFillSync from './MasterFillSync'
@@ -2116,7 +2116,7 @@ const FieldRendererBase = ({
                 (value?.rawFile instanceof Blob ? value.rawFile : undefined) ||
                 getPickedImage(field.id, stagedName)
               return field.settings?.specific?.showImageThumbnails &&
-                isImageExtension(ext) &&
+                isThumbnailExtension(ext) &&
                 (thumbItemId || localImage) ? (
                 <ImageFileThumb
                   fallback={iconBox}

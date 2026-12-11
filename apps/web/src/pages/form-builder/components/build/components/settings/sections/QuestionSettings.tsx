@@ -3735,8 +3735,8 @@ const QuestionSettings = ({
                   }
                 />
                 <SettingSwitchRow
-                  help='Show a small preview of an uploaded image, and a larger one on hover.'
-                  title='Show image thumbnails'
+                  help='Show a small preview of an uploaded image or the first page of a PDF, and a large one on hover.'
+                  title='Show image and PDF thumbnails'
                   checked={Boolean(
                     activeQuestion.settings.specific.showImageThumbnails,
                   )}
