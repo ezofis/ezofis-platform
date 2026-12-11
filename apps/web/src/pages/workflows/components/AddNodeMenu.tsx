@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Icon from '@/components/base/icon/Icon'
 import Input from '@/components/base/inputs/InputText'
+import cn from '@/utils/cn'
 import {
   useAgentNodeAvailable,
   usePublishedAgents,
@@ -65,6 +66,11 @@ const AddNodeMenu = () => {
   const [layer, setLayer] = useState<HTMLElement | null>(null)
 
   const [search, setSearch] = useState('')
+  // Search starts as an icon beside the suggestion; clicking it opens the box.
+  const [searchOpen, setSearchOpen] = useState(false)
+  useEffect(() => {
+    if (!addMenu.isOpen) setSearchOpen(false)
+  }, [addMenu.isOpen])
   const [activeTab, setActiveTab] = useState<TabType>('explore')
   const [pickingAgent, setPickingAgent] = useState(false)
   const agentAvailable = useAgentNodeAvailable()
@@ -724,36 +730,71 @@ const AddNodeMenu = () => {
                   <Icon className='size-4' name='lucide:x' />
                 </button>
               </div>
-              {/* Suggestion (one line) on the left, search on the right */}
+              {/* Suggestion in full with search as an icon; opening search shrinks the suggestion to its icon. */}
               <div className='flex shrink-0 items-center gap-2 px-4 pt-2 pb-1'>
                 {suggestedItem && !search ? (
                   <button
-                    className='flex h-9 max-w-[45%] shrink-0 items-center gap-1.5 rounded-lg border border-primary-4 bg-primary-1 px-2.5 text-12 font-medium text-primary-11 transition-colors duration-150 hover:border-primary-7 hover:bg-primary-2 active:scale-[0.98]'
-                    title={suggestion.why}
+                    aria-label={t`Suggested: ${suggestedLabel}`}
                     type='button'
+                    className={cn(
+                      'flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-primary-4 bg-primary-1 text-12 text-primary-11 transition-all duration-200 hover:border-primary-7 hover:bg-primary-2 active:scale-[0.98]',
+                      searchOpen
+                        ? 'w-9 justify-center'
+                        : 'min-w-0 flex-1 px-2.5',
+                    )}
+                    title={
+                      searchOpen
+                        ? t`Suggested: ${suggestedLabel}. ${suggestion.why}`
+                        : suggestion.why
+                    }
                     onClick={() => handleItemSelect(suggestedItem)}
                   >
                     <Icon
                       className='size-3.5 shrink-0 text-primary-9'
                       name='lucide:lightbulb'
                     />
-                    <span className='truncate'>{suggestedLabel}</span>
+                    {!searchOpen && (
+                      <span className='animate-in fade-in flex min-w-0 items-baseline gap-1.5 duration-200'>
+                        <span className='shrink-0 font-semibold'>
+                          {t`Suggested: ${suggestedLabel}`}
+                        </span>
+                        <span className='truncate text-gray-10'>
+                          {suggestion.why}
+                        </span>
+                      </span>
+                    )}
                   </button>
                 ) : null}
-                <div className='min-w-0 flex-1'>
-                  <Input
-                    className='w-full'
-                    placeholder={t`Search apps, tools, or logic...`}
-                    value={search}
-                    leftSection={
-                      <Icon
-                        className='h-4.5 w-4.5 text-gray-8'
-                        name='lucide:search'
-                      />
-                    }
-                    onChange={(val) => setSearch(val)}
-                  />
-                </div>
+                {searchOpen || !suggestedItem || search ? (
+                  <div className='animate-in fade-in slide-in-from-right-2 min-w-0 flex-1 duration-200'>
+                    <Input
+                      autoFocus={searchOpen}
+                      className='w-full'
+                      placeholder={t`Search apps, tools, or logic...`}
+                      value={search}
+                      leftSection={
+                        <Icon
+                          className='h-4.5 w-4.5 text-gray-8'
+                          name='lucide:search'
+                        />
+                      }
+                      onBlur={() => {
+                        if (!search) setSearchOpen(false)
+                      }}
+                      onChange={(val) => setSearch(val)}
+                    />
+                  </div>
+                ) : (
+                  <button
+                    aria-label={t`Search`}
+                    className='flex size-9 shrink-0 items-center justify-center rounded-lg border border-gray-4 bg-surface text-gray-10 transition-colors duration-150 hover:border-primary-7 hover:text-primary-9 active:scale-95'
+                    title={t`Search apps, tools, or logic`}
+                    type='button'
+                    onClick={() => setSearchOpen(true)}
+                  >
+                    <Icon className='size-4' name='lucide:search' />
+                  </button>
+                )}
               </div>
 
               {/* Navigation Tabs */}
