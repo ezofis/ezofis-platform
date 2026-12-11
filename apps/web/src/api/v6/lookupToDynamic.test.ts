@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createDataTable, deleteDataTable } from './dataTables'
+import {
+  createDataTable,
+  deleteDataTable,
+  importUploadedFile,
+} from './dataTables'
 import { copyLookupToDynamic, lookupCsv } from './lookupToDynamic'
 
 vi.mock('./dataTables', () => ({
@@ -33,6 +37,22 @@ describe('copyLookupToDynamic', () => {
   it('removes the new table when it cannot be linked', async () => {
     const link = vi.fn().mockRejectedValue(new Error('not allowed'))
     await expect(copyLookupToDynamic('Prices', lookup, link)).rejects.toThrow()
+    expect(deleteDataTable).toHaveBeenCalledWith('t1')
+  })
+
+  it('waits for a slow import, and keeps nothing when it does not finish', async () => {
+    vi.mocked(importUploadedFile).mockResolvedValueOnce({
+      imported: 0,
+      mode: 'REPLACE',
+      running: true,
+      skipped: 0,
+    })
+    const link = vi.fn()
+    await expect(copyLookupToDynamic('Prices', lookup, link)).rejects.toThrow()
+    expect(vi.mocked(importUploadedFile).mock.calls[0][2]).toBeTypeOf(
+      'function',
+    )
+    expect(link).not.toHaveBeenCalled()
     expect(deleteDataTable).toHaveBeenCalledWith('t1')
   })
 })
