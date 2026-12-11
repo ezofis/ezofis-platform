@@ -6,9 +6,17 @@ OCR'd here.
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Optional
 
 EML_CONTENT_TYPES = ("message/rfc822",)
+
+# Header names that only an email starts with; two of them make a file an email whatever its name says.
+_MAIL_HEADERS = frozenset(
+    {"from", "to", "cc", "subject", "date", "received", "return-path", "message-id", "mime-version", "reply-to", "delivered-to"}
+)
+# RFC 5322 field name: any printable ASCII but space and colon (Outlook adds e.g. "msip_labels:").
+_HEADER_LINE = re.compile(r"^([!-9;-~]+):")
 
 
 def looks_like_eml(filename: Optional[str], content_type: Optional[str], filepath: Optional[str]) -> bool:
@@ -19,6 +27,26 @@ def looks_like_eml(filename: Optional[str], content_type: Optional[str], filepat
         if (name or "").split("?")[0].strip().lower().endswith(".eml"):
             return True
     return False
+
+
+def bytes_look_like_eml(data: Optional[bytes]) -> bool:
+    """True when the content is an email under another name (an .eml saved as .pdf, say): it opens with mail headers."""
+    if not data or data.startswith(b"%PDF"):
+        return False
+    head = data[:8192].decode("latin-1")
+    found: set[str] = set()
+    for line in head.splitlines():
+        if not line.strip():
+            break  # end of the header block
+        if line[0] in " \t":
+            continue  # folded header value
+        match = _HEADER_LINE.match(line)
+        if not match:
+            return False
+        name = match.group(1).lower()
+        if name in _MAIL_HEADERS:
+            found.add(name)
+    return len(found) >= 2
 
 
 def _doc_text(doc: dict[str, Any]) -> str:

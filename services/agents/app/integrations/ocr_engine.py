@@ -27,7 +27,7 @@ from app.integrations.docx_text import (
     looks_like_docx,
     looks_like_legacy_doc,
 )
-from app.integrations.eml_text import eml_text, looks_like_eml
+from app.integrations.eml_text import bytes_look_like_eml, eml_text, looks_like_eml
 from app.integrations.mrz_image import find_mrz_crops, rotate_png_180
 from app.integrations.mrz_parse import find_mrz
 from app.integrations.mrz_passporteye import read_mrz_crops
@@ -120,20 +120,7 @@ class OcrEngineClient:
                 reference=reference,
                 tenant_id=tenant_id,
             )
-            try:
-                text = eml_text(data, name)
-            except Exception as exc:  # noqa: BLE001
-                raise OcrEngineError(f"This email could not be read: {type(exc).__name__}") from exc
-            if not text:
-                raise OcrEngineError("This email has no readable text.")
-            return {
-                "source_reference": source,
-                "text": text,
-                "confidence": None,
-                "mock": False,
-                "filename": name,
-                "pages": "eml",
-            }
+            return self._eml_result(data, name, source)
 
         if looks_like_docx(filename, content_type, filepath):
             data, name, _ctype = await self._resolve_bytes(
@@ -165,6 +152,10 @@ class OcrEngineClient:
             reference=reference,
             tenant_id=tenant_id,
         )
+        # An email saved under another name (e.g. "Sample Mail.pdf") cannot be opened as a PDF or OCR'd: read it as one.
+        if bytes_look_like_eml(data):
+            logger.info("ocr_content_is_email", extra={"filename": name})
+            return self._eml_result(data, name, source)
 
         qr_task = None
         if scan_qr and settings.ocr_qr_enabled and data:
@@ -224,6 +215,23 @@ class OcrEngineClient:
             fallback_url = "" if text_mrz and text_mrz["valid"] else extract_url
             result["mrz"] = await self._resolve_image_mrz(await mrz_task, fallback_url)
         return result
+
+    @staticmethod
+    def _eml_result(data: bytes, name: str, source: str) -> dict[str, Any]:
+        try:
+            text = eml_text(data, name)
+        except Exception as exc:  # noqa: BLE001
+            raise OcrEngineError(f"This email could not be read: {type(exc).__name__}") from exc
+        if not text:
+            raise OcrEngineError("This email has no readable text.")
+        return {
+            "source_reference": source,
+            "text": text,
+            "confidence": None,
+            "mock": False,
+            "filename": name,
+            "pages": "eml",
+        }
 
     def _detect_and_read_mrz(
         self, data: bytes, *, filename: str, content_type: str, pages: PageSelection
