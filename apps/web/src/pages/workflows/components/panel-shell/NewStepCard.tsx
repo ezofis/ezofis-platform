@@ -1,6 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
 import { useEdges, useNodes, useReactFlow } from '@xyflow/react'
-import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import useNewStepStore from '../../stores/useNewStepStore'
 import useWorkflowStore from '../../stores/useWorkflowStore'
@@ -12,8 +11,8 @@ const nameOf = (data: Record<string, unknown> | undefined, id: string) =>
   String(data?.label || data?.name || id)
 
 /**
- * "New step" card at the top of a step added from the "+" menu: what the
- * step does, where it sits, and what to set up next. Shown until dismissed.
+ * Slim "New step" line at the top of a step added from the "+" menu: where it
+ * sits, with Remove (undo the insert) and dismiss. Shown until dismissed.
  */
 export default function NewStepCard() {
   const { t } = useLingui()
@@ -44,43 +43,13 @@ export default function NewStepCard() {
     edges.filter((e) => e.source === nodeId).map((e) => e.target),
   )
 
-  const guide: Partial<Record<StepKind, { todo: string[]; what: string }>> = {
-    agent: {
-      todo: [
-        t`Pick the agent and version`,
-        t`Choose what it reads`,
-        t`Set where each result goes`,
-      ],
-      what: t`An AI agent reads the request and its files, then sends it on by its answer.`,
-    },
-    condition: {
-      todo: [
-        t`Pick the field to check`,
-        t`Add a rule for each path`,
-        t`Choose a path for everything else`,
-      ],
-      what: t`Checks a field and sends the request down one of two or more paths.`,
-    },
-    connector: {
-      todo: [t`Pick the workflow`, t`Match the fields it needs`],
-      what: t`Starts another workflow with this request's values.`,
-    },
-    human: {
-      todo: [
-        t`Choose who gets it`,
-        t`Pick the buttons they see`,
-        t`Set a deadline if needed`,
-      ],
-      what: t`A person gets this request in their inbox and presses one of its buttons.`,
-    },
-    message: {
-      todo: [t`Connect the app`, t`Write the message`],
-      what: t`Sends a message and moves straight on.`,
-    },
-  }
-  const info = (kind && guide[kind]) || {
-    todo: [t`Open each tab and fill in what it asks for`],
-    what: t`Open each tab to set it up.`,
+  // What the step does, as a hover hint on the line.
+  const what: Partial<Record<StepKind, string>> = {
+    agent: t`An AI agent reads the request and its files, then sends it on by its answer.`,
+    condition: t`Checks a field and sends the request down one of two or more paths.`,
+    connector: t`Starts another workflow with this request's values.`,
+    human: t`A person gets this request in their inbox and presses one of its buttons.`,
+    message: t`Sends a message and moves straight on.`,
   }
   const kindLabel = (kind && kindLabels[kind]) || t`Step`
 
@@ -111,51 +80,47 @@ export default function NewStepCard() {
     useWorkflowStore.getState().closePanel()
   }
 
+  // One slim line: new, where it sits, undo or dismiss. The tabs show what's left.
   return (
-    <section className='animate-in fade-in slide-in-from-top-1 flex shrink-0 flex-col gap-3 rounded-xl border border-primary-5 bg-surface p-4 duration-200'>
-      <div className='flex items-start gap-2.5'>
+    <div
+      className='animate-in fade-in slide-in-from-top-1 flex shrink-0 items-center gap-2 rounded-lg border border-primary-4 bg-primary-1 py-1.5 pr-1 pl-2.5 text-12 duration-200'
+      title={(kind && what[kind]) || undefined}
+    >
+      <Icon
+        className='size-3.5 shrink-0 text-primary-9'
+        name='lucide:sparkle'
+      />
+      <span className='shrink-0 font-semibold text-primary-11'>
+        {t`New ${kindLabel}`}
+      </span>
+      <span className='flex min-w-0 flex-1 items-center gap-1 text-gray-11'>
+        <span className='truncate'>{after || t`Nothing yet`}</span>
         <Icon
-          className='mt-0.5 size-4 shrink-0 text-primary-9'
-          name='lucide:sparkle'
+          className='size-3 shrink-0 text-gray-8'
+          name='lucide:arrow-right'
         />
-        <div className='flex flex-1 flex-col gap-0.5'>
-          <span className='text-11 font-semibold tracking-wide text-primary-10 uppercase'>
-            {t`New step · ${kindLabel}`}
-          </span>
-          <span className='text-13 text-gray-12'>{info.what}</span>
-        </div>
-      </div>
-      <dl className='grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-12'>
-        <dt className='text-gray-10'>{t`Comes after`}</dt>
-        <dd className='font-medium text-gray-13'>{after || t`Nothing yet`}</dd>
-        <dt className='text-gray-10'>{t`Then goes to`}</dt>
-        <dd className='font-medium text-gray-13'>
-          {next || (
-            <span className='text-orange-11'>
-              {t`Not connected yet, so requests would stop here.`}
-            </span>
-          )}
-        </dd>
-      </dl>
-      <div className='flex flex-col gap-1'>
-        <span className='text-12 font-semibold text-gray-11'>{t`Set up next`}</span>
-        <ol className='flex flex-col gap-0.5'>
-          {info.todo.map((item, i) => (
-            <li className='flex gap-2 text-13 text-gray-12' key={item}>
-              <span className='text-gray-9'>{i + 1}.</span>
-              {item}
-            </li>
-          ))}
-        </ol>
-      </div>
-      <div className='flex items-center justify-end gap-2'>
-        <Button color='gray' size='xs' variant='outline' onClick={remove}>
-          {t`Remove step`}
-        </Button>
-        <Button size='xs' onClick={() => dismiss(nodeId)}>
-          {t`Got it`}
-        </Button>
-      </div>
-    </section>
+        {next ? (
+          <span className='truncate'>{next}</span>
+        ) : (
+          <span className='truncate text-orange-11'>{t`Not connected yet`}</span>
+        )}
+      </span>
+      <button
+        className='shrink-0 rounded-md px-1.5 py-0.5 font-medium text-gray-10 transition-colors duration-150 hover:bg-red-3 hover:text-red-11 active:scale-95'
+        type='button'
+        onClick={remove}
+      >
+        {t`Remove`}
+      </button>
+      <button
+        aria-label={t`Dismiss`}
+        className='flex size-6 shrink-0 items-center justify-center rounded-md text-gray-9 transition-colors duration-150 hover:bg-primary-3 hover:text-gray-12 active:scale-95'
+        title={t`Dismiss`}
+        type='button'
+        onClick={() => dismiss(nodeId)}
+      >
+        <Icon className='size-3.5' name='lucide:x' />
+      </button>
+    </div>
   )
 }
