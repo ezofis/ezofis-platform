@@ -91,7 +91,10 @@ export default function AgentTablesEditor({
   const tableCount = tables.length + fieldTables.length + shared.length
   // A table just created is shown before the list has caught up.
   const listed =
-    openTable && !tables.some((x) => x.name === openTable)
+    openTable &&
+    !tables.some((x) => x.name === openTable) &&
+    !shared.some((x) => x.name === openTable) &&
+    !fieldTables.includes(openTable)
       ? [
           ...tables,
           {
@@ -273,10 +276,12 @@ export default function AgentTablesEditor({
                       disabled={disabled}
                       name={tb.name}
                       slug={slug}
-                      link={(table) =>
+                      link={(table, reuse) =>
                         dynamic.link(
                           table,
-                          tables.map((x) => x.name),
+                          tables
+                            .map((x) => x.name)
+                            .filter((x) => !(reuse && x === tb.name)),
                         )
                       }
                       onDone={(note) => {

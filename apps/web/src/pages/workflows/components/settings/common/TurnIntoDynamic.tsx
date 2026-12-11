@@ -17,7 +17,8 @@ export default function TurnIntoDynamic({
   disabled: boolean
   name: string
   slug: string
-  link: (table: { id: string; name: string }) => Promise<void>
+  /** Links the table, or with `reuse` renames its link now that the Lookup is gone. */
+  link: (table: { id: string; name: string }, reuse?: boolean) => Promise<void>
   /** `kept` explains why the Lookup is still on the agent. */
   onDone: (kept: string) => void
 }) {
@@ -33,11 +34,18 @@ export default function TurnIntoDynamic({
     setProblem('')
     try {
       const lookup = await agentDataApi.getTable(slug, name)
-      await copyLookupToDynamic(name, lookup, link)
+      let added = { id: '', name }
+      await copyLookupToDynamic(name, lookup, async (table) => {
+        added = table
+        await link(table)
+      })
       void client.invalidateQueries({ queryKey: ['data-tables'] })
       let kept = ''
       try {
         await agentDataApi.deleteTable(slug, name, lookup.etag)
+        // The Lookup's name is free now: the agent calls the table by it, as the instructions do.
+        // If renaming fails the link keeps working under its first name.
+        await link(added, true).catch(() => undefined)
       } catch {
         kept = t`The Dynamic table was added, but ${name} could not be removed because the agent still relies on it. Both are listed.`
       }
