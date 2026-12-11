@@ -32691,3 +32691,31 @@ msgstr "الوكيل المنسوخ منه"
 #: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
 msgid "This agent has no fields."
 msgstr "لا توجد حقول لهذا الوكيل."
+
+#: src/pages/workflows/components/settings/common/DynamicTableRows.tsx
+msgid "The rows could not be loaded."
+msgstr "تعذر تحميل الصفوف."
+
+#: src/pages/workflows/components/settings/common/DynamicTableRows.tsx
+msgid "A row is saved when you leave it, and every agent that uses this table sees it at once."
+msgstr "يُحفظ الصف عند مغادرته، ويراه فورًا كل وكيل يستخدم هذا الجدول."
+
+#: src/pages/workflows/components/settings/common/DynamicTableRows.tsx
+msgid "Change columns in Settings"
+msgstr "تغيير الأعمدة في الإعدادات"
+
+#: src/pages/workflows/components/settings/common/DynamicTableRows.tsx
+msgid "The rows are removed for every agent that uses this table. This cannot be undone."
+msgstr "تُزال الصفوف لدى كل وكيل يستخدم هذا الجدول. لا يمكن التراجع عن ذلك."
+
+#: src/pages/workflows/components/settings/common/DynamicTableRows.tsx
+msgid "Delete the selected rows?"
+msgstr "هل تريد حذف الصفوف المحددة؟"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "The agent calls this table {name}."
+msgstr "يسمي الوكيل هذا الجدول {name}."
+
+#: src/pages/workflows/components/settings/common/DynamicTableRows.tsx
+msgid "Could not delete the entries."
+msgstr "تعذر حذف الإدخالات."
