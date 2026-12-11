@@ -47,6 +47,19 @@ export const isClassicIdentity = (value: unknown) => {
   )
 }
 
+// Hosts whose nginx serves Classic under /v5/ and its API under /v5-api/ (apps/web/nginx.conf), so V5 customers sign in
+// here and keep this address. app.ezofis.com is listed ahead of the day it moves from the V5 App Service to V6.
+const CLASSIC_GATEWAY_HOSTS = new Set([
+  '127.0.0.1',
+  'app.ezofis.com',
+  'ezofis-prod-app-staging.azurewebsites.net',
+  'ezofis-prod-app.azurewebsites.net',
+  'localhost',
+])
+
+export const isClassicGatewayHost = (hostname: string) =>
+  CLASSIC_GATEWAY_HOSTS.has(hostname.trim().toLowerCase())
+
 export const isClassicGatewayEnabled = () => {
   if (globalThis.window === undefined) return false
 
@@ -56,25 +69,18 @@ export const isClassicGatewayEnabled = () => {
   if (flag === 'false' || flag === '0' || flag === 'off') return false
   if (flag === 'true' || flag === '1' || flag === 'on') return true
 
-  const host = globalThis.location.hostname
-  return (
-    host === 'cloud.ezofis.com' || host === 'localhost' || host === '127.0.0.1'
-  )
+  return isClassicGatewayHost(globalThis.location.hostname)
 }
 
 export const getV5ApiBaseUrl = () => {
   const configured = String(import.meta.env.VITE_V5_API_URL || '').trim()
   if (configured) return configured.replace(/\/+$/, '')
 
-  if (globalThis.window !== undefined) {
-    const host = globalThis.location.hostname
-    if (
-      host === 'cloud.ezofis.com' ||
-      host === 'localhost' ||
-      host === '127.0.0.1'
-    ) {
-      return '/v5-api/api'
-    }
+  if (
+    globalThis.window !== undefined &&
+    isClassicGatewayHost(globalThis.location.hostname)
+  ) {
+    return '/v5-api/api'
   }
 
   return 'https://api.ezofis.com/api'
@@ -145,6 +151,85 @@ export const persistClassicIdentity = (
   } else {
     globalThis.localStorage.removeItem(CLASSIC_PORTAL_SCOPE_KEY)
   }
+  return true
+}
+
+// Classic's top-level routes (E:\EZOFIS\V5\App\src\router). Old Classic links on app.ezofis.com (emails, bookmarks) use
+// them; V6 routes that share a name but are public V6 pages (/auth, /portals) are left out on purpose.
+const CLASSIC_ROUTE_ROOTS = new Set([
+  'Account',
+  'capture',
+  'charts',
+  'collabora-viewer',
+  'credits',
+  'custom',
+  'dashboard',
+  'db-connect',
+  'dev-status',
+  'form',
+  'forms',
+  'gcp',
+  'getAToken',
+  'groups',
+  'integration',
+  'KycAgent',
+  'leave',
+  'mobileUpload',
+  'onedrive',
+  'ProcureAgent',
+  'profile',
+  'reports',
+  'repositories',
+  'scratch-pad',
+  'search',
+  'settings',
+  'signUp',
+  'slack',
+  'tasks',
+  'upload-and-index',
+  'users',
+  'workflows',
+  'workspaces',
+])
+
+/**
+ * Where a page load should go instead of V6, for someone signed in to Classic only (Classic identity saved, no V6
+ * identity): the site root and Classic's own routes move under the Classic path, keeping query and hash, so old Classic
+ * links keep working once app.ezofis.com serves V6. Everyone else, and every V6 public page, gets null.
+ */
+export const getClassicRedirectTarget = (
+  location: Pick<Location, 'hash' | 'pathname' | 'search'>,
+  identity: unknown,
+) => {
+  if (!isClassicIdentity(identity)) return null
+
+  const classicPath = getClassicPath()
+  const { hash, pathname, search } = location
+  if (
+    pathname === classicPath ||
+    pathname.startsWith(`${classicPath}/`) ||
+    pathname === '/v5app' ||
+    pathname.startsWith('/v5app/')
+  ) {
+    return null
+  }
+
+  const root = pathname.split('/')[1] || ''
+  if (root && !CLASSIC_ROUTE_ROOTS.has(root)) return null
+
+  return `${classicPath}${pathname}${search}${hash}`
+}
+
+/** Sends a Classic-only session to Classic before V6 renders. True when the page is leaving. */
+export const redirectClassicSessionIfNeeded = () => {
+  if (!isClassicGatewayEnabled()) return false
+  const target = getClassicRedirectTarget(
+    globalThis.location,
+    getFromLocalStorage('identity'),
+  )
+  if (!target) return false
+  setClassicRuntimeCookie()
+  globalThis.location.replace(target)
   return true
 }
 

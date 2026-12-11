@@ -43,9 +43,13 @@ COPY --from=builder /app/dist /usr/share/nginx/html
 # names ending in _UPSTREAM (NGINX_ENVSUBST_FILTER), so the other $variables in the file are left alone. Each one needs a default
 # here: a name left unfilled would reach nginx as an unknown variable and stop it from starting.
 COPY nginx.conf /etc/nginx/templates/default.conf.template
+# V5_APP_UPSTREAM / V5_API_UPSTREAM: where Classic (V5) and its API live, proxied under /v5/ and /v5-api/. Use the V5 App
+# Service's own azurewebsites.net name, never app.ezofis.com (that name moves to V6).
 ENV API_UPSTREAM=api:5000 \
     AGENTS_UPSTREAM=agents:8000 \
     MCP_UPSTREAM=mcp:8100 \
+    V5_APP_UPSTREAM=ezprodapp.azurewebsites.net \
+    V5_API_UPSTREAM=api.ezofis.com \
     NGINX_ENVSUBST_FILTER=_UPSTREAM
 # The commit this image was built from, served at /version.txt. A deploy check reads it to confirm the new version is the one answering.
 ARG GIT_SHA=unknown

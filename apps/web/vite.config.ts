@@ -9,6 +9,9 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   assetsInclude: ['**/*.zip'],
+  build: {
+    sourcemap: true,
+  },
   plugins: [
     {
       name: 'playground-index',
@@ -85,47 +88,47 @@ export default defineConfig({
       '/css': {
         changeOrigin: true,
         secure: false,
-        target: 'https://app.ezofis.com',
+        target: 'https://ezprodapp.azurewebsites.net',
       },
       '/DocsEditor': {
         changeOrigin: true,
         secure: false,
-        target: 'https://app.ezofis.com',
+        target: 'https://ezprodapp.azurewebsites.net',
       },
       '/DocsMerge': {
         changeOrigin: true,
         secure: false,
-        target: 'https://app.ezofis.com',
+        target: 'https://ezprodapp.azurewebsites.net',
       },
       '/docsviewer': {
         changeOrigin: true,
         secure: false,
-        target: 'https://app.ezofis.com',
+        target: 'https://ezprodapp.azurewebsites.net',
       },
       '/fonts': {
         changeOrigin: true,
         secure: false,
-        target: 'https://app.ezofis.com',
+        target: 'https://ezprodapp.azurewebsites.net',
       },
       '/img': {
         changeOrigin: true,
         secure: false,
-        target: 'https://app.ezofis.com',
+        target: 'https://ezprodapp.azurewebsites.net',
       },
       '/js': {
         changeOrigin: true,
         secure: false,
-        target: 'https://app.ezofis.com',
+        target: 'https://ezprodapp.azurewebsites.net',
       },
       '/PDFViewer': {
         changeOrigin: true,
         secure: false,
-        target: 'https://app.ezofis.com',
+        target: 'https://ezprodapp.azurewebsites.net',
       },
       '/pdfviewer': {
         changeOrigin: true,
         secure: false,
-        target: 'https://app.ezofis.com',
+        target: 'https://ezprodapp.azurewebsites.net',
       },
       // Tailscale GPU OpenAI-compatible API (avoids browser CORS in dev)
       '/qwen-proxy': {
@@ -137,7 +140,7 @@ export default defineConfig({
       '/v5': {
         changeOrigin: true,
         secure: false,
-        target: 'https://app.ezofis.com',
+        target: 'https://ezprodapp.azurewebsites.net',
         rewrite: (path) => path.replace(/^\/v5/, '') || '/',
       },
       '/v5-api': {
@@ -149,12 +152,9 @@ export default defineConfig({
       '/v5viewer': {
         changeOrigin: true,
         secure: false,
-        target: 'https://app.ezofis.com',
+        target: 'https://ezprodapp.azurewebsites.net',
       },
     },
-  },
-  build: {
-    sourcemap: true,
   },
   test: {
     setupFiles: ['./src/test-utils/setup.ts'],
