@@ -15,6 +15,7 @@ import json
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from app.agent_builder.store.data_tables_repo import require_admin_for_new_links
 from app.agent_builder.store.repo import AgentBuilderRepository, NotFoundError, _j, _row, _rows
 
 SETTING_EVALUATION_GATE = "evaluation_gate"
@@ -130,6 +131,7 @@ class DraftRepository:
                 assert head_row is not None
                 if etag_of(head_row) != expected_etag:
                     raise StaleEtagError(etag_of(head_row))
+                require_admin_for_new_links(_doc(head_row["definition"]), new_definition, actor_role)
                 new_hash = hash_definition(new_definition)
                 if new_hash == head_row["content_hash"]:
                     await self._audit(conn, agent_id, action="save", section=section, actor=actor, actor_role=actor_role, outcome="unchanged",

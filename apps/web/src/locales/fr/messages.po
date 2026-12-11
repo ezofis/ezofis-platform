@@ -32612,6 +32612,50 @@ msgstr "Les détails que cet agent renvoie. « Consignes pour l’agent » indiq
 msgid "Or paste a list from your spreadsheet: field name, type, agent guidance."
 msgstr "Ou collez une liste depuis votre feuille de calcul : nom du champ, type, consignes pour l’agent."
 
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Dynamic"
+msgstr "Dynamique"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Dynamic: a shared table from Settings that people and systems keep up to date."
+msgstr "Dynamique : un tableau partagé des Paramètres, tenu à jour par des personnes et des systèmes."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Table from Settings"
+msgstr "Tableau des Paramètres"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Changes to the rows reach every agent that uses the table at once, without publishing."
+msgstr "Les modifications des lignes atteignent aussitôt chaque agent qui utilise le tableau, sans publication."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Create or edit tables in Settings"
+msgstr "Créer ou modifier des tableaux dans les Paramètres"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "The table could not be added."
+msgstr "Le tableau n’a pas pu être ajouté."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Add table"
+msgstr "Ajouter le tableau"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "No longer in Settings"
+msgstr "N’est plus dans les Paramètres"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Columns: {columns}"
+msgstr "Colonnes : {columns}"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "The agent reads the rows as they are now in Settings. It calls this table {name}."
+msgstr "L’agent lit les lignes telles qu’elles sont dans les Paramètres. Il appelle ce tableau {name}."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Remove from agent"
+msgstr "Retirer de l’agent"
+
 #: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
 msgid "In use: {locked}"
 msgstr "Utilisé : {locked}"

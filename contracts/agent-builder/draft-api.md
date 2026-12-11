@@ -10,6 +10,8 @@ What the node panel (and later the Agents area) uses to read an agent's definiti
 
 `GET .../draft/sections/limits` answers `{level, token_budget, levels: [{level, token_budget, allowed}]}`; `level` is `standard`, `large`, `very_large`, `custom` or `none`. `PUT` takes `value: {level}` and writes `model.params.token_budget`. A level above the server's `agent_builder_max_reading_level` (default `large`) is refused (422 `invalid`).
 
+`GET .../draft/sections/data_tables` answers the shared tables of Settings > Tables the agent reads: `[{name, table_id, description, title, missing, columns}]`. `PUT` takes `[{name, table_id, description?}]` (an empty list unlinks all); the `find_rows` tool is added or removed with it. Adding a link needs an administrator, on every write path, because Settings > Tables limits who sees a table.
+
 ## 1. Decisions this implements (Seth, 2026-11-16)
 * **Edits are agent-wide for the tenant** (one definition per tenant). The panel shows `used_by` (how many workflows have an Agent node on this agent) before Save. A **node-only** note stays the node setting `inputs.nodeNote` / `overrides.node_note` (1000 characters, appended to the instructions, recorded in the run); it is **not** part of this API.
 * **Instructions, skills and rules are typed data**: there is no "publish data" step. Price books and rule books are document uploads (resource revisions); not here.

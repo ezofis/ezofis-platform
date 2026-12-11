@@ -32612,6 +32612,50 @@ msgstr "Butiran yang diberikan oleh ejen ini. \"Panduan ejen\" memberitahu ejen 
 msgid "Or paste a list from your spreadsheet: field name, type, agent guidance."
 msgstr "Atau tampal senarai daripada hamparan anda: nama medan, jenis, panduan ejen."
 
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Dynamic"
+msgstr "Dinamik"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Dynamic: a shared table from Settings that people and systems keep up to date."
+msgstr "Dinamik: jadual kongsi daripada Tetapan yang dikemas kini oleh orang dan sistem."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Table from Settings"
+msgstr "Jadual daripada Tetapan"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Changes to the rows reach every agent that uses the table at once, without publishing."
+msgstr "Perubahan pada baris terus sampai kepada setiap ejen yang menggunakan jadual, tanpa penerbitan."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Create or edit tables in Settings"
+msgstr "Cipta atau sunting jadual dalam Tetapan"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "The table could not be added."
+msgstr "Jadual tidak dapat ditambah."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Add table"
+msgstr "Tambah jadual"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "No longer in Settings"
+msgstr "Tiada lagi dalam Tetapan"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Columns: {columns}"
+msgstr "Lajur: {columns}"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "The agent reads the rows as they are now in Settings. It calls this table {name}."
+msgstr "Ejen membaca baris seperti yang ada dalam Tetapan sekarang. Ia memanggil jadual ini {name}."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Remove from agent"
+msgstr "Buang daripada ejen"
+
 #: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
 msgid "In use: {locked}"
 msgstr "Digunakan: {locked}"

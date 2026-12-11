@@ -32612,6 +32612,50 @@ msgstr "التفاصيل التي يعيدها هذا الوكيل. تخبر \"�
 msgid "Or paste a list from your spreadsheet: field name, type, agent guidance."
 msgstr "أو الصق قائمة من جدول البيانات: اسم الحقل، النوع، إرشادات الوكيل."
 
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Dynamic"
+msgstr "ديناميكي"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Dynamic: a shared table from Settings that people and systems keep up to date."
+msgstr "ديناميكي: جدول مشترك من الإعدادات يحدّثه الأشخاص والأنظمة."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Table from Settings"
+msgstr "جدول من الإعدادات"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Changes to the rows reach every agent that uses the table at once, without publishing."
+msgstr "تصل تغييرات الصفوف فورًا إلى كل وكيل يستخدم الجدول، دون نشر."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Create or edit tables in Settings"
+msgstr "إنشاء الجداول أو تعديلها في الإعدادات"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "The table could not be added."
+msgstr "تعذرت إضافة الجدول."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Add table"
+msgstr "إضافة الجدول"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "No longer in Settings"
+msgstr "لم يعد في الإعدادات"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Columns: {columns}"
+msgstr "الأعمدة: {columns}"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "The agent reads the rows as they are now in Settings. It calls this table {name}."
+msgstr "يقرأ الوكيل الصفوف كما هي الآن في الإعدادات. ويسمّي هذا الجدول {name}."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Remove from agent"
+msgstr "إزالة من الوكيل"
+
 #: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
 msgid "In use: {locked}"
 msgstr "قيد الاستخدام: {locked}"

@@ -32618,6 +32618,50 @@ msgstr "The details this agent gives back. \"Agent guidance\" tells the agent wh
 msgid "Or paste a list from your spreadsheet: field name, type, agent guidance."
 msgstr "Or paste a list from your spreadsheet: field name, type, agent guidance."
 
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Dynamic"
+msgstr "Dynamic"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Dynamic: a shared table from Settings that people and systems keep up to date."
+msgstr "Dynamic: a shared table from Settings that people and systems keep up to date."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Table from Settings"
+msgstr "Table from Settings"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Changes to the rows reach every agent that uses the table at once, without publishing."
+msgstr "Changes to the rows reach every agent that uses the table at once, without publishing."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Create or edit tables in Settings"
+msgstr "Create or edit tables in Settings"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "The table could not be added."
+msgstr "The table could not be added."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Add table"
+msgstr "Add table"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "No longer in Settings"
+msgstr "No longer in Settings"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Columns: {columns}"
+msgstr "Columns: {columns}"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "The agent reads the rows as they are now in Settings. It calls this table {name}."
+msgstr "The agent reads the rows as they are now in Settings. It calls this table {name}."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Remove from agent"
+msgstr "Remove from agent"
+
 #: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
 msgid "In use: {locked}"
 msgstr "In use: {locked}"

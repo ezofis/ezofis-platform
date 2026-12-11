@@ -38,8 +38,8 @@ logger = logging.getLogger("orchestrator.agent_builder")
 
 router = APIRouter(prefix="/internal/agent-builder", tags=["agent-builder-drafts"], dependencies=[Depends(require_key)])
 
-READ_SECTIONS = ("instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records", "limits", "starter_update", "chat")
-WRITE_SECTIONS = ("instructions", "skills", "rules", "checks", "formula_tools", "output", "limits", "starter_update", "chat")
+READ_SECTIONS = ("instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records", "data_tables", "limits", "starter_update", "chat")
+WRITE_SECTIONS = ("instructions", "skills", "rules", "checks", "formula_tools", "output", "data_tables", "limits", "starter_update", "chat")
 # "Reading limit": the token budget of one run, offered as named levels (smallest first). The highest a save may pick is the server's
 # ``agent_builder_max_reading_level``.
 READING_LEVELS = {"standard": 120_000, "large": 300_000, "very_large": 600_000}
@@ -224,6 +224,17 @@ async def section_value(repo: Any, version: dict[str, Any], section: str) -> Any
     if section == "records":  # the master forms the agent reads (find_record); a workflow step may point each at its own form
         return [{"name": r["name"], "description": r.get("description") or "", "form": r.get("form"), "form_id": r.get("form_id"),
                  "optional": bool(r.get("optional"))} for r in (raw.get("records") or [])]
+    if section == "data_tables":  # shared tables of Settings > Tables the agent reads (find_rows)
+        from app.agent_builder.store.data_tables_repo import DataTablesRepository
+
+        shared = DataTablesRepository(repo)
+        out = []
+        for link in raw.get("data_tables") or []:
+            table = await shared.table(link["table_id"])
+            out.append({"name": link["name"], "table_id": link["table_id"], "description": link.get("description") or "",
+                        "title": table["name"] if table else None, "missing": table is None,
+                        "columns": [c["label"] for c in table["columns"]] if table else []})
+        return out
     if section == "tools":
         return {"enabled": list(d.tools), "required": list(d.required_tools)}
     if section == "formula_tools":  # user-defined formula tools (P4-6a), saved as a whole list; per-tool routes live in formula_api.py
@@ -313,6 +324,14 @@ def build_candidate(head_definition: dict[str, Any], section: str, value: Any) -
         if raw.get("kind") != "chat" or not isinstance(n, int) or isinstance(n, bool) or not 0 <= n <= 10:
             raise _refuse(422, "invalid", issues=[_issue("chat.max_follow_ups", "a chat agent takes 0 to 10 follow-up questions")])
         raw["chat"] = {"max_follow_ups": n}
+    elif section == "data_tables":
+        items = value if isinstance(value, list) and all(isinstance(x, dict) and set(x) <= {"name", "table_id", "description"} for x in value) else None
+        if items is None:
+            raise _refuse(422, "invalid", issues=[_issue("data_tables", "give a list of {name, table_id, description}")])
+        raw["data_tables"] = items or None
+        tools = [t for t in (raw.get("tools") or ["submit_output"]) if t != "find_rows"]
+        raw["tools"] = [*tools, "find_rows"] if items else tools
+        raw["required_tools"] = [t for t in (raw.get("required_tools") or []) if items or t != "find_rows"]
     elif section == "checks":  # the Checks editor (P4-4): checks_model.prepare_save recompiles builder checks and runs the import's static checks
         from app.agent_builder.checks_model import prepare_save
 
@@ -579,6 +598,13 @@ async def commit_candidate(repo: Any, agent: dict[str, Any], candidate: dict[str
         found = await check_connector_tools(repo, load_definition(candidate), secrets)
         if found:
             raise _refuse(422, "invalid", issues=[_issue(i.path, observability.clip(i.message, 300)) for i in found][:30])
+    if section == "data_tables":
+        from app.agent_builder.store.data_tables_repo import DataTablesRepository
+
+        shared = DataTablesRepository(repo)
+        missing = [t["name"] for t in (candidate.get("data_tables") or []) if await shared.table(t["table_id"]) is None]
+        if missing:
+            raise _refuse(422, "invalid", issues=[_issue("data_tables", f"there is no table in Settings > Tables for: {', '.join(missing)}")])
     drafts = DraftRepository(repo)
     mode = await save_mode(repo, agent)
     require_expected_mode(actor, mode)

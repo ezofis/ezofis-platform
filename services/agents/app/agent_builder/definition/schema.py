@@ -28,6 +28,7 @@ BUILTIN_TOOLS = frozenset(
         "search_table",
         "derive_variant",
         "find_record",
+        "find_rows",
         "search_tickets",
         "search_rules",
         "get_rule",
@@ -112,6 +113,25 @@ class ResourceRef(_Strict):
 
 MAX_RECORD_SOURCES = 10
 RECORD_SOURCE_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+
+
+MAX_DATA_TABLES = 10
+
+
+class DataTableLink(_Strict):
+    """A shared table of Settings > Tables the agent reads with ``find_rows`` ("Dynamic" table). The rows stay there; only the link is
+    part of the agent version."""
+
+    name: str = Field(min_length=1)  # what the model passes as ``table``
+    table_id: str = Field(min_length=1, max_length=40)
+    description: str = ""
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        if not RECORD_SOURCE_NAME_RE.match(v):
+            raise ValueError("must be lowercase letters, digits and '_', starting with a letter (at most 40 characters)")
+        return v
 
 
 class RecordSource(_Strict):
@@ -372,6 +392,8 @@ class AgentDefinition(_Strict):
     agent_tools: Optional[list[AgentTool]] = Field(None, max_length=MAX_AGENT_TOOLS)
     # Master forms ``find_record`` may read. None (not an empty list) when unused, so older definitions keep their content hash.
     records: Optional[list[RecordSource]] = Field(None, max_length=MAX_RECORD_SOURCES)
+    # Shared tables ``find_rows`` may read. None when unused (content hash, as ``records``).
+    data_tables: Optional[list[DataTableLink]] = Field(None, max_length=MAX_DATA_TABLES)
     # Earlier tickets ``search_tickets`` may search. None when unused (content hash, as ``records``).
     tickets: Optional[list[TicketSource]] = Field(None, max_length=MAX_TICKET_SOURCES)
     inputs: Inputs = Field(default_factory=Inputs)
@@ -477,6 +499,13 @@ class AgentDefinition(_Strict):
             problems.append("the 'find_record' tool needs at least one entry in 'records' (the master forms it may read)")
         if self.records and "find_record" not in self.tools:
             problems.append("'records' are read by the 'find_record' tool; add it to tools")
+        if self.data_tables is not None and not self.data_tables:
+            self.data_tables = None
+        dupes("table name", [t.name for t in (self.data_tables or [])] + [r.name for r in self.resources])
+        if "find_rows" in self.tools and not self.data_tables:
+            problems.append("the 'find_rows' tool needs at least one entry in 'data_tables' (the shared tables it may read)")
+        if self.data_tables and "find_rows" not in self.tools:
+            problems.append("'data_tables' are read by the 'find_rows' tool; add it to tools")
         if self.tickets is not None and not self.tickets:
             self.tickets = None
         dupes("ticket source name", [t.name for t in (self.tickets or [])])

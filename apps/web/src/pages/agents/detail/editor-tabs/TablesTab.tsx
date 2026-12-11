@@ -1,4 +1,9 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  changeAgentDataTables,
+  getAgentDataTables,
+  tableLinkName,
+} from '@/api/v6/agentDataTables'
 import { agentEvaluationKeys } from '@/api/v6/agentEvaluation'
 import { readinessKey } from '@/api/v6/agentReadiness'
 import AgentTablesEditor from '@/pages/workflows/components/settings/common/AgentTablesEditor'
@@ -22,11 +27,43 @@ export default function TablesTab({ slug }: AgentTabProps) {
     ])
       void client.invalidateQueries({ queryKey })
   }
+  const sharedKey = ['agent-data-tables', slug]
+  const shared = useQuery({
+    queryKey: sharedKey,
+    queryFn: () => getAgentDataTables(slug),
+  })
+  const saveShared = async (
+    change: Parameters<typeof changeAgentDataTables>[1],
+  ) => {
+    await changeAgentDataTables(slug, change)
+    await client.invalidateQueries({ queryKey: sharedKey })
+    refreshAgent()
+  }
   return (
     <AgentTablesEditor
       disabledReason={disabledReason}
       slug={slug}
       status={status}
+      dynamic={{
+        tables: shared.data?.tables ?? [],
+        link: (table) =>
+          saveShared((now) => [
+            ...now,
+            {
+              columns: [],
+              description: table.name,
+              missing: false,
+              name: tableLinkName(
+                table.name,
+                now.map((x) => x.name),
+              ),
+              tableId: table.id,
+              title: table.name,
+            },
+          ]),
+        unlink: (name) =>
+          saveShared((now) => now.filter((x) => x.name !== name)),
+      }}
       fields={{
         groups: fields.groups,
         taken: fields.taken,
