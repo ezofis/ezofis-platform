@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import fileApi from '@/api/file/file'
 
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg']
@@ -30,7 +31,7 @@ type Props = {
 
 /**
  * Small image preview for a file upload field (field setting
- * "Show image thumbnails"); hovering shows a larger preview. Falls back to the
+ * "Show image thumbnails"); hovering shows a large preview in the middle of the screen. Falls back to the
  * file icon while loading or when the image can't be read.
  */
 const ImageFileThumb = ({
@@ -41,6 +42,7 @@ const ImageFileThumb = ({
   repositoryId,
 }: Props) => {
   const [url, setUrl] = useState<string | null>(null)
+  const [hovered, setHovered] = useState(false)
 
   useEffect(() => {
     if (!localFile) return
@@ -69,15 +71,34 @@ const ImageFileThumb = ({
 
   if (!url) return <>{fallback}</>
   return (
-    <div className='group relative size-8 shrink-0'>
+    <div
+      className='relative size-8 shrink-0'
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
       <img
         alt={name}
-        className='animate-in fade-in size-8 rounded-lg border border-gray-3 object-cover'
+        className='animate-in fade-in size-8 cursor-zoom-in rounded-lg border border-gray-3 object-cover'
         src={url}
       />
-      <div className='pointer-events-none absolute top-0 left-10 z-30 hidden rounded-lg border border-gray-3 bg-surface p-1 shadow-md group-hover:block'>
-        <img alt={name} className='max-h-64 max-w-64 rounded-md' src={url} />
-      </div>
+      {/* Large preview in the middle of the screen, outside the form's scroll
+          box so nothing clips it. */}
+      {hovered &&
+        createPortal(
+          <div className='pointer-events-none fixed inset-0 z-[1000] flex items-center justify-center bg-black/30 p-6'>
+            <div className='animate-in fade-in zoom-in-95 rounded-xl border border-gray-3 bg-surface p-2 shadow-xl'>
+              <img
+                alt={name}
+                className='max-h-[80vh] max-w-[80vw] min-w-80 rounded-lg object-contain'
+                src={url}
+              />
+              <p className='truncate px-1 pt-1.5 text-xs text-gray-11'>
+                {name}
+              </p>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }
