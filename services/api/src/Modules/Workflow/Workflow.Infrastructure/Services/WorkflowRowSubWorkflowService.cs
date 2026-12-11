@@ -10,7 +10,9 @@ namespace SaaSApp.Workflow.Infrastructure.Services;
 /// <inheritdoc cref="IWorkflowRowSubWorkflowService"/>
 /// <remarks>
 /// Setting on the block (all ids, nothing hardcoded):
-/// <c>rowSubWorkflow = { enabled, subWorkflowId, tableFieldId, conditionColumnId?, conditionValue?, keyColumnId? }</c>.
+/// <c>rowSubWorkflow = { enabled, subWorkflowId, fieldId (older: tableFieldId), conditionColumnId?, conditionValue?, keyColumnId? }</c>.
+/// A table field starts one sub-request per matching row; any other field starts one sub-request per
+/// request once its value matches <c>conditionValue</c> (empty = any value).
 /// The sub-request's fields are filled from fields with the same label; its table with the same label
 /// as the source table gets only the matching row (columns matched by name). The row key (the key
 /// column's value, else the row's own <c>_rowId</c>) is stored on the link in
@@ -87,15 +89,16 @@ public sealed class WorkflowRowSubWorkflowService : IWorkflowRowSubWorkflowServi
                 errors.Add("No sub-workflow is chosen.");
                 continue;
             }
-            var tableFieldId = Str(setting, "tableFieldId");
-            var mainTable = mainFields.FirstOrDefault(f => Str(f, "id") == tableFieldId);
-            if (mainTable is null)
+            // fieldId: any field; tableFieldId is the older name (tables only).
+            var fieldId = Str(setting, "fieldId") ?? Str(setting, "tableFieldId");
+            var mainField = mainFields.FirstOrDefault(f => Str(f, "id") == fieldId);
+            if (mainField is null)
             {
-                errors.Add("The chosen table is not on the request form.");
+                errors.Add("The chosen field is not on the request form.");
                 continue;
             }
-            if (!values.TryGetValue(tableFieldId!, out var tableRaw))
-                continue; // table left empty: nothing to start
+            if (!values.TryGetValue(fieldId!, out var fieldRaw) || string.IsNullOrWhiteSpace(fieldRaw))
+                continue; // field left empty: nothing to start
 
             var subWorkflow = await _workflows.GetByIdAsync(subWorkflowId, cancellationToken);
             if (subWorkflow is null || string.IsNullOrWhiteSpace(subWorkflow.FormId))
@@ -104,22 +107,34 @@ public sealed class WorkflowRowSubWorkflowService : IWorkflowRowSubWorkflowServi
                 continue;
             }
             var subFields = Fields(await _formJsons.GetFormJsonAsync(subWorkflow.FormId, cancellationToken));
+            var conditionValue = Str(setting, "conditionValue")?.Trim();
+
+            if (!IsTable(mainField))
+            {
+                // A plain field: one sub-request per request, once the field's value matches.
+                if (!Matches(FieldText(fieldRaw), conditionValue))
+                    continue;
+                var outcome = await StartOnceAsync(tenantId, userId, workflowId, processId, subWorkflowId, "field:" + fieldId,
+                    BuildSubFormData(mainFields, values, null, null, subFields, setting), errors, cancellationToken);
+                if (outcome == true) started++;
+                else if (outcome == false) skipped++;
+                continue;
+            }
 
             JsonArray rows;
-            try { rows = JsonNode.Parse(tableRaw) as JsonArray ?? []; }
+            try { rows = JsonNode.Parse(fieldRaw) as JsonArray ?? []; }
             catch { continue; }
 
             var conditionColumn = Str(setting, "conditionColumnId");
-            var conditionValue = Str(setting, "conditionValue")?.Trim();
             var keyColumn = Str(setting, "keyColumnId");
-            var mainCols = Columns(mainTable);
+            var mainCols = Columns(mainField);
 
             var rowNumber = 0;
             foreach (var row in rows.OfType<JsonObject>())
             {
                 rowNumber++;
                 if (!string.IsNullOrWhiteSpace(conditionColumn)
-                    && !string.Equals(CellText(Cell(row, mainCols, conditionColumn)), conditionValue, StringComparison.OrdinalIgnoreCase))
+                    && !Matches(CellText(Cell(row, mainCols, conditionColumn)), conditionValue))
                     continue;
 
                 // Key: key column value, else the row id, else the row's position in the table.
@@ -132,41 +147,77 @@ public sealed class WorkflowRowSubWorkflowService : IWorkflowRowSubWorkflowServi
                     continue;
                 }
 
-                try
-                {
-                    if (await RowStartedAsync(tenantId, processId, subWorkflowId, rowKey, cancellationToken))
-                    {
-                        skipped++;
-                        continue;
-                    }
-
-                    var formData = BuildSubFormData(mainFields, values, mainTable, row, subFields, setting);
-                    var result = await _mediator.Send(new StartWorkflowCommand(subWorkflowId, FormDataFields: formData), cancellationToken);
-                    await _subProcesses.LinkAsync(tenantId, userId,
-                        new WorkflowSubProcessLinkDto(workflowId, processId, subWorkflowId, result.InstanceId), cancellationToken);
-                    await SetRowKeyAsync(tenantId, result.InstanceId, rowKey, cancellationToken);
-                    started++;
-                }
-                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
-                {
-                    _logger.LogWarning(ex, "Row sub-workflow start failed for process {ProcessId}, row {RowKey}", processId, rowKey);
-                    errors.Add(ex.Message);
-                }
+                var outcome = await StartOnceAsync(tenantId, userId, workflowId, processId, subWorkflowId, rowKey,
+                    BuildSubFormData(mainFields, values, mainField, row, subFields, setting), errors, cancellationToken);
+                if (outcome == true) started++;
+                else if (outcome == false) skipped++;
             }
         }
 
         return new WorkflowRowSubWorkflowResult(started, skipped, errors);
     }
 
-    /// <summary>Sub-request form data: same-label fields copied; the target table gets only this row.</summary>
+    /// <summary>
+    /// Starts the sub-request for <paramref name="key"/> unless one was already started for it.
+    /// True = started, false = already there, null = failed (the reason is added to <paramref name="errors"/>).
+    /// </summary>
+    private async Task<bool?> StartOnceAsync(
+        Guid tenantId, Guid userId, Guid workflowId, Guid processId, Guid subWorkflowId, string key,
+        Dictionary<string, string> formData, List<string> errors, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (await RowStartedAsync(tenantId, processId, subWorkflowId, key, cancellationToken))
+                return false;
+
+            var result = await _mediator.Send(new StartWorkflowCommand(subWorkflowId, FormDataFields: formData), cancellationToken);
+            await _subProcesses.LinkAsync(tenantId, userId,
+                new WorkflowSubProcessLinkDto(workflowId, processId, subWorkflowId, result.InstanceId), cancellationToken);
+            await SetRowKeyAsync(tenantId, result.InstanceId, key, cancellationToken);
+            return true;
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "Sub-workflow start failed for process {ProcessId}, key {Key}", processId, key);
+            errors.Add(ex.Message);
+            return null;
+        }
+    }
+
+    private static bool IsTable(JsonObject field) =>
+        Str(field, "type")?.ToUpperInvariant() is "TABLE" or "DYNAMIC_TABLE";
+
+    /// <summary>
+    /// Empty expected value = the value just has to be filled in. Otherwise it must equal the value, or one
+    /// of its parts for a multi-value field (comma-separated), case ignored.
+    /// </summary>
+    private static bool Matches(string? actual, string? expected)
+    {
+        if (string.IsNullOrWhiteSpace(actual)) return false;
+        if (string.IsNullOrWhiteSpace(expected)) return true;
+        var value = actual.Trim();
+        return string.Equals(value, expected, StringComparison.OrdinalIgnoreCase)
+            || value.Split(',').Any(part => string.Equals(part.Trim(), expected, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>A saved field value as text: plain text as is; JSON (select options, lists) read like a cell.</summary>
+    private static string? FieldText(string raw)
+    {
+        var text = raw.Trim();
+        if (text.Length == 0 || (text[0] != '[' && text[0] != '{' && text[0] != '"')) return text;
+        try { return CellText(JsonNode.Parse(text)); }
+        catch { return text; }
+    }
+
+    /// <summary>Sub-request form data: same-label fields copied; the target table gets only this row (none for a plain field).</summary>
     private static Dictionary<string, string> BuildSubFormData(
         List<JsonObject> mainFields, IReadOnlyDictionary<string, string> values,
-        JsonObject mainTable, JsonObject row, List<JsonObject> subFields, JsonObject setting)
+        JsonObject? mainTable, JsonObject? row, List<JsonObject> subFields, JsonObject setting)
     {
         // Target table: subTableFieldId, else the same-label table, else the only table on the sub form.
         var subTables = subFields.Where(f => Str(f, "type")?.ToUpperInvariant() is "TABLE" or "DYNAMIC_TABLE").ToList();
         var targetId = Str(setting, "subTableFieldId");
-        var target = subTables.FirstOrDefault(f => !string.IsNullOrWhiteSpace(targetId) && Str(f, "id") == targetId)
+        var target = mainTable is null ? null : subTables.FirstOrDefault(f => !string.IsNullOrWhiteSpace(targetId) && Str(f, "id") == targetId)
             ?? subTables.FirstOrDefault(f => string.Equals(Str(f, "label")?.Trim(), Str(mainTable, "label")?.Trim(), StringComparison.OrdinalIgnoreCase))
             ?? (subTables.Count == 1 ? subTables[0] : null);
         // columnMap: { subColumnId: mainColumnId } for columns whose names differ.
@@ -182,7 +233,7 @@ public sealed class WorkflowRowSubWorkflowService : IWorkflowRowSubWorkflowServi
             var label = Str(sub, "label")?.Trim();
             var subId = Str(sub, "id");
             if (string.IsNullOrWhiteSpace(label) || string.IsNullOrWhiteSpace(subId)) continue;
-            if (target is not null && ReferenceEquals(sub, target))
+            if (target is not null && mainTable is not null && row is not null && ReferenceEquals(sub, target))
             {
                 var mainCols = Columns(mainTable);
                 var subRow = new JsonObject();

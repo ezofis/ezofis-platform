@@ -64,7 +64,9 @@ import RequestNumberPreview from './manual-user/RequestNumberPreview'
 import SecurityTab from './manual-user/SecurityTab'
 import StartEmailCard from './manual-user/StartEmailCard'
 import StartSourceCard from './manual-user/StartSourceCard'
-import WorkflowInitiatorTab from './manual-user/WorkflowInitiatorTab'
+import WorkflowInitiatorTab, {
+  type SourceFieldOption,
+} from './manual-user/WorkflowInitiatorTab'
 
 // Layout-only fields hold no value, so they can never name an assignee.
 const DISPLAY_ONLY_TYPES = new Set(['DIVIDER', 'HEADING', 'LABEL', 'PARAGRAPH'])
@@ -161,9 +163,10 @@ export default function ManualUserSettingsPanel({
   const [fieldOptions, setFieldOptions] = useState<Option[]>([])
   const previewOn = useSamplePreviewOn()
   const workflowId = useWorkflowStore((s) => s.workflowId)
-  // Table fields and their columns, for "Start a sub-workflow for each row".
-  const [tableOptions, setTableOptions] = useState<
-    (Option & { columns: Option[] })[]
+  // Fields that hold a value (tables with their columns), for "Start a
+  // sub-workflow from a field".
+  const [sourceFieldOptions, setSourceFieldOptions] = useState<
+    SourceFieldOption[]
   >([])
   // Form panels (sections) and their fields, so Security rules can pick a whole panel.
   const [panelOptions, setPanelOptions] = useState<PanelOption[]>([])
@@ -194,7 +197,7 @@ export default function ManualUserSettingsPanel({
         const panelList: PanelOption[] = []
         const emailOptions: Option[] = []
         const noEmailOptionIds: string[] = []
-        const tables: (Option & { columns: Option[] })[] = []
+        const sources: SourceFieldOption[] = []
         panels.forEach((panel: any, panelIndex: number) => {
           const fieldIds: string[] = []
           ;(panel?.fields || []).forEach((field: any) => {
@@ -207,15 +210,24 @@ export default function ManualUserSettingsPanel({
               name: field.label || field.type,
             }
             options.push(option)
-            if (['TABLE', 'DYNAMIC_TABLE'].includes(String(field.type))) {
-              tables.push({
+            const isTable = ['TABLE', 'DYNAMIC_TABLE'].includes(
+              String(field.type),
+            )
+            if (
+              isTable ||
+              !DISPLAY_ONLY_TYPES.has(String(field.type || '').toUpperCase())
+            ) {
+              sources.push({
                 ...option,
-                columns: (field.settings?.specific?.tableColumns || []).map(
-                  (c: any) => ({
-                    id: String(c.id),
-                    name: c.name || c.label || c.id,
-                  }),
-                ),
+                columns: isTable
+                  ? (field.settings?.specific?.tableColumns || []).map(
+                      (c: any) => ({
+                        id: String(c.id),
+                        name: c.name || c.label || c.id,
+                      }),
+                    )
+                  : [],
+                isTable,
               })
             }
             // Dynamic User lists every field that holds a value, hidden ones
@@ -238,7 +250,7 @@ export default function ManualUserSettingsPanel({
         })
         if (!cancelled) {
           setFieldOptions(options)
-          setTableOptions(tables)
+          setSourceFieldOptions(sources)
           setPanelOptions(panelList)
           setEmailFieldOptions(emailOptions)
           setNoEmailOptionFieldIds(noEmailOptionIds)
@@ -481,7 +493,7 @@ export default function ManualUserSettingsPanel({
   const workflowInitiatorTab = (
     <WorkflowInitiatorTab
       nodeData={nodeData}
-      tableOptions={tableOptions}
+      sourceFieldOptions={sourceFieldOptions}
       updateNodeData={updateNodeData}
     />
   )
