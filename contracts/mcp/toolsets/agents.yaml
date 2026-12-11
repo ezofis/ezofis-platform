@@ -373,6 +373,9 @@ routes:
   - route: POST /api/agent-builder/test-files
     include: false
     reason: Multipart; sample files come through upload sessions instead (file_upload_finish with target agent_test_file; design 8, closes G-08)
+  - route: POST /api/agent-builder/agents/{slug}/data/documents
+    include: false
+    reason: Multipart upload from the Skills tab; an agent's documents are read through `agent_documents_list` / `agent_document_get`, and uploading through MCP needs an upload-session purpose first (G-10)
   - route: POST /api/agent-builder/test-runs
     include: true
     public: false
