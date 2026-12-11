@@ -110,9 +110,18 @@ export default function PoSetupFlowPage({ onClose }: Props) {
   const [isLoadingDemoData, setIsLoadingDemoData] = useState(false)
   // Demo data is a Sandbox thing: the App goes straight to uploading the file.
   const isSandbox = useSandboxStore((s) => s.status?.environment === 'sandbox')
+  // Picked for the person in the App only; if the Sandbox status arrives after
+  // that, the choice is given back so the Sandbox starts with nothing picked.
+  const autoPickedRef = useRef(false)
   useEffect(() => {
-    if (!isSandbox && masterDataChoice === null) setMasterDataChoice('file')
-  }, [isSandbox, masterDataChoice])
+    if (!isSandbox && masterDataChoice === null) {
+      autoPickedRef.current = true
+      setMasterDataChoice('file')
+    } else if (isSandbox && autoPickedRef.current) {
+      autoPickedRef.current = false
+      if (uploadState === 'idle') setMasterDataChoice(null)
+    }
+  }, [isSandbox, masterDataChoice, uploadState])
   // TODO: replace with a real check against the PO master API
   // (e.g. GET /po-master/count) once the endpoint exists. Assuming records
   // already exist is the safer default until that lands.
