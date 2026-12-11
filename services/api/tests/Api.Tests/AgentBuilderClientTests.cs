@@ -27,6 +27,25 @@ public class AgentBuilderClientTests
     }
 
     [Fact]
+    public async Task ATenantAdministrator_IsFlagged_ButStillSentAsATenantUser()
+    {
+        var handler = new StubHandler();
+        await RealClient(handler).SendAsync(
+            new AgentBuilderCaller(Tenant, UserId.ToString("D"), false, new[] { "view" }, "corr-1", IsTenantAdmin: true), HttpMethod.Get, "agents", null, default);
+        var h = handler.Request!.Headers;
+        Assert.Equal("tenant_user", h.GetValues("X-Actor-Role").Single());
+        Assert.Equal("true", h.GetValues("X-Actor-Tenant-Admin").Single());
+    }
+
+    [Fact]
+    public async Task AnOrdinaryUser_IsNeverFlaggedAsAdministrator()
+    {
+        var handler = new StubHandler();
+        await RealClient(handler).SendAsync(Caller(false, "view"), HttpMethod.Get, "agents", null, default);
+        Assert.False(handler.Request!.Headers.Contains("X-Actor-Tenant-Admin"));
+    }
+
+    [Fact]
     public async Task UnknownActionsInTheCallerAreNeverSent()
     {
         var handler = new StubHandler();

@@ -48,7 +48,7 @@ class FakeDrafts:
     async def get_setting(self, key):
         return FakeDrafts.settings.get(key)
 
-    async def save(self, agent_id, new_definition, *, expected_etag, actor, actor_role, section, note, publish, publish_issues=None):
+    async def save(self, agent_id, new_definition, *, expected_etag, actor, actor_role, section, note, publish, publish_issues=None, may_link=False):
         head = self.repo.head
         if etag_of(head) != expected_etag:
             raise draft_repo.StaleEtagError(etag_of(head))

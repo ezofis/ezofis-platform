@@ -102,6 +102,9 @@ public sealed class AgentBuilderClient : IAgentBuilderClient
         request.Headers.Add("X-Actor", caller.UserId);
         request.Headers.Add("X-Actor-Role", RoleHeader(caller));
         request.Headers.Add("X-Actor-Perms", PermsHeader(caller));
+        // Lets the agents service accept a table link from an administrator of this tenant. It is not a role: no route opens because of it.
+        if (caller.IsTenantAdmin && !caller.IsStaff && !caller.AsEngine)
+            request.Headers.Add("X-Actor-Tenant-Admin", "true");
         if (!string.IsNullOrWhiteSpace(caller.CorrelationId))
             request.Headers.Add("X-Correlation-ID", caller.CorrelationId);
         foreach (var (name, value) in headers ?? new Dictionary<string, string>())

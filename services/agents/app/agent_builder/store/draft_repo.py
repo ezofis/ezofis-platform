@@ -110,7 +110,7 @@ class DraftRepository:
 
     async def save(
         self, agent_id: str, new_definition: dict[str, Any], *, expected_etag: str, actor: str, actor_role: str, section: str,
-        note: Optional[str], publish: bool, publish_issues: Optional[list[str]] = None,
+        note: Optional[str], publish: bool, publish_issues: Optional[list[str]] = None, may_link: bool = False,
     ) -> dict[str, Any]:
         """Store ``new_definition`` (already validated, ``version`` unset) as the agent's next version.
 
@@ -131,7 +131,7 @@ class DraftRepository:
                 assert head_row is not None
                 if etag_of(head_row) != expected_etag:
                     raise StaleEtagError(etag_of(head_row))
-                require_admin_for_new_links(_doc(head_row["definition"]), new_definition, actor_role)
+                require_admin_for_new_links(_doc(head_row["definition"]), new_definition, "tenant_admin" if may_link else actor_role)
                 new_hash = hash_definition(new_definition)
                 if new_hash == head_row["content_hash"]:
                     await self._audit(conn, agent_id, action="save", section=section, actor=actor, actor_role=actor_role, outcome="unchanged",
