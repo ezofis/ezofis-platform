@@ -185,15 +185,19 @@ describe('TryItTab', () => {
     mocks.api.start.mockResolvedValue(answer())
     renderTab()
     expect(screen.getByTestId('try-banner').textContent).toMatch(/draft only/)
-    const amount = await screen.findByLabelText('Amount')
-    typeMessage('Please approve 3 office chairs.')
-    fireEvent.change(amount, { target: { value: '450' } })
+    // No box per field: the person types everything in the message box, which says what the agent looks for.
+    expect(screen.queryByLabelText('Amount')).toBeNull()
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText('Message').getAttribute('placeholder'),
+      ).toMatch(/The agent looks for: amount/),
+    )
+    typeMessage('Please approve 3 office chairs, 450 in total.')
     await run()
     expect(mocks.api.start).toHaveBeenCalledWith(
       'purchase-triage',
       expect.objectContaining({
-        fields: { amount: 450 },
-        message: 'Please approve 3 office chairs.',
+        message: 'Please approve 3 office chairs, 450 in total.',
       }),
       'draft',
     )
