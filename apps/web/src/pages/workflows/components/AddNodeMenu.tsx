@@ -9,6 +9,7 @@ import {
   useAgentNodeAvailable,
   usePublishedAgents,
 } from '../hooks/useAgentBuilder'
+import useAskAiStore from '../stores/useAskAiStore'
 import useNewStepStore from '../stores/useNewStepStore'
 import useWorkflowStore from '../stores/useWorkflowStore'
 import { createAgentNode } from '../utils/agentNode'
@@ -58,6 +59,8 @@ const AddNodeMenu = () => {
   // Stays inside the canvas; the menu is placed from this anchor's canvas box.
   const anchorRef = useRef<HTMLSpanElement>(null)
   const MENU_WIDTH = 420
+  // The Ask AI bar collapses when this menu opens: place again once it has.
+  const askBarView = useAskAiStore((s) => s.view)
   // Drawn next to the Ask AI bar (same layer box) and under it: the bar stays on top.
   const [layer, setLayer] = useState<HTMLElement | null>(null)
 
@@ -318,7 +321,7 @@ const AddNodeMenu = () => {
       (anchorRef.current?.offsetParent?.parentElement as HTMLElement) ??
         document.body,
     )
-  }, [addMenu.isOpen, position])
+  }, [addMenu.isOpen, position, askBarView])
 
   if (!addMenu.isOpen || !position)
     return (
