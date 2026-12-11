@@ -247,7 +247,8 @@ async def _set_declared(repo: Any, agent: dict[str, Any], collection: str, name:
                                    note=f"{verb} {label} {name}" + (f" as {new_name}" if new_name else ""), publish=publish, publish_issues=issues)
     except StaleEtagError:
         raise _refuse(409, "stale_agent", detail="The agent was changed by someone else while this was saved. Try again.") from None
-    return {"changed": True, "live": result["outcome"] == "published", "agent_version": result["version"]["number"], "needs": None if result["outcome"] == "published" else "evaluation"}
+    live = result["outcome"] == "published" or bool(result.get("draft_removed"))  # a removed draft: the agent is what is live again
+    return {"changed": True, "live": live, "agent_version": result["version"]["number"], "needs": None if live else "evaluation"}
 
 
 def _template_of(rec: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:

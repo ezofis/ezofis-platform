@@ -595,7 +595,7 @@ async def commit_candidate(repo: Any, agent: dict[str, Any], candidate: dict[str
     version = result["version"]
     agent = await repo.get_agent(str(agent["id"]))
     out: dict[str, Any] = {"etag": etag_of(version), "outcome": result["outcome"], "version": _version_view(version, agent.get("current_version_id")),
-                           "live": result["outcome"] == "published", "save": mode}
+                           "live": result["outcome"] == "published" or bool(result.get("draft_removed")), "save": mode}
     if result["outcome"] == "draft":
         out["needs"] = "evaluation" if mode["evaluation_gate"] else "fixes"
         if publish_issues:

@@ -32,7 +32,7 @@ const typeFrom = (text: string): OutputFieldType => {
   return 'string'
 }
 
-/** Cells from a spreadsheet (field name, type, what to put here) as field rows. */
+/** Cells from a spreadsheet (field name, type, agent guidance) as field rows. */
 export const fieldsFrom = (grid: string[][]): NewField[] =>
   (HEADINGS.includes((grid[0]?.[0] ?? '').trim().toLowerCase())
     ? grid.slice(1)
@@ -116,7 +116,7 @@ export default function NewFieldGrid({
                   onClick={() => insert(0)}
                 />
               </th>
-              {[t`Field`, t`Type`, t`What to put here`].map((h) => (
+              {[t`Field`, t`Type`, t`Agent guidance`].map((h) => (
                 <th className={HEAD} key={h} scope='col'>
                   {h}
                 </th>
@@ -173,11 +173,11 @@ export default function NewFieldGrid({
                 </td>
                 <td className={CELL}>
                   <input
-                    aria-label={t`What to put in field ${r + 1}`}
+                    aria-label={t`Agent guidance for field ${r + 1}`}
                     className={cn(INPUT, 'min-w-64')}
                     data-testid={`new-field-note-${r}`}
                     maxLength={500}
-                    placeholder={t`Say what to look for`}
+                    placeholder={t`Describe what to look for`}
                     value={row.description}
                     onChange={(e) => change(r, { description: e.target.value })}
                   />

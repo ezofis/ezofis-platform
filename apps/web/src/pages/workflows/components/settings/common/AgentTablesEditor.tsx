@@ -35,6 +35,8 @@ interface Props {
   fields?: AgentFieldTables
   /** Load state of the agent itself: an error is shown, never an empty list. */
   status?: LoadStatus
+  /** A table was added, saved or removed: that saves the agent too. */
+  onChanged?: () => void
   onRetry?: () => void
 }
 
@@ -44,6 +46,7 @@ export default function AgentTablesEditor({
   fields,
   slug,
   status = 'ready',
+  onChanged,
   onRetry,
 }: Props) {
   const { t } = useLingui()
@@ -158,6 +161,7 @@ export default function AgentTablesEditor({
                     onCreated={(name) => {
                       setCreating(false)
                       void load()
+                      onChanged?.()
                       setOpenTable(name)
                     }}
                   />
@@ -208,7 +212,10 @@ export default function AgentTablesEditor({
                     otherTables={tables
                       .filter((x) => x.name !== tb.name)
                       .map((x) => x.name)}
-                    onChanged={() => void load()}
+                    onChanged={() => {
+                      void load()
+                      onChanged?.()
+                    }}
                     onClose={() => setOpenTable(null)}
                   />
                 </TableItem>

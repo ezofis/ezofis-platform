@@ -32587,3 +32587,27 @@ msgstr "Ou collez une liste depuis votre feuille de calcul : nom du champ, type,
 #: src/pages/workflows/components/settings/common/NewAgentTable.tsx
 msgid "Create table with {0} fields"
 msgstr "Créer un tableau avec {0} champs"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Agent guidance"
+msgstr "Consignes pour l’agent"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Describe what to look for"
+msgstr "Décrivez ce qu’il faut chercher"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Agent guidance for field {0}"
+msgstr "Consignes pour l’agent, champ {0}"
+
+#: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
+msgid "Agent guidance for {label}"
+msgstr "Consignes pour l’agent : {label}"
+
+#: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
+msgid "The details this agent gives back. \"Agent guidance\" tells the agent what to look for."
+msgstr "Les détails que cet agent renvoie. « Consignes pour l’agent » indique à l’agent ce qu’il faut chercher."
+
+#: src/pages/workflows/components/settings/common/NewAgentTable.tsx
+msgid "Or paste a list from your spreadsheet: field name, type, agent guidance."
+msgstr "Ou collez une liste depuis votre feuille de calcul : nom du champ, type, consignes pour l’agent."

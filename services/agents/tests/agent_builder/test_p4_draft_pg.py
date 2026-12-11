@@ -402,6 +402,20 @@ async def test_discarding_a_draft_keeps_the_live_version_and_makes_no_new_one(c,
     assert await pool.fetchval("SELECT max(number) FROM agents.agent_version") == 2
 
 
+async def test_undoing_a_change_removes_the_draft(c, pool):
+    await make_live(pool)
+    v = await view(c)
+    live = await put(c, "instructions", "Live two.", v["etag"])
+    await c.put(base() + "/settings", json={"evaluation_gate": True}, headers=hdr())
+    d = await put(c, "instructions", "Waiting draft.", (await view(c))["etag"])
+    assert d.json()["outcome"] == "draft"
+    back = await put(c, "instructions", "Live two.", d.json()["etag"])
+    assert back.json()["outcome"] == "unchanged" and back.json()["live"] is True
+    assert back.json()["etag"] == live.json()["etag"]
+    assert (await view(c))["pending_draft"] is False
+    assert await pool.fetchval("SELECT count(*) FROM agents.agent_version WHERE state = 'draft'") == 0
+
+
 # ------------------------------------------------------------------------------------------------------------------ audit
 async def test_every_save_rollback_and_setting_change_leaves_an_audit_row(c, pool):
     await make_live(pool)

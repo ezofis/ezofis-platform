@@ -40,6 +40,19 @@ def _doc(value: Any) -> dict[str, Any]:
     return json.loads(value) if isinstance(value, str) else dict(value)
 
 
+def _same_as(version: dict[str, Any], new_hash: str) -> bool:
+    """Whether a definition with ``new_hash`` is that version. A row saved by an older release is also compared with the fields added since."""
+    from app.agent_builder.definition import DefinitionError, definition_from_dict
+    from app.agent_builder.definition.schema import content_hash as hash_definition
+
+    if version["content_hash"] == new_hash:
+        return True
+    try:
+        return hash_definition(definition_from_dict(_doc(version["definition"])).to_dict()) == new_hash
+    except DefinitionError:
+        return False
+
+
 class DraftRepository:
     def __init__(self, repo: AgentBuilderRepository):
         self._repo = repo
@@ -102,7 +115,8 @@ class DraftRepository:
 
         ``publish`` False keeps it as the draft. ``publish_issues`` non-empty means the static publish check refused it: it is saved as
         the draft instead and the result says why. Returns ``{"version", "outcome", "before", "published"}``; ``outcome`` is
-        ``published``, ``draft`` or ``unchanged`` (the definition equals the head: nothing is written)."""
+        ``published``, ``draft`` or ``unchanged`` (the definition equals the head: nothing is written). A save that brings an open draft
+        back to what is live removes the draft: ``unchanged`` with ``draft_removed`` and the live version."""
         from app.agent_builder.definition.schema import content_hash as hash_definition
 
         await self._repo.get_agent(agent_id)
@@ -121,6 +135,15 @@ class DraftRepository:
                     await self._audit(conn, agent_id, action="save", section=section, actor=actor, actor_role=actor_role, outcome="unchanged",
                                       note=note, version=head_row, before_hash=head_row["content_hash"], after_hash=new_hash)
                     return {"version": head_row, "outcome": "unchanged", "before": head_row, "published": publish and head_row["state"] == "published"}
+
+                if head_row["state"] == "draft":
+                    live = _row(await conn.fetchrow("SELECT * FROM agents.agent_version WHERE agent_id = $1::uuid AND state = 'published'", agent_id))
+                    if live is not None and _same_as(live, new_hash):  # the change was undone: nothing is waiting to be published
+                        await self._delete_draft(conn, head_row["id"])
+                        await self._audit(conn, agent_id, action="save", section=section, actor=actor, actor_role=actor_role, outcome="unchanged",
+                                          note=note, version=live, before_hash=head_row["content_hash"], after_hash=live["content_hash"],
+                                          detail={"discarded_draft": True})
+                        return {"version": live, "outcome": "unchanged", "before": head_row, "published": False, "draft_removed": True}
 
                 now = datetime.now(timezone.utc).isoformat()
                 meta = {"saved_by": actor, "saved_by_role": actor_role, "saved_at": now, "saved_section": section}
@@ -179,9 +202,7 @@ class DraftRepository:
                 if head["state"] == "draft":
                     if not discard_pending_draft:
                         raise PendingDraftError()
-                    await conn.execute("DELETE FROM agents.eval_run WHERE agent_version_id = $1::uuid", head["id"])  # eval_result cascades
-                    await conn.execute("DELETE FROM agents.run WHERE agent_version_id = $1::uuid", head["id"])  # run_step cascades
-                    await conn.execute("DELETE FROM agents.agent_version WHERE id = $1::uuid", head["id"])
+                    await self._delete_draft(conn, head["id"])
                 if src["state"] == "published":  # only the draft goes: the live version stays as it is, no new version
                     row = _row(src)
                     assert row is not None
@@ -209,6 +230,12 @@ class DraftRepository:
                 return {"version": row, "before": head}
 
     # ---------------------------------------------------------------- helpers
+    async def _delete_draft(self, conn: Any, version_id: Any) -> None:
+        """The draft goes with the Try it and evaluation runs that point at its row (foreign keys)."""
+        await conn.execute("DELETE FROM agents.eval_run WHERE agent_version_id = $1::uuid", version_id)  # eval_result cascades
+        await conn.execute("DELETE FROM agents.run WHERE agent_version_id = $1::uuid", version_id)  # run_step cascades
+        await conn.execute("DELETE FROM agents.agent_version WHERE id = $1::uuid", version_id)
+
     async def _audit(
         self, conn: Any, agent_id: str, *, action: str, section: Optional[str], actor: str, actor_role: str, outcome: str,
         note: Optional[str] = None, version: Optional[dict[str, Any]] = None, before_hash: Optional[str] = None,

@@ -32587,3 +32587,27 @@ msgstr "Atau tampal senarai daripada hamparan anda: nama medan, jenis, apa yang 
 #: src/pages/workflows/components/settings/common/NewAgentTable.tsx
 msgid "Create table with {0} fields"
 msgstr "Cipta jadual dengan {0} medan"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Agent guidance"
+msgstr "Panduan ejen"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Describe what to look for"
+msgstr "Terangkan apa yang perlu dicari"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Agent guidance for field {0}"
+msgstr "Panduan ejen untuk medan {0}"
+
+#: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
+msgid "Agent guidance for {label}"
+msgstr "Panduan ejen untuk {label}"
+
+#: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
+msgid "The details this agent gives back. \"Agent guidance\" tells the agent what to look for."
+msgstr "Butiran yang diberikan oleh ejen ini. \"Panduan ejen\" memberitahu ejen apa yang perlu dicari."
+
+#: src/pages/workflows/components/settings/common/NewAgentTable.tsx
+msgid "Or paste a list from your spreadsheet: field name, type, agent guidance."
+msgstr "Atau tampal senarai daripada hamparan anda: nama medan, jenis, panduan ejen."
