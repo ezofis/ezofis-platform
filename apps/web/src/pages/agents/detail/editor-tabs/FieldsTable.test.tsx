@@ -23,7 +23,7 @@ import FieldsTable from './FieldsTable'
 afterEach(cleanup)
 
 describe('FieldsTable', () => {
-  it('shows one row per field, with what uses a locked one', async () => {
+  it('shows one row per field, with a lock on a field in use', async () => {
     get.mockResolvedValue({
       etag: 'e1',
       fields: [
@@ -46,7 +46,10 @@ describe('FieldsTable', () => {
 
     expect(await screen.findByTestId('fields-table')).toBeTruthy()
     expect(screen.getAllByTestId('output-field')).toHaveLength(2)
-    expect(screen.getByText('the headline of a request shows it')).toBeTruthy()
+    expect(screen.getByTestId('field-in-use').getAttribute('aria-label')).toBe(
+      'In use: the headline of a request shows it',
+    )
+    expect(screen.queryByText('Used by')).toBeNull()
   })
 
   it('saves a renamed field by itself, saying what it was called', async () => {
