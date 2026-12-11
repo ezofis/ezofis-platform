@@ -56,6 +56,9 @@ class Actor(BaseModel):
     # Gap G-14 (contracts/agent-builder/mcp-tools.md): ``draft`` when the caller sent ``X-Expect-Save-Mode: draft``. Definition and data writes
     # then refuse with 409 ``save_would_be_live`` instead of saving straight to live (draft_api.require_expected_mode).
     expect_save_mode: str | None = None
+    # An administrator of the caller's own tenant (``X-Actor-Tenant-Admin: true`` from the API, only with role tenant_user). Not a role: it
+    # opens no route, it only lets the caller link shared tables to an agent (data_tables_repo.require_admin_for_new_links).
+    tenant_admin: bool = False
 
 
 def canon(tenant_id: str) -> str:
@@ -192,7 +195,8 @@ def authorize_route(request: Request, tenant_id: str, route: str) -> Actor:
         if (ANY in need and not perms) or any(a not in perms for a in wanted):
             raise HTTPException(status_code=403, detail="Forbidden")
     canon(tenant_id)
-    return Actor(id=actor, role=role, perms=perms, expect_save_mode=expected_save_mode(request))
+    tenant_admin = role == "tenant_user" and (request.headers.get("x-actor-tenant-admin") or "").strip().lower() == "true"
+    return Actor(id=actor, role=role, perms=perms, expect_save_mode=expected_save_mode(request), tenant_admin=tenant_admin)
 
 
 def expected_save_mode(request: Request) -> str | None:

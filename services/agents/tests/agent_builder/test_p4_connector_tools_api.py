@@ -44,7 +44,7 @@ class FakeDrafts:
     async def set_setting(self, agent_id, key, value, *, actor, actor_role):
         FakeDrafts.settings[key] = value
 
-    async def save(self, agent_id, new_definition, *, expected_etag, actor, actor_role, section, note, publish, publish_issues=None):
+    async def save(self, agent_id, new_definition, *, expected_etag, actor, actor_role, section, note, publish, publish_issues=None, may_link=False):
         from app.agent_builder.definition.schema import content_hash
 
         head = self.repo.head

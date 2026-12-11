@@ -60,6 +60,25 @@ def test_only_an_administrator_adds_a_link():
     require_admin_for_new_links(RAW, RAW, "tenant_user")  # an unrelated edit of an agent that already has one
 
 
+def test_the_tenant_administrator_flag_comes_only_from_the_api_and_only_with_a_tenant_user():
+    from starlette.requests import Request
+
+    from app.agent_builder.api_common import authorize_route
+
+    tenant = "11111111-1111-1111-1111-111111111111"
+
+    def actor(role, flag):
+        headers = [(b"x-actor-role", role.encode()), (b"x-actor", b"u1"), (b"x-tenant-id", tenant.encode()), (b"x-actor-perms", b"view")]
+        if flag:
+            headers.append((b"x-actor-tenant-admin", flag.encode()))
+        return authorize_route(Request({"type": "http", "headers": headers}), tenant, "agent_read")
+
+    assert actor("tenant_user", "true").tenant_admin is True
+    assert actor("tenant_user", None).tenant_admin is False
+    assert actor("tenant_user", "yes").tenant_admin is False
+    assert actor("staff", "true").tenant_admin is False
+
+
 WRITABLE = {**RAW, "tools": ["find_rows", "change_rows", "submit_output"], "data_tables": [{**LINK, "write": {"key": "c1"}}]}
 
 

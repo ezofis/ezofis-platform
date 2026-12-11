@@ -161,7 +161,7 @@ async def create_with_draft(repo: Any, actor: Actor, definition: Any, *, name: s
     from app.agent_builder.store import ImmutableVersionError, NotFoundError
     from app.agent_builder.store.data_tables_repo import require_admin_for_new_links
 
-    require_admin_for_new_links(None, definition.to_dict(), actor.role)
+    require_admin_for_new_links(None, definition.to_dict(), "tenant_admin" if actor.tenant_admin else actor.role)
     try:
         agent = await repo.create_agent(name=name, slug=definition.agent, description=purpose, kind=definition.kind, owner=actor.id, created_by=actor.id)
     except asyncpg.UniqueViolationError:

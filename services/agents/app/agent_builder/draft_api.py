@@ -620,7 +620,8 @@ async def commit_candidate(repo: Any, agent: dict[str, Any], candidate: dict[str
         publish_issues = [observability.clip(str(i), 300) for i in issues][:20]
     try:
         result = await drafts.save(str(agent["id"]), candidate, expected_etag=expected, actor=actor.id, actor_role=actor.role, section=section,
-                                   note=note or default_note or f"Edited {section}", publish=publish, publish_issues=publish_issues)
+                                   note=note or default_note or f"Edited {section}", publish=publish, publish_issues=publish_issues,
+                                   may_link=actor.tenant_admin)
     except StaleEtagError as exc:
         raise _refuse(409, "stale_etag", current_etag=exc.current, detail="The agent was changed by someone else since you opened it. Reload to see their change.") from None
     version = result["version"]
