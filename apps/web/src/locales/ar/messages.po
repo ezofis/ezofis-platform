@@ -32587,3 +32587,27 @@ msgstr "أو الصق قائمة من جدول البيانات: اسم الحق
 #: src/pages/workflows/components/settings/common/NewAgentTable.tsx
 msgid "Create table with {0} fields"
 msgstr "إنشاء جدول بعدد {0} من الحقول"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Agent guidance"
+msgstr "إرشادات الوكيل"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Describe what to look for"
+msgstr "صف ما يجب البحث عنه"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Agent guidance for field {0}"
+msgstr "إرشادات الوكيل للحقل {0}"
+
+#: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
+msgid "Agent guidance for {label}"
+msgstr "إرشادات الوكيل لـ {label}"
+
+#: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
+msgid "The details this agent gives back. \"Agent guidance\" tells the agent what to look for."
+msgstr "التفاصيل التي يعيدها هذا الوكيل. تخبر \"إرشادات الوكيل\" الوكيل بما يجب البحث عنه."
+
+#: src/pages/workflows/components/settings/common/NewAgentTable.tsx
+msgid "Or paste a list from your spreadsheet: field name, type, agent guidance."
+msgstr "أو الصق قائمة من جدول البيانات: اسم الحقل، النوع، إرشادات الوكيل."

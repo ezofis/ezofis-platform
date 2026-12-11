@@ -32593,3 +32593,27 @@ msgstr "Or paste a list from your spreadsheet: field name, type, what to put her
 #: src/pages/workflows/components/settings/common/NewAgentTable.tsx
 msgid "Create table with {0} fields"
 msgstr "Create table with {0} fields"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Agent guidance"
+msgstr "Agent guidance"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Describe what to look for"
+msgstr "Describe what to look for"
+
+#: src/pages/workflows/components/settings/common/NewFieldGrid.tsx
+msgid "Agent guidance for field {0}"
+msgstr "Agent guidance for field {0}"
+
+#: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
+msgid "Agent guidance for {label}"
+msgstr "Agent guidance for {label}"
+
+#: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
+msgid "The details this agent gives back. \"Agent guidance\" tells the agent what to look for."
+msgstr "The details this agent gives back. \"Agent guidance\" tells the agent what to look for."
+
+#: src/pages/workflows/components/settings/common/NewAgentTable.tsx
+msgid "Or paste a list from your spreadsheet: field name, type, agent guidance."
+msgstr "Or paste a list from your spreadsheet: field name, type, agent guidance."

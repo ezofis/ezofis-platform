@@ -159,7 +159,7 @@ export function FieldSheet({
     <div className='space-y-2'>
       <div className='flex flex-wrap items-center justify-between gap-2'>
         <p className='text-11 text-gray-10'>
-          {t`The details this agent gives back. "What to put here" tells the agent what to look for.`}
+          {t`The details this agent gives back. "Agent guidance" tells the agent what to look for.`}
         </p>
         <div className='flex items-center gap-2'>
           <span className='h-4 text-11 text-gray-9' role='status'>
@@ -242,7 +242,7 @@ export function FieldSheet({
                   onClick={() => add(group ?? '')}
                 />
               </th>
-              {[t`Field`, t`Type`, t`What to put here`, t`Used by`].map((h) => (
+              {[t`Field`, t`Type`, t`Agent guidance`, t`Used by`].map((h) => (
                 <th className={HEAD} key={h} scope='col'>
                   {h}
                 </th>
@@ -315,11 +315,11 @@ export function FieldSheet({
                   </td>
                   <td className={CELL}>
                     <textarea
-                      aria-label={t`What to put in ${label}`}
+                      aria-label={t`Agent guidance for ${label}`}
                       className={`${INPUT} field-sizing-content min-w-64 resize-none`}
                       disabled={disabled}
                       maxLength={500}
-                      placeholder={t`Say what to look for`}
+                      placeholder={t`Describe what to look for`}
                       rows={1}
                       value={row.description}
                       onChange={(e) =>

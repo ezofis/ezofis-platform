@@ -305,7 +305,7 @@ export default function NewAgentTable({
           />
           <span className='text-11 text-gray-9'>
             {asFields
-              ? t`Or paste a list from your spreadsheet: field name, type, what to put here.`
+              ? t`Or paste a list from your spreadsheet: field name, type, agent guidance.`
               : t`Or copy cells from your spreadsheet, with the column names, and paste them into the first box.`}
           </span>
         </div>
