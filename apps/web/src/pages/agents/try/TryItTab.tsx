@@ -166,7 +166,7 @@ export default function TryItTab({
   const errorText: Record<TryErrorCode, string> = {
     case_exists: t`A test case with this name already exists.`,
     forbidden: t`You do not have permission to try this agent.`,
-    invalid: t`Add a message, a field or a file first.`,
+    invalid: t`Write a message or add a file first.`,
     no_draft: t`There are no unpublished changes to try. You can try the published version instead.`,
     no_published_version: t`This agent has no published version yet. Try your draft instead.`,
     session_expired: t`This test session ended. Start a new one.`,
@@ -185,8 +185,8 @@ export default function TryItTab({
   const bannerText =
     last?.answer.ran.label ||
     (target === 'published'
-      ? t`Runs the published version as a test. It never touches live requests.`
-      : t`Runs on your draft only. It never touches live requests.`)
+      ? t`Runs the published version as a test. It never touches live requests or your tables.`
+      : t`Runs on your draft only. It never touches live requests or your tables.`)
 
   const inputFields = (
     <div
@@ -545,8 +545,8 @@ export default function TryItTab({
                         : docked
                           ? fieldNames.length
                             ? t`Fill in the details below, then press Run.`
-                            : t`Add a message, a field or a file above, then press Run.`
-                          : t`Add a message, a field or a file on the left, then press Run.`}
+                            : t`Write a message below, or add a file, then press Run.`
+                          : t`Write a message, or add a file, then press Run.`}
                     </p>
                   ) : null}
                   {docked && fieldNames.length ? null : (
