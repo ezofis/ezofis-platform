@@ -2,6 +2,7 @@ import type { Node } from '@xyflow/react'
 import { useLingui } from '@lingui/react/macro'
 import { useReactFlow } from '@xyflow/react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import Icon from '@/components/base/icon/Icon'
 import Input from '@/components/base/inputs/InputText'
 import {
@@ -54,6 +55,11 @@ const AddNodeMenu = () => {
     useReactFlow()
   const menuRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  // Stays inside the canvas; the menu is placed from this anchor's canvas box.
+  const anchorRef = useRef<HTMLSpanElement>(null)
+  const MENU_WIDTH = 420
+  // Drawn next to the Ask AI bar (same layer box) and under it: the bar stays on top.
+  const [layer, setLayer] = useState<HTMLElement | null>(null)
 
   const [search, setSearch] = useState('')
   const [activeTab, setActiveTab] = useState<TabType>('explore')
@@ -308,9 +314,19 @@ const AddNodeMenu = () => {
   const [, setMeasured] = useState(0)
   useLayoutEffect(() => {
     if (addMenu.isOpen) setMeasured((n) => n + 1)
+    setLayer(
+      (anchorRef.current?.offsetParent?.parentElement as HTMLElement) ??
+        document.body,
+    )
   }, [addMenu.isOpen, position])
 
-  if (!addMenu.isOpen || !position) return null
+  if (!addMenu.isOpen || !position)
+    return (
+      <span
+        className='pointer-events-none absolute top-0 left-0 size-0'
+        ref={anchorRef}
+      />
+    )
 
   const { x: flowX, y: flowY } = position
   const { x: viewX, y: viewY, zoom } = getViewport()
@@ -323,12 +339,19 @@ const AddNodeMenu = () => {
   const DEFAULT_HEIGHT = 450
   const actualHeight = menuRef.current?.offsetHeight || DEFAULT_HEIGHT
 
-  // The menu sits inside the canvas, so measure that box, not the window.
-  const area = menuRef.current?.offsetParent as HTMLElement | null
+  // Placed within the canvas box (the anchor's), not the window.
+  const area = anchorRef.current?.offsetParent as HTMLElement | null
+  const areaRect = area?.getBoundingClientRect()
   const areaWidth = area?.clientWidth ?? window.innerWidth
   const areaHeight = area?.clientHeight ?? window.innerHeight
-  const MENU_WIDTH = 420
-  const ASK_BAR_SPACE = 96 // keep clear of the Ask AI bar at the bottom
+  // Keep clear of the Ask AI bar: its real height (it grows with answers).
+  const askBar =
+    area?.parentElement?.querySelector<HTMLElement>('[data-ask-ai-bar]')
+  const askBarTop =
+    askBar && areaRect
+      ? askBar.getBoundingClientRect().top - areaRect.top
+      : areaHeight
+  const ASK_BAR_SPACE = Math.max(PADDING, areaHeight - askBarTop + 8)
   const minLeft = PADDING + MENU_WIDTH / 2
   const maxLeft = Math.max(minLeft, areaWidth - PADDING - MENU_WIDTH / 2)
   const left = Math.min(Math.max(screenX, minLeft), maxLeft)
@@ -555,301 +578,309 @@ const AddNodeMenu = () => {
   )
 
   return (
-    <div
-      className='animate-in fade-in zoom-in-95 flex w-[420px] flex-col overflow-hidden rounded-xl bg-surface font-sans shadow-2xl ring-1 ring-black/5 duration-200'
-      ref={menuRef}
-      style={{
-        left,
-        maxHeight,
-        position: 'absolute',
-        top: top,
-        transform: 'translateX(-50%)',
-        transformOrigin: transformOrigin,
-        zIndex: 1000,
-      }}
-    >
-      {pickingAgent ? (
+    <>
+      <span
+        className='pointer-events-none absolute top-0 left-0 size-0'
+        ref={anchorRef}
+      />
+      {createPortal(
         <div
-          className='flex min-h-0 flex-col gap-2 p-4'
-          data-testid='agent-picker'
+          className='animate-in fade-in zoom-in-95 flex flex-col overflow-hidden rounded-xl bg-surface font-sans shadow-2xl ring-1 ring-black/5 duration-200'
+          ref={menuRef}
+          style={{
+            left: (areaRect?.left ?? 0) + left - MENU_WIDTH / 2,
+            maxHeight,
+            position: 'fixed',
+            top: (areaRect?.top ?? 0) + top,
+            transformOrigin: transformOrigin,
+            width: MENU_WIDTH,
+            zIndex: 15,
+          }}
         >
-          <div className='flex items-center gap-2'>
-            <button
-              aria-label='Back'
-              className='rounded-lg p-1 text-gray-10 hover:bg-gray-3'
-              type='button'
-              onClick={() => setPickingAgent(false)}
+          {pickingAgent ? (
+            <div
+              className='flex min-h-0 flex-col gap-2 p-4'
+              data-testid='agent-picker'
             >
-              <Icon className='h-4 w-4' name='lucide:arrow-left' />
-            </button>
-            <span className='text-sm font-semibold text-gray-12'>
-              Choose an agent
-            </span>
-          </div>
-          <div className='min-h-0 flex-1 space-y-1 overflow-y-auto'>
-            {publishedAgents.isLoading ? (
-              <p className='p-2 text-sm text-gray-9'>Loading agents...</p>
-            ) : null}
-            {publishedAgents.isError ? (
-              <p className='p-2 text-sm text-red-10'>
-                Could not load the published agents.
-              </p>
-            ) : null}
-            {!publishedAgents.isLoading &&
-            !publishedAgents.isError &&
-            (publishedAgents.data || []).length === 0 ? (
-              <p className='p-2 text-sm text-gray-9'>
-                No published agents yet.
-              </p>
-            ) : null}
-            {(publishedAgents.data || []).map((agent) => (
-              <button
-                className='flex w-full flex-col items-start gap-0.5 rounded-xl p-2.5 text-left transition-all duration-200 hover:bg-primary-1 active:scale-[0.98]'
-                key={agent.slug}
-                type='button'
-                onClick={() =>
-                  handleItemSelect(
-                    {
-                      bgColor: 'bg-violet-2',
-                      category: 'agents',
-                      description:
-                        agent.description || 'Run a published AI agent',
-                      icon: 'lucide:bot',
-                      iconColor: '#7c3aed',
-                      label: agent.name,
-                      toolType: NODE_TOOL_TYPE.AGENT,
-                      type: 'popular',
-                    },
-                    {
-                      agentNode: createAgentNode(
-                        agent.slug,
-                        agent.tabTitle
-                          ? { tabTitle: agent.tabTitle }
-                          : undefined,
-                      ),
-                    },
-                  )
-                }
-              >
-                <span className='text-sm font-medium text-gray-12'>
-                  {agent.name}
+              <div className='flex items-center gap-2'>
+                <button
+                  aria-label='Back'
+                  className='rounded-lg p-1 text-gray-10 hover:bg-gray-3'
+                  type='button'
+                  onClick={() => setPickingAgent(false)}
+                >
+                  <Icon className='h-4 w-4' name='lucide:arrow-left' />
+                </button>
+                <span className='text-sm font-semibold text-gray-12'>
+                  Choose an agent
                 </span>
-                {agent.description ? (
-                  <span className='line-clamp-2 text-xs text-gray-9'>
-                    {agent.description}
-                  </span>
-                ) : null}
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <>
-          {afterName ? (
-            <div className='shrink-0 px-4 pt-4'>
-              <p className='text-13 font-semibold text-gray-13'>
-                {t`Add a step after ${afterName}`}
-              </p>
-              <p className='text-12 text-gray-10'>
-                {t`Rest the pointer on a type to see what it does.`}
-              </p>
-            </div>
-          ) : null}
-          {suggestedItem && !search ? (
-            <div className='shrink-0 px-4 pt-3'>
-              <button
-                className='flex w-full items-start gap-2.5 rounded-xl border border-primary-4 bg-primary-1 p-2.5 text-left transition-colors duration-150 hover:border-primary-7 active:scale-[0.99]'
-                type='button'
-                onClick={() => handleItemSelect(suggestedItem)}
-              >
-                <Icon
-                  className='mt-0.5 size-4 shrink-0 text-primary-9'
-                  name='lucide:lightbulb'
-                />
-                <span className='flex flex-col gap-0.5'>
-                  <span className='text-12 font-semibold text-primary-11'>
-                    {t`Suggested: ${suggestedLabel}`}
-                  </span>
-                  <span className='text-12 text-gray-10'>{suggestion.why}</span>
-                </span>
-              </button>
-            </div>
-          ) : null}
-          {/* Search Header */}
-          <div className='shrink-0 p-4 pb-2'>
-            <div className='relative'>
-              <Input
-                className='w-full'
-                placeholder='Search apps, tools, or logic...'
-                value={search}
-                leftSection={
-                  <Icon
-                    className='h-4.5 w-4.5 text-gray-8'
-                    name='lucide:search'
-                  />
-                }
-                onChange={(val) => setSearch(val)}
-              />
-            </div>
-          </div>
-
-          {/* Navigation Tabs */}
-          <div className='no-scrollbar flex shrink-0 items-center gap-2 overflow-x-auto px-4 py-2'>
-            {[
-              { icon: 'lucide:layout-grid', id: 'explore', label: 'All' },
-              { icon: 'lucide:puzzle', id: 'apps', label: 'Apps' },
-              { icon: 'lucide:bot', id: 'agents', label: 'Agents' },
-              { icon: 'lucide:zap', id: 'triggers', label: 'Triggers' },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                className={`group flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium transition-all duration-200 ${
-                  activeTab === tab.id
-                    ? 'bg-primary-3 text-primary-9'
-                    : 'text-gray-10 hover:bg-primary-1 hover:text-primary-9'
-                }`}
-                onClick={() => setActiveTab(tab.id as TabType)}
-              >
-                {/* Icon - keeping it as requested "Mainly icon with text" */}
-                <Icon
-                  name={tab.icon}
-                  className={`h-4 w-4 transition-colors ${
-                    activeTab === tab.id
-                      ? 'text-primary-9'
-                      : 'text-gray-9 group-hover:text-primary-9'
-                  }`}
-                />
-                <span>{tab.label}</span>
-              </button>
-            ))}
-          </div>
-
-          {/* Content View */}
-          <div className='min-h-0 flex-1 overflow-y-auto p-4' ref={listRef}>
-            {activeTab === 'explore' && !search ? (
-              <div className='grid grid-cols-2 gap-8'>
-                {/* Integrations Column */}
-                <div className='flex flex-col gap-2'>
-                  <h3 className='mb-2 flex items-center gap-1.5 pl-2 text-xs font-semibold tracking-wider text-gray-8 uppercase'>
-                    <Icon
-                      className='text-gray-8/70'
-                      height={12}
-                      name='lucide:layout-grid'
-                      width={12}
-                    />
-                    Integrations
-                  </h3>
-                  {appsAndAgents.map((item, i) => (
-                    <button
-                      className='group flex items-center gap-3 rounded-xl p-2.5 text-left transition-all duration-200 hover:bg-primary-1 active:scale-[0.98]'
-                      key={i}
-                      title={item.description}
-                      onClick={() => handleItemSelect(item)}
-                    >
-                      <div
-                        className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${item.bgColor === 'bg-transparent' ? '' : item.bgColor}`}
-                      >
-                        <Icon
-                          name={item.icon}
-                          style={{ color: item.iconColor }}
-                          className={
-                            item.bgColor === 'bg-transparent'
-                              ? 'h-5 w-5'
-                              : 'h-4 w-4'
-                          }
-                        />
-                      </div>
-                      <span className='text-sm font-medium break-words whitespace-normal text-gray-11 group-hover:text-primary-9'>
-                        {item.label}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-
-                {/* Triggers Column */}
-                <div className='flex flex-col gap-2'>
-                  <h3 className='mb-2 flex items-center gap-1.5 pl-2 text-xs font-semibold tracking-wider text-gray-8 uppercase'>
-                    <Icon
-                      className='text-gray-8/70'
-                      height={12}
-                      name='lucide:zap'
-                      width={12}
-                    />
-                    Triggers
-                  </h3>
-                  {triggerItems.map((item, i) => (
-                    <button
-                      className='group flex items-center gap-3 rounded-xl p-2.5 text-left transition-all duration-200 hover:bg-primary-1 active:scale-[0.98]'
-                      key={i}
-                      title={item.description}
-                      onClick={() => handleItemSelect(item)}
-                    >
-                      <div
-                        className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${item.bgColor}`}
-                      >
-                        <Icon
-                          className='h-4 w-4'
-                          name={item.icon}
-                          style={{ color: item.iconColor }}
-                        />
-                      </div>
-                      <span className='text-sm font-medium break-words whitespace-normal text-gray-11 group-hover:text-primary-9'>
-                        {item.label}
-                      </span>
-                    </button>
-                  ))}
-                </div>
               </div>
-            ) : (
-              // 2-Column Grid View for Search or Specific Tabs (Matching All tab list style)
-              <div className='grid grid-cols-2 gap-x-6 gap-y-2'>
-                {filteredIntegrations.map((item, i) => (
-                  <button
-                    className='group flex items-center gap-3 rounded-xl p-2.5 text-left transition-all duration-200 hover:bg-primary-1 active:scale-[0.98]'
-                    key={i}
-                    title={item.description}
-                    onClick={() => handleItemSelect(item)}
-                  >
-                    <div
-                      className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${item.bgColor === 'bg-transparent' ? '' : item.bgColor}`}
-                    >
-                      <Icon
-                        name={item.icon}
-                        style={{ color: item.iconColor }}
-                        className={
-                          item.bgColor === 'bg-transparent'
-                            ? 'h-5 w-5'
-                            : 'h-4 w-4'
-                        }
-                      />
-                    </div>
-                    <span className='text-sm font-medium break-words whitespace-normal text-gray-11 group-hover:text-primary-9'>
-                      {item.label}
-                    </span>
-                  </button>
-                ))}
-                {activeTab === 'agents' &&
-                !filteredIntegrations.length &&
-                !search ? (
-                  <p
-                    className='col-span-2 p-2 text-sm text-gray-9'
-                    data-testid='agents-tab-empty'
-                  >
-                    {!agentAvailable
-                      ? t`The Agent Builder is not turned on for this company.`
-                      : publishedAgents.isLoading
-                        ? t`Loading agents...`
-                        : publishedAgents.isError
-                          ? t`Could not load the published agents.`
-                          : t`No published agents yet. Publish one in the Agent Builder to add it here.`}
+              <div className='min-h-0 flex-1 space-y-1 overflow-y-auto'>
+                {publishedAgents.isLoading ? (
+                  <p className='p-2 text-sm text-gray-9'>Loading agents...</p>
+                ) : null}
+                {publishedAgents.isError ? (
+                  <p className='p-2 text-sm text-red-10'>
+                    Could not load the published agents.
                   </p>
                 ) : null}
+                {!publishedAgents.isLoading &&
+                !publishedAgents.isError &&
+                (publishedAgents.data || []).length === 0 ? (
+                  <p className='p-2 text-sm text-gray-9'>
+                    No published agents yet.
+                  </p>
+                ) : null}
+                {(publishedAgents.data || []).map((agent) => (
+                  <button
+                    className='flex w-full flex-col items-start gap-0.5 rounded-xl p-2.5 text-left transition-all duration-200 hover:bg-primary-1 active:scale-[0.98]'
+                    key={agent.slug}
+                    type='button'
+                    onClick={() =>
+                      handleItemSelect(
+                        {
+                          bgColor: 'bg-violet-2',
+                          category: 'agents',
+                          description:
+                            agent.description || 'Run a published AI agent',
+                          icon: 'lucide:bot',
+                          iconColor: '#7c3aed',
+                          label: agent.name,
+                          toolType: NODE_TOOL_TYPE.AGENT,
+                          type: 'popular',
+                        },
+                        {
+                          agentNode: createAgentNode(
+                            agent.slug,
+                            agent.tabTitle
+                              ? { tabTitle: agent.tabTitle }
+                              : undefined,
+                          ),
+                        },
+                      )
+                    }
+                  >
+                    <span className='text-sm font-medium text-gray-12'>
+                      {agent.name}
+                    </span>
+                    {agent.description ? (
+                      <span className='line-clamp-2 text-xs text-gray-9'>
+                        {agent.description}
+                      </span>
+                    ) : null}
+                  </button>
+                ))}
               </div>
-            )}
-          </div>
-        </>
+            </div>
+          ) : (
+            <>
+              {/* Title and close */}
+              <div className='flex shrink-0 items-center gap-2 pt-3 pr-2 pl-4'>
+                <p className='min-w-0 flex-1 truncate text-13 font-semibold text-gray-13'>
+                  {afterName ? t`Add a step after ${afterName}` : t`Add a step`}
+                </p>
+                <button
+                  aria-label={t`Close`}
+                  className='flex size-7 shrink-0 items-center justify-center rounded-lg text-gray-9 transition-colors duration-150 hover:bg-gray-3 hover:text-gray-12 active:scale-95'
+                  title={t`Close`}
+                  type='button'
+                  onClick={closeAddMenu}
+                >
+                  <Icon className='size-4' name='lucide:x' />
+                </button>
+              </div>
+              {/* Suggestion (one line) on the left, search on the right */}
+              <div className='flex shrink-0 items-center gap-2 px-4 pt-2 pb-1'>
+                {suggestedItem && !search ? (
+                  <button
+                    className='flex h-9 max-w-[45%] shrink-0 items-center gap-1.5 rounded-lg border border-primary-4 bg-primary-1 px-2.5 text-12 font-medium text-primary-11 transition-colors duration-150 hover:border-primary-7 hover:bg-primary-2 active:scale-[0.98]'
+                    title={suggestion.why}
+                    type='button'
+                    onClick={() => handleItemSelect(suggestedItem)}
+                  >
+                    <Icon
+                      className='size-3.5 shrink-0 text-primary-9'
+                      name='lucide:lightbulb'
+                    />
+                    <span className='truncate'>{suggestedLabel}</span>
+                  </button>
+                ) : null}
+                <div className='min-w-0 flex-1'>
+                  <Input
+                    className='w-full'
+                    placeholder={t`Search apps, tools, or logic...`}
+                    value={search}
+                    leftSection={
+                      <Icon
+                        className='h-4.5 w-4.5 text-gray-8'
+                        name='lucide:search'
+                      />
+                    }
+                    onChange={(val) => setSearch(val)}
+                  />
+                </div>
+              </div>
+
+              {/* Navigation Tabs */}
+              <div className='no-scrollbar flex shrink-0 items-center gap-2 overflow-x-auto px-4 py-2'>
+                {[
+                  { icon: 'lucide:layout-grid', id: 'explore', label: 'All' },
+                  { icon: 'lucide:puzzle', id: 'apps', label: 'Apps' },
+                  { icon: 'lucide:bot', id: 'agents', label: 'Agents' },
+                  { icon: 'lucide:zap', id: 'triggers', label: 'Triggers' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    className={`group flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium transition-all duration-200 ${
+                      activeTab === tab.id
+                        ? 'bg-primary-3 text-primary-9'
+                        : 'text-gray-10 hover:bg-primary-1 hover:text-primary-9'
+                    }`}
+                    onClick={() => setActiveTab(tab.id as TabType)}
+                  >
+                    {/* Icon - keeping it as requested "Mainly icon with text" */}
+                    <Icon
+                      name={tab.icon}
+                      className={`h-4 w-4 transition-colors ${
+                        activeTab === tab.id
+                          ? 'text-primary-9'
+                          : 'text-gray-9 group-hover:text-primary-9'
+                      }`}
+                    />
+                    <span>{tab.label}</span>
+                  </button>
+                ))}
+              </div>
+
+              {/* Content View */}
+              <div className='min-h-0 flex-1 overflow-y-auto p-4' ref={listRef}>
+                {activeTab === 'explore' && !search ? (
+                  <div className='grid grid-cols-2 gap-8'>
+                    {/* Integrations Column */}
+                    <div className='flex flex-col gap-2'>
+                      <h3 className='mb-2 flex items-center gap-1.5 pl-2 text-xs font-semibold tracking-wider text-gray-8 uppercase'>
+                        <Icon
+                          className='text-gray-8/70'
+                          height={12}
+                          name='lucide:layout-grid'
+                          width={12}
+                        />
+                        Integrations
+                      </h3>
+                      {appsAndAgents.map((item, i) => (
+                        <button
+                          className='group flex items-center gap-3 rounded-xl p-2.5 text-left transition-all duration-200 hover:bg-primary-1 active:scale-[0.98]'
+                          key={i}
+                          title={item.description}
+                          onClick={() => handleItemSelect(item)}
+                        >
+                          <div
+                            className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${item.bgColor === 'bg-transparent' ? '' : item.bgColor}`}
+                          >
+                            <Icon
+                              name={item.icon}
+                              style={{ color: item.iconColor }}
+                              className={
+                                item.bgColor === 'bg-transparent'
+                                  ? 'h-5 w-5'
+                                  : 'h-4 w-4'
+                              }
+                            />
+                          </div>
+                          <span className='text-sm font-medium break-words whitespace-normal text-gray-11 group-hover:text-primary-9'>
+                            {item.label}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Triggers Column */}
+                    <div className='flex flex-col gap-2'>
+                      <h3 className='mb-2 flex items-center gap-1.5 pl-2 text-xs font-semibold tracking-wider text-gray-8 uppercase'>
+                        <Icon
+                          className='text-gray-8/70'
+                          height={12}
+                          name='lucide:zap'
+                          width={12}
+                        />
+                        Triggers
+                      </h3>
+                      {triggerItems.map((item, i) => (
+                        <button
+                          className='group flex items-center gap-3 rounded-xl p-2.5 text-left transition-all duration-200 hover:bg-primary-1 active:scale-[0.98]'
+                          key={i}
+                          title={item.description}
+                          onClick={() => handleItemSelect(item)}
+                        >
+                          <div
+                            className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${item.bgColor}`}
+                          >
+                            <Icon
+                              className='h-4 w-4'
+                              name={item.icon}
+                              style={{ color: item.iconColor }}
+                            />
+                          </div>
+                          <span className='text-sm font-medium break-words whitespace-normal text-gray-11 group-hover:text-primary-9'>
+                            {item.label}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  // 2-Column Grid View for Search or Specific Tabs (Matching All tab list style)
+                  <div className='grid grid-cols-2 gap-x-6 gap-y-2'>
+                    {filteredIntegrations.map((item, i) => (
+                      <button
+                        className='group flex items-center gap-3 rounded-xl p-2.5 text-left transition-all duration-200 hover:bg-primary-1 active:scale-[0.98]'
+                        key={i}
+                        title={item.description}
+                        onClick={() => handleItemSelect(item)}
+                      >
+                        <div
+                          className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${item.bgColor === 'bg-transparent' ? '' : item.bgColor}`}
+                        >
+                          <Icon
+                            name={item.icon}
+                            style={{ color: item.iconColor }}
+                            className={
+                              item.bgColor === 'bg-transparent'
+                                ? 'h-5 w-5'
+                                : 'h-4 w-4'
+                            }
+                          />
+                        </div>
+                        <span className='text-sm font-medium break-words whitespace-normal text-gray-11 group-hover:text-primary-9'>
+                          {item.label}
+                        </span>
+                      </button>
+                    ))}
+                    {activeTab === 'agents' &&
+                    !filteredIntegrations.length &&
+                    !search ? (
+                      <p
+                        className='col-span-2 p-2 text-sm text-gray-9'
+                        data-testid='agents-tab-empty'
+                      >
+                        {!agentAvailable
+                          ? t`The Agent Builder is not turned on for this company.`
+                          : publishedAgents.isLoading
+                            ? t`Loading agents...`
+                            : publishedAgents.isError
+                              ? t`Could not load the published agents.`
+                              : t`No published agents yet. Publish one in the Agent Builder to add it here.`}
+                      </p>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>,
+        layer ?? document.body,
       )}
-    </div>
+    </>
   )
 }
 
