@@ -4028,6 +4028,58 @@
         }
       }
     },
+    "/api/agent-builder/agents/{slug}/data/documents": {
+      "post": {
+        "tags": [
+          "AgentBuilder"
+        ],
+        "summary": "Upload one document for an agent's knowledge. It is stored in `agent-knowledge/yyyy/MM/dd/{guid}_{name}` of the tenant\r\ncontainer and read in the background; the data overview shows its state.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              },
+              "encoding": {
+                "file": {
+                  "style": "form"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/agent-builder/agents/{slug}/data/{rest}": {
       "get": {
         "tags": [
