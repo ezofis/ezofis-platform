@@ -18,10 +18,12 @@ import NewAgentTable from './NewAgentTable'
 import { type NewField } from './NewFieldGrid'
 import SettingCard from './SettingCard'
 import SettingsSection, { SectionsOpenByDefault } from './SettingsSection'
+import TurnIntoDynamic from './TurnIntoDynamic'
 
 export interface AgentDynamicTables {
   tables: AgentDataTable[]
-  link: (table: { id: string; name: string }) => Promise<void>
+  /** `taken` are names the agent already uses for something else. */
+  link: (table: { id: string; name: string }, taken?: string[]) => Promise<void>
   unlink: (name: string) => Promise<void>
 }
 
@@ -66,6 +68,7 @@ export default function AgentTablesEditor({
   const [failed, setFailed] = useState(false)
   const [openTable, setOpenTable] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const [kept, setKept] = useState('')
   const [openFields, setOpenFields] = useState<string[]>([])
   const disabled = Boolean(disabledReason)
 
@@ -162,7 +165,10 @@ export default function AgentTablesEditor({
                       dynamic && {
                         linked: shared.map((x) => x.tableId),
                         onAdd: async (table) => {
-                          await dynamic.link(table)
+                          await dynamic.link(
+                            table,
+                            tables.map((x) => x.name),
+                          )
                           setCreating(false)
                         },
                       }
@@ -209,6 +215,11 @@ export default function AgentTablesEditor({
               ))}
               {overview && tableCount === 0 && !creating ? (
                 <AgentEmpty icon='lucide:table'>{t`This agent has no tables yet. Add the details it gives back, or a list it looks things up in.`}</AgentEmpty>
+              ) : null}
+              {kept ? (
+                <p className='text-12 text-gray-11' role='status'>
+                  {kept}
+                </p>
               ) : null}
               {shared.map((tb) => (
                 <TableItem
@@ -257,6 +268,25 @@ export default function AgentTablesEditor({
                     }}
                     onClose={() => setOpenTable(null)}
                   />
+                  {dynamic ? (
+                    <TurnIntoDynamic
+                      disabled={disabled}
+                      name={tb.name}
+                      slug={slug}
+                      link={(table) =>
+                        dynamic.link(
+                          table,
+                          tables.map((x) => x.name),
+                        )
+                      }
+                      onDone={(note) => {
+                        setKept(note)
+                        setOpenTable(null)
+                        void load()
+                        onChanged?.()
+                      }}
+                    />
+                  ) : null}
                 </TableItem>
               ))}
             </SettingCard>

@@ -16,6 +16,7 @@ import {
   parsePasted,
   tableNameFrom,
 } from '../../../utils/agentDataModel'
+import CopyAgentFields from './CopyAgentFields'
 import DynamicTablePicker from './DynamicTablePicker'
 import GridInsert, { GRID_CELL, GRID_TABLE, GRID_TICK } from './GridInsert'
 import { RowDelete, RowTick, SelectionBar, useRowSelection } from './GridRows'
@@ -344,6 +345,15 @@ export default function NewAgentTable({
                 type='file'
                 onChange={(e) => void upload(e)}
               />
+              {asFields ? (
+                <CopyAgentFields
+                  slug={slug}
+                  onCopy={(table, copied) => {
+                    setFieldRows(copied)
+                    if (!name.trim()) setName(table)
+                  }}
+                />
+              ) : null}
               <span className='text-11 text-gray-9'>
                 {asFields
                   ? t`Or paste a list from your spreadsheet: field name, type, agent guidance.`

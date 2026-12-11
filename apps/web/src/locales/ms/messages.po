@@ -32659,3 +32659,35 @@ msgstr "Buang daripada ejen"
 #: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
 msgid "In use: {locked}"
 msgstr "Digunakan: {locked}"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "The Dynamic table was added, but {name} could not be removed because the agent still relies on it. Both are listed."
+msgstr "Jadual dinamik telah ditambah, tetapi {name} tidak dapat dibuang kerana ejen masih bergantung padanya. Kedua-duanya disenaraikan."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Turn into a Dynamic table"
+msgstr "Tukar kepada jadual dinamik"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Turn into Dynamic"
+msgstr "Tukar kepada dinamik"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "The saved rows are copied to Settings > Tables, and the agent reads them there. A Dynamic table is searched by column values and words only: also-known-as columns and variant rules do not apply. Check any instruction that names {name}."
+msgstr "Baris yang disimpan disalin ke Tetapan > Jadual, dan ejen membacanya di sana. Jadual dinamik dicari melalui nilai lajur dan perkataan sahaja: lajur nama lain dan peraturan varian tidak terpakai. Semak sebarang arahan yang menyebut {name}."
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Turn {name} into a Dynamic table?"
+msgstr "Tukar {name} kepada jadual dinamik?"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Copy from another agent"
+msgstr "Salin daripada ejen lain"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "Agent to copy from"
+msgstr "Ejen untuk disalin"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "This agent has no fields."
+msgstr "Ejen ini tiada medan."
