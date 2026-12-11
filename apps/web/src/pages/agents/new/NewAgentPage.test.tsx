@@ -124,12 +124,13 @@ describe('NewAgentPage', () => {
     mocks.install.mockResolvedValue({ slug: 'my-invoice' })
     renderWithProviders(<NewAgentPage mode='template' />)
     expect(await screen.findByText('Invoice check')).toBeTruthy()
-    expect(screen.getByText('Form details · Documents')).toBeTruthy()
+    expect(screen.getByText('Form details')).toBeTruthy()
+    expect(screen.getByText('Documents')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Use this template' }))
     fireEvent.change(screen.getByDisplayValue('Invoice check'), {
       target: { value: 'My invoice check' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Create my copy' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create copy' }))
     await waitFor(() =>
       expect(mocks.install).toHaveBeenCalledWith(
         'invoice',
