@@ -543,6 +543,15 @@ public sealed class EmailIngestController : ControllerBase
                     .LogWarning(ex, "Email intake: turning on new-mail alerts failed for mailbox {MailboxId}", mailbox.Id);
             }
 
+            // Kept on the mailbox, so its card says it needs attention until alerts are on (a later Connect clears it).
+            if (mailbox.ConnectorProviderCode is { } code
+                && (code.Equals("GMAIL", StringComparison.OrdinalIgnoreCase) || code.Equals("OUTLOOK", StringComparison.OrdinalIgnoreCase)))
+            {
+                var mailboxError = pushEnabled ? null : $"New-mail alerts are off: {pushError}";
+                await EmailIngest.SetMailboxErrorAsync(mailbox.Id, mailboxError, cancellationToken);
+                mailbox = mailbox with { LastError = mailboxError };
+            }
+
             return Ok(new
             {
                 mailbox,

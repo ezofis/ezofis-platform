@@ -6,8 +6,6 @@ import Icon from '@/components/base/icon/Icon'
 import Modal from '@/components/base/Modal'
 import cn from '@/utils/cn'
 
-type MockRow = { badge?: string; highlight?: boolean; label: string }
-
 type GuideStep = {
   body: string
   illustration?: { rows: MockRow[]; url: string }
@@ -15,6 +13,8 @@ type GuideStep = {
   points?: string[]
   title: string
 }
+
+type MockRow = { badge?: string; highlight?: boolean; label: string }
 
 type Props = {
   /** The connect form (Connect button): the guide's last step. */
@@ -24,14 +24,7 @@ type Props = {
   /** MailOwl (our own sign-in, the default) or WatchFox (its sign-in page opens in a new tab). */
   service?: 'mailowl' | 'watchfox'
   onClose: () => void
-  /** Lets the user pick Gmail or Outlook inside the guide; left out while a sign-in is starting. */
-  onProviderChange?: (provider: 'gmail' | 'outlook') => void
 }
-
-const PROVIDER_CHOICES = [
-  { icon: 'logos:google-gmail', id: 'gmail', label: 'Gmail' },
-  { icon: 'vscode-icons:file-type-outlook', id: 'outlook', label: 'Outlook' },
-] as const
 
 /**
  * Step-by-step guide shown before a workflow connects a Gmail or Outlook mailbox. Same look as the folder
@@ -43,7 +36,6 @@ export default function MailboxConnectGuide({
   provider,
   service = 'mailowl',
   onClose,
-  onProviderChange,
 }: Props) {
   const { t } = useLingui()
   const [index, setIndex] = useState(0)
@@ -173,36 +165,6 @@ export default function MailboxConnectGuide({
           >
             <Icon className='size-5' name='lucide:x' />
           </button>
-        </div>
-
-        <div className='space-y-2'>
-          <p className='text-13 font-medium text-gray-12'>
-            {t`Which mailbox do you want to connect?`}
-          </p>
-          <div className='grid max-w-md grid-cols-2 gap-2'>
-            {PROVIDER_CHOICES.map((choice) => {
-              const active = provider === choice.id
-              return (
-                <button
-                  aria-pressed={active}
-                  disabled={!onProviderChange}
-                  key={choice.id}
-                  type='button'
-                  className={cn(
-                    'flex items-center gap-2 rounded-xl border px-3 py-2.5 text-13 font-medium transition-colors disabled:cursor-not-allowed',
-                    active
-                      ? 'border-primary-9/45 bg-primary-3 text-primary-10'
-                      : 'border-gray-3 bg-surface text-gray-11 hover:border-gray-4 hover:text-gray-12',
-                  )}
-                  onClick={() => onProviderChange?.(choice.id)}
-                >
-                  <Icon className='size-4.5 shrink-0' name={choice.icon} />
-                  <span className='flex-1 text-left'>{choice.label}</span>
-                  {active && <Icon className='size-4' name='lucide:check' />}
-                </button>
-              )
-            })}
-          </div>
         </div>
 
         <ul className='flex flex-wrap gap-x-5 gap-y-1 text-13 text-gray-11'>

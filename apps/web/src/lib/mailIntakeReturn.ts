@@ -14,7 +14,17 @@ const DONE_KEY = 'ezofis.mailIntakeDone'
 /** A sign-in older than this is ignored (abandoned attempt). */
 const MAX_AGE_MS = 30 * 60 * 1000
 
-export type MailIntakeProvider = 'gmail' | 'outlook'
+export type MailIntakeDone = MailIntakePending & {
+  /** The new Gmail / Outlook connection, still to be linked to the workflow while `linking` is true. */
+  connectorId?: string
+  email?: string
+  error?: string
+  linking?: boolean
+  pushError?: null | string
+  /** Set once the result popup has shown it, so a page refresh doesn't show the popup again. */
+  shown?: boolean
+  succeeded: boolean
+}
 
 export type MailIntakePending = {
   at: number
@@ -24,15 +34,7 @@ export type MailIntakePending = {
   workflowId: string
 }
 
-export type MailIntakeDone = MailIntakePending & {
-  /** The new Gmail / Outlook connection, still to be linked to the workflow while `linking` is true. */
-  connectorId?: string
-  email?: string
-  linking?: boolean
-  error?: string
-  pushError?: null | string
-  succeeded: boolean
-}
+export type MailIntakeProvider = 'gmail' | 'outlook'
 
 const read = <T>(key: string): T | null => {
   try {
@@ -87,7 +89,9 @@ export const saveMailIntakeDone = (done: Omit<MailIntakeDone, 'at'>) =>
   write(DONE_KEY, { ...done, at: Date.now() } satisfies MailIntakeDone)
 
 /** For the Email watch: the outcome for this workflow, if the tab just came back from the sign-in. */
-export const peekMailIntakeDone = (workflowId: string): MailIntakeDone | null => {
+export const peekMailIntakeDone = (
+  workflowId: string,
+): MailIntakeDone | null => {
   const value = read<MailIntakeDone>(DONE_KEY)
   if (
     !value ||
@@ -170,7 +174,8 @@ export const consumeWatchFoxReturn = (): WatchFoxReturn | null => {
   const params = new URLSearchParams(window.location.search)
   // React may run this twice in development: the second run finds a clean address bar, so return what the
   // first run saved.
-  if (!params.get('watchRecordId') && !params.get('watchId')) return peekWatchFoxReturn()
+  if (!params.get('watchRecordId') && !params.get('watchId'))
+    return peekWatchFoxReturn()
   const result: WatchFoxReturn = {
     at: Date.now(),
     email: params.get('email') || undefined,

@@ -17,6 +17,7 @@ import {
 import { startMailIntakeSignIn } from '@/pages/workflows/utils/mailIntakeSignIn'
 import cn from '@/utils/cn'
 import MailboxConnectGuide from './MailboxConnectGuide'
+import MailboxConnectStep from './MailboxConnectStep'
 import { MAIL_INTAKE_RETRY_EVENT } from './MailIntakeReturnFlow'
 
 interface Props {
@@ -160,24 +161,12 @@ export default function DirectMailboxPanel({
 
   // Last step of the connect guide.
   const connectForm = (
-    <div className='space-y-3'>
-      <p className='text-13 text-gray-11'>
-        {isOutlook
-          ? t`You'll sign in with Microsoft, click Accept once, then come straight back here.`
-          : t`You'll sign in with Google, click Allow, then come straight back here.`}
-      </p>
-      <div className='flex justify-end pt-1'>
-        <Button
-          icon='lucide:plug'
-          label={t`Connect ${providerTitle}`}
-          loading={isConnecting}
-          size='sm'
-          onClick={() => void startSignIn()}
-        />
-      </div>
-    </div>
+    <MailboxConnectStep
+      isConnecting={isConnecting}
+      provider={provider}
+      onConnect={() => void startSignIn()}
+    />
   )
-
   return (
     <div className='space-y-3 border-t border-gray-3/60 px-5 py-4'>
       <div className='flex items-center justify-between'>
@@ -272,7 +261,6 @@ export default function DirectMailboxPanel({
         onClose={() => {
           if (!isConnecting) setGuideOpen(false)
         }}
-        onProviderChange={isConnecting ? undefined : setProvider}
       />
 
       {withError ? (

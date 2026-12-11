@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { getConnectionQueryOptions } from '@/api/connectorQueries'
 import {
   connectEmailIntakeMailbox,
@@ -16,6 +16,9 @@ import showToast from '@/components/base/toast/showToast'
 import { startMailIntakeSignIn } from '@/pages/workflows/utils/mailIntakeSignIn'
 import cn from '@/utils/cn'
 import PanelCard from '../../panel-shell/PanelCard'
+import MailboxConnectGuide from '../MailboxConnectGuide'
+import MailboxConnectStep from '../MailboxConnectStep'
+import { MAIL_INTAKE_RETRY_EVENT } from '../MailIntakeReturnFlow'
 
 /** A mailbox already connected in Integrations, ready to be watched by this workflow. */
 export interface IntegrationMailbox {
@@ -78,6 +81,8 @@ export default function EmailMailboxesCard({
   const [signingIn, setSigningIn] = useState<null | Provider>(null)
   const [newProvider, setNewProvider] = useState<NewProvider | null>(null)
   const [newAddress, setNewAddress] = useState('')
+  // The step-by-step connect guide (same popup as before), opened by "Sign in with ..." and by "Try again".
+  const [guideProvider, setGuideProvider] = useState<null | Provider>(null)
   const newProviderName =
     newProvider && newProvider !== 'imap' ? providerName(newProvider) : ''
   const closeAdd = () => {
@@ -178,7 +183,25 @@ export default function EmailMailboxesCard({
     }
   }
 
+  // "Try again" in the sign-in result popup reopens the guide on the provider that failed.
+  useEffect(() => {
+    const retry = (event: Event) => {
+      const provider = (event as CustomEvent<{ provider?: Provider }>).detail
+        ?.provider
+      setGuideProvider(provider === 'outlook' ? 'outlook' : 'gmail')
+    }
+    window.addEventListener(MAIL_INTAKE_RETRY_EVENT, retry)
+    return () => window.removeEventListener(MAIL_INTAKE_RETRY_EVENT, retry)
+  }, [])
+
   const status = (mailbox: EmailIntakeMailbox) => {
+    // Signed in, but Gmail / Outlook would not send new-mail alerts: new emails won't start requests yet.
+    if (mailbox.lastError?.startsWith('New-mail alerts are off'))
+      return {
+        dot: 'bg-orange-9',
+        text: t`Alerts off · connect again`,
+        tone: 'text-orange-11',
+      }
     if (mailbox.lastError)
       return { dot: 'bg-red-9', text: t`Needs attention`, tone: 'text-red-11' }
     if (!mailbox.isEnabled)
@@ -375,7 +398,7 @@ export default function EmailMailboxesCard({
                       : t`Sign in with ${newProviderName}`
                   }
                   onClick={() =>
-                    newProvider !== 'imap' && void signIn(newProvider)
+                    newProvider !== 'imap' && setGuideProvider(newProvider)
                   }
                 />
               </div>
@@ -383,6 +406,22 @@ export default function EmailMailboxesCard({
           )}
         </div>
       )}
+      {guideProvider && savedId ? (
+        <MailboxConnectGuide
+          provider={guideProvider}
+          opened
+          connectStep={
+            <MailboxConnectStep
+              isConnecting={signingIn !== null}
+              provider={guideProvider}
+              onConnect={() => void signIn(guideProvider)}
+            />
+          }
+          onClose={() => {
+            if (signingIn === null) setGuideProvider(null)
+          }}
+        />
+      ) : null}
       {watch.isPending && (
         <span className='flex items-center gap-1.5 text-12 text-gray-10'>
           <Icon className='size-3.5 animate-spin' name='lucide:loader-2' />

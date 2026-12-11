@@ -956,7 +956,10 @@ public sealed class EmailIngestService : IEmailIngestService
         }
     }
 
-    private async Task SetMailboxLastErrorAsync(Guid mailboxId, string error, CancellationToken cancellationToken)
+    public Task SetMailboxErrorAsync(Guid mailboxId, string? error, CancellationToken cancellationToken = default) =>
+        SetMailboxLastErrorAsync(mailboxId, error, cancellationToken);
+
+    private async Task SetMailboxLastErrorAsync(Guid mailboxId, string? error, CancellationToken cancellationToken)
     {
         try
         {
@@ -970,7 +973,7 @@ public sealed class EmailIngestService : IEmailIngestService
                 WHERE "Id" = @Id AND "IsDeleted" = false;
                 """, connection);
             cmd.Parameters.AddWithValue("@Id", mailboxId);
-            cmd.Parameters.AddWithValue("@Error", error.Length > 2000 ? error[..2000] : error);
+            cmd.Parameters.AddWithValue("@Error", error == null ? DBNull.Value : error.Length > 2000 ? error[..2000] : error);
             await cmd.ExecuteNonQueryAsync(cancellationToken);
         }
         catch (Exception ex)

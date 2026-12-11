@@ -29,4 +29,7 @@ public interface IEmailIngestService
 
     /// <summary>True when the tenant has at least one enabled, non-deleted email ingest mailbox.</summary>
     Task<bool> HasEnabledMailboxesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Saves the mailbox's error so the page shows it (for example new-mail alerts are off); null clears it.</summary>
+    Task SetMailboxErrorAsync(Guid mailboxId, string? error, CancellationToken cancellationToken = default);
 }
