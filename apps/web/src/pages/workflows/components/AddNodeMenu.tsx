@@ -262,19 +262,51 @@ const AddNodeMenu = () => {
             }
           }
 
-          // 2. Create updated nodes arrays
+          // 2. Shift the next steps down so the target ends a full gap below the
+          // new step, even when it sat close under (or beside) the source.
+          const shift = Math.max(
+            GAP,
+            newNode.position.y + GAP - targetNode.position.y,
+          )
+          // A return route (e.g. "send back") loops to earlier steps: those, and
+          // the source itself, stay where they are; only steps below it move.
           const shiftedNodes = allNodes.map((n) => {
-            if (downstreamNodeIds.has(n.id)) {
+            if (
+              downstreamNodeIds.has(n.id) &&
+              n.id !== sourceNode.id &&
+              n.position.y > sourceNode.position.y
+            ) {
               return {
                 ...n,
-                position: {
-                  ...n.position,
-                  y: n.position.y + GAP, // Shift down by one gap unit
-                },
+                position: { ...n.position, y: n.position.y + shift },
               }
             }
             return n
           })
+          // 3. Never on top of another step: move right until the spot is free.
+          const box = (n: Node) => ({
+            h: n.measured?.height ?? n.height ?? 100,
+            w: n.measured?.width ?? n.width ?? 300,
+            x: n.position.x,
+            y: n.position.y,
+          })
+          const overlaps = (x: number, y: number) =>
+            shiftedNodes.some((n) => {
+              const b = box(n)
+              return (
+                x < b.x + b.w + 40 &&
+                x + 300 + 40 > b.x &&
+                y < b.y + b.h + 40 &&
+                y + 100 + 40 > b.y
+              )
+            })
+          for (
+            let i = 0;
+            i < 20 && overlaps(newNode.position.x, newNode.position.y);
+            i++
+          ) {
+            newNode.position.x += 340
+          }
 
           const sourceHandle = 's-bottom'
           const targetHandle = 't-top'
