@@ -2463,9 +2463,16 @@ public sealed partial class WorkflowsController : ControllerBase
             return refused;
         var mark = await ViaBeginAsync(cancellationToken);
         var command = new ApproveStepCommand(instanceId, stepInstanceId, request.Comments, request.MoveToNextStep);
-        var result = await _mediator.Send(command, cancellationToken);
-        await ViaRecordAsync(mark, [instanceId]);
-        return Ok(result);
+        try
+        {
+            var result = await _mediator.Send(command, cancellationToken);
+            await ViaRecordAsync(mark, [instanceId]);
+            return Ok(result);
+        }
+        catch (WorkflowFormIncompleteException ex)
+        {
+            return BadRequest(new { success = false, message = ex.Message });
+        }
     }
 
     /// <summary>Reject a workflow step and optionally cancel or reassign.</summary>
@@ -2908,9 +2915,16 @@ public sealed partial class WorkflowsController : ControllerBase
             return refused;
         var mark = await ViaBeginAsync(cancellationToken);
         var command = new PerformActionCommand(instanceId, request.Action, request.Comments, request.AssignToUserId, request.MoveToNextStep);
-        var result = await _mediator.Send(command, cancellationToken);
-        await ViaRecordAsync(mark, [instanceId]);
-        return Ok(result);
+        try
+        {
+            var result = await _mediator.Send(command, cancellationToken);
+            await ViaRecordAsync(mark, [instanceId]);
+            return Ok(result);
+        }
+        catch (WorkflowFormIncompleteException ex)
+        {
+            return BadRequest(new { success = false, message = ex.Message });
+        }
     }
 
     private static (string FormId, Guid FormEntryId, Guid RepositoryId, Guid ItemId, IReadOnlyDictionary<string, string> Fields, string? LineItemsJson)

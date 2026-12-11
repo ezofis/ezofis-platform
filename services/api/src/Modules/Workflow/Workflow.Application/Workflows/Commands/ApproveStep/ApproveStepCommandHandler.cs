@@ -12,14 +12,17 @@ public sealed class ApproveStepCommandHandler : IRequestHandler<ApproveStepComma
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserProvider _currentUserProvider;
     private readonly ITenantContext _tenantContext;
+    private readonly IWorkflowFormCompletionGate? _formCompletionGate;
 
     public ApproveStepCommandHandler(
         IWorkflowRepository repository,
         IDynamicTableRepository dynamicTableRepository,
         IUnitOfWork unitOfWork,
         ICurrentUserProvider currentUserProvider,
-        ITenantContext tenantContext)
+        ITenantContext tenantContext,
+        IWorkflowFormCompletionGate? formCompletionGate = null)
     {
+        _formCompletionGate = formCompletionGate;
         _repository = repository;
         _dynamicTableRepository = dynamicTableRepository;
         _unitOfWork = unitOfWork;
@@ -41,6 +44,9 @@ public sealed class ApproveStepCommandHandler : IRequestHandler<ApproveStepComma
 
         if (stepInstance.Status == StepInstanceStatus.Completed)
             throw new InvalidOperationException("Step is already completed.");
+
+        await _formCompletionGate.EnsureStepFormsCompleteAsync(
+            _repository, instance, stepInstance, "Approve", userId, cancellationToken);
 
         // Insert WorkflowApproval record for Approval steps (audit trail) - before completing
         if (stepInstance.StepType == StepType.Approval)

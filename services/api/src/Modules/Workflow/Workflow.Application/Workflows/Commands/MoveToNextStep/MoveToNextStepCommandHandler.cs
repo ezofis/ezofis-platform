@@ -36,6 +36,7 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
     private readonly ILogger<MoveToNextStepCommandHandler> _logger;
 
     private readonly IFormJsonStorageService? _formJsons;
+    private readonly IWorkflowFormCompletionGate? _formCompletionGate;
 
     public MoveToNextStepCommandHandler(
         IWorkflowRepository repository,
@@ -62,8 +63,10 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
         IAgentJobClient? agentJobClient = null,
         IWorkflowAttachmentPdfConversionService? attachmentPdfConversion = null,
         IWorkflowAttachmentSignGate? attachmentSignGate = null,
-        IFormJsonStorageService? formJsons = null)
+        IFormJsonStorageService? formJsons = null,
+        IWorkflowFormCompletionGate? formCompletionGate = null)
     {
+        _formCompletionGate = formCompletionGate;
         _formJsons = formJsons;
         _attachmentPdfConversion = attachmentPdfConversion;
         _attachmentSignGate = attachmentSignGate;
@@ -154,6 +157,20 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
                     && fromProcess.Value.FormEntryId is { } processEntry && processEntry != Guid.Empty)
                     formEntryId = processEntry;
             }
+        }
+
+        // Stage option "Must complete" on a connected form. Checked before anything is written.
+        if (!request.IsReinitiate && _formCompletionGate != null)
+        {
+            // A caller may name the step by its own id; the stage settings are kept under the designer block id.
+            var steps = (await _repository.GetByIdWithStepsAsync(instance.WorkflowId, cancellationToken))?.Steps;
+            var actedOn = steps is null ? null : ResolveStepByActivityId(steps.ToList(), request.ActivityId);
+            var blockId = string.IsNullOrWhiteSpace(actedOn?.ActivityId) ? request.ActivityId : actedOn.ActivityId;
+            var incomplete = await _formCompletionGate.GetIncompleteFormMessageAsync(
+                instance.WorkflowId, instance.Id, blockId, request.Review, userId,
+                new WorkflowSubmittedForm(formId, formEntryId, request.SubmittedFormDataJson), actedOn?.Name, cancellationToken);
+            if (incomplete != null)
+                throw new WorkflowFormIncompleteException(incomplete);
         }
 
         // Times limited to "Between two other Time fields" (e.g. a shift window).

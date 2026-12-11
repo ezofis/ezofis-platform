@@ -10,13 +10,16 @@ public sealed class PerformActionCommandHandler : IRequestHandler<PerformActionC
     private readonly IDynamicTableRepository _dynamicTableRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserProvider _currentUserProvider;
+    private readonly IWorkflowFormCompletionGate? _formCompletionGate;
 
     public PerformActionCommandHandler(
         IWorkflowRepository repository,
         IDynamicTableRepository dynamicTableRepository,
         IUnitOfWork unitOfWork,
-        ICurrentUserProvider currentUserProvider)
+        ICurrentUserProvider currentUserProvider,
+        IWorkflowFormCompletionGate? formCompletionGate = null)
     {
+        _formCompletionGate = formCompletionGate;
         _repository = repository;
         _dynamicTableRepository = dynamicTableRepository;
         _unitOfWork = unitOfWork;
@@ -36,6 +39,10 @@ public sealed class PerformActionCommandHandler : IRequestHandler<PerformActionC
             .Where(s => s.Status == StepInstanceStatus.InProgress)
             .OrderBy(s => s.Order)
             .FirstOrDefault();
+
+        if (request.Action is WorkflowAction.Approve or WorkflowAction.Complete && currentStep != null)
+            await _formCompletionGate.EnsureStepFormsCompleteAsync(
+                _repository, instance, currentStep, request.Action.ToString(), userId, cancellationToken);
 
         string message;
         Guid? nextStepInstanceId = null;
