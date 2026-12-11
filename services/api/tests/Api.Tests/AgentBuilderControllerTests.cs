@@ -56,6 +56,7 @@ public class AgentBuilderControllerTests
         ("http tool put", new[] { "edit" }, c => c.HttpToolPut("ftl-qualify", "exchange_rate", new(JsonDocument.Parse("{}").RootElement, null, null, "v1-abc"), default)),
         ("agent tool test", new[] { "edit" }, c => c.AgentToolTest("ftl-qualify", JsonDocument.Parse("{\"tool\":{}}").RootElement, default)),
         ("agent tool put", new[] { "edit" }, c => c.AgentToolPut("ftl-qualify", "ask_approvals", new(JsonDocument.Parse("{}").RootElement, null, null, "v1-abc"), default)),
+        ("upload document", new[] { "edit" }, c => c.UploadDocument("ftl-qualify", null, default)),
         ("tool settings get", new[] { "edit" }, c => c.ToolSettingsGet("ftl-qualify", default)),
         ("tool settings put", new[] { "manage" }, c => c.ToolSettingsPut("ftl-qualify", JsonDocument.Parse("{\"live_test_enabled\":true}").RootElement, default)),
     };

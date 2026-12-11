@@ -275,6 +275,9 @@ class Settings(BaseSettings):
     agent_builder_ocr_max_pages: int = 40
     agent_builder_ocr_workers: int = 4
     agent_builder_ocr_timeout_s: float = 60.0
+    # Documents uploaded as an agent's knowledge: largest file, and how many scanned pages of one file are read by OCR.
+    agent_builder_knowledge_max_file_bytes: int = 50 * 1024 * 1024
+    agent_builder_knowledge_ocr_max_pages: int = 200
     # Highest reading limit (token budget level) an agent may be saved with: standard | large | very_large.
     agent_builder_max_reading_level: str = "large"
     azure_storage_connection_string: Optional[str] = None

@@ -38,6 +38,20 @@ Fixtures (real answers, pinned by `test_contract_fixtures_equal_real_answers`): 
 
 Validation (422 `{error: "invalid", issues: [{path, message, row?, column?}]}`, nothing stored): at least one column and a key; column names unique after normalising and not starting with `_`; **keys non-empty and unique** (case-insensitive); numbers parse (`$1,234.50` ok); money at most 2 decimals; Yes/No; rule ids unique, no spaces; text sizes; row and column caps (20,000 / 60). A template table keeps its columns and each row is checked (variant number from 2, code templates only use names the code pattern captures, valid patterns).
 
+## Document upload
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `documents` | Browser: multipart `file` to the API (50 MB; pdf, docx, xlsx, xlsm, csv, tsv, txt, md, png, jpg, tiff). The API stores it under `agent-knowledge/` and sends the agents `{blob_path, file_name}`. `202 {name, revision, state: "processing"}` |
+| POST | `documents/{name}/publish` | `{revision}`: make a draft document revision live and add it to the agent |
+| DELETE | `documents/{name}` | take the document off the agent (no ETag). Read revisions are kept; uploads that never could be read are deleted |
+
+- The resource name is the file name with other characters than letters, digits, `_ . -` replaced by `_`. The same name again is a new revision. `409 busy` while it is still being read, `409 name_exists` when a table or rule set has the name.
+- Reading happens in the background (`knowledge_upload.py`); the overview shows `processing`, `failed` (with `error`), `draft` or `live`, and `notices: [{code, message, pages}]` (`ocr_used`, `needs_ocr`, `ocr_failed`, `ocr_page_limit`, `table_detection_failed`, `not_attached`). A revision still pending after an hour is shown as failed.
+- Scanned PDF pages and images are read through the OCR service (`ocr_extract_url`; `AGENT_BUILDER_KNOWLEDGE_OCR_MAX_PAGES`, default 200).
+- After a successful read the definition gets the resource (`kind: document`, `latest-active`) **and the `search_memory` tool**. With the evaluation gate on the revision stays a draft until published. Removing the last resource also removes `search_memory`.
+- Search is keyword search with the English text configuration; no embeddings are written.
+
 ## Variant-rule template (`variant_rules`)
 
 The machine-readable rules table of the generic `derive_variant` tool (see its docstring). The form maps to the columns:
@@ -59,4 +73,4 @@ One catch-all in `AgentBuilderDataController.cs` with an allow-list of method + 
 
 ## Not in this package
 
-Upload of new documents (existing ingest); activating an older uploaded document revision; evaluation of a draft data revision (publishing a draft is `edit`-only today, the evaluation hook comes with the data gate work).
+Upload of rule books and price books (existing ingest); activating an older uploaded document revision; evaluation of a draft data revision (publishing a draft is `edit`-only today, the evaluation hook comes with the data gate work).

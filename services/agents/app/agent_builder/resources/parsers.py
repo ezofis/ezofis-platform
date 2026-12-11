@@ -1,7 +1,8 @@
-"""Parsers for text-bearing files: PDF (text layer only), DOCX, XLSX/CSV, TXT/MD.
+"""Parsers for resource files: PDF, DOCX, XLSX/CSV, TXT/MD and images.
 
-No OCR: a PDF page without a text layer produces a ``needs_ocr`` warning and the
-parse continues (OCR stays in the platform OCR agent). Every parser returns a
+OCR only when the caller passes a reader (``docprep.ocr.OcrReader``): scanned PDF pages and images are then read through
+the platform OCR service. Without a reader, a page without a text layer produces a ``needs_ocr`` warning and the parse
+continues. Every parser returns a
 ``ParseResult`` with reading-order ``blocks``, structured ``tables`` and
 ``warnings``; the chunker and the rule-book / price-book importers work on that.
 """
@@ -16,7 +17,8 @@ from typing import Any, Optional
 from app.agent_builder.resources.models import Block, ParseResult, TableData, Warn
 from app.agent_builder.resources.textutil import cell_text, clean_text
 
-SUPPORTED_EXTENSIONS = (".pdf", ".docx", ".xlsx", ".xlsm", ".csv", ".tsv", ".txt", ".md", ".markdown")
+IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".tif", ".tiff")
+SUPPORTED_EXTENSIONS = (".pdf", ".docx", ".xlsx", ".xlsm", ".csv", ".tsv", ".txt", ".md", ".markdown", *IMAGE_EXTENSIONS)
 MIN_TEXT_CHARS_PER_PAGE = 20
 
 
@@ -24,13 +26,15 @@ class ParseError(ValueError):
     """The file cannot be parsed; the message is safe to show to the uploader."""
 
 
-def parse_file(data: bytes, filename: str) -> ParseResult:
+def parse_file(data: bytes, filename: str, ocr: Optional[Any] = None) -> ParseResult:
     name = (filename or "").lower()
     ext = name[name.rfind("."):] if "." in name else ""
     if not data:
         raise ParseError("The file is empty.")
     if ext == ".pdf":
-        return parse_pdf(data)
+        return parse_pdf(data, ocr=ocr)
+    if ext in IMAGE_EXTENSIONS:
+        return parse_image(data, ext, ocr)
     if ext == ".docx":
         return parse_docx(data)
     if ext in (".xlsx", ".xlsm"):
@@ -271,7 +275,68 @@ def _looks_like_heading(line: str) -> bool:
     return bool(_NUMBERED_HEADING.match(s)) and len(s.split()) <= 12 and not s[0].islower() and s[:3].strip()[0].isdigit()
 
 
-def parse_pdf(data: bytes, extract_tables: bool = True) -> ParseResult:
+def parse_image(data: bytes, ext: str, ocr: Optional[Any] = None) -> ParseResult:
+    """An image (every frame of a TIFF) is turned into a PDF and read like a scanned one."""
+    import fitz
+
+    try:
+        with fitz.open(stream=data, filetype=ext.lstrip(".")) as img:
+            pdf = img.convert_to_pdf()
+    except Exception as exc:  # noqa: BLE001
+        raise ParseError(f"Not a readable image ({type(exc).__name__}).") from exc
+    res = parse_pdf(pdf, extract_tables=False, ocr=ocr)
+    res.file_type = ext.lstrip(".")
+    return res
+
+
+def _add_text(res: ParseResult, text: str, page: int) -> None:
+    para: list[str] = []
+
+    def flush() -> None:
+        if para:
+            res.blocks.append(Block("paragraph", " ".join(para), page=page))
+            para.clear()
+
+    for line in text.split("\n"):
+        if not line.strip():
+            flush()
+        elif _looks_like_heading(line):
+            flush()
+            res.blocks.append(Block("heading", line.strip(), page=page, level=2))
+        else:
+            para.append(line.strip())
+    flush()
+
+
+def _read_scans(res: ParseResult, pdf: Any, pages: list[int], ocr: Any) -> None:
+    """Replace the ``needs_ocr`` warning of every scanned page the OCR service could read with its text."""
+    from app.agent_builder.docprep.textlayer import _page_has_images, _single_page_pdf
+
+    scans = [p for p in pages if _page_has_images(pdf[p - 1])]
+    over = len(scans) - ocr.max_pages
+    if over > 0:
+        res.warnings.append(Warn("ocr_page_limit", f"{over} scanned page(s) were not read: the OCR limit is {ocr.max_pages} pages per file."))
+        scans = scans[: ocr.max_pages]
+    results = ocr.read_many([(p, _single_page_pdf(pdf, p - 1), f"page-{p}.pdf", "application/pdf") for p in scans])
+    done: set[int] = set()
+    failed = 0
+    for page, text in sorted(results.items()):
+        if not isinstance(text, str):
+            failed += 1
+            continue
+        text = clean_text(text)
+        if not text.strip():
+            continue
+        _add_text(res, text, page)
+        done.add(page)
+    res.warnings = [w for w in res.warnings if not (w.code == "needs_ocr" and w.page in done)]
+    res.warnings += [Warn("ocr_used", f"Page {p} was read by OCR; check numbers and names.", page=p) for p in sorted(done)]
+    if failed:
+        res.warnings.append(Warn("ocr_failed", f"The OCR service could not read {failed} scanned page(s)."))
+    res.blocks.sort(key=lambda b: b.page or 0)  # stable: reading order within a page is kept
+
+
+def parse_pdf(data: bytes, extract_tables: bool = True, ocr: Optional[Any] = None) -> ParseResult:
     import fitz  # pymupdf
 
     try:
@@ -297,22 +362,10 @@ def parse_pdf(data: bytes, extract_tables: bool = True) -> ParseResult:
                         res.tables.append(table)
             except Exception:  # noqa: BLE001 - table detection is best effort
                 res.warnings.append(Warn("table_detection_failed", f"Tables on page {pno} could not be detected.", page=pno))
-        para: list[str] = []
-
-        def flush(p: int = pno) -> None:
-            if para:
-                res.blocks.append(Block("paragraph", " ".join(para), page=p))
-                para.clear()
-
-        for line in text.split("\n"):
-            if not line.strip():
-                flush()
-            elif _looks_like_heading(line):
-                flush()
-                res.blocks.append(Block("heading", line.strip(), page=pno, level=2))
-            else:
-                para.append(line.strip())
-        flush()
+        _add_text(res, text, pno)
+    if ocr is not None and no_text_pages:
+        _read_scans(res, pdf, no_text_pages, ocr)
+        no_text_pages = [w.page for w in res.warnings if w.code == "needs_ocr"]
     if no_text_pages and len(no_text_pages) == pdf.page_count:
         res.warnings.append(Warn("all_pages_need_ocr", "No page has a text layer; run the document through OCR first."))
     return res

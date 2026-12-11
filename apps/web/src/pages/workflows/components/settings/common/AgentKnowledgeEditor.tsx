@@ -4,9 +4,9 @@ import {
   agentDataApi,
   AgentDataIssues,
   type DataOverview,
-  type DocumentItem,
 } from '@/api/v6/agentData'
 import Button from '@/components/base/button/Button'
+import AgentDocumentsCard from './AgentDocumentsCard'
 import { type LoadStatus, StatusNote } from './AgentReadOnlySections'
 import AgentRulesEditor from './AgentRulesEditor'
 import { AgentEmpty } from './AgentStates'
@@ -38,7 +38,6 @@ export default function AgentKnowledgeEditor({
   const [problems, setProblems] = useState<string[]>([])
   const disabled = Boolean(disabledReason)
   const ruleCount = overview?.rule_sets.length ?? 0
-  const docCount = overview?.documents.length ?? 0
 
   const load = useCallback(async () => {
     try {
@@ -68,15 +67,6 @@ export default function AgentKnowledgeEditor({
       )
     }
   }
-
-  const stateLabel = (d: DocumentItem) =>
-    d.newest.state === 'failed'
-      ? t`last upload failed`
-      : d.newest.state === 'processing'
-        ? t`processing`
-        : d.newest.state === 'draft'
-          ? t`draft waiting`
-          : t`in use`
 
   return (
     <SettingsSection
@@ -193,46 +183,12 @@ export default function AgentKnowledgeEditor({
                   )}
                 </SettingCard>
 
-                <SettingCard
-                  description={t`Rule books, price books and other documents. A new upload becomes a new revision and the agent uses it once it is read successfully.`}
-                  icon='lucide:file-text'
-                  iconClassName='text-blue-10'
-                  title={t`Uploaded documents`}
-                  status={
-                    !overview
-                      ? undefined
-                      : overview.documents.length === 0
-                        ? t`None yet`
-                        : t`${docCount} documents`
-                  }
-                >
-                  {overview && overview.documents.length === 0 ? (
-                    <AgentEmpty icon='lucide:file-text'>{t`This agent has no uploaded documents yet.`}</AgentEmpty>
-                  ) : null}
-                  {overview?.documents.map((d) => (
-                    <div
-                      className='rounded-lg border border-gray-3 px-3 py-2'
-                      data-testid={`agent-doc-${d.name}`}
-                      key={d.name}
-                    >
-                      <div className='flex items-center justify-between gap-3'>
-                        <span className='min-w-0 truncate text-13 font-medium text-gray-13'>
-                          {d.name}
-                        </span>
-                        <span className='shrink-0 text-12 text-gray-10'>
-                          {d.revisions} {t`revisions`} · {stateLabel(d)}
-                        </span>
-                      </div>
-                      <div className='mt-0.5 text-12 leading-4 text-gray-10'>
-                        {d.newest.file ?? ''}
-                        {d.live_revision
-                          ? ` · ${t`revision ${d.live_revision} is in use`}`
-                          : ''}
-                        {d.newest.error ? ` · ${d.newest.error}` : ''}
-                      </div>
-                    </div>
-                  ))}
-                </SettingCard>
+                <AgentDocumentsCard
+                  disabled={disabled}
+                  documents={overview?.documents}
+                  slug={slug}
+                  onChanged={load}
+                />
               </>
             )}
           </>
