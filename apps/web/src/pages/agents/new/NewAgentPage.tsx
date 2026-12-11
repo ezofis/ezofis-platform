@@ -145,7 +145,7 @@ const NewAgentPage = ({ mode }: Props) => {
     <div className='flex h-full min-h-0 w-full flex-col overflow-hidden bg-surface-primary text-gray-12'>
       {header}
       <div className='flex flex-1 flex-col items-center gap-6 overflow-y-auto p-6 pt-6 sm:pt-8 md:pt-10'>
-        {canCreate && (
+        {canCreate && mode && (
           <div className={cn('w-full', widthOf(mode))}>
             <InfoCard
               description={i18n._(pageGuide.description)}

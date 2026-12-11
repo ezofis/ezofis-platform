@@ -1,7 +1,7 @@
 import { useLingui } from '@lingui/react/macro'
 import { Link } from '@tanstack/react-router'
-import Badge from '@/components/base/Badge'
 import Icon from '@/components/base/icon/Icon'
+import InfoCard from '@/components/base/InfoCard'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import cn from '@/utils/cn'
 import NextSteps from './NextSteps'
@@ -22,6 +22,9 @@ interface StartOption {
 
 const cardClass =
   'group relative flex h-full flex-col rounded-xl border border-gray-3 bg-surface-primary p-5 text-left shadow-xs transition-all duration-200'
+
+/** A strip on the top edge: the recommended start stands out without looking selected. */
+const recommendedClass = 'border-t-4 border-t-primary-8'
 
 /** The three ways to start a new agent, and what happens after. */
 const StartOptions = ({ viewOnly }: Props) => {
@@ -66,11 +69,16 @@ const StartOptions = ({ viewOnly }: Props) => {
         <div className='flex size-11 items-center justify-center rounded-xl border border-gray-3 bg-gray-2 text-gray-11 transition-colors group-hover:border-primary-5 group-hover:bg-primary-2 group-hover:text-primary-11'>
           <Icon className='size-5' name={o.icon} />
         </div>
-        {o.recommended && <Badge color='purple' label={t`Recommended`} />}
+        {o.recommended && (
+          <span className='inline-flex items-center gap-1 rounded-full bg-primary-9 px-2.5 py-1 text-11 font-semibold text-white shadow-sm'>
+            <Icon className='size-3' name='lucide:star' />
+            {t`Recommended`}
+          </span>
+        )}
       </div>
-      <h3 className='mt-4 text-15 font-semibold text-gray-13'>{o.title}</h3>
+      <h3 className='mt-3 text-15 font-semibold text-gray-13'>{o.title}</h3>
       <p className='mt-1 text-13 text-gray-11'>{o.description}</p>
-      <ul className='mt-4 flex-1 space-y-2 border-t border-gray-3 pt-4'>
+      <ul className='mt-3 flex-1 space-y-2 border-t border-gray-3 pt-3'>
         {o.points.map((p) => (
           <li className='flex items-start gap-2 text-12 text-gray-11' key={p}>
             <Icon
@@ -81,7 +89,7 @@ const StartOptions = ({ viewOnly }: Props) => {
           </li>
         ))}
       </ul>
-      <span className='mt-5 inline-flex items-center gap-1 text-13 font-semibold text-primary-9'>
+      <span className='mt-4 inline-flex items-center gap-1 self-end text-13 font-semibold text-primary-9'>
         {t`Start`}
         <Icon
           className='size-4 transition-transform group-hover:translate-x-0.5'
@@ -94,11 +102,11 @@ const StartOptions = ({ viewOnly }: Props) => {
   return (
     <div
       className={cn(
-        'animate-in fade-in slide-in-from-bottom-2 w-full space-y-8 duration-300',
+        'animate-in fade-in slide-in-from-bottom-2 w-full space-y-6 duration-300',
         widthOf(),
       )}
     >
-      <div className='flex flex-col items-center gap-3 text-center'>
+      <div className='flex flex-col items-center gap-2 text-center'>
         <div className='flex size-12 items-center justify-center rounded-2xl bg-purple-2 text-purple-11'>
           <AiBrandIcon className='size-6' variant='outline-purple' />
         </div>
@@ -115,9 +123,13 @@ const StartOptions = ({ viewOnly }: Props) => {
           viewOnly ? (
             <div
               aria-disabled='true'
-              className={cn(cardClass, 'cursor-not-allowed opacity-60')}
               key={o.mode}
               data-view-only
+              className={cn(
+                cardClass,
+                o.recommended && recommendedClass,
+                'cursor-not-allowed opacity-60',
+              )}
             >
               {body(o)}
             </div>
@@ -128,6 +140,7 @@ const StartOptions = ({ viewOnly }: Props) => {
               to='/agents/new/$mode'
               className={cn(
                 cardClass,
+                o.recommended && recommendedClass,
                 'hover:-translate-y-0.5 hover:border-primary-6 hover:shadow-md focus-visible:outline-2 focus-visible:outline-primary-8 active:scale-[0.99]',
               )}
             >
@@ -137,12 +150,14 @@ const StartOptions = ({ viewOnly }: Props) => {
         )}
       </div>
 
-      <section className='space-y-4 rounded-xl border border-gray-3 bg-gray-1 p-5'>
-        <h3 className='text-13 font-semibold text-gray-13'>
-          {t`What happens next`}
-        </h3>
-        <NextSteps />
-      </section>
+      <InfoCard
+        className='rounded-xl'
+        description=''
+        footer={<NextSteps />}
+        icon='lucide:route'
+        showAccent={false}
+        title={t`What happens next`}
+      />
     </div>
   )
 }

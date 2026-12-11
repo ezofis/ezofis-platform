@@ -14,9 +14,10 @@ import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
 import EmptyState from '@/components/base/EmptyState'
 import Icon from '@/components/base/icon/Icon'
-import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
 import InputText from '@/components/base/inputs/InputText'
 import Skeleton from '@/components/base/Skeleton'
+import Tab from '@/components/base/tabs/Tab'
+import Tabs from '@/components/base/tabs/Tabs'
 import showToast from '@/components/base/toast/showToast'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import cn from '@/utils/cn'
@@ -110,7 +111,9 @@ const TemplateGallery = ({ viewOnly }: Props) => {
     (x) => matches(x, query) && (tag === ALL || x.tag === tag),
   )
 
-  const count = shown.length
+  /** How many templates a tab holds, for the search as typed. */
+  const tagCount = (id: string) =>
+    all.filter((x) => matches(x, query) && (id === ALL || x.tag === id)).length
   const pick = (tpl: AgentTemplateItem) => {
     setPicked(tpl.id)
     setTaken(null)
@@ -166,10 +169,41 @@ const TemplateGallery = ({ viewOnly }: Props) => {
 
   return (
     <div className='mx-auto w-full max-w-6xl space-y-4'>
-      <div className='flex flex-wrap items-center justify-between gap-3'>
-        <div className='flex flex-wrap items-center gap-3'>
+      <div className='flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-b border-gray-3'>
+        {tags.length > 1 ? (
+          <Tabs
+            color='primary'
+            listClassName='flex-nowrap overflow-x-auto'
+            tabClassName='h-11'
+            value={tag}
+            onChange={(v) => setTag(v ?? ALL)}
+          >
+            {tagOptions.map((o) => (
+              <Tab
+                key={o.id}
+                value={o.id}
+                label={
+                  <span className='inline-flex items-center gap-1.5'>
+                    {o.name}
+                    <span
+                      className={cn(
+                        'rounded-full px-1.5 text-11 font-medium',
+                        tag === o.id
+                          ? 'bg-primary-3 text-primary-11'
+                          : 'bg-gray-3 text-gray-11',
+                      )}
+                    >
+                      {tagCount(o.id)}
+                    </span>
+                  </span>
+                }
+              />
+            ))}
+          </Tabs>
+        ) : null}
+        <div className='ml-auto pb-2'>
           <InputText
-            className='w-72'
+            className='w-64'
             placeholder={t`Search templates...`}
             value={query}
             leftSection={
@@ -177,18 +211,7 @@ const TemplateGallery = ({ viewOnly }: Props) => {
             }
             onChange={setQuery}
           />
-          {tags.length > 1 && (
-            <InputSegmentedControl
-              className='w-96'
-              options={tagOptions}
-              value={tagOptions.find((o) => o.id === tag) ?? tagOptions[0]}
-              onChange={(o) => setTag(String(o.id))}
-            />
-          )}
         </div>
-        <p className='text-12 text-gray-10'>
-          {shown.length === 1 ? t`1 template` : t`${count} templates`}
-        </p>
       </div>
 
       {error && <Alert text={error} variant='red' />}
@@ -248,22 +271,34 @@ const TemplateGallery = ({ viewOnly }: Props) => {
                     {tpl.description}
                   </p>
                   {(reads.length > 0 || (tpl.givesBack?.length ?? 0) > 0) && (
-                    <dl className='space-y-1.5 text-12'>
+                    <dl className='grid grid-cols-[auto_1fr] items-start gap-x-4 gap-y-2 text-12'>
                       {reads.length > 0 && (
-                        <div className='flex gap-2'>
-                          <dt className='w-20 shrink-0 text-gray-10'>{t`Reads`}</dt>
-                          <dd className='text-gray-12'>{reads.join(' · ')}</dd>
-                        </div>
+                        <>
+                          <dt className='pt-0.5 font-medium text-gray-10'>{t`Reads`}</dt>
+                          <dd className='flex flex-wrap gap-1'>
+                            {reads.map((r) => (
+                              <Badge
+                                className='h-5 px-1.5 text-11'
+                                key={r}
+                                label={r}
+                              />
+                            ))}
+                          </dd>
+                        </>
                       )}
                       {tpl.givesBack && tpl.givesBack.length > 0 && (
-                        <div className='flex gap-2'>
-                          <dt className='w-20 shrink-0 text-gray-10'>
-                            {t`Gives back`}
-                          </dt>
-                          <dd className='text-gray-12'>
-                            {tpl.givesBack.join(' · ')}
+                        <>
+                          <dt className='pt-0.5 font-medium text-gray-10'>{t`Returns`}</dt>
+                          <dd className='flex flex-wrap gap-1'>
+                            {tpl.givesBack.map((g) => (
+                              <Badge
+                                className='h-5 px-1.5 text-11'
+                                key={g}
+                                label={g}
+                              />
+                            ))}
                           </dd>
-                        </div>
+                        </>
                       )}
                     </dl>
                   )}
