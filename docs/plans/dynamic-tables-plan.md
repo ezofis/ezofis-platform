@@ -1,0 +1,56 @@
+# Dynamic tables for agents
+
+Status: plan, not built. Seth agreed the three points under "Agreed" on 2026-12-10.
+
+## Agreed
+
+| Table type in Agent Builder | Shared | How it is reused |
+|---|---|---|
+| Field (what the agent gives back) | No | "Copy from another agent" |
+| Lookup (belongs to one agent, versioned with it) | No | "Turn into a Dynamic table" |
+| Dynamic (new) | Yes, any number of agents | A table of Settings > Tables, which agents read and write |
+
+## What exists today
+
+- Settings > Tables (`workflow.data_tables`, `data_table_rows`, `data_table_access`; `DataTableService`) already has columns, per-user and per-role rights, and sync from file and business sources.
+- Rows of a synced table can't be added or edited by hand. Agents follow the same rule.
+- Agents can't see these tables. Their own tables are stored per agent.
+
+## How a Dynamic table behaves
+
+- The agent's definition holds only the link (table id) and what the agent may do. Rows are never copied into the agent.
+- A change to the rows reaches every linked agent at once, with no publish and no evaluation. The screen says so when the table is added.
+- Changing the link or the rights is an agent change: draft, evaluation and publish as usual.
+- A renamed column or deleted table makes readiness report a problem. A run fails with a clear reason and never guesses.
+- Each run records which rows it read.
+
+## Writing
+
+An agent asks for changes during a run. The platform applies them, through the same service and validation as a person's edit.
+
+Proposed rules (to confirm):
+
+1. **Add and update only.** An agent never deletes rows.
+2. **Off by default.** Someone who manages the table allows each agent to write, in Settings > Tables.
+3. **Only after a good run.** Changes are applied when a published agent finishes and its checks pass. A run sent to a person for review applies them when it is approved.
+4. **Never from Try it or evaluation.** These show what would change.
+5. **A key column is required to write.** Update finds the row by its key; add is refused when the key already exists.
+6. **Optional approval.** Per agent and table, "a person approves changes" holds them until approved.
+7. **History.** Every change keeps the agent, run, old and new values, and can be undone. If a person changed the row in between, the agent's change is not applied and the run says so.
+8. **Limits.** A cap on changes per run.
+
+Synced tables are read-only for agents.
+
+## Phases
+
+Each phase is its own pull request and is useful alone.
+
+1. **Read.** "Dynamic" in New table: choose an existing table or create one in Settings > Tables. Search works as for Lookup. Where-used on the table lists the agents, and deleting a linked table is refused.
+2. **Reuse.** "Turn into a Dynamic table" on a Lookup, and "Copy from another agent" for field tables.
+3. **Write.** The rules above, starting with workflow runs.
+
+## Open questions
+
+- Are rules 1 to 8 right? In particular, should approval be on by default?
+- Should chat agents (conversational forms) write? The proposal is not in the first release, as the person typing may be anyone.
+- SLA tables drive workflow deadlines. The proposal is that agents may read them and not write them.
