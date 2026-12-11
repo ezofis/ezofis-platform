@@ -113,6 +113,23 @@ internal static class RepositoryFilePathHelper
         return name + ".pdf";
     }
 
+    /// <summary>
+    /// Name for a file copied from <paramref name="sourcePath"/>: the extension of the file itself wins, so a
+    /// name typed in a "File name" field ("Sample Mail.pdf", "Sample Mail") cannot relabel an .eml as .pdf.
+    /// </summary>
+    public static string MatchSourceExtension(string? fileName, string? contentType, string? sourcePath)
+    {
+        var name = EnsureFileNameHasExtension(fileName, contentType, sourcePath);
+        var sourceExt = string.IsNullOrWhiteSpace(sourcePath)
+            ? null
+            : Path.GetExtension(sourcePath.Trim().Replace('\\', '/'));
+        if (!IsRealFileExtension(sourceExt)
+            || string.Equals(Path.GetExtension(name), sourceExt, StringComparison.OrdinalIgnoreCase))
+            return name;
+
+        return Path.GetFileNameWithoutExtension(name) + sourceExt!.ToLowerInvariant();
+    }
+
     private static bool IsRealFileExtension(string? ext)
     {
         if (string.IsNullOrEmpty(ext) || ext == ".")
@@ -215,6 +232,7 @@ internal static class RepositoryFilePathHelper
         return mime switch
         {
             "application/pdf" => ".pdf",
+            "message/rfc822" => ".eml",
             "image/tiff" => ".tiff",
             "image/tif" => ".tif",
             "image/jpeg" or "image/jpg" => ".jpg",

@@ -3,7 +3,7 @@ from email.message import EmailMessage
 
 import pytest
 
-from app.integrations.eml_text import eml_text, looks_like_eml
+from app.integrations.eml_text import bytes_look_like_eml, eml_text, looks_like_eml
 from app.integrations.ocr_engine import OcrEngineClient, OcrEngineError
 
 
@@ -52,3 +52,21 @@ async def test_run_ocr_reads_eml_without_ocr_service():
 async def test_run_ocr_eml_without_text_fails_clearly():
     with pytest.raises(OcrEngineError):
         await OcrEngineClient().run_ocr(file_bytes=b"", filename="mail.eml", content_type="message/rfc822")
+
+
+def test_bytes_look_like_eml_by_content():
+    assert bytes_look_like_eml(_eml())
+    assert bytes_look_like_eml(b"From: a@example.com\r\nmsip_labels: x\r\nTo: b@example.com\r\n\r\nBody")
+    assert bytes_look_like_eml(b"Received: from mx.example.com\r\n\tby relay\r\nFrom: a@example.com\r\nSubject: Hi\r\n\r\nBody")
+    assert not bytes_look_like_eml(b"%PDF-1.7\nFrom: a@example.com\nTo: b@example.com\n")
+    assert not bytes_look_like_eml(b"\x89PNG\r\n\x1a\n....")
+    assert not bytes_look_like_eml(b"Invoice\nFrom: a@example.com\nTo: b@example.com\n")
+    assert not bytes_look_like_eml(b"Subject: only one header\n\nbody")
+    assert not bytes_look_like_eml(b"")
+
+
+@pytest.mark.asyncio
+async def test_run_ocr_reads_email_saved_as_pdf():
+    out = await OcrEngineClient().run_ocr(file_bytes=_eml(attach=False), filename="Sample Mail.pdf", content_type="application/pdf")
+    assert out["pages"] == "eml"
+    assert "Invoice INV-1001" in out["text"]

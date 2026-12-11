@@ -32,13 +32,16 @@ const CopyPanel = ({
   const [name, setName] = useState(templateName)
   return (
     <div className='animate-in fade-in space-y-3 border-t border-gray-3 bg-gray-1 p-5 duration-200'>
-      <p className='text-12 text-gray-11'>
-        {t`This adds a copy to your account, with its sample rules, tables and test cases. It starts as a draft: nothing runs in your workflows until you publish it.`}
-      </p>
+      <Alert
+        text={t`Includes sample rules, tables and test cases. Starts as a draft.`}
+        variant='primary'
+      />
       <InputText
-        label={t`Name of your copy`}
+        label={t`Agent name`}
+        placeholder={t`Enter a name for your copy`}
         value={name}
         autoFocus
+        required
         onChange={setName}
       />
       {freeName && (
@@ -66,7 +69,7 @@ const CopyPanel = ({
         <Button
           data-view-only={viewOnly || undefined}
           disabled={viewOnly || !name.trim()}
-          label={t`Create my copy`}
+          label={t`Create copy`}
           loading={pending}
           size='sm'
           onClick={() => onCreate(name)}
