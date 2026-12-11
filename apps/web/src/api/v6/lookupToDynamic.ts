@@ -55,14 +55,24 @@ export async function copyLookupToDynamic(
   })
   try {
     if (lookup.rows.length) {
-      await importUploadedFile(created.id, {
-        file: new File([lookupCsv(lookup)], 'lookup.csv', { type: 'text/csv' }),
-        mapping: lookup.columns.map((c) => ({
-          columnKey: c.name,
-          sourceField: c.name,
-        })),
-        mode: 'REPLACE',
-      })
+      const result = await importUploadedFile(
+        created.id,
+        {
+          file: new File([lookupCsv(lookup)], 'lookup.csv', {
+            type: 'text/csv',
+          }),
+          mapping: lookup.columns.map((c) => ({
+            columnKey: c.name,
+            sourceField: c.name,
+          })),
+          mode: 'REPLACE',
+        },
+        // Asking for progress makes a slow import wait for its end: the caller
+        // removes the Lookup next, so every row has to be there.
+        () => undefined,
+      )
+      if (result.running)
+        throw new Error('The rows are still being copied. Please try again.')
     }
     await link({ id: created.id, name: title })
   } catch (error) {
