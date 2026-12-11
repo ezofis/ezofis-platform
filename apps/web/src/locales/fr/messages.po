@@ -32735,3 +32735,81 @@ msgstr "Colonne qui identifie une ligne"
 #: src/pages/workflows/components/settings/common/AgentWriteAccess.tsx
 msgid "Rows are saved after the published agent finishes a workflow step and its checks pass. Try it saves nothing. Rows are never deleted."
 msgstr "Les lignes sont enregistrées après que l’agent publié a terminé une étape de flux de travail et que ses contrôles ont réussi. Essayer n’enregistre rien. Les lignes ne sont jamais supprimées."
+
+#: src/pages/workflows/components/settings/common/AgentDocumentsCard.tsx:140
+msgid "{count} documents"
+msgstr ""
+
+#: src/pages/workflows/components/settings/common/AgentDocumentsCard.tsx:86
+msgid "{name} could not be uploaded."
+msgstr ""
+
+#: src/pages/workflows/components/settings/common/AgentDocumentsCard.tsx:85
+msgid "{name} has the same name as a table or rule set. Rename the file and upload it again."
+msgstr ""
+
+#: src/pages/workflows/components/settings/common/AgentDocumentsCard.tsx:79
+msgid "{name} is larger than 50 MB."
+msgstr ""
+
+#: src/pages/workflows/components/settings/common/AgentDocumentsCard.tsx:81
+msgid "{name} is not a file type the agent can read."
+msgstr ""
+
+#: src/pages/workflows/components/settings/common/AgentDocumentsCard.tsx:83
+msgid "{name} is still being read. Upload it again when it is done."
+msgstr ""
+
+#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:113
+msgid "{ruleCount} sets"
+msgstr ""
+
+#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:142
+msgid "+ New rule set"
+msgstr ""
+
+#: src/pages/workflows/components/settings/common/AgentDocumentsCard.tsx:131
+msgid "Manuals, policies, price books and other files. The agent finds text in them by keywords (English)."
+msgstr ""
+
+#: src/pages/workflows/components/settings/common/AgentDocumentsCard.tsx:122
+msgid "No readable text on pages {list}; they were left out."
+msgstr ""
+
+#: src/pages/agents/detail/editor-tabs/ChecksTab.tsx:18
+#: src/pages/workflows/components/settings/common/AgentDocumentsCard.tsx:139
+#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:112
+#: src/pages/workflows/components/settings/common/AgentSkillsSection.tsx:68
+#: src/pages/workflows/components/settings/common/AgentSkillsSection.tsx:77
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx:151
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:96
+msgid "None yet"
+msgstr ""
+
+#: src/pages/workflows/components/settings/common/AgentDocumentsCard.tsx:114
+msgid "not used by the agent"
+msgstr ""
+
+#: src/pages/workflows/components/settings/common/AgentDocumentsCard.tsx:232
+msgid "PDF, Word, Excel, CSV, text or images, up to 50 MB. Scanned pages are read automatically."
+msgstr ""
+
+#: src/pages/workflows/components/settings/common/AgentDocumentsCard.tsx:120
+msgid "Read from a scan (pages {list}). Check numbers and names."
+msgstr ""
+
+#: src/pages/workflows/components/settings/common/AgentDocumentsCard.tsx:249
+msgid "Remove this document?"
+msgstr ""
+
+#: src/pages/workflows/components/settings/common/AgentDocumentsCard.tsx:247
+msgid "The agent stops reading \"{removingName}\". Uploading the file again brings it back."
+msgstr ""
+
+#: src/pages/workflows/components/settings/common/AgentDocumentsCard.tsx:192
+msgid "The document could not be published."
+msgstr ""
+
+#: src/pages/workflows/components/settings/common/AgentDocumentsCard.tsx:258
+msgid "The document could not be removed."
+msgstr ""

@@ -19,6 +19,9 @@ as ``api.py`` / ``draft_api.py``; route keys ``data_read`` / ``data_write`` need
     POST data/{tables|rules}/{name}/publish    make a draft revision (evaluation gate on) the live one
     GET  data/documents[/{name}]               uploaded documents, rule books and price books with revision status
     GET  data/documents/{name}/revisions/{n}/chunks   the extracted text of one revision
+    POST data/documents                        read an uploaded file into a document (202; ``knowledge_upload.py``)
+    POST data/documents/{name}/publish         make a draft document revision (evaluation gate on) the live one
+    DELETE data/documents/{name}               stop the agent using the document (revisions are kept)
     POST data/variant-rules/preview            a variant rule filled in by form -> the stored row + one readable sentence
     POST data/variant-rules/test               run ``derive_variant`` on pasted base lines (and which rule was skipped, and why)
 
@@ -37,6 +40,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from app.agent_builder import data_edit as de
+from app.agent_builder import knowledge_upload as ku
 from app.agent_builder import observability
 from app.agent_builder.api import _body, _iso, get_actor, get_repo
 from app.agent_builder.api_common import Actor
@@ -114,6 +118,11 @@ class PublishBody(_Strict):
     note: Optional[str] = None
 
 
+class DocumentUploadBody(_Strict):
+    blob_path: str
+    file_name: str = Field(min_length=1, max_length=255)
+
+
 class VariantPreviewBody(_Strict):
     form: Optional[dict[str, Any]] = None
     row: Optional[dict[str, Any]] = None
@@ -171,7 +180,7 @@ def _check_name(name: str) -> str:
 
 
 def _state(rec: dict[str, Any]) -> str:
-    if rec["parsed_state"] == "failed":
+    if rec["parsed_state"] == "failed" or ku.stalled(rec):
         return "failed"
     if rec["parsed_state"] == "pending":
         return "processing"
@@ -185,8 +194,9 @@ def _revision_view(rec: dict[str, Any]) -> dict[str, Any]:
     return {"revision": rec["revision"], "state": _state(rec), "kind": rec["kind"], "rows": int(rec.get("table_rows") or 0) or int(rec.get("rule_rows") or 0),
             "chunks": int(rec.get("chunk_count") or 0), "saved_by": rec.get("created_by"), "saved_at": _iso(rec.get("created_at")), "note": meta.get("note"),
             "source": ("rollback" if meta.get("rolled_back_from") else "editor") if editor else "upload", "rolled_back_from": meta.get("rolled_back_from"),
-            "file": None if editor else (meta.get("filename") or rec.get("source_file_ref")), "error": rec.get("parse_error"),
-            "warnings": len(rep.get("warnings") or []) if isinstance(rep, dict) else 0, "effective_from": _iso(rec.get("effective_from"))}
+            "file": None if editor else (meta.get("filename") or rec.get("source_file_ref")), "error": ku.STALLED if ku.stalled(rec) else rec.get("parse_error"),
+            "warnings": len(rep.get("warnings") or []) if isinstance(rep, dict) else 0, "effective_from": _iso(rec.get("effective_from")),
+            "notices": ku.notices(rec)}
 
 
 def _group(revs: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
@@ -197,20 +207,22 @@ def _group(revs: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
 
 
 async def _declared(repo: Any, agent: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """What the head definition declares: ``{"tables": {name: revision}, "rulebooks": {name: revision}}``."""
+    """What the head definition declares: ``{"tables": {name: revision}, "rulebooks": {...}, "documents": {...}}``."""
     from app.agent_builder.definition import definition_from_dict
     from app.agent_builder.store.draft_repo import DraftRepository
 
     head = await DraftRepository(repo).head(str(agent["id"]))
     d = definition_from_dict(head["definition"])
     return {"tables": {r.name: r.revision for r in d.resources if r.kind in ("table", "catalog")},
-            "rulebooks": {**{r.name: r.revision for r in d.rulebooks}, **{r.name: r.revision for r in d.resources if r.kind == "rulebook"}}}
+            "rulebooks": {**{r.name: r.revision for r in d.rulebooks}, **{r.name: r.revision for r in d.resources if r.kind == "rulebook"}},
+            "documents": {r.name: r.revision for r in d.resources if r.kind == "document"}}
 
 
 async def _set_declared(repo: Any, agent: dict[str, Any], collection: str, name: str, *, present: bool, new_name: Optional[str], actor: Actor,
                         dry_run: bool = False) -> dict[str, Any]:
-    """Add / remove / rename the agent's reference to a table or rule set in the head definition (a Save of the definition, same rules as
-    ``draft_api``: validated by the import loader, live at once unless the evaluation gate is on). ``dry_run`` only validates."""
+    """Add / remove / rename the agent's reference to a table, rule set or uploaded document in the head definition (a Save of the
+    definition, same rules as ``draft_api``: validated by the import loader, live at once unless the evaluation gate is on).
+    A document also gets the ``search_memory`` tool, which is how the agent reads it. ``dry_run`` only validates."""
     from app.agent_builder.definition import DefinitionError, definition_from_dict
     from app.agent_builder.store.draft_repo import DraftRepository, StaleEtagError, etag_of as head_etag
     from app.agent_builder.validators.adapter import publish_check
@@ -218,15 +230,25 @@ async def _set_declared(repo: Any, agent: dict[str, Any], collection: str, name:
     drafts = DraftRepository(repo)
     head = await drafts.head(str(agent["id"]))
     raw = {k: v for k, v in head["definition"].items() if k != "version"}
-    key = "resources" if collection == "tables" else "rulebooks"
+    key = "rulebooks" if collection == "rules" else "resources"
     cur = [dict(x) for x in (raw.get(key) or [])]
     exists = any(x.get("name") == name for x in cur)
-    if new_name:
+    tools = list(raw.get("tools") or ["submit_output"])
+    if collection == "documents" and present and "search_memory" not in tools:
+        raw["tools"] = [*tools, "search_memory"]
+        if not exists:
+            cur.append({"name": name, "kind": "document", "revision": "latest-active"})
+    elif new_name:
         cur = [{**x, "name": new_name} if x.get("name") == name else x for x in cur]
     elif present and not exists:
-        cur.append({"name": name, "kind": "table", "revision": "latest-active"} if collection == "tables" else {"name": name, "revision": "latest-active"})
+        kind = {"tables": "table", "documents": "document"}.get(collection)
+        cur.append({"name": name, **({"kind": kind} if kind else {}), "revision": "latest-active"})
     elif not present and exists:
         cur = [x for x in cur if x.get("name") != name]
+        if collection == "documents" and not cur:
+            # search_memory with no declared resource searches EVERY resource of the agent, the removed one included.
+            raw["tools"] = [t for t in tools if t != "search_memory"]
+            raw["required_tools"] = [t for t in (raw.get("required_tools") or []) if t != "search_memory"]
     else:
         return {"changed": False, "live": True}
     raw[key] = cur
@@ -241,9 +263,10 @@ async def _set_declared(repo: Any, agent: dict[str, Any], collection: str, name:
     publish = not mode["evaluation_gate"]
     issues = [observability.clip(str(i), 300) for i in await publish_check(repo, {"definition": candidate, "agent_id": agent["id"]})][:20] if publish else []
     verb = "Added" if (present and not new_name) else ("Removed" if not new_name else "Renamed")
-    label = "table" if collection == "tables" else "rule set"
+    label = {"tables": "table", "rules": "rule set", "documents": "document"}[collection]
     try:
-        result = await drafts.save(str(agent["id"]), candidate, expected_etag=head_etag(head), actor=actor.id, actor_role=actor.role, section=collection,
+        result = await drafts.save(str(agent["id"]), candidate, expected_etag=head_etag(head), actor=actor.id, actor_role=actor.role,
+                                   section="knowledge" if collection == "documents" else collection,
                                    note=f"{verb} {label} {name}" + (f" as {new_name}" if new_name else ""), publish=publish, publish_issues=issues)
     except StaleEtagError:
         raise _refuse(409, "stale_agent", detail="The agent was changed by someone else while this was saved. Try again.") from None
@@ -428,7 +451,8 @@ async def data_overview(tenant_id: str, slug: str, actor: Actor = Depends(get_ac
         elif kind == "rulebook":
             rules.append({**entry, "declared": name in declared["rulebooks"] or name in declared["tables"]})
         if any(r.get("source_file_ref") != "editor" for r in revs) or kind == "document":
-            docs.append({"name": name, "kind": kind, "live_revision": entry["live_revision"], "revisions": len(revs), "newest": _revision_view(newest)})
+            docs.append({"name": name, "kind": kind, "live_revision": entry["live_revision"], "revisions": len(revs), "newest": _revision_view(newest),
+                         "declared": any(name in declared[k] for k in ("documents", "rulebooks", "tables"))})
     return {"tables": sorted(tables, key=lambda x: x["name"]), "rule_sets": sorted(rules, key=lambda x: x["name"]), "documents": sorted(docs, key=lambda x: x["name"]),
             "templates": [{"id": t["id"], "title": t["title"], "description": t["description"]} for t in de.TEMPLATES.values()], "save": await save_mode(repo, agent)}
 
@@ -699,6 +723,84 @@ async def rules_delete(tenant_id: str, slug: str, name: str, request: Request, a
 
 
 # -------------------------------------------------------------------------------------------- history, diff, rollback
+@router.post(BASE + "/documents", status_code=202)
+async def documents_upload(tenant_id: str, slug: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    """Read a file the API stored in the tenant container into a document revision. Answers at once with ``processing``; the
+    document is added to the agent (with ``search_memory``) when it was read successfully."""
+    body = await _body(request, DocumentUploadBody)
+    try:
+        blob_path = ku.check_blob_path(body.blob_path)
+        ku.check_file_name(body.file_name)
+    except ValueError as exc:
+        raise _refuse(422, "invalid", issues=[_issue("file", str(exc))]) from None
+    agent = await _agent(repo, slug)
+    aid = str(agent["id"])
+    name = ku.resource_name(body.file_name)
+    revs = await DataRepository(repo).revisions(aid, name)
+    declared = await _declared(repo, agent)
+    taken = revs[0]["kind"] if revs and revs[0]["kind"] != "document" else next((k for k, v in (("table", declared["tables"]), ("rule set", declared["rulebooks"])) if name in v), None)
+    if taken:
+        raise _refuse(409, "name_exists", detail=f"'{name}' already exists as a {taken}. Rename the file and upload it again.")
+    if revs and revs[0]["parsed_state"] == "pending" and not ku.stalled(revs[0]):
+        raise _refuse(409, "busy", detail=f"'{name}' is still being read. Wait until it is done, then upload again.")
+    await _set_declared(repo, agent, "documents", name, present=True, new_name=None, actor=actor, dry_run=True)
+    mode = await save_mode(repo, agent)
+    require_expected_mode(actor, mode)
+    publish = not mode["evaluation_gate"]
+
+    async def attach() -> None:
+        await _set_declared(repo, agent, "documents", name, present=True, new_name=None, actor=actor)
+
+    rec = await ku.start(request.app.state, repo, agent_id=aid, name=name, file_name=body.file_name, blob_path=blob_path,
+                         actor=actor, activate=publish, attach=attach if publish else None)
+    return {"name": name, "revision": rec["revision"], "state": "processing"}
+
+
+@router.post(BASE + "/documents/{name}/publish")
+async def documents_publish(tenant_id: str, slug: str, name: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    from app.agent_builder.store import NotFoundError
+
+    body = await _body(request, PublishBody)
+    agent = await _agent(repo, slug)
+    aid = str(agent["id"])
+    data = DataRepository(repo)
+    rec = await data.revision(aid, name, body.revision)
+    if rec is None or rec["kind"] != "document":
+        raise HTTPException(status_code=404, detail="Revision not found.")
+    await _set_declared(repo, agent, "documents", name, present=True, new_name=None, actor=actor, dry_run=True)
+    require_expected_mode(actor, await save_mode(repo, agent))
+    try:
+        await data.publish(aid, name, body.revision, actor=actor.id, actor_role=actor.role, note=_note(body.note))
+    except NotFoundError:
+        raise HTTPException(status_code=404, detail="Revision not found.") from None
+    except ValueError as exc:
+        raise _refuse(409, "cannot_publish", detail=str(exc)) from None
+    attached = await _set_declared(repo, agent, "documents", name, present=True, new_name=None, actor=actor)
+    return {"outcome": "published", "live": True, "revision": body.revision, "agent": attached}
+
+
+@router.delete(BASE + "/documents/{name}")
+async def documents_delete(tenant_id: str, slug: str, name: str, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    """Take a document off the agent. Revisions that were read are kept; uploads that never could be read are deleted."""
+    agent = await _agent(repo, slug)
+    aid = str(agent["id"])
+    revs = await DataRepository(repo).revisions(aid, name)
+    if not revs or revs[0]["kind"] != "document":
+        raise HTTPException(status_code=404, detail="Document not found.")
+    if revs[0]["parsed_state"] == "pending" and not ku.stalled(revs[0]):
+        raise _refuse(409, "busy", detail=f"'{name}' is still being read. Wait until it is done.")
+    attached = await _set_declared(repo, agent, "documents", name, present=False, new_name=None, actor=actor)
+    kept = [r for r in revs if r["parsed_state"] == "parsed"]
+    if not kept:
+        from app.agent_builder.store.resources_repo import ResourcesRepository
+
+        store = ResourcesRepository(repo._pool, repo.tenant_id)  # noqa: SLF001
+        for r in revs:
+            await store.delete_resource(str(r["id"]))
+    await DataRepository(repo).audit_upload(aid, name, revs[0]["revision"], actor=actor.id, actor_role=actor.role, outcome="removed", detail={})
+    return {"removed": True, "agent": attached, "kept_revisions": len(kept)}
+
+
 def _collection(collection: str) -> str:
     if collection not in ("tables", "rules"):
         raise HTTPException(status_code=404, detail="Not found.")

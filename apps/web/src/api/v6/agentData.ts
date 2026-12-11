@@ -60,12 +60,53 @@ export interface Diff {
   columns?: { added: string[]; removed: string[] }
 }
 
+export interface DocumentNotice {
+  code: string
+  message: string
+  pages: number[]
+}
+
+/** What an agent can read (the API and the agents check the same list). */
+export const DOCUMENT_TYPES =
+  '.pdf,.docx,.xlsx,.xlsm,.csv,.tsv,.txt,.md,.markdown,.png,.jpg,.jpeg,.tif,.tiff'
+export const DOCUMENT_MAX_BYTES = 50 * 1024 * 1024
+
+export type UploadProblem =
+  'busy' | 'failed' | 'name_exists' | 'too_large' | 'unsupported'
+
+export class DocumentUploadError extends Error {
+  problem: UploadProblem
+  constructor(problem: UploadProblem) {
+    super(problem)
+    this.name = 'DocumentUploadError'
+    this.problem = problem
+  }
+}
+
+const uploadProblem = (error: unknown): UploadProblem => {
+  const response = (
+    error as {
+      response?: {
+        data?: { detail?: { error?: string }; error?: string }
+        status?: number
+      }
+    }
+  )?.response
+  const code = response?.data?.detail?.error ?? response?.data?.error
+  if (code === 'busy' || code === 'name_exists') return code
+  if (response?.status === 413) return 'too_large'
+  if (response?.status === 415 || code === 'invalid') return 'unsupported'
+  return 'failed'
+}
+
 export interface DocumentItem {
   editable: boolean
   kind: string
   name: string
   newest: RevisionView
   revisions: number
+  /** The agent's definition lists it, so the agent reads it. */
+  declared?: boolean
   live?: null | RevisionView
   live_revision?: null | number
 }
@@ -83,6 +124,7 @@ export interface RevisionView {
   error?: null | string
   file?: null | string
   note?: null | string
+  notices?: DocumentNotice[]
   rolled_back_from?: null | number
 }
 
@@ -301,6 +343,18 @@ export const agentDataApi = {
       axiosV6.post(dataUrl(slug, `${coll}/${enc(name)}/publish`), { revision }),
     ),
 
+  publishDocument: (slug: string, name: string, revision: number) =>
+    call<{ live: boolean }>(() =>
+      axiosV6.post(dataUrl(slug, `documents/${enc(name)}/publish`), {
+        revision,
+      }),
+    ),
+
+  removeDocument: (slug: string, name: string) =>
+    call<{ removed: boolean }>(() =>
+      axiosV6.delete(dataUrl(slug, `documents/${enc(name)}`)),
+    ),
+
   rollback: (
     slug: string,
     coll: Coll,
@@ -348,6 +402,21 @@ export const agentDataApi = {
         params: { limit: 30, q: q || undefined },
       }),
     ),
+
+  /** Answers as soon as the file is stored; the overview shows when it was read. */
+  uploadDocument: async (slug: string, file: File) => {
+    if (file.size > DOCUMENT_MAX_BYTES)
+      throw new DocumentUploadError('too_large')
+    const form = new FormData()
+    form.append('file', file)
+    try {
+      await axiosV6.post(dataUrl(slug, 'documents'), form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+    } catch (error) {
+      throw new DocumentUploadError(uploadProblem(error))
+    }
+  },
 
   variantPreview: (slug: string, form: VariantForm) =>
     call<VariantPreview>(() =>

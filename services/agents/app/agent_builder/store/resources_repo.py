@@ -60,10 +60,12 @@ class ResourcesRepository:
         lookup_rows: Optional[list[dict[str, Any]]] = None,
         lookup_key_columns: Optional[list[str]] = None,
         meta: Optional[dict[str, Any]] = None,
+        activate: bool = True,
     ) -> dict[str, Any]:
         """chunks: ``[{text, page?, section?, meta?, embedding?}]``; rulebook_rows as for
         ``create_rulebook``; lookup_rows: ``[{"key": [values], "data": {...}}]`` (alias rows
-        simply carry the alias as their key). Returns the now-active resource."""
+        simply carry the alias as their key). Returns the now-active resource. ``activate=False`` (documents only) keeps the
+        revision pending (a parsed draft) and leaves the active one alone."""
         res = await self.base.get_resource(resource_id)
         if res["status"] != "pending":
             raise ValueError(f"resource revision is '{res['status']}', only a pending revision can be ingested")
@@ -97,16 +99,18 @@ class ResourcesRepository:
                     await self._insert_rulebook(conn, res, rulebook_rows, rulebook_columns or [])
                 if lookup_rows is not None:
                     await self._insert_lookup(conn, res, lookup_rows, lookup_key_columns or [])
-                await conn.execute(
-                    "UPDATE agents.resource SET status = 'superseded' WHERE agent_id = $1::uuid AND name = $2 "
-                    "AND status = 'active' AND id <> $3::uuid",
-                    res["agent_id"], res["name"], resource_id,
-                )
+                if activate:
+                    await conn.execute(
+                        "UPDATE agents.resource SET status = 'superseded' WHERE agent_id = $1::uuid AND name = $2 "
+                        "AND status = 'active' AND id <> $3::uuid",
+                        res["agent_id"], res["name"], resource_id,
+                    )
                 rec = await conn.fetchrow(
-                    "UPDATE agents.resource SET status = 'active', parsed_state = 'parsed', parse_error = NULL, "
+                    "UPDATE agents.resource SET status = $5, parsed_state = 'parsed', parse_error = NULL, "
                     "embedding_model = $2, embedding_dim = $3, meta = meta || $4::jsonb WHERE id = $1::uuid RETURNING *",
                     resource_id, embedding_model if any(c.get("embedding") is not None for c in chunks) else None,
                     dim if any(c.get("embedding") is not None for c in chunks) else None, _j(meta or {}),
+                    "active" if activate else "pending",
                 )
         return _row(rec)  # type: ignore[return-value]
 

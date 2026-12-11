@@ -197,12 +197,16 @@ class DataRepository:
                 await self._audit(conn, agent_id, name, rec["kind"], revision, actor, actor_role, note, "published", "save", {"published_draft": True})
         return rec
 
+    async def audit_upload(self, agent_id: str, name: str, revision: int, *, actor: str, actor_role: str, outcome: str, detail: dict[str, Any]) -> None:
+        async with self._pool.acquire() as conn:
+            await self._audit(conn, agent_id, name, "document", revision, actor, actor_role, None, outcome, "upload", detail)
+
     async def _audit(self, conn: Any, agent_id: str, name: str, kind: str, revision: int, actor: str, actor_role: str, note: Optional[str],
                      outcome: str, action: str, detail: Optional[dict[str, Any]]) -> None:
         await conn.execute(
             "INSERT INTO agents.agent_edit_audit (tenant_id, agent_id, action, section, actor, actor_role, note, outcome, detail) "
             "VALUES ($1,$2::uuid,'save',$3,$4,$5,$6,$7,$8::jsonb)",
-            self.tenant_id, agent_id, f"{'rules' if kind == 'rulebook' else 'table'}:{name}", actor, actor_role, note, outcome,
+            self.tenant_id, agent_id, f"{ {'rulebook': 'rules', 'document': 'document'}.get(kind, 'table') }:{name}", actor, actor_role, note, outcome,
             _j({"resource": name, "kind": kind, "revision": revision, "operation": action, **(detail or {})}))
 
     async def _insert_lookup(self, conn: Any, res: dict[str, Any], rows: list[dict[str, Any]], key_columns: list[str], activate: bool) -> None:

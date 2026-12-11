@@ -57,6 +57,10 @@ a failed import is stored as `failed` and the previous revision stays active. `s
 active (or pinned) revision. The runner records the used revisions in `run.resource_revisions`. A definition refers to them by name:
 `rulebooks: [{name: qual}]` and `resources: [{name: price_book, kind: table}, {name: manual, kind: document}]`.
 
+**Upload in the web** (Skills tab, "Uploaded documents"): `knowledge_upload.py` reads the file in the background (OCR for scanned
+pages and images, no embeddings) and adds the document and `search_memory` to the agent; contract in
+`contracts/agent-builder/data-api.md`.
+
 CLI (needs the tenant database; `--embedder fake` needs no model, `none` skips embeddings):
 
 ```bash

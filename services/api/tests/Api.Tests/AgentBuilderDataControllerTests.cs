@@ -37,6 +37,8 @@ public class AgentBuilderDataControllerTests
     [InlineData("POST", "rules/r1/rollback")]
     [InlineData("POST", "tables/t1/publish")]
     [InlineData("GET", "documents/book/revisions/3/chunks")]
+    [InlineData("DELETE", "documents/Manual.pdf")]
+    [InlineData("POST", "documents/Manual.pdf/publish")]
     [InlineData("POST", "variant-rules/test")]
     public async Task DocumentedPathsAreForwarded(string method, string rest)
     {
@@ -63,6 +65,28 @@ public class AgentBuilderDataControllerTests
         var client = new RecordingClient();
         var c = Make(client, method, "{}");
         Assert.Equal(404, StatusOf(await c.Data("ftl-qualify", rest, default)));
+        Assert.Empty(client.Calls);
+    }
+
+    [Theory]
+    [InlineData("run.exe", 415)]
+    [InlineData("manual.pdf", 503)] // accepted, but this test has no file storage
+    public async Task UploadsAreCheckedBeforeAnythingIsStored(string name, int expected)
+    {
+        var client = new RecordingClient();
+        using var content = new MemoryStream(new byte[] { 1, 2, 3 });
+        var file = new FormFile(content, 0, content.Length, "file", name);
+        Assert.Equal(expected, StatusOf(await Make(client, "POST").UploadDocument("ftl-qualify", file, default)));
+        Assert.Empty(client.Calls);
+    }
+
+    [Fact]
+    public async Task ATooLargeUploadAndAnUploadWithoutEditAreRefused()
+    {
+        var client = new RecordingClient();
+        var huge = new FormFile(Stream.Null, 0, AgentBuilderController.MaxKnowledgeFileBytes + 1, "file", "big.pdf");
+        Assert.Equal(413, StatusOf(await Make(client, "POST").UploadDocument("ftl-qualify", huge, default)));
+        Assert.Equal(403, StatusOf(await Make(client, "POST", actions: new[] { "view" }).UploadDocument("ftl-qualify", huge, default)));
         Assert.Empty(client.Calls);
     }
 
@@ -96,6 +120,14 @@ public class AgentBuilderDataControllerTests
         Assert.Empty(client.Calls);
         Assert.Equal(200, StatusOf(await Make(client, "DELETE", ifMatch: "\"r3\"").Data("ftl-qualify", "tables/t1", default)));
         Assert.Equal("agents/ftl-qualify/data/tables/t1?etag=r3", client.Calls[0].Path);
+    }
+
+    [Fact]
+    public async Task RemovingADocumentNeedsNoEtag()
+    {
+        var client = new RecordingClient();
+        Assert.Equal(200, StatusOf(await Make(client, "DELETE").Data("ftl-qualify", "documents/Manual.pdf", default)));
+        Assert.Equal("agents/ftl-qualify/data/documents/Manual.pdf", client.Calls[0].Path);
     }
 
     [Fact]

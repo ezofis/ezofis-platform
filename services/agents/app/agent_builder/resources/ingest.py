@@ -8,6 +8,7 @@ Service function, no HTTP. ``kind``: ``document`` (chunks for search), ``ruleboo
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 from dataclasses import dataclass, field
@@ -40,6 +41,8 @@ class IngestOptions:
     effective_from: Optional[datetime] = None
     created_by: Optional[str] = None
     source_file_ref: Optional[str] = None
+    ocr: Optional[Any] = None  # docprep.ocr.OcrReader: read scanned pages and images (None = text layer only)
+    activate: bool = True  # False: a parsed DRAFT revision that no run uses until it is published
 
 
 @dataclass
@@ -71,7 +74,11 @@ def _build(parsed: ParseResult, filename: str, o: IngestOptions) -> tuple[list[d
     if o.kind == "document":
         chunks = _tag(chunk_blocks(parsed.blocks, size=o.chunk_words, overlap=o.overlap_words), "text")
         if not chunks:
-            hint = " Every page lacks a text layer; run it through OCR first." if report.get("pages_needing_ocr") else ""
+            hint = ""
+            if any(w.code == "ocr_failed" for w in warnings):
+                hint = " The OCR service could not read it; try again later."
+            elif report.get("pages_needing_ocr"):
+                hint = " Every page lacks a text layer; run it through OCR first."
             raise IngestError("No text could be extracted from the file." + hint)
     elif o.kind == "rulebook":
         ri = extract_rules(parsed, o.rules)
@@ -123,10 +130,23 @@ async def ingest_resource(
         created_by=o.created_by, meta={"filename": filename},
         embedding_model=embedder.model if embedder else None, embedding_dim=embedder.dim if embedder else None,
     )
-    rid = res["id"]
+    return await ingest_revision(repo, embedder, res["id"], data=data, filename=filename, options=o)
+
+
+async def ingest_revision(
+    repo: ResourcesRepository,
+    embedder: Optional[Embedder],
+    rid: str,
+    *,
+    data: bytes,
+    filename: str,
+    options: IngestOptions,
+) -> IngestResult:
+    """Parse ``data`` into the pending revision ``rid``. Never raises: a problem is stored as a failed revision."""
+    o = options
     report: dict[str, Any] = {"file": filename, "kind": o.kind}
     try:
-        parsed = parse_file(data, filename)
+        parsed = await asyncio.to_thread(parse_file, data, filename, o.ocr)
         chunks, store, report = _build(parsed, filename, o)
         if embedder is not None and chunks:
             vectors = await embedder.embed([c["text"] for c in chunks])
@@ -136,7 +156,7 @@ async def ingest_resource(
                 c["embedding"] = v
         active = await repo.activate_ingested(
             rid, chunks=chunks, embedding_model=embedder.model if embedder else None,
-            embedding_dim=embedder.dim if embedder else None, meta={"import_report": report}, **store,
+            embedding_dim=embedder.dim if embedder else None, meta={"import_report": report}, activate=o.activate, **store,
         )
         return IngestResult(True, active, report)
     except Exception as exc:  # noqa: BLE001 - everything becomes a readable failed revision
