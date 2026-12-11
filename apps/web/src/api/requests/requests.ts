@@ -850,7 +850,11 @@ const getForm = async (formId: number | string) => {
   try {
     // Assuming a standard endpoint for fetching form json by ID based on your workflow patterns
     // If you don't have this exact endpoint, use the one that returns formJson
-    const { data, status } = await axiosV6.get(`/form/${formId}`)
+    // Several panels read the same form at once; cancelling the earlier
+    // read as a duplicate left their field lists empty.
+    const { data, status } = await axiosV6.get(`/form/${formId}`, {
+      skipCancellation: true,
+    })
     if (status === 200) return data
     throw new Error('Error fetching form')
   } catch (e) {
