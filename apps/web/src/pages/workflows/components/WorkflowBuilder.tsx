@@ -19,6 +19,7 @@ import '@xyflow/react/dist/style.css'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getWorkflowQueryOptions } from '@/api/workflow/queries'
 import {
+  clearMailIntakeDone,
   consumeMailIntakeCallback,
   consumeWatchFoxReturn,
   type MailIntakeDone,
@@ -254,7 +255,13 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
   // loads); when it has finished connecting, open that trigger node's settings behind it.
   const [mailIntakeReturn] = useState(() => {
     consumeMailIntakeCallback()
-    return peekAnyMailIntakeDone()
+    const done = peekAnyMailIntakeDone()
+    // Already shown before this refresh: forget it rather than show the popup again.
+    if (done?.shown) {
+      clearMailIntakeDone()
+      return null
+    }
+    return done
   })
   const [mailIntakeFinished, setMailIntakeFinished] =
     useState<MailIntakeDone | null>(null)

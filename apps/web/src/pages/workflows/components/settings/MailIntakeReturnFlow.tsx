@@ -2,7 +2,11 @@ import { useLingui } from '@lingui/react/macro'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { connectEmailIntakeMailbox } from '@/api/v6/emailIntake'
-import { type MailIntakeDone, saveMailIntakeDone } from '@/lib/mailIntakeReturn'
+import {
+  clearMailIntakeDone,
+  type MailIntakeDone,
+  saveMailIntakeDone,
+} from '@/lib/mailIntakeReturn'
 import MailboxConnectedDialog from './MailboxConnectedDialog'
 
 /** Fired by "Try again"; the open mailbox panel answers by opening the connect guide. */
@@ -31,8 +35,9 @@ export default function MailIntakeReturnFlow({ initial, onFinished }: Props) {
     started.current = true
 
     const finish = (done: MailIntakeDone) => {
-      // Kept for the Email watch card, so it opens on MailOwl and refreshes its mailbox list.
-      saveMailIntakeDone(done)
+      // Kept for the Email watch card, so it opens on MailOwl and refreshes its mailbox list. Marked as shown,
+      // so a page refresh doesn't open this popup again.
+      saveMailIntakeDone({ ...done, shown: true })
       setResult(done)
       void queryClient.invalidateQueries({ queryKey: ['email-intake'] })
       onFinished(done)
@@ -72,11 +77,18 @@ export default function MailIntakeReturnFlow({ initial, onFinished }: Props) {
     <MailboxConnectedDialog
       result={result}
       onClose={() => {
-        if (!result?.linking) setResult(null)
+        if (result?.linking) return
+        clearMailIntakeDone()
+        setResult(null)
       }}
       onTryAgain={() => {
+        const provider = result?.provider
+        clearMailIntakeDone()
         setResult(null)
-        window.dispatchEvent(new Event(MAIL_INTAKE_RETRY_EVENT))
+        // Says which mailbox failed, so the open mailbox card reopens the guide on the same provider.
+        window.dispatchEvent(
+          new CustomEvent(MAIL_INTAKE_RETRY_EVENT, { detail: { provider } }),
+        )
       }}
     />
   )
