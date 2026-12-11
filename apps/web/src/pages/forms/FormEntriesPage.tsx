@@ -2934,7 +2934,12 @@ const FormEntriesPage = () => {
         {isPoMasterForm ? (
           <PoSetupFlowPage
             formId={formId ? String(formId) : undefined}
-            onClose={() => setIsImportOpen(false)}
+            onClose={() => {
+              setIsImportOpen(false)
+              // The import may have added, updated or trashed records.
+              void refetchEntries()
+              void refetchTrashEntries()
+            }}
           />
         ) : (
           <GenericFormImportModal

@@ -68,13 +68,13 @@ export default function PoSetupFlowPage({ formId, onClose }: Props) {
     value: Exclude<ImportStrategy, null>
   }[] = [
     {
-      description: t`Add this file on top of what you already have.`,
+      description: t`Keep your records and bring in this file.`,
       icon: 'tabler:stack-2',
       title: t`Append to existing records`,
       value: 'append',
     },
     {
-      description: t`Start fresh: your PO master holds only this file.`,
+      description: t`Start fresh with only this file.`,
       icon: 'tabler:replace',
       title: t`Replace existing records`,
       value: 'replace',
@@ -150,15 +150,80 @@ export default function PoSetupFlowPage({ formId, onClose }: Props) {
   const hasExistingMasterData = existingMasterRecordCount !== 0
   // Rows in the chosen file, for the strategy screen's "what happens" numbers.
   const [fileRowCount, setFileRowCount] = useState(0)
-  // The finished import's summary, scrolled into view when it appears.
-  const completedRef = useRef<HTMLDivElement>(null)
+  // Each file row's PO number ('' when empty).
+  const [filePoNumbers, setFilePoNumbers] = useState<string[]>([])
+  // The PO numbers already in the PO master (null while loading or unknown),
+  // and the PO Number field's id: the import matches records on it.
+  const [existingPoNumbers, setExistingPoNumbers] =
+    useState<null | Set<string>>(null)
+  const [poNumberFieldId, setPoNumberFieldId] = useState<null | string>(null)
   useEffect(() => {
-    if (uploadState === 'completed')
-      completedRef.current?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'center',
+    if (!masterFormId) return
+    let live = true
+    formApi
+      .getFormEntriesByColumn(String(masterFormId), 'PO Number')
+      .then(({ data, error }: { data: any; error: string }) => {
+        if (!live || error || !Array.isArray(data?.values)) return
+        setExistingPoNumbers(
+          new Set(
+            data.values
+              .map((v: unknown) => String(v ?? '').trim())
+              .filter(Boolean),
+          ),
+        )
       })
-  }, [uploadState])
+    formApi
+      .getFormDataById(String(masterFormId))
+      .then(({ data }: { data: any }) => {
+        if (!live) return
+        let formJson = data?.formJson
+        if (typeof formJson === 'string') {
+          try {
+            formJson = JSON.parse(formJson)
+          } catch {
+            formJson = null
+          }
+        }
+        const field = (formJson?.panels ?? [])
+          .flatMap((panel: any) => panel?.fields ?? [])
+          .find(
+            (f: any) =>
+              String(f?.label ?? '')
+                .trim()
+                .toLowerCase() === 'po number',
+          )
+        if (field?.id) setPoNumberFieldId(String(field.id))
+      })
+    return () => {
+      live = false
+    }
+  }, [masterFormId])
+  // What the import will do. Records match on PO Number: a PO number already
+  // in the list updates that record, a new one (or an empty one) is added.
+  // Replace first moves every record to the Trash, so all rows are added.
+  const importPlan = useMemo(() => {
+    const unique = new Set(filePoNumbers.filter(Boolean))
+    const emptyRows = filePoNumbers.filter((n) => !n).length
+    const fileRecords = filePoNumbers.length
+      ? unique.size + emptyRows
+      : fileRowCount
+    const existing = existingMasterRecordCount ?? 0
+    if (!existingPoNumbers || !filePoNumbers.length)
+      return { existing, fileRecords, known: false, matched: 0, newCount: 0 }
+    const matched = [...unique].filter((n) => existingPoNumbers.has(n)).length
+    return {
+      existing,
+      fileRecords,
+      known: true,
+      matched,
+      newCount: unique.size - matched + emptyRows,
+    }
+  }, [
+    existingMasterRecordCount,
+    existingPoNumbers,
+    filePoNumbers,
+    fileRowCount,
+  ])
   // Holds the parsed file's headers/rowCount between the moment a file is
   // selected and the moment the user confirms an import strategy, so the
   // ingestion timeline can start immediately after.
@@ -220,6 +285,26 @@ export default function PoSetupFlowPage({ formId, onClose }: Props) {
   // System Template columns schema
   const systemColumns = useMemo(() => SYSTEM_TEMPLATE_COLUMNS, [])
 
+  // What the complete screen shows: the counts and the first imported rows.
+  const importedCount = rowCount ?? fileRowCount
+  const isReplaceImport = hasExistingMasterData && importStrategy === 'replace'
+  const isFirstImport = !hasExistingMasterData
+  const mappedFieldCount = systemColumns.filter((c) => mapping[c.key]).length
+  const previewColumns = (
+    ['PO Number', 'Supplier', 'PO Date', 'PO Amount', 'Currency'] as const
+  ).filter((key) => mapping[key])
+  // Excel keeps dates as day numbers (46174): show PO Date as a date.
+  const previewCellText = (key: string, value: unknown) => {
+    if (key === 'PO Date' && typeof value === 'number' && value > 20000) {
+      return new Date(Math.round((value - 25569) * 86400000))
+        .toISOString()
+        .slice(0, 10)
+    }
+    return String(value ?? '')
+  }
+  const importedPreview = previewRows.slice(0, 5)
+  const previewCount = importedPreview.length
+
   // CSV Normalization helper
   const normalizeHeader = (h: unknown) => {
     return String(h ?? '')
@@ -241,6 +326,7 @@ export default function PoSetupFlowPage({ formId, onClose }: Props) {
     headers: string[]
     lineItemHeaders: string[]
     lineItemRows: any[]
+    poNumbers: string[]
     previewRows: any[]
     rowCount: number
   }> => {
@@ -274,6 +360,12 @@ export default function PoSetupFlowPage({ formId, onClose }: Props) {
         const allHeaderRows = XLSX.utils.sheet_to_json(headerWs) as any[]
         const previewRows = allHeaderRows.slice(0, 15)
         const rowCount = allHeaderRows.length
+        // Every row's PO number ('' when empty), to tell which records the
+        // import updates and which it adds.
+        const poHeader = findBestHeaderMatch('PO Number', headers)
+        const poNumbers = allHeaderRows.map((row) =>
+          poHeader ? String(row?.[poHeader] ?? '').trim() : '',
+        )
 
         // Sheets 2..N: Line Items
         const lineItemSheetsData: { headers: string[]; rows: any[] }[] = []
@@ -295,6 +387,7 @@ export default function PoSetupFlowPage({ formId, onClose }: Props) {
           headers,
           lineItemHeaders: mergedLineItems.headers,
           lineItemRows: mergedLineItems.rows,
+          poNumbers,
           previewRows,
           rowCount,
         }
@@ -336,6 +429,7 @@ export default function PoSetupFlowPage({ formId, onClose }: Props) {
     try {
       const result: any = await extractHeadersAndData(file)
       setPreviewRows(result.previewRows || [])
+      setFilePoNumbers(result.poNumbers || [])
       setLineItemHeaders(result.lineItemHeaders || [])
       setLineItemRows(result.lineItemRows || [])
 
@@ -406,6 +500,7 @@ export default function PoSetupFlowPage({ formId, onClose }: Props) {
 
       const result: any = await extractHeadersAndData(file)
       setPreviewRows(result.previewRows || [])
+      setFilePoNumbers(result.poNumbers || [])
       setLineItemHeaders(result.lineItemHeaders || [])
       setLineItemRows(result.lineItemRows || [])
       setGroupingColumn(detectGroupingColumn(result.lineItemHeaders) || null)
@@ -604,11 +699,16 @@ export default function PoSetupFlowPage({ formId, onClose }: Props) {
     const payload = {
       file: file,
       formId: masterFormId ? String(masterFormId) : '',
-      // TODO: extend the UploadMasterFile API contract to accept
-      // `importStrategy` (replace | append | override) so the backend can
-      // apply the field-level merge/override logic described by the user.
-      importStrategy: hasExistingMasterData ? importStrategy : 'replace',
+      // append: keep the records, update matching PO numbers, add new ones;
+      // replace: move every record to the Trash first.
+      importStrategy:
+        hasExistingMasterData && importStrategy === 'replace'
+          ? 'replace'
+          : 'append',
       instanceId: '',
+      // Records match on the PO Number field (falls back to the form's own
+      // unique columns when the form has no such field).
+      matchColumns: poNumberFieldId ?? '',
       workflowId: workflowId ? String(workflowId) : '',
     } as any
 
@@ -1140,22 +1240,53 @@ export default function PoSetupFlowPage({ formId, onClose }: Props) {
               >
                 {STRATEGY_OPTIONS.map((option) => {
                   const isSelected = importStrategy === option.value
-                  const existing = existingMasterRecordCount ?? 0
+                  const { existing, fileRecords, known, matched, newCount } =
+                    importPlan
                   const after =
                     option.value === 'append'
-                      ? existing + fileRowCount
-                      : fileRowCount
-                  const points =
+                      ? known
+                        ? String(existing + newCount)
+                        : '—'
+                      : String(fileRecords)
+                  // [text, tone]: tone 'warn' is red, 'info' is muted.
+                  const points: [string, 'info' | 'plain' | 'warn'][] =
                     option.value === 'append'
-                      ? [
-                          t`Keeps all ${existing} records you have`,
-                          t`Adds the ${fileRowCount} rows from this file`,
-                          t`A PO number already in the list is added again`,
-                        ]
+                      ? known
+                        ? [
+                            [
+                              t`Keeps all ${existing} records you have`,
+                              'plain',
+                            ],
+                            [
+                              t`Updates ${matched} records whose PO number is in this file`,
+                              'plain',
+                            ],
+                            [t`Adds ${newCount} new PO numbers`, 'plain'],
+                          ]
+                        : [
+                            [
+                              t`Keeps all ${existing} records you have`,
+                              'plain',
+                            ],
+                            [
+                              t`A PO number already in the list updates that record`,
+                              'plain',
+                            ],
+                            [t`A new PO number is added`, 'plain'],
+                          ]
                       : [
-                          t`Deletes all ${existing} records you have`,
-                          t`Keeps only the ${fileRowCount} rows from this file`,
-                          t`The deleted records can't be brought back`,
+                          [
+                            t`Moves all ${existing} records you have to the Trash`,
+                            'warn',
+                          ],
+                          [
+                            t`Adds the ${fileRecords} records from this file`,
+                            'plain',
+                          ],
+                          [
+                            t`You can restore the old records from the Trash`,
+                            'info',
+                          ],
                         ]
                   return (
                     <button
@@ -1206,22 +1337,26 @@ export default function PoSetupFlowPage({ formId, onClose }: Props) {
                         </span>
                       </div>
                       <ul className='flex flex-col gap-1.5 border-t border-gray-3 pt-3'>
-                        {points.map((point, index) => (
+                        {points.map(([point, tone]) => (
                           <li
                             key={point}
                             className={cn(
                               'flex items-start gap-2 text-12/4.5',
-                              option.value === 'replace' && index !== 1
+                              tone === 'warn'
                                 ? 'text-red-11'
-                                : 'text-gray-11',
+                                : tone === 'info'
+                                  ? 'text-gray-9'
+                                  : 'text-gray-11',
                             )}
                           >
                             <Icon
                               className='mt-0.5 size-3.5 shrink-0'
                               name={
-                                option.value === 'replace' && index !== 1
+                                tone === 'warn'
                                   ? 'tabler:alert-triangle'
-                                  : 'tabler:point-filled'
+                                  : tone === 'info'
+                                    ? 'tabler:info-circle'
+                                    : 'tabler:point-filled'
                               }
                             />
                             {point}
@@ -1259,41 +1394,22 @@ export default function PoSetupFlowPage({ formId, onClose }: Props) {
       {/* SCREEN 2: INGESTION TIMELINE SCREEN */}
       {(uploadState === 'processing' ||
         uploadState === 'ready' ||
-        uploadState === 'lineItemMapping' ||
-        uploadState === 'completed') && (
+        uploadState === 'lineItemMapping') && (
         <AnimateFadeIn className='flex h-full w-full flex-col overflow-hidden'>
           {/* Header */}
           <div className='flex h-13 shrink-0 items-center gap-2 border-b border-border-default bg-gradient-to-b from-gray-1 to-gray-2 px-4'>
-            {uploadState !== 'completed' && (
-              <button
-                className='cursor-pointer rounded-md p-1.5 text-gray-9 transition-colors hover:bg-surface-hover hover:text-gray-12'
-                onClick={resetToStart}
-              >
-                <Icon className='size-4' name='tabler:arrow-left' />
-              </button>
-            )}
+            <button
+              className='cursor-pointer rounded-md p-1.5 text-gray-9 transition-colors hover:bg-surface-hover hover:text-gray-12'
+              onClick={resetToStart}
+            >
+              <Icon className='size-4' name='tabler:arrow-left' />
+            </button>
             <div className='flex items-center gap-2'>
-              <div
-                className={cn(
-                  'flex size-7 items-center justify-center rounded-lg',
-                  uploadState === 'completed'
-                    ? 'bg-green-3 text-green-11'
-                    : 'bg-accent-soft text-primary-9',
-                )}
-              >
-                <Icon
-                  className='size-4'
-                  name={
-                    uploadState === 'completed'
-                      ? 'tabler:circle-check'
-                      : 'tabler:activity'
-                  }
-                />
+              <div className='flex size-7 items-center justify-center rounded-lg bg-accent-soft text-primary-9'>
+                <Icon className='size-4' name='tabler:activity' />
               </div>
               <h1 className='text-[16px] font-medium text-gray-12'>
-                {uploadState === 'completed'
-                  ? t`Import complete`
-                  : t`Ingestion timeline`}
+                {t`Ingestion timeline`}
               </h1>
             </div>
           </div>
@@ -1718,79 +1834,236 @@ export default function PoSetupFlowPage({ formId, onClose }: Props) {
                       {t`Ingestion & Confirmation`}
                     </h3>
                     <p className='mt-1.5 text-[11px] font-semibold text-gray-8'>
-                      {uploadState === 'completed'
-                        ? t`Records saved to your PO master. Invoices are matched against them from now on.`
-                        : step4State === 'active'
-                          ? t`Finalizing record ingestion...`
-                          : step4State === 'done'
-                            ? t`Ingestion fully completed.`
-                            : t`Waiting for field verification`}
+                      {step4State === 'active'
+                        ? t`Finalizing record ingestion...`
+                        : step4State === 'done'
+                          ? t`Ingestion fully completed.`
+                          : t`Waiting for field verification`}
                     </p>
                   </div>
                 </div>
-
-                {/* Step 4 Detail Card: what was imported, and the way out */}
-                {uploadState === 'completed' && (
-                  <div
-                    className='animate-in fade-in slide-in-from-top-2 flex flex-col gap-4 duration-300'
-                    ref={completedRef}
-                  >
-                    <div className='grid grid-cols-2 gap-x-6 gap-y-2 rounded-xl border border-green-6 bg-surface-primary p-4 text-[12px] shadow-2xs'>
-                      <div className='flex justify-between gap-3 border-b border-border-default/45 pb-1.5'>
-                        <span className='text-gray-11'>{t`File`}</span>
-                        <span className='truncate font-bold text-gray-12'>
-                          {uploadedFile?.name}
-                        </span>
-                      </div>
-                      <div className='flex justify-between border-b border-border-default/45 pb-1.5'>
-                        <span className='text-gray-11'>
-                          {t`Records imported`}
-                        </span>
-                        <span className='font-bold text-gray-12'>
-                          {rowCount ?? fileRowCount}
-                        </span>
-                      </div>
-                      <div className='flex justify-between'>
-                        <span className='text-gray-11'>{t`Strategy`}</span>
-                        <span className='font-bold text-gray-12'>
-                          {!hasExistingMasterData
-                            ? t`First import`
-                            : importStrategy === 'replace'
-                              ? t`Replaced`
-                              : t`Appended`}
-                        </span>
-                      </div>
-                      <div className='flex justify-between'>
-                        <span className='text-gray-11'>
-                          {t`Records in PO master`}
-                        </span>
-                        <span className='font-bold text-gray-12'>
-                          {importStrategy === 'append' &&
-                          existingMasterRecordCount !== null
-                            ? existingMasterRecordCount +
-                              (rowCount ?? fileRowCount)
-                            : (rowCount ?? fileRowCount)}
-                        </span>
-                      </div>
-                    </div>
-                    <div className='flex justify-end gap-3'>
-                      <Button variant='outline' onClick={resetToStart}>
-                        {t`Import another file`}
-                      </Button>
-                      <Button
-                        onClick={() => {
-                          closeNewRequest()
-                          onClose()
-                        }}
-                      >
-                        {t`Done`}
-                      </Button>
-                    </div>
-                  </div>
-                )}
               </div>
             </AnimateSlideUp>
           </main>
+        </AnimateFadeIn>
+      )}
+
+      {/* IMPORT COMPLETE SCREEN */}
+      {uploadState === 'completed' && (
+        <AnimateFadeIn className='flex h-full w-full flex-col overflow-hidden'>
+          {/* Header */}
+          <div className='flex h-13 shrink-0 items-center gap-2 border-b border-border-default bg-gradient-to-b from-gray-1 to-gray-2 px-4'>
+            <div className='flex size-7 items-center justify-center rounded-lg bg-green-3 text-green-11'>
+              <Icon className='size-4' name='tabler:circle-check' />
+            </div>
+            <h1 className='text-[16px] font-medium text-gray-12'>
+              {t`Import complete`}
+            </h1>
+          </div>
+
+          <main className='custom-scrollbar flex min-h-0 flex-1 flex-col items-center overflow-y-auto p-6'>
+            <div className='my-auto flex w-full max-w-3xl flex-col gap-5 py-4'>
+              {/* Result */}
+              <AnimateSlideUp className='flex items-start gap-4'>
+                <div className='flex size-12 shrink-0 items-center justify-center rounded-2xl bg-green-3 text-green-11'>
+                  <Icon className='size-6' name='tabler:circle-check' />
+                </div>
+                <div className='min-w-0 flex-1'>
+                  <h2 className='text-[20px] font-semibold text-gray-12'>
+                    {t`PO master imported`}
+                  </h2>
+                  <p className='mt-1 text-[13px] text-gray-10'>
+                    {isFirstImport
+                      ? t`Your PO master now holds the records from this file.`
+                      : isReplaceImport
+                        ? t`The old records are in the Trash. Your PO master now holds only the records from this file.`
+                        : t`Matching PO numbers were updated and new ones added. Your other records are unchanged.`}{' '}
+                    {t`The list can take a few moments to show every record.`}
+                  </p>
+                </div>
+                <span className='mt-1 flex shrink-0 items-center gap-1 rounded-full border border-green-9 bg-surface px-2 py-0.5 text-[11px] font-medium text-green-11'>
+                  <Icon className='size-3' name='tabler:check' />
+                  {t`Completed`}
+                </span>
+              </AnimateSlideUp>
+
+              {/* Numbers */}
+              <AnimateSlideUp
+                className='grid grid-cols-2 gap-3 sm:grid-cols-4'
+                delay={0.05}
+              >
+                {[
+                  {
+                    icon: 'tabler:circle-plus',
+                    label: t`Records added`,
+                    note: uploadedFile?.name ?? '',
+                    value: String(
+                      isReplaceImport || isFirstImport || !importPlan.known
+                        ? importPlan.fileRecords
+                        : importPlan.newCount,
+                    ),
+                  },
+                  isFirstImport
+                    ? {
+                        icon: 'tabler:stack-2',
+                        label: t`Strategy`,
+                        note: t`No records before`,
+                        value: t`First import`,
+                      }
+                    : isReplaceImport
+                      ? {
+                          icon: 'tabler:trash',
+                          label: t`Moved to Trash`,
+                          note: t`Can be restored`,
+                          value: String(importPlan.existing),
+                        }
+                      : {
+                          icon: 'tabler:refresh',
+                          label: t`Records updated`,
+                          note: t`Same PO number`,
+                          value: importPlan.known
+                            ? String(importPlan.matched)
+                            : '—',
+                        },
+                  {
+                    icon: 'tabler:database',
+                    label: t`Records in PO master`,
+                    note: t`After this import`,
+                    value:
+                      isReplaceImport || isFirstImport
+                        ? String(importPlan.fileRecords)
+                        : importPlan.known
+                          ? String(importPlan.existing + importPlan.newCount)
+                          : '—',
+                  },
+                  {
+                    icon: 'tabler:arrows-exchange',
+                    label: t`Fields mapped`,
+                    note: t`PO header fields`,
+                    value: `${mappedFieldCount}/${systemColumns.length}`,
+                  },
+                ].map((stat) => (
+                  <div
+                    className='flex flex-col gap-2 rounded-xl border border-border-default bg-surface-primary p-4 shadow-2xs'
+                    key={stat.label}
+                  >
+                    <div className='flex items-center gap-2 text-gray-10'>
+                      <Icon className='size-4' name={stat.icon} />
+                      <span className='text-[11px] font-medium'>
+                        {stat.label}
+                      </span>
+                    </div>
+                    <span className='text-[22px] leading-none font-semibold text-gray-12'>
+                      {stat.value}
+                    </span>
+                    <span className='truncate text-[11px] text-gray-9'>
+                      {stat.note}
+                    </span>
+                  </div>
+                ))}
+              </AnimateSlideUp>
+
+              {/* First imported records */}
+              {importedPreview.length > 0 && previewColumns.length > 0 && (
+                <AnimateSlideUp
+                  className='overflow-hidden rounded-xl border border-border-default bg-surface-primary shadow-2xs'
+                  delay={0.1}
+                >
+                  <div className='flex items-center justify-between border-b border-border-default px-4 py-3'>
+                    <h3 className='text-[13px] font-semibold text-gray-12'>
+                      {t`Imported records`}
+                    </h3>
+                    <span className='text-[11px] text-gray-9'>
+                      {t`First ${previewCount} of ${importedCount}`}
+                    </span>
+                  </div>
+                  <div className='overflow-x-auto'>
+                    <table className='w-full text-left text-[12px]'>
+                      <thead className='bg-gray-2 text-gray-10'>
+                        <tr>
+                          {previewColumns.map((key) => (
+                            <th
+                              className='px-4 py-2 font-medium whitespace-nowrap'
+                              key={key}
+                            >
+                              {key}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {importedPreview.map((row, index) => (
+                          <tr
+                            className='border-t border-border-default/60'
+                            key={index}
+                          >
+                            {previewColumns.map((key) => (
+                              <td
+                                className='max-w-56 truncate px-4 py-2 text-gray-12'
+                                key={key}
+                              >
+                                {previewCellText(key, row?.[mapping[key]])}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </AnimateSlideUp>
+              )}
+
+              {/* What happens next */}
+              <AnimateSlideUp
+                className='rounded-xl border border-border-default bg-surface-primary p-4 shadow-2xs'
+                delay={0.15}
+              >
+                <h3 className='text-[13px] font-semibold text-gray-12'>
+                  {t`What happens next`}
+                </h3>
+                <ul className='mt-3 flex flex-col gap-2.5 text-[12px] text-gray-11'>
+                  <li className='flex items-start gap-2.5'>
+                    <Icon
+                      className='mt-0.5 size-4 shrink-0 text-primary-9'
+                      name='tabler:file-invoice'
+                    />
+                    {t`New invoices are matched against these PO numbers automatically.`}
+                  </li>
+                  <li className='flex items-start gap-2.5'>
+                    <Icon
+                      className='mt-0.5 size-4 shrink-0 text-primary-9'
+                      name='tabler:refresh'
+                    />
+                    {t`To update the list later, use Import again: add more records or replace them all.`}
+                  </li>
+                </ul>
+              </AnimateSlideUp>
+            </div>
+          </main>
+
+          {/* Actions */}
+          <div className='flex shrink-0 items-center justify-between gap-3 border-t border-border-default bg-surface px-6 py-3'>
+            <span className='flex min-w-0 items-center gap-2 text-[12px] text-gray-10'>
+              <Icon
+                className='size-4 shrink-0 text-green-11'
+                name='tabler:file-spreadsheet'
+              />
+              <span className='truncate'>{uploadedFile?.name}</span>
+            </span>
+            <div className='flex shrink-0 gap-3'>
+              <Button variant='outline' onClick={resetToStart}>
+                {t`Import another file`}
+              </Button>
+              <Button
+                onClick={() => {
+                  closeNewRequest()
+                  onClose()
+                }}
+              >
+                {t`Done`}
+              </Button>
+            </div>
+          </div>
         </AnimateFadeIn>
       )}
 
