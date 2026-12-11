@@ -32655,3 +32655,7 @@ msgstr "Ejen membaca baris seperti yang ada dalam Tetapan sekarang. Ia memanggil
 #: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
 msgid "Remove from agent"
 msgstr "Buang daripada ejen"
+
+#: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
+msgid "In use: {locked}"
+msgstr "Digunakan: {locked}"

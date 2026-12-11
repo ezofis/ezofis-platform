@@ -32661,3 +32661,7 @@ msgstr "The agent reads the rows as they are now in Settings. It calls this tabl
 #: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
 msgid "Remove from agent"
 msgstr "Remove from agent"
+
+#: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
+msgid "In use: {locked}"
+msgstr "In use: {locked}"

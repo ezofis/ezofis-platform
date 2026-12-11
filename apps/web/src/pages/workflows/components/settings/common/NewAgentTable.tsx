@@ -8,6 +8,7 @@ import {
 import { fieldName } from '@/api/v6/agentOutputFields'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
+import InputText from '@/components/base/inputs/InputText'
 import cn from '@/utils/cn'
 import {
   columnNameProblem,
@@ -238,22 +239,20 @@ export default function NewAgentTable({
   return (
     <div className='space-y-3' data-testid='agent-table-new-form'>
       {asDynamic ? null : (
-        <label className='block space-y-0.5'>
-          <span className='text-12 font-medium text-gray-12'>{t`Table name`}</span>
-          <input
-            className='w-full max-w-sm rounded-md border border-gray-4 px-2 py-1.5 text-13'
-            data-testid='new-table-name'
-            placeholder={t`Price book`}
-            value={name}
-            autoFocus
-            onChange={(e) => setName(e.target.value)}
-          />
-          {saveName && saveName !== name ? (
-            <span className='block text-11 text-gray-9'>
-              {t`The agent will call it ${saveName}`}
-            </span>
-          ) : null}
-        </label>
+        <InputText
+          className='max-w-sm'
+          data-testid='new-table-name'
+          label={t`Table name`}
+          placeholder={t`Price book`}
+          value={name}
+          autoFocus
+          description={
+            saveName && saveName !== name
+              ? t`The agent will call it ${saveName}`
+              : undefined
+          }
+          onChange={setName}
+        />
       )}
 
       <div

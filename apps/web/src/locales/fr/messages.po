@@ -32655,3 +32655,7 @@ msgstr "L’agent lit les lignes telles qu’elles sont dans les Paramètres. Il
 #: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
 msgid "Remove from agent"
 msgstr "Retirer de l’agent"
+
+#: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
+msgid "In use: {locked}"
+msgstr "Utilisé : {locked}"

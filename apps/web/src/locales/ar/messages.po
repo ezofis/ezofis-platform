@@ -32655,3 +32655,7 @@ msgstr "يقرأ الوكيل الصفوف كما هي الآن في الإعد�
 #: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
 msgid "Remove from agent"
 msgstr "إزالة من الوكيل"
+
+#: src/pages/agents/detail/editor-tabs/FieldsTable.tsx
+msgid "In use: {locked}"
+msgstr "قيد الاستخدام: {locked}"
