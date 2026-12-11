@@ -24,6 +24,7 @@ import Tab from '@/components/base/tabs/Tab'
 import Tabs from '@/components/base/tabs/Tabs'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import AgentActivityList from '@/pages/requests/components/request/components/agent-result/AgentActivityList'
+import { humanize } from '@/pages/requests/components/request/components/agent-result/agentResultModel'
 import AgentResultView from '@/pages/requests/components/request/components/agent-result/AgentResultView'
 import cn from '@/utils/cn'
 import type { AgentTabSearch } from './tryCaseSearch'
@@ -125,7 +126,12 @@ export default function TryItTab({
     hasInput({ fields, files: files.length, message }) &&
     (!isChat || Boolean(chatForm.data?.length))
   const last = s.turns[s.turns.length - 1]
-  const fieldNames = fieldsToShow(inputs.data?.fields ?? [], values)
+  // The person types in the message box; the agent's own field names are not boxes to fill. Only a prefilled test case shows the
+  // fields it carries, so they can be changed before Run.
+  const fieldNames = fieldsToShow([], values)
+  const list = (inputs.data?.fields ?? [])
+    .map((name) => humanize(name).toLowerCase())
+    .join(', ')
   const acceptsFiles = inputs.data?.acceptsFiles ?? false
 
   const run = (to: TryTarget = target) => {
@@ -375,7 +381,9 @@ export default function TryItTab({
               placeholder={
                 followMode
                   ? t`Ask a follow-up question.`
-                  : t`Write what a person would send to the agent.`
+                  : list
+                    ? t`Write what a person would send, in your own words. The agent looks for: ${list}.`
+                    : t`Write what a person would send to the agent.`
               }
               onChange={followMode ? setFollowUp : setMessage}
             />

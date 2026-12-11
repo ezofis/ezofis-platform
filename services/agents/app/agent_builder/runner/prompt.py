@@ -57,6 +57,10 @@ def _typed_value(typed: Any, path: str) -> Any:
     return value
 
 
+def _has_value(value: Any) -> bool:
+    return value not in (None, "", [], {})
+
+
 def select_fields(definition: AgentDefinition, inputs: dict[str, Any]) -> dict[str, Any]:
     """The definition's ``inputs.fields`` by dotted path; all non-document input when none are listed. File bytes never go in.
     Typed values (``inputs["fields"]``, from try and evaluation) fill a field the real input does not have; see ``_typed_value``."""
@@ -68,6 +72,9 @@ def select_fields(definition: AgentDefinition, inputs: dict[str, Any]) -> dict[s
             if value is None:
                 value = inputs.get(p)  # a workflow step sends each mapped field under its declared name ("ticket.body")
             picked[p] = _typed_value(typed, p) if value is None else value
+        message = inputs.get("message")
+        if isinstance(message, str) and message.strip() and "message" not in picked and not any(_has_value(v) for v in picked.values()):
+            picked["message"] = message  # Try it: the person typed free text and filled no field; the agent still reads it
     else:
         picked = {k: v for k, v in inputs.items() if k != "documents"}
     return {k: (_prompt_files(v) if k == "files" or k.startswith("files.") else v) for k, v in picked.items()}

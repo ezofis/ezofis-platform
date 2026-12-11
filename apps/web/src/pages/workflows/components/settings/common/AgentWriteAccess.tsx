@@ -99,7 +99,7 @@ export default function AgentWriteAccess({
           <InputSelect
             className='max-w-sm'
             disabled={disabled || busy}
-            label={t`Column that identifies a row`}
+            label={t`Match rows by`}
             options={columns}
             value={columns.find((c) => c.id === table.writeKey) ?? null}
             onChange={(option) => {
@@ -107,7 +107,10 @@ export default function AgentWriteAccess({
             }}
           />
           <p className='text-11 text-gray-9'>
-            {t`Rows are saved after the published agent finishes a workflow step and its checks pass. Try it saves nothing. Rows are never deleted.`}
+            {t`The column that is different on every row, like a code. Same value: row updated. New value: row added.`}
+          </p>
+          <p className='text-11 text-gray-9'>
+            {t`Saved when a live request finishes. Try it saves nothing. Nothing is deleted.`}
           </p>
         </>
       ) : null}

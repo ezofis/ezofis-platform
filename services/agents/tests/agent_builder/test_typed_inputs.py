@@ -46,3 +46,13 @@ def test_real_nested_input_wins_over_a_typed_value():
 def test_a_dotted_field_mapped_in_a_workflow_step_arrives_under_its_flat_name():
     inputs = {"files": [], "ticket.body": "Please change the price", "ticket.subject": ""}
     assert select_fields(_definition("ticket.subject", "ticket.body"), inputs) == {"ticket.subject": "", "ticket.body": "Please change the price"}
+
+
+def test_free_text_typed_in_try_it_reaches_the_agent_when_no_listed_field_is_filled():
+    definition = _definition("ticket.subject", "ticket.body")
+    assert select_fields(definition, {"files": [], "message": "Please change ZZ-100"}) == {
+        "ticket.subject": None, "ticket.body": None, "message": "Please change ZZ-100"}
+    # a filled field wins: the message is not added next to it
+    assert "message" not in select_fields(definition, {"files": [], "message": "x", "ticket.body": "Real body"})
+    # no free text, nothing added
+    assert "message" not in select_fields(definition, {"files": []})
