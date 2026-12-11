@@ -35,3 +35,15 @@ def fit_pages(pages: list[tuple[int, str]], limit: int) -> dict[str, Any]:
     if notes:
         out["note"] = " ".join(notes)
     return out
+
+
+def page_ranges(pages: list[tuple[int, str]], limit: int) -> list[tuple[int, int]]:
+    """The ``(first, last)`` page ranges that read all of ``pages``, one ``fit_pages`` call each."""
+    ranges: list[tuple[int, int]] = []
+    done = 0
+    while done < len(pages):
+        got = fit_pages(pages[done:], limit)
+        first, last = got["pages"]
+        ranges.append((first, last))
+        done = next((i for i, (number, _) in enumerate(pages) if number > last), len(pages))
+    return ranges

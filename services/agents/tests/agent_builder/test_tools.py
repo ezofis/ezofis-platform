@@ -174,8 +174,18 @@ async def test_read_document_returns_whole_pages_and_says_what_is_left():
     res = (await call(ctx, "read_document", {"doc_id": "s", "page_start": 1, "page_end": 6})).content
     assert res["pages"] == [1, 2] and res["next_page"] == 3 and res["truncated"] is True
     assert "[page 2]" in res["text"] and "[page 3]" not in res["text"] and "NOT been read" in res["note"]
+    # the ranges left are named, so they can all be asked for in one turn
+    assert res["remaining_ranges"] == [{"page_start": 3, "page_end": 4}, {"page_start": 5, "page_end": 6}]
+    assert "in one turn" in res["note"]
     rest = (await call(ctx, "read_document", {"doc_id": "s", "page_start": 5, "page_end": 6})).content
     assert rest["pages"] == [5, 6] and rest["truncated"] is False and "next_page" not in rest
+    assert "remaining_ranges" not in rest
+
+
+async def test_read_document_names_at_most_four_remaining_ranges():
+    doc = {"pages": [{"page": n, "text": str(n % 10) * 7000} for n in range(1, 21)]}
+    res = (await call(make_ctx(documents={"s": doc}), "read_document", {"doc_id": "s", "page_start": 1, "page_end": 20})).content
+    assert [r["page_start"] for r in res["remaining_ranges"]] == [3, 5, 7, 9]
 
 
 async def test_the_run_functions_see_which_pages_read_document_returned():
