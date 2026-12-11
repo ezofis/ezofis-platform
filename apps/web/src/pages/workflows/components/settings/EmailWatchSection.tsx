@@ -72,7 +72,7 @@ export default function EmailWatchSection({
   const [isOpen, setIsOpen] = useState(
     defaultOpen || Boolean(returnedFromSignIn) || Boolean(watchFoxBack),
   )
-  const [provider, setProvider] = useState<WatchFoxProvider>(
+  const [provider] = useState<WatchFoxProvider>(
     returnedFromSignIn?.provider ??
       (watchFoxBack?.provider
         ? isWatchFoxOutlook(watchFoxBack.provider)
@@ -86,8 +86,9 @@ export default function EmailWatchSection({
   const [watchFoxGuideOpen, setWatchFoxGuideOpen] = useState(false)
   const [mode, setMode] = useState<Mode>('mailbox')
   // WatchFox (hosted page) or EZOFIS sign-in (our Mail Connect page, whole emails as .eml).
+  // EZOFIS Agent is the only choice for new mailboxes; WatchFox is offered only to workflows that already use it.
   const [via, setVia] = useState<'ezofis' | 'watchfox'>(
-    returnedFromSignIn ? 'ezofis' : 'watchfox',
+    watchFoxBack ? 'watchfox' : 'ezofis',
   )
 
   const watchesKey = ['watchfox', 'workflow-watches', workflowId]
@@ -323,30 +324,32 @@ export default function EmailWatchSection({
                     </>
                   ) : (
                     <>
-                      <div className='divide-y divide-gray-3/60'>
-                        <SettingRow
-                          hint={t`Pick how we read the mailbox.`}
-                          label={t`Connect using`}
-                        >
-                          <div className='grid grid-cols-2 gap-2'>
-                            <ChoicePill
-                              active={via === 'watchfox'}
-                              description={t`External service reads the mailbox.`}
-                              icon='lucide:radar'
-                              label={t`WatchFox`}
-                              onClick={() => pickVia('watchfox')}
-                            />
-                            <ChoicePill
-                              active={via === 'ezofis'}
-                              badge={t`Built-in`}
-                              description={t`Reads the mailbox directly. No outside access.`}
-                              icon='lucide:sparkles'
-                              label={t`EZOFIS Agent`}
-                              onClick={() => pickVia('ezofis')}
-                            />
-                          </div>
-                        </SettingRow>
-                      </div>
+                      {watches.length > 0 ? (
+                        <div className='divide-y divide-gray-3/60'>
+                          <SettingRow
+                            hint={t`Pick how we read the mailbox.`}
+                            label={t`Connect using`}
+                          >
+                            <div className='grid grid-cols-2 gap-2'>
+                              <ChoicePill
+                                active={via === 'watchfox'}
+                                description={t`External service reads the mailbox.`}
+                                icon='lucide:radar'
+                                label={t`WatchFox`}
+                                onClick={() => pickVia('watchfox')}
+                              />
+                              <ChoicePill
+                                active={via === 'ezofis'}
+                                badge={t`Built-in`}
+                                description={t`Reads the mailbox directly. No outside access.`}
+                                icon='lucide:sparkles'
+                                label={t`EZOFIS Agent`}
+                                onClick={() => pickVia('ezofis')}
+                              />
+                            </div>
+                          </SettingRow>
+                        </div>
+                      ) : null}
 
                       {via === 'watchfox' && (
                         <div className='divide-y divide-gray-3/60 border-t border-gray-3/60'>
@@ -512,7 +515,6 @@ export default function EmailWatchSection({
                               </div>
                             }
                             onClose={() => setWatchFoxGuideOpen(false)}
-                            onProviderChange={setProvider}
                           />
                         </>
                       )}

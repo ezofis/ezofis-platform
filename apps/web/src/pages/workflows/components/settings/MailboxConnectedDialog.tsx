@@ -4,6 +4,8 @@ import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import Modal from '@/components/base/Modal'
 import cn from '@/utils/cn'
+import AdminApprovalCopyButton from './AdminApprovalCopyButton'
+import { needsOutlookAdminApproval } from './outlookAdminConsent'
 
 interface Props {
   /** The sign-in outcome to show; null keeps the popup closed. */
@@ -66,6 +68,11 @@ export default function MailboxConnectedDialog({
       : state === 'failed'
         ? t`Nothing was changed. You can try again.`
         : t`The mailbox is linked to this workflow.`
+  // Work account blocked until its IT admin approves EZOFIS: Microsoft's own request often never reaches
+  // the admin, so the user copies the approval link here and sends it to the admin directly.
+  const showAdminLink =
+    isOutlook && state === 'failed' && needsOutlookAdminApproval(rawError)
+
   const points =
     state === 'connected'
       ? [
@@ -79,7 +86,12 @@ export default function MailboxConnectedDialog({
             pushMessage ?? '',
           ]
         : state === 'failed'
-          ? [failedMessage]
+          ? [
+              failedMessage,
+              showAdminLink
+                ? t`Your company needs to approve EZOFIS once. Copy the message, send it to your IT admin, and click Try again after they approve.`
+                : '',
+            ]
           : []
 
   const badgeColor =
@@ -103,8 +115,8 @@ export default function MailboxConnectedDialog({
     <Modal
       // No scroll bar: the content is sized to fit; on a very short window it still scrolls with the wheel.
       className='[scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
-      opened
       width={880}
+      opened
       onClose={onClose}
     >
       <div className='flex flex-col gap-4 p-5'>
@@ -130,42 +142,6 @@ export default function MailboxConnectedDialog({
           ) : null}
         </div>
 
-        {/* Same rows as the connect guide, so both popups are the same height. */}
-        <div className='space-y-2'>
-          <p className='text-13 font-medium text-gray-12'>
-            {t`Which mailbox do you want to connect?`}
-          </p>
-          <div className='grid max-w-md grid-cols-2 gap-2'>
-            {(
-              [
-                { icon: 'logos:google-gmail', id: 'gmail', label: t`Gmail` },
-                {
-                  icon: 'vscode-icons:file-type-outlook',
-                  id: 'outlook',
-                  label: t`Outlook`,
-                },
-              ] as const
-            ).map((choice) => {
-              const active = result.provider === choice.id
-              return (
-                <span
-                  key={choice.id}
-                  className={cn(
-                    'flex items-center gap-2 rounded-xl border px-3 py-2.5 text-13 font-medium',
-                    active
-                      ? 'border-primary-9/45 bg-primary-3 text-primary-10'
-                      : 'border-gray-3 bg-surface text-gray-9 opacity-60',
-                  )}
-                >
-                  <Icon className='size-4.5 shrink-0' name={choice.icon} />
-                  <span className='flex-1 text-left'>{choice.label}</span>
-                  {active && <Icon className='size-4' name='lucide:check' />}
-                </span>
-              )
-            })}
-          </div>
-        </div>
-
         <ul className='flex flex-wrap gap-x-5 gap-y-1 text-13 text-gray-11'>
           {[
             t`Only new emails after you connect`,
@@ -179,7 +155,7 @@ export default function MailboxConnectedDialog({
           ))}
         </ul>
 
-        <div aria-hidden className='flex gap-1.5'>
+        <div className='flex gap-1.5' aria-hidden>
           {[0, 1].map((i) => (
             <span
               key={i}
@@ -208,11 +184,11 @@ export default function MailboxConnectedDialog({
                 )}
               >
                 <Icon
+                  name={badgeIcon}
                   className={cn(
                     'size-4.5',
                     state === 'linking' && 'animate-spin',
                   )}
-                  name={badgeIcon}
                 />
               </span>
             </div>
@@ -252,9 +228,6 @@ export default function MailboxConnectedDialog({
                     key={point}
                   >
                     <Icon
-                      name={
-                        state === 'connected' ? 'lucide:check' : 'lucide:info'
-                      }
                       className={cn(
                         'mt-0.5 size-4 shrink-0',
                         state === 'connected'
@@ -263,6 +236,9 @@ export default function MailboxConnectedDialog({
                             ? 'text-orange-9'
                             : 'text-red-9',
                       )}
+                      name={
+                        state === 'connected' ? 'lucide:check' : 'lucide:info'
+                      }
                     />
                     <span className='break-words'>{point}</span>
                   </li>
@@ -282,12 +258,18 @@ export default function MailboxConnectedDialog({
                 variant='outline'
                 onClick={onClose}
               />
+              {/* Admin approval needed: copying the message for the admin is the main action, not Try again. */}
               <Button
+                color={showAdminLink ? 'gray' : undefined}
                 icon='lucide:rotate-ccw'
                 label={t`Try again`}
                 size='sm'
+                variant={showAdminLink ? 'outline' : undefined}
                 onClick={onTryAgain}
               />
+              {showAdminLink ? (
+                <AdminApprovalCopyButton variant='solid' />
+              ) : null}
             </>
           ) : (
             <Button
