@@ -28,6 +28,11 @@ GRANT SELECT, INSERT ON reporting."ReportAgentRuns" TO report_agent_rt;
 GRANT USAGE ON SCHEMA ai TO report_agent_rt;
 GRANT SELECT ON ai.agent_request_logs TO report_agent_rt;
 
+-- Agent Builder runs for the Agent Activity report (read-only). Run after the agents schema exists;
+-- without it the report shows only the built-in agents.
+GRANT USAGE ON SCHEMA agents TO report_agent_rt;
+GRANT SELECT ON agents.run, agents.agent_version, agents.agent TO report_agent_rt;
+
 -- Catalog database (separate login is fine; read-only is enough):
 --   GRANT USAGE ON SCHEMA catalog TO report_agent_catalog_ro;
 --   GRANT SELECT ON catalog."Tenants", catalog."UserTenants" TO report_agent_catalog_ro;

@@ -48,7 +48,10 @@ export interface AgentRunStep {
 }
 
 export interface AgentWorkflowSummary {
+  /** Built-in agents with runs; each gets its own Agent Activity tab. */
   agents: { agentName: string; runs: number }[]
+  /** Agents made in Agent Builder with runs in this workflow. */
+  builderAgents?: { agentName: string; runs: number }[]
   workflowId: string
 }
 

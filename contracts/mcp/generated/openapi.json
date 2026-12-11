@@ -46480,6 +46480,15 @@
             "items": {
               "$ref": "#/components/schemas/AgentRunCount"
             },
+            "description": "Built-in agents with runs in this workflow, each with its own Agent Activity tab.",
+            "nullable": true
+          },
+          "builderAgents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentRunCount"
+            },
+            "description": "Agents made in Agent Builder with runs in this workflow.",
             "nullable": true
           }
         },
