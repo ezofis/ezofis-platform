@@ -72,6 +72,8 @@ public sealed class FormController : ControllerBase
         [FromForm] string? formId,
         [FromForm] string? workflowId,
         [FromForm] string? instanceId,
+        [FromForm] string? importStrategy,
+        [FromForm] string? matchColumns,
         IFormFile? file,
         CancellationToken cancellationToken)
     {
@@ -97,7 +99,9 @@ public sealed class FormController : ControllerBase
                 stream,
                 file.FileName,
                 file.ContentType,
-                file.Length);
+                file.Length,
+                importStrategy,
+                matchColumns);
 
             var result = await _formMasterFileUpload.UploadMasterFileAsync(request, userId, cancellationToken);
             return Ok(new FormMasterFileUploadResponse(

@@ -87,6 +87,9 @@ public sealed class FormMasterFileUploadService : IFormMasterFileUploadService
 
             formMeta = await LoadFormAsync(connection, normalizedFormId, cancellationToken)
                 ?? throw new InvalidOperationException("Form not found.");
+            // The caller's match column (the PO master's PO Number) wins over the form's own.
+            if (!string.IsNullOrWhiteSpace(request.MatchColumns))
+                formMeta = formMeta with { UniqueColumns = request.MatchColumns.Trim() };
 
             var tenantIntId = await EnsureTenantIntIdAsync(connection, tenantGuid, cancellationToken);
             var nowStamp = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
@@ -182,7 +185,8 @@ public sealed class FormMasterFileUploadService : IFormMasterFileUploadService
                 workflowId,
                 instanceId,
                 settingsJson,
-                notificationId);
+                notificationId,
+                NormalizeImportStrategy(request.ImportStrategy));
         }
 
         string? hangfireJobId = null;
@@ -237,6 +241,7 @@ public sealed class FormMasterFileUploadService : IFormMasterFileUploadService
                 instanceId,
                 settingsJson,
                 notificationId,
+                NormalizeImportStrategy(request.ImportStrategy),
                 cancellationToken);
         }
 
@@ -292,6 +297,10 @@ public sealed class FormMasterFileUploadService : IFormMasterFileUploadService
         throw new ArgumentException($"{fieldName} must be a GUID.");
     }
 
+    /// <summary>Only "replace" moves the form's records to the Trash; anything else appends.</summary>
+    private static string NormalizeImportStrategy(string? importStrategy) =>
+        string.Equals(importStrategy?.Trim(), "replace", StringComparison.OrdinalIgnoreCase) ? "replace" : "append";
+
     private static object BuildImportPayload(
         Guid tenantGuid,
         int masterFileProcessId,
@@ -303,7 +312,8 @@ public sealed class FormMasterFileUploadService : IFormMasterFileUploadService
         Guid? workflowId,
         Guid? instanceId,
         string settingsJson,
-        int notificationId)
+        int notificationId,
+        string importStrategy)
     {
         var conditionColumns = string.IsNullOrWhiteSpace(uniqueColumns)
             ? new[] { "entryId" }
@@ -322,7 +332,8 @@ public sealed class FormMasterFileUploadService : IFormMasterFileUploadService
             workflowId = workflowId?.ToString("D") ?? string.Empty,
             instanceId = instanceId?.ToString("D") ?? string.Empty,
             settingsJson,
-            notifyId = notificationId
+            notifyId = notificationId,
+            importStrategy
         };
     }
 
@@ -365,6 +376,7 @@ public sealed class FormMasterFileUploadService : IFormMasterFileUploadService
         Guid? instanceId,
         string settingsJson,
         int notificationId,
+        string importStrategy,
         CancellationToken cancellationToken)
     {
         if (!FormMasterFileImportDefaults.Enabled)
@@ -381,7 +393,8 @@ public sealed class FormMasterFileUploadService : IFormMasterFileUploadService
             workflowId,
             instanceId,
             settingsJson,
-            notificationId);
+            notificationId,
+            importStrategy);
 
         var jsonData = JsonSerializer.Serialize(queuePayload, JsonOptions);
         var queuePrefix = FormMasterFileImportDefaults.QueueBlobPathPrefix;

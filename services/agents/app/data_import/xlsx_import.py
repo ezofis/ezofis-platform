@@ -255,6 +255,30 @@ def _drop_staging_table(engine, staging_table_name: str) -> None:
         logger.warning("staging_drop_failed", extra={"error_type": type(exc).__name__})
 
 
+def _move_existing_to_trash(conn, table_qualified: str, request: DataImportRequest, today: str) -> int:
+    """Replace: every record in the form goes to the Trash (is_deleted = true), in the import's own
+    transaction, so a failed import leaves them where they were. They can be restored from the Trash."""
+    if request.importStrategy != "replace":
+        return 0
+    userid = _sql_literal(request.userid)
+    return conn.execute(
+        text(
+            f"""
+            UPDATE {table_qualified}
+            SET is_deleted = true, modified_at = '{today}', modified_by = '{userid}'
+            WHERE is_deleted = false OR is_deleted IS NULL
+            """
+        )
+    ).rowcount
+
+
+def _import_remarks(inserted: int, updated: int, trashed: int) -> str:
+    remarks = f"Total rows inserted: {inserted}, Total rows updated: {updated}"
+    if trashed:
+        remarks += f", Total rows moved to trash: {trashed}"
+    return remarks
+
+
 def execute_postgres_upsert_import(
     engine,
     table_qualified: str,
@@ -294,6 +318,7 @@ def execute_postgres_upsert_import(
     )
 
     with engine.begin() as conn:
+        trashed_count = _move_existing_to_trash(conn, qt, request, today)
         updated_count = conn.execute(
             text(
                 f"""
@@ -339,7 +364,7 @@ def execute_postgres_upsert_import(
             )
         ).rowcount
         inserted_count = inserted_from_merge + inserted_empty
-        remarks = f"Total rows inserted: {inserted_count}, Total rows updated: {updated_count}"
+        remarks = _import_remarks(inserted_count, updated_count, trashed_count)
     _update_import_status(engine, request, remarks)
     return remarks
 
@@ -365,10 +390,11 @@ def execute_postgres_insert_only(
         + [f"'{userid}'", f"'{today}'", f"'{userid}'", f"'{today}'", "false", "false", "false"]
     )
     with engine.begin() as conn:
+        trashed_count = _move_existing_to_trash(conn, qt, request, today)
         inserted_count = conn.execute(
             text(f"INSERT INTO {qt} ({col_list}) SELECT {sel_list} FROM {qs} s")
         ).rowcount
-        remarks = f"Total rows inserted: {inserted_count}, Total rows updated: 0"
+        remarks = _import_remarks(inserted_count, 0, trashed_count)
     _update_import_status(engine, request, remarks)
     return remarks
 
