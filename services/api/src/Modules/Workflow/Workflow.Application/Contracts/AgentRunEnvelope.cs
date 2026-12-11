@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using SaaSApp.Workflow.Application.Tables;
 
 namespace SaaSApp.Workflow.Application.Contracts;
 
@@ -38,6 +39,10 @@ public sealed record AgentRunEnvelope
     [JsonPropertyName("error")] public string? Error { get; init; }
     [JsonPropertyName("review")] public AgentRunReview? Review { get; init; }
     [JsonPropertyName("display")] public AgentRunDisplay Display { get; init; } = new();
+    /// <summary>Rows of shared tables a succeeded run asked to add or update; nothing is saved until the platform applies them.</summary>
+    [JsonPropertyName("table_changes")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<DataTableAgentChange>? TableChanges { get; init; }
 }
 
 public sealed record AgentRunWarning

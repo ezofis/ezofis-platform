@@ -48,6 +48,7 @@ from app.agent_builder.runner.openai_client import client_for
 from app.agent_builder.runner.prompt import build_system_prompt, build_user_message, compact_json
 from app.agent_builder.tools import IMPLEMENTED, ToolContext, ToolError, ToolRegistry, ToolResult, registry_for
 from app.agent_builder.tools.base import record_tool_result
+from app.agent_builder.tools.data_tables import proposed_changes
 from app.agent_builder.tools.services import Lineage, ToolServices
 
 logger = logging.getLogger("orchestrator.agent_builder")
@@ -582,6 +583,8 @@ class AgentRunner:
             "error": run["error"] if status == "failed" else None,
             "review": review,
             "display": disp,
+            # Only for a run that passed: the platform applies them (a workflow step does, Try it and evaluation only show them).
+            **({"table_changes": changes} if status == "succeeded" and (changes := proposed_changes(steps)) else {}),
         }
 
 

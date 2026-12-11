@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SaaSApp.Workflow.Application.Contracts;
+using SaaSApp.Workflow.Application.Tables;
 using SaaSApp.Workflow.Application.Workflows;
 using SaaSApp.Workflow.Application.Workflows.Commands.MoveToNextStep;
 using SaaSApp.Workflow.Infrastructure.Options;
@@ -43,6 +44,7 @@ public sealed class AgentStepService : IAgentStepService
     private readonly IAgentTicketSummaryWriter? _summaryWriter;
     private readonly IAgentTicketSummaryReader? _summaryReader;
     private readonly IAgentApResultWriter? _apResult;
+    private readonly IDataTableService? _tables;
     private readonly TimeProvider _time;
 
     public AgentStepService(
@@ -55,7 +57,8 @@ public sealed class AgentStepService : IAgentStepService
         IAgentTicketSummaryWriter? summaryWriter = null,
         IAgentTicketSummaryReader? summaryReader = null,
         TimeProvider? time = null,
-        IAgentApResultWriter? apResult = null)
+        IAgentApResultWriter? apResult = null,
+        IDataTableService? tables = null)
     {
         _env = env;
         _runs = runs;
@@ -67,6 +70,7 @@ public sealed class AgentStepService : IAgentStepService
         _summaryReader = summaryReader;
         _time = time ?? TimeProvider.System;
         _apResult = apResult;
+        _tables = tables;
     }
 
     // ------------------------------------------------------------------ first run (Hangfire job)
@@ -382,6 +386,10 @@ public sealed class AgentStepService : IAgentStepService
             return new FinishResult(false, null, mapping);
         }
 
+        // Table rows are saved only for a run that passed and routes as the agent decided.
+        if (env.Status == AgentRunStatuses.Succeeded && !decision.ViaFailurePolicy)
+            comment += await ApplyTableChangesAsync(tenantId, env, cancellationToken);
+
         var moved = await _env.MoveAsync(
             new MoveToNextStepCommand(
                 instanceId,
@@ -407,6 +415,25 @@ public sealed class AgentStepService : IAgentStepService
         _logger.LogInformation("Agent step {ActivityId} moved instance {InstanceId} with review {Review} to {Next} (rule {RuleId}).",
             activityId, instanceId, decision.Review, moved.NextStepName, decision.RuleId);
         return new FinishResult(true, null, mapping);
+    }
+
+    /// <summary>Saves the rows the run asked to add or update; the returned lines go on the ticket's comment. Never stops the move.</summary>
+    private async Task<string> ApplyTableChangesAsync(Guid tenantId, AgentRunEnvelope env, CancellationToken cancellationToken)
+    {
+        if (_tables is null || env.TableChanges is not { Count: > 0 } changes)
+            return string.Empty;
+        try
+        {
+            var results = await _tables.ApplyAgentChangesAsync(tenantId, env.Agent, env.RunId, changes, cancellationToken);
+            return string.Concat(results.Select(r => r.Applied
+                ? $"\nTable {r.TableName}: {(r.Action == "add" ? "added" : "updated")} {r.KeyValue}."
+                : $"\nTable {r.TableName}: {r.KeyValue} was not saved. {r.Reason}"));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Agent run {RunId}: table changes could not be saved.", env.RunId);
+            return "\nThe table changes could not be saved.";
+        }
     }
 
     /// <summary>

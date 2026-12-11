@@ -295,6 +295,23 @@ export const createDataTable = (body: DataTableUpsert) =>
     'Could not create the table.',
   )
 
+/** Agents (slugs) allowed to add and update the table's rows; for people who manage it. */
+export const listAgentWriters = (id: string) =>
+  request<string[]>(
+    { method: 'GET', url: `${BASE_URL}/${id}/agents` },
+    'Could not load which agents may change the table.',
+  )
+
+export const setAgentWriter = (id: string, agent: string, allowed: boolean) =>
+  request<void>(
+    {
+      data: { allowed },
+      method: 'PUT',
+      url: `${BASE_URL}/${id}/agents/${encodeURIComponent(agent)}`,
+    },
+    'Could not save which agents may change the table.',
+  )
+
 /** Asks the AI to design or change a table that is not saved yet. */
 export const draftTableWithAi = (body: TableAiDraftRequest) =>
   request<TableAiDraft>(

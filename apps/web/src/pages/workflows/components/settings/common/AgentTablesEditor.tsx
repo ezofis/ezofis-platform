@@ -14,6 +14,7 @@ import cn from '@/utils/cn'
 import { type LoadStatus, StatusNote } from './AgentReadOnlySections'
 import { AgentEmpty } from './AgentStates'
 import AgentTableEditor from './AgentTableEditor'
+import AgentWriteAccess from './AgentWriteAccess'
 import DynamicTableRows from './DynamicTableRows'
 import NewAgentTable from './NewAgentTable'
 import { type NewField } from './NewFieldGrid'
@@ -26,6 +27,8 @@ export interface AgentDynamicTables {
   /** `taken` are names the agent already uses for something else. */
   link: (table: { id: string; name: string }, taken?: string[]) => Promise<void>
   unlink: (name: string) => Promise<void>
+  /** The key column of a table the agent may write to; null takes writing away. */
+  setWriteKey: (name: string, key: null | string) => Promise<void>
 }
 
 export interface AgentFieldTables {
@@ -243,11 +246,13 @@ export default function AgentTablesEditor({
                 >
                   <SharedTable
                     disabled={disabled}
+                    slug={slug}
                     table={tb}
                     onRemove={() => {
                       setOpenTable(null)
                       void dynamic?.unlink(tb.name)
                     }}
+                    onSetKey={async (key) => dynamic?.setWriteKey(tb.name, key)}
                   />
                 </TableItem>
               ))}
@@ -313,18 +318,32 @@ export default function AgentTablesEditor({
 /** A table of Settings the agent reads: its rows, and unlinking it. */
 function SharedTable({
   disabled,
+  slug,
   table,
   onRemove,
+  onSetKey,
 }: {
   disabled: boolean
+  slug: string
   table: AgentDataTable
   onRemove: () => void
+  onSetKey: (key: null | string) => Promise<void>
 }) {
   const { t } = useLingui()
   const name = table.name
   return (
     <div className='space-y-2'>
-      {table.missing ? null : <DynamicTableRows tableId={table.tableId} />}
+      {table.missing ? null : (
+        <>
+          <DynamicTableRows tableId={table.tableId} />
+          <AgentWriteAccess
+            disabled={disabled}
+            slug={slug}
+            table={table}
+            onSetKey={onSetKey}
+          />
+        </>
+      )}
       <div className='flex flex-wrap items-center justify-between gap-2'>
         <p className='text-11 text-gray-9'>
           {t`The agent calls this table ${name}.`}

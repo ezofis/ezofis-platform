@@ -259,6 +259,12 @@ routes:
   - route: DELETE /api/data-tables/{id}
     include: false
     reason: Deletes a whole table that forms look up; done in Settings > Tables
+  - route: GET /api/data-tables/{id}/agents
+    include: false
+    reason: Which agents may change the table; shown on the agent's screen
+  - route: PUT /api/data-tables/{id}/agents/{agent}
+    include: false
+    reason: Gives an agent the right to change rows; a person who manages the table decides it on screen
   - route: GET /api/data-tables/{id}/job
     include: false
     reason: Progress of a large import or sync; shown in Settings > Tables
