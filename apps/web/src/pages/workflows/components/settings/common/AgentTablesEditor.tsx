@@ -14,6 +14,7 @@ import cn from '@/utils/cn'
 import { type LoadStatus, StatusNote } from './AgentReadOnlySections'
 import { AgentEmpty } from './AgentStates'
 import AgentTableEditor from './AgentTableEditor'
+import DynamicTableRows from './DynamicTableRows'
 import NewAgentTable from './NewAgentTable'
 import { type NewField } from './NewFieldGrid'
 import SettingCard from './SettingCard'
@@ -68,6 +69,7 @@ export default function AgentTablesEditor({
   const [failed, setFailed] = useState(false)
   const [openTable, setOpenTable] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const [created, setCreated] = useState('')
   const [kept, setKept] = useState('')
   const [openFields, setOpenFields] = useState<string[]>([])
   const disabled = Boolean(disabledReason)
@@ -89,9 +91,11 @@ export default function AgentTablesEditor({
   const fieldTables = fields?.groups ?? []
   const shared = dynamic?.tables ?? []
   const tableCount = tables.length + fieldTables.length + shared.length
-  // A table just created is shown before the list has caught up.
+  // A table just created is shown before the list has caught up. Only that one: any other
+  // open name that is not in the list was removed.
   const listed =
     openTable &&
+    openTable === created &&
     !tables.some((x) => x.name === openTable) &&
     !shared.some((x) => x.name === openTable) &&
     !fieldTables.includes(openTable)
@@ -191,6 +195,7 @@ export default function AgentTablesEditor({
                       setCreating(false)
                       void load()
                       onChanged?.()
+                      setCreated(name)
                       setOpenTable(name)
                     }}
                   />
@@ -239,7 +244,10 @@ export default function AgentTablesEditor({
                   <SharedTable
                     disabled={disabled}
                     table={tb}
-                    onRemove={() => void dynamic?.unlink(tb.name)}
+                    onRemove={() => {
+                      setOpenTable(null)
+                      void dynamic?.unlink(tb.name)
+                    }}
                   />
                 </TableItem>
               ))}
@@ -302,7 +310,7 @@ export default function AgentTablesEditor({
   )
 }
 
-/** A table of Settings the agent reads: its columns, and unlinking it. */
+/** A table of Settings the agent reads: its rows, and unlinking it. */
 function SharedTable({
   disabled,
   table,
@@ -313,24 +321,23 @@ function SharedTable({
   onRemove: () => void
 }) {
   const { t } = useLingui()
-  const columns = table.columns.join(', ')
   const name = table.name
   return (
-    <div className='flex flex-wrap items-start justify-between gap-2'>
-      <div className='space-y-1 text-12 text-gray-11'>
-        <p>{t`Columns: ${columns}`}</p>
+    <div className='space-y-2'>
+      {table.missing ? null : <DynamicTableRows tableId={table.tableId} />}
+      <div className='flex flex-wrap items-center justify-between gap-2'>
         <p className='text-11 text-gray-9'>
-          {t`The agent reads the rows as they are now in Settings. It calls this table ${name}.`}
+          {t`The agent calls this table ${name}.`}
         </p>
+        <Button
+          color='red'
+          disabled={disabled}
+          label={t`Remove from agent`}
+          size='xs'
+          variant='ghost'
+          onClick={onRemove}
+        />
       </div>
-      <Button
-        color='red'
-        disabled={disabled}
-        label={t`Remove from agent`}
-        size='xs'
-        variant='ghost'
-        onClick={onRemove}
-      />
     </div>
   )
 }

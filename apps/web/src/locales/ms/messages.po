@@ -32691,3 +32691,31 @@ msgstr "Ejen untuk disalin"
 #: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
 msgid "This agent has no fields."
 msgstr "Ejen ini tiada medan."
+
+#: src/pages/workflows/components/settings/common/DynamicTableRows.tsx
+msgid "The rows could not be loaded."
+msgstr "Baris tidak dapat dimuatkan."
+
+#: src/pages/workflows/components/settings/common/DynamicTableRows.tsx
+msgid "A row is saved when you leave it, and every agent that uses this table sees it at once."
+msgstr "Baris disimpan apabila anda meninggalkannya, dan setiap ejen yang menggunakan jadual ini melihatnya serta-merta."
+
+#: src/pages/workflows/components/settings/common/DynamicTableRows.tsx
+msgid "Change columns in Settings"
+msgstr "Tukar lajur dalam Tetapan"
+
+#: src/pages/workflows/components/settings/common/DynamicTableRows.tsx
+msgid "The rows are removed for every agent that uses this table. This cannot be undone."
+msgstr "Baris dibuang untuk setiap ejen yang menggunakan jadual ini. Tindakan ini tidak boleh dibatalkan."
+
+#: src/pages/workflows/components/settings/common/DynamicTableRows.tsx
+msgid "Delete the selected rows?"
+msgstr "Padam baris yang dipilih?"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "The agent calls this table {name}."
+msgstr "Ejen memanggil jadual ini {name}."
+
+#: src/pages/workflows/components/settings/common/DynamicTableRows.tsx
+msgid "Could not delete the entries."
+msgstr "Entri tidak dapat dipadam."

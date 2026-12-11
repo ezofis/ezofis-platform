@@ -32691,3 +32691,31 @@ msgstr "Agent à copier"
 #: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
 msgid "This agent has no fields."
 msgstr "Cet agent n’a aucun champ."
+
+#: src/pages/workflows/components/settings/common/DynamicTableRows.tsx
+msgid "The rows could not be loaded."
+msgstr "Impossible de charger les lignes."
+
+#: src/pages/workflows/components/settings/common/DynamicTableRows.tsx
+msgid "A row is saved when you leave it, and every agent that uses this table sees it at once."
+msgstr "Une ligne est enregistrée quand vous la quittez, et tous les agents qui utilisent ce tableau la voient aussitôt."
+
+#: src/pages/workflows/components/settings/common/DynamicTableRows.tsx
+msgid "Change columns in Settings"
+msgstr "Modifier les colonnes dans les paramètres"
+
+#: src/pages/workflows/components/settings/common/DynamicTableRows.tsx
+msgid "The rows are removed for every agent that uses this table. This cannot be undone."
+msgstr "Les lignes sont supprimées pour tous les agents qui utilisent ce tableau. Cette action est irréversible."
+
+#: src/pages/workflows/components/settings/common/DynamicTableRows.tsx
+msgid "Delete the selected rows?"
+msgstr "Supprimer les lignes sélectionnées ?"
+
+#: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx
+msgid "The agent calls this table {name}."
+msgstr "L'agent appelle ce tableau {name}."
+
+#: src/pages/workflows/components/settings/common/DynamicTableRows.tsx
+msgid "Could not delete the entries."
+msgstr "Impossible de supprimer les entrées."
