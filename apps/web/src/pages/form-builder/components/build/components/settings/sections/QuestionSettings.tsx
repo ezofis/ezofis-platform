@@ -1061,7 +1061,9 @@ const QuestionSettings = ({
                 options={fieldOptions}
                 placeholder='Select a field'
                 value={fieldOptions.find((o) => o.id === k.fieldId) || null}
-                onChange={(val) => setKey(i, { fieldId: String(val?.id ?? '') })}
+                onChange={(val) =>
+                  setKey(i, { fieldId: String(val?.id ?? '') })
+                }
               />
             </div>
             <IconButton
@@ -1083,8 +1085,8 @@ const QuestionSettings = ({
         </button>
         <div className='text-xs font-bold text-gray-13'>Other codes</div>
         <div className='text-11 text-gray-9'>
-          The code goes into this field. Optionally split it and send the
-          second part to another field.
+          The code goes into this field. Optionally split it and send the second
+          part to another field.
         </div>
         <div className='grid grid-cols-2 gap-2'>
           <InputSelect

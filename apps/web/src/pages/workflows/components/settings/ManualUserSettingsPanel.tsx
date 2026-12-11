@@ -211,7 +211,10 @@ export default function ManualUserSettingsPanel({
               tables.push({
                 ...option,
                 columns: (field.settings?.specific?.tableColumns || []).map(
-                  (c: any) => ({ id: String(c.id), name: c.name || c.label || c.id }),
+                  (c: any) => ({
+                    id: String(c.id),
+                    name: c.name || c.label || c.id,
+                  }),
                 ),
               })
             }

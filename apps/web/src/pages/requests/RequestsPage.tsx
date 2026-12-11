@@ -30,8 +30,8 @@ import type {
   RequestViewMode,
   WorkflowOption,
 } from './types'
-import AllWorkflowsInbox from './components/AllWorkflowsInbox'
 import { parseListReportButtons } from '../workflows/utils/listReportButtons'
+import AllWorkflowsInbox from './components/AllWorkflowsInbox'
 import Header from './components/Header'
 import InboxList from './components/InboxList'
 import { ProcessingBackgroundManager } from './components/ProcessingBackgroundManager'

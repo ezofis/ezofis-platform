@@ -10,6 +10,10 @@ import {
   parseKanbanSettings,
 } from '../utils/kanbanSettings'
 import {
+  type ListReportButton,
+  parseListReportButtons,
+} from '../utils/listReportButtons'
+import {
   EMPTY_MULTI_FORM,
   type MultiFormSettings,
   parseMultiFormSettings,
@@ -23,10 +27,6 @@ import {
   isFilledValue,
   type WorkflowValidationErrors,
 } from '../utils/validateWorkflowSettings'
-import {
-  type ListReportButton,
-  parseListReportButtons,
-} from '../utils/listReportButtons'
 import { normalizeWorkflowUserIds } from '../utils/workflowRoles'
 
 export type PrefixSegment = { id: string; key: string; value: string | number }
@@ -106,6 +106,8 @@ type Store = {
   isRunningTest: boolean
   isSettingsOpen: boolean
   kanbanSettings: KanbanCardSetting[]
+  /** `settings.general.listReportButtons`: report buttons on this workflow's request list. */
+  listReportButtons: ListReportButton[]
   loadedEdges: Edge[] | null
   loadedNodes: Node[] | null
   /** `settings.general.multiForm`: the workflow uses more than one form. Disabled = the one-form flow. */
@@ -113,8 +115,6 @@ type Store = {
   prefixSegments: PrefixSegment[]
   previewValues: string[]
   requestTabs: RequestTabConfig[]
-  /** `settings.general.listReportButtons`: report buttons on this workflow's request list. */
-  listReportButtons: ListReportButton[]
   requestTitleField: string | null
   /** Request title fields in order; the first one with a value is used. `requestTitleField` is the first. */
   requestTitleFields: string[]
@@ -164,12 +164,12 @@ type Store = {
   setForm: (value: number | null) => void
   setInitiateUsing: (value: string) => void
   setKanbanSettings: (cards: KanbanCardSetting[]) => void
+  setListReportButtons: (buttons: ListReportButton[]) => void
   /** Also keeps `form` on the first connected form, so code that reads the workflow's form still finds one. */
   setMultiForm: (value: MultiFormSettings) => void
   setPrefixSegments: (segments: PrefixSegment[]) => void
   setPreviewValues: (values: string[]) => void
   setRequestTabs: (tabs: RequestTabConfig[]) => void
-  setListReportButtons: (buttons: ListReportButton[]) => void
   setRequestTitleField: (field: string | null) => void
   setRequestTitleFields: (fields: string[]) => void
   setRequestTitleMode: (mode: RequestTitleMode) => void
@@ -208,12 +208,12 @@ const useWorkflowStore = create<Store>()((set) => ({
   isRunningTest: false,
   isSettingsOpen: false,
   kanbanSettings: [],
+  listReportButtons: [],
   loadedEdges: null,
   loadedNodes: null,
   multiForm: EMPTY_MULTI_FORM,
   prefixSegments: defaultPrefixSegments,
   previewValues: [],
-  listReportButtons: [],
   requestTabs: [],
   requestTitleField: null,
   requestTitleFields: [],
@@ -358,6 +358,7 @@ const useWorkflowStore = create<Store>()((set) => ({
       kanbanSettings: parseKanbanSettings(
         legacyJson.settings?.general?.kanbanSettings,
       ),
+      listReportButtons,
       loadedEdges: edges,
       loadedNodes: nodes,
       multiForm: parseMultiFormSettings(
@@ -365,7 +366,6 @@ const useWorkflowStore = create<Store>()((set) => ({
       ),
       prefixSegments,
       previewValues,
-      listReportButtons,
       requestTabs,
       requestTitleField:
         requestTitleFieldsOf(legacyJson.settings?.general)[0] ?? null,
@@ -419,13 +419,13 @@ const useWorkflowStore = create<Store>()((set) => ({
       form: null,
       initiateUsing: 'document-form',
       kanbanSettings: [],
+      listReportButtons: [],
       loadedEdges: null,
       loadedNodes: null,
       multiForm: EMPTY_MULTI_FORM,
       prefixSegments: defaultPrefixSegments,
       previewValues: [],
-      listReportButtons: [],
-  requestTabs: [],
+      requestTabs: [],
       requestTitleField: null,
       requestTitleFields: [],
       requestTitleMode: 'FIRST',
@@ -478,6 +478,7 @@ const useWorkflowStore = create<Store>()((set) => ({
   setForm: (value) => set({ form: value }),
   setInitiateUsing: (value) => set({ initiateUsing: value }),
   setKanbanSettings: (cards) => set({ kanbanSettings: cards }),
+  setListReportButtons: (buttons) => set({ listReportButtons: buttons }),
   setMultiForm: (value) =>
     set(() => {
       const first = value.enabled ? value.forms[0]?.formId : undefined
@@ -492,7 +493,6 @@ const useWorkflowStore = create<Store>()((set) => ({
     }),
   setPrefixSegments: (segments) => set({ prefixSegments: segments }),
   setPreviewValues: (values) => set({ previewValues: values }),
-  setListReportButtons: (buttons) => set({ listReportButtons: buttons }),
   setRequestTabs: (tabs) => set({ requestTabs: tabs }),
   setRequestTitleField: (field) =>
     set({ requestTitleField: field, requestTitleFields: field ? [field] : [] }),

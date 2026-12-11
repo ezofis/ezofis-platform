@@ -77,8 +77,8 @@ export default function WorkflowInitiatorTab({
             Start a sub-workflow for each table row
           </p>
           <p className='mt-0.5 text-xs text-gray-10'>
-            After this step's action, each table row that matches starts its
-            own linked request. A row that already has one is skipped.
+            After this step's action, each table row that matches starts its own
+            linked request. A row that already has one is skipped.
           </p>
         </div>
         <InputSwitch
@@ -88,17 +88,17 @@ export default function WorkflowInitiatorTab({
       </div>
 
       {rowSub.enabled && (
-        <div className='animate-in space-y-3 duration-200 fade-in slide-in-from-top-1'>
+        <div className='animate-in fade-in slide-in-from-top-1 space-y-3 duration-200'>
           <SubWorkflowPicker
             description='Fields with the same label are filled from this request; the table gets only the matching row.'
+            value={rowSub.subWorkflowId}
+            valueName={rowSub.subWorkflowName}
+            required
             error={
               isSubWorkflowIdSet(rowSub.subWorkflowId)
                 ? undefined
                 : 'Select the workflow to start'
             }
-            value={rowSub.subWorkflowId}
-            valueName={rowSub.subWorkflowName}
-            required
             onChange={(option) =>
               setRowSub({
                 subWorkflowId: option?.id ?? 0,

@@ -539,12 +539,12 @@ export const exportWorkflow = (nodes: Node[], edges: Edge[]) => {
         kanbanSettings: storeState.kanbanSettings || [],
         linkMasterFormId: 0,
         ...(multiFormJson ? { multiForm: multiFormJson } : {}),
+        listReportButtons: storeState.listReportButtons || [],
         name: storeState.workflowName,
         ocr: {
           credit: 0,
           required: false,
         },
-        listReportButtons: storeState.listReportButtons || [],
         previewValues: storeState.previewValues,
         processNumberPrefix: JSON.stringify(storeState.prefixSegments),
         requestTabs: storeState.requestTabs || [],
