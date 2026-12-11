@@ -232,28 +232,30 @@ const AgentNodeTab = ({
             </span>
           ) : null}
         </div>
-        {run?.narrative && run.narrative.length > 0 ? (
-          <Button
-            color='gray'
-            icon='lucide:list-checks'
-            label={t`Run details`}
-            size='sm'
-            variant='outline'
-            onClick={() => setDetailsOpen(true)}
-          />
-        ) : null}
-        {canEdit && !quoteScreen ? (
-          <Button
-            color='gray'
-            disabled={isRunActive(env) || rerun.running}
-            icon='lucide:refresh-cw'
-            label={rerun.running ? t`Running` : t`Re-run`}
-            loading={rerun.running}
-            size='sm'
-            variant='outline'
-            onClick={() => setConfirmOpen(true)}
-          />
-        ) : null}
+        <div className='ml-auto flex flex-wrap items-center gap-2'>
+          {run?.narrative && run.narrative.length > 0 ? (
+            <Button
+              color='gray'
+              icon='lucide:list-checks'
+              label={t`Run details`}
+              size='sm'
+              variant='outline'
+              onClick={() => setDetailsOpen(true)}
+            />
+          ) : null}
+          {canEdit && !quoteScreen ? (
+            <Button
+              color='gray'
+              disabled={isRunActive(env) || rerun.running}
+              icon='lucide:refresh-cw'
+              label={rerun.running ? t`Running` : t`Re-run`}
+              loading={rerun.running}
+              size='sm'
+              variant='outline'
+              onClick={() => setConfirmOpen(true)}
+            />
+          ) : null}
+        </div>
       </div>
       <div aria-live='polite' role='status'>
         {rerun.running ? (
