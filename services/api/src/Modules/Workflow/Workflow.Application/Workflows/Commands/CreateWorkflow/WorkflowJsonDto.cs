@@ -158,7 +158,13 @@ public record WorkflowBlockSettingsDto(
     string? ToolType = null,
     /// <summary>Start a sub-workflow for each matching table row (kept as raw JSON; read by the row sub-workflow service).</summary>
     [property: JsonPropertyName("rowSubWorkflow")]
-    JsonElement? RowSubWorkflow = null
+    JsonElement? RowSubWorkflow = null,
+    /// <summary>"The workflow coordinators" assignee option is on for this step.</summary>
+    [property: JsonPropertyName("isCoordinatorEnabled")]
+    bool? IsCoordinatorEnabled = null,
+    /// <summary>Coordinators picked on the step (user ids); none picked means every workflow coordinator.</summary>
+    [property: JsonPropertyName("selectedCoordinators")]
+    string[]? SelectedCoordinators = null
 );
 
 public record WorkflowEndSyncSettingsDto(
