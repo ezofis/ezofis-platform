@@ -377,7 +377,7 @@ const SignInForm = ({
     const tenantId = account.value === 'current' ? undefined : account.value
     const isSocial = !newPassword && Boolean(social?.loginType || socialLogged)
     const classicEmail = String(
-      account.email || social?.email || socialEmail || email,
+      social?.email || account.email || socialEmail || email,
     )
 
     const startMfa = async (reply: unknown) => {

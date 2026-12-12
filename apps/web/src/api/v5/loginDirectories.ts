@@ -118,7 +118,9 @@ const collectDirectoryAccounts = (
         const tenantId = tenant.id ?? tenant.tenantId
         if (tenantId == null || tenantId === '') continue
         accounts.push({
-          email: String(tenant.email || email),
+          // Never tenant.email: that is the workspace's contact, someone else. Signing in with it would ask for, or open,
+          // that person's account.
+          email,
           id: `v5:${tenantId}`,
           label: String(tenant.name || tenantId),
           product: 'v5',

@@ -68,6 +68,20 @@ describe('Classic sign-in errors', () => {
   })
 })
 
+describe('choosing between Classic accounts', () => {
+  it("keeps the person's email, not the workspace contact's", async () => {
+    refuse(300, [
+      { email: 'contact@other.example.com', id: 902, name: 'Other' },
+      { email: 'user@example.com', id: 901, name: 'Admin' },
+    ])
+    const { accounts } = await lookupLoginDirectories(payload)
+    expect(accounts.map(({ email, value }) => [email, value])).toEqual([
+      ['user@example.com', 902],
+      ['user@example.com', 901],
+    ])
+  })
+})
+
 describe('classicRefusal', () => {
   it('reports the reason for a Classic-only account', async () => {
     refuse(401, 'You should login with Microsoft')
