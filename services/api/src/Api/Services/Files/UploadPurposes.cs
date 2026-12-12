@@ -11,6 +11,7 @@ public static class UploadPurposes
     public const string RequestAttachmentVersion = "request_attachment_version";
     public const string RequestStart = "request_start";
     public const string FormMasterFile = "form_master_file";
+    public const string DataTableImport = "data_table_import";
     public const string ConnectorDrive = "connector_drive";
     public const string AgentTestFile = "agent_test_file";
     public const string Ocr = "ocr";
@@ -18,13 +19,13 @@ public static class UploadPurposes
 
     public static readonly IReadOnlyList<string> All =
     [
-        Repository, RequestAttachment, RequestAttachmentVersion, RequestStart, FormMasterFile, ConnectorDrive, AgentTestFile, Ocr, Staged
+        Repository, RequestAttachment, RequestAttachmentVersion, RequestStart, FormMasterFile, DataTableImport, ConnectorDrive, AgentTestFile, Ocr, Staged
     ];
 
     /// <summary>Target kinds of finish: the purposes, except that <c>request_start</c> and <c>ocr</c> finish as <c>staged</c>.</summary>
     public static readonly IReadOnlyList<string> TargetKinds =
     [
-        Repository, RequestAttachment, RequestAttachmentVersion, FormMasterFile, ConnectorDrive, AgentTestFile, Staged
+        Repository, RequestAttachment, RequestAttachmentVersion, FormMasterFile, DataTableImport, ConnectorDrive, AgentTestFile, Staged
     ];
 
     private const long Mb = 1024L * 1024;

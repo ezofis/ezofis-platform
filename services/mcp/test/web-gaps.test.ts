@@ -16,7 +16,12 @@ describe('tools that keep up with the web app', () => {
     h.api.on(`GET ${AGENT}`, () => ({ body: { name: 'Qualify', etag: 'v1', save: { mode: 'draft' }, used_by: { count: 2 } } }));
     h.api.on(`GET ${AGENT}/draft/settings`, () => ({ body: { mode: 'draft' } }));
     h.api.on(`PUT ${AGENT}/draft/sections/output`, () => ({ body: { etag: 'v2', outcome: 'draft' } }));
-    h.api.on(`GET /api/data-tables/${TABLE}`, () => ({ body: { name: 'Vendors' } }));
+    h.api.on(`GET /api/data-tables/${TABLE}`, () => ({ body: { name: 'Vendors', rowCount: 42 } }));
+    h.api.on('POST /api/data-tables', () => ({ status: 201, body: { id: TABLE, name: 'Prices' } }));
+    h.api.on(`PATCH /api/data-tables/${TABLE}`, () => ({ body: { id: TABLE, name: 'Suppliers' } }));
+    h.api.on(`DELETE /api/data-tables/${TABLE}`, () => ({ status: 204 }));
+    h.api.on(`POST /api/data-tables/${TABLE}/sync`, () => ({ body: { id: TABLE } }));
+    h.api.on(`GET /api/data-tables/${TABLE}/job`, () => ({ body: { kind: 'SYNC', status: 'RUNNING', rows: 10 } }));
     h.api.on(`POST /api/data-tables/${TABLE}/rows`, () => ({ body: { id: ROW } }));
     h.api.on(`POST /api/data-tables/${TABLE}/rows/delete`, () => ({ status: 204 }));
     h.api.on(`GET /api/data-tables/${TABLE}/changes`, () => ({
@@ -68,5 +73,41 @@ describe('tools that keep up with the web app', () => {
     const history = await call('data_table_row_history', { id: TABLE, rowId: ROW });
     expect(JSON.stringify(history)).toContain('Agent price-updater');
     expect(h.api.calls(`GET /api/data-tables/${TABLE}/rows/${ROW}/history`)).toHaveLength(1);
+  });
+
+  it('creates a table without asking, and asks before renaming, syncing or deleting one', async () => {
+    const created = await call('data_table_create', {
+      name: 'Prices',
+      columns: [{ label: 'Code', type: 'TEXT', required: true }],
+      source: { type: 'MANUAL' },
+      access: [],
+    });
+    expect(created['needs_confirmation']).toBeUndefined();
+    expect(h.api.calls('POST /api/data-tables')).toHaveLength(1);
+
+    const rename = await call('data_table_rename', { id: TABLE, name: 'Suppliers' });
+    expect(rename['needs_confirmation']).toBe(true);
+    expect(rename['summary']).toContain('Vendors');
+    expect(rename['summary']).toContain('Suppliers');
+    expect(h.api.calls(`PATCH /api/data-tables/${TABLE}`)).toHaveLength(0);
+    await call('data_table_rename', { id: TABLE, name: 'Suppliers', confirm: rename['confirm_token'] });
+    expect(h.api.calls(`PATCH /api/data-tables/${TABLE}`)).toHaveLength(1);
+
+    const sync = await call('data_table_sync', { id: TABLE });
+    expect(sync['needs_confirmation']).toBe(true);
+    expect(h.api.calls(`POST /api/data-tables/${TABLE}/sync`)).toHaveLength(0);
+
+    const del = await call('data_table_delete', { id: TABLE });
+    expect(del['needs_confirmation']).toBe(true);
+    expect(del['summary']).toContain('Vendors');
+    expect(del['summary']).toContain('42');
+    expect(JSON.stringify(del)).toContain('cannot be undone');
+    expect(h.api.calls(`DELETE /api/data-tables/${TABLE}`)).toHaveLength(0);
+  });
+
+  it('reads the progress of an import or sync without asking', async () => {
+    const job = await call('data_table_job', { id: TABLE });
+    expect(job['needs_confirmation']).toBeUndefined();
+    expect(JSON.stringify(job)).toContain('RUNNING');
   });
 });

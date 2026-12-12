@@ -45,8 +45,11 @@ export default function TableHistory({
 
   const actionLabel: Record<DataTableChange['action'], string> = {
     add: t`Added a row`,
+    create: t`Created the table`,
     delete: t`Deleted a row`,
+    drop: t`Deleted the table`,
     import: t`Imported rows`,
+    rename: t`Changed the name or description`,
     sync: t`Synced rows`,
     update: t`Changed a row`,
   }

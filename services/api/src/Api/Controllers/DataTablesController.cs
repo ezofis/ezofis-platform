@@ -65,6 +65,15 @@ public sealed class DataTablesController : ControllerBase
             ? BadRequest(new { error = "Request body is required." })
             : OkOrNotFound(await _tables.UpdateAsync(RequireTenantId(), Caller(), id, body, cancellationToken)));
 
+    /// <summary>Changes only the name and/or description. Columns, source and access stay as they are.</summary>
+    [HttpPatch("{id:guid}")]
+    [ProducesResponseType(typeof(DataTableDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> Rename(Guid id, [FromBody] DataTableRenameDto? body, CancellationToken cancellationToken) =>
+        Run(async () => body is null
+            ? BadRequest(new { error = "Request body is required." })
+            : OkOrNotFound(await _tables.RenameAsync(RequireTenantId(), Caller(), id, body, cancellationToken)));
+
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

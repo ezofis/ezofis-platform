@@ -48,7 +48,7 @@
       "summary": "Use forms (entries, lookups) and data tables, and build forms field by field.",
       "default": false,
       "status": "ready",
-      "tools": 27
+      "tools": 32
     },
     {
       "name": "portals",
@@ -19584,6 +19584,248 @@
       }
     },
     {
+      "name": "data_table_create",
+      "title": "Create a data table",
+      "description": "Create an empty data table you fill by hand: name, description, columns (label, type TEXT, LONG_TEXT, NUMBER, CURRENCY, DATE, DATETIME, BOOLEAN, EMAIL, PHONE or URL; key is made from the label when left out) and source {type: MANUAL}. access lists who else may use it (empty: only you and admins). Tables that read from an outside source are set up in Settings > Tables. Fill it with data_table_row_add or a file import.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "columns": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "label": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "required": {
+                  "type": "boolean"
+                },
+                "sourceField": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "columns": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "description": "DataTableColumnDto (nested; same shape as its parent)"
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "source": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "connectorId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "filePath": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sheetName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "entity": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "syncIntervalMinutes": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "syncMode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "access": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "principalType": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "principalId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "principalName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "canView": {
+                  "type": "boolean"
+                },
+                "canAdd": {
+                  "type": "boolean"
+                },
+                "canEdit": {
+                  "type": "boolean"
+                },
+                "canDelete": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Create a data table",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "draft",
+          "confirm": "never",
+          "source": "openapi",
+          "method": "POST",
+          "route": "/api/data-tables",
+          "params": [],
+          "body": {
+            "content_type": "application/json",
+            "mode": "fields",
+            "fields": [
+              "name",
+              "description",
+              "columns",
+              "source",
+              "access"
+            ]
+          },
+          "uses_model_tokens": false,
+          "idempotency": "none"
+        }
+      }
+    },
+    {
+      "name": "data_table_delete",
+      "title": "Delete a data table",
+      "description": "Delete a whole data table with all its rows. Forms and workflows that look it up stop finding it. EZOFIS does not check what uses a table, so look first with data_table_get and ask the person. Only people who manage the table can.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Delete a data table",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "destructive",
+          "confirm": "always",
+          "source": "openapi",
+          "method": "DELETE",
+          "route": "/api/data-tables/{id}",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            }
+          ],
+          "body": null,
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "confirm_summary": "Delete the table {table.name} with its {table.rowCount} rows. Forms and workflows that use it stop working with it.",
+          "confirm_facts": [
+            {
+              "as": "table",
+              "route": "GET /api/data-tables/{id}"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "data_table_get",
       "title": "A data table",
       "description": "One data table: its columns (key, label, type, required), where its rows come from and what you may do. Row values are keyed by column key.",
@@ -19627,6 +19869,122 @@
           "idempotency": "none",
           "untrusted_paths": [
             "lastSyncError"
+          ]
+        }
+      }
+    },
+    {
+      "name": "data_table_job",
+      "title": "Progress of a data table import or sync",
+      "description": "The table's last import or sync: its kind, whether it is running, done or failed, the rows read so far, and why it failed. Nothing is changed by a failed one. Answers nothing when the table never had one.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Progress of a data table import or sync",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "read",
+          "confirm": "never",
+          "source": "openapi",
+          "method": "GET",
+          "route": "/api/data-tables/{id}/job",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            }
+          ],
+          "body": null,
+          "uses_model_tokens": false,
+          "idempotency": "none"
+        }
+      }
+    },
+    {
+      "name": "data_table_rename",
+      "title": "Rename a data table",
+      "description": "Change a data table's name, its description, or both. Columns, source and access stay as they are. Only people who manage the table can.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Rename a data table",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "live",
+          "confirm": "always",
+          "source": "openapi",
+          "method": "PATCH",
+          "route": "/api/data-tables/{id}",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            }
+          ],
+          "body": {
+            "content_type": "application/json",
+            "mode": "fields",
+            "fields": [
+              "name",
+              "description"
+            ]
+          },
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "confirm_summary": "Change the table {table.name}: new name {name}, new description {description} (left out means unchanged).",
+          "confirm_facts": [
+            {
+              "as": "table",
+              "route": "GET /api/data-tables/{id}"
+            }
           ]
         }
       }
@@ -20000,6 +20358,58 @@
           "uses_model_tokens": false,
           "idempotency": "none",
           "confirm_summary": "Permanently delete these rows of the table {table.name}: {rowIds}",
+          "confirm_facts": [
+            {
+              "as": "table",
+              "route": "GET /api/data-tables/{id}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "data_table_sync",
+      "title": "Sync a data table",
+      "description": "Reload a synced data table from its outside source now. Rows that came from the source are replaced (or new ones added, for a table that follows new records); rows people added stay. It can take a while: follow it with data_table_job.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Sync a data table",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "live",
+          "confirm": "always",
+          "source": "openapi",
+          "method": "POST",
+          "route": "/api/data-tables/{id}/sync",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            }
+          ],
+          "body": null,
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "confirm_summary": "Reload the table {table.name} from its source now. Rows that came from the source are replaced by its current data.",
           "confirm_facts": [
             {
               "as": "table",

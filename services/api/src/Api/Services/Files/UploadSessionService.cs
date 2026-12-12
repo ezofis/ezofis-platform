@@ -23,6 +23,17 @@ public sealed partial class UploadSessionService : IStagedUploads
         [UploadPurposes.ConnectorDrive] = "The file is sent to the connected outside storage at once: it leaves EZOFIS.",
     };
 
+    /// <summary>The sentence the person confirms for a live target; null when the target is not live.</summary>
+    private static string? LiveMessage(string kind, JsonElement target)
+    {
+        if (kind == UploadPurposes.DataTableImport)
+            return target.TryGetProperty("mode", out var mode) && mode.ValueKind == JsonValueKind.String
+                   && string.Equals(mode.GetString(), "REPLACE", StringComparison.OrdinalIgnoreCase)
+                ? "Every row of the data table is removed and replaced by the rows of this file at once; forms that look up the table see the change, and the old rows cannot be brought back."
+                : "The rows of this file are added to the data table at once; forms that look up the table see them.";
+        return LiveTargets.TryGetValue(kind, out var message) ? message : null;
+    }
+
     private const int SweepPerCall = 10;
 
     private readonly IUploadSessionStore _store;
@@ -348,7 +359,7 @@ public sealed partial class UploadSessionService : IStagedUploads
         if (!UploadPurposes.Fits(s.Purpose, kind))
             return FilesOutcome.Invalid($"This upload was started for {s.Purpose}; finish it with target kind {UploadPurposes.TargetKindOf(s.Purpose)}.");
 
-        if (LiveTargets.TryGetValue(kind, out var liveMessage) && request.ConfirmLive != true)
+        if (LiveMessage(kind, target) is { } liveMessage && request.ConfirmLive != true)
             return FilesOutcome.Error(StatusCodes.Status409Conflict, "target_is_live", liveMessage);
 
         if (!await _store.TryMoveAsync(caller.Connection, s.Id, [UploadStates.Received], "finishing", Now, ct))
