@@ -1416,7 +1416,7 @@
         "data_table_create"
       ],
       "title": "Create a data table",
-      "description": "Create an empty data table you fill by hand: name, description, columns (label, type TEXT, LONG_TEXT, NUMBER, CURRENCY, DATE, DATETIME, BOOLEAN, EMAIL, PHONE or URL; key is made from the label when left out) and source {type: MANUAL}. access lists who else may use it (empty: only you and admins). Tables that read from an outside source are set up in Settings > Tables. Fill it with data_table_row_add or a file import."
+      "description": "Create an empty data table you fill by hand: name, description, columns (label, type TEXT, LONG_TEXT, NUMBER, CURRENCY, DATE, DATETIME, BOOLEAN, EMAIL, PHONE or URL; key is required: lowercase letters, digits and _, for example amount_due) and source {type: MANUAL}. access lists who else may use it (empty: only you and admins). Tables that read from an outside source are set up in Settings > Tables. Fill it with data_table_row_add or a file import."
     },
     {
       "method": "DELETE",

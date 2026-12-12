@@ -36,6 +36,7 @@ public sealed class DataTableImportTargetTests
                 case nameof(IDataTableService.GetAsync):
                     return Task.FromResult<DataTableDto?>(Table());
                 case nameof(IDataTableService.PreviewFileAsync):
+                    ((Stream)args![0]!).Dispose(); // the real reader closes the stream it is given
                     return Task.FromResult(new DataTableSourcePreviewDto(Headings.Select(h => new DataTableSourceFieldDto(h, "TEXT", null)).ToList(), 3));
                 case nameof(IDataTableService.ImportFileAsync):
                     if (Fail is not null)
