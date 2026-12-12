@@ -61,6 +61,10 @@ export interface ToolMeta {
   /** May be one change of an `ezofis_batch` list. Off unless the definition says so. */
   batch?: boolean;
   confirm_facts?: (string | FactSpec)[];
+  /** The change can be undone (for example a delete that keeps the data): its summary does not start with "This cannot be undone." */
+  recoverable?: boolean;
+  /** Refuse before asking when a confirm fact has one of these values (`field` is a dotted path into the fact `fact`). */
+  refuse_when?: { fact: string; field: string; values: unknown[]; message: string };
   /** Dotted path into the confirm facts whose value is sent as `If-Match` (#616 G-13: publish exactly the head the person was shown). */
   if_match_fact?: string;
   live_check?: LiveCheck;

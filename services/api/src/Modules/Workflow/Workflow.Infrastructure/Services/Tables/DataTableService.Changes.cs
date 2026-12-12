@@ -21,6 +21,17 @@ public sealed partial class DataTableService
 
     private static string? Clip(string? text, int max) => text is { Length: > 0 } && text.Length > max ? text[..max] : text;
 
+    /// <summary>The row as just saved, with the name of the person who saved it and how.</summary>
+    private async Task<DataTableRowDto> SavedRowAsync(
+        NpgsqlConnection connection, Guid rowId, IReadOnlyDictionary<string, object?> data, Guid userId, CancellationToken cancellationToken)
+    {
+        await using var cmd = new NpgsqlCommand(
+            "SELECT COALESCE(NULLIF(\"DisplayName\", ''), \"Email\") FROM users.\"Users\" WHERE \"Id\" = @UserId;", connection);
+        cmd.Parameters.AddWithValue("@UserId", userId);
+        var name = await cmd.ExecuteScalarAsync(cancellationToken) as string;
+        return new DataTableRowDto(rowId, data, DateTime.UtcNow, name, ChangedBy(name, null, ViaText));
+    }
+
     /// <summary>Reads like "Ana Lopez via MCP (Claude, key …a1b2)" or "Agent price-updater"; null when nobody is known.</summary>
     internal static string? ChangedBy(string? userName, string? agent, string? via) =>
         !string.IsNullOrWhiteSpace(agent) ? $"Agent {agent}"

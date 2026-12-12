@@ -406,7 +406,7 @@ public sealed partial class DataTableService : IDataTableService
 
         await TouchTableAsync(connection, id, caller.UserId, 1, cancellationToken, tx);
         await tx.CommitAsync(cancellationToken);
-        return new DataTableRowDto(rowId, data, DateTime.UtcNow, null);
+        return await SavedRowAsync(connection, rowId, data, caller.UserId, cancellationToken);
     }
 
     public async Task<DataTableRowDto?> UpdateRowAsync(
@@ -453,7 +453,7 @@ public sealed partial class DataTableService : IDataTableService
         await LogChangeAsync(connection, tx, id, rowId, "update", caller.UserId, null, null, ViaText, oldJson, newJson, null, null, cancellationToken);
         await TouchTableAsync(connection, id, caller.UserId, 0, cancellationToken, tx);
         await tx.CommitAsync(cancellationToken);
-        return new DataTableRowDto(rowId, data, DateTime.UtcNow, null);
+        return await SavedRowAsync(connection, rowId, data, caller.UserId, cancellationToken);
     }
 
     public async Task<bool> DeleteRowsAsync(
