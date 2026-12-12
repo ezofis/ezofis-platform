@@ -20,6 +20,8 @@ export type DirectoryAccount = {
 
 export type DirectoryLookupResult = {
   accounts: DirectoryAccount[]
+  /** Why Classic refused someone who has an account there and none in V6. */
+  classicRefusal?: { message: string; mfa: boolean }
   error: string
 }
 
@@ -50,6 +52,20 @@ const asTenantRows = (value: unknown): Array<Record<string, unknown>> =>
   Array.isArray(value)
     ? value.filter((row) => row && typeof row === 'object')
     : []
+
+const getClassicRefusal = (
+  v6Result: PromiseSettledResult<TenantLookupResult>,
+  v5Result: PromiseSettledResult<ClassicLoginResult>,
+): DirectoryLookupResult['classicRefusal'] => {
+  // V6 could not say whether it knows this email: let the V6 sign-in answer.
+  if (v6Result.status !== 'fulfilled' || v6Result.value.error) return undefined
+  if (v5Result.status !== 'fulfilled') return undefined
+
+  const { error, mfa, status } = v5Result.value
+  if (mfa) return { message: '', mfa: true }
+  // 401 is Classic's answer for an account it knows, such as "You should login with Microsoft".
+  return status === 401 && error ? { message: error, mfa: false } : undefined
+}
 
 const collectDirectoryAccounts = (
   email: string,
@@ -110,6 +126,7 @@ const collectDirectoryAccounts = (
 
   return {
     accounts: [],
+    classicRefusal: getClassicRefusal(v6Result, v5Result),
     error: v6Error || v5Error || '',
   }
 }

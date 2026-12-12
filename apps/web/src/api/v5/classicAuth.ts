@@ -1,11 +1,16 @@
 import axios from 'axios'
 import { getV5ApiBaseUrl } from '@/lib/classic-gateway'
 
-const getClient = () =>
+// The first lookup runs for every sign-in, V6 users included, so a slow Classic must not hold them up for long.
+// Once someone has chosen a Classic account there is nothing else to fall back to, so wait for it.
+const LOOKUP_TIMEOUT_MS = 10_000
+const ACCOUNT_TIMEOUT_MS = 30_000
+
+const getClient = (tenantId?: number | string) =>
   axios.create({
     baseURL: getV5ApiBaseUrl(),
     headers: { 'Content-Type': 'application/json' },
-    timeout: 4000,
+    timeout: tenantId ? ACCOUNT_TIMEOUT_MS : LOOKUP_TIMEOUT_MS,
   })
 
 const decodeBase64Json = (data: unknown) => {
@@ -19,13 +24,21 @@ const decodeBase64Json = (data: unknown) => {
 }
 
 const asErrorMessage = (data: unknown, fallback: string) => {
-  if (typeof data === 'string' && data.trim()) return data
+  // A gateway error page is HTML, not a message for the user.
+  if (typeof data === 'string' && data.trim() && !data.trim().startsWith('<'))
+    return data.trim()
   if (data && typeof data === 'object') {
     const record = data as Record<string, unknown>
     if (typeof record.error === 'string') return record.error
     if (typeof record.message === 'string') return record.message
   }
   return fallback
+}
+
+const getFallbackMessage = (status?: number) => {
+  if (status === 404) return 'user account not found'
+  if (!status) return 'Unable to reach EZOFIS Classic. Please try again.'
+  return 'error logging in'
 }
 
 export type ClassicLoginResult = {
@@ -52,7 +65,7 @@ export const loginClassic = async (
   }
 
   try {
-    const { data, status } = await getClient()({
+    const { data, status } = await getClient(tenantId)({
       data: JSON.stringify({
         email: payload.email,
         loggedFrom: payload.loggedFrom || 'WEB',
@@ -95,7 +108,7 @@ export const loginClassic = async (
 
     response.error = asErrorMessage(
       axios.isAxiosError(e) ? e.response?.data : undefined,
-      status === 404 ? 'user account not found' : 'error logging in',
+      getFallbackMessage(status),
     )
   }
 
@@ -114,7 +127,7 @@ export const socialLoginClassic = async (
   }
 
   try {
-    const { data, status } = await getClient()({
+    const { data, status } = await getClient(tenantId)({
       data: JSON.stringify({
         email: payload.email,
         loggedFrom: payload.loggedFrom || 'WEB',
@@ -148,7 +161,7 @@ export const socialLoginClassic = async (
 
     response.error = asErrorMessage(
       axios.isAxiosError(e) ? e.response?.data : undefined,
-      status === 404 ? 'user account not found' : 'error logging in',
+      getFallbackMessage(status),
     )
   }
 

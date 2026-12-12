@@ -10,6 +10,7 @@ import type { TwoFactorChallenge } from '@/api/v6/auth'
 import apiRouter from '@/api/apiRouter'
 import { loginClassic, socialLoginClassic } from '@/api/v5/classicAuth'
 import {
+  type DirectoryLookupResult,
   lookupLoginDirectories,
   lookupSocialDirectories,
 } from '@/api/v5/loginDirectories'
@@ -250,6 +251,17 @@ const SignInForm = ({
     return errorMsg
   }
 
+  const formatClassicRefusal = ({
+    message,
+    mfa,
+  }: {
+    message: string
+    mfa: boolean
+  }) =>
+    mfa
+      ? t`This account needs a verification code, which this sign-in page doesn't support yet. Please contact support.`
+      : formatAuthErrorMessage(message) || t`Unable to sign in`
+
   // === navigation after successful login ===
   const handleLoggedNavigation = async () => {
     await redirectAfterLogin({ navigate, redirectTo, shareTenantId })
@@ -346,15 +358,8 @@ const SignInForm = ({
         )
       : await loginClassic({ email: classicEmail, password }, tenantId)
 
-    if (mfa) {
-      setError(
-        t`This Classic account needs extra verification. Open Classic to finish signing in.`,
-      )
-      return
-    }
-
-    if (error || !data) {
-      setError(error || t`Unable to sign in`)
+    if (mfa || error || !data) {
+      setError(formatClassicRefusal({ message: error, mfa }))
       return
     }
 
@@ -459,6 +464,7 @@ const SignInForm = ({
     }
 
     let resolvedTenantId = tenantId
+    let classicRefusal: DirectoryLookupResult['classicRefusal']
 
     if (
       isClassicGatewayEnabled() &&
@@ -472,6 +478,7 @@ const SignInForm = ({
         email: sEmail,
         loginType: sType || 'Google',
       })
+      classicRefusal = directory.classicRefusal
 
       if (directory.accounts.length === 1) {
         const account = directory.accounts[0]
@@ -501,7 +508,11 @@ const SignInForm = ({
 
     if (error) {
       if (await resumeSignup(sEmail, { provider: sType || 'Google' })) return
-      setError(formatAuthErrorMessage(error))
+      setError(
+        classicRefusal
+          ? formatClassicRefusal(classicRefusal)
+          : formatAuthErrorMessage(error),
+      )
       setLoading(false)
       setShowTenantListModal(false)
       return
@@ -545,6 +556,7 @@ const SignInForm = ({
         loggedFrom: 'WEB',
         password,
       }
+      let classicRefusal: DirectoryLookupResult['classicRefusal']
 
       if (
         isClassicGatewayEnabled() &&
@@ -555,6 +567,7 @@ const SignInForm = ({
         !brandingTenantId
       ) {
         const directory = await lookupLoginDirectories(payload)
+        classicRefusal = directory.classicRefusal
         if (directory.accounts.length === 1) {
           const account = directory.accounts[0]
           if (account.product === 'v5') {
@@ -616,7 +629,11 @@ const SignInForm = ({
         if (await resumeSignup(email, { password })) return
         setLoading(false)
         setShowTenantListModal(false)
-        setError(formatAuthErrorMessage(error))
+        setError(
+          classicRefusal
+            ? formatClassicRefusal(classicRefusal)
+            : formatAuthErrorMessage(error),
+        )
         return
       }
 
@@ -802,6 +819,7 @@ const SignInForm = ({
       )
       return
     }
+    setError(null)
     setLoading(true)
     try {
       if (selected?.product === 'v5') {
@@ -901,6 +919,7 @@ const SignInForm = ({
 
     const handleChooserBack = () => {
       if (needsVersionChoice && chooserStep === 'account') {
+        setError(null)
         setChooserStep('version')
         setVersionFilter(null)
         setSelectedTenantId(null)
@@ -1104,6 +1123,8 @@ const SignInForm = ({
             </div>
           </>
         )}
+
+        {error && <Alert text={error} variant='primary' />}
 
         <button
           className='mt-2 cursor-pointer text-13 font-medium text-gray-11 underline hover:text-primary-11 active:text-primary-12'
