@@ -290,8 +290,12 @@ routes:
     title: "What uses a data table"
     description: "The agents that read or change the table, the workflows whose SLA rules come from it, and the agents allowed to change its rows. Forms do not link tables. Look at this before deleting a table. Only people who manage the table can."
   - route: GET /api/data-tables/{id}/deleted
-    include: false
-    reason: One deleted table, read for the confirmation of data_table_restore
+    include: true
+    public: false
+    tool: data_table_deleted_get
+    safety: read
+    title: "One deleted data table"
+    description: "A deleted data table's name, row count, and when and by whom it was deleted. Answers nothing when the table is not deleted. Look at it before data_table_restore."
   - route: GET /api/data-tables/deleted
     include: true
     public: false

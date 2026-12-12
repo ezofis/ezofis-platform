@@ -1464,6 +1464,17 @@
     },
     {
       "method": "GET",
+      "route": "/api/data-tables/{id}/deleted",
+      "safety": "read",
+      "toolset": "forms",
+      "tools": [
+        "data_table_deleted_get"
+      ],
+      "title": "One deleted data table",
+      "description": "A deleted data table's name, row count, and when and by whom it was deleted. Answers nothing when the table is not deleted. Look at it before data_table_restore."
+    },
+    {
+      "method": "GET",
       "route": "/api/data-tables/{id}/job",
       "safety": "read",
       "toolset": "forms",
