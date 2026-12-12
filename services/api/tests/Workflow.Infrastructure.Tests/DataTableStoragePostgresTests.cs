@@ -10,6 +10,7 @@ using SaaSApp.SharedKernel.Audit;
 using SaaSApp.Workflow.Application.Connectors;
 using SaaSApp.Workflow.Application.Contracts;
 using SaaSApp.Workflow.Application.Tables;
+using SaaSApp.Workflow.Application.Workflows;
 using SaaSApp.Workflow.Infrastructure.Services.Tables;
 using Xunit.Abstractions;
 
@@ -407,6 +408,101 @@ public sealed class DataTableStoragePostgresTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>Answers only the SLA form usage: one workflow whose stage reads the table.</summary>
+    public class FakeSlaUsage : DispatchProxy
+    {
+        public static string? TableRef;
+
+        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        {
+            if (method!.Name != nameof(IWorkflowSlaInsightService.GetFormUsageAsync))
+                throw new NotSupportedException(method.Name);
+            IReadOnlyList<WorkflowSlaFormUsageRow> rows = TableRef is null
+                ? []
+                : [new(TableRef, Guid.NewGuid(), "Order approval", true, "stage", "s1", "Review", [], true)];
+            return Task.FromResult(rows);
+        }
+    }
+
+    [Fact]
+    public async Task A_table_in_use_is_not_deleted_until_forced_and_a_deleted_table_comes_back()
+    {
+        if (string.IsNullOrWhiteSpace(Admin))
+            return;
+        var (conn, drop) = await ScratchAsync();
+        try
+        {
+            await ExecAsync(conn, """
+                CREATE SCHEMA agents;
+                CREATE TABLE agents.agent (id uuid PRIMARY KEY, tenant_id text, name text, slug text, status text);
+                CREATE TABLE agents.agent_version (id uuid PRIMARY KEY, agent_id uuid, state text, definition jsonb);
+                """);
+            var sla = DispatchProxy.Create<IWorkflowSlaInsightService, FakeSlaUsage>();
+            var service = Service(conn, sla: sla);
+            var table = await service.CreateAsync(Tenant, User, Upsert("Prices"));
+            var other = await service.CreateAsync(Tenant, User, Upsert("Other"));
+            await service.AddRowAsync(Tenant, User, table.Id, new Dictionary<string, object?> { ["code"] = "A", ["amount"] = 1 });
+
+            // Nothing uses it yet.
+            Assert.False((await service.UsageAsync(Tenant, User, table.Id))!.InUse);
+
+            // An agent (a live version reads it, the draft also writes), an archived agent (ignored) and an agent using another table.
+            var agentId = Guid.NewGuid();
+            var archivedId = Guid.NewGuid();
+            string Links(string id, bool writes) =>
+                "{\"data_tables\":[{\"name\":\"p\",\"table_id\":\"" + id + "\"" + (writes ? ",\"write\":{\"key\":\"code\"}" : "") + "}]}";
+            await ExecAsync(conn, $"""
+                INSERT INTO agents.agent VALUES ('{agentId}', '{Tenant}', 'Price checker', 'price-checker', 'active');
+                INSERT INTO agents.agent VALUES ('{archivedId}', '{Tenant}', 'Old agent', 'old', 'archived');
+                INSERT INTO agents.agent_version VALUES (gen_random_uuid(), '{agentId}', 'published', '{Links(table.Id.ToString().ToUpperInvariant(), false)}');
+                INSERT INTO agents.agent_version VALUES (gen_random_uuid(), '{agentId}', 'draft', '{Links(table.Id.ToString(), true)}');
+                INSERT INTO agents.agent_version VALUES (gen_random_uuid(), '{archivedId}', 'published', '{Links(table.Id.ToString(), false)}');
+                """);
+            FakeSlaUsage.TableRef = $"{SlaDataTable.IdPrefix}{table.Id}";
+
+            var usage = (await service.UsageAsync(Tenant, User, table.Id))!;
+            Assert.True(usage.InUse);
+            var agent = Assert.Single(usage.Agents);
+            Assert.Equal(("Price checker", true, true), (agent.Name, agent.Live, agent.Writes));
+            var flow = Assert.Single(usage.Workflows);
+            Assert.Equal(("Order approval", "Review"), (flow.WorkflowName, flow.StageName));
+            Assert.Contains("1 agent (Price checker) and 1 workflow (Order approval)", usage.Summary);
+
+            // Deleting is refused, says what uses it, and removes nothing.
+            var refused = await Assert.ThrowsAsync<DataTableInUseException>(() => service.DeleteAsync(Tenant, User, table.Id));
+            Assert.Contains("Price checker", refused.Message);
+            Assert.NotNull(await service.GetAsync(Tenant, User, table.Id));
+            Assert.True(await service.DeleteAsync(Tenant, User, other.Id)); // unused: no force needed
+
+            // A person who does not manage the table can neither see its usage nor delete it.
+            var stranger = new DataTableCaller(Guid.NewGuid(), false);
+            await Assert.ThrowsAsync<DataTableForbiddenException>(() => service.UsageAsync(Tenant, stranger, table.Id));
+
+            Assert.True(await service.DeleteAsync(Tenant, User, table.Id, force: true));
+            Assert.Null(await service.GetAsync(Tenant, User, table.Id));
+
+            var deleted = await service.ListDeletedAsync(Tenant, User);
+            Assert.Equal(["Prices", "Other"], deleted.Select(d => d.Name));
+            Assert.Equal(1, deleted[0].RowCount);
+            Assert.Empty(await service.ListDeletedAsync(Tenant, stranger));
+            Assert.Null(await service.RestoreAsync(Tenant, stranger, table.Id));
+
+            var restored = (await service.RestoreAsync(Tenant, User, table.Id))!;
+            Assert.Equal("Prices", restored.Name);
+            Assert.Equal(1, (await service.ListRowsAsync(Tenant, User, table.Id, new DataTableRowQuery(1, 50, null, null, false)))!.Total);
+            Assert.Null(await service.RestoreAsync(Tenant, User, table.Id)); // not deleted any more
+            Assert.Equal(["Other"], (await service.ListDeletedAsync(Tenant, User)).Select(d => d.Name));
+
+            var log = (await service.ListChangesAsync(Tenant, User, table.Id, null, 1, 50))!;
+            Assert.Equal(["restore", "drop"], log.Items.Take(2).Select(i => i.Action));
+        }
+        finally
+        {
+            FakeSlaUsage.TableRef = null;
+            await drop();
+        }
+    }
+
     private static DataTableUpsertDto Upsert(string name) => new(
         name, null,
         [new("code", "Code", "TEXT", true), new("amount", "Amount", "NUMBER", false)],
@@ -423,7 +519,8 @@ public sealed class DataTableStoragePostgresTests(ITestOutputHelper output)
         }
     }
 
-    private static IDataTableService Service(string conn, IConnectorOAuthService? connectors = null, IRequestVia? via = null)
+    private static IDataTableService Service(
+        string conn, IConnectorOAuthService? connectors = null, IRequestVia? via = null, IWorkflowSlaInsightService? sla = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -437,6 +534,8 @@ public sealed class DataTableStoragePostgresTests(ITestOutputHelper output)
         services.AddSingleton<DataTableJobRunner>();
         if (via is not null)
             services.AddSingleton(via);
+        if (sla is not null)
+            services.AddSingleton(sla);
         services.AddScoped<IDataTableService, DataTableService>();
         var scope = services.BuildServiceProvider().CreateScope();
         scope.ServiceProvider.GetRequiredService<ITenantConnectionProvider>().SetConnectionString(conn);

@@ -6,9 +6,11 @@ import type { Column } from '@/components/base/data-table/types'
 import {
   type DataTableListItem,
   deleteDataTable,
+  getDataTableUsage,
   listDataTables,
   syncDataTable,
 } from '@/api/v6/dataTables'
+import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import ConfirmDialog from '@/components/base/ConfirmDialog'
 import DataTable from '@/components/base/data-table/DataTable'
@@ -22,6 +24,7 @@ import showToast from '@/components/base/toast/showToast'
 import CustomFilter from '@/components/common/CustomFilter'
 import { formatDatetime } from '@/utils/dayjs'
 import SettingsPageHeader from '../SettingsPageHeader'
+import DeletedTables from './DeletedTables'
 import TableCreate from './TableCreate'
 import {
   DATA_TABLES_KEY,
@@ -64,8 +67,19 @@ export function TablesList({
   const [pageSize, setPageSize] = useState(10)
   const [deleting, setDeleting] = useState<DataTableListItem | null>(null)
 
+  const [showDeleted, setShowDeleted] = useState(false)
+  // What uses the table is looked up when the delete dialog opens.
+  const usageQuery = useQuery({
+    enabled: Boolean(deleting),
+    queryKey: [...DATA_TABLES_KEY, deleting?.id, 'usage'],
+    staleTime: 0,
+    queryFn: () => getDataTableUsage(deleting!.id),
+  })
+  const usage = usageQuery.data
+
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => deleteDataTable(id),
+    mutationFn: ({ force, id }: { force: boolean; id: string }) =>
+      deleteDataTable(id, force),
     onError: (error) =>
       showToast({
         message:
@@ -73,7 +87,10 @@ export function TablesList({
         variant: 'error',
       }),
     onSuccess: () => {
-      showToast({ message: t`Table deleted`, variant: 'success' })
+      showToast({
+        message: t`Table deleted. You can bring it back from Recently deleted.`,
+        variant: 'success',
+      })
       setDeleting(null)
       void queryClient.invalidateQueries({ queryKey: DATA_TABLES_KEY })
     },
@@ -312,6 +329,7 @@ export function TablesList({
   })
 
   const deletingName = deleting?.name ?? ''
+  const usedBy = usage?.inUse ? usage.summary : ''
 
   return (
     <div className='flex h-full min-h-0 flex-col'>
@@ -375,16 +393,24 @@ export function TablesList({
               },
             ]}
             trailingActions={
-              <TableTools
-                exportName='tables'
-                isRefreshing={tablesQuery.isFetching}
-                loadAllRows={async () => filtered}
-                refreshLabel={t`Refresh tables`}
-                rowSize={rowSize}
-                table={table}
-                onRefresh={() => void tablesQuery.refetch()}
-                onRowSizeChange={setRowSize}
-              />
+              <>
+                <Button
+                  label={t`Recently deleted`}
+                  size='sm'
+                  variant='outline'
+                  onClick={() => setShowDeleted(true)}
+                />
+                <TableTools
+                  exportName='tables'
+                  isRefreshing={tablesQuery.isFetching}
+                  loadAllRows={async () => filtered}
+                  refreshLabel={t`Refresh tables`}
+                  rowSize={rowSize}
+                  table={table}
+                  onRefresh={() => void tablesQuery.refetch()}
+                  onRowSizeChange={setRowSize}
+                />
+              </>
             }
             onFilterChange={(id, value) => {
               if (id === 'source') setSourceFilter(value)
@@ -448,16 +474,27 @@ export function TablesList({
         </div>
       </div>
 
+      <DeletedTables
+        opened={showDeleted}
+        onClose={() => setShowDeleted(false)}
+      />
       <ConfirmDialog
         cancelLabel={t`Cancel`}
-        confirmLabel={t`Yes, Delete`}
-        description={t`Delete "${deletingName}" and all of its rows? Forms that look up values from it will stop finding them.`}
-        isConfirming={deleteMutation.isPending}
+        confirmLabel={usedBy ? t`Delete anyway` : t`Yes, Delete`}
+        isConfirming={deleteMutation.isPending || usageQuery.isLoading}
         opened={Boolean(deleting)}
         title={t`Delete Table`}
         variant='danger'
+        description={
+          usedBy
+            ? t`"${deletingName}" is used by ${usedBy}. They will stop finding it if you delete it. Its rows are kept and you can bring it back from Recently deleted.`
+            : t`Delete "${deletingName}" and all of its rows? Forms that look up values from it will stop finding them. You can bring it back from Recently deleted.`
+        }
         onCancel={() => setDeleting(null)}
-        onConfirm={() => deleting && deleteMutation.mutate(deleting.id)}
+        onConfirm={() =>
+          deleting &&
+          deleteMutation.mutate({ force: Boolean(usedBy), id: deleting.id })
+        }
       />
     </div>
   )

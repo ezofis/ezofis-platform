@@ -77,8 +77,29 @@ public sealed class DataTablesController : ControllerBase
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken) =>
-        Run(async () => await _tables.DeleteAsync(RequireTenantId(), Caller(), id, cancellationToken) ? NoContent() : NotFound());
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public Task<IActionResult> Delete(Guid id, [FromQuery] bool force = false, CancellationToken cancellationToken = default) =>
+        Run(async () => await _tables.DeleteAsync(RequireTenantId(), Caller(), id, force, cancellationToken) ? NoContent() : NotFound());
+
+    /// <summary>What uses the table: agents, workflows (SLA rules) and the agents allowed to change its rows.</summary>
+    [HttpGet("{id:guid}/usage")]
+    [ProducesResponseType(typeof(DataTableUsageDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> Usage(Guid id, CancellationToken cancellationToken) =>
+        Run(async () => OkOrNotFound(await _tables.UsageAsync(RequireTenantId(), Caller(), id, cancellationToken)));
+
+    /// <summary>Deleted tables the caller manages. Their rows are kept, so a table can be brought back.</summary>
+    [HttpGet("deleted")]
+    [ProducesResponseType(typeof(IReadOnlyList<DataTableDeletedDto>), StatusCodes.Status200OK)]
+    public Task<IActionResult> ListDeleted(CancellationToken cancellationToken) =>
+        Run(async () => Ok(await _tables.ListDeletedAsync(RequireTenantId(), Caller(), cancellationToken)));
+
+    /// <summary>Brings a deleted table back with all its rows.</summary>
+    [HttpPost("{id:guid}/restore")]
+    [ProducesResponseType(typeof(DataTableDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> Restore(Guid id, CancellationToken cancellationToken) =>
+        Run(async () => OkOrNotFound(await _tables.RestoreAsync(RequireTenantId(), Caller(), id, cancellationToken)));
 
     /// <summary>
     /// The New Table chat: AI suggests the table's columns from a message. Nothing is saved; the caller then creates the
@@ -268,6 +289,10 @@ public sealed class DataTablesController : ControllerBase
         catch (DataTableForbiddenException ex)
         {
             return StatusCode(StatusCodes.Status403Forbidden, new { error = ex.Message });
+        }
+        catch (DataTableInUseException ex)
+        {
+            return Conflict(new { error = "table_in_use", message = ex.Message, usage = ex.Usage });
         }
         catch (ArgumentException ex)
         {

@@ -48,7 +48,7 @@
       "summary": "Use forms (entries, lookups) and data tables, and build forms field by field.",
       "default": false,
       "status": "ready",
-      "tools": 32
+      "tools": 35
     },
     {
       "name": "portals",
@@ -19776,13 +19776,17 @@
     {
       "name": "data_table_delete",
       "title": "Delete a data table",
-      "description": "Delete a whole data table with all its rows. Forms and workflows that look it up stop finding it. EZOFIS does not check what uses a table, so look first with data_table_get and ask the person. Only people who manage the table can.",
+      "description": "Delete a data table. It is refused (table_in_use) while an agent or a workflow's SLA rules use it, and the answer says which. Look first with data_table_usage, tell the person, and send force true only when they still want it deleted. The deleted table is kept and can be brought back with data_table_restore. Only people who manage the table can.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "force": {
+            "type": "boolean",
+            "default": false
           }
         },
         "required": [
@@ -19810,16 +19814,25 @@
               "name": "id",
               "in": "path",
               "api_name": "id"
+            },
+            {
+              "name": "force",
+              "in": "query",
+              "api_name": "force"
             }
           ],
           "body": null,
           "uses_model_tokens": false,
           "idempotency": "none",
-          "confirm_summary": "Delete the table {table.name} with its {table.rowCount} rows. Forms and workflows that use it stop working with it.",
+          "confirm_summary": "Delete the table {table.name} with its {table.rowCount} rows. It is used by {usage.summary}. What uses it stops finding it. It can be brought back with data_table_restore.",
           "confirm_facts": [
             {
               "as": "table",
               "route": "GET /api/data-tables/{id}"
+            },
+            {
+              "as": "usage",
+              "route": "GET /api/data-tables/{id}/usage"
             }
           ]
         }
@@ -19986,6 +19999,52 @@
               "route": "GET /api/data-tables/{id}"
             }
           ]
+        }
+      }
+    },
+    {
+      "name": "data_table_restore",
+      "title": "Bring back a deleted data table",
+      "description": "Bring a deleted data table back with all its rows. Only administrators and the table's creator can.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Bring back a deleted data table",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "live",
+          "confirm": "always",
+          "source": "openapi",
+          "method": "POST",
+          "route": "/api/data-tables/{id}/restore",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            }
+          ],
+          "body": null,
+          "uses_model_tokens": false,
+          "idempotency": "none",
+          "confirm_summary": "Bring back the deleted table {id} with all its rows. Forms, agents and workflows that use it find it again."
         }
       }
     },
@@ -20416,6 +20475,82 @@
               "route": "GET /api/data-tables/{id}"
             }
           ]
+        }
+      }
+    },
+    {
+      "name": "data_table_usage",
+      "title": "What uses a data table",
+      "description": "The agents that read or change the table, the workflows whose SLA rules come from it, and the agents allowed to change its rows. Forms do not link tables. Look at this before deleting a table. Only people who manage the table can.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "What uses a data table",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "read",
+          "confirm": "never",
+          "source": "openapi",
+          "method": "GET",
+          "route": "/api/data-tables/{id}/usage",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            }
+          ],
+          "body": null,
+          "uses_model_tokens": false,
+          "idempotency": "none"
+        }
+      }
+    },
+    {
+      "name": "data_tables_deleted",
+      "title": "Deleted data tables",
+      "description": "Data tables that were deleted and can be brought back: name, row count, when and by whom. Administrators see all, others only the ones they created.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Deleted data tables",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "read",
+          "confirm": "never",
+          "source": "openapi",
+          "method": "GET",
+          "route": "/api/data-tables/deleted",
+          "params": [],
+          "body": null,
+          "uses_model_tokens": false,
+          "idempotency": "none"
         }
       }
     },

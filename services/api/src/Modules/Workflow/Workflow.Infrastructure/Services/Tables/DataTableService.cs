@@ -28,6 +28,7 @@ public sealed partial class DataTableService : IDataTableService
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly DataTableJobRunner _jobs;
     private readonly SaaSApp.SharedKernel.Audit.IRequestVia? _via;
+    private readonly SaaSApp.Workflow.Application.Contracts.IWorkflowSlaInsightService? _slaInsight;
 
     public DataTableService(
         ITenantContext tenantContext,
@@ -35,8 +36,10 @@ public sealed partial class DataTableService : IDataTableService
         DataTableWebhookRegistry webhooks,
         IHttpClientFactory httpClientFactory,
         DataTableJobRunner jobs,
-        SaaSApp.SharedKernel.Audit.IRequestVia? requestVia = null)
+        SaaSApp.SharedKernel.Audit.IRequestVia? requestVia = null,
+        SaaSApp.Workflow.Application.Contracts.IWorkflowSlaInsightService? slaInsight = null)
     {
+        _slaInsight = slaInsight;
         _tenantContext = tenantContext;
         _connectors = connectors;
         _webhooks = webhooks;
@@ -250,7 +253,7 @@ public sealed partial class DataTableService : IDataTableService
     }
 
     public async Task<bool> DeleteAsync(
-        Guid tenantId, DataTableCaller caller, Guid id, CancellationToken cancellationToken = default)
+        Guid tenantId, DataTableCaller caller, Guid id, bool force = false, CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken);
         var existing = await LoadAsync(connection, tenantId, caller, id, cancellationToken);
@@ -258,6 +261,12 @@ public sealed partial class DataTableService : IDataTableService
             return false;
         if (!existing.Permissions.CanManage)
             throw new DataTableForbiddenException("Only a tenant admin or the table's creator can delete this table.");
+        if (!force)
+        {
+            var usage = await FindUsageAsync(connection, tenantId, id, cancellationToken);
+            if (usage.InUse)
+                throw new DataTableInUseException(usage);
+        }
 
         const string sql = """
             UPDATE workflow.data_tables
