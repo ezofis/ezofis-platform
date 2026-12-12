@@ -1,4 +1,8 @@
 -- Data tables (Settings → Tables). Same DDL as DataTableSchemaSql.Ensure, which the API also runs per tenant on first use.
+-- One at a time, from the first statement on. Run together (several requests on a tenant's first visit), two runs would
+-- each lock data_tables, then wait for each other further down, and PostgreSQL would fail one of them (deadlock).
+SELECT pg_advisory_xact_lock(hashtext('workflow.data_table_rows'));
+
 CREATE SCHEMA IF NOT EXISTS workflow;
 
 CREATE TABLE IF NOT EXISTS workflow.data_tables (

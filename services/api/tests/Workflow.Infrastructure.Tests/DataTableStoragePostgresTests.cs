@@ -103,6 +103,59 @@ public sealed class DataTableStoragePostgresTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task First_visits_at_the_same_moment_all_succeed()
+    {
+        if (string.IsNullOrWhiteSpace(Admin))
+            return;
+        var (conn, drop) = await ScratchAsync();
+        try
+        {
+            var id = Guid.NewGuid();
+            await ExecAsync(conn, OldSchema);
+            await ExecAsync(conn, $$"""
+                CREATE INDEX ix_data_tables_tenant ON workflow.data_tables (tenant_id, is_deleted);
+                CREATE TABLE workflow.data_table_access (
+                    table_id uuid NOT NULL REFERENCES workflow.data_tables(id) ON DELETE CASCADE,
+                    principal_type varchar(16) NOT NULL, principal_id uuid NOT NULL, can_view boolean NOT NULL DEFAULT true,
+                    can_add boolean NOT NULL DEFAULT false, can_edit boolean NOT NULL DEFAULT false, can_delete boolean NOT NULL DEFAULT false,
+                    CONSTRAINT pk_data_table_access PRIMARY KEY (table_id, principal_type, principal_id));
+                INSERT INTO workflow.data_tables (id, tenant_id, name, row_count) VALUES ('{{id}}', '{{Tenant}}', 'T', 500);
+                INSERT INTO workflow.data_table_rows (id, table_id, data)
+                SELECT gen_random_uuid(), '{{id}}', jsonb_build_object('n', i) FROM generate_series(1, 500) i;
+                """);
+
+            // Hold the script's lock until every run waits for it, then let them all go. A run that had locked data_tables
+            // before waiting would now block the first one: PostgreSQL then failed it with "deadlock detected".
+            Task[] runs;
+            await using (var gate = new NpgsqlConnection(conn))
+            {
+                await gate.OpenAsync();
+                await using var tx = await gate.BeginTransactionAsync();
+                await using (var hold = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtext('workflow.data_table_rows'));", gate, tx))
+                    await hold.ExecuteNonQueryAsync();
+                runs = Enumerable.Range(0, 4).Select(_ => Task.Run(() => ExecAsync(conn, DataTableSchemaSql.Ensure))).ToArray();
+                var clock = Stopwatch.StartNew();
+                while (await ScalarAsync<long>(conn, """
+                    SELECT COUNT(*) FROM pg_locks
+                    WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+                    """) < runs.Length)
+                {
+                    Assert.True(clock.Elapsed < TimeSpan.FromSeconds(60), "The runs never waited for the lock.");
+                    await Task.Delay(50);
+                }
+                await tx.CommitAsync();
+            }
+
+            await Task.WhenAll(runs);
+            Assert.Equal(500L, await ScalarAsync<long>(conn, $"SELECT COUNT(*) FROM ONLY workflow.data_table_rows_{id:N}"));
+        }
+        finally
+        {
+            await drop();
+        }
+    }
+
+    [Fact]
     public async Task A_big_file_is_imported_whole_and_in_order()
     {
         if (string.IsNullOrWhiteSpace(Admin))
