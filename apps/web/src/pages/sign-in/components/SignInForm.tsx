@@ -8,8 +8,13 @@ import { motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 import type { TwoFactorChallenge } from '@/api/v6/auth'
 import apiRouter from '@/api/apiRouter'
-import { loginClassic, socialLoginClassic } from '@/api/v5/classicAuth'
 import {
+  loginClassic,
+  socialLoginClassic,
+  toClassicMfaChallenge,
+} from '@/api/v5/classicAuth'
+import {
+  type DirectoryLookupResult,
   lookupLoginDirectories,
   lookupSocialDirectories,
 } from '@/api/v5/loginDirectories'
@@ -46,6 +51,9 @@ import cn from '@/utils/cn'
 import { setToLocalStorage } from '@/utils/local-storage'
 import { resolveAuthPath, useIsWhiteLabel } from '@/utils/whiteLabel'
 import { redirectAfterLogin } from '../utils/redirectAfterLogin'
+import ClassicTwoFactorStep, {
+  type ClassicMfaSignIn,
+} from './ClassicTwoFactorStep'
 import TwoFactorSignInStep from './TwoFactorSignInStep'
 
 export type SignedInIdentity = {
@@ -100,6 +108,8 @@ type TenantOption = {
   email: string
   id: number | string
   label: string
+  /** Classic's reply when it waits for a code. */
+  mfaReply?: unknown
   /** A sign-up for this email that was started but not activated yet. Choosing it resumes that sign-up. */
   pendingSignup?: PendingSignupDetails
   product?: 'v5' | 'v6'
@@ -184,6 +194,9 @@ const SignInForm = ({
     email: string
     tenantId?: number | string
   }>(null)
+
+  // The same step for a Classic (V5) account.
+  const [classicMfa, setClassicMfa] = useState<ClassicMfaSignIn | null>(null)
 
   // === environment-based flags (computed in Vue) ===
   const origin =
@@ -336,6 +349,25 @@ const SignInForm = ({
       account.email || social?.email || socialEmail || email,
     )
 
+    const startMfa = async (reply: unknown) => {
+      const { challenge, error: mfaError } = await toClassicMfaChallenge(
+        reply,
+        classicEmail,
+        tenantId,
+      )
+      if (!challenge) {
+        setError(mfaError || t`Unable to sign in`)
+        return
+      }
+      setShowTenantListModal(false)
+      setClassicMfa({ challenge, email: classicEmail, password, tenantId })
+    }
+
+    if (account.mfaReply) {
+      await startMfa(account.mfaReply)
+      return
+    }
+
     const { data, error, mfa } = isSocial
       ? await socialLoginClassic(
           {
@@ -347,14 +379,12 @@ const SignInForm = ({
       : await loginClassic({ email: classicEmail, password }, tenantId)
 
     if (mfa) {
-      setError(
-        t`This Classic account needs extra verification. Open Classic to finish signing in.`,
-      )
+      await startMfa(data)
       return
     }
 
     if (error || !data) {
-      setError(error || t`Unable to sign in`)
+      setError(formatAuthErrorMessage(error) || t`Unable to sign in`)
       return
     }
 
@@ -459,6 +489,7 @@ const SignInForm = ({
     }
 
     let resolvedTenantId = tenantId
+    let classicRefusal: DirectoryLookupResult['classicRefusal']
 
     if (
       isClassicGatewayEnabled() &&
@@ -472,6 +503,7 @@ const SignInForm = ({
         email: sEmail,
         loginType: sType || 'Google',
       })
+      classicRefusal = directory.classicRefusal
 
       if (directory.accounts.length === 1) {
         const account = directory.accounts[0]
@@ -501,7 +533,7 @@ const SignInForm = ({
 
     if (error) {
       if (await resumeSignup(sEmail, { provider: sType || 'Google' })) return
-      setError(formatAuthErrorMessage(error))
+      setError(formatAuthErrorMessage(classicRefusal || error))
       setLoading(false)
       setShowTenantListModal(false)
       return
@@ -545,6 +577,7 @@ const SignInForm = ({
         loggedFrom: 'WEB',
         password,
       }
+      let classicRefusal: DirectoryLookupResult['classicRefusal']
 
       if (
         isClassicGatewayEnabled() &&
@@ -555,6 +588,7 @@ const SignInForm = ({
         !brandingTenantId
       ) {
         const directory = await lookupLoginDirectories(payload)
+        classicRefusal = directory.classicRefusal
         if (directory.accounts.length === 1) {
           const account = directory.accounts[0]
           if (account.product === 'v5') {
@@ -616,7 +650,7 @@ const SignInForm = ({
         if (await resumeSignup(email, { password })) return
         setLoading(false)
         setShowTenantListModal(false)
-        setError(formatAuthErrorMessage(error))
+        setError(formatAuthErrorMessage(classicRefusal || error))
         return
       }
 
@@ -802,6 +836,7 @@ const SignInForm = ({
       )
       return
     }
+    setError(null)
     setLoading(true)
     try {
       if (selected?.product === 'v5') {
@@ -858,6 +893,20 @@ const SignInForm = ({
     welcomeDescription = t`Hi, Welcome back to ${appName}`
   }
 
+  if (classicMfa) {
+    return (
+      <ClassicTwoFactorStep
+        signIn={classicMfa}
+        onBack={() => {
+          setClassicMfa(null)
+          setPassword('')
+          handleBackToSignIn()
+        }}
+        onSignedIn={enterClassicFromIdentity}
+      />
+    )
+  }
+
   if (twoFactor) {
     return (
       <TwoFactorSignInStep
@@ -901,6 +950,7 @@ const SignInForm = ({
 
     const handleChooserBack = () => {
       if (needsVersionChoice && chooserStep === 'account') {
+        setError(null)
         setChooserStep('version')
         setVersionFilter(null)
         setSelectedTenantId(null)
@@ -1104,6 +1154,8 @@ const SignInForm = ({
             </div>
           </>
         )}
+
+        {error && <Alert text={error} variant='primary' />}
 
         <button
           className='mt-2 cursor-pointer text-13 font-medium text-gray-11 underline hover:text-primary-11 active:text-primary-12'

@@ -13,6 +13,8 @@ export type DirectoryAccount = {
   email: string
   id: number | string
   label: string
+  /** Classic took the password and waits for a code: its reply, so the sign-in is not sent (and a code emailed) twice. */
+  mfaReply?: unknown
   product: 'v5' | 'v6'
   readyIdentity?: unknown
   value: number | string
@@ -20,6 +22,8 @@ export type DirectoryAccount = {
 
 export type DirectoryLookupResult = {
   accounts: DirectoryAccount[]
+  /** Why Classic refused someone who has an account there and none in V6. */
+  classicRefusal?: string
   error: string
 }
 
@@ -51,6 +55,19 @@ const asTenantRows = (value: unknown): Array<Record<string, unknown>> =>
     ? value.filter((row) => row && typeof row === 'object')
     : []
 
+const getClassicRefusal = (
+  v6Result: PromiseSettledResult<TenantLookupResult>,
+  v5Result: PromiseSettledResult<ClassicLoginResult>,
+): DirectoryLookupResult['classicRefusal'] => {
+  // V6 could not say whether it knows this email: let the V6 sign-in answer.
+  if (v6Result.status !== 'fulfilled' || v6Result.value.error) return undefined
+  if (v5Result.status !== 'fulfilled') return undefined
+
+  const { error, status } = v5Result.value
+  // 401 is Classic's answer for an account it knows, such as "You should login with Microsoft".
+  return status === 401 && error ? error : undefined
+}
+
 const collectDirectoryAccounts = (
   email: string,
   v6Result: PromiseSettledResult<TenantLookupResult>,
@@ -76,7 +93,14 @@ const collectDirectoryAccounts = (
   if (v5Result.status === 'fulfilled') {
     const classic = v5Result.value
     if (classic.mfa) {
-      // MFA must be completed on Classic itself; do not inject a partial session.
+      accounts.push({
+        email,
+        id: 'v5:mfa',
+        label: classicWorkspaceLabel(null),
+        mfaReply: classic.data,
+        product: 'v5',
+        value: 'current',
+      })
     } else if (classic.status === 300) {
       for (const tenant of asTenantRows(classic.data)) {
         const tenantId = tenant.id ?? tenant.tenantId
@@ -110,6 +134,7 @@ const collectDirectoryAccounts = (
 
   return {
     accounts: [],
+    classicRefusal: getClassicRefusal(v6Result, v5Result),
     error: v6Error || v5Error || '',
   }
 }

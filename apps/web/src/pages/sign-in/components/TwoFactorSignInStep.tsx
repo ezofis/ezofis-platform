@@ -20,6 +20,10 @@ type Props = {
   /** Email codes: sign in again with the same password, which sends a new code. */
   onResend?: () => Promise<void>
   onSignedIn: (data: unknown) => Promise<void>
+  /** Can't use the authenticator app: email a code instead. */
+  onUseEmail?: () => Promise<void>
+  /** Checks the code somewhere other than V6 (Classic accounts). Keep it stable between renders. */
+  onVerify?: (code: string) => Promise<{ data: unknown; error: string }>
 }
 
 /** Second sign-in step when two-factor sign in is on: the code from the authenticator app or the email. */
@@ -30,6 +34,8 @@ const TwoFactorSignInStep = ({
   onBack,
   onResend,
   onSignedIn,
+  onUseEmail,
+  onVerify,
 }: Props) => {
   const { t } = useLingui()
   const [code, setCode] = useState('')
@@ -50,14 +56,17 @@ const TwoFactorSignInStep = ({
     submitted.current = code
     setChecking(true)
     setError(null)
-    void completeTwoFactorLogin(
-      {
-        code,
-        tempToken: challenge.tempToken,
-        tenantId: challenge.tenantId,
-      },
-      { persistIdentity },
-    ).then(async (result) => {
+    const check = onVerify
+      ? onVerify(code)
+      : completeTwoFactorLogin(
+          {
+            code,
+            tempToken: challenge.tempToken,
+            tenantId: challenge.tenantId,
+          },
+          { persistIdentity },
+        )
+    void check.then(async (result) => {
       if (result.error) {
         setChecking(false)
         setError(result.error)
@@ -68,7 +77,7 @@ const TwoFactorSignInStep = ({
       setSigningIn(true)
       await onSignedIn(result.data)
     })
-  }, [challenge, code, onSignedIn, persistIdentity])
+  }, [challenge, code, onSignedIn, onVerify, persistIdentity])
 
   return (
     <>
@@ -117,12 +126,14 @@ const TwoFactorSignInStep = ({
                 value={challenge.setupQrCodeUri}
               />
             </div>
-            <div className='text-center text-12 text-gray-11'>
-              {t`Can't scan? Enter this key in the app:`}
-              <div className='mt-1 font-mono text-13 break-all text-gray-13 select-all'>
-                {challenge.setupKey}
+            {challenge.setupKey ? (
+              <div className='text-center text-12 text-gray-11'>
+                {t`Can't scan? Enter this key in the app:`}
+                <div className='mt-1 font-mono text-13 break-all text-gray-13 select-all'>
+                  {challenge.setupKey}
+                </div>
               </div>
-            </div>
+            ) : null}
           </div>
         ) : null}
         {error && <Alert text={error} variant='red' />}
@@ -164,6 +175,24 @@ const TwoFactorSignInStep = ({
               setCode('')
               submitted.current = ''
               await onResend()
+              setResending(false)
+            }}
+          />
+        ) : null}
+        {onUseEmail ? (
+          <Button
+            className='w-full justify-center'
+            color='gray'
+            disabled={checking}
+            label={t`Can't use your app? Email me a code`}
+            loading={resending}
+            variant='outline'
+            onClick={async () => {
+              setResending(true)
+              setError(null)
+              setCode('')
+              submitted.current = ''
+              await onUseEmail()
               setResending(false)
             }}
           />
