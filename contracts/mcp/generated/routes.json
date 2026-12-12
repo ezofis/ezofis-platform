@@ -1408,6 +1408,28 @@
       "description": "The data tables you can see (Settings > Tables), with row counts and what you may do with each."
     },
     {
+      "method": "POST",
+      "route": "/api/data-tables",
+      "safety": "draft",
+      "toolset": "forms",
+      "tools": [
+        "data_table_create"
+      ],
+      "title": "Create a data table",
+      "description": "Create an empty data table you fill by hand: name, description, columns (label, type TEXT, LONG_TEXT, NUMBER, CURRENCY, DATE, DATETIME, BOOLEAN, EMAIL, PHONE or URL; key is made from the label when left out) and source {type: MANUAL}. access lists who else may use it (empty: only you and admins). Tables that read from an outside source are set up in Settings > Tables. Fill it with data_table_row_add or a file import."
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/data-tables/{id}",
+      "safety": "destructive",
+      "toolset": "forms",
+      "tools": [
+        "data_table_delete"
+      ],
+      "title": "Delete a data table",
+      "description": "Delete a whole data table with all its rows. Forms and workflows that look it up stop finding it. EZOFIS does not check what uses a table, so look first with data_table_get and ask the person. Only people who manage the table can."
+    },
+    {
       "method": "GET",
       "route": "/api/data-tables/{id}",
       "safety": "read",
@@ -1419,6 +1441,17 @@
       "description": "One data table: its columns (key, label, type, required), where its rows come from and what you may do. Row values are keyed by column key."
     },
     {
+      "method": "PATCH",
+      "route": "/api/data-tables/{id}",
+      "safety": "live",
+      "toolset": "forms",
+      "tools": [
+        "data_table_rename"
+      ],
+      "title": "Rename a data table",
+      "description": "Change a data table's name, its description, or both. Columns, source and access stay as they are. Only people who manage the table can."
+    },
+    {
       "method": "GET",
       "route": "/api/data-tables/{id}/changes",
       "safety": "read",
@@ -1428,6 +1461,17 @@
       ],
       "title": "Changes to a data table",
       "description": "The table's change log, newest first: who changed rows (a person, an agent or the system), how (the app or MCP, with the client and key), and the old and new values. Imports and syncs are one entry each, with the number of rows. Changes made before the log existed are not in it."
+    },
+    {
+      "method": "GET",
+      "route": "/api/data-tables/{id}/job",
+      "safety": "read",
+      "toolset": "forms",
+      "tools": [
+        "data_table_job"
+      ],
+      "title": "Progress of a data table import or sync",
+      "description": "The table's last import or sync: its kind, whether it is running, done or failed, the rows read so far, and why it failed. Nothing is changed by a failed one. Answers nothing when the table never had one."
     },
     {
       "method": "GET",
@@ -1483,6 +1527,17 @@
       ],
       "title": "Delete rows of a data table",
       "description": "Permanently delete rows by id (from data_table_rows). Not for synced tables."
+    },
+    {
+      "method": "POST",
+      "route": "/api/data-tables/{id}/sync",
+      "safety": "live",
+      "toolset": "forms",
+      "tools": [
+        "data_table_sync"
+      ],
+      "title": "Sync a data table",
+      "description": "Reload a synced data table from its outside source now. Rows that came from the source are replaced (or new ones added, for a table that follows new records); rows people added stay. It can take a while: follow it with data_table_job."
     },
     {
       "method": "GET",

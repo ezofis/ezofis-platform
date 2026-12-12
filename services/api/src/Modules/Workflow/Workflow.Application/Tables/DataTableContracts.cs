@@ -28,6 +28,9 @@ public interface IDataTableService
 
     Task<bool> DeleteAsync(Guid tenantId, DataTableCaller caller, Guid id, CancellationToken cancellationToken = default);
 
+    /// <summary>Changes the name and/or description only. Managers only. Null when the table does not exist.</summary>
+    Task<DataTableDto?> RenameAsync(Guid tenantId, DataTableCaller caller, Guid id, DataTableRenameDto request, CancellationToken cancellationToken = default);
+
     Task<DataTableRowPageDto?> ListRowsAsync(Guid tenantId, DataTableCaller caller, Guid id, DataTableRowQuery query, CancellationToken cancellationToken = default);
 
     Task<DataTableRowDto?> AddRowAsync(Guid tenantId, DataTableCaller caller, Guid id, IReadOnlyDictionary<string, object?> values, CancellationToken cancellationToken = default);
@@ -315,6 +318,9 @@ public sealed record DataTableUpsertDto(
     IReadOnlyList<DataTableColumnDto> Columns,
     DataTableSourceDto Source,
     IReadOnlyList<DataTableAccessDto> Access);
+
+/// <summary>Changes a table's name and/or description only; columns, source and access stay as they are.</summary>
+public sealed record DataTableRenameDto(string? Name, string? Description);
 
 public sealed record DataTableRowQuery(int Page, int PageSize, string? Search, string? SortBy, bool SortDesc);
 

@@ -24,12 +24,13 @@ const PURPOSES = [
   'request_attachment_version',
   'request_start',
   'form_master_file',
+  'data_table_import',
   'connector_drive',
   'agent_test_file',
   'ocr',
   'staged',
 ];
-const TARGET_KINDS = ['repository', 'request_attachment', 'request_attachment_version', 'form_master_file', 'connector_drive', 'agent_test_file', 'staged'];
+const TARGET_KINDS = ['repository', 'request_attachment', 'request_attachment_version', 'form_master_file', 'data_table_import', 'connector_drive', 'agent_test_file', 'staged'];
 const DOWNLOAD_KINDS = ['document', 'request_attachment'];
 
 const NO_SHELL =
@@ -59,7 +60,7 @@ export const FILE_TOOLS: CatalogTool[] = [
           type: 'string',
           enum: PURPOSES,
           description:
-            'Where the file will go: repository (a folder), request_attachment / request_attachment_version (a request), request_start or ocr or staged (used by request_start, doc_classify, doc_ocr_extract), form_master_file (import rows into a form), connector_drive (outside storage), agent_test_file (Agent Builder test runs).',
+            'Where the file will go: repository (a folder), request_attachment / request_attachment_version (a request), request_start or ocr or staged (used by request_start, doc_classify, doc_ocr_extract), form_master_file (import rows into a form), data_table_import (import rows into a data table), connector_drive (outside storage), agent_test_file (Agent Builder test runs).',
         },
         local_path: { type: 'string', description: 'Path of the file in your shell. Only used to write the curl command; never sent to EZOFIS.' },
       },
@@ -110,7 +111,7 @@ export const FILE_TOOLS: CatalogTool[] = [
       'ocr: true reads the file first and fills the repository fields you did not send, answers them in ocr.fields_filled, and uses credits); ' +
       '{kind: "request_attachment", workflow_id, request_id, repository_id, metadata?}; ' +
       '{kind: "request_attachment_version", workflow_id, request_id, attachment_id, expected_item_id?}; ' +
-      '{kind: "form_master_file", form_id}; {kind: "connector_drive", connector_id, path}; {kind: "agent_test_file"} (answers test_file.path for agent test runs); ' +
+      '{kind: "form_master_file", form_id}; {kind: "data_table_import", table_id, mode?: "APPEND"|"REPLACE", sheet_name?, mapping?: [{column_key, source_field}]} (adds the rows of an Excel or CSV file to a data table; REPLACE removes every row first; without mapping the headings of the file are matched to the columns of the table by name; follow a running import with data_table_job); {kind: "connector_drive", connector_id, path}; {kind: "agent_test_file"} (answers test_file.path for agent test runs); ' +
       '{kind: "staged"} (answers staged_id for request_start, doc_classify or doc_ocr_extract). ' +
       'Adding to a request, importing into a form or sending to outside storage is seen by others at once and asks for confirmation. Finishing again answers the first result.',
     inputSchema: {

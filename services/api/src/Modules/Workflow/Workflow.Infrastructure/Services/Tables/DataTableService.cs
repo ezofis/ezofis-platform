@@ -173,6 +173,9 @@ public sealed partial class DataTableService : IDataTableService
         Guid tenantId, DataTableCaller caller, DataTableUpsertDto request, CancellationToken cancellationToken = default)
     {
         var (columns, source) = Validate(request);
+        // Tables that read from an outside source are set up in the app, where the connection is chosen and checked.
+        if (IsMcp && !DataTableSourceTypes.IsByHand(source.Type))
+            throw new ArgumentException("Tables that read from an outside source are set up in Settings > Tables. Create a table you fill by hand (source type MANUAL).");
         await using var connection = await OpenAsync(cancellationToken);
         var id = Guid.NewGuid();
         var now = DateTime.UtcNow;
@@ -197,6 +200,8 @@ public sealed partial class DataTableService : IDataTableService
         }
 
         await SaveAccessAsync(connection, tx, id, request.Access, cancellationToken);
+        await LogChangeAsync(connection, tx, id, null, "create", caller.UserId, null, null, ViaText, null, null, null,
+            $"Created \"{request.Name.Trim()}\" with {columns.Count} columns", cancellationToken);
         await tx.CommitAsync(cancellationToken);
         await EnsureStorageAsync(connection, id, cancellationToken);
 
@@ -259,11 +264,18 @@ public sealed partial class DataTableService : IDataTableService
             SET is_deleted = true, modified_by = @UserId, modified_at_utc = now()
             WHERE id = @Id AND tenant_id = @TenantId;
             """;
-        await using var cmd = new NpgsqlCommand(sql, connection);
-        cmd.Parameters.AddWithValue("@Id", id);
-        cmd.Parameters.AddWithValue("@TenantId", tenantId);
-        cmd.Parameters.AddWithValue("@UserId", caller.UserId);
-        return await cmd.ExecuteNonQueryAsync(cancellationToken) > 0;
+        await using (var cmd = new NpgsqlCommand(sql, connection))
+        {
+            cmd.Parameters.AddWithValue("@Id", id);
+            cmd.Parameters.AddWithValue("@TenantId", tenantId);
+            cmd.Parameters.AddWithValue("@UserId", caller.UserId);
+            if (await cmd.ExecuteNonQueryAsync(cancellationToken) == 0)
+                return false;
+        }
+
+        await LogChangeAsync(connection, null, id, null, "drop", caller.UserId, null, null, ViaText, null, null, existing.RowCount,
+            $"Deleted \"{existing.Name}\" with {existing.RowCount} rows", cancellationToken);
+        return true;
     }
 
     /// <summary>The most rows one page can hold (a download of a whole table asks for this many at a time).</summary>

@@ -8,6 +8,7 @@ using SaaSApp.Repository.Application.Contracts;
 using SaaSApp.SharedKernel.Billing;
 using SaaSApp.Workflow.Application.Contracts;
 using SaaSApp.Workflow.Application.Forms;
+using SaaSApp.Workflow.Application.Tables;
 
 namespace SaaSApp.Api.Services.Files;
 
@@ -41,6 +42,7 @@ public sealed class UploadTargetFinisher : IUploadTargetFinisher
         UploadPurposes.RequestAttachment => RequestAttachmentAsync(caller, target, file, ct),
         UploadPurposes.RequestAttachmentVersion => RequestAttachmentVersionAsync(caller, target, file, ct),
         UploadPurposes.FormMasterFile => FormMasterFileAsync(caller, target, file, ct),
+        UploadPurposes.DataTableImport => DataTableImportAsync(caller, target, file, ct),
         UploadPurposes.ConnectorDrive => ConnectorDriveAsync(target, file, ct),
         UploadPurposes.AgentTestFile => AgentTestFileAsync(caller, file, ct),
         UploadPurposes.Staged => Task.FromResult(FinishResult.Done(new Dictionary<string, object?>())),
@@ -263,6 +265,86 @@ public sealed class UploadTargetFinisher : IUploadTargetFinisher
         {
             return FinishResult.Refused(FilesOutcome.Invalid(ex.Message));
         }
+    }
+
+    private async Task<FinishResult> DataTableImportAsync(FilesCaller caller, JsonElement target, UploadedFile file, CancellationToken ct)
+    {
+        if (!TryGuid(target, "table_id", out var tableId))
+            return Missing("table_id");
+        var replace = string.Equals(Text(target, "mode"), DataTableImportModes.Replace, StringComparison.OrdinalIgnoreCase);
+        var mode = replace ? DataTableImportModes.Replace : DataTableImportModes.Append;
+        var sheet = Text(target, "sheet_name");
+        var tables = _services.GetRequiredService<IDataTableService>();
+        var user = new DataTableCaller(caller.UserId, caller.IsAdmin);
+        try
+        {
+            var table = await tables.GetAsync(caller.TenantId, user, tableId, ct);
+            if (table is null)
+                return FinishResult.Refused(FilesOutcome.NotFound());
+
+            using var bytes = new MemoryStream();
+            await file.Content.CopyToAsync(bytes, ct);
+
+            var mapping = ExplicitMapping(target);
+            if (mapping is null)
+            {
+                bytes.Position = 0;
+                var preview = await tables.PreviewFileAsync(bytes, file.FileName, sheet, ct);
+                mapping = table.Columns
+                    .Select(c => (Column: c, Field: preview.Fields.FirstOrDefault(f =>
+                        string.Equals(f.Name.Trim(), c.Label.Trim(), StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(f.Name.Trim(), c.Key, StringComparison.OrdinalIgnoreCase))))
+                    .Where(p => p.Field is not null)
+                    .Select(p => new DataTableFieldMapDto(p.Column.Key, p.Field!.Name))
+                    .ToList();
+                if (mapping.Count == 0)
+                    return FinishResult.Refused(FilesOutcome.Invalid(
+                        "No column of the table has the same name as a heading in the file. The file has: "
+                        + string.Join(", ", preview.Fields.Select(f => f.Name))
+                        + ". Pair them in target.mapping as [{column_key, source_field}]."));
+            }
+
+            bytes.Position = 0;
+            var result = await tables.ImportFileAsync(caller.TenantId, user, tableId, bytes, file.FileName, sheet, mapping, mode, ct);
+            if (result is null)
+                return FinishResult.Refused(FilesOutcome.NotFound());
+            return FinishResult.Done(new Dictionary<string, object?>
+            {
+                ["table_id"] = tableId,
+                ["mode"] = result.Mode,
+                ["imported"] = result.Imported,
+                ["skipped"] = result.Skipped,
+                ["running"] = result.Running,
+                ["message"] = result.Running
+                    ? "The import is still going. Follow it with data_table_job."
+                    : "The rows are in the table.",
+            });
+        }
+        catch (DataTableForbiddenException ex)
+        {
+            return Forbidden(ex.Message);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or NotSupportedException)
+        {
+            return FinishResult.Refused(FilesOutcome.Invalid(ex.Message));
+        }
+    }
+
+    /// <summary><c>target.mapping</c>: [{column_key, source_field}], or null when it was not given (the file's headings are matched by name).</summary>
+    private static List<DataTableFieldMapDto>? ExplicitMapping(JsonElement target)
+    {
+        if (!target.TryGetProperty("mapping", out var m) || m.ValueKind != JsonValueKind.Array)
+            return null;
+        var list = new List<DataTableFieldMapDto>();
+        foreach (var item in m.EnumerateArray())
+        {
+            var column = item.ValueKind == JsonValueKind.Object ? Text(item, "column_key") : null;
+            var field = item.ValueKind == JsonValueKind.Object ? Text(item, "source_field") : null;
+            if (column is not null && field is not null)
+                list.Add(new DataTableFieldMapDto(column, field));
+        }
+
+        return list.Count == 0 ? null : list;
     }
 
     private async Task<FinishResult> ConnectorDriveAsync(JsonElement target, UploadedFile file, CancellationToken ct)

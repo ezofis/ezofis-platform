@@ -231,8 +231,12 @@ routes:
     title: "List data tables"
     description: "The data tables you can see (Settings > Tables), with row counts and what you may do with each."
   - route: POST /api/data-tables
-    include: false
-    reason: Creates a table with its access list and outside source; set up in Settings > Tables
+    include: true
+    public: false
+    tool: data_table_create
+    safety: draft
+    title: "Create a data table"
+    description: "Create an empty data table you fill by hand: name, description, columns (label, type TEXT, LONG_TEXT, NUMBER, CURRENCY, DATE, DATETIME, BOOLEAN, EMAIL, PHONE or URL; key is made from the label when left out) and source {type: MANUAL}. access lists who else may use it (empty: only you and admins). Tables that read from an outside source are set up in Settings > Tables. Fill it with data_table_row_add or a file import."
   - route: GET /api/data-tables/providers
     include: false
     reason: Choices for the table setup screen only
@@ -256,9 +260,26 @@ routes:
   - route: PUT /api/data-tables/{id}
     include: false
     reason: Replaces columns, source and access list at once; changed in Settings > Tables
+  - route: PATCH /api/data-tables/{id}
+    include: true
+    public: false
+    tool: data_table_rename
+    safety: live
+    title: "Rename a data table"
+    description: "Change a data table's name, its description, or both. Columns, source and access stay as they are. Only people who manage the table can."
+    confirm_summary: "Change the table {table.name}: new name {name}, new description {description} (left out means unchanged)."
+    confirm_facts:
+      - {as: table, route: "GET /api/data-tables/{id}"}
   - route: DELETE /api/data-tables/{id}
-    include: false
-    reason: Deletes a whole table that forms look up; done in Settings > Tables
+    include: true
+    public: false
+    tool: data_table_delete
+    safety: destructive
+    title: "Delete a data table"
+    description: "Delete a whole data table with all its rows. Forms and workflows that look it up stop finding it. EZOFIS does not check what uses a table, so look first with data_table_get and ask the person. Only people who manage the table can."
+    confirm_summary: "Delete the table {table.name} with its {table.rowCount} rows. Forms and workflows that use it stop working with it."
+    confirm_facts:
+      - {as: table, route: "GET /api/data-tables/{id}"}
   - route: GET /api/data-tables/{id}/agents
     include: false
     reason: Which agents may change the table; shown on the agent's screen
@@ -266,8 +287,12 @@ routes:
     include: false
     reason: Gives an agent the right to change rows; a person who manages the table decides it on screen
   - route: GET /api/data-tables/{id}/job
-    include: false
-    reason: Progress of a large import or sync; shown in Settings > Tables
+    include: true
+    public: false
+    tool: data_table_job
+    safety: read
+    title: "Progress of a data table import or sync"
+    description: "The table's last import or sync: its kind, whether it is running, done or failed, the rows read so far, and why it failed. Nothing is changed by a failed one. Answers nothing when the table never had one."
   - route: GET /api/data-tables/{id}/rows
     include: true
     public: false
@@ -326,7 +351,14 @@ routes:
     reason: Bulk import from an outside source, can replace every row; done in Settings > Tables
   - route: POST /api/data-tables/{id}/import-file
     include: false
-    reason: Multipart; can replace every row; done in Settings > Tables
+    reason: Multipart; replaced by the upload target data_table_import (decision 7)
   - route: POST /api/data-tables/{id}/sync
-    include: false
-    reason: Replaces rows from the outside source; the table's own schedule or Settings > Tables runs it
+    include: true
+    public: false
+    tool: data_table_sync
+    safety: live
+    title: "Sync a data table"
+    description: "Reload a synced data table from its outside source now. Rows that came from the source are replaced (or new ones added, for a table that follows new records); rows people added stay. It can take a while: follow it with data_table_job."
+    confirm_summary: "Reload the table {table.name} from its source now. Rows that came from the source are replaced by its current data."
+    confirm_facts:
+      - {as: table, route: "GET /api/data-tables/{id}"}

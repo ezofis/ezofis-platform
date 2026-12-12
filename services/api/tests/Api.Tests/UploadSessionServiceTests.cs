@@ -205,6 +205,7 @@ public class UploadSessionServiceTests
     [InlineData("request_attachment")]
     [InlineData("request_attachment_version")]
     [InlineData("form_master_file")]
+    [InlineData("data_table_import")]
     [InlineData("connector_drive")]
     public async Task Live_targets_need_the_persons_confirmation(string kind)
     {
@@ -220,6 +221,24 @@ public class UploadSessionServiceTests
         var confirmed = await h.Uploads.FinishAsync(h.Caller(), id, Finish(new { kind }, confirm: true), default);
         Assert.Equal(200, confirmed.Status);
         Assert.Single(h.Finisher.Calls);
+    }
+
+    [Fact]
+    public async Task Replacing_the_rows_of_a_data_table_says_so_in_the_confirmation()
+    {
+        using var h = new FilesHarness();
+        var (id, token, _) = await h.StartAsync(20, purpose: "data_table_import");
+        await h.PutAsync(token, FilesHarness.Bytes(20));
+        var table = Guid.NewGuid();
+
+        var add = await h.Uploads.FinishAsync(h.Caller(), id, Finish(new { kind = "data_table_import", table_id = table }), default);
+        var replace = await h.Uploads.FinishAsync(h.Caller(), id, Finish(new { kind = "data_table_import", table_id = table, mode = "REPLACE" }), default);
+
+        Assert.Equal(409, add.Status);
+        Assert.Equal(409, replace.Status);
+        Assert.DoesNotContain("replaced", JsonSerializer.Serialize(add.Body));
+        Assert.Contains("removed and replaced", JsonSerializer.Serialize(replace.Body));
+        Assert.Empty(h.Finisher.Calls);
     }
 
     [Theory]

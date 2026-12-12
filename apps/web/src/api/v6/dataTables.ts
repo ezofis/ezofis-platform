@@ -57,7 +57,15 @@ export type DataTableAccess = {
 }
 
 export type DataTableChange = {
-  action: 'add' | 'delete' | 'import' | 'sync' | 'update'
+  action:
+    | 'add'
+    | 'create'
+    | 'delete'
+    | 'drop'
+    | 'import'
+    | 'rename'
+    | 'sync'
+    | 'update'
   agent: null | string
   atUtc: string
   changedBy: string

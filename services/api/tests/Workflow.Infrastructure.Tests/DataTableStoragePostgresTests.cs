@@ -350,11 +350,56 @@ public sealed class DataTableStoragePostgresTests(ITestOutputHelper output)
             var log = (await mcp.ListChangesAsync(Tenant, User, table.Id, null, 1, 50))!;
             Assert.Equal("import", log.Items[0].Action);
             Assert.Equal(3, log.Items[0].RowCount);
-            Assert.Equal(5, log.Total);
+            Assert.Equal(6, log.Total); // created, added, changed twice, deleted, imported
 
             // Someone without access to the table cannot read its history.
             await Assert.ThrowsAsync<DataTableForbiddenException>(() =>
                 app.ListChangesAsync(Tenant, new DataTableCaller(Guid.NewGuid(), false), table.Id, null, 1, 50));
+        }
+        finally
+        {
+            await drop();
+        }
+    }
+
+    [Fact]
+    public async Task Tables_are_created_renamed_and_deleted_in_the_log_and_mcp_makes_only_manual_ones()
+    {
+        if (string.IsNullOrWhiteSpace(Admin))
+            return;
+        var (conn, drop) = await ScratchAsync();
+        try
+        {
+            await ExecAsync(conn, $"INSERT INTO users.\"Users\" (\"Id\", \"DisplayName\", \"Email\") VALUES ('{User.UserId}', 'Ana Lopez', 'ana@example.test')");
+            var mcp = Service(conn, via: new FixedVia(new RequestVia("mcp", "Claude", "…6515")));
+
+            // Through MCP only tables filled by hand; an outside source is set up in the app.
+            var fromSource = Upsert("Customers") with
+            {
+                Source = new DataTableSourceDto(DataTableSourceTypes.QuickBooks, Guid.NewGuid(), null, null, "Customer", 60),
+            };
+            await Assert.ThrowsAsync<ArgumentException>(() => mcp.CreateAsync(Tenant, User, fromSource));
+
+            var table = await mcp.CreateAsync(Tenant, User, Upsert("Prices"));
+            await Assert.ThrowsAsync<ArgumentException>(() => mcp.RenameAsync(Tenant, User, table.Id, new(null, null)));
+            await Assert.ThrowsAsync<ArgumentException>(() => mcp.RenameAsync(Tenant, User, table.Id, new("  ", null)));
+            var renamed = (await mcp.RenameAsync(Tenant, User, table.Id, new("Price list", "Current prices")))!;
+            Assert.Equal(("Price list", "Current prices"), (renamed.Name, renamed.Description));
+            Assert.Equal(table.Columns.Select(c => c.Key), renamed.Columns.Select(c => c.Key));
+            Assert.Null(await mcp.RenameAsync(Tenant, User, Guid.NewGuid(), new("X", null)));
+            await Assert.ThrowsAsync<DataTableForbiddenException>(() =>
+                mcp.RenameAsync(Tenant, new DataTableCaller(Guid.NewGuid(), false), table.Id, new("Other", null)));
+
+            var log = (await mcp.ListChangesAsync(Tenant, User, table.Id, null, 1, 50))!;
+            Assert.Equal(["rename", "create"], log.Items.Select(i => i.Action));
+            Assert.Equal("Ana Lopez via MCP (Claude, key …6515)", log.Items[0].ChangedBy);
+            Assert.Contains("Prices", log.Items[0].Note);
+            Assert.Contains("Price list", log.Items[0].Note);
+
+            Assert.True(await mcp.DeleteAsync(Tenant, User, table.Id));
+            Assert.Null(await mcp.GetAsync(Tenant, User, table.Id));
+            Assert.Equal("drop", await ScalarAsync<string>(conn,
+                $"SELECT action FROM workflow.data_table_changes WHERE table_id = '{table.Id}' ORDER BY at_utc DESC LIMIT 1"));
         }
         finally
         {
