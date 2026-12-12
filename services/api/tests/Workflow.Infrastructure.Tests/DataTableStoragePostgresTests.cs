@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using SaaSApp.MultiTenancy;
+using SaaSApp.SharedKernel.Audit;
 using SaaSApp.Workflow.Application.Connectors;
 using SaaSApp.Workflow.Application.Contracts;
 using SaaSApp.Workflow.Application.Tables;
@@ -292,6 +293,75 @@ public sealed class DataTableStoragePostgresTests(ITestOutputHelper output)
         }
     }
 
+    private sealed class FixedVia(RequestVia? current) : IRequestVia
+    {
+        public RequestVia? Current => current;
+    }
+
+    [Fact]
+    public async Task Row_changes_are_logged_with_who_and_how()
+    {
+        if (string.IsNullOrWhiteSpace(Admin))
+            return;
+        var (conn, drop) = await ScratchAsync();
+        try
+        {
+            await ExecAsync(conn, $"INSERT INTO users.\"Users\" (\"Id\", \"DisplayName\", \"Email\") VALUES ('{User.UserId}', 'Ana Lopez', 'ana@example.test')");
+            var app = Service(conn);
+            var mcp = Service(conn, via: new FixedVia(new RequestVia("mcp", "Claude", "…6515")));
+            var table = await app.CreateAsync(Tenant, User, Upsert("Prices"));
+            var query = new DataTableRowQuery(1, 50, null, "__created", false);
+
+            // A person in the app adds a row; the same person changes it through MCP.
+            var row = (await app.AddRowAsync(Tenant, User, table.Id, new Dictionary<string, object?> { ["code"] = "A1", ["amount"] = 5 }))!;
+            Assert.Equal("Ana Lopez", (await app.ListRowsAsync(Tenant, User, table.Id, query))!.Items[0].ChangedBy);
+            await mcp.UpdateRowAsync(Tenant, User, table.Id, row.Id, new Dictionary<string, object?> { ["code"] = "A1", ["amount"] = 7 });
+            Assert.Equal("Ana Lopez via MCP (Claude, key …6515)", (await app.ListRowsAsync(Tenant, User, table.Id, query))!.Items[0].ChangedBy);
+
+            // An agent changes it: nobody is the row's user, the agent is named.
+            await app.SetAgentWriterAsync(Tenant, User, table.Id, "toy", true);
+            var applied = await app.ApplyAgentChangesAsync(Tenant, "toy", "run1",
+            [
+                new DataTableAgentChange
+                {
+                    TableId = table.Id.ToString(), Table = "prices", Action = "update", Key = "code", KeyValue = "A1",
+                    Values = new() { ["code"] = "A1", ["amount"] = "9" },
+                },
+            ]);
+            Assert.True(applied[0].Applied);
+            Assert.Equal("Agent toy", (await app.ListRowsAsync(Tenant, User, table.Id, query))!.Items[0].ChangedBy);
+
+            // Deleting keeps the history of the row.
+            await mcp.DeleteRowsAsync(Tenant, User, table.Id, [row.Id]);
+            var history = (await app.ListChangesAsync(Tenant, User, table.Id, row.Id, 1, 50))!;
+            Assert.Equal(["delete", "update", "update", "add"], history.Items.Select(i => i.Action));
+            Assert.Equal(
+                ["Ana Lopez via MCP (Claude, key …6515)", "Agent toy", "Ana Lopez via MCP (Claude, key …6515)", "Ana Lopez"],
+                history.Items.Select(i => i.ChangedBy));
+            Assert.Equal("9", history.Items[0].OldValues!["amount"]!.ToString());
+            Assert.Equal("7", history.Items[1].OldValues!["amount"]!.ToString());
+            Assert.Equal("9", history.Items[1].NewValues!["amount"]!.ToString());
+            Assert.Equal("run1", history.Items[1].RunId);
+
+            // An import is one entry with its row count; the table's log shows it with the row's changes.
+            DataTableFieldMapDto[] map = [new("code", "Code"), new("amount", "Amount")];
+            await app.ImportFileAsync(Tenant, User, table.Id, Xlsx(3), "three.xlsx", null, map, "APPEND");
+            Assert.Equal("DONE", (await WaitAsync(app, table.Id))!.Status);
+            var log = (await mcp.ListChangesAsync(Tenant, User, table.Id, null, 1, 50))!;
+            Assert.Equal("import", log.Items[0].Action);
+            Assert.Equal(3, log.Items[0].RowCount);
+            Assert.Equal(5, log.Total);
+
+            // Someone without access to the table cannot read its history.
+            await Assert.ThrowsAsync<DataTableForbiddenException>(() =>
+                app.ListChangesAsync(Tenant, new DataTableCaller(Guid.NewGuid(), false), table.Id, null, 1, 50));
+        }
+        finally
+        {
+            await drop();
+        }
+    }
+
     private static DataTableUpsertDto Upsert(string name) => new(
         name, null,
         [new("code", "Code", "TEXT", true), new("amount", "Amount", "NUMBER", false)],
@@ -308,7 +378,7 @@ public sealed class DataTableStoragePostgresTests(ITestOutputHelper output)
         }
     }
 
-    private static IDataTableService Service(string conn, IConnectorOAuthService? connectors = null)
+    private static IDataTableService Service(string conn, IConnectorOAuthService? connectors = null, IRequestVia? via = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -320,6 +390,8 @@ public sealed class DataTableStoragePostgresTests(ITestOutputHelper output)
         services.AddScoped<ITenantContext, FakeTenant>();
         services.AddSingleton<DataTableWebhookRegistry>();
         services.AddSingleton<DataTableJobRunner>();
+        if (via is not null)
+            services.AddSingleton(via);
         services.AddScoped<IDataTableService, DataTableService>();
         var scope = services.BuildServiceProvider().CreateScope();
         scope.ServiceProvider.GetRequiredService<ITenantConnectionProvider>().SetConnectionString(conn);

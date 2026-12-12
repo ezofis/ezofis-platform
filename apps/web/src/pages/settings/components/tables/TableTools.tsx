@@ -16,6 +16,7 @@ export default function TableTools<TData>({
   refreshLabel,
   rowSize,
   table,
+  onHistory,
   onRefresh,
   onRowSizeChange,
 }: {
@@ -25,6 +26,7 @@ export default function TableTools<TData>({
   rowSize: RowSize
   table: TanstackTable<TData>
   loadAllRows?: () => Promise<unknown[]>
+  onHistory?: () => void
   onRefresh: () => void
   onRowSizeChange: (rowSize: RowSize) => void
 }) {
@@ -40,6 +42,16 @@ export default function TableTools<TData>({
         table={table}
         iconOnly
       />
+      {onHistory ? (
+        <IconButton
+          ariaLabel={t`History`}
+          color='gray'
+          icon='lucide:history'
+          tooltip={t`History`}
+          variant='outline'
+          onClick={onHistory}
+        />
+      ) : null}
       <IconButton
         ariaLabel={t`Refresh`}
         color='gray'

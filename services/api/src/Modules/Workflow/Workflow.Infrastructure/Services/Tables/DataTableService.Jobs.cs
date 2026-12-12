@@ -23,6 +23,12 @@ public sealed partial class DataTableService
         public Guid JobId { get; } = Guid.NewGuid();
         public volatile int Rows;
         public volatile int Skipped;
+
+        /// <summary>Who started it and how, kept for the table's change log when it finishes.</summary>
+        public string Kind { get; set; } = "";
+        public Guid UserId { get; set; }
+        public string? Via { get; set; }
+        public bool Replace { get; set; }
     }
 
     public async Task<DataTableJobDto?> GetJobAsync(
@@ -65,7 +71,7 @@ public sealed partial class DataTableService
         Guid tenantId, Guid tableId, Guid userId, string kind, TimeSpan wait,
         Func<DataTableService, TableJob, NpgsqlConnection, Task> work, CancellationToken cancellationToken)
     {
-        var job = new TableJob(tableId);
+        var job = new TableJob(tableId) { Kind = kind, UserId = userId, Via = ViaText };
         await using (var connection = await OpenAsync(cancellationToken))
         {
             await using var cmd = new NpgsqlCommand(
@@ -181,6 +187,12 @@ public sealed partial class DataTableService
         cmd.Parameters.AddWithValue("@Rows", job.Rows);
         cmd.Parameters.AddWithValue("@Skipped", job.Skipped);
         await cmd.ExecuteNonQueryAsync();
+
+        var note = job.Kind == "IMPORT"
+            ? (job.Replace ? "Replaced all rows" : "Added rows") + (job.Skipped > 0 ? $"; {job.Skipped} skipped" : "")
+            : "Synced from the source" + (job.Skipped > 0 ? $"; {job.Skipped} skipped" : "");
+        await LogChangeAsync(connection, tx, job.TableId, null, job.Kind == "IMPORT" ? "import" : "sync", job.UserId, null, null,
+            job.Via, null, null, job.Rows, note, CancellationToken.None);
     }
 
     private static bool IsBadFile(Exception ex) => ex is XmlException or InvalidDataException;

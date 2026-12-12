@@ -45,6 +45,7 @@ import {
   TableSourceBadge,
   toNestedRows,
 } from './tableHelpers'
+import TableHistory from './TableHistory'
 import TableTools from './TableTools'
 
 /** Column ids are prefixed so a user column called "id" can't clash with the row id. */
@@ -109,6 +110,7 @@ export default function TableEntries({
 
   // While open, a table that follows new records re-checks every 5 minutes (the API syncs when due).
   const [followNew, setFollowNew] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const tableQuery = useQuery({
     queryKey: [...DATA_TABLES_KEY, tableId],
     refetchInterval: followNew ? 5 * 60_000 : false,
@@ -332,7 +334,7 @@ export default function TableEntries({
         label: t`Modified By`,
         size: 160,
         exportValue: (row: { __row: DataTableRow }) =>
-          row.__row.modifiedByName || '-',
+          row.__row.changedBy || row.__row.modifiedByName || '-',
       },
     ]
   }, [model, t])
@@ -514,6 +516,7 @@ export default function TableEntries({
                 refreshLabel={t`Refresh entries`}
                 rowSize={rowSize}
                 table={table}
+                onHistory={() => setHistoryOpen(true)}
                 onRefresh={() => void refreshAll()}
                 onRowSizeChange={setRowSize}
               />
@@ -583,6 +586,13 @@ export default function TableEntries({
           />
         </div>
       </div>
+
+      <TableHistory
+        columns={model?.columns ?? []}
+        opened={historyOpen}
+        tableId={tableId}
+        onClose={() => setHistoryOpen(false)}
+      />
 
       <ConfirmDialog
         cancelLabel={t`Cancel`}
