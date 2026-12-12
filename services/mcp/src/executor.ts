@@ -259,6 +259,14 @@ export function refusalIn(facts: Record<string, unknown>): ToolError | null {
   return null;
 }
 
+/** A tool may say, in its definition, when a fact makes the action pointless: then the person is not asked. */
+export function refuseWhen(meta: { refuse_when?: { fact: string; field: string; values: unknown[]; message: string } }, facts: Record<string, unknown>): ToolError | null {
+  const rule = meta.refuse_when;
+  if (!rule) return null;
+  const value = getPath(facts[rule.fact], rule.field);
+  return rule.values.some((v) => canonicalJson(v) === canonicalJson(value)) ? toolError(400, 'invalid', rule.message) : null;
+}
+
 export class Executor {
   constructor(private readonly opts: ExecutorOptions) {}
 
@@ -304,7 +312,7 @@ export class Executor {
     const m = this.opts.catalog.meta(tool);
     const fallback = `${tool.title ?? tool.name} with ${canonicalJson(args)}. ${SAFETY_WORDS[m.safety] ?? ''}`.trim();
     const text = m.confirm_summary ? renderTemplate(m.confirm_summary, { ...args, args, facts, ...facts }) : fallback;
-    return m.safety === 'destructive' && !text.startsWith('This cannot be undone.') ? `This cannot be undone. ${text}` : text;
+    return m.safety === 'destructive' && !m.recoverable && !text.startsWith('This cannot be undone.') ? `This cannot be undone. ${text}` : text;
   }
 
   private needsConfirmation(
@@ -394,7 +402,7 @@ export class Executor {
         const read = await this.readFacts(ctx, tool, { ...args, ...built.params });
         if ('error' in read) return err(read.error);
         const facts = read.facts;
-        const refused = refusalIn(facts);
+        const refused = refusalIn(facts) ?? refuseWhen(this.opts.catalog.meta(tool), facts);
         if (refused) return err(refused);
         shownFacts = facts;
         const factsHash = sha256Hex(canonicalJson(facts));

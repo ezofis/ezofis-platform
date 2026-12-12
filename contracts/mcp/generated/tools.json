@@ -19586,7 +19586,7 @@
     {
       "name": "data_table_create",
       "title": "Create a data table",
-      "description": "Create an empty data table you fill by hand: name, description, columns (label, type TEXT, LONG_TEXT, NUMBER, CURRENCY, DATE, DATETIME, BOOLEAN, EMAIL, PHONE or URL; key is made from the label when left out) and source {type: MANUAL}. access lists who else may use it (empty: only you and admins). Tables that read from an outside source are set up in Settings > Tables. Fill it with data_table_row_add or a file import.",
+      "description": "Create an empty data table you fill by hand: name, description, columns (label, type TEXT, LONG_TEXT, NUMBER, CURRENCY, DATE, DATETIME, BOOLEAN, EMAIL, PHONE or URL; key is required: lowercase letters, digits and _, for example amount_due) and source {type: MANUAL}. access lists who else may use it (empty: only you and admins). Tables that read from an outside source are set up in Settings > Tables. Fill it with data_table_row_add or a file import.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -19834,7 +19834,8 @@
               "as": "usage",
               "route": "GET /api/data-tables/{id}/usage"
             }
-          ]
+          ],
+          "recoverable": true
         }
       }
     },
@@ -20044,7 +20045,13 @@
           "body": null,
           "uses_model_tokens": false,
           "idempotency": "none",
-          "confirm_summary": "Bring back the deleted table {id} with all its rows. Forms, agents and workflows that use it find it again."
+          "confirm_summary": "Bring back the deleted table {deleted.name} with its {deleted.rowCount} rows. Forms, agents and workflows that use it find it again.",
+          "confirm_facts": [
+            {
+              "as": "deleted",
+              "route": "GET /api/data-tables/{id}/deleted"
+            }
+          ]
         }
       }
     },
@@ -20474,7 +20481,16 @@
               "as": "table",
               "route": "GET /api/data-tables/{id}"
             }
-          ]
+          ],
+          "refuse_when": {
+            "fact": "table",
+            "field": "source.type",
+            "values": [
+              "MANUAL",
+              "SLA"
+            ],
+            "message": "This table is filled by hand, so there is no outside source to reload it from."
+          }
         }
       }
     },

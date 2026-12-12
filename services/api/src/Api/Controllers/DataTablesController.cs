@@ -94,6 +94,13 @@ public sealed class DataTablesController : ControllerBase
     public Task<IActionResult> ListDeleted(CancellationToken cancellationToken) =>
         Run(async () => Ok(await _tables.ListDeletedAsync(RequireTenantId(), Caller(), cancellationToken)));
 
+    /// <summary>One deleted table the caller manages (its name and row count), for the confirmation before bringing it back.</summary>
+    [HttpGet("{id:guid}/deleted")]
+    [ProducesResponseType(typeof(DataTableDeletedDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> GetDeleted(Guid id, CancellationToken cancellationToken) =>
+        Run(async () => OkOrNotFound((await _tables.ListDeletedAsync(RequireTenantId(), Caller(), cancellationToken)).FirstOrDefault(d => d.Id == id)));
+
     /// <summary>Brings a deleted table back with all its rows.</summary>
     [HttpPost("{id:guid}/restore")]
     [ProducesResponseType(typeof(DataTableDto), StatusCodes.Status200OK)]

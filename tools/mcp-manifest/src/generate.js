@@ -37,7 +37,7 @@ const PUBLIC_TOOLSETS = new Set(['requests', 'workflow_design', 'documents', 'fo
 const ENTRY_KEYS = new Set([
   'route', 'include', 'reason', 'tool', 'tools', 'source', 'safety', 'title', 'description', 'confirm_summary', 'public',
   'confirm_facts', 'idempotency', 'hide_params', 'rename_params', 'lookup', 'poll', 'open_world', 'tags', 'uses_model_tokens',
-  'untrusted_paths', 'live_check', 'etag_input', 'secret_params',
+  'untrusted_paths', 'live_check', 'etag_input', 'secret_params', 'recoverable', 'refuse_when',
 ]);
 // What MCP clients accept as an input name.
 const INPUT_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
@@ -428,6 +428,8 @@ export function run(root = findRoot()) {
     if (e.tags) meta.tags = e.tags;
     if (e.untrusted_paths) meta.untrusted_paths = e.untrusted_paths;
     if (e.live_check) meta.live_check = e.live_check;
+    if (e.recoverable) meta.recoverable = true;
+    if (e.refuse_when) meta.refuse_when = e.refuse_when;
     tools.push({
       name: e.tool,
       title: e.title,

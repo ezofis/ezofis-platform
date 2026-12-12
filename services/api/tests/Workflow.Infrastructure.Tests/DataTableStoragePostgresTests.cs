@@ -397,6 +397,11 @@ public sealed class DataTableStoragePostgresTests(ITestOutputHelper output)
             Assert.Contains("Prices", log.Items[0].Note);
             Assert.Contains("Price list", log.Items[0].Note);
 
+            // The answer to an added row already says who added it and how.
+            var added = (await mcp.AddRowAsync(Tenant, User, table.Id, new Dictionary<string, object?> { ["code"] = "A", ["amount"] = 1 }))!;
+            Assert.Equal("Ana Lopez", added.ModifiedByName);
+            Assert.Equal("Ana Lopez via MCP (Claude, key …6515)", added.ChangedBy);
+
             Assert.True(await mcp.DeleteAsync(Tenant, User, table.Id));
             Assert.Null(await mcp.GetAsync(Tenant, User, table.Id));
             Assert.Equal("drop", await ScalarAsync<string>(conn,

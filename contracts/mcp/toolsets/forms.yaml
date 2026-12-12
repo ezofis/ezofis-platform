@@ -236,7 +236,7 @@ routes:
     tool: data_table_create
     safety: draft
     title: "Create a data table"
-    description: "Create an empty data table you fill by hand: name, description, columns (label, type TEXT, LONG_TEXT, NUMBER, CURRENCY, DATE, DATETIME, BOOLEAN, EMAIL, PHONE or URL; key is made from the label when left out) and source {type: MANUAL}. access lists who else may use it (empty: only you and admins). Tables that read from an outside source are set up in Settings > Tables. Fill it with data_table_row_add or a file import."
+    description: "Create an empty data table you fill by hand: name, description, columns (label, type TEXT, LONG_TEXT, NUMBER, CURRENCY, DATE, DATETIME, BOOLEAN, EMAIL, PHONE or URL; key is required: lowercase letters, digits and _, for example amount_due) and source {type: MANUAL}. access lists who else may use it (empty: only you and admins). Tables that read from an outside source are set up in Settings > Tables. Fill it with data_table_row_add or a file import."
   - route: GET /api/data-tables/providers
     include: false
     reason: Choices for the table setup screen only
@@ -277,6 +277,7 @@ routes:
     safety: destructive
     title: "Delete a data table"
     description: "Delete a data table. It is refused (table_in_use) while an agent or a workflow's SLA rules use it, and the answer says which. Look first with data_table_usage, tell the person, and send force true only when they still want it deleted. The deleted table is kept and can be brought back with data_table_restore. Only people who manage the table can."
+    recoverable: true
     confirm_summary: "Delete the table {table.name} with its {table.rowCount} rows. It is used by {usage.summary}. What uses it stops finding it. It can be brought back with data_table_restore."
     confirm_facts:
       - {as: table, route: "GET /api/data-tables/{id}"}
@@ -288,6 +289,9 @@ routes:
     safety: read
     title: "What uses a data table"
     description: "The agents that read or change the table, the workflows whose SLA rules come from it, and the agents allowed to change its rows. Forms do not link tables. Look at this before deleting a table. Only people who manage the table can."
+  - route: GET /api/data-tables/{id}/deleted
+    include: false
+    reason: One deleted table, read for the confirmation of data_table_restore
   - route: GET /api/data-tables/deleted
     include: true
     public: false
@@ -302,7 +306,9 @@ routes:
     safety: live
     title: "Bring back a deleted data table"
     description: "Bring a deleted data table back with all its rows. Only administrators and the table's creator can."
-    confirm_summary: "Bring back the deleted table {id} with all its rows. Forms, agents and workflows that use it find it again."
+    confirm_summary: "Bring back the deleted table {deleted.name} with its {deleted.rowCount} rows. Forms, agents and workflows that use it find it again."
+    confirm_facts:
+      - {as: deleted, route: "GET /api/data-tables/{id}/deleted"}
   - route: GET /api/data-tables/{id}/agents
     include: false
     reason: Which agents may change the table; shown on the agent's screen
@@ -385,3 +391,4 @@ routes:
     confirm_summary: "Reload the table {table.name} from its source now. Rows that came from the source are replaced by its current data."
     confirm_facts:
       - {as: table, route: "GET /api/data-tables/{id}"}
+    refuse_when: {fact: table, field: source.type, values: [MANUAL, SLA], message: "This table is filled by hand, so there is no outside source to reload it from."}

@@ -28,7 +28,7 @@ An administrator may switch toolsets off for the whole organization.
 ## Safety classes and confirmation
 - read, test (uses AI credits, stores nothing others see), draft: run at once.
 - draft_or_live, live_if: ask for confirmation only when the change would be live.
-- live, destructive: always ask. Destructive summaries start with "This cannot be undone."
+- live, destructive: always ask. Destructive summaries start with "This cannot be undone." unless the change can be undone (the summary then says how)
 When a tool answers \`needs_confirmation\`, show its \`summary\` to the person. Only if they agree, call the same tool
 again with the same input and \`confirm: "<confirm_token>"\`. Changing any input needs a new summary. Tokens expire
 after 10 minutes. Clients that support elicitation are asked directly and never see a token, unless the client closes the prompt without an answer (headless clients do): the token answer then comes back with \`prompt_dismissed\`, and you ask the person in the conversation.

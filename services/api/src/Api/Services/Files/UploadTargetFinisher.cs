@@ -282,14 +282,19 @@ public sealed class UploadTargetFinisher : IUploadTargetFinisher
             if (table is null)
                 return FinishResult.Refused(FilesOutcome.NotFound());
 
-            using var bytes = new MemoryStream();
-            await file.Content.CopyToAsync(bytes, ct);
+            // The table service reads and closes the stream it is given, so each call gets its own copy.
+            byte[] content;
+            using (var all = new MemoryStream())
+            {
+                await file.Content.CopyToAsync(all, ct);
+                content = all.ToArray();
+            }
 
             var mapping = ExplicitMapping(target);
             if (mapping is null)
             {
-                bytes.Position = 0;
-                var preview = await tables.PreviewFileAsync(bytes, file.FileName, sheet, ct);
+                await using var previewBytes = new MemoryStream(content, writable: false);
+                var preview = await tables.PreviewFileAsync(previewBytes, file.FileName, sheet, ct);
                 mapping = table.Columns
                     .Select(c => (Column: c, Field: preview.Fields.FirstOrDefault(f =>
                         string.Equals(f.Name.Trim(), c.Label.Trim(), StringComparison.OrdinalIgnoreCase)
@@ -304,8 +309,8 @@ public sealed class UploadTargetFinisher : IUploadTargetFinisher
                         + ". Pair them in target.mapping as [{column_key, source_field}]."));
             }
 
-            bytes.Position = 0;
-            var result = await tables.ImportFileAsync(caller.TenantId, user, tableId, bytes, file.FileName, sheet, mapping, mode, ct);
+            await using var importBytes = new MemoryStream(content, writable: false);
+            var result = await tables.ImportFileAsync(caller.TenantId, user, tableId, importBytes, file.FileName, sheet, mapping, mode, ct);
             if (result is null)
                 return FinishResult.Refused(FilesOutcome.NotFound());
             return FinishResult.Done(new Dictionary<string, object?>
