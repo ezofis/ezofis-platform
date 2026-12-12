@@ -217,6 +217,9 @@ const SignInForm = ({
     {},
   )
 
+  // Classic did not answer the lookup: its accounts may be missing from the list.
+  const [classicUnavailable, setClassicUnavailable] = useState(false)
+
   // === environment-based flags (computed in Vue) ===
   const origin =
     globalThis.window === undefined ? '' : globalThis.location.origin
@@ -622,6 +625,7 @@ const SignInForm = ({
         }
         resolvedTenantId = account.value
       } else if (directory.accounts.length > 1) {
+        setClassicUnavailable(Boolean(directory.classicUnavailable))
         await showAccountChooser(directory.accounts, sEmail, {
           provider: sType || 'Google',
         })
@@ -738,6 +742,7 @@ const SignInForm = ({
         }
 
         if (directory.accounts.length > 1) {
+          setClassicUnavailable(Boolean(directory.classicUnavailable))
           await showAccountChooser(directory.accounts, email, { password })
           return
         }
@@ -1024,6 +1029,7 @@ const SignInForm = ({
   }
 
   const handleBackToSignIn = () => {
+    setClassicUnavailable(false)
     setRequiredSignIn(null)
     setAccountPassword('')
     socialSignIns.current = {}
@@ -1331,6 +1337,26 @@ const SignInForm = ({
         )}
 
         {error && <Alert text={error} variant='primary' />}
+
+        {classicUnavailable ? (
+          <div className='space-y-3'>
+            <Alert
+              text={t`EZOFIS Classic didn't answer, so some of your accounts may be missing.`}
+              variant='primary'
+            />
+            <Button
+              className='w-full justify-center'
+              color='gray'
+              label={t`Try again`}
+              loading={loading}
+              variant='outline'
+              onClick={() => {
+                setSelectedTenantId(null)
+                void signIn()
+              }}
+            />
+          </div>
+        ) : null}
 
         {requiredSignIn ? (
           <div className='space-y-3'>

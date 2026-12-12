@@ -76,6 +76,22 @@ describe('classicRefusal', () => {
     )
   })
 
+  it.each([
+    ['does not answer', { isAxiosError: true }],
+    ['is down', { isAxiosError: true, response: { status: 503 } }],
+  ])('tells when Classic %s', async (_, failure) => {
+    request.mockRejectedValue(failure)
+    expect((await lookupLoginDirectories(payload)).classicRefusal).toBeTruthy()
+
+    getTenants.mockResolvedValueOnce({
+      data: { tenants: [{ name: 'A', tenantId: 'a' }] },
+      error: '',
+    })
+    const withV6 = await lookupLoginDirectories(payload)
+    expect(withV6.accounts).toHaveLength(1)
+    expect(withV6.classicUnavailable).toBe(true)
+  })
+
   it('is left out when Classic does not know the email', async () => {
     refuse(404)
     expect(
@@ -92,6 +108,7 @@ describe('classicRefusal', () => {
     const known = await lookupLoginDirectories(payload)
     expect(known.accounts).toHaveLength(1)
     expect(known.classicRefusal).toBeUndefined()
+    expect(known.classicUnavailable).toBe(false)
 
     getTenants.mockResolvedValueOnce({ data: null, error: 'down' })
     refuse(401, 'no')

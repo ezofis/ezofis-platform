@@ -24,6 +24,8 @@ export type DirectoryLookupResult = {
   accounts: DirectoryAccount[]
   /** Why Classic refused someone who has an account there and none in V6. */
   classicRefusal?: string
+  /** Classic did not answer (too slow or down), so its accounts may be missing from the list. */
+  classicUnavailable?: boolean
   error: string
 }
 
@@ -55,6 +57,13 @@ const asTenantRows = (value: unknown): Array<Record<string, unknown>> =>
     ? value.filter((row) => row && typeof row === 'object')
     : []
 
+const isClassicUnavailable = (
+  v5Result: PromiseSettledResult<ClassicLoginResult>,
+) =>
+  v5Result.status === 'rejected' ||
+  (Boolean(v5Result.value.error) &&
+    (v5Result.value.status === 0 || v5Result.value.status >= 500))
+
 const getClassicRefusal = (
   v6Result: PromiseSettledResult<TenantLookupResult>,
   v5Result: PromiseSettledResult<ClassicLoginResult>,
@@ -65,7 +74,10 @@ const getClassicRefusal = (
 
   const { error, status } = v5Result.value
   // 401 is Classic's answer for an account it knows, such as "You should login with Microsoft".
-  return status === 401 && error ? error : undefined
+  // No answer at all: "try again" is truer than V6's "No organizations found".
+  return (status === 401 || isClassicUnavailable(v5Result)) && error
+    ? error
+    : undefined
 }
 
 const collectDirectoryAccounts = (
@@ -126,7 +138,11 @@ const collectDirectoryAccounts = (
   }
 
   if (accounts.length > 0) {
-    return { accounts, error: '' }
+    return {
+      accounts,
+      classicUnavailable: isClassicUnavailable(v5Result),
+      error: '',
+    }
   }
 
   const v6Error = v6Result.status === 'fulfilled' ? v6Result.value.error : ''
