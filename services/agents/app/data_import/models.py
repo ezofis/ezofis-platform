@@ -16,6 +16,13 @@ class DataImportRequest(BaseModel):
     filepath: str
     conditionColumn: List[str] = Field(default_factory=list)
     userid: str
+    # "append" keeps the records already in the form; "replace" moves them to the Trash first.
+    importStrategy: str = "append"
+
+    @field_validator("importStrategy", mode="before")
+    @classmethod
+    def normalize_import_strategy(cls, value):
+        return "replace" if str(value or "").strip().lower() == "replace" else "append"
 
     @field_validator("tenantId", mode="before")
     @classmethod

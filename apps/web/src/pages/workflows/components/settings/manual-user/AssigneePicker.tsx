@@ -112,15 +112,7 @@ export default function AssigneePicker({
         )
       })}
 
-      {added.length === 0 && (
-        <div className='flex items-center gap-2 rounded-lg border border-red-6 bg-red-2 p-3 text-12 text-red-11'>
-          <Icon className='size-4 shrink-0' name='lucide:circle-alert' />
-          {isStart
-            ? t`Nobody can start this workflow yet. Add at least one way to pick who can.`
-            : t`Nobody gets this task yet. Add at least one way to pick a person.`}
-        </div>
-      )}
-
+      {/* Nobody yet: said once, in the panel's banner and the tab badge. */}
       {choosing && (
         <div className='animate-in fade-in slide-in-from-top-1 flex flex-col gap-2 rounded-xl border-[1.5px] border-primary-9 bg-primary-1 p-3 duration-200'>
           <div className='flex items-center'>
@@ -170,7 +162,7 @@ export default function AssigneePicker({
         </div>
       )}
 
-      <PlainWords>{summary}</PlainWords>
+      {added.length > 0 && <PlainWords>{summary}</PlainWords>}
     </div>
   )
 }

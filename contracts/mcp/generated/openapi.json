@@ -14150,6 +14150,12 @@
                   "instanceId": {
                     "type": "string"
                   },
+                  "importStrategy": {
+                    "type": "string"
+                  },
+                  "matchColumns": {
+                    "type": "string"
+                  },
                   "file": {
                     "type": "string",
                     "format": "binary"
@@ -14164,6 +14170,12 @@
                   "style": "form"
                 },
                 "instanceId": {
+                  "style": "form"
+                },
+                "importStrategy": {
+                  "style": "form"
+                },
+                "matchColumns": {
                   "style": "form"
                 },
                 "file": {

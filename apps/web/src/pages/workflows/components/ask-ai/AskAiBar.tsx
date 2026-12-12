@@ -102,7 +102,19 @@ export default function AskAiBar() {
   const stepFixes = useStepFixes()
   const workflowName = useWorkflowStore((s) => s.workflowName)
   const hasFolder = useWorkflowStore((s) => isFilledValue(s.folder))
-  const { close, isOpen, open, question } = useAskAiStore()
+  const { close, isOpen, open, question, view } = useAskAiStore()
+  const { autoMinimize, autoRestore, minimize, restore } = useAskAiStore()
+  // The add-step menu collapses the bar while it is open, and gives it back after.
+  const addMenuOpen = useWorkflowStore((s) => s.addMenu.isOpen)
+  const closeAddMenu = useWorkflowStore((s) => s.closeAddMenu)
+  useEffect(() => {
+    if (addMenuOpen) autoMinimize()
+    else autoRestore()
+  }, [addMenuOpen, autoMinimize, autoRestore])
+  const expand = () => {
+    if (addMenuOpen) closeAddMenu()
+    restore()
+  }
   const [draft, setDraft] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -309,8 +321,44 @@ export default function AskAiBar() {
         ? buildAnswer(turn.question)
         : thinking
 
+  // Collapsed: a small pill in the same spot; click it to open the bar again.
+  if (view === 'minimized')
+    return (
+      <div
+        className='pointer-events-none absolute inset-x-0 bottom-5 z-20 flex justify-center'
+        data-ask-ai-bar
+      >
+        <button
+          className='animate-in fade-in slide-in-from-bottom-2 pointer-events-auto flex h-10 items-center gap-2 rounded-full border border-wf-line bg-surface pr-3.5 pl-3 text-13 font-medium text-gray-12 shadow-lg transition-colors duration-200 hover:border-wf-brand hover:bg-wf-brand-tint active:scale-[0.98]'
+          title={t`Open EZOFIS AI`}
+          type='button'
+          onClick={expand}
+        >
+          <AiBrandIcon className='size-4.5' variant='outline-purple' />
+          {t`Ask EZOFIS AI`}
+          <Icon className='size-3.5 text-gray-9' name='lucide:chevron-up' />
+        </button>
+      </div>
+    )
+
   return (
-    <div className='pointer-events-none absolute inset-x-0 bottom-5 z-20 flex justify-center px-20'>
+    <div
+      className='pointer-events-none absolute inset-x-0 bottom-5 z-20 flex flex-col items-center px-20'
+      data-ask-ai-bar
+    >
+      {/* Drawer-style handle on the top edge: collapses the bar to a pill. */}
+      <button
+        aria-label={t`Minimise EZOFIS AI`}
+        className='group pointer-events-auto -mb-px flex h-5 w-12 items-center justify-center rounded-t-lg border border-b-0 border-wf-line bg-surface text-gray-8 transition-colors duration-150 hover:text-gray-12 active:scale-95'
+        title={t`Minimise`}
+        type='button'
+        onClick={minimize}
+      >
+        <Icon
+          className='size-3.5 transition-transform duration-150 group-hover:translate-y-px'
+          name='lucide:chevron-down'
+        />
+      </button>
       <div className='pointer-events-auto flex w-full max-w-[660px] flex-col overflow-hidden rounded-2xl border border-wf-line bg-surface shadow-lg'>
         {/* As in the design: answers sit above the input; the quick questions stay under it. */}
         {isOpen && turnCount > 0 && (
