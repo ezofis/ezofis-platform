@@ -27,19 +27,22 @@ public sealed partial class DataTableService : IDataTableService
     private readonly DataTableWebhookRegistry _webhooks;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly DataTableJobRunner _jobs;
+    private readonly SaaSApp.SharedKernel.Audit.IRequestVia? _via;
 
     public DataTableService(
         ITenantContext tenantContext,
         IConnectorOAuthService connectors,
         DataTableWebhookRegistry webhooks,
         IHttpClientFactory httpClientFactory,
-        DataTableJobRunner jobs)
+        DataTableJobRunner jobs,
+        SaaSApp.SharedKernel.Audit.IRequestVia? requestVia = null)
     {
         _tenantContext = tenantContext;
         _connectors = connectors;
         _webhooks = webhooks;
         _httpClientFactory = httpClientFactory;
         _jobs = jobs;
+        _via = requestVia;
     }
 
     // ── Webhooks ──────────────────────────────────────────────────────────────
@@ -303,7 +306,8 @@ public sealed partial class DataTableService : IDataTableService
                 ORDER BY {orderBy}
                 LIMIT @Limit OFFSET @Offset
             )
-            SELECT r.id, r.data::text, r.modified_at_utc, COALESCE(NULLIF(u."DisplayName", ''), u."Email"), page.total
+            SELECT r.id, r.data::text, r.modified_at_utc, COALESCE(NULLIF(u."DisplayName", ''), u."Email"), page.total,
+                   r.modified_agent, r.modified_via
             FROM page
             JOIN workflow.data_table_rows r ON r.table_id = @TableId AND r.id = page.id
             LEFT JOIN users."Users" u ON u."Id" = r.modified_by
@@ -326,7 +330,9 @@ public sealed partial class DataTableService : IDataTableService
                     reader.GetGuid(0),
                     ParseValues(reader.GetString(1)),
                     reader.GetDateTime(2),
-                    reader.IsDBNull(3) ? null : reader.GetString(3)));
+                    reader.IsDBNull(3) ? null : reader.GetString(3),
+                    ChangedBy(reader.IsDBNull(3) ? null : reader.GetString(3),
+                        reader.IsDBNull(5) ? null : reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6))));
             }
         }
 
@@ -361,17 +367,21 @@ public sealed partial class DataTableService : IDataTableService
         await EnsureStorageAsync(connection, id, cancellationToken);
         await using var tx = await connection.BeginTransactionAsync(cancellationToken);
         const string sql = """
-            INSERT INTO workflow.data_table_rows (id, table_id, data, created_by, created_at_utc, modified_by, modified_at_utc)
-            VALUES (@Id, @TableId, @Data, @UserId, now(), @UserId, now());
+            INSERT INTO workflow.data_table_rows (id, table_id, data, created_by, created_at_utc, modified_by, modified_at_utc, modified_via)
+            VALUES (@Id, @TableId, @Data, @UserId, now(), @UserId, now(), @Via);
             """;
+        var newJson = JsonSerializer.Serialize(data, JsonOptions);
         await using (var cmd = new NpgsqlCommand(sql, connection, tx))
         {
             cmd.Parameters.AddWithValue("@Id", rowId);
             cmd.Parameters.AddWithValue("@TableId", id);
-            cmd.Parameters.AddWithValue("@Data", NpgsqlDbType.Jsonb, JsonSerializer.Serialize(data, JsonOptions));
+            cmd.Parameters.AddWithValue("@Data", NpgsqlDbType.Jsonb, newJson);
             cmd.Parameters.AddWithValue("@UserId", caller.UserId);
+            cmd.Parameters.Add(new NpgsqlParameter("@Via", NpgsqlDbType.Varchar) { Value = (object?)ViaText ?? DBNull.Value });
             await cmd.ExecuteNonQueryAsync(cancellationToken);
         }
+
+        await LogChangeAsync(connection, tx, id, rowId, "add", caller.UserId, null, null, ViaText, null, newJson, null, null, cancellationToken);
 
         await TouchTableAsync(connection, id, caller.UserId, 1, cancellationToken, tx);
         await tx.CommitAsync(cancellationToken);
@@ -391,22 +401,37 @@ public sealed partial class DataTableService : IDataTableService
                 : "You don't have permission to edit rows in this table.");
 
         var data = NormalizeRow(table.Columns, values);
+        var newJson = JsonSerializer.Serialize(data, JsonOptions);
+        await using var tx = await connection.BeginTransactionAsync(cancellationToken);
+        string? oldJson;
+        await using (var read = new NpgsqlCommand(
+            "SELECT data::text FROM workflow.data_table_rows WHERE id = @RowId AND table_id = @TableId FOR UPDATE;", connection, tx))
+        {
+            read.Parameters.AddWithValue("@RowId", rowId);
+            read.Parameters.AddWithValue("@TableId", id);
+            oldJson = await read.ExecuteScalarAsync(cancellationToken) as string;
+        }
+
+        if (oldJson is null)
+            return null;
         const string sql = """
             UPDATE workflow.data_table_rows
-            SET data = @Data, modified_by = @UserId, modified_at_utc = now()
+            SET data = @Data, modified_by = @UserId, modified_agent = NULL, modified_via = @Via, modified_at_utc = now()
             WHERE id = @RowId AND table_id = @TableId;
             """;
-        await using (var cmd = new NpgsqlCommand(sql, connection))
+        await using (var cmd = new NpgsqlCommand(sql, connection, tx))
         {
             cmd.Parameters.AddWithValue("@RowId", rowId);
             cmd.Parameters.AddWithValue("@TableId", id);
-            cmd.Parameters.AddWithValue("@Data", NpgsqlDbType.Jsonb, JsonSerializer.Serialize(data, JsonOptions));
+            cmd.Parameters.AddWithValue("@Data", NpgsqlDbType.Jsonb, newJson);
             cmd.Parameters.AddWithValue("@UserId", caller.UserId);
-            if (await cmd.ExecuteNonQueryAsync(cancellationToken) == 0)
-                return null;
+            cmd.Parameters.Add(new NpgsqlParameter("@Via", NpgsqlDbType.Varchar) { Value = (object?)ViaText ?? DBNull.Value });
+            await cmd.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        await TouchTableAsync(connection, id, caller.UserId, 0, cancellationToken);
+        await LogChangeAsync(connection, tx, id, rowId, "update", caller.UserId, null, null, ViaText, oldJson, newJson, null, null, cancellationToken);
+        await TouchTableAsync(connection, id, caller.UserId, 0, cancellationToken, tx);
+        await tx.CommitAsync(cancellationToken);
         return new DataTableRowDto(rowId, data, DateTime.UtcNow, null);
     }
 
@@ -424,15 +449,20 @@ public sealed partial class DataTableService : IDataTableService
         if (rowIds.Count == 0)
             return true;
 
-        const string sql = "DELETE FROM workflow.data_table_rows WHERE table_id = @TableId AND id = ANY(@Ids);";
+        const string sql = "DELETE FROM workflow.data_table_rows WHERE table_id = @TableId AND id = ANY(@Ids) RETURNING id, data::text;";
         await using var tx = await connection.BeginTransactionAsync(cancellationToken);
-        int deleted;
+        var removed = new List<(Guid Id, string Data)>();
         await using (var cmd = new NpgsqlCommand(sql, connection, tx))
         {
             cmd.Parameters.AddWithValue("@TableId", id);
             cmd.Parameters.AddWithValue("@Ids", rowIds.ToArray());
-            deleted = await cmd.ExecuteNonQueryAsync(cancellationToken);
+            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+                removed.Add((reader.GetGuid(0), reader.GetString(1)));
         }
+
+        var deleted = removed.Count;
+        await LogDeletedRowsAsync(connection, tx, id, caller.UserId, ViaText, removed, cancellationToken);
 
         await TouchTableAsync(connection, id, caller.UserId, -deleted, cancellationToken, tx);
         await tx.CommitAsync(cancellationToken);

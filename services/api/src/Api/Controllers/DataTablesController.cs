@@ -215,6 +215,22 @@ public sealed class DataTablesController : ControllerBase
             ? NoContent()
             : NotFound());
 
+    /// <summary>The table's change log: who changed rows (a person, an agent or the system), how (web or MCP) and the old and new values.</summary>
+    [HttpGet("{id:guid}/changes")]
+    [ProducesResponseType(typeof(DataTableChangePageDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> ListChanges(
+        Guid id, [FromQuery] int page = 1, [FromQuery] int pageSize = 50, CancellationToken cancellationToken = default) =>
+        Run(async () => OkOrNotFound(await _tables.ListChangesAsync(RequireTenantId(), Caller(), id, null, page, pageSize, cancellationToken)));
+
+    /// <summary>The history of one row, also after the row was deleted.</summary>
+    [HttpGet("{id:guid}/rows/{rowId:guid}/history")]
+    [ProducesResponseType(typeof(DataTableChangePageDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> RowHistory(
+        Guid id, Guid rowId, [FromQuery] int page = 1, [FromQuery] int pageSize = 50, CancellationToken cancellationToken = default) =>
+        Run(async () => OkOrNotFound(await _tables.ListChangesAsync(RequireTenantId(), Caller(), id, rowId, page, pageSize, cancellationToken)));
+
     /// <summary>The agents allowed to add and update this table's rows. For people who manage the table.</summary>
     [HttpGet("{id:guid}/agents")]
     [ProducesResponseType(typeof(IReadOnlyList<string>), StatusCodes.Status200OK)]

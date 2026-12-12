@@ -19,6 +19,12 @@ describe('tools that keep up with the web app', () => {
     h.api.on(`GET /api/data-tables/${TABLE}`, () => ({ body: { name: 'Vendors' } }));
     h.api.on(`POST /api/data-tables/${TABLE}/rows`, () => ({ body: { id: ROW } }));
     h.api.on(`POST /api/data-tables/${TABLE}/rows/delete`, () => ({ status: 204 }));
+    h.api.on(`GET /api/data-tables/${TABLE}/changes`, () => ({
+      body: { items: [{ action: 'update', changedBy: 'Ana via MCP (Claude, key …6515)' }], total: 1, page: 1, pageSize: 50 },
+    }));
+    h.api.on(`GET /api/data-tables/${TABLE}/rows/${ROW}/history`, () => ({
+      body: { items: [{ action: 'add', changedBy: 'Agent price-updater' }], total: 1, page: 1, pageSize: 50 },
+    }));
   });
   afterEach(async () => {
     await h.stop();
@@ -53,5 +59,14 @@ describe('tools that keep up with the web app', () => {
     expect(asked['needs_confirmation']).toBe(true);
     expect(asked['summary']).toContain(ROW);
     expect(h.api.calls(`POST /api/data-tables/${TABLE}/rows/delete`)).toHaveLength(0);
+  });
+
+  it('reads who changed a table and a row, without asking', async () => {
+    const changes = await call('data_table_changes', { id: TABLE });
+    expect(changes['needs_confirmation']).toBeUndefined();
+    expect(JSON.stringify(changes)).toContain('via MCP');
+    const history = await call('data_table_row_history', { id: TABLE, rowId: ROW });
+    expect(JSON.stringify(history)).toContain('Agent price-updater');
+    expect(h.api.calls(`GET /api/data-tables/${TABLE}/rows/${ROW}/history`)).toHaveLength(1);
   });
 });

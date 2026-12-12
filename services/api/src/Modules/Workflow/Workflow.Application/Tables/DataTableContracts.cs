@@ -36,6 +36,9 @@ public interface IDataTableService
 
     Task<bool> DeleteRowsAsync(Guid tenantId, DataTableCaller caller, Guid id, IReadOnlyList<Guid> rowIds, CancellationToken cancellationToken = default);
 
+    /// <summary>The table's change log, newest first; with <paramref name="rowId"/>, the history of one row (also after it was deleted). Null when the table does not exist.</summary>
+    Task<DataTableChangePageDto?> ListChangesAsync(Guid tenantId, DataTableCaller caller, Guid id, Guid? rowId, int page, int pageSize, CancellationToken cancellationToken = default);
+
     /// <summary>Agents (slugs) allowed to add and update rows. Null when the table does not exist; managers only.</summary>
     Task<IReadOnlyList<string>?> ListAgentWritersAsync(Guid tenantId, DataTableCaller caller, Guid id, CancellationToken cancellationToken = default);
 
@@ -319,7 +322,25 @@ public sealed record DataTableRowDto(
     Guid Id,
     IReadOnlyDictionary<string, object?> Values,
     DateTime ModifiedAtUtc,
-    string? ModifiedByName);
+    string? ModifiedByName,
+    string? ChangedBy = null);
+
+/// <summary>One entry of a table's change log. ChangedBy reads like "Ana Lopez via MCP (Claude, key …a1b2)" or "Agent price-updater".</summary>
+public sealed record DataTableChangeDto(
+    Guid Id,
+    DateTime AtUtc,
+    string Action,
+    Guid? RowId,
+    string ChangedBy,
+    string? Agent,
+    string? RunId,
+    string? Via,
+    IReadOnlyDictionary<string, object?>? OldValues,
+    IReadOnlyDictionary<string, object?>? NewValues,
+    int? RowCount,
+    string? Note);
+
+public sealed record DataTableChangePageDto(IReadOnlyList<DataTableChangeDto> Items, int Total, int Page, int PageSize);
 
 public sealed record DataTableRowPageDto(IReadOnlyList<DataTableRowDto> Items, int Total, int Page, int PageSize);
 

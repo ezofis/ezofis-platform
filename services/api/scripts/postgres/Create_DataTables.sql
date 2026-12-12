@@ -111,6 +111,37 @@ BEGIN
     END IF;
 END $rows$;
 
+-- Who last changed a row: an agent, or the channel (MCP) a person used. The change log below keeps the history.
+DO $who$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_schema = 'workflow' AND table_name = 'data_table_rows' AND column_name = 'modified_via') THEN
+        ALTER TABLE workflow.data_table_rows
+            ADD COLUMN modified_agent varchar(80) NULL,
+            ADD COLUMN modified_via varchar(160) NULL;
+    END IF;
+END $who$;
+
+-- Every change to a table's rows: who (person, agent or the system), how (web or MCP), and the old and new values.
+-- Imports and syncs are one entry each, with the number of rows.
+CREATE TABLE IF NOT EXISTS workflow.data_table_changes (
+    id uuid NOT NULL CONSTRAINT pk_data_table_changes PRIMARY KEY,
+    table_id uuid NOT NULL REFERENCES workflow.data_tables(id) ON DELETE CASCADE,
+    row_id uuid NULL,
+    at_utc timestamptz NOT NULL DEFAULT now(),
+    action varchar(8) NOT NULL,
+    user_id uuid NULL,
+    agent varchar(80) NULL,
+    run_id varchar(80) NULL,
+    via varchar(160) NULL,
+    old_data jsonb NULL,
+    new_data jsonb NULL,
+    row_count integer NULL,
+    note text NULL
+);
+CREATE INDEX IF NOT EXISTS ix_data_table_changes_table ON workflow.data_table_changes (table_id, at_utc DESC);
+CREATE INDEX IF NOT EXISTS ix_data_table_changes_row ON workflow.data_table_changes (table_id, row_id, at_utc DESC) WHERE row_id IS NOT NULL;
+
 -- The last import or sync of a table: how far it got and whether it finished.
 CREATE TABLE IF NOT EXISTS workflow.data_table_jobs (
     table_id uuid NOT NULL CONSTRAINT pk_data_table_jobs PRIMARY KEY REFERENCES workflow.data_tables(id) ON DELETE CASCADE,

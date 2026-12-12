@@ -190,11 +190,11 @@ public sealed partial class DataTableService
         await using (var save = new NpgsqlCommand(
             adding
                 ? """
-                  INSERT INTO workflow.data_table_rows (id, table_id, data, created_at_utc, modified_at_utc)
-                  VALUES (@Id, @TableId, @Data, now(), now());
+                  INSERT INTO workflow.data_table_rows (id, table_id, data, created_at_utc, modified_at_utc, modified_agent)
+                  VALUES (@Id, @TableId, @Data, now(), now(), @Agent);
                   """
                 : """
-                  UPDATE workflow.data_table_rows SET data = @Data, modified_by = NULL, modified_at_utc = now()
+                  UPDATE workflow.data_table_rows SET data = @Data, modified_by = NULL, modified_agent = @Agent, modified_via = NULL, modified_at_utc = now()
                   WHERE id = @Id AND table_id = @TableId;
                   """,
             connection, tx))
@@ -202,6 +202,7 @@ public sealed partial class DataTableService
             save.Parameters.AddWithValue("@Id", rowId);
             save.Parameters.AddWithValue("@TableId", tableId);
             save.Parameters.AddWithValue("@Data", NpgsqlDbType.Jsonb, data);
+            save.Parameters.AddWithValue("@Agent", agent);
             await save.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -235,6 +236,11 @@ public sealed partial class DataTableService
         cmd.Parameters.AddWithValue("@Applied", write.Reason is null);
         cmd.Parameters.Add(new NpgsqlParameter("@Reason", NpgsqlDbType.Text) { Value = (object?)write.Reason ?? DBNull.Value });
         await cmd.ExecuteNonQueryAsync(cancellationToken);
+
+        // The table's own change log shows only what was saved.
+        if (write.Reason is null)
+            await LogChangeAsync(connection, tx, tableId, write.RowId, change.Action == "add" ? "add" : "update", null, agent, runId,
+                null, write.Old, write.New, null, null, cancellationToken);
     }
 
     private static DataTableAgentResult Result(DataTableAgentChange change, string tableName, string? reason) =>

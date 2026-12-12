@@ -860,7 +860,7 @@ export default function TableEntriesGrid({
                     ) : null}
                     {hasModifiedBy ? (
                       <td className={cn(cellClass, 'max-w-40 truncate px-4')}>
-                        {row ? row.modifiedByName || '-' : ''}
+                        {row ? row.changedBy || row.modifiedByName || '-' : ''}
                       </td>
                     ) : null}
                     {hasRowActions ? (

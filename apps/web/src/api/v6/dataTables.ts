@@ -56,6 +56,28 @@ export type DataTableAccess = {
   principalType: DataTablePrincipalType
 }
 
+export type DataTableChange = {
+  action: 'add' | 'delete' | 'import' | 'sync' | 'update'
+  agent: null | string
+  atUtc: string
+  changedBy: string
+  id: string
+  newValues: null | Record<string, DataTableRowValue>
+  note: null | string
+  oldValues: null | Record<string, DataTableRowValue>
+  rowCount: null | number
+  rowId: null | string
+  runId: null | string
+  via: null | string
+}
+
+export type DataTableChangePage = {
+  items: DataTableChange[]
+  page: number
+  pageSize: number
+  total: number
+}
+
 export type DataTableColumn = {
   /** TABLE columns: the inner columns of each nested row (their sourceField is a nested record field). */
   columns?: DataTableColumn[] | null
@@ -110,6 +132,8 @@ export type DataTablePermissions = {
 export type DataTablePrincipalType = 'GROUP' | 'USER'
 
 export type DataTableRow = {
+  /** Who changed the row last and how, e.g. "Ana via MCP (Claude, key …a1b2)" or "Agent price-updater". */
+  changedBy?: null | string
   id: string
   modifiedAtUtc: string
   modifiedByName: null | string
@@ -419,6 +443,22 @@ export const listDataTableRows = (id: string, query: DataTableRowQuery) =>
   request<DataTableRowPage>(
     { method: 'GET', params: query, url: `${BASE_URL}/${id}/rows` },
     'Could not load rows.',
+  )
+
+/** The table's change log, or the history of one row when rowId is given. */
+export const listDataTableChanges = (
+  id: string,
+  query: { page: number; pageSize: number; rowId?: string },
+) =>
+  request<DataTableChangePage>(
+    {
+      method: 'GET',
+      params: { page: query.page, pageSize: query.pageSize },
+      url: query.rowId
+        ? `${BASE_URL}/${id}/rows/${query.rowId}/history`
+        : `${BASE_URL}/${id}/changes`,
+    },
+    'Could not load the history.',
   )
 
 export const addDataTableRow = (

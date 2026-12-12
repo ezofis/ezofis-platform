@@ -90,6 +90,7 @@ public sealed partial class DataTableService
         var run = await RunJobAsync(tenantId, id, caller.UserId, "IMPORT", JobWait,
             async (service, job, own) =>
             {
+                job.Replace = mode == DataTableImportModes.Replace;
                 await using var data = await open(service);
                 try
                 {
