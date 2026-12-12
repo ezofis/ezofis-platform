@@ -10,7 +10,7 @@ import { StrictMode } from 'react'
 import ReactDOM from 'react-dom/client'
 import '@/lib/web-vitals/report'
 import Toasts from '@/components/base/toast/Toasts'
-import { redirectClassicSessionIfNeeded } from '@/lib/classic-gateway'
+import { redirectToClassicIfNeeded } from '@/lib/classic-gateway'
 import theme from '@/lib/mantine/theme'
 import { posthog } from '@/lib/posthog'
 import TanstackQueryProvider from '@/lib/tanstack-query/Provider.tsx'
@@ -68,8 +68,8 @@ const msalInstance = new PublicClientApplication({
 
 const rootElement = document.getElementById('app')
 
-// Signed in to Classic only and opening the root or an old Classic link: go to Classic instead of rendering V6.
-const leavingForClassic = redirectClassicSessionIfNeeded()
+// A public Classic link, or someone signed in to Classic only: go to Classic instead of rendering V6.
+const leavingForClassic = redirectToClassicIfNeeded()
 
 if (rootElement && !rootElement.innerHTML && !leavingForClassic) {
   const root = ReactDOM.createRoot(rootElement)
