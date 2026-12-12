@@ -1,16 +1,16 @@
 import axios from 'axios'
-import { getV5ApiBaseUrl } from '@/lib/classic-gateway'
+import { getV5ApiBaseUrl, isClassicIdentity } from '@/lib/classic-gateway'
 
 // The first lookup runs for every sign-in, V6 users included, so a slow Classic must not hold them up for long.
 // Once someone has chosen a Classic account there is nothing else to fall back to, so wait for it.
 const LOOKUP_TIMEOUT_MS = 10_000
 const ACCOUNT_TIMEOUT_MS = 30_000
 
-const getClient = (tenantId?: number | string) =>
+const getClient = (chosenAccount: boolean) =>
   axios.create({
     baseURL: getV5ApiBaseUrl(),
     headers: { 'Content-Type': 'application/json' },
-    timeout: tenantId ? ACCOUNT_TIMEOUT_MS : LOOKUP_TIMEOUT_MS,
+    timeout: chosenAccount ? ACCOUNT_TIMEOUT_MS : LOOKUP_TIMEOUT_MS,
   })
 
 const decodeBase64Json = (data: unknown) => {
@@ -48,9 +48,125 @@ export type ClassicLoginResult = {
   status: number
 }
 
+/** Classic took the password and waits for a code: 1 email, 2 text message, 3 authenticator app. */
+export type ClassicMfaChallenge = {
+  /** The address or mobile number the code belongs to. */
+  destination: string
+  method: 'authenticator' | 'email' | 'setup' | 'sms'
+  /** First use of the authenticator app: the otpauth URI to scan. */
+  setupQrCodeUri: string
+}
+
+export const toClassicMfaChallenge = async (
+  data: unknown,
+  email: string,
+  tenantId?: number | string,
+): Promise<{ challenge: ClassicMfaChallenge | null; error: string }> => {
+  const record = (data || {}) as {
+    mfa?: number
+    mfaqruri?: string
+    tenantId?: number | string
+    value?: string
+  }
+  const destination = String(record.value || '')
+
+  if (record.mfa === 1 || record.mfa === 2) {
+    return {
+      challenge: {
+        destination: destination || (record.mfa === 1 ? email : ''),
+        method: record.mfa === 1 ? 'email' : 'sms',
+        setupQrCodeUri: '',
+      },
+      error: '',
+    }
+  }
+
+  const challenge: ClassicMfaChallenge = {
+    destination: destination || email,
+    method: 'authenticator',
+    setupQrCodeUri: '',
+  }
+  // Classic sends mfaqruri once the app is linked. Without it, the app has to be set up now.
+  if (record.mfaqruri) return { challenge, error: '' }
+
+  const accountId = tenantId || record.tenantId
+  try {
+    const { data: setup } = await getClient(true)({
+      data: JSON.stringify({ email: challenge.destination }),
+      headers: {
+        Token: accountId
+          ? `tenantId ${accountId}`
+          : `email ${challenge.destination}`,
+      },
+      method: 'POST',
+      url: '/authenticate/setupAuthenticator',
+    })
+    const setupQrCodeUri = String(
+      (setup as { qrCodeUri?: string } | null)?.qrCodeUri || '',
+    )
+    if (setupQrCodeUri) {
+      return {
+        challenge: { ...challenge, method: 'setup', setupQrCodeUri },
+        error: '',
+      }
+    }
+  } catch (e) {
+    console.error(e)
+  }
+  return { challenge: null, error: 'error in setup authenticator' }
+}
+
+/** Checks the code and returns the Classic identity. */
+export const verifyClassicMfa = async (
+  payload: {
+    challenge: ClassicMfaChallenge
+    code: string
+    email: string
+    password: string
+  },
+  tenantId?: number | string,
+): Promise<{ data: unknown; error: string }> => {
+  const { challenge, code, password } = payload
+  const isSms = challenge.method === 'sms'
+  // Classic checks the code against the address it sent back, which differs from a typed username.
+  const email = isSms ? payload.email : challenge.destination || payload.email
+
+  try {
+    const { data } = await getClient(true)({
+      data: JSON.stringify({
+        email,
+        loggedFrom: 'WEB',
+        mobile: isSms ? challenge.destination : '',
+        otp: code,
+        password,
+      }),
+      headers: {
+        Token: tenantId ? `tenantId ${tenantId}` : `email ${email}`,
+      },
+      method: 'POST',
+      url: '/authenticate/validateOTP',
+    })
+    const identity = decodeBase64Json(data)
+    return isClassicIdentity(identity)
+      ? { data: identity, error: '' }
+      : { data: null, error: 'error logging in' }
+  } catch (e) {
+    const response = axios.isAxiosError(e) ? e.response : undefined
+    return {
+      data: null,
+      error: asErrorMessage(
+        response?.data,
+        getFallbackMessage(response?.status),
+      ),
+    }
+  }
+}
+
 export const loginClassic = async (
   payload: {
     email: string
+    /** Email a code instead of asking for the authenticator app (Classic's name for it). */
+    isResetPWD?: boolean
     loggedFrom?: string
     password: string
     portalId?: string
@@ -65,11 +181,12 @@ export const loginClassic = async (
   }
 
   try {
-    const { data, status } = await getClient(tenantId)({
+    const { data, status } = await getClient(Boolean(tenantId))({
       data: JSON.stringify({
         email: payload.email,
         loggedFrom: payload.loggedFrom || 'WEB',
         password: payload.password,
+        ...(payload.isResetPWD ? { isResetPWD: true } : {}),
         ...(payload.portalId ? { portalId: payload.portalId } : {}),
       }),
       headers: {
@@ -127,7 +244,7 @@ export const socialLoginClassic = async (
   }
 
   try {
-    const { data, status } = await getClient(tenantId)({
+    const { data, status } = await getClient(Boolean(tenantId))({
       data: JSON.stringify({
         email: payload.email,
         loggedFrom: payload.loggedFrom || 'WEB',

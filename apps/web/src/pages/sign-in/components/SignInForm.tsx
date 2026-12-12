@@ -8,7 +8,11 @@ import { motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 import type { TwoFactorChallenge } from '@/api/v6/auth'
 import apiRouter from '@/api/apiRouter'
-import { loginClassic, socialLoginClassic } from '@/api/v5/classicAuth'
+import {
+  loginClassic,
+  socialLoginClassic,
+  toClassicMfaChallenge,
+} from '@/api/v5/classicAuth'
 import {
   type DirectoryLookupResult,
   lookupLoginDirectories,
@@ -47,6 +51,9 @@ import cn from '@/utils/cn'
 import { setToLocalStorage } from '@/utils/local-storage'
 import { resolveAuthPath, useIsWhiteLabel } from '@/utils/whiteLabel'
 import { redirectAfterLogin } from '../utils/redirectAfterLogin'
+import ClassicTwoFactorStep, {
+  type ClassicMfaSignIn,
+} from './ClassicTwoFactorStep'
 import TwoFactorSignInStep from './TwoFactorSignInStep'
 
 export type SignedInIdentity = {
@@ -101,6 +108,8 @@ type TenantOption = {
   email: string
   id: number | string
   label: string
+  /** Classic's reply when it waits for a code. */
+  mfaReply?: unknown
   /** A sign-up for this email that was started but not activated yet. Choosing it resumes that sign-up. */
   pendingSignup?: PendingSignupDetails
   product?: 'v5' | 'v6'
@@ -186,6 +195,9 @@ const SignInForm = ({
     tenantId?: number | string
   }>(null)
 
+  // The same step for a Classic (V5) account.
+  const [classicMfa, setClassicMfa] = useState<ClassicMfaSignIn | null>(null)
+
   // === environment-based flags (computed in Vue) ===
   const origin =
     globalThis.window === undefined ? '' : globalThis.location.origin
@@ -250,17 +262,6 @@ const SignInForm = ({
     }
     return errorMsg
   }
-
-  const formatClassicRefusal = ({
-    message,
-    mfa,
-  }: {
-    message: string
-    mfa: boolean
-  }) =>
-    mfa
-      ? t`This account needs a verification code, which this sign-in page doesn't support yet. Please contact support.`
-      : formatAuthErrorMessage(message) || t`Unable to sign in`
 
   // === navigation after successful login ===
   const handleLoggedNavigation = async () => {
@@ -348,6 +349,25 @@ const SignInForm = ({
       account.email || social?.email || socialEmail || email,
     )
 
+    const startMfa = async (reply: unknown) => {
+      const { challenge, error: mfaError } = await toClassicMfaChallenge(
+        reply,
+        classicEmail,
+        tenantId,
+      )
+      if (!challenge) {
+        setError(mfaError || t`Unable to sign in`)
+        return
+      }
+      setShowTenantListModal(false)
+      setClassicMfa({ challenge, email: classicEmail, password, tenantId })
+    }
+
+    if (account.mfaReply) {
+      await startMfa(account.mfaReply)
+      return
+    }
+
     const { data, error, mfa } = isSocial
       ? await socialLoginClassic(
           {
@@ -358,8 +378,13 @@ const SignInForm = ({
         )
       : await loginClassic({ email: classicEmail, password }, tenantId)
 
-    if (mfa || error || !data) {
-      setError(formatClassicRefusal({ message: error, mfa }))
+    if (mfa) {
+      await startMfa(data)
+      return
+    }
+
+    if (error || !data) {
+      setError(formatAuthErrorMessage(error) || t`Unable to sign in`)
       return
     }
 
@@ -508,11 +533,7 @@ const SignInForm = ({
 
     if (error) {
       if (await resumeSignup(sEmail, { provider: sType || 'Google' })) return
-      setError(
-        classicRefusal
-          ? formatClassicRefusal(classicRefusal)
-          : formatAuthErrorMessage(error),
-      )
+      setError(formatAuthErrorMessage(classicRefusal || error))
       setLoading(false)
       setShowTenantListModal(false)
       return
@@ -629,11 +650,7 @@ const SignInForm = ({
         if (await resumeSignup(email, { password })) return
         setLoading(false)
         setShowTenantListModal(false)
-        setError(
-          classicRefusal
-            ? formatClassicRefusal(classicRefusal)
-            : formatAuthErrorMessage(error),
-        )
+        setError(formatAuthErrorMessage(classicRefusal || error))
         return
       }
 
@@ -874,6 +891,20 @@ const SignInForm = ({
           ? 'APP'
           : 'EZOFIS'
     welcomeDescription = t`Hi, Welcome back to ${appName}`
+  }
+
+  if (classicMfa) {
+    return (
+      <ClassicTwoFactorStep
+        signIn={classicMfa}
+        onBack={() => {
+          setClassicMfa(null)
+          setPassword('')
+          handleBackToSignIn()
+        }}
+        onSignedIn={enterClassicFromIdentity}
+      />
+    )
   }
 
   if (twoFactor) {

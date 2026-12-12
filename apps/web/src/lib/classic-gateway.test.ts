@@ -101,10 +101,25 @@ describe('getClassicRedirectTarget', () => {
     '/workflows/builder/12',
     '/workflows/7/3/12',
     '/portals/7/1',
-    '/portals/builder/5',
+    '/acme',
   ])('keeps %s on V6 for V6 and signed-out users', (path) => {
     expect(getClassicRedirectTarget(at(path), null)).toBeNull()
     expect(getClassicRedirectTarget(at(path), v6Identity)).toBeNull()
+  })
+
+  it.each([
+    ['/repositories/browse', '/sign-in'],
+    ['/users/browse', '/sign-in'],
+    ['/Account', '/sign-in'],
+    ['/portals/browse', '/sign-in'],
+    ['/portals/builder/5', '/sign-in'],
+    ['/signUp', '/sign-up'],
+  ])('sends a signed-out visitor from %s to %s', (path, target) => {
+    expect(getClassicRedirectTarget(at(path), null)).toBe(target)
+    expect(getClassicRedirectTarget(at(path), v6Identity)).toBeNull()
+    expect(getClassicRedirectTarget(at(path), classicIdentity)).toBe(
+      `/v5${path}`,
+    )
   })
 
   it('opens the Classic portal builder only for a Classic session', () => {
