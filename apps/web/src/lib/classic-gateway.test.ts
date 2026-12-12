@@ -73,4 +73,46 @@ describe('getClassicRedirectTarget', () => {
       }),
     ).toBeNull()
   })
+
+  it.each([
+    '/form/7/12',
+    '/form/entries/7/12/3',
+    '/mobileUpload/7/3/abc-1',
+    '/mobileupload/7/3/abc-1',
+    '/workflows/7/3/12/90',
+    '/workflows/history/7/3/12/90',
+    '/workflows/preview/7/3/12/90',
+    '/workflows/tanker',
+    '/workflows/verifier/',
+  ])('sends the public Classic page %s to Classic for everyone', (path) => {
+    for (const identity of [null, classicIdentity, v6Identity]) {
+      expect(getClassicRedirectTarget(at(path, '?a=1', '#b'), identity)).toBe(
+        `/v5${path}?a=1#b`,
+      )
+    }
+  })
+
+  it.each([
+    '/',
+    '/form-builder/12',
+    '/forms/12/entries',
+    '/workflows',
+    '/workflows/inbox/12',
+    '/workflows/builder/12',
+    '/workflows/7/3/12',
+    '/portals/7/1',
+    '/portals/builder/5',
+  ])('keeps %s on V6 for V6 and signed-out users', (path) => {
+    expect(getClassicRedirectTarget(at(path), null)).toBeNull()
+    expect(getClassicRedirectTarget(at(path), v6Identity)).toBeNull()
+  })
+
+  it('opens the Classic portal builder only for a Classic session', () => {
+    expect(
+      getClassicRedirectTarget(at('/portals/builder/5'), classicIdentity),
+    ).toBe('/v5/portals/builder/5')
+    expect(
+      getClassicRedirectTarget(at('/portals/7/1'), classicIdentity),
+    ).toBeNull()
+  })
 })

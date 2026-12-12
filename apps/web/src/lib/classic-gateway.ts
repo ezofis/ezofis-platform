@@ -193,17 +193,32 @@ const CLASSIC_ROUTE_ROOTS = new Set([
   'workspaces',
 ])
 
+// Classic pages that open without signing in (the route guard in V5's src/router/index.js): public forms, phone uploads
+// from a QR code and external requests. V6 has no page at these addresses. Like Classic's router, case does not matter.
+const CLASSIC_PUBLIC_ROUTES = [
+  /^\/form\/[^/]+\/[^/]+\/?$/i,
+  /^\/form\/entries\/[^/]+\/[^/]+\/[^/]+\/?$/i,
+  /^\/mobileUpload\/[^/]+\/[^/]+\/[^/]+\/?$/i,
+  /^\/workflows\/(?:(?:history|preview)\/)?[^/]+\/[^/]+\/[^/]+\/[^/]+\/?$/i,
+  /^\/workflows\/(?:tanker|verifier)\/?$/i,
+]
+
+export const isClassicPublicPath = (pathname: string) =>
+  CLASSIC_PUBLIC_ROUTES.some((route) => route.test(pathname))
+
+// Classic's portal builder. V6 would read /portals/builder/5 as portal 5 of a tenant called "builder".
+const CLASSIC_PORTAL_BUILDER = /^\/portals\/builder(?:\/[^/]+)?\/?$/i
+
 /**
- * Where a page load should go instead of V6, for someone signed in to Classic only (Classic identity saved, no V6
- * identity): the site root and Classic's own routes move under the Classic path, keeping query and hash, so old Classic
- * links keep working once app.ezofis.com serves V6. Everyone else, and every V6 public page, gets null.
+ * Where a page load should go instead of V6, so old Classic links keep working once app.ezofis.com serves V6. Classic's
+ * public pages go to the Classic path for everyone, signed in or not. The site root and Classic's other routes go there
+ * only for someone signed in to Classic only (Classic identity saved, no V6 identity). Query and hash are kept.
+ * Everything else, and every V6 public page, gets null.
  */
 export const getClassicRedirectTarget = (
   location: Pick<Location, 'hash' | 'pathname' | 'search'>,
   identity: unknown,
 ) => {
-  if (!isClassicIdentity(identity)) return null
-
   const classicPath = getClassicPath()
   const { hash, pathname, search } = location
   if (
@@ -215,21 +230,23 @@ export const getClassicRedirectTarget = (
     return null
   }
 
-  const root = pathname.split('/')[1] || ''
-  if (root && !CLASSIC_ROUTE_ROOTS.has(root)) return null
+  const target = `${classicPath}${pathname}${search}${hash}`
+  if (isClassicPublicPath(pathname)) return target
+  if (!isClassicIdentity(identity)) return null
+  if (CLASSIC_PORTAL_BUILDER.test(pathname)) return target
 
-  return `${classicPath}${pathname}${search}${hash}`
+  const root = pathname.split('/')[1] || ''
+  return !root || CLASSIC_ROUTE_ROOTS.has(root) ? target : null
 }
 
-/** Sends a Classic-only session to Classic before V6 renders. True when the page is leaving. */
-export const redirectClassicSessionIfNeeded = () => {
+/** Sends Classic's links and Classic-only sessions to Classic before V6 renders. True when the page is leaving. */
+export const redirectToClassicIfNeeded = () => {
   if (!isClassicGatewayEnabled()) return false
-  const target = getClassicRedirectTarget(
-    globalThis.location,
-    getFromLocalStorage('identity'),
-  )
+  const identity = getFromLocalStorage('identity')
+  const target = getClassicRedirectTarget(globalThis.location, identity)
   if (!target) return false
-  setClassicRuntimeCookie()
+  // Opening a public Classic page is not signing in to Classic.
+  if (isClassicIdentity(identity)) setClassicRuntimeCookie()
   globalThis.location.replace(target)
   return true
 }
