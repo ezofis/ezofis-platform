@@ -276,10 +276,33 @@ routes:
     tool: data_table_delete
     safety: destructive
     title: "Delete a data table"
-    description: "Delete a whole data table with all its rows. Forms and workflows that look it up stop finding it. EZOFIS does not check what uses a table, so look first with data_table_get and ask the person. Only people who manage the table can."
-    confirm_summary: "Delete the table {table.name} with its {table.rowCount} rows. Forms and workflows that use it stop working with it."
+    description: "Delete a data table. It is refused (table_in_use) while an agent or a workflow's SLA rules use it, and the answer says which. Look first with data_table_usage, tell the person, and send force true only when they still want it deleted. The deleted table is kept and can be brought back with data_table_restore. Only people who manage the table can."
+    confirm_summary: "Delete the table {table.name} with its {table.rowCount} rows. It is used by {usage.summary}. What uses it stops finding it. It can be brought back with data_table_restore."
     confirm_facts:
       - {as: table, route: "GET /api/data-tables/{id}"}
+      - {as: usage, route: "GET /api/data-tables/{id}/usage"}
+  - route: GET /api/data-tables/{id}/usage
+    include: true
+    public: false
+    tool: data_table_usage
+    safety: read
+    title: "What uses a data table"
+    description: "The agents that read or change the table, the workflows whose SLA rules come from it, and the agents allowed to change its rows. Forms do not link tables. Look at this before deleting a table. Only people who manage the table can."
+  - route: GET /api/data-tables/deleted
+    include: true
+    public: false
+    tool: data_tables_deleted
+    safety: read
+    title: "Deleted data tables"
+    description: "Data tables that were deleted and can be brought back: name, row count, when and by whom. Administrators see all, others only the ones they created."
+  - route: POST /api/data-tables/{id}/restore
+    include: true
+    public: false
+    tool: data_table_restore
+    safety: live
+    title: "Bring back a deleted data table"
+    description: "Bring a deleted data table back with all its rows. Only administrators and the table's creator can."
+    confirm_summary: "Bring back the deleted table {id} with all its rows. Forms, agents and workflows that use it find it again."
   - route: GET /api/data-tables/{id}/agents
     include: false
     reason: Which agents may change the table; shown on the agent's screen

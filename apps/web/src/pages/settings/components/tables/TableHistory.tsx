@@ -50,6 +50,7 @@ export default function TableHistory({
     drop: t`Deleted the table`,
     import: t`Imported rows`,
     rename: t`Changed the name or description`,
+    restore: t`Brought the table back`,
     sync: t`Synced rows`,
     update: t`Changed a row`,
   }

@@ -21,6 +21,11 @@ describe('tools that keep up with the web app', () => {
     h.api.on(`PATCH /api/data-tables/${TABLE}`, () => ({ body: { id: TABLE, name: 'Suppliers' } }));
     h.api.on(`DELETE /api/data-tables/${TABLE}`, () => ({ status: 204 }));
     h.api.on(`POST /api/data-tables/${TABLE}/sync`, () => ({ body: { id: TABLE } }));
+    h.api.on(`GET /api/data-tables/${TABLE}/usage`, () => ({
+      body: { agents: [{ name: 'Price checker' }], workflows: [], inUse: true, summary: '1 agent (Price checker)' },
+    }));
+    h.api.on('GET /api/data-tables/deleted', () => ({ body: [{ id: TABLE, name: 'Old prices', rowCount: 3 }] }));
+    h.api.on(`POST /api/data-tables/${TABLE}/restore`, () => ({ body: { id: TABLE, name: 'Old prices' } }));
     h.api.on(`GET /api/data-tables/${TABLE}/job`, () => ({ body: { kind: 'SYNC', status: 'RUNNING', rows: 10 } }));
     h.api.on(`POST /api/data-tables/${TABLE}/rows`, () => ({ body: { id: ROW } }));
     h.api.on(`POST /api/data-tables/${TABLE}/rows/delete`, () => ({ status: 204 }));
@@ -101,7 +106,8 @@ describe('tools that keep up with the web app', () => {
     expect(del['needs_confirmation']).toBe(true);
     expect(del['summary']).toContain('Vendors');
     expect(del['summary']).toContain('42');
-    expect(JSON.stringify(del)).toContain('cannot be undone');
+    expect(del['summary']).toContain('1 agent (Price checker)');
+    expect(del['summary']).toContain('data_table_restore');
     expect(h.api.calls(`DELETE /api/data-tables/${TABLE}`)).toHaveLength(0);
   });
 
@@ -109,5 +115,20 @@ describe('tools that keep up with the web app', () => {
     const job = await call('data_table_job', { id: TABLE });
     expect(job['needs_confirmation']).toBeUndefined();
     expect(JSON.stringify(job)).toContain('RUNNING');
+  });
+
+  it('shows what uses a table, lists deleted tables, and asks before bringing one back', async () => {
+    const usage = await call('data_table_usage', { id: TABLE });
+    expect(usage['needs_confirmation']).toBeUndefined();
+    expect(JSON.stringify(usage)).toContain('Price checker');
+
+    const deleted = await call('data_tables_deleted', {});
+    expect(JSON.stringify(deleted)).toContain('Old prices');
+
+    const restore = await call('data_table_restore', { id: TABLE });
+    expect(restore['needs_confirmation']).toBe(true);
+    expect(h.api.calls(`POST /api/data-tables/${TABLE}/restore`)).toHaveLength(0);
+    await call('data_table_restore', { id: TABLE, confirm: restore['confirm_token'] });
+    expect(h.api.calls(`POST /api/data-tables/${TABLE}/restore`)).toHaveLength(1);
   });
 });

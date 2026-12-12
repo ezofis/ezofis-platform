@@ -64,6 +64,7 @@ export type DataTableChange = {
     | 'drop'
     | 'import'
     | 'rename'
+    | 'restore'
     | 'sync'
     | 'update'
   agent: null | string
@@ -357,10 +358,57 @@ export const updateDataTable = (id: string, body: DataTableUpsert) =>
     'Could not save the table.',
   )
 
-export const deleteDataTable = (id: string) =>
+/** `force` deletes a table even though an agent or workflow uses it; without it that is refused. */
+export const deleteDataTable = (id: string, force = false) =>
   request<void>(
-    { method: 'DELETE', url: `${BASE_URL}/${id}` },
+    {
+      method: 'DELETE',
+      params: force ? { force: true } : undefined,
+      url: `${BASE_URL}/${id}`,
+    },
     'Could not delete the table.',
+  )
+
+export interface DataTableUsage {
+  agents: { live: boolean; name: string; slug: string; writes: boolean }[]
+  agentWriters: string[]
+  inUse: boolean
+  summary: string
+  workflows: {
+    published: boolean
+    stageName: null | string
+    workflowId: string
+    workflowName: string
+  }[]
+}
+
+/** What uses the table: agents and workflows (forms do not link tables). */
+export const getDataTableUsage = (id: string) =>
+  request<DataTableUsage>(
+    { method: 'GET', url: `${BASE_URL}/${id}/usage` },
+    'Could not check what uses the table.',
+  )
+
+export interface DeletedDataTable {
+  deletedAtUtc: string
+  deletedByName: null | string
+  description: null | string
+  id: string
+  name: string
+  rowCount: number
+}
+
+/** Deleted tables the user manages; their rows are kept. */
+export const listDeletedDataTables = () =>
+  request<DeletedDataTable[]>(
+    { method: 'GET', url: `${BASE_URL}/deleted` },
+    'Could not load the deleted tables.',
+  )
+
+export const restoreDataTable = (id: string) =>
+  request<DataTable>(
+    { method: 'POST', url: `${BASE_URL}/${id}/restore` },
+    'Could not bring the table back.',
   )
 
 /** The table's last import or sync, or null when it had none. */

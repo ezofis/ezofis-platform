@@ -26,7 +26,17 @@ public interface IDataTableService
 
     Task<DataTableDto?> UpdateAsync(Guid tenantId, DataTableCaller caller, Guid id, DataTableUpsertDto request, CancellationToken cancellationToken = default);
 
-    Task<bool> DeleteAsync(Guid tenantId, DataTableCaller caller, Guid id, CancellationToken cancellationToken = default);
+    /// <summary>Deletes a table. Refused with <see cref="DataTableInUseException"/> while an agent or workflow uses it, unless <paramref name="force"/>.</summary>
+    Task<bool> DeleteAsync(Guid tenantId, DataTableCaller caller, Guid id, bool force = false, CancellationToken cancellationToken = default);
+
+    /// <summary>What uses the table: agents that read or write it, and workflows whose SLA rules come from it. Null when there is no such table.</summary>
+    Task<DataTableUsageDto?> UsageAsync(Guid tenantId, DataTableCaller caller, Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>Deleted tables the caller manages (all for an admin, the caller's own otherwise), newest first.</summary>
+    Task<IReadOnlyList<DataTableDeletedDto>> ListDeletedAsync(Guid tenantId, DataTableCaller caller, CancellationToken cancellationToken = default);
+
+    /// <summary>Brings a deleted table back with its rows. Null when there is no such deleted table.</summary>
+    Task<DataTableDto?> RestoreAsync(Guid tenantId, DataTableCaller caller, Guid id, CancellationToken cancellationToken = default);
 
     /// <summary>Changes the name and/or description only. Managers only. Null when the table does not exist.</summary>
     Task<DataTableDto?> RenameAsync(Guid tenantId, DataTableCaller caller, Guid id, DataTableRenameDto request, CancellationToken cancellationToken = default);
@@ -94,6 +104,18 @@ public sealed record DataTableAgentResult(string TableName, string Action, strin
 
 /// <summary>The signed-in user calling the API.</summary>
 public sealed record DataTableCaller(Guid UserId, bool IsAdmin);
+
+/// <summary>Thrown when a table is deleted while something uses it; controllers map it to 409 and say what.</summary>
+public sealed class DataTableInUseException : InvalidOperationException
+{
+    public DataTableInUseException(DataTableUsageDto usage)
+        : base($"This table is used by {usage.Summary}. Deleting it makes them stop finding it; delete it anyway only when that is intended.")
+    {
+        Usage = usage;
+    }
+
+    public DataTableUsageDto Usage { get; }
+}
 
 /// <summary>Thrown when the caller may not do the action; controllers map it to 403.</summary>
 public sealed class DataTableForbiddenException : InvalidOperationException
@@ -400,3 +422,37 @@ public interface IDataTableWebhookService
     /// <summary>True when <paramref name="signature"/> is Intuit's signature of <paramref name="body"/>.</summary>
     bool VerifyQuickBooks(string body, string? signature);
 }
+
+
+/// <summary>An agent that reads (and maybe changes) a table.</summary>
+public sealed record DataTableUsedByAgentDto(string Name, string Slug, bool Live, bool Writes);
+
+/// <summary>A workflow, or one of its stages, whose SLA rules come from the table.</summary>
+public sealed record DataTableUsedByWorkflowDto(Guid WorkflowId, string WorkflowName, string? StageName, bool Published);
+
+public sealed record DataTableUsageDto(
+    IReadOnlyList<DataTableUsedByAgentDto> Agents,
+    IReadOnlyList<DataTableUsedByWorkflowDto> Workflows,
+    /// <summary>Agents allowed to change rows (Settings > Tables > Agents).</summary>
+    IReadOnlyList<string> AgentWriters)
+{
+    public bool InUse => Agents.Count > 0 || Workflows.Count > 0;
+
+    /// <summary>"2 agents (A, B) and 1 workflow (C)", or "nothing".</summary>
+    public string Summary
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (Agents.Count > 0)
+                parts.Add($"{Agents.Count} agent{(Agents.Count == 1 ? "" : "s")} ({string.Join(", ", Agents.Take(5).Select(a => a.Name))}{(Agents.Count > 5 ? ", …" : "")})");
+            var flows = Workflows.Select(w => w.WorkflowName).Distinct().ToList();
+            if (flows.Count > 0)
+                parts.Add($"{flows.Count} workflow{(flows.Count == 1 ? "" : "s")} ({string.Join(", ", flows.Take(5))}{(flows.Count > 5 ? ", …" : "")})");
+            return parts.Count == 0 ? "nothing" : string.Join(" and ", parts);
+        }
+    }
+}
+
+public sealed record DataTableDeletedDto(
+    Guid Id, string Name, string? Description, int RowCount, DateTime DeletedAtUtc, string? DeletedByName);
