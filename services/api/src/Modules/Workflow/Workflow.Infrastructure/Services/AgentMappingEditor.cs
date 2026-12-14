@@ -35,6 +35,7 @@ public sealed class AgentMappingEditor : IAgentMappingEditor
         new("summary", "Summary", "text", "The agent's summary of what it did."),
         new("status", "Status", "text", "Whether the run succeeded or needs review."),
         new("outcome", "Outcome", "text", "The result the workflow routes on."),
+        new("finished_at", "Finished at", "date", "When this step finished (UTC), for a \"… Completed\" date/time field."),
     ];
 
     /// <summary>text | number | date | choice | multi_choice | yes_no | file | table | other.</summary>

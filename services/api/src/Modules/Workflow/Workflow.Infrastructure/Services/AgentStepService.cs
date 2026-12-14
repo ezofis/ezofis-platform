@@ -493,16 +493,30 @@ public sealed class AgentStepService : IAgentStepService
         return current;
     }
 
-    private static AgentMapRequest MapRequest(AgentStepContext ctx, Guid workflowId, Guid instanceId, string activityId, AgentRunEnvelope env, JsonElement output, bool isRerun) => new()
+    private AgentMapRequest MapRequest(AgentStepContext ctx, Guid workflowId, Guid instanceId, string activityId, AgentRunEnvelope env, JsonElement output, bool isRerun) => new()
     {
         WorkflowId = workflowId,
         InstanceId = instanceId,
         ActivityId = activityId,
         Settings = ctx.Settings,
-        Output = output,
+        Output = WithFinishedAt(output, _time.GetUtcNow()),
         RunId = env.RunId,
         IsRerun = isRerun,
     };
+
+    /// <summary>
+    /// The agent's answer plus <c>finished_at</c> (UTC, <c>yyyy-MM-ddTHH:mm:ssZ</c>): the time the step finished, which the
+    /// output mapping offers as "Agent · Finished at" (for example for a "Classification Completed" field). An answer
+    /// that already has <c>finished_at</c>, or is not an object, is left as it is.
+    /// </summary>
+    internal static JsonElement WithFinishedAt(JsonElement output, DateTimeOffset now)
+    {
+        if (output.ValueKind != JsonValueKind.Object || output.TryGetProperty("finished_at", out _))
+            return output;
+        var node = JsonNode.Parse(output.GetRawText())!.AsObject();
+        node["finished_at"] = now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
+        return JsonSerializer.SerializeToElement(node);
+    }
 
     /// <summary>
     /// Node setting <c>apResult</c> on and no comment template of its own: a succeeded run's comment is the AP result's <c>reason</c>

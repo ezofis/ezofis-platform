@@ -27,6 +27,7 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
     private readonly ICurrentUserProvider _currentUserProvider;
     private readonly IFtlAgentJobClient _ftlAgentJobClient;
     private readonly IAgentJobClient? _agentJobClient;
+    private readonly IWorkflowFtpStepJobClient? _ftpStepJobClient;
     private readonly IApAgentJobProgressService _apAgentJobProgress;
     private readonly IQuanticsFormSyncJobClient _quanticsFormSync;
     private readonly IWorkflowEndSyncService _endSync;
@@ -64,8 +65,10 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
         IWorkflowAttachmentPdfConversionService? attachmentPdfConversion = null,
         IWorkflowAttachmentSignGate? attachmentSignGate = null,
         IFormJsonStorageService? formJsons = null,
-        IWorkflowFormCompletionGate? formCompletionGate = null)
+        IWorkflowFormCompletionGate? formCompletionGate = null,
+        IWorkflowFtpStepJobClient? ftpStepJobClient = null)
     {
+        _ftpStepJobClient = ftpStepJobClient;
         _formCompletionGate = formCompletionGate;
         _formJsons = formJsons;
         _attachmentPdfConversion = attachmentPdfConversion;
@@ -590,7 +593,9 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
             // by step NAME ("Qualify Agent"), so an AGENT step with such a name must not start the legacy pipeline as well.
             ftlJobId = AgentStepDetector.IsAgentStep(nextDefinitionStep)
                 ? await TryEnqueueAgentAsync(instance, workflow, nextDefinitionStep, userId, formId, cancellationToken)
-                : await TryEnqueueFtlAgentAsync(instance, workflow, nextDefinitionStep, userId, formId, cancellationToken);
+                : WorkflowFtpStep.IsFtpStep(nextDefinitionStep)
+                    ? await TryEnqueueFtpStepAsync(instance, workflow, nextDefinitionStep, userId, formId, cancellationToken)
+                    : await TryEnqueueFtlAgentAsync(instance, workflow, nextDefinitionStep, userId, formId, cancellationToken);
         }
 
         // Designer Data Integration: run for each activity node whose
@@ -808,6 +813,51 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
             _logger.LogError(
                 ex,
                 "Agent enqueue failed for instance {InstanceId} activity {ActivityId}. The ticket was already moved.",
+                instance.Id,
+                activityId);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Queues the upload when the ticket arrives on an FTP step (stage type FTP_AGENT). MJB_US runs its own pipeline and is skipped.
+    /// A failed enqueue never undoes the move: the ticket waits on the step.
+    /// </summary>
+    private async Task<string?> TryEnqueueFtpStepAsync(
+        WorkflowInstance instance,
+        Domain.Entities.Workflow workflow,
+        WorkflowStep nextStep,
+        Guid userId,
+        string? formId,
+        CancellationToken cancellationToken)
+    {
+        if (_ftpStepJobClient == null || MjbUsAgent.IsThisWorkflow(instance.WorkflowId, instance.TenantId))
+            return null;
+
+        var activityId = AgentStepDetector.ActivityIdOf(nextStep);
+        try
+        {
+            var jobId = await _ftpStepJobClient.EnqueueAsync(
+                new WorkflowFtpStepJobArgs(
+                    instance.TenantId,
+                    userId,
+                    instance.WorkflowId,
+                    instance.Id,
+                    activityId,
+                    formId ?? workflow.FormId),
+                cancellationToken);
+            _logger.LogInformation(
+                "Enqueued FTP step job {JobId} for instance {InstanceId} activity {ActivityId}.",
+                jobId,
+                instance.Id,
+                activityId);
+            return jobId;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "FTP step enqueue failed for instance {InstanceId} activity {ActivityId}. The ticket was already moved.",
                 instance.Id,
                 activityId);
             return null;

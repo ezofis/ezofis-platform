@@ -77,7 +77,7 @@ public sealed class AgentMappingEditorTests
         Assert.Equal(3, props.GetProperty("c_category").GetProperty("enum").GetArrayLength());
         Assert.Equal("array", props.GetProperty("c_items").GetProperty("type").GetString());
         Assert.Equal(["c_vendor"], schema.JsonSchema.GetProperty("required").EnumerateArray().Select(e => e.GetString()).ToArray());
-        Assert.Equal(["confidence", "insight", "summary", "status", "outcome"], schema.AgentFields.Select(a => a.Path).ToArray());
+        Assert.Equal(["confidence", "insight", "summary", "status", "outcome", "finished_at"], schema.AgentFields.Select(a => a.Path).ToArray());
     }
 
     [Fact]
