@@ -23,6 +23,14 @@ public sealed class AuditLogDatabaseOptions
 
     public string? WriterPassword { get; set; }
 
+    /// <summary>
+    /// Login of <c>ezofis_log_reader</c>, used by Settings › Audit &amp; Logs (keep the password in Key Vault). Empty: the tenant
+    /// connection's admin login acting as <c>ezofis_log_reader</c> (read-only either way).
+    /// </summary>
+    public string? ReaderUsername { get; set; }
+
+    public string? ReaderPassword { get; set; }
+
     /// <summary>How often the log worker copies each tenant's outbox to its log database.</summary>
     public int ShipIntervalSeconds { get; set; } = 2;
 

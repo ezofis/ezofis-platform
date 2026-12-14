@@ -37,7 +37,7 @@ import {
   isTenantAdminRole,
 } from '@/utils/sessionPermissions'
 import AgentBuilderSettings from './components/AgentBuilderSettings'
-import AuditMonitoring from './components/AuditMonitoring'
+import AuditLogsEntry from './components/audit-logs/AuditLogsEntry'
 import Credits from './components/credits/Credits'
 import DelegationSettings from './components/delegation/DelegationSettings'
 import DmsSettings from './components/Folders/DmsSettings'
@@ -333,7 +333,7 @@ export default function SettingsMain() {
   if (activePage === 'audit-monitoring') {
     return (
       <SettingsDetailShell>
-        <AuditMonitoring onBack={() => setActivePage('settings')} />
+        <AuditLogsEntry onBack={() => setActivePage('settings')} />
       </SettingsDetailShell>
     )
   }
