@@ -31,7 +31,13 @@ public record StartWorkflowCommand(
 public record StartWorkflowAttachmentPayload(
     byte[] Content,
     string FileName,
-    string? ContentType);
+    string? ContentType,
+    /// <summary>
+    /// Where the same file already sits in the tenant's blob container (Email Intake keeps every email's
+    /// files under <c>email-intake/…</c>). A workflow without a repository links this path to the ticket
+    /// instead of dropping the file.
+    /// </summary>
+    string? BlobPath = null);
 
 /// <summary>Result of StartWorkflow including bootstrap payload JSON.</summary>
 public record StartWorkflowCommandResult(

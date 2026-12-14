@@ -114,7 +114,7 @@ public sealed class RunWatchFoxEnquiryJob
                         args.WorkflowId,
                         Context: mailContext,
                         EnvType: envType,
-                        Attachment: new StartWorkflowAttachmentPayload(bytes, fileName, contentType),
+                        Attachment: new StartWorkflowAttachmentPayload(bytes, fileName, contentType, args.BlobPath),
                         // Like a manual upload: a ticket with a file runs the AP agent. The start handler queues it
                         // only when the workflow has an AP AGENT step, so other workflows are not affected.
                         TriggerApAgentPythonJob: bytes is { Length: > 0 },

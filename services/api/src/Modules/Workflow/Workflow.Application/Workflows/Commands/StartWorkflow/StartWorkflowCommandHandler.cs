@@ -226,7 +226,8 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
                     request.FormDataFields,
                     request.FormLineItemsJson,
                     request.StagedFiles,
-                    request.ExtraAttachments),
+                    request.ExtraAttachments,
+                    request.Attachment?.BlobPath),
                 cancellationToken);
 
             _logger.LogInformation(
