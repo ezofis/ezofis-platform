@@ -400,8 +400,26 @@ const AddNodeMenu = () => {
   let maxHeight: number
   let transformOrigin: string
 
-  // Prefer placing below if it fits, or if there's more space below than above
-  if (spaceBelow >= actualHeight || spaceBelow >= spaceAbove) {
+  // The tallest the menu can be on this canvas (short laptop screens included).
+  const fullHeight = Math.max(
+    200,
+    Math.min(DEFAULT_HEIGHT, areaHeight - ASK_BAR_SPACE - PADDING * 2),
+  )
+  // Below or above the "+" only when that side leaves room for a usable list.
+  const COMFORT_HEIGHT = Math.min(actualHeight, 380, fullHeight)
+
+  if (spaceBelow < COMFORT_HEIGHT && spaceAbove - PADDING < COMFORT_HEIGHT) {
+    // Short screen: neither side has room. Use the full height and cover the
+    // "+" rather than squeeze the list to a single row.
+    maxHeight = fullHeight
+    top = Math.min(
+      Math.max(PADDING, screenY - maxHeight / 2),
+      areaHeight - ASK_BAR_SPACE - PADDING - maxHeight,
+    )
+    top = Math.max(PADDING, top)
+    transformOrigin = 'center center'
+  } else if (spaceBelow >= actualHeight || spaceBelow >= spaceAbove) {
+    // Prefer placing below if it fits, or if there's more space below than above
     maxHeight = Math.min(
       Math.max(spaceBelow, 320),
       450,
