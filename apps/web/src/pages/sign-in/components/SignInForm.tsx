@@ -212,10 +212,17 @@ const SignInForm = ({
   const [accountPassword, setAccountPassword] = useState('')
   // Google answers in a callback: the Classic account its window was opened for.
   const googleAccount = useRef<null | TenantOption>(null)
+  const accountPasswordInput = useRef<HTMLInputElement>(null)
   // Microsoft and Google sign-ins already done on this page, so another account of the same type does not ask again.
   const socialSignIns = useRef<Partial<Record<'Google' | 'Microsoft', string>>>(
     {},
   )
+
+  // The password box under the account list takes the cursor when it appears, and again after a wrong password.
+  const passwordStepOpen = requiredSignIn?.method === 'password'
+  useEffect(() => {
+    if (passwordStepOpen && !loading) accountPasswordInput.current?.focus()
+  }, [passwordStepOpen, loading, requiredSignIn?.account])
 
   // Classic did not answer the lookup: its accounts may be missing from the list.
   const [classicUnavailable, setClassicUnavailable] = useState(false)
@@ -1393,6 +1400,7 @@ const SignInForm = ({
             {requiredSignIn.method === 'password' ? (
               <InputPassword
                 label={t`Password`}
+                ref={accountPasswordInput}
                 value={accountPassword}
                 showPlaceholder
                 leftSection={
