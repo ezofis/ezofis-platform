@@ -234,6 +234,22 @@ test('the real manifest passes and its generated files are up to date', () => {
   for (const r of result.routes.routes) assert.doesNotMatch(r.route.toLowerCase(), /^\/api\/(auth|admin|signup)\//);
 });
 
+test('the routes the data table tools read for their confirmations are part of MCP', () => {
+  // The server refuses to read a route that is not in routes.json (not_in_mcp), which would break the confirmation.
+  const result = run(findRoot(import.meta.dirname));
+  const included = new Set(result.routes.routes.filter((r) => r.method === 'GET').map((r) => r.route.toLowerCase()));
+  let checked = 0;
+  for (const tool of result.tools.tools) {
+    if (!tool.name.startsWith('data_table')) continue;
+    for (const fact of tool._meta['ezofis/mcp'].confirm_facts ?? []) {
+      const route = (typeof fact === 'string' ? fact : fact.route).replace(/^GET /, '').split('?')[0].toLowerCase();
+      assert.ok(included.has(route), `${tool.name}: ${route} is read for the confirmation but is not an included route`);
+      checked += 1;
+    }
+  }
+  assert.ok(checked >= 4);
+});
+
 test('idempotency: required reaches routes.json, so the API can replay a retried write (N-04)', () => {
   const result = run(fixture({ manifest: (m) => { m.routes[1].idempotency = 'required'; return m; } }));
   assert.deepEqual(result.errors, []);

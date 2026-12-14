@@ -48,7 +48,7 @@
       "summary": "Use forms (entries, lookups) and data tables, and build forms field by field.",
       "default": false,
       "status": "ready",
-      "tools": 35
+      "tools": 36
     },
     {
       "name": "portals",
@@ -19836,6 +19836,51 @@
             }
           ],
           "recoverable": true
+        }
+      }
+    },
+    {
+      "name": "data_table_deleted_get",
+      "title": "One deleted data table",
+      "description": "A deleted data table's name, row count, and when and by whom it was deleted. Answers nothing when the table is not deleted. Look at it before data_table_restore.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "One deleted data table",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ezofis/mcp": {
+          "toolset": "forms",
+          "safety": "read",
+          "confirm": "never",
+          "source": "openapi",
+          "method": "GET",
+          "route": "/api/data-tables/{id}/deleted",
+          "params": [
+            {
+              "name": "id",
+              "in": "path",
+              "api_name": "id"
+            }
+          ],
+          "body": null,
+          "uses_model_tokens": false,
+          "idempotency": "none"
         }
       }
     },
