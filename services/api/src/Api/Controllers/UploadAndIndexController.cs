@@ -341,7 +341,8 @@ public sealed class UploadAndIndexController : ControllerBase
 
     /// <summary>
     /// View or download a staged monitor file by blob path. No fileId.
-    /// <c>path</c> example: <c>monitor/{repositoryId}/{timestamp}/{fileName}</c>.
+    /// <c>path</c> example: <c>monitor/{repositoryId}/{timestamp}/{fileName}</c>; files a request got by email
+    /// (<c>email-intake/…</c>) work too.
     /// <c>disposition=inline</c> (default) views the file; <c>attachment</c> downloads it.
     /// <c>base64=true</c> returns JSON <c>fileName</c>, <c>contentType</c>, <c>fileSize</c>, and <c>base64</c> instead of the file bytes.
     /// </summary>
