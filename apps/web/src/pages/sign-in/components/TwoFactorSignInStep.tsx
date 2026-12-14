@@ -1,14 +1,14 @@
 import { useLingui } from '@lingui/react/macro'
 import { QRCodeSVG } from 'qrcode.react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { TwoFactorChallenge } from '@/api/v6/auth'
 import { completeTwoFactorLogin } from '@/api/v6/auth'
 import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
-import Icon from '@/components/base/icon/Icon'
 import IconIllustrated from '@/components/base/icon/IconIllustrated'
 import InputPin from '@/components/base/inputs/InputPin'
 import Title from '@/components/base/Title'
+import useResendTimer from '@/layouts/auth/hooks/useResendTimer'
 
 const CODE_LENGTH = 6
 
@@ -45,39 +45,60 @@ const TwoFactorSignInStep = ({
   const [resending, setResending] = useState(false)
   const [error, setError] = useState<null | string>(null)
   const submitted = useRef('')
+  const content = useRef<HTMLDivElement>(null)
+  // The cursor goes back to the first box whenever the code can be typed again.
+  const focusCode = () =>
+    content.current?.querySelector<HTMLInputElement>('input')?.focus()
+  useEffect(() => {
+    if (!checking) focusCode()
+  }, [checking])
+  const { elapsed, resendLabel, resetTimer } = useResendTimer(t`Resend code`)
   const isEmail = challenge.method === 'email'
   const isSms = challenge.method === 'sms'
   const isSetup =
     challenge.method === 'setup' && Boolean(challenge.setupQrCodeUri)
   const sentTo = challenge.sentTo
 
-  useEffect(() => {
-    if (code.length !== CODE_LENGTH || submitted.current === code) return
-    submitted.current = code
-    setChecking(true)
-    setError(null)
-    const check = onVerify
-      ? onVerify(code)
-      : completeTwoFactorLogin(
-          {
-            code,
-            tempToken: challenge.tempToken,
-            tenantId: challenge.tenantId,
-          },
-          { persistIdentity },
-        )
-    void check.then(async (result) => {
-      if (result.error) {
-        setChecking(false)
-        setError(result.error)
-        setCode('')
-        submitted.current = ''
+  // Runs by itself once the sixth digit is in, and from the Verify button / Enter, like the other code screens.
+  const verify = useCallback(
+    (value: string) => {
+      if (value.length !== CODE_LENGTH) {
+        setError(t`Enter the 6-digit code.`)
+        focusCode()
         return
       }
-      setSigningIn(true)
-      await onSignedIn(result.data)
-    })
-  }, [challenge, code, onSignedIn, onVerify, persistIdentity])
+      if (submitted.current === value) return
+      submitted.current = value
+      setChecking(true)
+      setError(null)
+      const check = onVerify
+        ? onVerify(value)
+        : completeTwoFactorLogin(
+            {
+              code: value,
+              tempToken: challenge.tempToken,
+              tenantId: challenge.tenantId,
+            },
+            { persistIdentity },
+          )
+      void check.then(async (result) => {
+        if (result.error) {
+          setChecking(false)
+          setError(result.error)
+          setCode('')
+          submitted.current = ''
+          return
+        }
+        setSigningIn(true)
+        await onSignedIn(result.data)
+      })
+    },
+    [challenge, onSignedIn, onVerify, persistIdentity, t],
+  )
+
+  useEffect(() => {
+    if (code.length === CODE_LENGTH) verify(code)
+  }, [code, verify])
 
   return (
     <>
@@ -115,7 +136,7 @@ const TwoFactorSignInStep = ({
         }
       />
 
-      <div className='flex flex-col gap-4'>
+      <div className='flex flex-col gap-4' ref={content}>
         {isSetup ? (
           <div className='flex flex-col items-center gap-2'>
             <div className='rounded-xl border border-gray-3 bg-white p-3'>
@@ -136,9 +157,9 @@ const TwoFactorSignInStep = ({
             ) : null}
           </div>
         ) : null}
-        {error && <Alert text={error} variant='red' />}
         <InputPin
           aria-label={t`6-digit code`}
+          className='pb-1'
           disabled={checking}
           error={Boolean(error)}
           length={CODE_LENGTH}
@@ -149,63 +170,67 @@ const TwoFactorSignInStep = ({
             // Clearing the boxes after a wrong code also calls onChange(''): keep that error showing.
             if (v) setError(null)
           }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') verify(code)
+          }}
         />
-        <div className='flex min-h-5 items-center justify-center gap-1.5 text-13 text-gray-11'>
-          {checking ? (
-            <>
-              <Icon
-                className='size-4 animate-spin'
-                name='lucide:loader-circle'
-              />
-              {signingIn ? t`Signing you in…` : t`Checking the code…`}
-            </>
-          ) : null}
-        </div>
-        {(isEmail || isSms) && onResend ? (
-          <Button
-            className='w-full justify-center'
-            color='gray'
-            disabled={checking}
-            label={t`Send a new code`}
-            loading={resending}
-            variant='outline'
-            onClick={async () => {
-              setResending(true)
-              setError(null)
-              setCode('')
-              submitted.current = ''
-              await onResend()
-              setResending(false)
-            }}
-          />
-        ) : null}
-        {onUseEmail ? (
-          <Button
-            className='w-full justify-center'
-            color='gray'
-            disabled={checking}
-            label={t`Can't use your app? Email me a code`}
-            loading={resending}
-            variant='outline'
-            onClick={async () => {
-              setResending(true)
-              setError(null)
-              setCode('')
-              submitted.current = ''
-              await onUseEmail()
-              setResending(false)
-            }}
-          />
-        ) : null}
         <Button
           className='w-full justify-center'
-          color='gray'
-          disabled={checking}
-          icon='lucide:arrow-left'
-          label={t`Back to sign in`}
-          variant='ghost'
-          onClick={onBack}
+          disabled={signingIn}
+          label={signingIn ? t`Signing you in…` : t`Verify`}
+          loading={checking}
+          onClick={() => verify(code)}
         />
+        {error && <Alert text={error} variant='primary' />}
+        <div className='-mt-2 flex flex-col'>
+          {(isEmail || isSms) && onResend ? (
+            <Button
+              className='w-full justify-center'
+              disabled={elapsed !== 0 || checking}
+              label={resendLabel}
+              loading={resending}
+              variant='ghost'
+              onClick={async () => {
+                setResending(true)
+                setError(null)
+                setCode('')
+                submitted.current = ''
+                await onResend()
+                resetTimer()
+                setResending(false)
+                focusCode()
+              }}
+            />
+          ) : null}
+          {onUseEmail ? (
+            <Button
+              className='w-full justify-center'
+              color='gray'
+              disabled={checking}
+              label={t`Can't use your app? Email me a code`}
+              loading={resending}
+              variant='ghost'
+              onClick={async () => {
+                setResending(true)
+                setError(null)
+                setCode('')
+                submitted.current = ''
+                await onUseEmail()
+                setResending(false)
+                focusCode()
+              }}
+            />
+          ) : null}
+          <Button
+            className='w-full justify-center'
+            color='gray'
+            disabled={checking}
+            icon='lucide:arrow-left'
+            label={t`Back to sign in`}
+            variant='ghost'
+            onClick={onBack}
+          />
+        </div>
       </div>
     </>
   )

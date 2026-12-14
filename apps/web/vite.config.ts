@@ -137,12 +137,6 @@ export default defineConfig({
         target: 'https://gpu-box.tail115a9a.ts.net',
         rewrite: (path) => path.replace(/^\/qwen-proxy/, ''),
       },
-      '/v5': {
-        changeOrigin: true,
-        secure: false,
-        target: 'https://ezprodapp.azurewebsites.net',
-        rewrite: (path) => path.replace(/^\/v5/, '') || '/',
-      },
       '/v5-api': {
         changeOrigin: true,
         secure: false,
@@ -153,6 +147,13 @@ export default defineConfig({
         changeOrigin: true,
         secure: false,
         target: 'https://ezprodapp.azurewebsites.net',
+      },
+      // Keys match by prefix: a plain '/v5' would also take /v5-api (Classic's API) and /v5viewer.
+      '^/v5(?:/|$)': {
+        changeOrigin: true,
+        secure: false,
+        target: 'https://ezprodapp.azurewebsites.net',
+        rewrite: (path) => path.replace(/^\/v5/, '') || '/',
       },
     },
   },

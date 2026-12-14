@@ -5,7 +5,7 @@ import { useGoogleLogin } from '@react-oauth/google'
 import { useNavigate } from '@tanstack/react-router'
 import { useSearch } from '@tanstack/react-router'
 import { motion } from 'motion/react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TwoFactorChallenge } from '@/api/v6/auth'
 import apiRouter from '@/api/apiRouter'
 import {
@@ -51,6 +51,11 @@ import cn from '@/utils/cn'
 import { setToLocalStorage } from '@/utils/local-storage'
 import { resolveAuthPath, useIsWhiteLabel } from '@/utils/whiteLabel'
 import { redirectAfterLogin } from '../utils/redirectAfterLogin'
+import {
+  getRequiredSignIn,
+  isSameSignInEmail,
+  type RequiredSignIn,
+} from '../utils/requiredSignIn'
 import ClassicTwoFactorStep, {
   type ClassicMfaSignIn,
 } from './ClassicTwoFactorStep'
@@ -198,6 +203,32 @@ const SignInForm = ({
   // The same step for a Classic (V5) account.
   const [classicMfa, setClassicMfa] = useState<ClassicMfaSignIn | null>(null)
 
+  // A Classic account that accepts only Microsoft, Google or a password, when something else was used. The message is
+  // in `error`; the account list shows the way to continue.
+  const [requiredSignIn, setRequiredSignIn] = useState<null | {
+    account: TenantOption
+    method: RequiredSignIn
+  }>(null)
+  const [accountPassword, setAccountPassword] = useState('')
+  // Google answers in a callback: the Classic account its window was opened for.
+  const googleAccount = useRef<null | TenantOption>(null)
+  /** The V6 workspace whose password sign-in was refused: Microsoft / Google then signs in to that one. */
+  const providerTenant = useRef<null | number | string>(null)
+  const accountPasswordInput = useRef<HTMLInputElement>(null)
+  // Microsoft and Google sign-ins already done on this page, so another account of the same type does not ask again.
+  const socialSignIns = useRef<Partial<Record<'Google' | 'Microsoft', string>>>(
+    {},
+  )
+
+  // The password box under the account list takes the cursor when it appears, and again after a wrong password.
+  const passwordStepOpen = requiredSignIn?.method === 'password'
+  useEffect(() => {
+    if (!passwordStepOpen || loading) return
+    // A wrong password stays in the box, selected, so typing replaces it.
+    accountPasswordInput.current?.focus()
+    accountPasswordInput.current?.select()
+  }, [passwordStepOpen, loading, requiredSignIn?.account])
+
   // === environment-based flags (computed in Vue) ===
   const origin =
     globalThis.window === undefined ? '' : globalThis.location.origin
@@ -336,17 +367,28 @@ const SignInForm = ({
 
   const completeClassicSignIn = async (
     account: TenantOption,
-    social?: { email: string; loginType: string },
+    credentials?: { email: string; loginType: string } | { password: string },
+    /** What was already given on this page has been tried for this account. */
+    reused = false,
   ) => {
+    const social =
+      credentials && 'loginType' in credentials ? credentials : undefined
+    const newPassword =
+      credentials && 'password' in credentials ? credentials.password : ''
+    const classicPassword = newPassword || password
+    // requiredSignIn stays set while this runs, so the password / Microsoft screen of the chosen account stays on screen
+    // instead of falling back to the account list. Every way out below clears or replaces it.
+
     if (account.readyIdentity) {
+      setRequiredSignIn(null)
       enterClassicFromIdentity(account.readyIdentity)
       return
     }
 
     const tenantId = account.value === 'current' ? undefined : account.value
-    const isSocial = Boolean(social?.loginType || socialLogged)
+    const isSocial = !newPassword && Boolean(social?.loginType || socialLogged)
     const classicEmail = String(
-      account.email || social?.email || socialEmail || email,
+      social?.email || account.email || socialEmail || email,
     )
 
     const startMfa = async (reply: unknown) => {
@@ -355,12 +397,18 @@ const SignInForm = ({
         classicEmail,
         tenantId,
       )
+      setRequiredSignIn(null)
       if (!challenge) {
         setError(mfaError || t`Unable to sign in`)
         return
       }
       setShowTenantListModal(false)
-      setClassicMfa({ challenge, email: classicEmail, password, tenantId })
+      setClassicMfa({
+        challenge,
+        email: classicEmail,
+        password: classicPassword,
+        tenantId,
+      })
     }
 
     if (account.mfaReply) {
@@ -368,15 +416,19 @@ const SignInForm = ({
       return
     }
 
+    const usedLoginType = social?.loginType || loginType || 'Google'
     const { data, error, mfa } = isSocial
       ? await socialLoginClassic(
           {
             email: classicEmail,
-            loginType: social?.loginType || loginType || 'Google',
+            loginType: usedLoginType,
           },
           tenantId,
         )
-      : await loginClassic({ email: classicEmail, password }, tenantId)
+      : await loginClassic(
+          { email: classicEmail, password: classicPassword },
+          tenantId,
+        )
 
     if (mfa) {
       await startMfa(data)
@@ -385,10 +437,84 @@ const SignInForm = ({
 
     if (error || !data) {
       setError(formatAuthErrorMessage(error) || t`Unable to sign in`)
+      const method = getRequiredSignIn(error)
+      // Refused for the very method it asks for: offering it again would go round in circles.
+      if (method && method !== (isSocial ? usedLoginType : 'password')) {
+        const given = reused ? null : getGivenCredentials(account, method)
+        if (given) {
+          setError(null)
+          await completeClassicSignIn(
+            given.email ? { ...account, email: given.email } : account,
+            given,
+            true,
+          )
+          return
+        }
+        setAccountPassword('')
+        // The heading of the password screen already says it: no second "Please sign in with…" line.
+        if (method === 'password') setError(null)
+        setRequiredSignIn({ account, method })
+        await openRequiredSignIn(account, method)
+      } else if (!isSocial) {
+        // A wrong password, from this box or from the first page: show the box under the list, so it can be typed
+        // again for this account without choosing the version and account over.
+        setRequiredSignIn({ account, method: 'password' })
+      } else {
+        setRequiredSignIn(null)
+      }
       return
     }
 
-    enterClassicFromIdentity(data)
+    if (!enterClassicFromIdentity(data)) setRequiredSignIn(null)
+  }
+
+  /** The password or the Microsoft / Google sign-in this person already gave for this account's email, if any. */
+  const getGivenCredentials = (
+    account: TenantOption,
+    method: RequiredSignIn,
+  ) => {
+    if (method === 'password') {
+      return password && isSameSignInEmail(account.email, email)
+        ? { password }
+        : null
+    }
+    const signedEmail = socialSignIns.current[method]
+    return signedEmail && isSameSignInEmail(account.email, signedEmail)
+      ? { email: signedEmail, loginType: method }
+      : null
+  }
+
+  /** Opens the Microsoft or Google window a Classic account asks for, then signs in to that account. */
+  const openRequiredSignIn = async (
+    account: TenantOption,
+    method: RequiredSignIn,
+  ) => {
+    if (method === 'Microsoft') await handleMicrosoftLogin(account)
+    if (method === 'Google') {
+      googleAccount.current = account
+      googleLogin({ hint: account.email })
+    }
+  }
+
+  /** The Microsoft or Google sign-in for one Classic account is done: it must be that account's own email. */
+  const finishRequiredSignIn = async (
+    account: TenantOption,
+    signedEmail: string,
+    method: 'Google' | 'Microsoft',
+  ) => {
+    if (!isSameSignInEmail(account.email, signedEmail)) {
+      const accountEmail = account.email
+      setError(
+        t`You signed in to ${method} as ${signedEmail}. Please use ${accountEmail} for this account.`,
+      )
+      return
+    }
+    setError(null)
+    // Only the email Microsoft or Google confirmed is sent on.
+    await completeClassicSignIn(
+      { ...account, email: signedEmail },
+      { email: signedEmail, loginType: method },
+    )
   }
 
   /**
@@ -532,10 +658,26 @@ const SignInForm = ({
     )
 
     if (error) {
-      if (await resumeSignup(sEmail, { provider: sType || 'Google' })) return
+      // Only when no workspace was chosen: a refusal from a chosen workspace must show its own message, not open sign-up.
+      if (
+        !targetTenantId &&
+        (await resumeSignup(sEmail, { provider: sType || 'Google' }))
+      )
+        return
       setError(formatAuthErrorMessage(classicRefusal || error))
       setLoading(false)
       setShowTenantListModal(false)
+      // This workspace signs in with the other one of Microsoft / Google: open that, once (a provider already used
+      // in this sign-in is never asked again, so the two cannot send the person round in circles).
+      const required = getRequiredSignIn(error)
+      if (
+        targetTenantId &&
+        (required === 'Microsoft' || required === 'Google') &&
+        required !== (sType || 'Google') &&
+        !socialSignIns.current[required]
+      ) {
+        await openProviderForV6(error, targetTenantId)
+      }
       return
     }
 
@@ -602,7 +744,8 @@ const SignInForm = ({
             { persistIdentity },
           )
           if (error) {
-            setError(error)
+            setError(formatAuthErrorMessage(error))
+            await openProviderForV6(error, account.value)
             return
           }
           if (status === 300 && Array.isArray(data)) {
@@ -647,10 +790,24 @@ const SignInForm = ({
       )
 
       if (error) {
-        if (await resumeSignup(email, { password })) return
+        if (!targetTenantId && (await resumeSignup(email, { password }))) return
         setLoading(false)
         setShowTenantListModal(false)
         setError(formatAuthErrorMessage(classicRefusal || error))
+        const method = getRequiredSignIn(classicRefusal)
+        if (!method && (await openProviderForV6(error, targetTenantId))) return
+        if (method && method !== 'password') {
+          await openRequiredSignIn(
+            {
+              email,
+              id: 'v5:current',
+              label: '',
+              product: 'v5',
+              value: 'current',
+            },
+            method,
+          )
+        }
         return
       }
 
@@ -672,6 +829,25 @@ const SignInForm = ({
     } finally {
       setLoading(false)
     }
+  }
+
+  /**
+   * V6 refused the password because this person signs in with Microsoft or Google: open that window for the same
+   * workspace instead of leaving only the message. Returns whether a window was opened.
+   */
+  const openProviderForV6 = async (
+    refusal: null | string | undefined,
+    tenantId?: number | string,
+  ) => {
+    const method = getRequiredSignIn(refusal)
+    if (method !== 'Microsoft' && method !== 'Google') return false
+    providerTenant.current = tenantId ?? null
+    if (method === 'Microsoft') await handleMicrosoftLogin()
+    else {
+      googleAccount.current = null
+      googleLogin({ hint: email })
+    }
+    return true
   }
 
   const validate = async () => {
@@ -729,9 +905,18 @@ const SignInForm = ({
   const googleLogin = useGoogleLogin({
     scope: 'openid profile email',
     onError: () => {
+      googleAccount.current = null
+      providerTenant.current = null
       setError(t`We couldn't sign you in with Google. Please try again.`)
     },
+    // Window blocked or closed: the message and the button to open it again stay.
+    onNonOAuthError: () => {
+      googleAccount.current = null
+      providerTenant.current = null
+    },
     onSuccess: async (tokenResponse) => {
+      const account = googleAccount.current
+      googleAccount.current = null
       try {
         setError(null)
         setLoading(true)
@@ -759,12 +944,20 @@ const SignInForm = ({
           )
         }
 
+        socialSignIns.current.Google = gEmail
+        if (account) {
+          await finishRequiredSignIn(account, gEmail, 'Google')
+          return
+        }
+
         setSocialEmail(gEmail)
         setSocialLogged(true)
         setLoginType('Google')
 
         // same pattern as Vue: mark social & run signIn()
-        await signIn(undefined, true, gEmail, 'Google')
+        const chosenTenant = providerTenant.current ?? undefined
+        providerTenant.current = null
+        await signIn(chosenTenant, true, gEmail, 'Google')
       } catch (e: any) {
         console.error(e)
         setError(e?.message ?? t`Google sign-in failed`)
@@ -775,17 +968,19 @@ const SignInForm = ({
   })
 
   const handleGoogleLogin = async () => {
+    googleAccount.current = null
     googleLogin()
   }
 
   // === MICROSOFT LOGIN (mirrors Vue microsoftSignIn flow) ===
-  const handleMicrosoftLogin = async () => {
+  const handleMicrosoftLogin = async (classicAccount?: TenantOption) => {
     try {
-      setError(null)
+      // For a chosen account the message says why the window opens: keep it.
+      if (!classicAccount) setError(null)
       setLoading(true)
 
       const loginResponse = await msalInstance.loginPopup({
-        loginHint: email || undefined,
+        loginHint: classicAccount?.email || email || undefined,
         scopes: ['user.read'],
       })
       setSocialProof({
@@ -802,17 +997,35 @@ const SignInForm = ({
         throw new Error(t`No email returned from Microsoft`)
       }
 
+      socialSignIns.current.Microsoft = msEmail
+      if (classicAccount) {
+        await finishRequiredSignIn(classicAccount, msEmail, 'Microsoft')
+        return
+      }
+
       setSocialEmail(msEmail)
       setSocialLogged(true)
       setLoginType('Microsoft')
 
-      await signIn(undefined, true, msEmail, 'Microsoft')
+      const chosenTenant = providerTenant.current ?? undefined
+      providerTenant.current = null
+      await signIn(chosenTenant, true, msEmail, 'Microsoft')
     } catch (e: any) {
+      providerTenant.current = null
       const errorMsg = e?.message || ''
       // The user closed the Microsoft popup: not an error, so show nothing.
       if (
         errorMsg.includes('user_cancelled') ||
         errorMsg.includes('User cancelled the flow')
+      ) {
+        return
+      }
+      // The browser blocked the window: the message and the button to open it again stay.
+      if (
+        classicAccount &&
+        /popup_window_error|empty_window_error/.test(
+          `${e?.errorCode || ''} ${errorMsg}`,
+        )
       ) {
         return
       }
@@ -837,6 +1050,7 @@ const SignInForm = ({
       return
     }
     setError(null)
+    setRequiredSignIn(null)
     setLoading(true)
     try {
       if (selected?.product === 'v5') {
@@ -852,7 +1066,31 @@ const SignInForm = ({
     }
   }
 
+  /** The button or password box under the account list. */
+  const continueRequiredSignIn = async () => {
+    if (!requiredSignIn || loading) return
+    const { account, method } = requiredSignIn
+    if (method !== 'password') {
+      await openRequiredSignIn(account, method)
+      return
+    }
+    if (!accountPassword) {
+      setError(t`Please enter your password.`)
+      return
+    }
+    setError(null)
+    setLoading(true)
+    try {
+      await completeClassicSignIn(account, { password: accountPassword })
+    } finally {
+      setLoading(false)
+    }
+  }
+
   const handleBackToSignIn = () => {
+    setRequiredSignIn(null)
+    setAccountPassword('')
+    socialSignIns.current = {}
     setShowTenantListModal(false)
     setTenantList([])
     setSocialLogged(false)
@@ -939,7 +1177,10 @@ const SignInForm = ({
     const classicAccounts = tenantList.filter((item) => item.product === 'v5')
     const needsVersionChoice =
       currentAccounts.length > 0 && classicAccounts.length > 0
-    const showingVersion = needsVersionChoice && chooserStep === 'version'
+    // Once an account is chosen and needs its own sign-in, the screen is about that account only.
+    const chosenAccount = requiredSignIn?.account
+    const showingVersion =
+      needsVersionChoice && chooserStep === 'version' && !chosenAccount
     const accountOptions = showingVersion
       ? []
       : versionFilter === 'v5'
@@ -948,9 +1189,23 @@ const SignInForm = ({
           ? currentAccounts
           : tenantList
 
+    const chosenName = chosenAccount
+      ? chosenAccount.label.trim() || chosenAccount.email || accountEmail
+      : ''
+    const chosenEmail = chosenAccount?.email || accountEmail
+    const chosenMethod = requiredSignIn?.method
+
     const handleChooserBack = () => {
+      if (chosenAccount) {
+        setError(null)
+        setRequiredSignIn(null)
+        setAccountPassword('')
+        setSelectedTenantId(null)
+        return
+      }
       if (needsVersionChoice && chooserStep === 'account') {
         setError(null)
+        setRequiredSignIn(null)
         setChooserStep('version')
         setVersionFilter(null)
         setSelectedTenantId(null)
@@ -1004,9 +1259,13 @@ const SignInForm = ({
             name='tabler:arrow-left'
           />
           <span>
-            {needsVersionChoice && chooserStep === 'account'
-              ? t`Back to versions`
-              : t`Back to sign in`}
+            {chosenAccount
+              ? needsVersionChoice && chooserStep === 'version'
+                ? t`Back to versions`
+                : t`Back to accounts`
+              : needsVersionChoice && chooserStep === 'account'
+                ? t`Back to versions`
+                : t`Back to sign in`}
           </span>
         </button>
 
@@ -1098,64 +1357,108 @@ const SignInForm = ({
           <>
             <Title
               level={2}
-              title={t`Select account`}
               description={
-                versionFilter === 'v5'
-                  ? t`It looks like ${accountEmail} has more than one Classic account. Which one do you want to use?`
-                  : versionFilter === 'v6'
-                    ? t`It looks like ${accountEmail} has more than one Current account. Which one do you want to use?`
-                    : t`It looks like ${accountEmail} is used with more than one account. Which account do you want to use?`
+                chosenMethod === 'password'
+                  ? t`${chosenName} signs in with a password. Enter the password for ${chosenEmail}.`
+                  : chosenMethod
+                    ? t`${chosenName} signs in with ${chosenMethod}. Use ${chosenEmail}.`
+                    : versionFilter === 'v5'
+                      ? t`It looks like ${accountEmail} has more than one Classic account. Which one do you want to use?`
+                      : versionFilter === 'v6'
+                        ? t`It looks like ${accountEmail} has more than one Current account. Which one do you want to use?`
+                        : t`It looks like ${accountEmail} is used with more than one account. Which account do you want to use?`
+              }
+              title={
+                chosenMethod === 'password'
+                  ? t`Enter your password`
+                  : chosenMethod
+                    ? t`Continue with ${chosenMethod}`
+                    : t`Select account`
               }
             />
 
-            <div className='space-y-2'>
-              {accountOptions.map((tenant) => {
-                const isSelected =
-                  selectedTenantId != null &&
-                  String(selectedTenantId) === String(tenant.id)
-                const isLoadingThis = loading && isSelected
-                const optionName =
-                  tenant.label.trim() || tenant.email || accountEmail
+            {chosenAccount ? null : (
+              <div className='space-y-2'>
+                {accountOptions.map((tenant) => {
+                  const isSelected =
+                    selectedTenantId != null &&
+                    String(selectedTenantId) === String(tenant.id)
+                  const isLoadingThis = loading && isSelected
+                  const optionName =
+                    tenant.label.trim() || tenant.email || accountEmail
 
-                return (
-                  <button
-                    disabled={loading}
-                    key={tenant.id}
-                    type='button'
-                    className={cn(
-                      'group flex w-full cursor-pointer items-center gap-3 rounded-xl border bg-surface-primary px-3 py-2.5 text-left transition-colors duration-200',
-                      'hover:border-primary-6 hover:bg-primary-1 active:bg-primary-2',
-                      isLoadingThis
-                        ? 'border-primary-8 bg-primary-1'
-                        : 'border-gray-4',
-                    )}
-                    onClick={() => handleTenantClick(tenant.id)}
-                  >
-                    <div className='flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-3'>
-                      <Icon
-                        className='size-4 text-primary-11'
-                        name='tabler:user'
-                      />
-                    </div>
-                    <span className='min-w-0 flex-1 truncate text-14 font-medium text-gray-13'>
-                      {optionName}
-                    </span>
-                    {tenant.pendingSignup ? (
-                      <Badge
-                        className='shrink-0 rounded-full px-2.5 py-0.5 text-11 font-medium'
-                        color='orange'
-                        label={t`Sign-up pending`}
-                      />
-                    ) : null}
-                    {renderRowAction(isLoadingThis)}
-                  </button>
-                )
-              })}
-            </div>
+                  return (
+                    <button
+                      disabled={loading}
+                      key={tenant.id}
+                      type='button'
+                      className={cn(
+                        'group flex w-full cursor-pointer items-center gap-3 rounded-xl border bg-surface-primary px-3 py-2.5 text-left transition-colors duration-200',
+                        'hover:border-primary-6 hover:bg-primary-1 active:bg-primary-2',
+                        isLoadingThis
+                          ? 'border-primary-8 bg-primary-1'
+                          : 'border-gray-4',
+                      )}
+                      onClick={() => handleTenantClick(tenant.id)}
+                    >
+                      <div className='flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-3'>
+                        <Icon
+                          className='size-4 text-primary-11'
+                          name='tabler:user'
+                        />
+                      </div>
+                      <span className='min-w-0 flex-1 truncate text-14 font-medium text-gray-13'>
+                        {optionName}
+                      </span>
+                      {tenant.pendingSignup ? (
+                        <Badge
+                          className='shrink-0 rounded-full px-2.5 py-0.5 text-11 font-medium'
+                          color='orange'
+                          label={t`Sign-up pending`}
+                        />
+                      ) : null}
+                      {renderRowAction(isLoadingThis)}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
           </>
         )}
 
         {error && <Alert text={error} variant='primary' />}
+
+        {requiredSignIn ? (
+          <div className='space-y-3'>
+            {requiredSignIn.method === 'password' ? (
+              <InputPassword
+                label={t`Password`}
+                ref={accountPasswordInput}
+                value={accountPassword}
+                showPlaceholder
+                leftSection={
+                  <Icon className='text-gray-8' name='tabler:lock' />
+                }
+                onChange={setAccountPassword}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void continueRequiredSignIn()
+                }}
+              />
+            ) : null}
+            <Button
+              className='w-full justify-center'
+              loading={loading}
+              label={
+                requiredSignIn.method === 'Microsoft'
+                  ? t`Continue with Microsoft`
+                  : requiredSignIn.method === 'Google'
+                    ? t`Continue with Google`
+                    : t`Sign In`
+              }
+              onClick={() => void continueRequiredSignIn()}
+            />
+          </div>
+        ) : null}
 
         <button
           className='mt-2 cursor-pointer text-13 font-medium text-gray-11 underline hover:text-primary-11 active:text-primary-12'
@@ -1427,7 +1730,7 @@ const SignInForm = ({
                   <GoogleButton onClick={handleGoogleLogin} />
                 ) : null}
                 {showMicrosoft ? (
-                  <MicrosoftButton onClick={handleMicrosoftLogin} />
+                  <MicrosoftButton onClick={() => handleMicrosoftLogin()} />
                 ) : null}
               </div>
             </>

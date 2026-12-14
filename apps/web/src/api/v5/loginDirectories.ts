@@ -8,6 +8,7 @@ import {
   isClassicGatewayEnabled,
   isClassicIdentity,
 } from '@/lib/classic-gateway'
+import { getRequiredSignIn } from '@/pages/sign-in/utils/requiredSignIn'
 
 export type DirectoryAccount = {
   email: string
@@ -24,6 +25,8 @@ export type DirectoryLookupResult = {
   accounts: DirectoryAccount[]
   /** Why Classic refused someone who has an account there and none in V6. */
   classicRefusal?: string
+  /** Classic did not answer (too slow or down), so its accounts may be missing from the list. */
+  classicUnavailable?: boolean
   error: string
 }
 
@@ -55,6 +58,13 @@ const asTenantRows = (value: unknown): Array<Record<string, unknown>> =>
     ? value.filter((row) => row && typeof row === 'object')
     : []
 
+const isClassicUnavailable = (
+  v5Result: PromiseSettledResult<ClassicLoginResult>,
+) =>
+  v5Result.status === 'rejected' ||
+  (Boolean(v5Result.value.error) &&
+    (v5Result.value.status === 0 || v5Result.value.status >= 500))
+
 const getClassicRefusal = (
   v6Result: PromiseSettledResult<TenantLookupResult>,
   v5Result: PromiseSettledResult<ClassicLoginResult>,
@@ -65,7 +75,10 @@ const getClassicRefusal = (
 
   const { error, status } = v5Result.value
   // 401 is Classic's answer for an account it knows, such as "You should login with Microsoft".
-  return status === 401 && error ? error : undefined
+  // No answer at all: "try again" is truer than V6's "No organizations found".
+  return (status === 401 || isClassicUnavailable(v5Result)) && error
+    ? error
+    : undefined
 }
 
 const collectDirectoryAccounts = (
@@ -106,7 +119,9 @@ const collectDirectoryAccounts = (
         const tenantId = tenant.id ?? tenant.tenantId
         if (tenantId == null || tenantId === '') continue
         accounts.push({
-          email: String(tenant.email || email),
+          // Never tenant.email: that is the workspace's contact, someone else. Signing in with it would ask for, or open,
+          // that person's account.
+          email,
           id: `v5:${tenantId}`,
           label: String(tenant.name || tenantId),
           product: 'v5',
@@ -125,8 +140,29 @@ const collectDirectoryAccounts = (
     }
   }
 
+  // Classic knows this email but wants another way in (its password, Microsoft or Google). Next to V6 accounts it is
+  // still offered as a version; choosing it asks for that way in.
+  const refusal = getClassicRefusal(v6Result, v5Result)
+  if (
+    accounts.length > 0 &&
+    !accounts.some((account) => account.product === 'v5') &&
+    getRequiredSignIn(refusal)
+  ) {
+    accounts.push({
+      email,
+      id: 'v5:current',
+      label: classicWorkspaceLabel(null),
+      product: 'v5',
+      value: 'current',
+    })
+  }
+
   if (accounts.length > 0) {
-    return { accounts, error: '' }
+    return {
+      accounts,
+      classicUnavailable: isClassicUnavailable(v5Result),
+      error: '',
+    }
   }
 
   const v6Error = v6Result.status === 'fulfilled' ? v6Result.value.error : ''

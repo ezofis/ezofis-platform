@@ -68,12 +68,65 @@ describe('Classic sign-in errors', () => {
   })
 })
 
+describe('choosing between Classic accounts', () => {
+  it("keeps the person's email, not the workspace contact's", async () => {
+    refuse(300, [
+      { email: 'contact@other.example.com', id: 902, name: 'Other' },
+      { email: 'user@example.com', id: 901, name: 'Admin' },
+    ])
+    const { accounts } = await lookupLoginDirectories(payload)
+    expect(accounts.map(({ email, value }) => [email, value])).toEqual([
+      ['user@example.com', 902],
+      ['user@example.com', 901],
+    ])
+  })
+})
+
 describe('classicRefusal', () => {
   it('reports the reason for a Classic-only account', async () => {
     refuse(401, 'You should login with Microsoft')
     expect((await lookupLoginDirectories(payload)).classicRefusal).toBe(
       'You should login with Microsoft',
     )
+  })
+
+  it.each([
+    ['does not answer', { isAxiosError: true }],
+    ['is down', { isAxiosError: true, response: { status: 503 } }],
+  ])('tells when Classic %s', async (_, failure) => {
+    request.mockRejectedValue(failure)
+    expect((await lookupLoginDirectories(payload)).classicRefusal).toBeTruthy()
+
+    getTenants.mockResolvedValueOnce({
+      data: { tenants: [{ name: 'A', tenantId: 'a' }] },
+      error: '',
+    })
+    const withV6 = await lookupLoginDirectories(payload)
+    expect(withV6.accounts).toHaveLength(1)
+    expect(withV6.classicUnavailable).toBe(true)
+  })
+
+  it('offers Classic as a version when it knows the email but wants another way in', async () => {
+    getTenants.mockResolvedValueOnce({
+      data: { tenants: [{ name: 'A', tenantId: 'a' }] },
+      error: '',
+    })
+    refuse(401, 'You should login with password')
+    const result = await lookupLoginDirectories(payload)
+    expect(result.accounts.map((account) => account.product)).toEqual([
+      'v6',
+      'v5',
+    ])
+  })
+
+  it('does not offer Classic for a plain wrong password', async () => {
+    getTenants.mockResolvedValueOnce({
+      data: { tenants: [{ name: 'A', tenantId: 'a' }] },
+      error: '',
+    })
+    refuse(401, 'invalid password')
+    const result = await lookupLoginDirectories(payload)
+    expect(result.accounts.map((account) => account.product)).toEqual(['v6'])
   })
 
   it('is left out when Classic does not know the email', async () => {
@@ -92,6 +145,7 @@ describe('classicRefusal', () => {
     const known = await lookupLoginDirectories(payload)
     expect(known.accounts).toHaveLength(1)
     expect(known.classicRefusal).toBeUndefined()
+    expect(known.classicUnavailable).toBe(false)
 
     getTenants.mockResolvedValueOnce({ data: null, error: 'down' })
     refuse(401, 'no')
