@@ -1129,7 +1129,22 @@ const SignInForm = ({
           ? currentAccounts
           : tenantList
 
+    // Once an account is chosen and needs its own sign-in, the screen is about that account only.
+    const chosenAccount = requiredSignIn?.account
+    const chosenName = chosenAccount
+      ? chosenAccount.label.trim() || chosenAccount.email || accountEmail
+      : ''
+    const chosenEmail = chosenAccount?.email || accountEmail
+    const chosenMethod = requiredSignIn?.method
+
     const handleChooserBack = () => {
+      if (chosenAccount) {
+        setError(null)
+        setRequiredSignIn(null)
+        setAccountPassword('')
+        setSelectedTenantId(null)
+        return
+      }
       if (needsVersionChoice && chooserStep === 'account') {
         setError(null)
         setRequiredSignIn(null)
@@ -1186,9 +1201,11 @@ const SignInForm = ({
             name='tabler:arrow-left'
           />
           <span>
-            {needsVersionChoice && chooserStep === 'account'
-              ? t`Back to versions`
-              : t`Back to sign in`}
+            {chosenAccount
+              ? t`Back to accounts`
+              : needsVersionChoice && chooserStep === 'account'
+                ? t`Back to versions`
+                : t`Back to sign in`}
           </span>
         </button>
 
@@ -1280,59 +1297,71 @@ const SignInForm = ({
           <>
             <Title
               level={2}
-              title={t`Select account`}
               description={
-                versionFilter === 'v5'
-                  ? t`It looks like ${accountEmail} has more than one Classic account. Which one do you want to use?`
-                  : versionFilter === 'v6'
-                    ? t`It looks like ${accountEmail} has more than one Current account. Which one do you want to use?`
-                    : t`It looks like ${accountEmail} is used with more than one account. Which account do you want to use?`
+                chosenMethod === 'password'
+                  ? t`${chosenName} signs in with a password. Enter the password for ${chosenEmail}.`
+                  : chosenMethod
+                    ? t`${chosenName} signs in with ${chosenMethod}. Use ${chosenEmail}.`
+                    : versionFilter === 'v5'
+                      ? t`It looks like ${accountEmail} has more than one Classic account. Which one do you want to use?`
+                      : versionFilter === 'v6'
+                        ? t`It looks like ${accountEmail} has more than one Current account. Which one do you want to use?`
+                        : t`It looks like ${accountEmail} is used with more than one account. Which account do you want to use?`
+              }
+              title={
+                chosenMethod === 'password'
+                  ? t`Enter your password`
+                  : chosenMethod
+                    ? t`Continue with ${chosenMethod}`
+                    : t`Select account`
               }
             />
 
             <div className='space-y-2'>
-              {accountOptions.map((tenant) => {
-                const isSelected =
-                  selectedTenantId != null &&
-                  String(selectedTenantId) === String(tenant.id)
-                const isLoadingThis = loading && isSelected
-                const optionName =
-                  tenant.label.trim() || tenant.email || accountEmail
+              {(chosenAccount ? [chosenAccount] : accountOptions).map(
+                (tenant) => {
+                  const isSelected =
+                    selectedTenantId != null &&
+                    String(selectedTenantId) === String(tenant.id)
+                  const isLoadingThis = loading && isSelected
+                  const optionName =
+                    tenant.label.trim() || tenant.email || accountEmail
 
-                return (
-                  <button
-                    disabled={loading}
-                    key={tenant.id}
-                    type='button'
-                    className={cn(
-                      'group flex w-full cursor-pointer items-center gap-3 rounded-xl border bg-surface-primary px-3 py-2.5 text-left transition-colors duration-200',
-                      'hover:border-primary-6 hover:bg-primary-1 active:bg-primary-2',
-                      isLoadingThis
-                        ? 'border-primary-8 bg-primary-1'
-                        : 'border-gray-4',
-                    )}
-                    onClick={() => handleTenantClick(tenant.id)}
-                  >
-                    <div className='flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-3'>
-                      <Icon
-                        className='size-4 text-primary-11'
-                        name='tabler:user'
-                      />
-                    </div>
-                    <span className='min-w-0 flex-1 truncate text-14 font-medium text-gray-13'>
-                      {optionName}
-                    </span>
-                    {tenant.pendingSignup ? (
-                      <Badge
-                        className='shrink-0 rounded-full px-2.5 py-0.5 text-11 font-medium'
-                        color='orange'
-                        label={t`Sign-up pending`}
-                      />
-                    ) : null}
-                    {renderRowAction(isLoadingThis)}
-                  </button>
-                )
-              })}
+                  return (
+                    <button
+                      disabled={loading || Boolean(chosenAccount)}
+                      key={tenant.id}
+                      type='button'
+                      className={cn(
+                        'group flex w-full cursor-pointer items-center gap-3 rounded-xl border bg-surface-primary px-3 py-2.5 text-left transition-colors duration-200',
+                        'hover:border-primary-6 hover:bg-primary-1 active:bg-primary-2',
+                        isLoadingThis
+                          ? 'border-primary-8 bg-primary-1'
+                          : 'border-gray-4',
+                      )}
+                      onClick={() => handleTenantClick(tenant.id)}
+                    >
+                      <div className='flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-3'>
+                        <Icon
+                          className='size-4 text-primary-11'
+                          name='tabler:user'
+                        />
+                      </div>
+                      <span className='min-w-0 flex-1 truncate text-14 font-medium text-gray-13'>
+                        {optionName}
+                      </span>
+                      {tenant.pendingSignup ? (
+                        <Badge
+                          className='shrink-0 rounded-full px-2.5 py-0.5 text-11 font-medium'
+                          color='orange'
+                          label={t`Sign-up pending`}
+                        />
+                      ) : null}
+                      {chosenAccount ? null : renderRowAction(isLoadingThis)}
+                    </button>
+                  )
+                },
+              )}
             </div>
           </>
         )}
