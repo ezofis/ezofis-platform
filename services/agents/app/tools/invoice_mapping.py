@@ -17,6 +17,7 @@ _HEADER_ALIASES: dict[str, tuple[str, ...]] = {
     "currency": ("Currency", "currency"),
     "totalAmount": (
         "Grand Total",
+        "Invoice Amount",
         "Invoice Total (net)",
         "Invoice Total",
         "Total Amount",
@@ -27,7 +28,7 @@ _HEADER_ALIASES: dict[str, tuple[str, ...]] = {
 _LINE_ALIASES: dict[str, tuple[str, ...]] = {
     "description": ("Item description", "Item Description", "description", "Description"),
     "quantity": ("quantity", "Quantity", "Qty"),
-    "unitPrice": ("Rate", "Unit Price", "unitPrice", "unit_price"),
+    "unitPrice": ("Rate", "rate", "Unit Price", "unitPrice", "unit_price"),
     "lineAmount": ("Line Amount", "lineAmount", "Amount", "line_amount"),
 }
 

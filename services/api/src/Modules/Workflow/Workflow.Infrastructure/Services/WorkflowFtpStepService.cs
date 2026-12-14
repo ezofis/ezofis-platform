@@ -265,7 +265,50 @@ public sealed class WorkflowFtpStepService : IWorkflowFtpStepService
     }
 
     /// <summary>
-    /// The newest Agent-step answers of this ticket that hold a <c>classification</c> and an <c>extraction</c> object.
+    /// A published Agent Builder agent (e.g. ap-invoice) answers with <c>doc_type</c> instead of a
+    /// <c>classification</c> object. Returns <c>{ "classification": { "documentType": … } }</c>, or null.
+    /// </summary>
+    internal static JsonElement? PublishedClassification(JsonElement output)
+    {
+        var docType = MjbUsAgentPipelineService.ReadString(output, "doc_type");
+        if (string.IsNullOrWhiteSpace(docType))
+            return null;
+        return JsonSerializer.SerializeToElement(new Dictionary<string, object?>
+        {
+            ["classification"] = new Dictionary<string, object?> { ["documentType"] = docType.Trim() }
+        });
+    }
+
+    /// <summary>
+    /// A published Agent Builder agent (e.g. ap-invoice) answers with <c>ap_extracted</c>
+    /// (<c>invoice_header</c>, <c>Line Item</c>) instead of an <c>extraction</c> object. Returns
+    /// <c>{ "extraction": { "invoiceHeader": …, "lineItems": … } }</c>, or null. No "Extraction Status" is
+    /// set, so the request's status is left as it is.
+    /// </summary>
+    internal static JsonElement? PublishedExtraction(JsonElement output)
+    {
+        if (!MjbUsAgentPipelineService.TryGet(output, "ap_extracted", out var extracted)
+            || extracted.ValueKind != JsonValueKind.Object)
+            return null;
+        JsonElement? header = MjbUsAgentPipelineService.TryGet(extracted, "invoice_header", out var h)
+            && h.ValueKind == JsonValueKind.Object ? h.Clone() : null;
+        JsonElement? lines = MjbUsAgentPipelineService.TryGet(extracted, "Line Item", out var l)
+            && l.ValueKind == JsonValueKind.Array ? l.Clone() : null;
+        if (header == null && lines == null)
+            return null;
+        return JsonSerializer.SerializeToElement(new Dictionary<string, object?>
+        {
+            ["extraction"] = new Dictionary<string, object?>
+            {
+                ["invoiceHeader"] = header,
+                ["lineItems"] = lines
+            }
+        });
+    }
+
+    /// <summary>
+    /// The newest Agent-step answers of this ticket that hold a <c>classification</c> and an <c>extraction</c> object;
+    /// when none does, the newest published-agent answer that holds <c>doc_type</c> / <c>ap_extracted</c>.
     /// </summary>
     private async Task<(JsonElement? Classification, JsonElement? Extraction)> LatestAgentAnswersAsync(
         WorkflowFtpStepJobArgs args,
@@ -285,7 +328,9 @@ public sealed class WorkflowFtpStepService : IWorkflowFtpStepService
                 outputs.Where(o => MjbUsAgentPipelineService.TryGet(o, name, out var v) && v.ValueKind == JsonValueKind.Object)
                     .Select(o => (JsonElement?)o)
                     .FirstOrDefault();
-            return (Find("classification"), Find("extraction"));
+            return (
+                Find("classification") ?? outputs.Select(PublishedClassification).FirstOrDefault(o => o != null),
+                Find("extraction") ?? outputs.Select(PublishedExtraction).FirstOrDefault(o => o != null));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
