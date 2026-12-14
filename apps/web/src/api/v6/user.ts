@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { isExternalUserRecord } from '@/components/common/share/shareRecipients'
 import authUserStore from '../../stores/authUserStore'
 import { axiosV6 } from '../axios'
 import { getV6ApiErrorMessage } from './auth'
@@ -326,7 +327,10 @@ const extractMenuItems = (data: unknown): V6MenuItem[] => {
   return []
 }
 
-const fetchUsers = async (options?: { skipCancellation?: boolean }) => {
+const fetchUsers = async (options?: {
+  includeExternal?: boolean
+  skipCancellation?: boolean
+}) => {
   const response: {
     canceled?: boolean
     data: V6UserListItem[]
@@ -352,7 +356,14 @@ const fetchUsers = async (options?: { skipCancellation?: boolean }) => {
     }
 
     const rawData = typeof data === 'string' ? JSON.parse(data) : data
-    response.data = extractUserItems(rawData)
+    const users = extractUserItems(rawData)
+    // External (portal/share guest) users are not offered in user lists.
+    response.data = options?.includeExternal
+      ? users
+      : users.filter(
+          (user) =>
+            !isExternalUserRecord(user as unknown as Record<string, unknown>),
+        )
   } catch (error: any) {
     // Duplicate identical GETs are aborted by axios interceptors (e.g. Strict Mode).
     // That is not a real failure — ignore so callers don't show "Failed to load users".
@@ -934,6 +945,13 @@ const getUsers = () => fetchUsers()
  * flight (that would come back empty). For lookups that must get the list.
  */
 export const getUsersUncancelled = () => fetchUsers({ skipCancellation: true })
+
+/**
+ * Every user, external guests included: for naming who did something, and for
+ * sharing with a guest. Never for a list to pick a team member from.
+ */
+export const getUsersWithExternal = () =>
+  fetchUsers({ includeExternal: true, skipCancellation: true })
 
 /** Groups of the tenant. */
 export const getGroups = () => fetchGroups()

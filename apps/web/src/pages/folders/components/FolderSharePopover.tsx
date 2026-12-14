@@ -445,6 +445,7 @@ export default function FolderSharePopover({
       })
     }
     return (rawUsers as any[]).filter((u) => {
+      if (isExternalUserRecord(u)) return false
       const name = getDisplayName(u).toLowerCase()
       const email = getEmail(u).toLowerCase()
       const q = shareSearch.toLowerCase()

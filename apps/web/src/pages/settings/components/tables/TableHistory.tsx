@@ -7,7 +7,11 @@ import {
   listDataTableChanges,
 } from '@/api/v6/dataTables'
 import Button from '@/components/base/button/Button'
+import IconButton from '@/components/base/button/IconButton'
 import Drawer from '@/components/base/Drawer'
+import EmptyState from '@/components/base/EmptyState'
+import Icon from '@/components/base/icon/Icon'
+import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
 import { DATA_TABLES_KEY } from './tableHelpers'
 
@@ -19,6 +23,30 @@ const text = (value: unknown) =>
     : typeof value === 'object'
       ? JSON.stringify(value)
       : String(value)
+
+/** A value as the grid shows it: dates read the app's way. */
+const shown = (column: DataTableColumn, value: unknown) => {
+  if (text(value) === '-') return '-'
+  if (column.type === 'DATE') return formatDatetime(String(value))
+  if (column.type === 'DATETIME')
+    return formatDatetime(String(value), 'datetime')
+  return text(value)
+}
+
+const ACTION_STYLE: Record<
+  DataTableChange['action'],
+  { icon: string; tone: string }
+> = {
+  add: { icon: 'lucide:plus', tone: 'bg-green-3 text-green-11' },
+  create: { icon: 'lucide:table-2', tone: 'bg-primary-3 text-primary-11' },
+  delete: { icon: 'lucide:trash-2', tone: 'bg-red-3 text-red-11' },
+  drop: { icon: 'lucide:trash-2', tone: 'bg-red-3 text-red-11' },
+  import: { icon: 'lucide:upload', tone: 'bg-primary-3 text-primary-11' },
+  rename: { icon: 'lucide:pencil', tone: 'bg-blue-3 text-blue-11' },
+  restore: { icon: 'lucide:rotate-ccw', tone: 'bg-green-3 text-green-11' },
+  sync: { icon: 'lucide:refresh-cw', tone: 'bg-primary-3 text-primary-11' },
+  update: { icon: 'lucide:pencil', tone: 'bg-blue-3 text-blue-11' },
+}
 
 /** The table's change log: who changed what, how (app, MCP or an agent), and the old and new values. */
 export default function TableHistory({
@@ -58,73 +86,117 @@ export default function TableHistory({
   // Only the columns whose value changed (or all for an added or deleted row).
   const changes = (item: DataTableChange) =>
     columns
+      .filter(
+        (column) =>
+          text(item.oldValues?.[column.key]) !==
+          text(item.newValues?.[column.key]),
+      )
       .map((column) => ({
-        from: item.oldValues?.[column.key],
+        from: shown(column, item.oldValues?.[column.key]),
         label: column.label,
-        to: item.newValues?.[column.key],
+        to: shown(column, item.newValues?.[column.key]),
       }))
-      .filter((c) => text(c.from) !== text(c.to))
 
   return (
     <Drawer opened={opened} width={520} onClose={onClose}>
       <div className='flex h-full flex-col'>
-        <div className='border-border flex items-center justify-between border-b px-4 py-3'>
-          <h2 className='text-15 font-semibold'>{t`History`}</h2>
-          <Button
-            label={t`Close`}
+        <div className='flex items-center gap-3 border-b border-gray-3 px-5 py-4'>
+          <span className='flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-3 text-primary-11'>
+            <Icon className='size-4' name='lucide:history' />
+          </span>
+          <div className='mr-auto min-w-0'>
+            <h2 className='text-15 font-semibold text-gray-13'>{t`History`}</h2>
+            <p className='text-12 text-gray-10'>{t`Who changed what in this table`}</p>
+          </div>
+          <IconButton
+            ariaLabel={t`Close`}
+            color='gray'
+            icon='lucide:x'
             size='sm'
-            variant='outline'
+            variant='ghost'
             onClick={onClose}
           />
         </div>
-        <div className='flex-1 overflow-y-auto px-4 py-3'>
+        <div className='min-h-0 flex-1 overflow-y-auto bg-gray-1 p-4'>
           {query.isError ? (
-            <p className='text-13'>{t`Could not load the history.`}</p>
-          ) : items.length === 0 && !query.isLoading ? (
-            <p className='text-13'>
-              {t`No changes yet. Changes made before the history was added are not shown.`}
+            <p className='text-13 text-red-11' role='alert'>
+              {t`Could not load the history.`}
             </p>
+          ) : items.length === 0 && !query.isLoading ? (
+            <div className='flex justify-center px-4 py-10'>
+              <EmptyState
+                description={t`Changes made before the history was added are not shown.`}
+                icon='lucide:history'
+                title={t`No changes yet`}
+              />
+            </div>
           ) : (
             <ul className='flex flex-col gap-3'>
-              {items.map((item) => (
-                <li
-                  className='border-border rounded-md border p-3 text-13'
-                  key={item.id}
-                >
-                  <div className='flex justify-between gap-3'>
-                    <span className='font-medium'>
-                      {actionLabel[item.action]}
-                    </span>
-                    <span className='whitespace-nowrap'>
-                      {formatDatetime(item.atUtc, 'datetime')}
-                    </span>
-                  </div>
-                  <div>{item.changedBy}</div>
-                  {item.rowCount === null ? null : (
-                    <RowCount count={item.rowCount} />
-                  )}
-                  {item.note ? <div>{item.note}</div> : null}
-                  {changes(item).map((c) => (
-                    <div className='mt-1' key={c.label}>
-                      <span className='font-medium'>{c.label}: </span>
-                      {item.action === 'add' ? (
-                        text(c.to)
-                      ) : item.action === 'delete' ? (
-                        text(c.from)
-                      ) : (
-                        <>
-                          {text(c.from)} → {text(c.to)}
-                        </>
+              {items.map((item) => {
+                const changed = changes(item)
+                return (
+                  <li
+                    className='flex gap-3 rounded-xl border border-gray-3 bg-surface p-3 text-13 shadow-xs'
+                    key={item.id}
+                  >
+                    <span
+                      className={cn(
+                        'flex size-8 shrink-0 items-center justify-center rounded-full',
+                        ACTION_STYLE[item.action]?.tone,
                       )}
+                    >
+                      <Icon
+                        className='size-4'
+                        name={
+                          ACTION_STYLE[item.action]?.icon || 'lucide:history'
+                        }
+                      />
+                    </span>
+                    <div className='min-w-0 flex-1'>
+                      <div className='flex flex-wrap justify-between gap-x-3'>
+                        <span className='font-medium text-gray-13'>
+                          {actionLabel[item.action]}
+                        </span>
+                        <span className='text-12 whitespace-nowrap text-gray-10'>
+                          {formatDatetime(item.atUtc, 'datetime')}
+                        </span>
+                      </div>
+                      <div className='text-12 text-gray-11'>
+                        {item.changedBy}
+                      </div>
+                      {item.rowCount === null ? null : (
+                        <RowCount count={item.rowCount} />
+                      )}
+                      {item.note ? (
+                        <div className='text-gray-11'>{item.note}</div>
+                      ) : null}
+                      {changed.length ? (
+                        <div className='mt-2 flex flex-col gap-1 rounded-lg bg-gray-2 px-2.5 py-2 break-words text-gray-12'>
+                          {changed.map((c) => (
+                            <div key={c.label}>
+                              <span className='text-gray-10'>{c.label}: </span>
+                              {item.action === 'add' ? (
+                                c.to
+                              ) : item.action === 'delete' ? (
+                                c.from
+                              ) : (
+                                <>
+                                  {c.from} → {c.to}
+                                </>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
                     </div>
-                  ))}
-                </li>
-              ))}
+                  </li>
+                )
+              })}
             </ul>
           )}
         </div>
         {lastPage > 1 ? (
-          <div className='border-border flex items-center justify-between border-t px-4 py-3'>
+          <div className='flex items-center justify-between border-t border-gray-3 px-4 py-3'>
             <Button
               disabled={page <= 1}
               label={t`Newer`}
