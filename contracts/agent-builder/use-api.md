@@ -91,4 +91,4 @@ agent or a workflow's own copy of it (edit scope, `workflow-copy-api.md`): `work
 workflow's own copy, `copySlug` says which). `count` is the number of workflows. Deleted workflows are not listed. At most 1000 workflows are read
 and 200 rows returned (`truncated: true` then).
 
-A workflow whose start form has the Conversational layout and names the agent also counts, here and in `used_by` (so such an agent cannot be deleted while in use): one row with `stepId: "chat-form"`, `stepName: "Conversational form"`, `versionPolicy: "latest"`, `scope: "shared"`.
+A workflow whose start form has the Conversational layout and names the agent also counts, here and in `used_by` (so such an agent cannot be deleted while in use): one row with `stepId: "chat-form"`, `stepName: "Conversational form"`, `versionPolicy: "latest"`, `scope: "shared"`. That row also carries `formId`, the start form, so Try it can fill the same one.

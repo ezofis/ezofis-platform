@@ -6,6 +6,10 @@ What the node panel (and later the Agents area) uses to read an agent's definiti
 
 `GET .../draft/sections/starter_update` answers `{available, changes: [path], conflicts: [{path, yours, shipped}]}` for an agent installed from a starter whose shipped definition has changed. `PUT` takes `value: {take: [conflict paths]}` and saves the merge as a DRAFT (never published by this call): EZOFIS-only changes are taken, tenant-only changes kept, and in a conflict the tenant's value stays unless its path is in `take`.
 
+## Agent type (section `kind`)
+
+`GET .../draft/sections/kind` answers `"chat"` (fills a form with a person) or `"workflow"` (runs as a workflow step). `PUT` takes `value: "chat" | "workflow"`. Instructions, skills, rules and tables stay; output fields and inputs start afresh. The change is always saved as a draft and reaches the agent list and the pickers on publish (at once for an agent never published). The .NET API refuses it with 409 `agent_in_use` while a workflow uses the agent.
+
 ## Reading limit (section `limits`)
 
 `GET .../draft/sections/limits` answers `{level, token_budget, levels: [{level, token_budget, allowed}]}`; `level` is `standard`, `large`, `very_large`, `custom` or `none`. `PUT` takes `value: {level}` and writes `model.params.token_budget`. A level above the server's `agent_builder_max_reading_level` (default `large`) is refused (422 `invalid`).
