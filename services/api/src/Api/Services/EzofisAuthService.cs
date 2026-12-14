@@ -124,6 +124,10 @@ public sealed class EzofisAuthService : IEzofisAuthService
         if (user.TenantId != tenantId)
             throw new UnauthorizedAccessException("Invalid email or password.");
 
+        // Before the password check: a user moved to Google or Microsoft keeps the old hash, and it must not be a second way in.
+        if (MustSignInWithProvider(user))
+            throw new UnauthorizedAccessException($"You should login with {DescribeExpectedProvider(user)}.");
+
         if (string.IsNullOrEmpty(user.PasswordHash))
         {
             if (!IsEzofisPasswordUser(user))
@@ -747,6 +751,19 @@ public sealed class EzofisAuthService : IEzofisAuthService
             authStrategy.Equals(SaaSApp.Users.Domain.Entities.User.AuthStrategyEzofis, StringComparison.OrdinalIgnoreCase);
 
         return isEzofisLoginType && isEzofisStrategy;
+    }
+
+    /// <summary>
+    /// True when the account signs in with Google or Microsoft only. The login type, which admins set and see, decides; the older
+    /// auth strategy counts only when there is no login type, so a user moved back to Password is not locked out by a stale one.
+    /// Everyone refused here is accepted by <see cref="SocialLoginAsync"/> with the provider named.
+    /// </summary>
+    internal static bool MustSignInWithProvider(SaaSApp.Users.Domain.Entities.User user)
+    {
+        var method = string.IsNullOrWhiteSpace(user.LoginType) ? user.AuthStrategy : user.LoginType;
+        return method?.Trim().ToUpperInvariant() is
+            "GOOGLE" or "GOOGLESSO" or
+            "MICROSOFT" or "OFFICE365" or "MS ENTRA ID" or "MICROSOFT ENTRA ID";
     }
 
     private static bool MatchesSocialProvider(SaaSApp.Users.Domain.Entities.User user, string normalizedProvider)
