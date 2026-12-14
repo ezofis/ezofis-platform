@@ -24,4 +24,12 @@ public static class TenantConnectionPool
         };
         return builder.ConnectionString;
     }
+
+    /// <summary>
+    /// The same connection without pooling, for work that visits every tenant database in turn. Pooled, each database
+    /// keeps its connection open for a while afterwards, so one walk holds as many connections as there are tenants and
+    /// fills a small server (53300). Unpooled, it holds about one at a time. User requests keep their pooled connections.
+    /// </summary>
+    public static string WithoutPooling(string connectionString) =>
+        new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false }.ConnectionString;
 }
