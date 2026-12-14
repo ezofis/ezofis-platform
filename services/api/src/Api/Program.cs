@@ -134,6 +134,10 @@ builder.Services.AddScoped<SaaSApp.MultiTenancy.IAuditSession, SaaSApp.Api.Servi
 builder.Services.AddScoped<SaaSApp.ActivityLog.Application.Contracts.IAuditRecorder, SaaSApp.Api.Services.AuditLog.AuditRecorder>();
 builder.Services.AddSingleton<SaaSApp.Api.Services.AuditLog.LogShippingStatus>();
 builder.Services.AddHostedService<SaaSApp.Api.Services.AuditLog.LogShippingWorker>();
+// Audit & Logs nightly job: partitions ahead, archive old App months to Blob (Parquet), drop old months, roll up totals.
+builder.Services.Configure<SaaSApp.Api.Services.AuditLog.AuditLogArchiveOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.AuditLog.AuditLogArchiveOptions.SectionName));
+builder.Services.AddSingleton<SaaSApp.Api.Services.AuditLog.IAuditLogArchiveStore, SaaSApp.Api.Services.AuditLog.BlobAuditLogArchiveStore>();
+builder.Services.AddScoped<SaaSApp.Api.Services.AuditLog.AuditLogNightlyJob>();
 builder.Services.AddScoped<SaaSApp.Repository.Application.Contracts.IActivityCreditCharger, ActivityCreditCharger>();
 builder.Services.AddScoped<SaaSApp.SharedKernel.Billing.ICreditGate, CreditGate>();
 builder.Services.Configure<BrandingOptions>(builder.Configuration.GetSection(BrandingOptions.SectionName));
@@ -650,6 +654,10 @@ if (hangfireEnabled)
         // Hourly: remove the bytes of ended upload sessions (MCP file tools).
         RecurringJob.AddOrUpdate<SaaSApp.Api.Services.Files.UploadSessionCleanupJob>(
             SaaSApp.Api.Services.Files.UploadSessionCleanupJob.JobId, j => j.Execute(), "17 * * * *");
+        // Nightly: Audit & Logs partitions, archive and clean-up (does nothing while AuditLogDatabase:Enabled is off).
+        RecurringJob.AddOrUpdate<SaaSApp.Api.Services.AuditLog.AuditLogNightlyJob>(
+            SaaSApp.Api.Services.AuditLog.AuditLogNightlyJob.JobId, j => j.RunAsync(CancellationToken.None),
+            app.Configuration[SaaSApp.Api.Services.AuditLog.AuditLogArchiveOptions.SectionName + ":NightlyCron"] is { Length: > 0 } auditCron ? auditCron : "0 2 * * *");
     }
     catch (Exception ex)
     {
