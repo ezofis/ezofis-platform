@@ -25,6 +25,8 @@
          scripts\CreateActivityLogSchema.sql is left on disk (untouched) but no longer embedded.
          This is a resource swap, not a package removal, so it is fine to do outside Phase 9. -->
     <EmbeddedResource Include="..\..\..\..\scripts\postgres\CreateActivityLogSchema.sql" Link="CreateActivityLogSchema.sql" />
+    <!-- Audit & Logs: the outbox each tenant DB writes to; the log worker copies it to the customer's log DB. -->
+    <EmbeddedResource Include="..\..\..\..\scripts\postgres\CreateAuditOutbox.sql" Link="CreateAuditOutbox.sql" />
   </ItemGroup>
 
 </Project>

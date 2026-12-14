@@ -24,6 +24,8 @@
     <EmbeddedResource Include="..\..\scripts\postgres\CreateRequestApiTables.sql" Link="CreateRequestApiTables.sql" LogicalName="CreateRequestApiTables.sql" />
     <EmbeddedResource Include="..\..\scripts\postgres\CreateUploadSessions.sql" Link="CreateUploadSessions.sql" LogicalName="CreateUploadSessions.sql" />
     <EmbeddedResource Include="..\..\scripts\postgres\CreatePortals.sql" Link="CreatePortals.sql" LogicalName="CreatePortals.sql" />
+    <!-- Audit & Logs: schema of each customer's log database (LogDatabaseCreator). -->
+    <EmbeddedResource Include="..\..\scripts\postgres\CreateAuditLogDatabase.sql" Link="CreateAuditLogDatabase.sql" LogicalName="CreateAuditLogDatabase.sql" />
     <EmbeddedResource Include="Assets\ezofis-logo.png" LogicalName="ezofis-logo.png" />
     <EmbeddedResource Include="Assets\Fonts\*.ttf" LogicalName="fonts.%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="SaaSApp.Api.Tests" />

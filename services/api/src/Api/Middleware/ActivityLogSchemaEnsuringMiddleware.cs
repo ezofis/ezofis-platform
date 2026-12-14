@@ -65,6 +65,12 @@ public sealed class ActivityLogSchemaEnsuringMiddleware
             () => schemaService.ApplyBaseSchemaAsync(conn, context.RequestAborted),
             context.RequestAborted);
 
+        await TenantSchemaEnsureHelper.EnsureAuditOutboxSchemaAsync(
+            tenantId.Value,
+            conn,
+            () => schemaService.ApplyAuditOutboxSchemaAsync(conn, context.RequestAborted),
+            context.RequestAborted);
+
         await _next(context);
     }
 }

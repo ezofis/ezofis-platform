@@ -295,6 +295,7 @@ const DeleteTenantPanel = () => {
                           <td className='py-1.5 text-right'>{d.users}</td>
                           <td className='py-1.5 pl-3 text-12 break-all text-gray-11'>
                             {d.database ?? '-'}
+                            {d.logDatabase && <div>{d.logDatabase}</div>}
                           </td>
                         </tr>
                       ))}
