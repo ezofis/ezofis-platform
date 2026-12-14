@@ -4,7 +4,8 @@ export type RequiredSignIn = 'Google' | 'Microsoft' | 'password'
 export const getRequiredSignIn = (
   message?: null | string,
 ): null | RequiredSignIn => {
-  const method = /you should (?:log|sign)\s*in with\s+(\w+)/i
+  // "You should login with X" (the sign-in API) or "Please sign in with X to continue." (the sign-up one).
+  const method = /(?:you should|please) (?:log|sign)\s*in with\s+(\w+)/i
     .exec(message || '')?.[1]
     ?.toLowerCase()
   if (method === 'microsoft') return 'Microsoft'

@@ -6,6 +6,7 @@ describe('getRequiredSignIn', () => {
     ['You should login with Microsoft', 'Microsoft'],
     ['You should login with GOOGLE.', 'Google'],
     ['You should sign in with password', 'password'],
+    ['Please sign in with Microsoft to continue.', 'Microsoft'],
     ['Invalid password', null],
     ['You should login with Okta', null],
     ['', null],

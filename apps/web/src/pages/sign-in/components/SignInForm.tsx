@@ -212,6 +212,8 @@ const SignInForm = ({
   const [accountPassword, setAccountPassword] = useState('')
   // Google answers in a callback: the Classic account its window was opened for.
   const googleAccount = useRef<null | TenantOption>(null)
+  /** The V6 workspace whose password sign-in was refused: Microsoft / Google then signs in to that one. */
+  const providerTenant = useRef<null | number | string>(null)
   const accountPasswordInput = useRef<HTMLInputElement>(null)
   // Microsoft and Google sign-ins already done on this page, so another account of the same type does not ask again.
   const socialSignIns = useRef<Partial<Record<'Google' | 'Microsoft', string>>>(
@@ -226,9 +228,6 @@ const SignInForm = ({
     accountPasswordInput.current?.focus()
     accountPasswordInput.current?.select()
   }, [passwordStepOpen, loading, requiredSignIn?.account])
-
-  // Classic did not answer the lookup: its accounts may be missing from the list.
-  const [classicUnavailable, setClassicUnavailable] = useState(false)
 
   // === environment-based flags (computed in Vue) ===
   const origin =
@@ -452,6 +451,8 @@ const SignInForm = ({
           return
         }
         setAccountPassword('')
+        // The heading of the password screen already says it: no second "Please sign in with…" line.
+        if (method === 'password') setError(null)
         setRequiredSignIn({ account, method })
         await openRequiredSignIn(account, method)
       } else if (!isSocial) {
@@ -641,7 +642,6 @@ const SignInForm = ({
         }
         resolvedTenantId = account.value
       } else if (directory.accounts.length > 1) {
-        setClassicUnavailable(Boolean(directory.classicUnavailable))
         await showAccountChooser(directory.accounts, sEmail, {
           provider: sType || 'Google',
         })
@@ -658,10 +658,26 @@ const SignInForm = ({
     )
 
     if (error) {
-      if (await resumeSignup(sEmail, { provider: sType || 'Google' })) return
+      // Only when no workspace was chosen: a refusal from a chosen workspace must show its own message, not open sign-up.
+      if (
+        !targetTenantId &&
+        (await resumeSignup(sEmail, { provider: sType || 'Google' }))
+      )
+        return
       setError(formatAuthErrorMessage(classicRefusal || error))
       setLoading(false)
       setShowTenantListModal(false)
+      // This workspace signs in with the other one of Microsoft / Google: open that, once (a provider already used
+      // in this sign-in is never asked again, so the two cannot send the person round in circles).
+      const required = getRequiredSignIn(error)
+      if (
+        targetTenantId &&
+        (required === 'Microsoft' || required === 'Google') &&
+        required !== (sType || 'Google') &&
+        !socialSignIns.current[required]
+      ) {
+        await openProviderForV6(error, targetTenantId)
+      }
       return
     }
 
@@ -728,7 +744,8 @@ const SignInForm = ({
             { persistIdentity },
           )
           if (error) {
-            setError(error)
+            setError(formatAuthErrorMessage(error))
+            await openProviderForV6(error, account.value)
             return
           }
           if (status === 300 && Array.isArray(data)) {
@@ -758,7 +775,6 @@ const SignInForm = ({
         }
 
         if (directory.accounts.length > 1) {
-          setClassicUnavailable(Boolean(directory.classicUnavailable))
           await showAccountChooser(directory.accounts, email, { password })
           return
         }
@@ -774,11 +790,12 @@ const SignInForm = ({
       )
 
       if (error) {
-        if (await resumeSignup(email, { password })) return
+        if (!targetTenantId && (await resumeSignup(email, { password }))) return
         setLoading(false)
         setShowTenantListModal(false)
         setError(formatAuthErrorMessage(classicRefusal || error))
         const method = getRequiredSignIn(classicRefusal)
+        if (!method && (await openProviderForV6(error, targetTenantId))) return
         if (method && method !== 'password') {
           await openRequiredSignIn(
             {
@@ -812,6 +829,25 @@ const SignInForm = ({
     } finally {
       setLoading(false)
     }
+  }
+
+  /**
+   * V6 refused the password because this person signs in with Microsoft or Google: open that window for the same
+   * workspace instead of leaving only the message. Returns whether a window was opened.
+   */
+  const openProviderForV6 = async (
+    refusal: null | string | undefined,
+    tenantId?: number | string,
+  ) => {
+    const method = getRequiredSignIn(refusal)
+    if (method !== 'Microsoft' && method !== 'Google') return false
+    providerTenant.current = tenantId ?? null
+    if (method === 'Microsoft') await handleMicrosoftLogin()
+    else {
+      googleAccount.current = null
+      googleLogin({ hint: email })
+    }
+    return true
   }
 
   const validate = async () => {
@@ -870,11 +906,13 @@ const SignInForm = ({
     scope: 'openid profile email',
     onError: () => {
       googleAccount.current = null
+      providerTenant.current = null
       setError(t`We couldn't sign you in with Google. Please try again.`)
     },
     // Window blocked or closed: the message and the button to open it again stay.
     onNonOAuthError: () => {
       googleAccount.current = null
+      providerTenant.current = null
     },
     onSuccess: async (tokenResponse) => {
       const account = googleAccount.current
@@ -917,7 +955,9 @@ const SignInForm = ({
         setLoginType('Google')
 
         // same pattern as Vue: mark social & run signIn()
-        await signIn(undefined, true, gEmail, 'Google')
+        const chosenTenant = providerTenant.current ?? undefined
+        providerTenant.current = null
+        await signIn(chosenTenant, true, gEmail, 'Google')
       } catch (e: any) {
         console.error(e)
         setError(e?.message ?? t`Google sign-in failed`)
@@ -967,8 +1007,11 @@ const SignInForm = ({
       setSocialLogged(true)
       setLoginType('Microsoft')
 
-      await signIn(undefined, true, msEmail, 'Microsoft')
+      const chosenTenant = providerTenant.current ?? undefined
+      providerTenant.current = null
+      await signIn(chosenTenant, true, msEmail, 'Microsoft')
     } catch (e: any) {
+      providerTenant.current = null
       const errorMsg = e?.message || ''
       // The user closed the Microsoft popup: not an error, so show nothing.
       if (
@@ -1045,7 +1088,6 @@ const SignInForm = ({
   }
 
   const handleBackToSignIn = () => {
-    setClassicUnavailable(false)
     setRequiredSignIn(null)
     setAccountPassword('')
     socialSignIns.current = {}
@@ -1135,7 +1177,10 @@ const SignInForm = ({
     const classicAccounts = tenantList.filter((item) => item.product === 'v5')
     const needsVersionChoice =
       currentAccounts.length > 0 && classicAccounts.length > 0
-    const showingVersion = needsVersionChoice && chooserStep === 'version'
+    // Once an account is chosen and needs its own sign-in, the screen is about that account only.
+    const chosenAccount = requiredSignIn?.account
+    const showingVersion =
+      needsVersionChoice && chooserStep === 'version' && !chosenAccount
     const accountOptions = showingVersion
       ? []
       : versionFilter === 'v5'
@@ -1144,8 +1189,6 @@ const SignInForm = ({
           ? currentAccounts
           : tenantList
 
-    // Once an account is chosen and needs its own sign-in, the screen is about that account only.
-    const chosenAccount = requiredSignIn?.account
     const chosenName = chosenAccount
       ? chosenAccount.label.trim() || chosenAccount.email || accountEmail
       : ''
@@ -1217,7 +1260,9 @@ const SignInForm = ({
           />
           <span>
             {chosenAccount
-              ? t`Back to accounts`
+              ? needsVersionChoice && chooserStep === 'version'
+                ? t`Back to versions`
+                : t`Back to accounts`
               : needsVersionChoice && chooserStep === 'account'
                 ? t`Back to versions`
                 : t`Back to sign in`}
@@ -1382,26 +1427,6 @@ const SignInForm = ({
         )}
 
         {error && <Alert text={error} variant='primary' />}
-
-        {classicUnavailable ? (
-          <div className='space-y-3'>
-            <Alert
-              text={t`EZOFIS Classic didn't answer, so some of your accounts may be missing.`}
-              variant='primary'
-            />
-            <Button
-              className='w-full justify-center'
-              color='gray'
-              label={t`Try again`}
-              loading={loading}
-              variant='outline'
-              onClick={() => {
-                setSelectedTenantId(null)
-                void signIn()
-              }}
-            />
-          </div>
-        ) : null}
 
         {requiredSignIn ? (
           <div className='space-y-3'>

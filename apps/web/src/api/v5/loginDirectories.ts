@@ -8,6 +8,7 @@ import {
   isClassicGatewayEnabled,
   isClassicIdentity,
 } from '@/lib/classic-gateway'
+import { getRequiredSignIn } from '@/pages/sign-in/utils/requiredSignIn'
 
 export type DirectoryAccount = {
   email: string
@@ -137,6 +138,23 @@ const collectDirectoryAccounts = (
         value: 'current',
       })
     }
+  }
+
+  // Classic knows this email but wants another way in (its password, Microsoft or Google). Next to V6 accounts it is
+  // still offered as a version; choosing it asks for that way in.
+  const refusal = getClassicRefusal(v6Result, v5Result)
+  if (
+    accounts.length > 0 &&
+    !accounts.some((account) => account.product === 'v5') &&
+    getRequiredSignIn(refusal)
+  ) {
+    accounts.push({
+      email,
+      id: 'v5:current',
+      label: classicWorkspaceLabel(null),
+      product: 'v5',
+      value: 'current',
+    })
   }
 
   if (accounts.length > 0) {

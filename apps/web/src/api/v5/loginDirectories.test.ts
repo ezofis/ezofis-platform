@@ -106,6 +106,29 @@ describe('classicRefusal', () => {
     expect(withV6.classicUnavailable).toBe(true)
   })
 
+  it('offers Classic as a version when it knows the email but wants another way in', async () => {
+    getTenants.mockResolvedValueOnce({
+      data: { tenants: [{ name: 'A', tenantId: 'a' }] },
+      error: '',
+    })
+    refuse(401, 'You should login with password')
+    const result = await lookupLoginDirectories(payload)
+    expect(result.accounts.map((account) => account.product)).toEqual([
+      'v6',
+      'v5',
+    ])
+  })
+
+  it('does not offer Classic for a plain wrong password', async () => {
+    getTenants.mockResolvedValueOnce({
+      data: { tenants: [{ name: 'A', tenantId: 'a' }] },
+      error: '',
+    })
+    refuse(401, 'invalid password')
+    const result = await lookupLoginDirectories(payload)
+    expect(result.accounts.map((account) => account.product)).toEqual(['v6'])
+  })
+
   it('is left out when Classic does not know the email', async () => {
     refuse(404)
     expect(
