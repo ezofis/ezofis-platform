@@ -10595,6 +10595,12 @@
               "additionalProperties": false,
               "description": "One form sent with a new request or saved at a stage."
             }
+          },
+          "startAction": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -10635,7 +10641,8 @@
               "stagedFiles",
               "draftId",
               "uploadIds",
-              "forms"
+              "forms",
+              "startAction"
             ]
           },
           "uses_model_tokens": false,

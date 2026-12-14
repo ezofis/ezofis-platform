@@ -1,11 +1,17 @@
 import type { ReactNode } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import type { StageTrailItem } from '@/pages/requests/utils/workflow.utils'
+import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import Tooltip from '@/components/base/Tooltip'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
 import cn from '@/utils/cn'
+import {
+  ACTION_BORDER_CLASS,
+  getActionIcon,
+  resolveActionColor,
+} from '../actionButtonStyle'
 import StageTrail from '../StageTrail'
 
 interface Props {
@@ -19,11 +25,15 @@ interface Props {
   extraActions?: ReactNode
   isSubmitDisabled?: boolean
   isSubmitting?: boolean
+  /** The action pressed, to show which button is working. */
+  pickedAction?: string
   /** Workflow steps (previous / current / next), shown in the header. */
   stageTrail?: StageTrailItem[]
+  /** The first step's buttons; with none, a single Submit. */
+  submitActions?: { color?: string; label: string }[]
   title?: string
   onClose: () => void
-  onSubmit?: () => void
+  onSubmit?: (action?: string) => void
   onTogglePanel?: (panel: SidePanel) => void
 }
 
@@ -38,7 +48,9 @@ const Header = ({
   extraActions,
   isSubmitDisabled,
   isSubmitting,
+  pickedAction,
   stageTrail = [],
+  submitActions = [],
   title,
   onClose,
   onSubmit,
@@ -175,7 +187,39 @@ const Header = ({
             </Tooltip>
           ))}
 
-        {onSubmit && (
+        {onSubmit && submitActions.length > 0 && (
+          <div
+            className={cn(
+              'flex flex-wrap items-center gap-2',
+              onTogglePanel && 'ml-2 border-l border-gray-3 pl-3',
+            )}
+          >
+            {submitActions.map((action) => {
+              const color = resolveActionColor(action)
+              return (
+                <Button
+                  color={color}
+                  disabled={isSubmitDisabled || isSubmitting}
+                  icon={getActionIcon(action.label)}
+                  iconClass='size-4'
+                  key={action.label}
+                  label={action.label}
+                  loading={isSubmitting && pickedAction === action.label}
+                  size='md'
+                  variant='subtle'
+                  className={cn(
+                    ACTION_BORDER_CLASS[color],
+                    'h-8 justify-center rounded-lg px-3.5 text-[13px] font-semibold',
+                    isSubmitDisabled && 'cursor-not-allowed opacity-50',
+                  )}
+                  onClick={() => onSubmit(action.label)}
+                />
+              )
+            })}
+          </div>
+        )}
+
+        {onSubmit && submitActions.length === 0 && (
           // Divider between the panel icons and the primary action.
           <div
             className={cn(
@@ -190,14 +234,14 @@ const Header = ({
               className={cn(
                 'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-[var(--primary-9)] px-3 text-white shadow-sm transition-all duration-200 hover:bg-[var(--primary-10)] hover:shadow-md active:scale-95 disabled:cursor-not-allowed disabled:opacity-60',
               )}
-              onClick={onSubmit}
+              onClick={() => onSubmit()}
             >
               <Icon
+                name={isSubmitting ? 'tabler:loader-2' : 'tabler:send-2'}
                 className={cn(
                   'size-4 shrink-0',
                   isSubmitting && 'animate-spin',
                 )}
-                name={isSubmitting ? 'tabler:loader-2' : 'tabler:send-2'}
               />
               <span className='text-13 font-semibold whitespace-nowrap'>
                 {t`Submit`}
