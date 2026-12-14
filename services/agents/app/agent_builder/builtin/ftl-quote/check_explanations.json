@@ -188,8 +188,12 @@
   "hash": "e4ea6a009a65"
  },
  "Q5-Q2-BRANCH-CONDITIONS": {
-  "text": "Universal door panels may appear in quote 2 only where quote 1 has adaptors and no panels, and they must replace all adaptors; a detector is added only when quote 1 has none.",
-  "hash": "aab7a757c4e3"
+  "text": "Universal door panels may appear in quote 2 only where quote 1 has a door operator and no panels, and they must replace all adaptors; a detector is added only when quote 1 has none.",
+  "hash": "07a88a316421"
+ },
+ "Q5-DOOR-OPTIONS": {
+  "text": "When quote 1 has a door operator, it keeps the existing car doors and quote 2 offers new ones, unless a hold item says the doors could not be priced.",
+  "hash": "07ad685ea711"
  },
  "Q5-Q2-REAL-DIFFERENCE": {
   "text": "A generated quote 2 must really differ from quote 1; otherwise it must be marked 'no valid option'.",

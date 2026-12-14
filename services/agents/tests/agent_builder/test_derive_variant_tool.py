@@ -113,7 +113,7 @@ def totals(lines):
 
 
 def test_the_three_ftl_rows_fit_the_table_format():
-    assert {r["key"]: (r["variant"], r["action"]) for r in RULES} == {"universal_car_doors": ("2", "replace"), "formula_3d_detector": ("2", "add"), "alternate_car_doors": ("3", "replace")}
+    assert {r["key"]: (r["variant"], r["action"]) for r in RULES} == {"universal_car_doors": ("2", "replace"), "formula_3d_detector": ("2", "add"), "alternate_car_doors": ("3", "")}
     for r in RULES:
         assert r["rule_ids"] and r["no_option_reason"] and r["source_category"] == "door_operator"
         assert r["variant"] == r["quote"]  # the legacy column and the tool column agree
@@ -135,7 +135,7 @@ async def test_one_operator_survey_quote_gets_the_universal_door_swap():
     # a second call is identical, and Quote 3 has no alternate here
     assert await derive(RULES, 2, q1, {}, book_price) == r
     r3 = await derive(RULES, 3, q1, {}, book_price)
-    assert r3["status"] == "no_valid_option" and r3["reason"].startswith("No consultant / customer alternate")
+    assert r3["status"] == "no_valid_option" and r3["reason"].startswith("No third option")
 
 
 async def test_group_quantity_multiplier_by_value_is_generic():
@@ -162,20 +162,24 @@ async def test_2t_doors_get_two_physical_panels_per_car_door_side_and_the_detect
     r = await derive(RULES, 2, q1, {"detection_not_required_from_ftl": True}, book_price)
     assert [a["key"] for a in r["applied"]] == ["universal_car_doors"]  # only the detector branch is switched off
     r = await derive(RULES, 2, q1, {"detection_not_required_from_ftl": True, "rfq_replaces_doors": True}, book_price)
-    assert r["status"] == "no_valid_option" and r["lines"] == [] and r["rule_ids"] == []
+    assert [a["key"] for a in r["applied"]] == ["universal_car_doors"]  # the RFQ asking for new doors still gets them in Quote 2 (DOOR-OPT-001)
 
 
-async def test_facts_block_the_door_swap_and_the_alternate_needs_its_fact():
+async def test_quote_2_always_offers_new_doors_and_quote_3_never_repeats_them():
     q1 = [fline("SGV2_DOOR_OP_1S36_L", "door_operator"), fline("SGV2(1S)_PANEL_ADAPTOR_GAL36_LH", "panel_adaptor"), fline("FS_VISIONPLUS_3D_CAR_DOOR_DET", "door_protective_device")]
     for fact in ("rfq_replaces_doors", "rfq_prices_doors_as_alternate", "car_door_statement_contradictory"):
         r = await derive(RULES, 2, q1, {fact: True}, book_price)
-        assert r["status"] == "no_valid_option", fact
-    r2 = await derive(RULES, 2, q1, {}, book_price)
+        assert r["status"] == "generated", fact
+        assert [l["category"] for l in r["lines"]] == ["door_operator", "car_door_panel", "door_protective_device"], fact
     r3 = await derive(RULES, 3, q1, {"rfq_prices_doors_as_alternate": True}, book_price)
-    assert r3["status"] == "generated" and r3["rule_ids"] == ["QUOTE-003", "DOOR-004", "DOOR-006"]
-    assert r2["status"] == "generated"
-    same = await derive(RULES, 3, q1, {"rfq_prices_doors_as_alternate": True}, book_price, compare_with_lines=r2["lines"])
-    assert same["status"] == "no_valid_option"  # equal to Quote 2: no extra option
+    assert r3["status"] == "no_valid_option" and "already Quote 2" in r3["reason"]  # never a copy of Quote 2
+
+
+async def test_a_retained_door_clutch_with_no_adaptor_still_gets_new_doors_in_quote_2():
+    q1 = [fline("SGV2_DOOR_OP_1S42_L", "door_operator"), fline("SGV2_CLUTCH_G.M.D._L", "clutch"), fline("FS_VISIONPLUS_3D_CAR_DOOR_DET", "door_protective_device")]
+    r = await derive(RULES, 2, q1, {}, book_price)
+    assert r["status"] == "generated" and r["removed"] == []
+    assert [l["category"] for l in r["lines"]] == ["door_operator", "car_door_panel", "clutch", "door_protective_device"]
 
 
 # ------------------------------------------------------------------ the registered tool
