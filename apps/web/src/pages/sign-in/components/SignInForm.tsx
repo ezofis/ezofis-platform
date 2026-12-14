@@ -1317,9 +1317,9 @@ const SignInForm = ({
               }
             />
 
-            <div className='space-y-2'>
-              {(chosenAccount ? [chosenAccount] : accountOptions).map(
-                (tenant) => {
+            {chosenAccount ? null : (
+              <div className='space-y-2'>
+                {accountOptions.map((tenant) => {
                   const isSelected =
                     selectedTenantId != null &&
                     String(selectedTenantId) === String(tenant.id)
@@ -1329,7 +1329,7 @@ const SignInForm = ({
 
                   return (
                     <button
-                      disabled={loading || Boolean(chosenAccount)}
+                      disabled={loading}
                       key={tenant.id}
                       type='button'
                       className={cn(
@@ -1357,12 +1357,12 @@ const SignInForm = ({
                           label={t`Sign-up pending`}
                         />
                       ) : null}
-                      {chosenAccount ? null : renderRowAction(isLoadingThis)}
+                      {renderRowAction(isLoadingThis)}
                     </button>
                   )
-                },
-              )}
-            </div>
+                })}
+              </div>
+            )}
           </>
         )}
 
