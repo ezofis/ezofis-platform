@@ -221,7 +221,10 @@ const SignInForm = ({
   // The password box under the account list takes the cursor when it appears, and again after a wrong password.
   const passwordStepOpen = requiredSignIn?.method === 'password'
   useEffect(() => {
-    if (passwordStepOpen && !loading) accountPasswordInput.current?.focus()
+    if (!passwordStepOpen || loading) return
+    // A wrong password stays in the box, selected, so typing replaces it.
+    accountPasswordInput.current?.focus()
+    accountPasswordInput.current?.select()
   }, [passwordStepOpen, loading, requiredSignIn?.account])
 
   // Classic did not answer the lookup: its accounts may be missing from the list.
