@@ -25,19 +25,19 @@ public record StartWorkflowCommand(
     /// Multi-form workflows: every connected form with its values and whether the requester filled it.
     /// Checked against the workflow's multi-form settings before the request is created. Ignored for one-form workflows.
     /// </summary>
-    IReadOnlyList<WorkflowInstanceFormWrite>? Forms = null) : IRequest<StartWorkflowCommandResult>;
+    IReadOnlyList<WorkflowInstanceFormWrite>? Forms = null,
+    /// <summary>
+    /// Internal only (Email Intake), never bound from a request body: where <see cref="Attachment"/> already sits in the
+    /// tenant's blob container (<c>email-intake/…</c>). A workflow without a repository links this path to the ticket
+    /// instead of dropping the file.
+    /// </summary>
+    string? AttachmentBlobPath = null) : IRequest<StartWorkflowCommandResult>;
 
 /// <summary>Optional file uploaded during start (also supported via multipart on the API).</summary>
 public record StartWorkflowAttachmentPayload(
     byte[] Content,
     string FileName,
-    string? ContentType,
-    /// <summary>
-    /// Where the same file already sits in the tenant's blob container (Email Intake keeps every email's
-    /// files under <c>email-intake/…</c>). A workflow without a repository links this path to the ticket
-    /// instead of dropping the file.
-    /// </summary>
-    string? BlobPath = null);
+    string? ContentType);
 
 /// <summary>Result of StartWorkflow including bootstrap payload JSON.</summary>
 public record StartWorkflowCommandResult(

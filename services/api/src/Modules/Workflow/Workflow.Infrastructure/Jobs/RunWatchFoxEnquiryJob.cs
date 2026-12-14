@@ -114,13 +114,14 @@ public sealed class RunWatchFoxEnquiryJob
                         args.WorkflowId,
                         Context: mailContext,
                         EnvType: envType,
-                        Attachment: new StartWorkflowAttachmentPayload(bytes, fileName, contentType, args.BlobPath),
+                        Attachment: new StartWorkflowAttachmentPayload(bytes, fileName, contentType),
                         // Like a manual upload: a ticket with a file runs the AP agent. The start handler queues it
                         // only when the workflow has an AP AGENT step, so other workflows are not affected.
                         TriggerApAgentPythonJob: bytes is { Length: > 0 },
                         // Fills the form's email fields when it has them (matched by label); other forms ignore them.
                         FormDataFields: EmailFormFields(args, fileName),
-                        ExtraAttachments: extras));
+                        ExtraAttachments: extras,
+                        AttachmentBlobPath: args.BlobPath));
 
                 _logger.LogInformation(
                     "Email {EventKey} started workflow {WorkflowId} instance {InstanceId} with {FileName}{WithEmail}.",
