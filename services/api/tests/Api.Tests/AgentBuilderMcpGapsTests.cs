@@ -86,6 +86,29 @@ public class AgentBuilderMcpGapsTests
         Assert.Empty(client.Calls);
     }
 
+    [Fact]
+    public async Task DefinitionPut_Check_NeedsNoEtag_AndAdoptIsPassedOn()
+    {
+        var client = new RecordingClient();
+        var check = await Controller(client, new FakeAuthorizer(false, "edit"))
+            .AgentDefinitionPut("expense-check", new(Json("\"agent: other\""), "yaml", null, null, true), default, check: true);
+
+        Assert.Equal(200, StatusOf(check));
+        var call = client.Calls.Single();
+        Assert.Equal("agents/expense-check/definition?check=true", call.Path);
+        var body = JsonNode.Parse(call.Body!)!;
+        Assert.True(body["adopt"]!.GetValue<bool>());
+        Assert.Null(body["etag"]);
+
+        // A save still needs the ETag; adopt is only sent when asked for.
+        var save = new RecordingClient();
+        await Controller(save, new FakeAuthorizer(false, "edit")).AgentDefinitionPut("expense-check", new(Json("\"agent: expense-check\""), null, Etag, null), default);
+        Assert.Equal("agents/expense-check/definition", save.Calls.Single().Path);
+        Assert.Null(JsonNode.Parse(save.Calls.Single().Body!)!["adopt"]);
+        Assert.Equal(403, StatusOf(await Controller(new RecordingClient(), new FakeAuthorizer(false, "view"))
+            .AgentDefinitionPut("expense-check", new(Json("\"agent: x\""), null, null, null, true), default, check: true)));
+    }
+
     // ------------------------------------------------------------------------------------------------ G-13
 
     [Fact]

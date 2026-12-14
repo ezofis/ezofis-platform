@@ -2858,7 +2858,7 @@
         "tags": [
           "AgentBuilder"
         ],
-        "summary": "Gap G-06: save a whole definition (YAML or JSON text, or a JSON object) as the agent's next version: the import's checks, the head's ETag\r\n(`If-Match` or body `etag`; 409 `stale_etag`), then a draft with the evaluation gate on or live at once with it off.",
+        "summary": "Gap G-06: save a whole definition (YAML or JSON text, or a JSON object) as the agent's next version: the import's checks, the head's ETag\r\n(`If-Match` or body `etag`; 409 `stale_etag`), then a draft with the evaluation gate on or live at once with it off.\r\n`adopt`: a file made for another agent is saved into this one, which keeps its id and name (\"Import a new version\").\r\n`?check=true`: says what the save would change and what is wrong, stores nothing, needs no ETag.",
         "parameters": [
           {
             "name": "slug",
@@ -2866,6 +2866,14 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "check",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
             }
           },
           {
@@ -52742,6 +52750,10 @@
           },
           "note": {
             "type": "string",
+            "nullable": true
+          },
+          "adopt": {
+            "type": "boolean",
             "nullable": true
           }
         },

@@ -376,3 +376,93 @@ export const exportAgentDefinition = async (
 /** True when the server refused because workflows still use the agent. */
 export const isInUseError = (e: unknown): boolean =>
   (errorBody(e) as ErrorBody | undefined)?.error === 'in_use'
+
+export interface NameChanges {
+  added: string[]
+  removed: string[]
+}
+
+/** What "Import a new version" would change, by name (from `?check=true`). */
+export interface NewVersionCheck {
+  changes: null | {
+    changed: boolean
+    instructionsChanged: boolean
+    ruleSets: NameChanges
+    skills: NameChanges
+    tables: NameChanges
+    tools: NameChanges
+  }
+  issues: string[]
+  ok: boolean
+  warnings: string[]
+}
+
+const names = (raw: Raw | undefined): NameChanges => ({
+  added: asStrings(raw?.added),
+  removed: asStrings(raw?.removed),
+})
+
+const issueText = (v: unknown): string[] =>
+  Array.isArray(v)
+    ? v.map((i) =>
+        typeof i === 'string'
+          ? i
+          : [i?.path, i?.message].filter(Boolean).join(': '),
+      )
+    : []
+
+export const normalizeNewVersionCheck = (raw: Raw): NewVersionCheck => {
+  const c = raw?.changes as Raw | null | undefined
+  return {
+    changes: c
+      ? {
+          changed: Boolean(c.changed),
+          instructionsChanged: Boolean(
+            pick(c, 'instructionsChanged', 'instructions_changed'),
+          ),
+          ruleSets: names(pick(c, 'ruleSets', 'rule_sets')),
+          skills: names(c.skills),
+          tables: names(c.tables),
+          tools: names(c.tools),
+        }
+      : null,
+    issues: issueText(raw?.issues),
+    ok: Boolean(raw?.ok),
+    warnings: asStrings(raw?.warnings),
+  }
+}
+
+/**
+ * Check a definition file as this agent's next version
+ * (`PUT agents/{slug}/definition?check=true`, action `edit`). Stores nothing.
+ * `adopt`: a file made for another agent is saved into this one, which keeps
+ * its own id and name.
+ */
+export const checkNewVersion = async (
+  slug: string,
+  definition: string,
+): Promise<NewVersionCheck> => {
+  const { data } = await axiosV6({
+    data: { adopt: true, definition },
+    headers: tenantHeaders(),
+    method: 'PUT',
+    params: { check: true },
+    url: `${BASE}/agents/${encodeURIComponent(slug)}/definition`,
+  })
+  return normalizeNewVersionCheck(data ?? {})
+}
+
+/** Save a definition file as this agent's next version: live at once, or a draft when the tenant's evaluation gate is on. */
+export const saveNewVersion = async (
+  slug: string,
+  definition: string,
+  etag: string,
+): Promise<{ live: boolean; warnings: string[] }> => {
+  const { data } = await axiosV6({
+    data: { adopt: true, definition, etag },
+    headers: tenantHeaders(),
+    method: 'PUT',
+    url: `${BASE}/agents/${encodeURIComponent(slug)}/definition`,
+  })
+  return { live: Boolean(data?.live), warnings: asStrings(data?.warnings) }
+}

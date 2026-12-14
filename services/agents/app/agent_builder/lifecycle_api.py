@@ -22,7 +22,7 @@ import re
 from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from app.agent_builder import observability
 from app.agent_builder.api import _body, _iso, get_actor, get_repo
@@ -73,6 +73,9 @@ class DefinitionPutBody(BaseModel):
     format: Optional[str] = None
     etag: Optional[str] = None
     note: Optional[str] = None
+    # "Import a new version" in the app: a file exported from ANOTHER agent (or an older copy) is saved into this one, which keeps its own
+    # id and name. Without it the definition's ``agent`` must be this agent (the coding-agent / MCP behaviour).
+    adopt: StrictBool = False
 
 
 class UpdateBody(BaseModel):
@@ -332,58 +335,139 @@ async def agent_export(tenant_id: str, slug: str, version: Optional[int] = Query
 
 
 @router.put("/tenants/{tenant_id}/agents/{slug}/definition")
-async def agent_definition_put(tenant_id: str, slug: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+async def agent_definition_put(tenant_id: str, slug: str, request: Request, check: bool = Query(False), actor: Actor = Depends(get_actor),
+                               repo: Any = Depends(get_repo)) -> dict[str, Any]:
     """Gap G-06: save a whole definition (YAML or JSON text, or a JSON object) as the agent's next version, for a coding agent that keeps the
-    definition in a file. The same loader as import (422 ``invalid`` with every problem and its path, nothing stored), the head's ETag (If-Match
-    or body ``etag``; 409 ``stale_etag``), then the same save as a section: a draft with the evaluation gate on, live at once with it off (and
-    refused with 409 ``save_would_be_live`` when the caller sent ``X-Expect-Save-Mode: draft``). The definition's ``agent`` must be this agent."""
-    from app.agent_builder.definition import DefinitionError, definition_from_dict
+    definition in a file, and "Import a new version" in the app. The same loader as import (422 ``invalid`` with every problem and its path,
+    nothing stored), the head's ETag (If-Match or body ``etag``; 409 ``stale_etag``), then the same save as a section: a draft with the
+    evaluation gate on, live at once with it off (and refused with 409 ``save_would_be_live`` when the caller sent ``X-Expect-Save-Mode: draft``).
+    The definition's ``agent`` must be this agent, unless ``adopt``: then the file is saved into this agent, which keeps its id and name.
+    ``check=true``: always 200 ``{ok, slug, name, found, changes, issues, warnings}``, no ETag needed, stores nothing."""
+    from app.agent_builder.definition import DefinitionError, definition_from_dict, definition_warnings, load_definition
     from app.agent_builder.draft_api import _etag_from, _note, commit_candidate
     from app.agent_builder.store import NotFoundError
     from app.agent_builder.store.draft_repo import DraftRepository, etag_of
 
     body = await _body(request, DefinitionPutBody)
-    expected = _etag_from(request, body.etag)
+    expected = None if check else _etag_from(request, body.etag)
     note = _note(body.note)
+
+    def report(issues: list[dict[str, str]], definition: Any = None, warnings: Optional[list[str]] = None, changes: Optional[dict[str, Any]] = None,
+               name: Optional[str] = None) -> dict[str, Any]:
+        return {"ok": not issues, "slug": slug, "name": name, "found": definition_counts(definition) if definition is not None else None,
+                "changes": changes, "issues": issues[:30], "warnings": (warnings or [])[:30]}
+
     try:
         definition = _read_definition(ImportBody(definition=body.definition, format=body.format))
     except DefinitionError as exc:
+        if check:
+            return report(definition_issues(exc))
         raise refuse(422, "invalid", issues=definition_issues(exc)) from None
-    if definition.agent != slug:
-        raise refuse(422, "invalid", issues=[{"path": "agent", "message": f"The definition is for agent {definition.agent!r}, not {slug!r}. Use agent_import for a new agent."}])
+    if definition.agent != slug and not body.adopt:
+        wrong = [{"path": "agent", "message": f"The definition is for agent {definition.agent!r}, not {slug!r}. Use agent_import for a new agent."}]
+        if check:
+            return report(wrong, definition)
+        raise refuse(422, "invalid", issues=wrong)
     agent = await _agent_or_404(repo, slug)
     if agent.get("status") == "archived":
+        if check:
+            return report([{"path": "agent", "message": "This agent is archived. Restore it first."}], definition)
         raise refuse(409, "archived", detail="This agent is archived. Restore it first.")
     try:
         head = await DraftRepository(repo).head(str(agent["id"]))
     except NotFoundError:
         raise HTTPException(status_code=404, detail="Agent has no version.") from None
-    if etag_of(head) != expected:
+    if not check and etag_of(head) != expected:
         raise refuse(409, "stale_etag", current_etag=etag_of(head), detail="The agent was changed by someone else since you read it. Read it again and merge.")
     raw = {k: v for k, v in definition.to_dict().items() if k != "version"}
+    warnings: list[str] = []
+    if body.adopt:
+        kept = head["definition"].get("name")
+        shown = kept or agent.get("name") or slug
+        if definition.agent != slug:
+            warnings.append(f"This file is for agent '{definition.agent}'. It is saved into '{slug}', which keeps its id.")
+        if definition.name and definition.name != shown:
+            warnings.append(f"The agent keeps its name '{shown}' (the file calls it '{definition.name}').")
+        raw["agent"] = slug
+        raw.pop("name", None)
+        if kept:
+            raw["name"] = kept
     try:
         candidate = definition_from_dict(raw).to_dict()
     except DefinitionError as exc:
+        if check:
+            return report(definition_issues(exc), definition)
         raise refuse(422, "invalid", issues=definition_issues(exc)) from None
+    issues: list[dict[str, str]] = []
     if candidate.get("custom_tools"):  # formula expressions, as the formula-tools save checks them
         from app.agent_builder.tools.custom import check_formula_tools
 
-        bad = check_formula_tools(definition_from_dict(candidate))
-        if bad:
-            raise refuse(422, "invalid", issues=[{"path": i.path, "message": observability.clip(i.message, 300)} for i in bad][:30])
-    secrets = None
-    if candidate.get("http_tools") or candidate.get("agent_tools"):  # the tenant-data checks of the per-tool routes (saved secret, published agent, no cycle)
+        issues += [{"path": i.path, "message": observability.clip(i.message, 300)} for i in check_formula_tools(definition_from_dict(candidate))]
+    if not issues and (candidate.get("http_tools") or candidate.get("agent_tools")):  # the tenant-data checks of the per-tool routes
         from app.agent_builder.connector_tools_api import tool_services
-        from app.agent_builder.draft_api import _issue, _refuse
         from app.agent_builder.tools.connector_checks import check_connector_tools
 
         secrets = getattr(tool_services(request, repo), "secrets", None)
-        found = await check_connector_tools(repo, definition_from_dict(candidate), secrets)
-        if found:
-            raise _refuse(422, "invalid", issues=[_issue(i.path, observability.clip(i.message, 300)) for i in found][:30])
+        issues += [{"path": i.path, "message": observability.clip(i.message, 300)}
+                   for i in await check_connector_tools(repo, definition_from_dict(candidate), secrets)]
+    if issues:
+        if check:
+            return report(issues, definition, warnings)
+        raise refuse(422, "invalid", issues=issues[:30])
+    warnings += await _missing_data_warnings(repo, str(agent["id"]), candidate)
+    if check:
+        warnings += definition_warnings(load_definition(candidate))
+        try:  # the head in the same canonical form as the candidate, so an identical file says "no change"
+            before = definition_from_dict({k: v for k, v in head["definition"].items() if k != "version"}).to_dict()
+        except DefinitionError:
+            before = head["definition"]
+        return report([], definition, warnings, definition_changes(before, candidate), candidate.get("name") or agent.get("name") or slug)
     out = await commit_candidate(repo, agent, candidate, section="definition", expected=expected, note=note, actor=actor, tenant_id=tenant_id, slug=slug,
-                                 default_note="Saved the whole definition")
+                                 default_note="Imported a new version" if body.adopt else "Saved the whole definition")
     out["found"] = definition_counts(definition)
+    if warnings:
+        out["warnings"] = (warnings + list(out.get("warnings") or []))[:30]
+    return out
+
+
+def _named(items: Any) -> list[str]:
+    return [str(x["name"]) for x in (items or []) if isinstance(x, dict) and x.get("name")]
+
+
+def _data_names(d: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """(tables, rule sets) a definition names."""
+    res = [x for x in (d.get("resources") or []) if isinstance(x, dict)]
+    tables = [str(x["name"]) for x in res if x.get("kind") in ("table", "catalog") and x.get("name")]
+    rules = _named(d.get("rulebooks")) + [str(x["name"]) for x in res if x.get("kind") == "rulebook" and x.get("name")]
+    return tables, rules
+
+
+def definition_changes(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
+    """What a whole-definition save changes, by name: tools (built-in and the agent's own), tables, rule sets and skills, and the instructions."""
+    def tools(d: dict[str, Any]) -> list[str]:
+        return [str(t) for t in (d.get("tools") or [])] + [n for k in ("custom_tools", "http_tools", "agent_tools") for n in _named(d.get(k))]
+
+    def delta(a: list[str], b: list[str]) -> dict[str, list[str]]:
+        return {"added": [n for n in b if n not in a], "removed": [n for n in a if n not in b]}
+
+    (ta, ra), (tb, rb) = _data_names(before), _data_names(after)
+    plain = {k: v for k, v in before.items() if k != "version"}
+    return {"tools": delta(tools(before), tools(after)), "tables": delta(ta, tb), "rule_sets": delta(ra, rb),
+            "skills": delta(_named(before.get("skills")), _named(after.get("skills"))),
+            "instructions_changed": before.get("instructions") != after.get("instructions"),
+            "changed": plain != {k: v for k, v in after.items() if k != "version"}}
+
+
+async def _missing_data_warnings(repo: Any, agent_id: str, candidate: dict[str, Any]) -> list[str]:
+    """A table or rule set the definition names that has no data yet: the agent cannot run until it is added (Tables, Skills > Rule sets)."""
+    from app.agent_builder.store.data_repo import DataRepository
+
+    tables, rules = _data_names(candidate)
+    if not tables and not rules:
+        return []
+    data = DataRepository(repo)
+    out =[f"Table '{n}' has no data yet. Add it under Tables before the agent runs." for n in tables if await data.newest_number(agent_id, n) == 0]
+    out += [f"Rule set '{n}' has no rules yet. Add them under Rule sets before the agent runs." for n in rules if await data.newest_number(agent_id, n) == 0]
     return out
 
 

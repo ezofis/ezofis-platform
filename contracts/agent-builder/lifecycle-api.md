@@ -73,6 +73,17 @@ save as a section (`draft-api.md` section 5): a draft with the evaluation gate o
 refuses a save that would be live (409 `save_would_be_live`, nothing stored). Answer: the section save answer plus `found` (counts per
 section). An archived agent is 409 `archived`.
 
+**Import a new version** (the app's "Manage this agent"): the same route, body field `adopt: true`. A file made for another agent (or an
+older export) is saved into this agent, which keeps its own `agent` id and its definition's `name` (no 422 for another `agent`). The
+answer's `warnings` then say which agent the file was for, that the name is kept, and which tables or rule sets the definition names
+that have no data yet (`Table 'x' has no data yet …`). The version note defaults to "Imported a new version".
+
+**Check** (`?check=true`, needs `edit`, no ETag): stores nothing and always answers 200
+`{ ok, slug, name, found, changes, issues, warnings }`. `issues` are path and message (empty when ok; another `agent` without `adopt`,
+an archived agent and the formula and connector checks are reported here too). `changes` (null when the file could not be read):
+`{ tools, tables, rule_sets, skills }` each `{ added, removed }` by name, `instructions_changed`, and `changed` (false when the file is
+the same as the newest version).
+
 ## `POST agents` (create blank)
 
 Needs `create`. Body `{ name, purpose, accepts }`: `name` 1 to 80 characters; `purpose` up to 500 (may be empty; it becomes the agent's description and the start of its instructions); `accepts` any of `documents`, `text` (default `["text"]`). The server builds a small valid definition (instructions from the purpose, a decision plus a short reason, routing to "needs a person" when unsure) and saves it as a **draft**. Nothing is live. Slug comes from the name; a taken slug is `409 slug_exists` with a free `suggested_slug`. 201 answer: `{ agent, version, etag }`. Fixtures: `create.request.json`, `create.response.json`.
