@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EZOFIS Word add-in – how it works (developer guide)</title>
+<style>
+:root{--v:#6B47EE;--v-d:#5634D6;--v-t:#EFEBFE;--v-b:#C8BBFA;--ink:#1F2433;--ink2:#3A4052;--mut:#5F6577;--line:#E3E6EC;--bg:#F7F8FA;
+  --grn:#1D7A52;--grn-t:#E3F6EC;--blu:#1B6FA8;--blu-t:#E4F3FD;--or:#B45309;--or-t:#FFF4E6;--red:#B42318;--red-t:#FDECEC}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:#fff}
+a{color:var(--v-d)}
+code,pre,kbd{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.86em}
+code{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+pre{background:#1F2433;color:#E8E8EE;border-radius:8px;padding:12px 14px;overflow:auto;line-height:1.5}
+pre code{background:none;border:0;padding:0;color:inherit}
+.wrap{display:grid;grid-template-columns:250px minmax(0,1fr);max-width:1240px;margin:0 auto}
+nav{position:sticky;top:0;align-self:start;height:100vh;overflow:auto;padding:24px 16px;border-right:1px solid var(--line);background:var(--bg)}
+nav b{display:block;font-size:13px;margin:0 0 8px}
+nav a{display:block;padding:4px 8px;border-radius:6px;color:var(--ink2);text-decoration:none;font-size:13px}
+nav a:hover{background:var(--v-t);color:var(--v-d)}
+nav .sub{padding-left:20px;font-size:12.5px}
+main{padding:28px 40px 80px;min-width:0}
+h1{font-size:28px;line-height:1.25;margin:0 0 6px}
+h2{font-size:21px;margin:44px 0 10px;padding-top:8px;border-top:1px solid var(--line)}
+h3{font-size:16.5px;margin:26px 0 8px}
+.lead{font-size:16px;color:var(--ink2);max-width:860px}
+.meta{color:var(--mut);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:10px 0 16px;font-size:13.5px}
+th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+th{background:var(--bg);font-weight:600}
+td code{white-space:nowrap}
+.note{border-left:4px solid var(--v);background:var(--v-t);padding:10px 14px;border-radius:0 8px 8px 0;margin:12px 0}
+.warn{border-left-color:var(--or);background:var(--or-t)}
+.ok{border-left-color:var(--grn);background:var(--grn-t)}
+.tag{display:inline-block;font-size:11.5px;font-weight:600;border-radius:999px;padding:0 8px;white-space:nowrap}
+.t-out{background:var(--blu-t);color:var(--blu)}
+.t-in{background:var(--v-t);color:var(--v-d)}
+.t-api{background:var(--grn-t);color:var(--grn)}
+.t-ai{background:var(--or-t);color:var(--or)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.card{border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card h4{margin:0 0 6px;font-size:14px}
+figure{margin:12px 0 18px}
+figcaption{font-size:12.5px;color:var(--mut);margin-top:6px}
+svg text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+.steps td:first-child{width:34px;text-align:center;font-weight:600;color:var(--v-d)}
+@media (max-width:900px){.wrap{grid-template-columns:1fr}nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:20px}.grid2{grid-template-columns:1fr}}
+@media print{nav{display:none}.wrap{display:block}h2{break-before:page}}
+</style>
+</head>
+<body>
+<p style="background:#fff7e6;border:1px solid #f5c77e;padding:10px 14px;border-radius:8px;margin:12px">Since the one-source change the add-in lives in <code>src/app/</code> (one <code>index.html</code> for every Office app) and each app only has <code>src/config/&lt;app&gt;.tsx</code>. File names below follow that layout.</p>
+
+<div class="wrap">
+<nav aria-label="Contents">
+  <b>EZOFIS Word add-in</b>
+  <a href="#overview">1. The big picture</a>
+  <a href="#code">2. Code map</a>
+  <a href="#office">3. Talking to Word</a>
+  <a href="#flows">4. Feature flows</a>
+  <a class="sub" href="#f-signin">4.1 Sign in</a>
+  <a class="sub" href="#f-ai">4.2 Ask AI</a>
+  <a class="sub" href="#f-find">4.3 Find</a>
+  <a class="sub" href="#f-save">4.4 Save this document</a>
+  <a class="sub" href="#f-wf">4.5 Workflows</a>
+  <a href="#link">5. The EZOFIS link in a document</a>
+  <a href="#local">6. What the add-in keeps locally</a>
+  <a href="#errors">7. Errors &amp; limits</a>
+  <a href="#debug">8. Debugging a flow yourself</a>
+  <a href="#api">9. API reference</a>
+</nav>
+
+<main>
+<h1>EZOFIS Word add-in – how it works</h1>
+<p class="meta">Developer guide · matches the code in this repository (version 0.1.0) · all paths are relative to the repository root</p>
+<p class="lead">The Word add-in is the same React app as the Outlook add-in, opened from <code>index.html</code>. Sign-in,
+the API client, the panel, Find, the workflow sheets, the Save form and the Ask AI conversation are shared code in
+<code>src/app/</code>. What is Word's own is small: reading and writing the open document through Office.js, and the
+two Word screens (Save this document, Ask AI about this document). Every action is still a call to the
+<b>EZOFIS V6 API</b>, signed in as the user and scoped to one organisation. For the shared parts, the
+<a href="../outlook/architecture.html">Outlook guide</a> has the details; this guide covers what is different in Word.</p>
+
+<div class="note"><b>How to read the flow tables.</b> Each step says where it runs:
+<span class="tag t-out">Word</span> (Office.js calls into the document),
+<span class="tag t-in">Add-in</span> (code in this repository, in the panel),
+<span class="tag t-api">V6 API</span> (EZOFIS .NET API) and
+<span class="tag t-ai">AI</span> (the EZOFIS AI service, reached through the API). API paths are shown without the
+<code>/api</code> prefix that the client adds.</div>
+
+<!-- ===================================================================== -->
+<h2 id="overview">1. The big picture</h2>
+<figure>
+<svg viewBox="0 0 980 300" width="100%" role="img" aria-label="Word hosts the add-in task pane, which reads and writes the open document through Office.js and calls the EZOFIS V6 API; the API uses PostgreSQL, Azure Blob Storage and the AI service.">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5F6577"/></marker></defs>
+  <rect x="10" y="20" width="300" height="260" rx="12" fill="#E4F3FD" stroke="#A9D6F5"/>
+  <text x="26" y="46" font-size="15" font-weight="700" fill="#1B6FA8">Microsoft Word</text>
+  <text x="26" y="66" font-size="12" fill="#3A4052">web · Windows · Mac</text>
+  <rect x="30" y="80" width="260" height="56" rx="8" fill="#fff" stroke="#A9D6F5"/>
+  <text x="44" y="103" font-size="13" font-weight="600" fill="#1F2433">EZOFIS ribbon tab: 3 buttons</text>
+  <text x="44" y="122" font-size="11" fill="#5F6577">manifest → one EZOFIS button → index.html</text>
+  <rect x="30" y="148" width="260" height="118" rx="8" fill="#fff" stroke="#6B47EE" stroke-width="1.5"/>
+  <text x="44" y="172" font-size="13" font-weight="700" fill="#5634D6">EZOFIS task pane (this repo)</text>
+  <text x="44" y="193" font-size="12" fill="#1F2433">Tabs: Ask AI · Find · Save</text>
+  <text x="44" y="213" font-size="12" fill="#1F2433">Office.js: text, .docx bytes, insert,</text>
+  <text x="56" y="229" font-size="12" fill="#1F2433">search, new document, properties</text>
+  <text x="44" y="253" font-size="11.5" fill="#5F6577">shared with Outlook: src/app/</text>
+  <rect x="360" y="60" width="250" height="180" rx="12" fill="#E3F6EC" stroke="#9FDDBE"/>
+  <text x="376" y="86" font-size="15" font-weight="700" fill="#1D7A52">EZOFIS V6 API</text>
+  <text x="376" y="106" font-size="11" fill="#3A4052">dev.ezofis.com/api · cloud.ezofis.com/api</text>
+  <text x="376" y="130" font-size="12" fill="#1F2433">Bearer V6 token + X-Tenant-Id</text>
+  <text x="376" y="154" font-size="12" fill="#1F2433">auth · repositories · items</text>
+  <text x="376" y="172" font-size="12" fill="#1F2433">uploadAndIndex · Workflows</text>
+  <text x="376" y="190" font-size="12" fill="#1F2433">assistant · ai-summary</text>
+  <text x="376" y="214" font-size="11.5" fill="#5F6577">permissions, versions, credits (402)</text>
+  <line x1="290" y1="205" x2="358" y2="170" stroke="#1D7A52" stroke-width="2" marker-end="url(#ar)"/>
+  <text x="296" y="180" font-size="11" fill="#1D7A52">HTTPS</text>
+  <rect x="660" y="20" width="310" height="72" rx="10" fill="#fff" stroke="#E3E6EC"/>
+  <text x="676" y="46" font-size="14" font-weight="700" fill="#1F2433">PostgreSQL (one DB per organisation)</text>
+  <text x="676" y="68" font-size="12" fill="#3A4052">items, versions (_history), workflows</text>
+  <rect x="660" y="110" width="310" height="72" rx="10" fill="#fff" stroke="#E3E6EC"/>
+  <text x="676" y="136" font-size="14" font-weight="700" fill="#1F2433">Azure Blob Storage</text>
+  <text x="676" y="158" font-size="12" fill="#3A4052">the .docx files, every version</text>
+  <rect x="660" y="200" width="310" height="80" rx="10" fill="#FFF4E6" stroke="#F6C189"/>
+  <text x="676" y="226" font-size="14" font-weight="700" fill="#B45309">EZOFIS AI service (agents)</text>
+  <text x="676" y="248" font-size="12" fill="#3A4052">repository suggestion · OCR (reads .docx)</text>
+  <text x="676" y="266" font-size="12" fill="#3A4052">summaries · assistant</text>
+  <line x1="610" y1="120" x2="658" y2="60" stroke="#5F6577" marker-end="url(#ar)"/>
+  <line x1="610" y1="150" x2="658" y2="146" stroke="#5F6577" marker-end="url(#ar)"/>
+  <line x1="610" y1="190" x2="658" y2="236" stroke="#5F6577" marker-end="url(#ar)"/>
+</svg>
+<figcaption>As in Outlook, the add-in only talks to Word (Office.js), Microsoft sign-in and the V6 API.</figcaption>
+</figure>
+
+<div class="grid2">
+  <div class="card"><h4>Three environments, three manifests</h4>
+  <code>manifest/word.dev.xml</code> → <code>https://localhost:3100/</code><br>
+  <code>manifest/word.nonprod.xml</code> → <code>https://dev.ezofis.com/office-addin/</code><br>
+  <code>manifest/word.prod.xml</code> → <code>https://cloud.ezofis.com/office-addin/</code><br>
+  The <b>EZOFIS</b> button on the EZOFIS tab opens <code>index.html</code> in one shared pane (<code>TaskpaneId ezofis.pane</code>): the launcher the first time, then the last tab used.</div>
+  <div class="card"><h4>Separate from Outlook</h4>
+  Same build, but its own session and settings: every stored key starts with <code>ezofis.word.</code>
+  (<code>src/app/host.ts</code>), and sign-in reports <code>loggedFrom: "WORD"</code>. Signing out of Word leaves
+  Outlook signed in.</div>
+</div>
+
+<!-- ===================================================================== -->
+<h2 id="code">2. Code map</h2>
+<table>
+<tr><th>Path</th><th>What lives there</th></tr>
+<tr><td><code>index.html</code>, <code>src/app/main.tsx</code>, <code>src/app/App.tsx</code></td><td>Entry page: Office.js, <code>setHost('word')</code>, then sign-in or <code>Home</code>.</td></tr>
+<tr><td><code>src/config/word.tsx + src/app/screens/Shell.tsx</code></td><td>The panel: launcher (home), header with the three tabs, start tab: <code>?tab=</code>, else the last one, else the launcher; tabs kept mounted, workflow sheets, toasts.</td></tr>
+<tr><td><code>src/config/word.tsx (WORD_ASK) + src/app/screens/AskScreen.tsx</code></td><td>Ask AI: "This document" / "All my EZOFIS files", insert into document.</td></tr>
+<tr><td><code>src/config/word.tsx (WORD_SAVE) + src/app/screens/SaveScreen.tsx</code>, <code>src/app/api/itemValues.ts</code></td><td>Save this document: analysis, fields, new version or separate document, done.</td></tr>
+<tr><td><code>src/config/word.tsx</code></td><td>Find's row action "Open in new Office file".</td></tr>
+<tr><td><code>src/app/office/document.ts</code></td><td>Every Word Office.js call (section 3) and the EZOFIS link (section 5).</td></tr>
+<tr><td><code>src/app/screens/</code></td><td>Shared with Outlook: <code>SignIn</code>, <code>SessionGate</code>, <code>Panel</code> (header, account sheet, toast), <code>Find</code>, <code>WorkflowSheets</code>, <code>FolderSheet</code> + <code>folderTree</code> (Choose a folder), <code>SaveParts</code>, <code>AskParts</code>. <code>src/app/passages.ts</code> finds the paragraphs of the document (or email) that answer a question (no AI).</td></tr>
+<tr><td><code>src/app/api/</code>, <code>src/app/auth/</code></td><td>API client and one file per API area; Microsoft sign-in and the session. Same as Outlook.</td></tr>
+<tr><td><code>src/app/ui/base.css</code></td><td>All styles both add-ins use, including the narrow-pane rules (≤ 345 px).</td></tr>
+</table>
+
+<!-- ===================================================================== -->
+<h2 id="office">3. Talking to Word (Office.js)</h2>
+<table>
+<tr><th>Helper (<code>document.ts</code>)</th><th>Office.js call</th><th>Requirement</th><th>Used for</th></tr>
+<tr><td><code>documentText()</code></td><td><code>Word.run</code> → <code>body.text</code></td><td>WordApi 1.1</td><td>AI repository suggestion, Ask AI passages, the document's name</td></tr>
+<tr><td><code>documentBytes()</code></td><td><code>getFileAsync(Compressed, 4 MB slices)</code> → <code>getSliceAsync</code> → <code>closeAsync</code></td><td>File API</td><td>The .docx as it is now, unsaved changes included. The file is always closed (Word allows two open handles).</td></tr>
+<tr><td><code>documentUrl()</code>, <code>documentFileName()</code></td><td><code>document.url</code></td><td>–</td><td>File name; a new document is named from its first line</td></tr>
+<tr><td><code>readLink()</code>, <code>writeLink()</code></td><td><code>properties.customProperties</code></td><td>WordApi 1.3</td><td>The EZOFIS link (section 5)</td></tr>
+<tr><td><code>openAsNewDocument()</code></td><td><code>application.createDocument(base64).open()</code></td><td>WordApi 1.3 (link: WordApiHiddenDocument 1.3)</td><td>Find → Open in new Office file</td></tr>
+<tr><td><code>insertIntoDocument()</code></td><td><code>getSelection().insertText(text, 'After')</code>, <code>select()</code></td><td>WordApi 1.1</td><td>Ask AI → Insert into document</td></tr>
+<tr><td><code>selectInDocument()</code></td><td><code>body.search(start of text, matchCase)</code> → <code>select()</code></td><td>WordApi 1.1</td><td>Ask AI source chip "Paragraph N · this document"</td></tr>
+<tr><td><code>openInBrowser()</code> (<code>office/browser.ts</code>)</td><td><code>ui.openBrowserWindow</code></td><td>–</td><td>Open in EZOFIS</td></tr>
+</table>
+
+<!-- ===================================================================== -->
+<h2 id="flows">4. Feature flows</h2>
+
+<h3 id="f-signin">4.1 Sign in <span class="meta">— shared/screens/SignIn.tsx</span></h3>
+<p>The same flow as Outlook (Microsoft or email and password → organisation → optional 2FA → V6 token), with two
+differences: there is no Outlook email address to use as a hint, and the login is reported as <code>WORD</code>. The
+session is stored in <code>localStorage["ezofis.word.session"]</code>.</p>
+
+<h3 id="f-ai">4.2 Ask AI <span class="meta">— word/screens/AskDocument.tsx, shared/screens/AskParts.tsx</span></h3>
+<p>The EZOFIS API has no call that answers a question about one document. "This document" therefore picks the right
+tool for each question:</p>
+<table class="steps">
+<tr><th>#</th><th>Where</th><th>What happens</th><th>Call</th></tr>
+<tr><td>1</td><td><span class="tag t-out">Word</span></td><td>When the tab opens: the document's text, address and EZOFIS link (only a link of the signed-in organisation counts)</td><td><code>documentText()</code>, <code>readLink()</code></td></tr>
+<tr><td>2</td><td><span class="tag t-api">V6 API</span> <span class="tag t-ai">AI</span></td><td><b>"Summarise…"</b>: the summary of the copy saved in EZOFIS. Not saved yet → "Save this document to EZOFIS first".</td><td><code>POST /repositories/{id}/items/{itemId}/ai-summary</code></td></tr>
+<tr><td>3</td><td><span class="tag t-api">V6 API</span> <span class="tag t-ai">AI</span></td><td><b>"Related / similar / other documents"</b>: EZOFIS AI across all files, about the document's name</td><td><code>POST /repositories/assistant/chatbot</code></td></tr>
+<tr><td>4</td><td><span class="tag t-in">Add-in</span></td><td><b>Any other question</b>: the text is read again and the paragraphs sharing the most words with the question are shown ("From this document:"). No AI credits; works before saving.</td><td><code>findPassages()</code></td></tr>
+<tr><td>5</td><td><span class="tag t-out">Word</span></td><td>Source chip "Paragraph N · this document" selects that text; <b>+</b> inserts the answer after the cursor</td><td><code>selectInDocument()</code>, <code>insertIntoDocument()</code></td></tr>
+</table>
+<p>"All my EZOFIS files", the sources that open Find, Copy and Helpful work as in Outlook.</p>
+<div class="note warn"><b>Platform follow-up.</b> An endpoint that answers a question about one saved item (for example
+<code>POST /repositories/{id}/items/{itemId}/ask</code>) would give real AI answers for "This document". Only
+<code>askAboutDocument</code> in <code>AskDocument.tsx</code> would change.</div>
+
+<h3 id="f-find">4.3 Find <span class="meta">— shared/screens/Find.tsx, word/officeAction.ts</span></h3>
+<p>Search, filters and the row menu are shared with Outlook. Word's row action is <b>Open in new Office file</b>:</p>
+<table class="steps">
+<tr><th>#</th><th>Where</th><th>What happens</th><th>Call</th></tr>
+<tr><td>1</td><td><span class="tag t-in">Add-in</span></td><td>Offered for .docx, .docm, .dotx, .dotm only; greyed out for other files ("Word documents only…")</td><td><code>isWordFile()</code></td></tr>
+<tr><td>2</td><td><span class="tag t-api">V6 API</span></td><td>Download the file (permission and document security are checked by the API)</td><td><code>GET /repositories/{id}/items/{itemId}/file?disposition=attachment</code></td></tr>
+<tr><td>3</td><td><span class="tag t-out">Word</span></td><td>Open it as a new document, with the EZOFIS link stored in it (when Word supports it)</td><td><code>openAsNewDocument()</code></td></tr>
+</table>
+
+<h3 id="f-save">4.4 Save this document <span class="meta">— word/screens/SaveDocument.tsx, shared/screens/SaveParts.tsx</span></h3>
+<table class="steps">
+<tr><th>#</th><th>Where</th><th>What happens</th><th>Call</th></tr>
+<tr><td>1</td><td><span class="tag t-out">Word</span></td><td>Read the text, the .docx bytes and the link. Over 100 MB → a note; nothing can be saved.</td><td><code>documentText()</code>, <code>documentBytes()</code>, <code>readLink()</code></td></tr>
+<tr><td>2</td><td><span class="tag t-api">V6 API</span></td><td>Repositories the user can see</td><td><code>GET /repositories</code></td></tr>
+<tr><td>3a</td><td><span class="tag t-api">V6 API</span></td><td><b>Linked document</b>: its file name, version and stored values. Repository and folder are locked; "Save as" offers <b>New version (v{n+1})</b> or <b>Separate new document</b>.</td><td><code>GET /repositories/{id}/items/{itemId}</code></td></tr>
+<tr><td>3b</td><td><span class="tag t-ai">AI</span></td><td><b>Not linked</b>: EZOFIS AI picks the repository from the text (else the last one used)</td><td><code>POST /repositories/document-intelligent-agent</code></td></tr>
+<tr><td>4</td><td><span class="tag t-api">V6 API</span></td><td>The repository's fields and folder levels</td><td><code>GET /repositories/{id}</code>, <code>…/browse/structure</code></td></tr>
+<tr><td>5</td><td><span class="tag t-ai">AI</span></td><td>OCR reads the fields from the .docx (up to 15 MB); it only fills empty fields</td><td><code>POST /uploadAndIndex/uploadForOcr</code></td></tr>
+<tr><td>6</td><td><span class="tag t-in">Add-in</span></td><td>Save: required fields checked; a separate document gets a free name (" (2)") in its folder</td><td><code>POST /repositories/{id}/items/query</code></td></tr>
+<tr><td>7</td><td><span class="tag t-api">V6 API</span></td><td>Upload the .docx as it is now. The same name in the same folder becomes a new version.</td><td><code>POST /repositories/{id}/items/upload</code></td></tr>
+<tr><td>8</td><td><span class="tag t-out">Word</span> <span class="tag t-api">V6 API</span></td><td>Store the new link in the document; show version and status; run the after-save workflow</td><td><code>writeLink()</code>, <code>GET …/items/{itemId}</code></td></tr>
+</table>
+<div class="note">EZOFIS has no check-out lock. The version note says who saved the file last, so the user can check
+that nobody else is changing it.</div>
+
+<h3 id="f-wf">4.5 Workflows <span class="meta">— shared/screens/WorkflowSheets.tsx</span></h3>
+<p>Start a workflow request and Link to an existing request are the same sheets and calls as in Outlook, opened from
+Find's row menu and from the Save done screen.</p>
+
+<!-- ===================================================================== -->
+<h2 id="link">5. The EZOFIS link in a document</h2>
+<p>A Word document remembers which EZOFIS file it is, in a custom document property named <code>EZOFIS</code>. Word
+keeps the property when the user saves the file anywhere.</p>
+<table>
+<tr><th>What</th><th>Detail</th></tr>
+<tr><td>Value</td><td><code>{"v":1,"tenantId":"…","repositoryId":"…","itemId":"…"}</code>: ids only (custom property values hold at most 255 characters). No names, no field values.</td></tr>
+<tr><td>Written</td><td>Find → Open in new Office file, and after every save (<code>writeLink()</code>)</td></tr>
+<tr><td>Read</td><td>Save (new version or separate) and Ask AI ("Summarise" uses the saved copy). A link of another organisation is ignored.</td></tr>
+<tr><td>Older Word</td><td>Without WordApi 1.3 there is no link: Save always makes a separate document.</td></tr>
+</table>
+
+<!-- ===================================================================== -->
+<h2 id="local">6. What the add-in keeps locally</h2>
+<table>
+<tr><th>Key</th><th>Storage</th><th>Content</th></tr>
+<tr><td><code>ezofis.word.session</code></td><td>localStorage</td><td>V6 token, expiry, organisation id and name, email, user id</td></tr>
+<tr><td><code>ezofis.word.findRepository.&lt;tenantId&gt;</code></td><td>localStorage</td><td>Last repository chosen in Find (or "all")</td></tr>
+<tr><td><code>ezofis.word.saveRepository.&lt;tenantId&gt;</code></td><td>localStorage</td><td>Last repository used to save</td></tr>
+<tr><td><code>ezofis.word.tab</code></td><td>sessionStorage</td><td>The open tab</td></tr>
+</table>
+<p>The document itself carries the EZOFIS link (section 5). No files and no Microsoft tokens are stored by the add-in.</p>
+
+<!-- ===================================================================== -->
+<h2 id="errors">7. Errors and limits</h2>
+<table>
+<tr><th>Situation</th><th>What the user sees</th></tr>
+<tr><td>401 on a signed-in call</td><td>Back to sign-in: "Your EZOFIS sign-in has expired."</td></tr>
+<tr><td>402 (no AI credits)</td><td>The API's message (Ask AI, Save analysis)</td></tr>
+<tr><td>Word cannot read the document</td><td>"Word could not read this document: …" and <b>Read again</b></td></tr>
+<tr><td>Document over 100 MB</td><td>A note; Save is disabled. Over 15 MB: no OCR, the user fills in the fields.</td></tr>
+<tr><td>The linked EZOFIS file is gone or not allowed</td><td>"…could not be found. It will be saved as a new document."</td></tr>
+<tr><td>AI suggestion or OCR fails</td><td>A note; the user fills in the fields (the save is not blocked)</td></tr>
+<tr><td>Ask AI: nothing in the document matches</td><td>"I couldn't find that in this document. Try asking in a different way."</td></tr>
+<tr><td>Insert or highlight fails</td><td>A toast: click in the document and try again / the text is no longer there</td></tr>
+<tr><td>Not a Word file in Find</td><td>"Open in new Office file" greyed out</td></tr>
+<tr><td>Narrow pane (≤ 345 px)</td><td>Tab title hidden (the highlighted tab says it), footer button icons hidden, step names shortened</td></tr>
+</table>
+
+<!-- ===================================================================== -->
+<h2 id="debug">8. Debugging a flow yourself</h2>
+<ol>
+<li>Developer tools for the panel: Word on the web → <kbd>F12</kbd>; Word for Windows → right-click the panel → <b>Inspect</b> (or <code>npx office-addin-debugging start manifest/word.dev.xml desktop</code>).</li>
+<li><b>Network</b> tab, filter <code>/api/</code>: each API step in section 4 is one request.</li>
+<li>To see the link: in the Console, <code>Word.run(async c =&gt; { const p = c.document.properties.customProperties.getItemOrNullObject('EZOFIS'); p.load('value'); await c.sync(); console.log(p.isNullObject ? 'none' : p.value) })</code>. In Word for Windows: <b>File → Info → Properties → Advanced Properties → Custom</b>.</li>
+<li><b>Application → Local storage</b> shows the keys in section 6.</li>
+<li>Pure logic has unit tests next to it (<code>shared/passages.test.ts</code>, <code>save.test.ts</code>, <code>document.test.ts</code>): change a helper, then <code>npm test -- --watch</code>.</li>
+</ol>
+<div class="note ok">To follow one feature end to end: pick a row in <code>docs/word/TESTING.md</code>, open DevTools → Network, do the action, and match each request to the flow table above.</div>
+
+<!-- ===================================================================== -->
+<h2 id="api">9. API reference (every call the Word add-in makes)</h2>
+<table>
+<tr><th>Method and path (after <code>/api</code>)</th><th>Used by</th><th>Source</th></tr>
+<tr><td><code>GET /auth/tenants?email=</code>, <code>POST /auth/social/login</code>, <code>POST /auth/ezofis/login</code>, <code>POST /auth/2fa/complete</code></td><td>Sign in</td><td><code>shared/api/auth.ts</code></td></tr>
+<tr><td><code>GET /repositories</code>, <code>GET /repositories/{id}</code></td><td>Find, Save</td><td><code>repositories.ts</code></td></tr>
+<tr><td><code>GET /repositories/{id}/browse/structure</code>, <code>…/browse/children</code></td><td>Save: folder</td><td><code>repositories.ts</code></td></tr>
+<tr><td><code>POST /repositories/{id}/items/query</code></td><td>Find; Save: free file name</td><td><code>items.ts</code></td></tr>
+<tr><td><code>GET …/items/filter-fields</code>, <code>GET …/items/facets/{field}</code></td><td>Find filters</td><td><code>items.ts</code></td></tr>
+<tr><td><code>GET /repositories/{id}/items/{itemId}</code></td><td>Save: linked file, status</td><td><code>items.ts</code></td></tr>
+<tr><td><code>GET /repositories/{id}/items/{itemId}/file?disposition=attachment</code></td><td>Open in new Office file</td><td><code>items.ts</code></td></tr>
+<tr><td><code>POST /repositories/document-intelligent-agent</code></td><td>Save: repository suggestion</td><td><code>save.ts</code></td></tr>
+<tr><td><code>POST /uploadAndIndex/uploadForOcr</code></td><td>Save: read fields</td><td><code>save.ts</code></td></tr>
+<tr><td><code>POST /repositories/{id}/items/upload</code></td><td>Save (new document or new version)</td><td><code>save.ts</code></td></tr>
+<tr><td><code>POST /repositories/assistant/chatbot</code></td><td>Ask AI (all files, related)</td><td><code>assistant.ts</code></td></tr>
+<tr><td><code>POST /repositories/{id}/items/{itemId}/ai-summary</code></td><td>Ask AI (summarise this document)</td><td><code>assistant.ts</code></td></tr>
+<tr><td><code>GET /workflows</code>, <code>GET /workflows/{id}</code>, <code>GET /form/{id}</code>, <code>POST /Workflows/{id}/start/json</code></td><td>Start a request</td><td><code>workflows.ts</code></td></tr>
+<tr><td><code>GET /Workflows/inbox</code>, <code>GET /Workflows/sent</code>, <code>POST /Workflows/{wf}/instances/{id}/attachments/link</code></td><td>Link to a request</td><td><code>workflows.ts</code></td></tr>
+</table>
+<p class="meta">Server-side code for these routes lives in <code>ezofis-platform/services/api/src/Api/Controllers</code>.</p>
+</main>
+</div>
+</body>
+</html>

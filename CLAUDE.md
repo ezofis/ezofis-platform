@@ -8,6 +8,7 @@ EZOFIS V6: multi-tenant SaaS for workflows, forms, DMS, e-sign, dashboards/repor
 |---|---|---|
 | `apps/web` | Web SPA (+ Capacitor 8) | React 19, Vite 6, TS, Mantine 8, Tailwind 4, TanStack, Zustand, Lingui |
 | `apps/mobile` | Separate mobile app | React 18, JS, Vite 5, Capacitor 7 |
+| `apps/office-addin` | Outlook and Word add-in (task pane), served by the web image at `/office-addin/` | React 19, Vite 6, TS, Office.js, MSAL, Vitest |
 | `services/api` | Modular monolith | .NET 10, PostgreSQL (EF Core/Npgsql), Hangfire, MediatR |
 | `services/agents` | AI orchestrator | Python 3.12 FastAPI, litellm, pgvector, Redis |
 | `services/ocr` | OCR + EML→PDF | Tesseract, PaddleOCR, Playwright |

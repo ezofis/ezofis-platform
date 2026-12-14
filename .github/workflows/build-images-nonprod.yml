@@ -86,6 +86,9 @@ jobs:
         with:
           context: ./apps/web
           file: ./apps/web/Dockerfile
+          # The Outlook and Word add-in is built into this image from its own folder (see apps/web/Dockerfile).
+          build-contexts: |
+            office-addin=./apps/office-addin
           push: true
           tags: ${{ env.IMAGE_BASE }}/app:${{ steps.tag.outputs.value }}
           # Layers that did not change are reused, so the image keeps the same layer ids and the web app only has to pull what changed.
@@ -100,6 +103,7 @@ jobs:
             VITE_POSTHOG_ENV=nonprod
             VITE_GOOGLE_CLIENT_ID=${{ vars.VITE_GOOGLE_CLIENT_ID || '154003149422-r47sovs0tdd345o5d8hj8hceq5og53eg.apps.googleusercontent.com' }}
             VITE_MSAL_CLIENT_ID_DEFAULT=${{ vars.VITE_MSAL_CLIENT_ID_DEFAULT || '315d2d09-9633-419e-8e85-18b747eb5be5' }}
+            VITE_MSAL_CLIENT_ID=${{ vars.VITE_MSAL_CLIENT_ID_OFFICE_ADDIN_NONPROD }}
             VITE_COLLABORA_API_URL=${{ env.NONPROD_VIEWER }}
             VITE_COLLABORA_WOPI_HOST_URL=${{ env.NONPROD_VIEWER }}
             VITE_COLLABORA_VIEWER_URL=${{ env.NONPROD_VIEWER }}/browser/dist/cool.html
