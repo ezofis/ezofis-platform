@@ -96,6 +96,8 @@ import LeftViewerAttachmentStrip, {
 } from './LeftViewerAttachmentStrip'
 import SplitResizeHandle, {
   RIGHT_PANE_MAX,
+  RIGHT_PANE_DEFAULT,
+  RIGHT_PANE_DEFAULT_EMAIL,
   useRightPaneWidth,
 } from './SplitResizeHandle'
 import TaskRequirements from './TaskRequirements'
@@ -960,7 +962,10 @@ const DocumentFormSplitLayout = ({
   const tabsCenteredOnStrip =
     summaryAgentBlocks.length === 0 && viewerStripAttachments.length > 1
   // Slider between the document and the agent view: the right side takes 30-100 % of the width.
-  const { rightPct, setRightPct } = useRightPaneWidth()
+  const defaultRightPct = /\.(eml|msg)$/i.test(viewerFileName ?? '')
+    ? RIGHT_PANE_DEFAULT_EMAIL
+    : RIGHT_PANE_DEFAULT
+  const { rightPct, setRightPct } = useRightPaneWidth(defaultRightPct)
   const [phonePane, setPhonePane] = useState<PhonePane>('details')
   const splitRowRef = useRef<HTMLDivElement>(null)
   const leftHidden = rightPct >= RIGHT_PANE_MAX
@@ -1040,6 +1045,7 @@ const DocumentFormSplitLayout = ({
           <SplitResizeHandle
             containerRef={splitRowRef}
             rightPct={rightPct}
+            defaultPct={defaultRightPct}
             onChange={setRightPct}
           />
         </>
