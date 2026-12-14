@@ -18,6 +18,7 @@ import PageTitle from './components/PageTitle'
 import ShareSignUpButton from './components/ShareSignUpButton'
 import ShareUserArea from './components/ShareUserArea'
 import StorageMoveActivity from './components/StorageMoveActivity'
+import TopbarMoreMenu from './components/TopbarMoreMenu'
 import UserMenu from './components/user-menu/UserMenu'
 
 const Topbar = () => {
@@ -47,10 +48,10 @@ const Topbar = () => {
     // other overlays.
     <header
       className={cn(
-        'sbx-topbar relative z-30 flex h-14 items-center justify-between border-b border-gray-3 bg-gradient-to-b from-gray-1 to-gray-2 px-4 has-[[data-global-search-open]]:z-50',
+        'sbx-topbar relative z-30 flex h-14 items-center justify-between border-b border-gray-3 bg-gradient-to-b from-gray-1 to-gray-2 px-4 has-[[data-global-search-open]]:z-50 max-md:gap-2 max-md:px-2',
       )}
     >
-      <div className='flex items-center gap-2'>
+      <div className='flex items-center gap-2 max-lg:min-w-0 max-lg:flex-1'>
         {isGuestShare ? null : (
           <div className='flex items-center xl:hidden'>
             <SidebarToggle />
@@ -59,7 +60,7 @@ const Topbar = () => {
         {!isAskAIMaximized && <PageTitle />}
       </div>
 
-      <div className='flex items-center'>
+      <div className='flex items-center max-lg:shrink-0'>
         {isGuestShare ? null : (
           <>
             <SetupGuide />
@@ -67,49 +68,53 @@ const Topbar = () => {
             <StorageMoveActivity />
             <ExportActivity />
             {!isSearchPage && <GlobalSearch />}
-            <IconButton
-              ariaLabel={t`Ask AI`}
-              color='gray'
-              icon='lucide:bot'
-              tooltip={t`Ask AI`}
-              variant='ghost'
-              className={
-                isAskAIOpen
-                  ? 'text-primary-11 hover:text-primary-12'
-                  : 'text-gray-11 hover:text-gray-13'
-              }
-              onClick={handleOpenAskAI}
-            />
-            <IconButton
-              ariaLabel={t`Quick Help`}
-              className='text-gray-11 hover:text-gray-13'
-              color='gray'
-              icon='lucide:help-circle'
-              tooltip={t`Quick Help`}
-              variant='ghost'
-              onClick={() =>
-                globalThis.open(
-                  'https://help.ezofis.com/',
-                  '_blank',
-                  'noopener',
-                )
-              }
-            />
-            <IconButton
-              ariaLabel={t`API Playground`}
-              color='gray'
-              icon='tabler:plug-connected'
-              tooltip={t`API Playground`}
-              variant='ghost'
-              className={
-                isPlaygroundOpen
-                  ? 'text-primary-11 hover:text-primary-12'
-                  : 'text-gray-11 hover:text-gray-13'
-              }
-              onClick={() =>
-                isPlaygroundOpen ? closePlayground() : openPlayground()
-              }
-            />
+            {/* Phone and tablet: these three move into the "More" menu. */}
+            <div className='contents max-lg:hidden'>
+              <IconButton
+                ariaLabel={t`Ask AI`}
+                color='gray'
+                icon='lucide:bot'
+                tooltip={t`Ask AI`}
+                variant='ghost'
+                className={
+                  isAskAIOpen
+                    ? 'text-primary-11 hover:text-primary-12'
+                    : 'text-gray-11 hover:text-gray-13'
+                }
+                onClick={handleOpenAskAI}
+              />
+              <IconButton
+                ariaLabel={t`Quick Help`}
+                className='text-gray-11 hover:text-gray-13'
+                color='gray'
+                icon='lucide:help-circle'
+                tooltip={t`Quick Help`}
+                variant='ghost'
+                onClick={() =>
+                  globalThis.open(
+                    'https://help.ezofis.com/',
+                    '_blank',
+                    'noopener',
+                  )
+                }
+              />
+              <IconButton
+                ariaLabel={t`API Playground`}
+                color='gray'
+                icon='tabler:plug-connected'
+                tooltip={t`API Playground`}
+                variant='ghost'
+                className={
+                  isPlaygroundOpen
+                    ? 'text-primary-11 hover:text-primary-12'
+                    : 'text-gray-11 hover:text-gray-13'
+                }
+                onClick={() =>
+                  isPlaygroundOpen ? closePlayground() : openPlayground()
+                }
+              />
+            </div>
+            <TopbarMoreMenu />
             <Notifications />
           </>
         )}

@@ -2,6 +2,7 @@ import { useNavigate, useParams } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import formApi from '@/api/form/form'
 import { getFormAccess } from '@/api/v6/formAccess'
+import LargerScreenNotice from '@/components/common/LargerScreenNotice'
 import { isSlaForm } from '@/pages/forms/utils/slaForm'
 import Build from './components/build/Build'
 import LivePreview from './components/build/components/preview/LivePreview'
@@ -74,6 +75,7 @@ const FormBuilderPage = () => {
 
   return (
     <div className='relative flex h-dvh flex-col overflow-hidden'>
+      <LargerScreenNotice />
       <Header />
       <div className='flex flex-1 overflow-hidden'>
         <div className='flex-1 overflow-auto'>

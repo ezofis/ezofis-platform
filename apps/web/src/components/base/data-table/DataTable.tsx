@@ -18,6 +18,7 @@ import Tr from '@/components/base/table/Tr'
 import ListEmptyState, {
   MENU_LIST_EMPTY_CONTAINER_CLASS,
 } from '@/components/common/ListEmptyState'
+import { useIsMobile } from '@/hooks/useIsMobile'
 import cn from '@/utils/cn'
 import type { RowSize } from './types'
 import fitColumnsToWidth, {
@@ -27,6 +28,7 @@ import getColumnPinnedStyles from './helpers/getColumnPinnedStyles'
 import hasTableRowsWithData from './helpers/hasTableRowsWithData'
 import TableActionBar, { type TableActionButton } from './TableActionBar'
 import TableBulkActionBar, { type TableBulkAction } from './TableBulkActionBar'
+import TableCards from './TableCards'
 import TableEllipsis, {
   shouldAllowCellOverflow,
   shouldDisableTableEllipsis,
@@ -143,6 +145,9 @@ const DataTable = <TData,>({
 }: Props<TData>) => {
   const [internalRowSize, setInternalRowSize] = useState<RowSize>('default')
   const [containerWidth, setContainerWidth] = useState(0)
+  // Phone: rows are shown as cards. Tablet: columns keep their width and the table scrolls sideways.
+  const isPhone = useIsMobile()
+  const isNarrow = useIsMobile(1023)
   const rowSize = rowSizeProp ?? internalRowSize
   const setRowSize = onRowSizeChange ?? setInternalRowSize
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -222,10 +227,15 @@ const DataTable = <TData,>({
 
     observer.observe(container)
     return () => observer.disconnect()
-  }, [showTableLayout])
+  }, [showTableLayout, isPhone])
 
   useLayoutEffect(() => {
-    if (!showTableLayout || hasUserResizedRef.current || containerWidth <= 0) {
+    if (
+      isNarrow ||
+      !showTableLayout ||
+      hasUserResizedRef.current ||
+      containerWidth <= 0
+    ) {
       return
     }
 
@@ -237,7 +247,7 @@ const DataTable = <TData,>({
     }
 
     table.setColumnSizing(nextSizing)
-  }, [containerWidth, showTableLayout, table, visibleColumnKey])
+  }, [containerWidth, isNarrow, showTableLayout, table, visibleColumnKey])
 
   const renderTableContent = () => {
     if (showInitialLoading) {
@@ -258,6 +268,21 @@ const DataTable = <TData,>({
           table={table}
           fill
           onPrimaryAction={onEmptyPrimaryAction}
+        />
+      )
+    }
+
+    if (isPhone && showDataRows) {
+      return (
+        <TableCards
+          maxHeight={tableBodyMaxHeight}
+          scrollRef={scrollRef}
+          table={table}
+          loadMoreText={
+            isLoadingMore ? loadingMoreText : hasMore ? loadMoreText : null
+          }
+          onRowClick={onRowClick}
+          onScroll={useScrollContainer ? handleScroll : undefined}
         />
       )
     }

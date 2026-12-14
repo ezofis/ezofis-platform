@@ -16,6 +16,9 @@ import Icon from '@/components/base/icon/Icon'
 import ScrollArea from '@/components/base/scroll-area/ScrollArea'
 import showToast from '@/components/base/toast/showToast'
 import DocumentPreviewViewer from '@/components/common/document-preview/DocumentPreviewViewer'
+import PhonePaneTabs, {
+  type PhonePane,
+} from '@/components/common/PhonePaneTabs'
 import folderApi from '@/pages/folders/api/folderApi'
 import { DynamicIcon } from '@/pages/folders/components/icons'
 import { resolveDocumentPreviewKind } from '@/pages/folders/utils/documentDetailsUtils'
@@ -196,6 +199,7 @@ const DocumentApprovalSplitLayout = ({
   const [documentInfo, setDocumentInfo] = useState<any>(null)
 
   const [isApproversOpen, setIsApproversOpen] = useState(true)
+  const [phonePane, setPhonePane] = useState<PhonePane>('details')
   const [isDocDetailsOpen, setIsDocDetailsOpen] = useState(true)
 
   const targetRepoId =
@@ -281,8 +285,14 @@ const DocumentApprovalSplitLayout = ({
   }, [targetItemId, targetRepoId])
 
   return (
-    <div className='flex h-full min-h-0 w-full flex-row overflow-hidden bg-[var(--gray-1)]'>
-      <div className='relative flex h-full w-[50%] max-w-[800px] min-w-[280px] shrink-0 flex-col overflow-hidden border-r border-[var(--gray-3)] bg-surface'>
+    <div className='flex h-full min-h-0 w-full flex-row overflow-hidden bg-[var(--gray-1)] max-md:flex-col'>
+      <PhonePaneTabs value={phonePane} onChange={setPhonePane} />
+      <div
+        className={cn(
+          'relative flex h-full w-[50%] max-w-[800px] min-w-[280px] shrink-0 flex-col overflow-hidden border-r border-[var(--gray-3)] bg-surface max-md:min-h-0 max-md:w-full max-md:flex-1',
+          phonePane !== 'document' && 'max-md:hidden',
+        )}
+      >
         {previewAttachment ? (
           <DocumentPreviewViewer
             fileName={previewFileName}
@@ -298,7 +308,12 @@ const DocumentApprovalSplitLayout = ({
         )}
       </div>
 
-      <div className='flex min-w-0 flex-1 flex-col gap-5 overflow-hidden bg-[var(--gray-1)] p-4'>
+      <div
+        className={cn(
+          'flex min-w-0 flex-1 flex-col gap-5 overflow-hidden bg-[var(--gray-1)] p-4 max-md:min-h-0 max-md:p-3',
+          phonePane !== 'details' && 'max-md:hidden',
+        )}
+      >
         <ScrollArea className='flex-1 pr-3.5' height='100%' type='always'>
           <div className='space-y-4 pb-4'>
             <div className='rounded-xl border border-gray-3 bg-surface-primary shadow-sm'>
@@ -946,13 +961,17 @@ const DocumentFormSplitLayout = ({
     summaryAgentBlocks.length === 0 && viewerStripAttachments.length > 1
   // Slider between the document and the agent view: the right side takes 30-100 % of the width.
   const { rightPct, setRightPct } = useRightPaneWidth()
+  const [phonePane, setPhonePane] = useState<PhonePane>('details')
   const splitRowRef = useRef<HTMLDivElement>(null)
   const leftHidden = rightPct >= RIGHT_PANE_MAX
   return (
     <div
-      className='flex h-full min-h-0 w-full flex-row overflow-hidden bg-gray-1'
+      className='flex h-full min-h-0 w-full flex-row overflow-hidden bg-gray-1 max-md:flex-col'
       ref={splitRowRef}
     >
+      {hideDocumentPane ? null : (
+        <PhonePaneTabs value={phonePane} onChange={setPhonePane} />
+      )}
       {hideDocumentPane ? null : (
         <>
           <div
@@ -961,6 +980,8 @@ const DocumentFormSplitLayout = ({
             className={cn(
               'relative flex h-full shrink-0 flex-col overflow-hidden bg-gray-1',
               leftHidden && 'invisible',
+              'max-md:visible max-md:min-h-0 max-md:!w-full max-md:flex-1',
+              phonePane !== 'document' && 'max-md:hidden',
             )}
           >
             <LeftViewerAttachmentStrip
@@ -1024,7 +1045,12 @@ const DocumentFormSplitLayout = ({
         </>
       )}
 
-      <div className='flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--gray-1)]'>
+      <div
+        className={cn(
+          'flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--gray-1)] max-md:min-h-0',
+          !hideDocumentPane && phonePane !== 'details' && 'max-md:hidden',
+        )}
+      >
         {summaryAgentBlocks.length > 0 && (
           <div className='px-4 pt-3 pb-2'>
             <AgentSummaryBoxes

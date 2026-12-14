@@ -108,7 +108,7 @@ const SplitResizeHandle = ({ containerRef, rightPct, onChange }: Props) => {
   return (
     <div
       className={cn(
-        'group/split relative z-20 shrink-0 bg-gray-1 transition-[width] duration-200',
+        'group/split relative z-20 shrink-0 bg-gray-1 transition-[width] duration-200 max-md:hidden',
         // At 100 % the slider sits on the page edge: wide enough that the grip and the arrow are not cut off.
         expanded ? 'w-6' : 'w-2',
       )}

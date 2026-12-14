@@ -12,6 +12,13 @@
   white-space: nowrap;
   transition: background 0.15s;
 }
+
+/* The class above beats Tailwind's max-md:hidden on the button, so hide it here on phones and tablets. */
+@media (max-width: 1023px) {
+  .sg-btn {
+    display: none;
+  }
+}
 .sg-btn:hover {
   background: var(--gray-4, #e0e0ea);
 }

@@ -1,22 +1,30 @@
 import { useLingui } from '@lingui/react/macro'
+import cn from '@/utils/cn'
 import type { TreeNode } from '../types/folderTypes'
 import { DynamicIcon } from './icons'
 
 export function TreeSidebar({
   activeId,
+  className,
   expandedIds,
   tree,
   onSelect,
   onToggle,
 }: {
   activeId: string
+  className?: string
   expandedIds: string[]
   tree: TreeNode[]
   onSelect: (id: string) => void
   onToggle: (id: string) => void
 }) {
   return (
-    <aside className='ez-scrollbar w-[240px] shrink-0 overflow-y-auto border-r border-gray-3 bg-surface px-3 py-4 xl:w-[270px] 2xl:w-[304px]'>
+    <aside
+      className={cn(
+        'ez-scrollbar w-[240px] shrink-0 overflow-y-auto border-r border-gray-3 bg-surface px-3 py-4 xl:w-[270px] 2xl:w-[304px]',
+        className,
+      )}
+    >
       <div className='space-y-1'>
         {tree.map((node) => (
           <TreeItem

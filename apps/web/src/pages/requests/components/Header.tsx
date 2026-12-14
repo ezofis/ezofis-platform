@@ -132,7 +132,7 @@ const Header = ({
   return (
     <div
       className={cn(
-        'flex flex-wrap items-center gap-6 border-b border-gray-3 px-4 [&>*:last-child]:ml-auto',
+        'flex flex-wrap items-center gap-6 border-b border-gray-3 px-4 max-md:gap-x-3 max-md:gap-y-2 max-md:px-3 max-md:py-2 [&>*:last-child]:ml-auto max-md:[&>*:last-child]:ml-0',
         hideListTabs ? 'py-2.5' : '',
       )}
     >
@@ -161,7 +161,7 @@ const Header = ({
       ) : (
         // Plain text tabs with a primary underline on the active one; the
         // list scrolls sideways instead of wrapping on narrow screens.
-        <div className='-mb-px max-w-full min-w-0 [scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden'>
+        <div className='-mb-px max-w-full min-w-0 [scrollbar-width:none] overflow-x-auto max-md:w-full [&::-webkit-scrollbar]:hidden'>
           <Tabs
             color='primary'
             listClassName='flex-nowrap'
@@ -176,7 +176,7 @@ const Header = ({
         </div>
       )}
 
-      <div className='flex items-center gap-2'>
+      <div className='flex items-center gap-2 max-md:w-full max-md:flex-wrap'>
         <WorkflowSwitcher
           isAllWorkflows={false}
           value={workflow}

@@ -1603,9 +1603,9 @@ const Header: React.FC<HeaderProps> = ({
   }
 
   return (
-    <OverlayHeaderWrapper className='min-h-14 w-full min-w-0 flex-nowrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2'>
+    <OverlayHeaderWrapper className='min-h-14 w-full min-w-0 flex-nowrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 max-md:flex-wrap max-md:px-3'>
       {/* Left Side Group: Request Number + Navigation Buttons */}
-      <div className='flex min-w-0 flex-1 flex-nowrap items-center gap-2 sm:gap-2.5'>
+      <div className='flex min-w-0 flex-1 flex-nowrap items-center gap-2 max-md:basis-full max-md:flex-wrap sm:gap-2.5'>
         {/* Navigation & Request Group */}
         <div className='flex min-w-0 items-center gap-1 sm:gap-1.5'>
           {/* Back Icon + Previous Request Icon (tight spacing) */}
@@ -1662,7 +1662,7 @@ const Header: React.FC<HeaderProps> = ({
             {renderStageInfoGroup()}
           </div>
         </div>
-        <div className='flex shrink-0 flex-wrap items-center gap-1.5 sm:gap-2'>
+        <div className='flex shrink-0 flex-wrap items-center gap-1.5 max-md:min-w-0 max-md:shrink sm:gap-2'>
           {poNumber && poNumber !== '-' && poNumber !== 'N/A' && (
             <span className='animate-in fade-in slide-in-from-left-2 shrink-0 rounded-full border border-[var(--gray-3)] bg-[var(--gray-1)] px-2.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-[var(--gray-11)] duration-300 sm:text-[11px]'>
               {`# ${poNumber.replace(/^#\s*/, '')}`}
@@ -1812,7 +1812,7 @@ const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Right Side Group: Total Amount + Actions */}
-      <div className='ml-auto flex shrink-0 flex-wrap items-center gap-2 sm:gap-2.5'>
+      <div className='ml-auto flex shrink-0 flex-wrap items-center gap-2 max-md:ml-0 max-md:w-full max-md:shrink max-md:justify-between sm:gap-2.5'>
         {(() => {
           const getCurrencyDisplay = (curr: string) => {
             if (!curr) return '$'

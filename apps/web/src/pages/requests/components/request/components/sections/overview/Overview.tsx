@@ -25,16 +25,19 @@ import InputSelect from '@/components/base/inputs/InputSelect'
 import showToast from '@/components/base/toast/showToast'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import DocumentPreviewViewer from '@/components/common/document-preview/DocumentPreviewViewer'
+import PhonePaneTabs, {
+  type PhonePane,
+} from '@/components/common/PhonePaneTabs'
 import SkeletonDocumentPreview from '@/components/common/skeletons/SkeletonDocumentPreview'
 import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import { getFieldSearchVariantStrings } from '@/pages/folders/utils/fieldPdfSearch'
 import { isKanbanMissingMatch } from '@/pages/requests/helpers/kanbanBoard'
 import { useAttachments } from '@/pages/requests/hooks/useAttachments'
 import { useComments } from '@/pages/requests/hooks/useComments'
-import { useStableRequestKey } from '@/pages/requests/hooks/useStableRequestKey'
 import '@react-pdf-viewer/core/lib/styles/index.css'
-import requestStore from '@/pages/requests/stores/useRequestStore'
+import { useStableRequestKey } from '@/pages/requests/hooks/useStableRequestKey'
 import '@react-pdf-viewer/search/lib/styles/index.css'
+import requestStore from '@/pages/requests/stores/useRequestStore'
 import {
   loadAppliedSuggestions,
   loadAppliedValues,
@@ -3709,6 +3712,7 @@ const Overview = (props: any) => {
   const viewerContainerRef = useRef<HTMLDivElement>(null)
   // Slider between the document viewer and the right side (30-100 %), same as the generic request page.
   const { rightPct, setRightPct } = useRightPaneWidth()
+  const [phonePane, setPhonePane] = useState<PhonePane>('details')
   const splitRowRef = useRef<HTMLDivElement>(null)
   const viewerHidden = rightPct >= RIGHT_PANE_MAX
   const dropdownRef = useRef<HTMLDivElement>(null)
@@ -4601,7 +4605,11 @@ const Overview = (props: any) => {
 
   return (
     <div className='relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden font-sans'>
-      <div className='flex min-h-0 flex-1 overflow-hidden' ref={splitRowRef}>
+      <PhonePaneTabs value={phonePane} onChange={setPhonePane} />
+      <div
+        className='flex min-h-0 flex-1 overflow-hidden max-md:flex-col'
+        ref={splitRowRef}
+      >
         {/* Left Side - Document Viewer (width set by the slider) */}
         <div
           aria-hidden={viewerHidden}
@@ -4610,6 +4618,8 @@ const Overview = (props: any) => {
           className={cn(
             'relative flex shrink-0 flex-col overflow-hidden',
             viewerHidden && 'invisible',
+            'max-md:visible max-md:min-h-0 max-md:!w-full max-md:flex-1',
+            phonePane !== 'document' && 'max-md:hidden',
           )}
         >
           {previewContent}
@@ -4684,7 +4694,12 @@ const Overview = (props: any) => {
         />
 
         {/* Right Side - Analysis & Data (rest of the width) */}
-        <div className='flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--gray-1)]'>
+        <div
+          className={cn(
+            'flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--gray-1)]',
+            phonePane !== 'details' && 'max-md:hidden',
+          )}
+        >
           <div className='flex min-h-0 flex-1 flex-col overflow-hidden'>
             {!selectedItem || Object.keys(selectedItem).length === 0 ? (
               <SummarySkeleton />
@@ -4764,6 +4779,20 @@ const Overview = (props: any) => {
                           icon={Paperclip}
                           isLoading={isPoMatchingLoading}
                           isSelected={activeDetailView === 'po_matching'}
+                          title={t`PO Matching`}
+                          status={
+                            isNonInvoice
+                              ? t`Not Applicable`
+                              : isDuplicateInvoice
+                                ? duplicatePoMatch === 'matched'
+                                  ? t`Matched`
+                                  : duplicatePoMatch === 'partial'
+                                    ? t`Partially Matched`
+                                    : t`Not Matched`
+                                : isMatched
+                                  ? resolvedAgentData?.decision || t`Matched`
+                                  : t`Not Matched`
+                          }
                           // Non-Invoice: nothing was matched, so grey, not green.
                           statusType={
                             isNonInvoice
@@ -4779,20 +4808,6 @@ const Overview = (props: any) => {
                                       selectedItem?.decision,
                                     Boolean(isMatched),
                                   )
-                          }
-                          title={t`PO Matching`}
-                          status={
-                            isNonInvoice
-                              ? t`Not Applicable`
-                              : isDuplicateInvoice
-                                ? duplicatePoMatch === 'matched'
-                                  ? t`Matched`
-                                  : duplicatePoMatch === 'partial'
-                                    ? t`Partially Matched`
-                                    : t`Not Matched`
-                                : isMatched
-                                  ? resolvedAgentData?.decision || t`Matched`
-                                  : t`Not Matched`
                           }
                           subtitle={
                             isNonInvoice
@@ -4831,13 +4846,6 @@ const Overview = (props: any) => {
                           isLoading={isDupLoading}
                           isPulsing={isDuplicateInvoice && !isDupLoading}
                           isSelected={activeDetailView === 'duplicate_check'}
-                          statusType={
-                            isDuplicateInvoice
-                              ? 'danger'
-                              : isNonInvoice
-                                ? 'neutral'
-                                : 'success'
-                          }
                           title={t`Duplicate Detection`}
                           status={
                             isNonInvoice && !isDuplicateInvoice
@@ -4846,6 +4854,13 @@ const Overview = (props: any) => {
                                   i18n,
                                   duplicateStatusLabel,
                                 )
+                          }
+                          statusType={
+                            isDuplicateInvoice
+                              ? 'danger'
+                              : isNonInvoice
+                                ? 'neutral'
+                                : 'success'
                           }
                           value={
                             isNonInvoice && !isDuplicateInvoice
@@ -4865,9 +4880,6 @@ const Overview = (props: any) => {
                         icon={Wand2}
                         isLoading={false}
                         isPulsing={!skipSupplierVerification}
-                        statusType={
-                          skipSupplierVerification ? 'info' : 'warning'
-                        }
                         title={t`Supplier Verification`}
                         value={t`Not Verified`}
                         isSelected={
@@ -4888,6 +4900,9 @@ const Overview = (props: any) => {
                               {t`Verify`}
                             </button>
                           )
+                        }
+                        statusType={
+                          skipSupplierVerification ? 'info' : 'warning'
                         }
                         onClick={() => {
                           if (viewOnly || skipSupplierVerification) return
@@ -5012,11 +5027,7 @@ const Overview = (props: any) => {
                         icon={CreditCard}
                         isSelected={activeDetailView === 'payment_terms'}
                         statusType='success'
-                        title={
-                          completionCard.kind === 'payment'
-                            ? t`Payment Status`
-                            : t`Completion Status`
-                        }
+                        value={completionCard.value}
                         statusContent={
                           completionCard.badge ? (
                             <div className='flex items-center gap-1 rounded-full border border-[var(--purple-3)] bg-[var(--purple-1)] px-2 py-0.5 text-[9px] font-semibold text-[var(--purple-9)]'>
@@ -5037,7 +5048,11 @@ const Overview = (props: any) => {
                             .join(' · ') ||
                           undefined
                         }
-                        value={completionCard.value}
+                        title={
+                          completionCard.kind === 'payment'
+                            ? t`Payment Status`
+                            : t`Completion Status`
+                        }
                         onClick={() => setActiveDetailView('payment_terms')}
                       />
                     ) : (

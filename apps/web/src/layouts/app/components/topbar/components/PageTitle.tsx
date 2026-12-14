@@ -243,7 +243,11 @@ const PageTitle = () => {
 
     return (
       <div className='flex items-center gap-4'>
-        <Title level={3} title={localizedPageTitle} />
+        <Title
+          level={3}
+          title={localizedPageTitle}
+          titleClassName='max-md:truncate'
+        />
       </div>
     )
   }
