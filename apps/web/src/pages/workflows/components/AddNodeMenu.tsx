@@ -478,6 +478,17 @@ const AddNodeMenu = () => {
       toolType: NODE_TOOL_TYPE.TEAMS,
       type: 'popular',
     },
+    // FTP uploads to an SFTP connection, so it sits with the other apps.
+    {
+      bgColor: 'bg-violet-2',
+      category: 'apps',
+      description: 'Upload files to an SFTP server',
+      icon: 'lucide:server',
+      iconColor: '#7c3aed',
+      label: 'FTP',
+      toolType: NODE_TOOL_TYPE.FTP_AGENT,
+      type: 'popular',
+    },
 
     // Agents: only the tenant's published Agent Builder agents. Steps that
     // already use a built-in agent type keep working; they just can't be added.

@@ -116,12 +116,6 @@ function getLegacyAgentTabs(toolType: null | string | undefined): null | {
         ],
         subtitle: t`Document generator · creates a document from the request`,
       }
-    case NODE_TOOL_TYPE.FTP_AGENT:
-      return {
-        component: FTPAgentNodeSettings,
-        sections: [{ label: t`Setup`, title: 'Basic Setup' }],
-        subtitle: t`FTP agent · moves files to and from a server`,
-      }
     case NODE_TOOL_TYPE.KYC_AGENT:
       return {
         component: KYCAgentNodeSettings,
@@ -341,7 +335,7 @@ function PropertiesPanel({
     }
 
     return (
-      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,40vw)] min-w-[560px] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
+      <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,40vw)] max-w-[85vw] min-w-[560px] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
         <PanelResizeHandle />
         {/* Header */}
         <div className='flex items-center justify-between border-b border-gray-2 px-4 py-3'>
@@ -580,7 +574,7 @@ function PropertiesPanel({
     onSave: handleSave,
   }
   const shellPanel = (content: React.ReactNode) => (
-    <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,40vw)] min-w-[560px] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
+    <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,40vw)] max-w-[85vw] min-w-[560px] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
       <PanelResizeHandle />
       <div className='min-h-0 flex-1'>
         {/* A fresh boundary per step and type, so a type change never shows
@@ -658,6 +652,34 @@ function PropertiesPanel({
         }
       >
         <Settings node={node} />
+      </SectionTabsPanel>,
+    )
+  }
+
+  // FTP is a connector (an SFTP connection), not an AI agent: no agent tabs.
+  if (toolType === NODE_TOOL_TYPE.FTP_AGENT) {
+    return shellPanel(
+      <SectionTabsPanel
+        chrome={chrome}
+        node={node}
+        sections={[{ label: t`Setup`, title: 'Basic Setup' }]}
+        subtitle={t`FTP · uploads the request's files to a server`}
+        withPage={false}
+        extraIssues={[
+          ...(hasFileConnection(node.data)
+            ? []
+            : [
+                {
+                  message: t`choose the connection to use`,
+                  tab: 'Basic Setup',
+                },
+              ]),
+          ...(String(node.data.path || '').trim()
+            ? []
+            : [{ message: t`set the folder path`, tab: 'Basic Setup' }]),
+        ]}
+      >
+        <FTPAgentNodeSettings node={node} />
       </SectionTabsPanel>,
     )
   }
@@ -771,7 +793,7 @@ function PropertiesPanel({
   }
 
   return (
-    <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,40vw)] min-w-[560px] max-w-[85vw] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
+    <div className='animate-slide-in-right relative flex h-full w-[var(--workflow-panel-width,40vw)] max-w-[85vw] min-w-[560px] shrink-0 flex-col border-l border-gray-3 bg-surface shadow-xl'>
       <PanelResizeHandle />
       {NodeHeader}
 
