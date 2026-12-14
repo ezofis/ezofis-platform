@@ -16,6 +16,12 @@ public sealed class AuditLogDatabaseOptions
     public bool BackfillOnStart { get; set; } = true;
 
     /// <summary>
+    /// Copy the old Event Log of the live period (12 months App, 3 Sandbox) into each tenant's log database, once,
+    /// in the background (<c>EventLogCopyService</c>).
+    /// </summary>
+    public bool CopyOldEventLogs { get; set; } = true;
+
+    /// <summary>
     /// Login of <c>ezofis_log_writer</c> (the password from script 2026-12-14_audit_log_roles.sql; keep it in Key Vault).
     /// Empty: the worker uses the tenant connection's admin login, which is fine locally but not least privilege.
     /// </summary>
