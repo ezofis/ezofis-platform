@@ -15,6 +15,7 @@ import {
   type TryErrorCode,
   type TryTarget,
 } from '@/api/v6/agentTry'
+import { agentUseApi, agentUseKeys } from '@/api/v6/agentUse'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
@@ -31,6 +32,11 @@ import type { AgentTabSearch } from './tryCaseSearch'
 import useAgentsModule from '../useAgentsModule'
 import ChatAnswer from './ChatAnswer'
 import { toChatForm } from './chatForm'
+import pickChatForm, {
+  type ChatFormChoice,
+  rememberedForm,
+  rememberForm,
+} from './pickChatForm'
 import { TryAdminFacts, TryChecks, TrySteps } from './TryChecks'
 import TryFields from './TryFields'
 import {
@@ -79,10 +85,8 @@ export default function TryItTab({
   const [view, setView] = useState<View>('result')
   const [target, setTarget] = useState<TryTarget>('draft')
   const fileInput = useRef<HTMLInputElement>(null)
-  const [formChoice, setFormChoice] = useState<null | {
-    id: string
-    name: string
-  }>(null)
+  // Undefined until the person chooses; until then the form is picked for them.
+  const [chosen, setChosen] = useState<ChatFormChoice | null | undefined>()
 
   // A chat agent fills a form, so its test needs one.
   const isChat = Boolean(inputs.data?.chat)
@@ -90,6 +94,28 @@ export default function TryItTab({
     ...getPublishedFormsByType('WORKFLOW'),
     enabled: isChat,
   })
+  const wired = useQuery({
+    enabled: isChat,
+    queryKey: agentUseKeys.whereUsed(slug),
+    retry: false,
+    queryFn: () => agentUseApi.whereUsed(slug),
+  })
+  const formOptions = (forms.data ?? []).map((f) => ({
+    id: String(f.formId),
+    name: f.name,
+  }))
+  const picking = forms.isLoading || wired.isLoading
+  const formChoice =
+    chosen !== undefined
+      ? chosen
+      : isChat && !picking
+        ? pickChatForm(
+            wired.data?.steps ?? [],
+            formOptions,
+            rememberedForm(slug),
+          )
+        : null
+  const workflowName = formChoice?.workflowName
   const chatForm = useQuery({
     enabled: isChat && Boolean(formChoice),
     queryKey: ['agent-try-form', formChoice?.id],
@@ -225,21 +251,29 @@ export default function TryItTab({
       ) : null}
 
       {isChat ? (
-        <InputSelect
-          disabled={!canRun}
-          label={t`Form to fill`}
-          loading={forms.isLoading || chatForm.isFetching}
-          placeholder={t`Choose a form`}
-          value={formChoice}
-          searchable
-          options={(forms.data ?? []).map((f) => ({
-            id: String(f.formId),
-            name: f.name,
-          }))}
-          onChange={(o) =>
-            setFormChoice(o ? { id: String(o.id), name: o.name } : null)
-          }
-        />
+        <div className='space-y-1'>
+          <InputSelect
+            disabled={!canRun}
+            label={t`Form to fill`}
+            loading={picking || chatForm.isFetching}
+            options={formOptions}
+            placeholder={t`Choose a form`}
+            value={formChoice}
+            searchable
+            onChange={(o) => {
+              const next = o ? { id: String(o.id), name: o.name } : null
+              rememberForm(slug, next?.id ?? '')
+              setChosen(next)
+            }}
+          />
+          <p className='text-12 text-gray-10' data-testid='try-form-hint'>
+            {workflowName
+              ? t`This is a chat agent. The form comes from the workflow "${workflowName}".`
+              : forms.isSuccess && !formOptions.length
+                ? t`This is a chat agent. Publish a form first: it needs one to fill.`
+                : t`This is a chat agent. It fills the form you choose here.`}
+          </p>
+        </div>
       ) : null}
       {isChat && chatForm.data && !chatForm.data.length ? (
         <p className='text-13 text-red-11' role='alert'>

@@ -38,8 +38,8 @@ logger = logging.getLogger("orchestrator.agent_builder")
 
 router = APIRouter(prefix="/internal/agent-builder", tags=["agent-builder-drafts"], dependencies=[Depends(require_key)])
 
-READ_SECTIONS = ("instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records", "data_tables", "limits", "starter_update", "chat")
-WRITE_SECTIONS = ("instructions", "skills", "rules", "checks", "formula_tools", "output", "data_tables", "limits", "starter_update", "chat")
+READ_SECTIONS = ("instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records", "data_tables", "limits", "starter_update", "chat", "kind")
+WRITE_SECTIONS = ("instructions", "skills", "rules", "checks", "formula_tools", "output", "data_tables", "limits", "starter_update", "chat", "kind")
 # "Reading limit": the token budget of one run, offered as named levels (smallest first). The highest a save may pick is the server's
 # ``agent_builder_max_reading_level``.
 READING_LEVELS = {"standard": 120_000, "large": 300_000, "very_large": 600_000}
@@ -213,6 +213,8 @@ async def section_value(repo: Any, version: dict[str, Any], section: str) -> Any
         return limits_view(d.model.params.token_budget)
     if section == "chat":
         return d.chat.model_dump() if d.chat else {"max_follow_ups": 3} if d.kind == "chat" else None
+    if section == "kind":  # chat: fills a form with a person; workflow: runs as a workflow step
+        return "chat" if d.kind == "chat" else "workflow"
     if section == "instructions":
         return {"text": d.instructions, "chars": len(d.instructions), "tokens_estimate": _tokens(d.instructions)}
     if section == "skills":
@@ -295,6 +297,18 @@ def _validate_item_list(kind: str, value: Any) -> list[dict[str, str]]:
     return issues
 
 
+def _with_kind(raw: dict[str, Any], kind: str) -> dict[str, Any]:
+    """The definition as the other type of agent. Instructions, skills, rules and tables stay. A chat agent takes its output and inputs from the
+    form; a workflow agent starts with the same ones a new agent gets."""
+    from app.agent_builder.lifecycle_api import blank_definition
+
+    out = {k: v for k, v in raw.items() if k not in ("output", "inputs", "chat", "display")}
+    if kind == "chat":
+        return {**out, "kind": "chat", "chat": {"max_follow_ups": 3}}
+    blank = blank_definition(raw["agent"], raw.get("name") or raw["agent"], raw.get("description") or "", ["text"])
+    return {**out, "kind": blank["kind"], "inputs": blank["inputs"], "output": blank["output"]}
+
+
 def build_candidate(head_definition: dict[str, Any], section: str, value: Any) -> dict[str, Any]:
     """The head's definition with ``section`` replaced by ``value``, loaded through the import loader and returned canonical
     (``version`` left out). Raises ``HTTPException`` 422 with the issues; nothing here touches the database."""
@@ -326,6 +340,11 @@ def build_candidate(head_definition: dict[str, Any], section: str, value: Any) -
         if raw.get("kind") != "chat" or not isinstance(n, int) or isinstance(n, bool) or not 0 <= n <= 10:
             raise _refuse(422, "invalid", issues=[_issue("chat.max_follow_ups", "a chat agent takes 0 to 10 follow-up questions")])
         raw["chat"] = {"max_follow_ups": n}
+    elif section == "kind":
+        if value not in ("chat", "workflow"):
+            raise _refuse(422, "invalid", issues=[_issue("kind", "choose chat or workflow")])
+        if (raw.get("kind") == "chat") != (value == "chat"):
+            raw = _with_kind(raw, value)
     elif section == "data_tables":
         items = value if isinstance(value, list) and all(isinstance(x, dict) and set(x) <= {"name", "table_id", "description", "write"} for x in value) else None
         if items is None:
@@ -613,7 +632,7 @@ async def commit_candidate(repo: Any, agent: dict[str, Any], candidate: dict[str
     drafts = DraftRepository(repo)
     mode = await save_mode(repo, agent)
     require_expected_mode(actor, mode)
-    publish = not mode["evaluation_gate"]
+    publish = not mode["evaluation_gate"] and section != "kind"  # a change of type waits for Publish
     publish_issues: list[str] = []
     if publish:
         issues = await publish_check(repo, {"definition": candidate, "agent_id": agent["id"]})
@@ -625,6 +644,8 @@ async def commit_candidate(repo: Any, agent: dict[str, Any], candidate: dict[str
     except StaleEtagError as exc:
         raise _refuse(409, "stale_etag", current_etag=exc.current, detail="The agent was changed by someone else since you opened it. Reload to see their change.") from None
     version = result["version"]
+    if section == "kind" and not agent.get("current_version_id"):  # never published: the list and the pickers can follow at once
+        await repo.update_agent(str(agent["id"]), updated_by=actor.id, kind=version["definition"]["kind"])
     agent = await repo.get_agent(str(agent["id"]))
     out: dict[str, Any] = {"etag": etag_of(version), "outcome": result["outcome"], "version": _version_view(version, agent.get("current_version_id")),
                            "live": result["outcome"] == "published" or bool(result.get("draft_removed")), "save": mode}

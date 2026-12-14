@@ -287,7 +287,7 @@ public sealed partial class AgentBuilderController
         {
             rows.AddRange(AgentUseBuilder.WhereUsed(workflow.Id, workflow.Name, workflow.Live, workflow.Json, slug));
             if (await ChatFormUsesAsync(workflow.FormId, slug, cancellationToken))
-                rows.Add(new AgentUseWhereUsedRow(workflow.Id, workflow.Name, workflow.Live, "chat-form", ChatFormStepName, AgentVersionPolicies.Latest, null, "shared", null));
+                rows.Add(new AgentUseWhereUsedRow(workflow.Id, workflow.Name, workflow.Live, "chat-form", ChatFormStepName, AgentVersionPolicies.Latest, null, "shared", null, workflow.FormId));
         }
 
         return Ok(new
@@ -305,6 +305,7 @@ public sealed partial class AgentBuilderController
                 pinnedVersion = r.PinnedVersion,
                 scope = r.Scope,
                 copySlug = r.CopySlug,
+                formId = r.FormId,
             }),
         });
     }

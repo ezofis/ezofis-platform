@@ -294,6 +294,7 @@ export default function AgentDetailPage({ slug, tab }: Props) {
     (editor.save.kind === 'saved' && editor.save.result.needs === 'fixes')
   )
     needsFix.add('instructions')
+  const agentType = editor.server?.agentType
   const TabBody = active?.Component
   const needsEdit = active?.needs === 'edit' && !canEdit
   const dockable = Boolean(active && DOCK_TABS.has(active.id) && !needsEdit)
@@ -324,6 +325,14 @@ export default function AgentDetailPage({ slug, tab }: Props) {
                   <Badge
                     color={statusColor(agent.status)}
                     label={statusLabels[agent.status]}
+                  />
+                ) : null}
+                {agentType ? (
+                  <Badge
+                    color='gray'
+                    label={
+                      agentType === 'chat' ? t`Chat agent` : t`Workflow agent`
+                    }
                   />
                 ) : null}
                 {version ? (

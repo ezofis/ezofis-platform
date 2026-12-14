@@ -30,6 +30,8 @@ export interface AgentDraft extends AgentDraftContent {
   usedBy: AgentUsage | null
   /** Sections the editor may save. */
   writable: string[]
+  /** Of the newest version. Null when the server does not say. */
+  agentType?: 'chat' | 'workflow' | null
   /** Chat agents only: how many follow-up questions it may ask. */
   maxFollowUps?: null | number
 }
@@ -256,6 +258,10 @@ export const normalizeDraft = (raw: unknown, slug: string): AgentDraft => {
     ...docs(knowledge.documents),
   ].filter((d) => (seen.has(d.name) ? false : (seen.add(d.name), true)))
   return {
+    agentType:
+      sections.kind === 'chat' || sections.kind === 'workflow'
+        ? sections.kind
+        : null,
     etag: str(r.etag),
     gated: Boolean(save.evaluation_gate),
     headVersion: Number(head.number) || 0,
@@ -417,6 +423,7 @@ export const agentDraftApi = {
       | AgentSection
       | 'chat'
       | 'data_tables'
+      | 'kind'
       | 'limits'
       | 'output'
       | 'starter_update',
