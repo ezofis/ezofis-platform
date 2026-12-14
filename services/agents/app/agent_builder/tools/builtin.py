@@ -8,6 +8,7 @@ from typing import Any, Optional
 
 from jsonschema import Draft202012Validator
 
+from app.agent_builder import run_facts
 from app.agent_builder.contracts import ValidationIssue, rule_is_active
 from app.agent_builder.paging import fit_pages, page_ranges
 from app.agent_builder.tools import calculate as calc
@@ -16,6 +17,7 @@ from app.agent_builder.validators.schema_info import drop_computed_values, from_
 
 MAX_DOC_CHARS = 20000
 MAX_NAMED_RANGES = 4  # a very long document is not offered whole in one go
+MAX_FIND_HITS = 60  # extracts returned by a search; every matching page number is listed
 _WORD = re.compile(r"[a-z0-9]+")
 
 
@@ -245,6 +247,14 @@ async def read_document(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
         raise ToolError(f"unknown document {doc_id!r}; available: {sorted(ctx.documents)}")
     pages = {int(p["page"]): str(p.get("text", "")) for p in doc.get("pages", [])}
     sections = doc.get("sections", [])
+    if args.get("find"):
+        hits = run_facts.find_pages(doc, run_facts.parse_terms([str(args["find"])])[0][1]) if run_facts.parse_terms([str(args["find"])]) else []
+        shown = [{"page": page, "snippet": snippet} for page, snippet in hits[:MAX_FIND_HITS]]
+        out = {"doc_id": doc_id, "find": args["find"], "matches": shown, "pages_with_match": [page for page, _ in hits if page is not None],
+               "page_count": len(pages) or None}
+        out["note"] = ("These are short extracts, not a reading of the pages: read the pages you need with page_start and page_end." if hits
+                       else "No page names these words. Try other words the document may use.")
+        return out
     if args.get("section"):
         want = args["section"].lower()
         hit = [s for s in sections if want in str(s.get("title", "")).lower()]
@@ -315,8 +325,9 @@ ALL_TOOLS: list[Tool] = [
          _obj({"rule_key": {"type": "string"}, "rulebook": {"type": "string"}}, ["rule_key"]), get_rule),
     Tool("load_skill", "Load the full text of an on-demand skill listed in the catalogue.", _obj({"name": {"type": "string"}}, ["name"]), load_skill),
     Tool("load_rule", "Load the full text of an on-demand rule or example listed in the catalogue.", _obj({"name": {"type": "string"}}, ["name"]), load_rule),
-    Tool("read_document", "Read pages or a named section of a prepared input document.",
-         _obj({"doc_id": {"type": "string"}, "page": {"type": "integer", "minimum": 1}, "page_start": {"type": "integer", "minimum": 1}, "page_end": {"type": "integer", "minimum": 1}, "section": {"type": "string"}}, ["doc_id"]), read_document),
+    Tool("read_document", "Read pages or a named section of a prepared input document. With `find`, list the pages that name some words "
+         "(a few extracts, to decide what to read in a long document); separate alternatives with |.",
+         _obj({"doc_id": {"type": "string"}, "find": {"type": "string", "description": "words to look for, e.g. brake | braking"}, "page": {"type": "integer", "minimum": 1}, "page_start": {"type": "integer", "minimum": 1}, "page_end": {"type": "integer", "minimum": 1}, "section": {"type": "string"}}, ["doc_id"]), read_document),
     Tool("search_memory", "Keyword search over the agent's uploaded resources (manuals, catalogues, policies). Check low_confidence before relying on the result.",
          _obj({"query": {"type": "string"}, "collection": {"type": "string"}, "top_k": {"type": "integer", "minimum": 1, "maximum": 20}}, ["query"]), search_memory),
 ]

@@ -682,6 +682,12 @@
       "message": "A disqualify needs the whole document read. If it cannot be read, set missing_content true and decide needs_review."
     },
     {
+      "id": "FTL-READ-NAMED",
+      "severity": "error",
+      "applies_to": "decision",
+      "message": "Read every page that names an FTL product before answering. A page you have not read is not missing from the documents."
+    },
+    {
       "id": "FTL-MENTIONS",
       "severity": "error",
       "applies_to": "decision",

@@ -43,6 +43,7 @@ instructions: |-
   **Several unit groups.** A document may describe more than one group of units, each with its own schedule. Before grounding items, find EVERY group (search for each schedule; do not stop at the first) and list each in unit_groups. requested is yes only when the request points at that group: it names the group, or names existing equipment that only that group has. A group the request does not point at is no, with the reason. If you cannot tell, use unclear and add the flag `confirm_units`. Put the make of existing equipment the request names in requested_make. Ground items on requested (or unclear) groups only.
   ## How you work
   - Read the documents in the input (use read_document for long ones). Do not guess content that could not be read.
+  - For a document too long to read whole: read its first pages for the contents, then search it with read_document `find` (for example `roller guide | governor`), read the pages it lists and the equipment schedule near them. Never say something is not provided before you have searched for it.
   - FTL's catalogue is the price book: search_memory (collection `ftl-price-book`) finds items, lookup (table `ftl-price-book`) fetches a code exactly. low_confidence means the result is only the closest entry, not a match. catalog_ref is a price-book code or null; never invent one.
   - FTL's written rules are in two rule books (search_rules, get_rule). `ftl-overrides` wins over `ftl-rulebook` for the same rule id. Cite only real rule ids.
   - Load a skill or rule when you need its detail (the catalogue below lists them). The grounding and product-line guides are worth loading on any RFQ.
@@ -853,6 +854,14 @@ validators:
   message: "A disqualify needs the whole document read. If it cannot be read, set missing_content true and decide needs_review."
   applies_to: "decision"
   builder: {"v": 1, "template": "whole_documents_read", "scope": null, "when": [{"field": "output.decision", "op": "eq", "value": "disqualify"}], "params": {}}
+- id: "FTL-READ-NAMED"
+  name: "Pages naming FTL products were read"
+  severity: "error"
+  when: "output.decision != \"qualify\""
+  expect: "named_pages_read([\"door_operator: door operator\", \"detector: door protective device | door detector | electronic door edge | light curtain\", \"clutch: clutch\", \"car_door_panel: car door panel | new car door\", \"governor: governor\", \"car_safety: safety gear | car safety | car safeties\", \"roller_guide: roller guide\"])"
+  message: "Read every page that names an FTL product before answering. A page you have not read is not missing from the documents."
+  applies_to: "decision"
+  builder: {"v": 1, "template": "named_pages_read", "scope": null, "when": [{"field": "output.decision", "op": "ne", "value": "qualify"}], "params": {"terms": ["door_operator: door operator", "detector: door protective device | door detector | electronic door edge | light curtain", "clutch: clutch", "car_door_panel: car door panel | new car door", "governor: governor", "car_safety: safety gear | car safety | car safeties", "roller_guide: roller guide"]}}
 - id: "FTL-MENTIONS"
   name: "Named products are matched or ruled out"
   severity: "error"

@@ -18,6 +18,7 @@ from app.agent_builder.builtin import BUILTIN_DIR, builtin_definition, builtin_d
 from app.agent_builder.builtin.directory import DirectoryDefinitionError, load_directory_dict  # noqa: E402
 from app.agent_builder.contracts import ValidationContext  # noqa: E402
 from app.agent_builder.definition import definition_from_dict, load_definition  # noqa: E402
+from app.agent_builder.run_facts import RunFacts  # noqa: E402
 from app.agent_builder.validators.adapter import CelValidator  # noqa: E402
 from app.agent_builder.validators.integration import check_definition_validators  # noqa: E402
 from app.agent_builder.validators.schema_info import strip_computed_schema  # noqa: E402
@@ -456,11 +457,18 @@ CASES = {  # validator id -> (mutation of the valid output, [ids that must fail]
 
 
 def test_every_shipped_validator_has_a_negative_case():
-    assert set(CASES) == {v.id for v in definition().validators}
+    assert set(CASES) | {"Q1-READ-NAMED"} == {v.id for v in definition().validators}
 
 
 @pytest.mark.parametrize("vid", sorted(CASES))
 async def test_validator_fails_its_negative_case(vid):
+    if vid == "Q1-READ-NAMED":  # asks what the run has read, so it needs a run
+        doc = {"pages": [{"page": 1, "text": "Contents"}, {"page": 2, "text": "Provide new roller guides."}]}
+        for read, fails in (({1}, True), ({1, 2}, False)):
+            h = Harness()
+            h.ctx.run = RunFacts(documents={"spec": doc}, by_reference={"spec"}, pages_read={"spec": read})
+            assert (vid in await h.errors(valid_output())) is fails
+        return
     mutate, must_fail = CASES[vid]
     out = valid_output()
     mutate(out)

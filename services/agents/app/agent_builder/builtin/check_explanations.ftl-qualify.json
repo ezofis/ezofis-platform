@@ -1,4 +1,8 @@
 {
+ "FTL-READ-NAMED": {
+  "text": "Every page that names door operator, detector, clutch, car door panel, governor, car safety, roller guide must have been read (only when decision is not qualify).",
+  "hash": "7ef3fc150d2e"
+ },
  "FTL-NEWCON": {
   "text": "A new-construction project must be disqualified.",
   "hash": "b64d9ac3606a"
