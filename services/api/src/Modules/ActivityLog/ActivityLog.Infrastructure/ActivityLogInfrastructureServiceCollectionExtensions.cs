@@ -16,7 +16,10 @@ public static class ActivityLogInfrastructureServiceCollectionExtensions
         services.Configure<EventLogOptions>(configuration.GetSection(EventLogOptions.SectionName));
         services.AddSingleton<IActivityLogWriter, ActivityLogWriter>();
         services.AddScoped<ActivityLogInsertService>();
+        // Event Log / Audit & Logs writes: requests queue them, one background service saves them in batches.
+        services.AddSingleton<AuditWriteQueue>();
         services.AddSingleton<IEventLogWriter, EventLogWriter>();
+        services.AddHostedService<AuditWriteService>();
         services.AddScoped<EventLogInsertService>();
         services.AddScoped<IActivityLogSchemaService, ActivityLogSchemaService>();
         services.AddScoped<IActivityLogQueryService, ActivityLogQueryService>();

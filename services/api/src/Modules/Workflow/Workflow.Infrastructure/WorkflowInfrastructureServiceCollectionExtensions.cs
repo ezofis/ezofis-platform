@@ -46,6 +46,9 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
                     Console.WriteLine($"SLOW SQL ({durationMs:F0}ms): {message}");
                 },
                 minimumLevel: LogLevel.Information);
+            // Audit & Logs: tell the row-change triggers who is making the change.
+            if (sp.GetService<IAuditSession>() is { } auditSession)
+                optionsBuilder.AddInterceptors(new AuditSessionConnectionInterceptor(auditSession));
             var tenantProvider = sp.GetRequiredService<ITenantProvider>();
             return new WorkflowDbContext(optionsBuilder.Options, tenantProvider);
         });

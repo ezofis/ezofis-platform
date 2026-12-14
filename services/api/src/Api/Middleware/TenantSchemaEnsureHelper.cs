@@ -104,6 +104,33 @@ internal static class TenantSchemaEnsureHelper
             applySchema,
             cancellationToken);
 
+    /// <summary>
+    /// Audit &amp; Logs: the row-change triggers are complete when users, workflows and repositories each have one (or the
+    /// table is not in this tenant DB yet). Tables made later get theirs on the next process start.
+    /// </summary>
+    internal const string AuditTriggersMarkerSql = """
+        SELECT 1
+        WHERE to_regprocedure('activitylog.audit_row_change()') IS NOT NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM (VALUES ('users."Users"'), ('workflow."Workflows"'), ('repository."Repositories"')) AS t(name)
+              WHERE to_regclass(t.name) IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM pg_trigger g
+                                WHERE g.tgname = 'trg_audit_row_change' AND g.tgrelid = to_regclass(t.name)))
+        """;
+
+    public static Task EnsureAuditTriggersAsync(
+        Guid tenantId,
+        string connectionString,
+        Func<Task> applySchema,
+        CancellationToken cancellationToken) =>
+        EnsureOnceAsync(
+            tenantId,
+            "activitylog-audittriggers-v1",
+            connectionString,
+            AuditTriggersMarkerSql,
+            applySchema,
+            cancellationToken);
+
     /// <summary>Audit &amp; Logs: <c>activitylog."AuditOutbox"</c>, separate from the base script so existing tenants get it too.</summary>
     public static Task EnsureAuditOutboxSchemaAsync(
         Guid tenantId,
