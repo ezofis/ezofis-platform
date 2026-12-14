@@ -1,4 +1,8 @@
 {
+ "Q1-READ-NAMED": {
+  "text": "Every page that names one of FTL's products must have been read before the quote is accepted.",
+  "hash": "a0274ee29fbf"
+ },
  "Q1-HOLD-COMPLETE": {
   "text": "Every item put on hold must say what the item is, why it is held, and what is needed to release it.",
   "hash": "48d3ae74b4a0"

@@ -42,6 +42,35 @@ def unread(facts: RunFacts) -> list[str]:
     return out
 
 
+def find_pages(doc: Mapping[str, Any], pattern: re.Pattern[str]) -> list[tuple[Optional[int], str]]:
+    """``(page, snippet)`` of every page of one document that names the words."""
+    return [(page, snippet) for _, page, snippet in _mentions({"": doc}, pattern)]
+
+
+def unread_mentions(facts: RunFacts, terms: list[Any]) -> list[str]:
+    """Pages that name one of the words and have not been read, one line per document with the page ranges and the names.
+    A document included in the prompt counts as read."""
+    patterns = parse_terms(terms)
+    out = []
+    for doc_id in sorted(facts.by_reference):
+        doc = facts.documents.get(doc_id) or {}
+        if doc.get("unreadable"):
+            continue
+        read = facts.pages_read.get(doc_id)
+        missing: dict[int, None] = {}
+        names = []
+        for name, pattern in patterns:
+            pages = [page for page, _ in find_pages(doc, pattern)]
+            left = [p for p in pages if (read is None if p is None else p not in (read or set()))]
+            if left:
+                names.append(name)
+                missing.update(dict.fromkeys(p for p in left if p is not None))
+        if names:
+            where = f" page {_ranges(sorted(missing))}" if missing else " (not read at all)"
+            out.append(f"{doc_id}{where} ({', '.join(names)})")
+    return out
+
+
 def parse_terms(entries: list[Any]) -> list[tuple[str, re.Pattern[str]]]:
     """``"name: words | other words"`` (or just words, which are also the name) -> (name, pattern). Case, line breaks, hyphens and a
     plural ``s`` do not matter."""

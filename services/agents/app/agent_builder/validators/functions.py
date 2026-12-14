@@ -28,6 +28,7 @@ arithmetic.
     name_similarity(a, b)    0..1, how alike two company names are, ignoring case, punctuation, spaces and
                              Ltd/Inc/LLC/The (letter pairs); a different first word caps it at 0.5; 0 when one is empty
     whole_documents_read()   every page of the documents too long for the prompt has been read in this run (true outside a run)
+    named_pages_read(terms)  every page of those documents that names one of the words has been read (true outside a run)
     terms_addressed(terms, matched, excluded)
                              every name in `terms` ("name: words | other words") that the documents mention is the `category` of a
                              `matched` row, or named by an `excluded` row with evidence from a page that mentions it (true outside a run)
@@ -72,6 +73,7 @@ FUNCTION_SPECS: tuple[FunctionSpec, ...] = (
     FunctionSpec("has_rule", ((("map", "string"), "bool"),)),
     FunctionSpec("whole_documents_read", (((), "bool"),)),
     FunctionSpec("terms_addressed", ((("list", "list", "list"), "bool"),)),
+    FunctionSpec("named_pages_read", ((("list",), "bool"),)),
     FunctionSpec("clip", ((("string", "int"), "string"),)),
     FunctionSpec("same_text", ((("string", "string"), "bool"),)),
     FunctionSpec("iso_date", ((("string", "string"), "string"),)),
@@ -415,6 +417,15 @@ def build_implementations(ctx: EvalContext, deadline: Deadline) -> dict[str, Cal
             ctx.notes.append(f"Not read yet: {'; '.join(left)}. Read it with read_document and submit again.")
         return not left
 
+    def named_pages_read(terms: Any) -> bool:
+        if ctx.run is None:
+            return True
+        left = run_facts.unread_mentions(ctx.run, [_plain(t) for t in _items(terms, "named_pages_read")])
+        if left:
+            ctx.notes.append(f"Pages that name these items have not been read: {'; '.join(left)}. Read them with read_document, "
+                             "asking for the ranges together in one turn, and submit again.")
+        return not left
+
     def terms_addressed(terms: Any, matched: Any, excluded: Any) -> bool:
         if ctx.run is None:
             return True
@@ -427,6 +438,7 @@ def build_implementations(ctx: EvalContext, deadline: Deadline) -> dict[str, Cal
     impls = {
         "whole_documents_read": whole_documents_read,
         "terms_addressed": terms_addressed,
+        "named_pages_read": named_pages_read,
         "clip": clip,
         "same_text": same_text,
         "iso_date": iso_date,

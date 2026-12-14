@@ -550,6 +550,8 @@ class AgentRunner:
             review = {"reason": info.get("reason") if isinstance(info, dict) else None, "repairs": info.get("repairs") if isinstance(info, dict) else None,
                       "errors": errors, "rejected_output": (rejected or {}).get("output") if isinstance(rejected, dict) else None,
                       "note": "rejected_output FAILED validation and is shown for the reviewer only; it is not an accepted result"}
+        if status == "succeeded":
+            warnings = warnings + partial_reads(steps)
         mc = [s for s in steps if s["kind"] == "model_call"]
         dropped = sorted({d for s in mc for d in (s["response"] or {}).get("dropped_params", [])})
         out = output or {}
@@ -606,6 +608,22 @@ def _dup_key(name: str, arguments: str) -> Optional[tuple[str, str]]:
     if not isinstance(args, dict):
         return None
     return name, json.dumps(args, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def partial_reads(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One warning per document the run read only part of, so a reader of the result knows what the answer rests on."""
+    read: dict[str, set[int]] = {}
+    total: dict[str, int] = {}
+    for s in steps:
+        req, res = s.get("request") or {}, s.get("response") or {}
+        if s["kind"] != "tool_call" or req.get("name") != "read_document" or not res.get("ok"):
+            continue
+        doc, pages, count = res.get("doc_id"), res.get("pages"), res.get("page_count")
+        if doc and count and isinstance(pages, list) and len(pages) == 2:
+            total[doc] = int(count)
+            read.setdefault(doc, set()).update(range(int(pages[0]), int(pages[1]) + 1))
+    return [{"rule": "pages-read", "level": "warn", "msg": f"Read {len(read[d])} of {total[d]} pages of {d}. Check the pages that were not read.", "path": ""}
+            for d in sorted(read) if len(read[d]) < total[d]]
 
 
 def weighted_tokens(tokens_in: int, tokens_out: int, cached: int, weight: Optional[float]) -> int:
