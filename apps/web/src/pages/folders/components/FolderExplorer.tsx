@@ -6,8 +6,10 @@ import { updateRepositoryItemMetadata } from '@/api/v6/folder/folder'
 import uploadAndIndexApi, {
   type IndexStageFileRequest,
 } from '@/api/v6/uploadAndIndex'
+import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
 import useAskAiActionStore from '@/components/common/ask-ai/stores/useAskAiActionStore'
+import cn from '@/utils/cn'
 import type { AppView, FileItem } from '../types/folderTypes'
 import { encodeRepositoryNodeId, folderApi } from '../api/folderApi'
 import { useHasDocumentApprovalWorkflow } from '../hooks/useDocumentApprovalWorkflow'
@@ -103,6 +105,8 @@ export function FolderExplorer() {
   const setPageContext = useAskAiActionStore((state) => state.setPageContext)
   const clearPending = useAskAiActionStore((state) => state.clearPending)
   const applyingAskAiRef = useRef(false)
+  // Phone: the folder tree takes the whole width when opened, instead of sitting beside the list.
+  const [isTreeOpen, setIsTreeOpen] = useState(false)
   const [pendingUploadFiles, setPendingUploadFiles] = useState<File[]>([])
   const [pendingIntelligentFiles, setPendingIntelligentFiles] = useState<
     File[] | undefined
@@ -1138,16 +1142,38 @@ export function FolderExplorer() {
         onUpload={canUpload ? handleUpload : undefined}
       />
 
+      <button
+        aria-expanded={isTreeOpen}
+        className='flex shrink-0 items-center gap-2 border-b border-gray-3 bg-surface px-4 py-2 text-13 font-medium text-gray-12 active:bg-gray-2 md:hidden'
+        type='button'
+        onClick={() => setIsTreeOpen((open) => !open)}
+      >
+        <Icon
+          className='size-4'
+          name={isTreeOpen ? 'lucide:chevron-down' : 'lucide:folder-tree'}
+        />
+        {isTreeOpen ? t`Hide folders` : t`Browse folders`}
+      </button>
+
       <div className='flex min-h-0 flex-1 overflow-hidden'>
         <TreeSidebar
           activeId={activeFolder}
+          className={isTreeOpen ? 'max-md:w-full' : 'max-md:hidden'}
           expandedIds={expandedIds}
           tree={tree}
-          onSelect={openFolder}
+          onSelect={(id) => {
+            setIsTreeOpen(false)
+            openFolder(id)
+          }}
           onToggle={toggleFolder}
         />
 
-        <main className='flex min-w-0 flex-1 flex-col overflow-hidden bg-surface-secondary'>
+        <main
+          className={cn(
+            'flex min-w-0 flex-1 flex-col overflow-hidden bg-surface-secondary',
+            isTreeOpen && 'max-md:hidden',
+          )}
+        >
           {activeFolder ? (
             <ExplorerLocationBar
               breadcrumbs={breadcrumbs}

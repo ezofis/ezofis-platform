@@ -984,35 +984,6 @@ header.sbx-tint {
   }
 }
 
-/* mobile layout: sandbox bar on top */
-.sbx-mbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  background: var(--sb-soft, rgba(180, 83, 9, 0.1));
-  border-bottom: 1px solid var(--sb, #b45309);
-  font-size: 12px;
-}
-.sbx-mbar-note {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--sb, #b45309);
-  font-weight: 600;
-}
-.sbx-mbar button {
-  flex: none;
-  border: 1px solid var(--sb, #b45309);
-  border-radius: 6px;
-  padding: 3px 8px;
-  background: var(--surface, #fff);
-  color: var(--sb, #b45309);
-  font-weight: 600;
-}
-
 /* Desktop sandbox strip above the top bar (the top bar itself keeps its normal colour). */
 .sbx-banner {
   position: fixed;

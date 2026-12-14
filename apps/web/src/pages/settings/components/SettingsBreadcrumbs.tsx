@@ -60,29 +60,45 @@ export default function SettingsBreadcrumbs({ items, onNavigate }: Props) {
         const isLast = index === items.length - 1
         const isClickable = Boolean(item.key && !isLast && onNavigate)
         const label = localizeLabel(item.label)
+        // Phone: only the current page, with the one before it as a back arrow.
+        const isParent = index === items.length - 2
+        const hideOnPhone = !isLast && !(isParent && isClickable)
 
         return (
           <Fragment key={`${item.label}-${index}`}>
             {index > 0 ? (
               <Icon
-                className='shrink-0 text-gray-8'
+                className={cn('shrink-0 text-gray-8', 'max-md:hidden')}
                 name='lucide:chevron-right'
               />
             ) : null}
 
             {isClickable ? (
               <button
-                className='truncate text-gray-10 transition hover:text-primary-9 hover:underline'
+                aria-label={label}
                 type='button'
+                className={cn(
+                  'truncate text-gray-10 transition hover:text-primary-9 hover:underline',
+                  hideOnPhone && 'max-md:hidden',
+                  isParent && 'max-md:shrink-0 max-md:p-1',
+                )}
                 onClick={() => onNavigate?.(item.key!)}
               >
-                {label}
+                {isParent ? (
+                  <>
+                    <Icon className='md:hidden' name='lucide:chevron-left' />
+                    <span className='max-md:hidden'>{label}</span>
+                  </>
+                ) : (
+                  label
+                )}
               </button>
             ) : (
               <span
                 className={cn(
                   'truncate',
                   isLast ? 'text-gray-13' : 'text-gray-10',
+                  hideOnPhone && 'max-md:hidden',
                 )}
               >
                 {label}

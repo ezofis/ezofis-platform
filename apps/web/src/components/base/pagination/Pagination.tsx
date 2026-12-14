@@ -39,6 +39,7 @@ const Pagination = ({
 
   const _className = cn(
     'grid items-center gap-4 sm:grid-cols-2',
+    'max-md:flex max-md:flex-wrap max-md:justify-between max-md:gap-2',
     showPageNumbers && 'lg:grid-cols-3',
     className,
   )

@@ -20,6 +20,7 @@ import {
   DateFilterMenu,
   NumberFilterMenu,
 } from './filters/FilterMenus'
+import PhoneFiltersToggle from './filters/PhoneFiltersToggle'
 
 const MORE_FILTER_DEBOUNCE_MS = 350
 const MORE_FILTER_PANEL_WIDTH = 440
@@ -246,6 +247,7 @@ export default function CustomFilter({
     useState<DropdownPosition | null>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const filtersRef = useRef<HTMLDivElement>(null)
+  const [showPhoneFilters, setShowPhoneFilters] = useState(false)
   const moreFiltersButtonRef = useRef<HTMLButtonElement>(null)
   const moreFiltersPanelRef = useRef<HTMLDivElement>(null)
   const filterDropdownPanelRef = useRef<HTMLDivElement>(null)
@@ -700,11 +702,17 @@ export default function CustomFilter({
 
   return (
     <div
-      className='relative z-40 flex w-full shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-lg border border-[var(--border-default)] bg-surface p-2.5 shadow-xs'
+      className='relative z-40 flex w-full shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-lg border border-[var(--border-default)] bg-surface p-2.5 shadow-xs max-md:gap-2 max-md:p-2'
       ref={filtersRef}
     >
       {/* Filters wrap onto new lines when they overflow */}
-      <div className='flex min-w-[240px] flex-1 flex-wrap items-center gap-2'>
+      {/* Phone: the filter chips open under the actions, from the Filters button. */}
+      <div
+        className={cn(
+          'flex min-w-[240px] flex-1 flex-wrap items-center gap-2 max-md:order-last max-md:min-w-0 max-md:basis-full',
+          !showPhoneFilters && 'max-md:hidden',
+        )}
+      >
         {quickFilters &&
           quickFilters.map((qf) => {
             const isActive = activeQuickFilters?.includes(qf.id)
@@ -1001,7 +1009,15 @@ export default function CustomFilter({
       </div>
 
       {/* Actions stay aligned and wrap cleanly when space is constrained */}
-      <div className='ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5'>
+      <div className='ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5 max-md:ml-0 max-md:w-full max-md:justify-start'>
+        <PhoneFiltersToggle
+          open={showPhoneFilters}
+          count={
+            Object.values(activeFilters).filter(Boolean).length +
+            (activeQuickFilters?.length ?? 0)
+          }
+          onToggle={() => setShowPhoneFilters((value) => !value)}
+        />
         {customSearchComponent ? (
           customSearchComponent
         ) : hideSearch || !onSearchChange ? null : (
@@ -1020,11 +1036,13 @@ export default function CustomFilter({
             }}
           >
             <Tooltip
-              className={
-                isSearchExpanded || searchQuery ? 'h-full self-stretch' : undefined
-              }
               content={t`Search`}
               disabled={isSearchExpanded || !!searchQuery}
+              className={
+                isSearchExpanded || searchQuery
+                  ? 'h-full self-stretch'
+                  : undefined
+              }
             >
               <div
                 className={cn(
@@ -1038,7 +1056,9 @@ export default function CustomFilter({
                   name='lucide:search'
                   className={cn(
                     'size-4 shrink-0',
-                    isSearchExpanded || searchQuery ? 'text-primary-11' : 'text-gray-11',
+                    isSearchExpanded || searchQuery
+                      ? 'text-primary-11'
+                      : 'text-gray-11',
                   )}
                 />
               </div>
@@ -1089,7 +1109,7 @@ export default function CustomFilter({
         )}
 
         {afterSearchActions ? (
-          <div className='flex shrink-0 items-center gap-1.5'>
+          <div className='flex shrink-0 items-center gap-1.5 max-md:shrink max-md:flex-wrap'>
             {afterSearchActions}
           </div>
         ) : null}
@@ -1128,7 +1148,7 @@ export default function CustomFilter({
         )}
 
         {actionButtons && actionButtons.length > 0 && (
-          <div className='flex shrink-0 items-center gap-1.5'>
+          <div className='flex shrink-0 items-center gap-1.5 max-md:shrink max-md:flex-wrap'>
             {actionButtons.map((btn) => {
               if (btn.node) {
                 return (
@@ -1179,7 +1199,7 @@ export default function CustomFilter({
         )}
 
         {trailingActions ? (
-          <div className='flex shrink-0 items-center gap-1.5'>
+          <div className='flex shrink-0 items-center gap-1.5 max-md:shrink max-md:flex-wrap'>
             {trailingActions}
           </div>
         ) : null}

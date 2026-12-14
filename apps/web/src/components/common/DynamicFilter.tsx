@@ -19,6 +19,7 @@ import {
   NumberFilterMenu,
 } from './filters/FilterMenus'
 import { FilterToolbar, type ToolbarAction } from './filters/FilterToolbar'
+import PhoneFiltersToggle from './filters/PhoneFiltersToggle'
 
 const FILTER_MENU_Z_INDEX = 50000
 const VIEWPORT_GAP = 8
@@ -109,6 +110,7 @@ export default function DynamicFilter({
   const [addFilterSearch, setAddFilterSearch] = useState('')
 
   const containerRef = useRef<HTMLDivElement>(null)
+  const [showPhoneFilters, setShowPhoneFilters] = useState(false)
   const dropdownPanelRef = useRef<HTMLDivElement>(null)
   const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({})
 
@@ -261,10 +263,15 @@ export default function DynamicFilter({
 
   return (
     <div
-      className='relative z-40 flex w-full items-center gap-2 rounded-lg border border-[var(--border-default)] bg-surface p-3 shadow-xs'
+      className='relative z-40 flex w-full items-center gap-2 rounded-lg border border-[var(--border-default)] bg-surface p-3 shadow-xs max-lg:flex-wrap max-md:flex-col max-md:items-stretch max-md:p-2'
       ref={containerRef}
     >
-      <div className='flex min-w-0 flex-1 flex-wrap items-center gap-2'>
+      <div
+        className={cn(
+          'flex min-w-0 flex-1 flex-wrap items-center gap-2 max-md:order-last',
+          !showPhoneFilters && 'max-md:hidden',
+        )}
+      >
         {quickFilters &&
           quickFilters.map((qf) => {
             const prefixedValues =
@@ -803,11 +810,20 @@ export default function DynamicFilter({
           )}
       </div>
 
-      <div className='flex items-center gap-2'>
+      <div className='flex items-center gap-2 max-md:flex-wrap'>
+        <PhoneFiltersToggle
+          open={showPhoneFilters}
+          count={
+            Object.values(activeFilters).filter((v) =>
+              Array.isArray(v) ? v.length > 0 : Boolean(v),
+            ).length + (activeQuickFilters?.length ?? 0)
+          }
+          onToggle={() => setShowPhoneFilters((value) => !value)}
+        />
         {customSearchComponent ? (
           customSearchComponent
         ) : onSearchChange ? (
-          <div className='relative w-48'>
+          <div className='relative w-48 max-md:w-auto max-md:min-w-0 max-md:flex-1'>
             <Search className='absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-text-muted' />
             <input
               className='w-full rounded-md border border-border-default bg-surface py-1 pr-3 pl-8 text-12 transition-colors outline-none focus:border-primary-9'

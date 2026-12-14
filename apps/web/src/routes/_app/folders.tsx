@@ -1,6 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
 import FoldersPage from '@/pages/folders/FoldersPage'
-import { AdaptiveScreen, FoldersScreen } from '@/pages/mobile'
 
 type FoldersDeepLinkSearch = {
   folderId?: string
@@ -24,5 +23,5 @@ export const Route = createFileRoute('/_app/folders')({
 })
 
 function RouteComponent() {
-  return <AdaptiveScreen mobile={<FoldersScreen />} web={<FoldersPage />} />
+  return <FoldersPage />
 }

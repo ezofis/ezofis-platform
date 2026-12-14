@@ -29,19 +29,19 @@ import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
 // import RequestSummary from './RequestSummary'
 import FileSheet from '@/components/common/file-sheet/FileSheet'
 import ListEmptyState from '@/components/common/ListEmptyState'
-import requestStore, {
-  useProcessingStatusText,
-} from '@/pages/requests/stores/useRequestStore'
-import {
-  extractDueDate,
-  getCompletedOutcome,
-} from '@/pages/requests/utils/inboxItemDisplay'
-import { resolveDaysUntilDue } from '@/pages/requests/utils/dueDays'
 import {
   getRowProcessId,
   SubProcessListContext,
   useSubProcessesForRows,
 } from '@/features/sub-workflow'
+import requestStore, {
+  useProcessingStatusText,
+} from '@/pages/requests/stores/useRequestStore'
+import { resolveDaysUntilDue } from '@/pages/requests/utils/dueDays'
+import {
+  extractDueDate,
+  getCompletedOutcome,
+} from '@/pages/requests/utils/inboxItemDisplay'
 import { isAwaitingApAgentResult } from '@/pages/requests/utils/inboxList.utils'
 import { isAccountsPayableWorkflow } from '@/pages/requests/utils/workflow.utils'
 import { getWorkflowAiInsightText } from '@/pages/requests/utils/workflowAiInsight'
@@ -1112,7 +1112,7 @@ export const GridRowItem = memo(
         transition={{ damping: 30, stiffness: 400, type: 'spring' }}
         variants={itemVariantSet() as any}
         className={cn(
-          'group relative flex w-full items-center gap-4 rounded-xl border-0 border-b border-b-[var(--gray-2)] px-5 py-3 transition-colors transition-shadow duration-200',
+          'group relative flex w-full items-center gap-4 rounded-xl border-0 border-b border-b-[var(--gray-2)] px-5 py-3 transition-colors transition-shadow duration-200 max-lg:flex-wrap max-lg:gap-y-2 max-md:gap-x-3 max-md:px-3',
           'cursor-pointer',
           isSelected
             ? 'border-r border-l border-r-[var(--primary-3)] border-b-[var(--primary-3)] border-l-[var(--primary-3)] bg-[var(--primary-1)] shadow-sm'
@@ -1181,7 +1181,7 @@ export const GridRowItem = memo(
 
         {/* Main Content: Identity & Metadata — always 2 lines */}
         <div className='flex min-w-0 flex-1 flex-col gap-1'>
-          <div className='group/inv flex min-w-0 flex-nowrap items-center gap-2.5'>
+          <div className='group/inv flex min-w-0 flex-nowrap items-center gap-2.5 max-md:flex-wrap max-md:gap-y-1'>
             <h3
               className='shrink-0 text-[15px] font-medium tracking-tight whitespace-nowrap text-[var(--text-primary)] transition-colors group-hover:text-[var(--primary-9)] group-hover:underline'
               style={{ fontWeight: 500 }}
@@ -1209,7 +1209,7 @@ export const GridRowItem = memo(
           </div>
 
           {/* Sub-metadata row — PO / GL / category stay on line 2 */}
-          <div className='flex min-w-0 flex-nowrap items-center gap-x-4 overflow-hidden text-[12px] font-medium text-[var(--gray-10)]'>
+          <div className='flex min-w-0 flex-nowrap items-center gap-x-4 overflow-hidden text-[12px] font-medium text-[var(--gray-10)] max-md:flex-wrap max-md:gap-y-1'>
             <div className='flex min-w-0 shrink-0 items-center gap-1.5'>
               <Icon className='size-3.5 shrink-0' name='tabler:hash' />
               <HoverExpandableText
@@ -1268,7 +1268,7 @@ export const GridRowItem = memo(
 
         {/* AI Insight Line - Centered in middle of row (visible ONLY when playground/chat/sidebar is closed) */}
         {activeTab !== 'Processed' && aiInsight && !isSidebarOpen && (
-          <div className='flex min-w-0 flex-1 items-center justify-center px-4'>
+          <div className='flex min-w-0 flex-1 items-center justify-center px-4 max-lg:order-last max-lg:basis-full max-lg:justify-start max-lg:px-0'>
             <div className='flex min-w-0 items-center gap-1.5'>
               <AiBrandIcon
                 className='size-3.5 shrink-0 text-[var(--primary-9)]'
@@ -1286,7 +1286,7 @@ export const GridRowItem = memo(
         )}
 
         {/* Columns 1-4 perfectly aligned across all rows */}
-        <div className='ml-auto flex shrink-0 items-center gap-6 select-none'>
+        <div className='ml-auto flex shrink-0 items-center gap-6 select-none max-md:ml-0 max-md:basis-full max-md:justify-between'>
           {/* Column 3: Terms & Due Calculation */}
           <div
             className={cn(
@@ -1336,7 +1336,7 @@ export const GridRowItem = memo(
         </div>
 
         {/* Navigation Arrow */}
-        <div className='flex w-6 shrink-0 items-center justify-end select-none'>
+        <div className='flex w-6 shrink-0 items-center justify-end select-none max-lg:hidden'>
           <Icon
             className='size-5 translate-x-[-4px] text-[var(--gray-8)] opacity-0 transition-all duration-200 group-hover:translate-x-0 group-hover:text-[var(--gray-8)] group-hover:opacity-100'
             name='tabler:arrow-right'

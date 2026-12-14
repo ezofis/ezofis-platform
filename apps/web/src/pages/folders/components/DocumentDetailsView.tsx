@@ -2834,9 +2834,9 @@ export function DocumentDetailsView({
       <div
         className={`no-print relative z-30 flex shrink-0 items-center justify-between gap-2 overflow-visible border-b border-gray-3 bg-surface-primary ${
           forceSigning ? 'h-[52px] px-3 sm:px-3.5' : 'h-[60px] px-3 sm:px-5'
-        }`}
+        } max-md:h-auto max-md:flex-wrap max-md:px-2 max-md:py-2`}
       >
-        <div className='mr-2 flex min-w-0 flex-1 items-center gap-2 sm:mr-4 sm:gap-3'>
+        <div className='mr-2 flex min-w-0 flex-1 items-center gap-2 max-md:mr-0 max-md:basis-full sm:mr-4 sm:gap-3'>
           {!forceSigning && !isGuestShare && onBack ? (
             <Button
               className='h-8 shrink-0 border-transparent px-2.5 text-[13px] shadow-none sm:px-3'
@@ -2859,7 +2859,7 @@ export function DocumentDetailsView({
           )}
         </div>
 
-        <div className='flex shrink-0 items-center gap-1 sm:gap-1.5'>
+        <div className='flex shrink-0 items-center gap-1 max-md:w-full max-md:shrink max-md:flex-wrap sm:gap-1.5'>
           {isEditingMetadata ? (
             <div className='animate-in fade-in flex items-center gap-1.5 duration-200'>
               <Button

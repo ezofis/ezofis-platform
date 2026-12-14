@@ -280,7 +280,7 @@ const GenericGridCard = ({
   if (isJobProcessing) {
     return (
       <div
-        className='group flex w-full cursor-pointer items-center gap-3 rounded-xl border border-gray-3 bg-surface p-3.5 transition-all hover:border-primary-4 hover:shadow-sm'
+        className='group flex w-full cursor-pointer items-center gap-3 rounded-xl border border-gray-3 bg-surface p-3.5 transition-all hover:border-primary-4 hover:shadow-sm max-lg:flex-wrap max-md:p-3'
         onClick={() => onRowClick(row, 'Overview')}
       >
         <div className='flex size-9 shrink-0 items-center justify-center rounded-full bg-orange-2'>
@@ -306,7 +306,7 @@ const GenericGridCard = ({
   return (
     <div className='flex w-full flex-col'>
       <div
-        className='group flex w-full cursor-pointer items-center gap-3 rounded-xl border border-gray-3 bg-surface p-3.5 transition-all hover:border-primary-4 hover:shadow-sm'
+        className='group flex w-full cursor-pointer items-center gap-3 rounded-xl border border-gray-3 bg-surface p-3.5 transition-all hover:border-primary-4 hover:shadow-sm max-lg:flex-wrap max-md:p-3'
         onClick={() => onRowClick(row, 'Overview')}
       >
         <div
@@ -337,7 +337,7 @@ const GenericGridCard = ({
 
         <div className='min-w-0 flex-1 overflow-hidden'>
           {/* Left Side: Request Number + Current Stage Pill next to Request Number */}
-          <div className='group/inv flex min-w-0 flex-nowrap items-center gap-2.5'>
+          <div className='group/inv flex min-w-0 flex-nowrap items-center gap-2.5 max-md:flex-wrap max-md:gap-y-1'>
             {isTitleLoading ? (
               <Skeleton className='h-4 w-28 shrink-0' />
             ) : (
@@ -437,7 +437,7 @@ const GenericGridCard = ({
 
         {/* AI Insight Line - Centered in middle of row (visible ONLY when sidebar is closed) */}
         {aiInsight && !isSidebarOpen && (
-          <div className='flex min-w-0 flex-1 items-center justify-center px-4'>
+          <div className='flex min-w-0 flex-1 items-center justify-center px-4 max-lg:order-last max-lg:basis-full max-lg:justify-start max-lg:px-0'>
             <div className='flex min-w-0 items-center gap-1.5'>
               <AiBrandIcon
                 className='size-3.5 shrink-0 text-[var(--primary-9)]'

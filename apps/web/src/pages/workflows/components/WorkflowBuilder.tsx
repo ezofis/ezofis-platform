@@ -18,6 +18,7 @@ import {
 import '@xyflow/react/dist/style.css'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getWorkflowQueryOptions } from '@/api/workflow/queries'
+import LargerScreenNotice from '@/components/common/LargerScreenNotice'
 import {
   clearMailIntakeDone,
   consumeMailIntakeCallback,
@@ -558,6 +559,7 @@ const WorkflowBuilder = () => {
 
   return (
     <ReactFlowProvider>
+      <LargerScreenNotice />
       <WorkflowBuilderCanvas key={workflowId} workflowId={workflowId} />
     </ReactFlowProvider>
   )

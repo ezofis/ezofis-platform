@@ -8,11 +8,9 @@ import ApiPlaygroundPanel from '@/components/playground/ApiPlaygroundPanel'
 import CreditsExhaustedDialog from '@/features/credits/CreditsExhaustedDialog'
 import { setupModeOf } from '@/features/sandbox/firstSetup'
 import SandboxOverlays from '@/features/sandbox/SandboxOverlays'
-import {
-  SandboxBanner,
-  SandboxMobileBar,
-} from '@/features/sandbox/SandboxTopbar'
+import { SandboxBanner } from '@/features/sandbox/SandboxTopbar'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
+import { useIsMobile } from '@/hooks/useIsMobile'
 import BrandingSync from '@/lib/branding/BrandingSync'
 import {
   isSignInReloadPending,
@@ -20,7 +18,6 @@ import {
 } from '@/lib/branding/session'
 import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import { clearAskAiFolderExplorerQuery } from '@/pages/folders/utils/folderExplorerSession'
-import { useIsMobile } from '@/pages/mobile'
 import authUserStore from '@/stores/authUserStore'
 import useGeoStore from '@/stores/useGeoStore'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
@@ -61,7 +58,6 @@ const AppLayout = ({ children }: Props) => {
     (state) => state.restrictNavigationUntilApSetup,
   )
   const isAuthenticated = authUserStore((state) => state.isAuthenticated)
-  const isMobile = useIsMobile()
   const prevPathRef = useRef(pathname)
 
   useEffect(() => {
@@ -166,20 +162,6 @@ const AppLayout = ({ children }: Props) => {
   // Signed out (Log out, an expired session): nothing of the app shows while the redirect to sign-in happens. Clearing
   // the session first used to leave the pages and the sandbox header on screen for a moment.
   if (!isAuthenticated) return null
-
-  if (isMobile) {
-    return (
-      <div className='flex min-h-dvh flex-col bg-surface-secondary'>
-        <BrandingSync />
-        <SandboxMobileBar />
-        <div className='flex h-dvh min-h-0 flex-1 flex-col overflow-hidden'>
-          {isDemoFormOpen ? <RequestDemoForm /> : children}
-        </div>
-        <SandboxOverlays />
-        <CreditsExhaustedDialog />
-      </div>
-    )
-  }
 
   return (
     <>
