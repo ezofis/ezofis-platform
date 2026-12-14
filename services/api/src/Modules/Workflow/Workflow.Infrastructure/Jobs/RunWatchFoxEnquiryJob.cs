@@ -118,6 +118,8 @@ public sealed class RunWatchFoxEnquiryJob
                         // Like a manual upload: a ticket with a file runs the AP agent. The start handler queues it
                         // only when the workflow has an AP AGENT step, so other workflows are not affected.
                         TriggerApAgentPythonJob: bytes is { Length: > 0 },
+                        // Fills the form's email fields when it has them (matched by label); other forms ignore them.
+                        FormDataFields: EmailFormFields(args, fileName),
                         ExtraAttachments: extras));
 
                 _logger.LogInformation(
@@ -155,6 +157,32 @@ public sealed class RunWatchFoxEnquiryJob
                     retriesLeft ? $"{ex.Message} (trying again)" : ex.Message);
             throw;
         }
+    }
+
+    /// <summary>
+    /// The email's details under the form labels an email workflow uses (with the spellings found on existing
+    /// forms, such as "Recieved"). The start writes only the labels the workflow's form has.
+    /// </summary>
+    internal static Dictionary<string, string>? EmailFormFields(WatchFoxEnquiryJobArgs args, string fileName)
+    {
+        var receivedAt = args.ReceivedUnix is { } unix
+            ? DateTimeOffset.FromUnixTimeSeconds(unix).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture)
+            : null;
+        var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        void Put(string? value, params string[] labels)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return;
+            foreach (var label in labels)
+                fields[label] = value.Trim();
+        }
+
+        Put(args.Subject, "Email Subject");
+        Put(args.FromEmail, "From Email");
+        Put(receivedAt, "Email Received At", "Email Recieved At");
+        Put(fileName, "Received Filename", "Recieved Filename");
+        Put(args.MessageId, "Message ID");
+        return fields.Count > 0 ? fields : null;
     }
 
     private static bool IsEml(string? fileName, string? contentType) =>

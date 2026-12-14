@@ -190,7 +190,8 @@ public sealed class WorkflowEmailDispatcher
             ActorUserId: email.ActorUserId,
             Source: email.Source,
             StatusPath: email.StatusPath,
-            BlobPath: email.EmlBlobPath);
+            BlobPath: email.EmlBlobPath,
+            ReceivedUnix: email.ReceivedUnix);
         if (args.Content is not { Length: > 0 } && string.IsNullOrWhiteSpace(args.DownloadUrl))
         {
             _logger.LogInformation("Email {EventKey} has no .eml. No ticket started.", email.EventKey);
@@ -218,7 +219,8 @@ public sealed class WorkflowEmailDispatcher
             ReferenceEml: attachEmail ? email.Eml : null,
             ReferenceEmlUrl: attachEmail && email.Eml is not { Length: > 0 } ? email.EmlUrl : null,
             StatusPath: email.StatusPath,
-            BlobPath: attachment.BlobPath);
+            BlobPath: attachment.BlobPath,
+            ReceivedUnix: email.ReceivedUnix);
         BackgroundJob.Enqueue<RunWatchFoxEnquiryJob>(job => job.Execute(args, null));
     }
 
