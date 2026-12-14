@@ -6,6 +6,7 @@ import {
   getGroupListQueryOptions,
   getUserListQueryOptions,
 } from '@/api/userQueries'
+import { isExternalUserRecord } from '@/components/common/share/shareRecipients'
 
 export interface UserGroupOptions {
   groupOptions: Option[]
@@ -62,17 +63,19 @@ const useUserGroupOptions = ({
   const userOptions: Option[] = useMemo(() => {
     const users = rawUsers as RawUser[]
     if (!Array.isArray(users)) return []
-    return users.map((u) => {
-      const name =
-        u.value ||
-        u.name ||
-        (u.firstName && u.lastName ? `${u.firstName} ${u.lastName}` : null) ||
-        u.loginName ||
-        u.displayName ||
-        u.email ||
-        t`Unknown User`
-      return { id: String(u.id ?? u.value), name: String(name) }
-    })
+    return users
+      .filter((u) => !isExternalUserRecord({ ...u }))
+      .map((u) => {
+        const name =
+          u.value ||
+          u.name ||
+          (u.firstName && u.lastName ? `${u.firstName} ${u.lastName}` : null) ||
+          u.loginName ||
+          u.displayName ||
+          u.email ||
+          t`Unknown User`
+        return { id: String(u.id ?? u.value), name: String(name) }
+      })
   }, [rawUsers, t])
 
   const groupOptions: Option[] = useMemo(() => {

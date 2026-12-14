@@ -14,7 +14,7 @@ vi.mock('@/api/v6/portals', () => ({
   }),
 }))
 vi.mock('@/api/v6/user', () => ({
-  getUsersUncancelled: vi.fn().mockResolvedValue({
+  getUsersWithExternal: vi.fn().mockResolvedValue({
     data: [
       { email: 'Staff@example.com', role: 'TenantUser' },
       { email: 'guest@example.com', role: 'ExternalUser' },

@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 // import TableColumns from '@/components/base/data-table/actions/TableColumns'
 // import TableRows from '@/components/base/data-table/actions/TableRows'
 // import type { RowSize } from '@/components/base/data-table/types'
-import { getGroups, getUsers } from '@/api/v6/user'
+import { getGroups, getUsersWithExternal } from '@/api/v6/user'
 import workflowsApiV6, {
   type V6FilterField,
   type V6SearchFilterClause,
@@ -1442,15 +1442,15 @@ const InboxList: React.FC<InboxListProps> = ({
   }
   const { data: supplierValues = [] } = useQuery({
     enabled: Boolean(workflow?.id && supplierControlName),
-    queryFn: () => loadControlOptions(supplierControlName),
     queryKey: ['control-values', workflow?.id, supplierControlName],
     staleTime: 60_000,
+    queryFn: () => loadControlOptions(supplierControlName),
   })
   const { data: matchedStatusValues = [] } = useQuery({
     enabled: Boolean(workflow?.id && matchedStatusControlName),
-    queryFn: () => loadControlOptions(matchedStatusControlName),
     queryKey: ['control-values', workflow?.id, matchedStatusControlName],
     staleTime: 60_000,
+    queryFn: () => loadControlOptions(matchedStatusControlName),
   })
   const supplierOptions = useMemo(
     () =>
@@ -2046,8 +2046,8 @@ const InboxList: React.FC<InboxListProps> = ({
     const [usersResponse, groupsResponse] = await Promise.all([
       queryClient
         .fetchQuery({
-          queryFn: getUsers,
-          queryKey: ['v6-users'],
+          queryFn: getUsersWithExternal,
+          queryKey: ['v6-users', 'with-external'],
           staleTime: 5 * 60 * 1000,
         })
         .catch(() => null),

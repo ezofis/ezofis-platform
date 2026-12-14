@@ -7,6 +7,7 @@ import { getUserListQueryOptions } from '@/api/userQueries'
 import Icon from '@/components/base/icon/Icon'
 import InputCheckbox from '@/components/base/inputs/InputCheckbox'
 import showToast from '@/components/base/toast/showToast'
+import { isExternalUserRecord } from '@/components/common/share/shareRecipients'
 import cn from '@/utils/cn'
 
 export type ShareInvitePayload = { action: number; email: string }
@@ -185,6 +186,7 @@ export default function SharePopover({
       })
     }
     return (rawUsers as any[]).filter((u) => {
+      if (isExternalUserRecord(u)) return false
       const name = getDisplayName(u).toLowerCase()
       const email = getEmail(u).toLowerCase()
       const q = shareSearch.toLowerCase()
