@@ -233,6 +233,13 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<IMjbUsAgentJobClient, MjbUsAgentJobClient>();
         services.AddScoped<IMjbUsAgentRetryService, MjbUsAgentRetryService>();
         services.AddScoped<RunMjbUsAgentJob>();
+        services.AddHttpClient(nameof(WorkflowFtpStepService), client =>
+        {
+            client.Timeout = Timeout.InfiniteTimeSpan;
+        });
+        services.AddScoped<IWorkflowFtpStepService, WorkflowFtpStepService>();
+        services.AddScoped<IWorkflowFtpStepJobClient, WorkflowFtpStepJobClient>();
+        services.AddScoped<RunWorkflowFtpStepJob>();
         services.AddHttpClient(nameof(QuanticsFormSyncService), client =>
         {
             client.Timeout = Timeout.InfiniteTimeSpan;

@@ -647,7 +647,7 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
     private static bool IsSucceeded(JsonElement root, string statusName) =>
         string.Equals(ReadString(root, statusName), MjbUsForm.StatusSucceeded, StringComparison.OrdinalIgnoreCase);
 
-    private static string? MapFtpStatus(string? status)
+    internal static string? MapFtpStatus(string? status)
     {
         if (string.IsNullOrWhiteSpace(status))
             return null;
@@ -769,7 +769,7 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
             ["payload"] = payload
         }, JsonOptions);
 
-    private static Dictionary<string, object?> BuildOcrJson(JsonElement ocr)
+    internal static Dictionary<string, object?> BuildOcrJson(JsonElement ocr)
     {
         if (!TryGet(ocr, "extraction", out var extraction))
             return new Dictionary<string, object?>();
@@ -932,7 +932,7 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
             cancellationToken);
     }
 
-    private static JsonElement Unwrap(JsonElement root)
+    internal static JsonElement Unwrap(JsonElement root)
     {
         if (root.ValueKind != JsonValueKind.Object)
             return root;
@@ -965,14 +965,14 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
     private static bool HasAny(JsonElement element, params string[] names) =>
         names.Any(name => TryGet(element, name, out _));
 
-    private static string? ReadNested(JsonElement element, string objectName, string propertyName)
+    internal static string? ReadNested(JsonElement element, string objectName, string propertyName)
     {
         if (!TryGet(element, objectName, out var child))
             return null;
         return ReadString(child, propertyName);
     }
 
-    private static string? ReadString(JsonElement element, string name)
+    internal static string? ReadString(JsonElement element, string name)
     {
         if (!TryGet(element, name, out var value) || value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
             return null;
@@ -985,7 +985,7 @@ public sealed class MjbUsAgentPipelineService : IMjbUsAgentPipelineService
         };
     }
 
-    private static bool TryGet(JsonElement element, string name, out JsonElement value)
+    internal static bool TryGet(JsonElement element, string name, out JsonElement value)
     {
         value = default;
         if (element.ValueKind != JsonValueKind.Object)
