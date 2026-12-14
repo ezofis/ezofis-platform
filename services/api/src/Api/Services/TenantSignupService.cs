@@ -71,6 +71,7 @@ public sealed class TenantSignupService : ITenantSignupService
     private readonly BrevoQueue _brevo;
     private readonly BrevoOptions _brevoOptions;
     private readonly SandboxOptions _sandboxOptions;
+    private readonly AuditLog.AuditLogDatabaseOptions _auditLogDatabaseOptions;
     private readonly Hangfire.IBackgroundJobClient _jobs;
     private readonly ILogger<TenantSignupService> _logger;
 
@@ -89,10 +90,12 @@ public sealed class TenantSignupService : ITenantSignupService
         BrevoQueue brevo,
         IOptions<BrevoOptions> brevoOptions,
         IOptions<SandboxOptions> sandboxOptions,
+        IOptions<AuditLog.AuditLogDatabaseOptions> auditLogDatabaseOptions,
         Hangfire.IBackgroundJobClient jobs,
         ILogger<TenantSignupService> logger)
     {
         _sandboxOptions = sandboxOptions.Value;
+        _auditLogDatabaseOptions = auditLogDatabaseOptions.Value;
         _jobs = jobs;
         _logger = logger;
         _dbCreator = dbCreator;
@@ -166,7 +169,10 @@ public sealed class TenantSignupService : ITenantSignupService
             await ApplyConnectorSchemaAsync(tenantConnectionString, cancellationToken);
             await _repositorySchema.ApplyBaseSchemaAsync(tenantConnectionString, cancellationToken);
             if (_activityLogOptions.Enabled || _eventLogOptions.Enabled)
+            {
                 await _activityLogSchema.ApplyBaseSchemaAsync(tenantConnectionString, cancellationToken);
+                await _activityLogSchema.ApplyAuditOutboxSchemaAsync(tenantConnectionString, cancellationToken);
+            }
             await _repositoryStorageSeed.EnsureDefaultProvidersAsync(tenantConnectionString, tenantId, null, cancellationToken);
             // Reporting tables (manual, AI and Report Agent v2), so the new tenant's admin gets the
             // default reports the first time they open Reports.
@@ -274,8 +280,28 @@ public sealed class TenantSignupService : ITenantSignupService
             _brevo.Signup(tenantId);
 
         QueueReleasedAgents(tenantId);
+        QueueAuditLogDatabase(tenantId, request.SandboxOfTenantId ?? request.AppOfSandboxId);
 
         return new TenantSignupResult(tenantId, displayName, dbName, tenantConnectionString);
+    }
+
+    /// <summary>
+    /// Audit &amp; Logs: the tenant's log database (shared with its App/Sandbox partner) is created in a background job,
+    /// since CREATE DATABASE can take a minute on managed Postgres. Never blocks or fails sign-up; the job retries, and the
+    /// start-up backfill catches any tenant it missed.
+    /// </summary>
+    private void QueueAuditLogDatabase(Guid tenantId, Guid? pairedTenantId)
+    {
+        if (!_auditLogDatabaseOptions.Enabled)
+            return;
+        try
+        {
+            _jobs.Enqueue<AuditLog.IAuditLogDatabaseProvisioner>(p => p.EnsureForTenantAsync(tenantId, pairedTenantId, CancellationToken.None));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not queue the log database for tenant {TenantId}; the start-up backfill will create it.", tenantId);
+        }
     }
 
     /// <summary>

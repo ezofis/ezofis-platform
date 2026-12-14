@@ -104,6 +104,20 @@ internal static class TenantSchemaEnsureHelper
             applySchema,
             cancellationToken);
 
+    /// <summary>Audit &amp; Logs: <c>activitylog."AuditOutbox"</c>, separate from the base script so existing tenants get it too.</summary>
+    public static Task EnsureAuditOutboxSchemaAsync(
+        Guid tenantId,
+        string connectionString,
+        Func<Task> applySchema,
+        CancellationToken cancellationToken) =>
+        EnsureOnceAsync(
+            tenantId,
+            "activitylog-auditoutbox-v1",
+            connectionString,
+            "SELECT 1 FROM information_schema.tables WHERE table_name = 'AuditOutbox' AND table_schema = 'activitylog'",
+            applySchema,
+            cancellationToken);
+
     public static Task EnsurePermissionCategoriesAsync(
         Guid tenantId,
         string connectionString,

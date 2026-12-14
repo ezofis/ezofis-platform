@@ -31,7 +31,9 @@ public sealed class TenantDeletionOptions
 
 public sealed record TenantDeletionTarget(
     Guid Id, string Name, string? Owner, string Environment, DateTime CreatedAtUtc, int Users, string? Database,
-    Guid? PairedTenantId, bool PairedOnly, bool HasStripeSubscription);
+    Guid? PairedTenantId, bool PairedOnly, bool HasStripeSubscription,
+    /// <summary>Audit &amp; Logs: the customer's log database (shared by App and Sandbox); null when it has none.</summary>
+    string? LogDatabase = null);
 
 public sealed record TenantDeletionKept(Guid Id, string Name, string? Owner, string Environment, string Reason);
 
@@ -167,6 +169,8 @@ public sealed partial class TenantDeletionService(
             .Select(b => b.TenantId)
             .ToListAsync(ct)).ToHashSet();
 
+        var logDatabases = await ReadLogDatabasesAsync(db, candidateIds, others: false, ct);
+
         var delete = new List<TenantDeletionTarget>();
         var kept = new List<TenantDeletionKept>();
         foreach (var t in candidates)
@@ -183,7 +187,8 @@ public sealed partial class TenantDeletionService(
             delete.Add(new TenantDeletionTarget(
                 t.Id, t.Name, t.Email, t.Environment, t.CreatedAtUtc, users.GetValueOrDefault(t.Id),
                 DatabaseOf(t.ConnectionString), t.PairedTenantId, PairedOnly: !ownedIds.Contains(t.Id),
-                HasStripeSubscription: paying.Contains(t.Id)));
+                HasStripeSubscription: paying.Contains(t.Id),
+                LogDatabase: logDatabases.TryGetValue(t.Id, out var log) ? log.Name : null));
         }
 
         if (callerTenantId is { } caller && delete.Any(d => d.Id == caller))
@@ -248,6 +253,10 @@ public sealed partial class TenantDeletionService(
         var sharedDatabases = new HashSet<string>(StringComparer.Ordinal);
         foreach (var other in await db.Tenants.AsNoTracking().Where(t => !ids.Contains(t.Id)).Select(t => t.ConnectionString).ToListAsync(ct))
             if (DatabaseOf(other) is { } name) sharedDatabases.Add(name);
+        // Same for log databases: one is shared by an App and its Sandbox, and is dropped only when no kept tenant uses it.
+        var logDatabases = await ReadLogDatabasesAsync(db, ids.ToList(), others: false, ct);
+        var sharedLogDatabases = (await ReadLogDatabasesAsync(db, ids.ToList(), others: true, ct))
+            .Values.Select(l => l.Name).ToHashSet(StringComparer.Ordinal);
         var catalogConnectionString = db.Database.GetConnectionString()
             ?? throw new TenantDeletionException("The catalog connection string is not configured.", 500);
         var catalogDatabase = new NpgsqlConnectionStringBuilder(catalogConnectionString).Database;
@@ -306,6 +315,41 @@ public sealed partial class TenantDeletionService(
             {
                 logger.LogWarning(ex, "Tenant delete: dropping database {Database} failed.", database);
                 warnings.Add($"{t.Name}: database \"{database}\" was not dropped: {ex.Message}");
+            }
+        }
+
+        // Log databases (Audit & Logs): once each, on the server their connection string names.
+        foreach (var group in logDatabases.GroupBy(l => l.Value.Name, StringComparer.Ordinal))
+        {
+            var name = group.Key;
+            var owner = tenants.FirstOrDefault(t => t.Id == group.First().Key);
+            if (!AuditLog.LogDatabaseCreator.NamePattern().IsMatch(name))
+            {
+                warnings.Add($"Log database \"{name}\" is not a log database name; not dropped.");
+                continue;
+            }
+            if (sharedLogDatabases.Contains(name))
+            {
+                warnings.Add($"Log database \"{name}\" is used by another tenant; not dropped.");
+                continue;
+            }
+            if (owner is null)
+                continue;
+            try
+            {
+                var log = new NpgsqlConnectionStringBuilder(group.First().Value.ConnectionString);
+                var admin = new NpgsqlConnectionStringBuilder(owner.ConnectionString)
+                    { Host = log.Host, Port = log.Port, Database = "postgres", Pooling = false };
+                await using var conn = new NpgsqlConnection(admin.ConnectionString);
+                await conn.OpenAsync(ct);
+                await using var drop = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)", conn);
+                await drop.ExecuteNonQueryAsync(ct);
+                dropped.Add(name);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Tenant delete: dropping log database {Database} failed.", name);
+                warnings.Add($"Log database \"{name}\" was not dropped: {ex.Message}");
             }
         }
 
@@ -513,6 +557,43 @@ public sealed partial class TenantDeletionService(
     }
 
     private static string Quote(string identifier) => "\"" + identifier.Replace("\"", "\"\"") + "\"";
+
+    /// <summary>
+    /// Log database name and connection of the given tenants (<paramref name="others"/> = false) or of every other tenant
+    /// (true). Plain SQL: the columns exist only once scripts/2026-12-14_catalog_audit_log_database.sql has run; before
+    /// that there are no log databases and this returns nothing.
+    /// </summary>
+    private static async Task<Dictionary<Guid, (string Name, string ConnectionString)>> ReadLogDatabasesAsync(
+        CatalogDbContext db, IReadOnlyCollection<Guid> ids, bool others, CancellationToken ct)
+    {
+        var result = new Dictionary<Guid, (string, string)>();
+        var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        var opened = conn.State != System.Data.ConnectionState.Open;
+        if (opened)
+            await conn.OpenAsync(ct);
+        try
+        {
+            await using var cmd = new NpgsqlCommand(
+                $"""
+                SELECT "Id", "LogDatabaseName", "LogConnectionString" FROM catalog."Tenants"
+                WHERE "LogDatabaseName" IS NOT NULL AND "LogConnectionString" IS NOT NULL
+                  AND {(others ? "NOT" : "")} ("Id" = ANY(@ids))
+                """, conn);
+            cmd.Parameters.AddWithValue("ids", ids.ToArray());
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+                result[reader.GetGuid(0)] = (reader.GetString(1), reader.GetString(2));
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UndefinedColumn)
+        {
+        }
+        finally
+        {
+            if (opened)
+                await conn.CloseAsync();
+        }
+        return result;
+    }
 
     internal static string? DatabaseOf(string? connectionString)
     {
