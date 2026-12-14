@@ -377,9 +377,11 @@ const SignInForm = ({
     const newPassword =
       credentials && 'password' in credentials ? credentials.password : ''
     const classicPassword = newPassword || password
-    setRequiredSignIn(null)
+    // requiredSignIn stays set while this runs, so the password / Microsoft screen of the chosen account stays on screen
+    // instead of falling back to the account list. Every way out below clears or replaces it.
 
     if (account.readyIdentity) {
+      setRequiredSignIn(null)
       enterClassicFromIdentity(account.readyIdentity)
       return
     }
@@ -396,6 +398,7 @@ const SignInForm = ({
         classicEmail,
         tenantId,
       )
+      setRequiredSignIn(null)
       if (!challenge) {
         setError(mfaError || t`Unable to sign in`)
         return
@@ -455,11 +458,13 @@ const SignInForm = ({
         // A wrong password, from this box or from the first page: show the box under the list, so it can be typed
         // again for this account without choosing the version and account over.
         setRequiredSignIn({ account, method: 'password' })
+      } else {
+        setRequiredSignIn(null)
       }
       return
     }
 
-    enterClassicFromIdentity(data)
+    if (!enterClassicFromIdentity(data)) setRequiredSignIn(null)
   }
 
   /** The password or the Microsoft / Google sign-in this person already gave for this account's email, if any. */
