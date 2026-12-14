@@ -441,8 +441,9 @@ const SignInForm = ({
         setAccountPassword('')
         setRequiredSignIn({ account, method })
         await openRequiredSignIn(account, method)
-      } else if (newPassword) {
-        // A wrong password: keep the box, so it can be typed again.
+      } else if (!isSocial) {
+        // A wrong password, from this box or from the first page: show the box under the list, so it can be typed
+        // again for this account without choosing the version and account over.
         setRequiredSignIn({ account, method: 'password' })
       }
       return
