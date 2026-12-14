@@ -36,6 +36,8 @@ Fixtures (real answers, pinned by `test_contract_fixtures_equal_real_answers`): 
 | POST | `variant-rules/preview` | `{form}` or `{row}` -> `{row, form, summary, problems, ok}` |
 | POST | `variant-rules/test` | `{table \| rows, price_table, variant, lines_text, facts, price_field?}` -> the `derive_variant` result plus `skipped_readable` |
 
+Names the definition lists but that have no data yet (an imported agent names its tables and rule sets; their rows are added afterwards) appear in `overview`, `tables` and `rules` with `missing: true`, `rows: 0`, `revisions: 0`, `declared: true` (the field is absent on every other entry). `POST tables` / `POST rules` with such a name fills it (the definition already lists it, so the agent is not changed). `409 name_exists` stays for a name that already has data, or that the definition lists as the other kind (a table named like a rule set).
+
 Validation (422 `{error: "invalid", issues: [{path, message, row?, column?}]}`, nothing stored): at least one column and a key; column names unique after normalising and not starting with `_`; **keys non-empty and unique** (case-insensitive); numbers parse (`$1,234.50` ok); money at most 2 decimals; Yes/No; rule ids unique, no spaces; text sizes; row and column caps (20,000 / 60). A template table keeps its columns and each row is checked (variant number from 2, code templates only use names the code pattern captures, valid patterns).
 
 ## Document upload

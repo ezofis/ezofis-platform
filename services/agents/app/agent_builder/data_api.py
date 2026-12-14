@@ -218,6 +218,15 @@ async def _declared(repo: Any, agent: dict[str, Any]) -> dict[str, dict[str, Any
             "documents": {r.name: r.revision for r in d.resources if r.kind == "document"}}
 
 
+async def _refuse_taken_name(data: DataRepository, agent_id: str, name: str, declared: dict[str, dict[str, Any]], collection: str) -> None:
+    """Create refuses a name that already has data, or that the definition lists as the other kind (a table named like a rule set).
+    A name the definition lists as THIS kind but that has no data yet (an imported definition names its tables and rule sets; their
+    rows are customer data added afterwards) is not taken: Create fills it, and the reference already there is kept."""
+    own, other = ("tables", "rulebooks") if collection == "tables" else ("rulebooks", "tables")
+    if name in declared[other] or (name in declared[own] and await data.newest_number(agent_id, name) > 0):
+        raise _refuse(409, "name_exists", detail=f"'{name}' is already used by this agent.")
+
+
 async def _set_declared(repo: Any, agent: dict[str, Any], collection: str, name: str, *, present: bool, new_name: Optional[str], actor: Actor,
                         dry_run: bool = False) -> dict[str, Any]:
     """Add / remove / rename the agent's reference to a table, rule set or uploaded document in the head definition (a Save of the
@@ -453,6 +462,10 @@ async def data_overview(tenant_id: str, slug: str, actor: Actor = Depends(get_ac
         if any(r.get("source_file_ref") != "editor" for r in revs) or kind == "document":
             docs.append({"name": name, "kind": kind, "live_revision": entry["live_revision"], "revisions": len(revs), "newest": _revision_view(newest),
                          "declared": any(name in declared[k] for k in ("documents", "rulebooks", "tables"))})
+    # Named by the definition but without any data yet (an imported agent): listed so a person sees what is still to add, and Create fills it.
+    empty = {"revisions": 0, "live_revision": None, "has_draft": False, "rows": 0, "updated_at": None, "updated_by": None, "declared": True, "missing": True}
+    tables += [{"name": n, **empty, "template": None} for n in declared["tables"] if n not in groups]
+    rules += [{"name": n, **empty} for n in declared["rulebooks"] if n not in groups]
     return {"tables": sorted(tables, key=lambda x: x["name"]), "rule_sets": sorted(rules, key=lambda x: x["name"]), "documents": sorted(docs, key=lambda x: x["name"]),
             "templates": [{"id": t["id"], "title": t["title"], "description": t["description"]} for t in de.TEMPLATES.values()], "save": await save_mode(repo, agent)}
 
@@ -477,9 +490,7 @@ async def tables_create(tenant_id: str, slug: str, request: Request, actor: Acto
     agent = await _agent(repo, slug)
     data = DataRepository(repo)
     aid = str(agent["id"])
-    declared = await _declared(repo, agent)
-    if name in declared["tables"] or name in declared["rulebooks"]:
-        raise _refuse(409, "name_exists", detail=f"'{name}' is already used by this agent.")
+    await _refuse_taken_name(data, aid, name, await _declared(repo, agent), "tables")
     template = de.TEMPLATES.get(body.template) if body.template else None
     if body.template and template is None:
         raise _refuse(422, "invalid", issues=[_issue("template", "Unknown template.")])
@@ -661,9 +672,7 @@ async def rules_create(tenant_id: str, slug: str, request: Request, actor: Actor
     agent = await _agent(repo, slug)
     data = DataRepository(repo)
     aid = str(agent["id"])
-    declared = await _declared(repo, agent)
-    if name in declared["tables"] or name in declared["rulebooks"]:
-        raise _refuse(409, "name_exists", detail=f"'{name}' is already used by this agent.")
+    await _refuse_taken_name(data, aid, name, await _declared(repo, agent), "rules")
     try:
         rows = de.validate_rules(body.rows or [])
     except de.Issues as exc:
