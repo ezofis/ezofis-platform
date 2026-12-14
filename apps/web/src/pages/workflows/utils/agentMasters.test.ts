@@ -25,6 +25,7 @@ describe('master forms of an agent step', () => {
           name: 'po_master',
         },
         { form_id: FORM, name: 'vendors' },
+        { name: 'vendor_master', optional: true },
         { name: '' },
         null,
       ]),
@@ -34,8 +35,22 @@ describe('master forms of an agent step', () => {
         form: 'PO Master',
         formId: null,
         name: 'po_master',
+        optional: false,
       },
-      { description: '', form: null, formId: FORM, name: 'vendors' },
+      {
+        description: '',
+        form: null,
+        formId: FORM,
+        name: 'vendors',
+        optional: false,
+      },
+      {
+        description: '',
+        form: null,
+        formId: null,
+        name: 'vendor_master',
+        optional: true,
+      },
     ])
     expect(normalizeMasters(undefined)).toEqual([])
   })

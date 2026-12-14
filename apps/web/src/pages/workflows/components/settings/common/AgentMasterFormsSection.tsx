@@ -22,7 +22,10 @@ interface Props {
   update: (patch: (prev: AgentNodeSettings) => AgentNodeSettings) => void
 }
 
-/** One dropdown per master form the agent reads; hidden when it reads none. Empty = the agent's own form. */
+/**
+ * One dropdown per master form the agent reads; hidden when it reads none. Empty = the agent's own form, or, for an optional master
+ * (AP Invoice's vendor master), none: that part of the agent's work (the vendor master supplier check) is off for this workflow.
+ */
 export default function AgentMasterFormsSection({
   agent,
   slug,
@@ -66,9 +69,13 @@ export default function AgentMasterFormsSection({
             >
               <InputSelect
                 options={options}
-                placeholder={t`Agent default: ${fallback}`}
                 rightSectionIcon='lucide:chevrons-up-down'
                 clearable
+                placeholder={
+                  m.optional && !m.form && !m.formId
+                    ? t`None (off)`
+                    : t`Agent default: ${fallback}`
+                }
                 value={
                   chosen
                     ? options.find((o) => o.id === chosen) || {
