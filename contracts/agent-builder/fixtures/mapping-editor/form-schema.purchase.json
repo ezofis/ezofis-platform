@@ -181,6 +181,12 @@
       "label": "Outcome",
       "valueType": "text",
       "description": "The result the workflow routes on."
+    },
+    {
+      "path": "finished_at",
+      "label": "Finished at",
+      "valueType": "date",
+      "description": "When this step finished (UTC), for a \u0022\u2026 Completed\u0022 date/time field."
     }
   ],
   "jsonSchema": {
