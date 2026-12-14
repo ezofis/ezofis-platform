@@ -10,6 +10,9 @@ vi.mock('@/api/v6/dataTables', async (original) => ({
   listDataTableChanges: mocks.changes,
 }))
 
+// Icons load over the network after the test ends; they are not what is under test.
+vi.mock('@/components/base/icon/Icon', () => ({ default: () => null }))
+
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()

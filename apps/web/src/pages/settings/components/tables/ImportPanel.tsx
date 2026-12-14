@@ -205,7 +205,7 @@ export default function ImportPanel({
     <div className='flex max-h-[70vh] flex-col overflow-y-auto rounded-xl border border-primary-5 bg-surface p-4 shadow-sm'>
       <div className='mb-4 flex items-center justify-between'>
         <div className='flex items-center gap-2'>
-          <Icon className='size-5 text-primary-10' name='lucide:download' />
+          <Icon className='size-5 text-primary-10' name='lucide:upload' />
           <p className='text-14 font-semibold text-gray-12'>{t`Import rows`}</p>
         </div>
         <IconButton
@@ -438,7 +438,7 @@ export default function ImportPanel({
         />
         <Button
           disabled={!preview || !mappedCount}
-          icon='lucide:download'
+          icon='lucide:upload'
           label={t`Import`}
           loading={isImporting}
           onClick={() => void runImport()}

@@ -1,16 +1,17 @@
 import { useLingui } from '@lingui/react/macro'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
-import type { RowSize } from '@/components/base/data-table/types'
 import type { Column } from '@/components/base/data-table/types'
 import {
   type DataTableListItem,
   deleteDataTable,
   getDataTableUsage,
   listDataTables,
+  listDeletedDataTables,
+  restoreDataTable,
   syncDataTable,
 } from '@/api/v6/dataTables'
-import Button from '@/components/base/button/Button'
+import Badge from '@/components/base/Badge'
 import IconButton from '@/components/base/button/IconButton'
 import ConfirmDialog from '@/components/base/ConfirmDialog'
 import DataTable from '@/components/base/data-table/DataTable'
@@ -24,7 +25,6 @@ import showToast from '@/components/base/toast/showToast'
 import CustomFilter from '@/components/common/CustomFilter'
 import { formatDatetime } from '@/utils/dayjs'
 import SettingsPageHeader from '../SettingsPageHeader'
-import DeletedTables from './DeletedTables'
 import TableCreate from './TableCreate'
 import {
   DATA_TABLES_KEY,
@@ -35,7 +35,15 @@ import {
 import TableTools from './TableTools'
 import TableWizard from './TableWizard'
 
+/** A row of the list: a table in use, or a deleted one (Inactive) that can be restored. */
+type TableRow = Omit<DataTableListItem, 'sourceType'> & {
+  sourceType?: DataTableListItem['sourceType']
+  status: 'active' | 'inactive'
+}
+
 type View = { id: string; kind: 'edit' } | { kind: 'create' } | { kind: 'list' }
+
+const DELETED_TABLES_KEY = [...DATA_TABLES_KEY, 'deleted'] as const
 
 /**
  * The tables list. "manage" (Settings): create, edit and delete tables.
@@ -60,14 +68,17 @@ export function TablesList({
     queryFn: listDataTables,
     queryKey: DATA_TABLES_KEY,
   })
+  const deletedQuery = useQuery({
+    queryFn: listDeletedDataTables,
+    queryKey: DELETED_TABLES_KEY,
+  })
   const [search, setSearch] = useState('')
   const [sourceFilter, setSourceFilter] = useState('')
   const [accessFilter, setAccessFilter] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
-  const [deleting, setDeleting] = useState<DataTableListItem | null>(null)
+  const [deleting, setDeleting] = useState<TableRow | null>(null)
 
-  const [showDeleted, setShowDeleted] = useState(false)
   // What uses the table is looked up when the delete dialog opens.
   const usageQuery = useQuery({
     enabled: Boolean(deleting),
@@ -88,7 +99,7 @@ export function TablesList({
       }),
     onSuccess: () => {
       showToast({
-        message: t`Table deleted. You can bring it back from Recently deleted.`,
+        message: t`Table deleted. It stays in the list as Inactive until you restore it.`,
         variant: 'success',
       })
       setDeleting(null)
@@ -96,9 +107,25 @@ export function TablesList({
     },
   })
 
+  const restoreMutation = useMutation({
+    mutationFn: (id: string) => restoreDataTable(id),
+    onError: (error) =>
+      showToast({
+        message:
+          error instanceof Error
+            ? error.message
+            : t`Could not restore the table.`,
+        variant: 'error',
+      }),
+    onSuccess: () => {
+      showToast({ message: t`Table restored`, variant: 'success' })
+      void queryClient.invalidateQueries({ queryKey: DATA_TABLES_KEY })
+    },
+  })
+
   // Sync icon next to Entries: pulls the connector's latest data into the table.
   const [syncingId, setSyncingId] = useState<null | string>(null)
-  const handleSync = async (row: DataTableListItem) => {
+  const handleSync = async (row: TableRow) => {
     setSyncingId(row.id)
     try {
       await syncDataTable(row.id)
@@ -116,7 +143,31 @@ export function TablesList({
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase()
-    return (tablesQuery.data || []).filter((item) => {
+    const active: TableRow[] = (tablesQuery.data || []).map((item) => ({
+      ...item,
+      status: 'active',
+    }))
+    const inactive: TableRow[] = (deletedQuery.data || []).map((item) => ({
+      columnCount: 0,
+      createdByName: null,
+      description: item.description,
+      id: item.id,
+      lastSyncedAtUtc: null,
+      modifiedAtUtc: item.deletedAtUtc,
+      modifiedByName: item.deletedByName,
+      name: item.name,
+      // Only tables the person manages come back from the deleted list.
+      permissions: {
+        canAdd: false,
+        canDelete: false,
+        canEdit: false,
+        canManage: true,
+        canView: true,
+      },
+      rowCount: item.rowCount,
+      status: 'inactive',
+    }))
+    return [...active, ...inactive].filter((item) => {
       if (sourceFilter && item.sourceType !== sourceFilter) return false
       if (accessFilter === 'manage' && !item.permissions.canManage) return false
       if (accessFilter === 'shared' && item.permissions.canManage) return false
@@ -126,7 +177,7 @@ export function TablesList({
         (item.description || '').toLowerCase().includes(query)
       )
     })
-  }, [accessFilter, search, sourceFilter, tablesQuery.data])
+  }, [accessFilter, deletedQuery.data, search, sourceFilter, tablesQuery.data])
 
   const rows = useMemo(() => {
     const items = filtered.slice((page - 1) * pageSize, page * pageSize)
@@ -141,13 +192,13 @@ export function TablesList({
     ]
   }, [filtered, page, pageSize])
 
-  const actionsMenu = (row: DataTableListItem) =>
-    row.permissions.canManage && onEdit ? (
+  const actionsMenu = (row: TableRow) =>
+    row.permissions.canManage && (onEdit || row.status === 'inactive') ? (
       <Menu
         position='bottom-end'
         width={180}
         target={
-          mode === 'use' ? (
+          mode === 'use' && row.status === 'active' ? (
             <button
               aria-label={t`Table actions`}
               className='flex w-7 items-center justify-center border-l border-gray-6 text-gray-12 transition-colors hover:bg-gray-3 active:bg-gray-4'
@@ -166,52 +217,85 @@ export function TablesList({
           )
         }
       >
-        <MenuItem
-          icon='lucide:pencil'
-          label={t`Edit table`}
-          onClick={() => onEdit?.(row.id)}
-        />
-        <MenuItem
-          icon='lucide:trash-2'
-          iconClass='text-red-11'
-          label={t`Delete`}
-          onClick={() => setDeleting(row)}
-        />
+        {row.status === 'inactive' ? (
+          <MenuItem
+            icon='lucide:rotate-ccw'
+            label={t`Restore`}
+            onClick={() => restoreMutation.mutate(row.id)}
+          />
+        ) : (
+          <>
+            <MenuItem
+              icon='lucide:pencil'
+              label={t`Edit table`}
+              onClick={() => onEdit?.(row.id)}
+            />
+            <MenuItem
+              icon='lucide:trash-2'
+              iconClass='text-red-11'
+              label={t`Delete`}
+              onClick={() => setDeleting(row)}
+            />
+          </>
+        )}
       </Menu>
     ) : null
 
-  const columns: Column[] = useMemo(
-    () => [
+  const columns: Column[] = useMemo(() => {
+    const list: Column[] = [
       {
         className: 'font-medium text-gray-12',
         id: 'name',
         label: t`Name`,
         size: 280,
-        renderCell: (row: DataTableListItem) => (
-          <button
-            className='group flex min-w-0 cursor-pointer items-center gap-2 text-left transition-colors hover:text-primary-11 active:text-primary-12'
-            type='button'
-            onClick={() =>
-              mode === 'use'
-                ? onOpen?.(row.id)
-                : row.permissions.canManage && onEdit?.(row.id)
-            }
-          >
-            <Icon
-              className='size-4 shrink-0 text-primary-10'
-              name={SOURCE_META[row.sourceType]?.icon || 'lucide:table-2'}
-            />
-            <span className='truncate underline-offset-2 group-hover:underline'>
-              {row.name}
-            </span>
-          </button>
-        ),
+        renderCell: (row: TableRow) =>
+          row.status === 'inactive' ? (
+            <div className='flex min-w-0 items-center gap-2 text-gray-10'>
+              <Icon className='size-4 shrink-0' name='lucide:table-2' />
+              <span className='truncate'>{row.name}</span>
+            </div>
+          ) : (
+            <button
+              className='group flex min-w-0 cursor-pointer items-center gap-2 text-left transition-colors hover:text-primary-11 active:text-primary-12'
+              type='button'
+              onClick={() =>
+                mode === 'use'
+                  ? onOpen?.(row.id)
+                  : row.permissions.canManage && onEdit?.(row.id)
+              }
+            >
+              <Icon
+                className='size-4 shrink-0 text-primary-10'
+                name={
+                  (row.sourceType && SOURCE_META[row.sourceType]?.icon) ||
+                  'lucide:table-2'
+                }
+              />
+              <span className='truncate underline-offset-2 group-hover:underline'>
+                {row.name}
+              </span>
+            </button>
+          ),
+      },
+      {
+        id: 'status',
+        label: t`Status`,
+        minSize: 130,
+        size: 130,
+        exportValue: (row: TableRow) =>
+          row.status === 'active' ? t`Active` : t`Inactive`,
+        renderCell: (row: TableRow) =>
+          row.status === 'active' ? (
+            <Badge color='green' label={t`Active`} />
+          ) : (
+            <Badge color='gray' label={t`Inactive`} />
+          ),
       },
       {
         id: 'description',
         label: t`Description`,
         size: 260,
-        renderCell: (row: DataTableListItem) => (
+        renderCell: (row: TableRow) => (
           <span className='block truncate' title={row.description || ''}>
             {row.description || '-'}
           </span>
@@ -222,24 +306,25 @@ export function TablesList({
         label: t`Source Type`,
         minSize: 170,
         size: 170,
-        renderCell: (row: DataTableListItem) => (
-          <TableSourceBadge type={row.sourceType} />
-        ),
+        renderCell: (row: TableRow) =>
+          row.sourceType ? <TableSourceBadge type={row.sourceType} /> : '-',
       },
       {
         id: 'rowCount',
         label: t`Rows`,
         minSize: 120,
         size: 120,
-        renderCell: (row: DataTableListItem) => i18n.number(row.rowCount ?? 0),
+        renderCell: (row: TableRow) => i18n.number(row.rowCount ?? 0),
       },
       {
         id: 'lastSyncedAtUtc',
         label: t`Last Synced`,
         minSize: 190,
         size: 200,
-        renderCell: (row: DataTableListItem) =>
-          isSyncedSource(row.sourceType) && row.lastSyncedAtUtc
+        renderCell: (row: TableRow) =>
+          row.sourceType &&
+          isSyncedSource(row.sourceType) &&
+          row.lastSyncedAtUtc
             ? formatDatetime(row.lastSyncedAtUtc, 'datetime')
             : '-',
       },
@@ -248,7 +333,7 @@ export function TablesList({
         label: t`Modified At`,
         minSize: 190,
         size: 200,
-        renderCell: (row: DataTableListItem) =>
+        renderCell: (row: TableRow) =>
           formatDatetime(row.modifiedAtUtc, 'datetime'),
       },
       {
@@ -256,7 +341,7 @@ export function TablesList({
         label: t`Modified By`,
         minSize: 160,
         size: 180,
-        renderCell: (row: DataTableListItem) => row.modifiedByName || '-',
+        renderCell: (row: TableRow) => row.modifiedByName || '-',
       },
       {
         className: 'p-1',
@@ -267,10 +352,10 @@ export function TablesList({
         isDisplayColumn: true,
         label: t`Actions`,
         size: mode === 'use' ? 184 : 48,
-        renderCell: (row: DataTableListItem) =>
-          mode === 'use' ? (
+        renderCell: (row: TableRow) =>
+          mode === 'use' && row.status === 'active' ? (
             <div className='flex items-center justify-end gap-1.5 pr-2'>
-              {isSyncedSource(row.sourceType) ? (
+              {row.sourceType && isSyncedSource(row.sourceType) ? (
                 <IconButton
                   ariaLabel={t`Sync now`}
                   color='gray'
@@ -297,20 +382,27 @@ export function TablesList({
               </div>
             </div>
           ) : (
-            <div className='flex items-center justify-center'>
+            <div
+              className={
+                mode === 'use'
+                  ? 'flex items-center justify-end pr-2'
+                  : 'flex items-center justify-center'
+              }
+            >
               {actionsMenu(row)}
             </div>
           ),
       },
-    ],
+    ]
+    // No up/down column menu in this list; the Sort and Columns buttons above cover it.
+    return list.map((column) => ({ ...column, showMenu: false }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [i18n, mode, onEdit, onOpen, syncingId, t],
-  )
+  }, [i18n, mode, onEdit, onOpen, syncingId, t])
 
   // The Name column stays in place while the rest scrolls sideways.
   const state = useDataTableState({
     initialPinState: { left: ['name'] },
-    storageKey: 'ezofis_settings_data_tables_state_v2',
+    storageKey: 'ezofis_settings_data_tables_state_v3',
   })
   const { setPinState } = state
   useEffect(() => {
@@ -320,7 +412,6 @@ export function TablesList({
         : { ...prev, left: [...(prev.left || []), 'name'] },
     )
   }, [setPinState])
-  const [rowSize, setRowSize] = useState<RowSize>('default')
   const { table } = useDataTable({
     columns,
     enableRowSelection: false,
@@ -394,21 +485,16 @@ export function TablesList({
             ]}
             trailingActions={
               <>
-                <Button
-                  label={t`Recently deleted`}
-                  size='sm'
-                  variant='outline'
-                  onClick={() => setShowDeleted(true)}
-                />
                 <TableTools
                   exportName='tables'
                   isRefreshing={tablesQuery.isFetching}
                   loadAllRows={async () => filtered}
                   refreshLabel={t`Refresh tables`}
-                  rowSize={rowSize}
                   table={table}
-                  onRefresh={() => void tablesQuery.refetch()}
-                  onRowSizeChange={setRowSize}
+                  onRefresh={() => {
+                    void tablesQuery.refetch()
+                    void deletedQuery.refetch()
+                  }}
                 />
               </>
             }
@@ -446,7 +532,7 @@ export function TablesList({
               isReLoading={false}
               isSticky={true}
               pageSize={pageSize}
-              rowSize={rowSize}
+              rowSize='default'
               stickyHeader={true}
               table={table}
               emptyDescription={
@@ -474,10 +560,6 @@ export function TablesList({
         </div>
       </div>
 
-      <DeletedTables
-        opened={showDeleted}
-        onClose={() => setShowDeleted(false)}
-      />
       <ConfirmDialog
         cancelLabel={t`Cancel`}
         confirmLabel={usedBy ? t`Delete anyway` : t`Yes, Delete`}
@@ -487,8 +569,8 @@ export function TablesList({
         variant='danger'
         description={
           usedBy
-            ? t`"${deletingName}" is used by ${usedBy}. They will stop finding it if you delete it. Its rows are kept and you can bring it back from Recently deleted.`
-            : t`Delete "${deletingName}" and all of its rows? Forms that look up values from it will stop finding them. You can bring it back from Recently deleted.`
+            ? t`"${deletingName}" is used by ${usedBy}. They will stop finding it if you delete it. Its rows are kept and you can restore it from this list.`
+            : t`Delete "${deletingName}" and all of its rows? Forms that look up values from it will stop finding them. You can restore it from this list.`
         }
         onCancel={() => setDeleting(null)}
         onConfirm={() =>

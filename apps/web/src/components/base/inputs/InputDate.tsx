@@ -33,6 +33,7 @@ interface Props extends Omit<
   trailingAction?: React.ReactNode
   valueFormat?: string
   onChange: (value: string | null) => void
+  onKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void
 }
 
 const InputDate = forwardRef<HTMLInputElement, Props>(
