@@ -45,6 +45,13 @@ const TwoFactorSignInStep = ({
   const [resending, setResending] = useState(false)
   const [error, setError] = useState<null | string>(null)
   const submitted = useRef('')
+  const content = useRef<HTMLDivElement>(null)
+  // The cursor goes back to the first box whenever the code can be typed again.
+  const focusCode = () =>
+    content.current?.querySelector<HTMLInputElement>('input')?.focus()
+  useEffect(() => {
+    if (!checking) focusCode()
+  }, [checking])
   const { elapsed, resendLabel, resetTimer } = useResendTimer(t`Resend code`)
   const isEmail = challenge.method === 'email'
   const isSms = challenge.method === 'sms'
@@ -57,6 +64,7 @@ const TwoFactorSignInStep = ({
     (value: string) => {
       if (value.length !== CODE_LENGTH) {
         setError(t`Enter the 6-digit code.`)
+        focusCode()
         return
       }
       if (submitted.current === value) return
@@ -128,7 +136,7 @@ const TwoFactorSignInStep = ({
         }
       />
 
-      <div className='flex flex-col gap-4'>
+      <div className='flex flex-col gap-4' ref={content}>
         {isSetup ? (
           <div className='flex flex-col items-center gap-2'>
             <div className='rounded-xl border border-gray-3 bg-white p-3'>
@@ -190,6 +198,7 @@ const TwoFactorSignInStep = ({
                 await onResend()
                 resetTimer()
                 setResending(false)
+                focusCode()
               }}
             />
           ) : null}
@@ -208,6 +217,7 @@ const TwoFactorSignInStep = ({
                 submitted.current = ''
                 await onUseEmail()
                 setResending(false)
+                focusCode()
               }}
             />
           ) : null}
