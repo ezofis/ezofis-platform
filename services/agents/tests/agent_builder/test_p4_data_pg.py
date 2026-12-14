@@ -70,6 +70,33 @@ async def test_create_table_is_live_attached_and_found_by_lookup(c, pool):
     assert r.status_code == 409 and r.json()["detail"]["error"] == "name_exists"
 
 
+async def test_create_fills_a_name_the_definition_lists_without_data(c, pool):
+    # An imported definition names its table and rule set; their rows come afterwards.
+    d = agent_def()
+    d["resources"] = [{"name": "book", "kind": "table", "revision": "latest-active"}]
+    d["rulebooks"] = [{"name": "rules", "revision": "latest-active"}]
+    await make_live(pool, definition_dict=d)
+    h = hdr()
+    ov = (await c.get(base() + "/overview", headers=h)).json()
+    assert [(x["name"], x.get("missing"), x["rows"]) for x in ov["tables"]] == [("book", True, 0)]
+    assert [(x["name"], x.get("missing"), x["rows"]) for x in ov["rule_sets"]] == [("rules", True, 0)]
+    # the other kind's name is still taken
+    r = await c.post(base() + "/tables", json={"name": "rules", "columns": COLS, "key_columns": ["Code"]}, headers=h)
+    assert r.status_code == 409 and r.json()["detail"]["error"] == "name_exists"
+    out = await mk_table(c, name="book")
+    assert out["outcome"] == "published" and out["table"]["row_count"] == 1 and out["table"]["uses"]["declared"] is True
+    r = await c.post(base() + "/rules", json={"name": "rules", "rows": [{"id": "R1", "when": "price differs", "then": "flag it"}]}, headers=h)
+    assert r.status_code == 200, r.text
+    ov = (await c.get(base() + "/overview", headers=h)).json()
+    assert [(x["name"], x.get("missing"), x["rows"]) for x in ov["tables"]] == [("book", None, 1)]
+    assert [(x["name"], x.get("missing"), x["rows"]) for x in ov["rule_sets"]] == [("rules", None, 1)]
+    # listed once, not twice
+    assert [x["name"] for x in (await agent_view(c))["sections"]["tables"]] == ["book"]
+    # now it has data: the same name again is refused
+    r = await c.post(base() + "/tables", json={"name": "book", "columns": COLS, "key_columns": ["Code"]}, headers=h)
+    assert r.status_code == 409 and r.json()["detail"]["error"] == "name_exists"
+
+
 async def test_row_ops_make_new_immutable_revisions_and_old_ones_stay(c, pool):
     await make_live(pool, definition_dict=agent_def())
     await mk_table(c)

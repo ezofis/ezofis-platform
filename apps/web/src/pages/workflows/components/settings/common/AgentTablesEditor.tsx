@@ -72,6 +72,8 @@ export default function AgentTablesEditor({
   const [failed, setFailed] = useState(false)
   const [openTable, setOpenTable] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  // The name a new table starts with: a table the agent names but that has no data yet.
+  const [newName, setNewName] = useState('')
   const [created, setCreated] = useState('')
   const [kept, setKept] = useState('')
   const [openFields, setOpenFields] = useState<string[]>([])
@@ -162,6 +164,7 @@ export default function AgentTablesEditor({
                   label={t`New table`}
                   size='xs'
                   onClick={() => {
+                    setNewName('')
                     setCreating(true)
                     setOpenTable(null)
                   }}
@@ -170,6 +173,8 @@ export default function AgentTablesEditor({
               {creating ? (
                 <div className='rounded-lg border border-primary-8 p-3'>
                   <NewAgentTable
+                    initialName={newName}
+                    key={newName}
                     slug={slug}
                     dynamic={
                       dynamic && {
@@ -256,57 +261,91 @@ export default function AgentTablesEditor({
                   />
                 </TableItem>
               ))}
-              {listed.map((tb) => (
-                <TableItem
-                  badge={tb.template ? t`Policy` : t`Lookup`}
-                  isOpen={openTable === tb.name}
-                  key={tb.name}
-                  name={tb.name}
-                  testId={`agent-table-${tb.name}`}
-                  note={`${tb.rows ?? ''} ${t`rows`}${
-                    tb.has_draft ? ` · ${t`draft waiting`}` : ''
-                  }${!tb.declared ? ` · ${t`not used by this agent`}` : ''}`}
-                  onToggle={() =>
-                    setOpenTable((open) => (open === tb.name ? null : tb.name))
-                  }
-                >
-                  <AgentTableEditor
-                    disabled={disabled}
-                    gated={overview?.save.evaluation_gate}
+              {listed.map((tb) =>
+                'missing' in tb && tb.missing ? (
+                  <TableItem
+                    badge={t`Lookup`}
+                    isOpen={openTable === tb.name}
+                    key={tb.name}
                     name={tb.name}
-                    slug={slug}
-                    otherTables={tables
-                      .filter((x) => x.name !== tb.name)
-                      .map((x) => x.name)}
-                    onChanged={() => {
-                      void load()
-                      onChanged?.()
-                    }}
-                    onClose={() => setOpenTable(null)}
-                  />
-                  {dynamic ? (
-                    <TurnIntoDynamic
+                    note={t`No data yet`}
+                    testId={`agent-table-${tb.name}`}
+                    onToggle={() =>
+                      setOpenTable((open) =>
+                        open === tb.name ? null : tb.name,
+                      )
+                    }
+                  >
+                    <div className='flex flex-col items-start gap-2 p-3'>
+                      <p className='text-12 text-gray-11'>{t`The agent uses this table, but it has no rows yet. Add the data to use the agent.`}</p>
+                      <Button
+                        data-testid={`table-fill-${tb.name}`}
+                        disabled={disabled}
+                        icon='lucide:plus'
+                        label={t`Add the data`}
+                        size='xs'
+                        onClick={() => {
+                          setNewName(tb.name)
+                          setCreating(true)
+                          setOpenTable(null)
+                        }}
+                      />
+                    </div>
+                  </TableItem>
+                ) : (
+                  <TableItem
+                    badge={tb.template ? t`Policy` : t`Lookup`}
+                    isOpen={openTable === tb.name}
+                    key={tb.name}
+                    name={tb.name}
+                    testId={`agent-table-${tb.name}`}
+                    note={`${tb.rows ?? ''} ${t`rows`}${
+                      tb.has_draft ? ` · ${t`draft waiting`}` : ''
+                    }${!tb.declared ? ` · ${t`not used by this agent`}` : ''}`}
+                    onToggle={() =>
+                      setOpenTable((open) =>
+                        open === tb.name ? null : tb.name,
+                      )
+                    }
+                  >
+                    <AgentTableEditor
                       disabled={disabled}
+                      gated={overview?.save.evaluation_gate}
                       name={tb.name}
                       slug={slug}
-                      link={(table, reuse) =>
-                        dynamic.link(
-                          table,
-                          tables
-                            .map((x) => x.name)
-                            .filter((x) => !(reuse && x === tb.name)),
-                        )
-                      }
-                      onDone={(note) => {
-                        setKept(note)
-                        setOpenTable(null)
+                      otherTables={tables
+                        .filter((x) => x.name !== tb.name)
+                        .map((x) => x.name)}
+                      onChanged={() => {
                         void load()
                         onChanged?.()
                       }}
+                      onClose={() => setOpenTable(null)}
                     />
-                  ) : null}
-                </TableItem>
-              ))}
+                    {dynamic ? (
+                      <TurnIntoDynamic
+                        disabled={disabled}
+                        name={tb.name}
+                        slug={slug}
+                        link={(table, reuse) =>
+                          dynamic.link(
+                            table,
+                            tables
+                              .map((x) => x.name)
+                              .filter((x) => !(reuse && x === tb.name)),
+                          )
+                        }
+                        onDone={(note) => {
+                          setKept(note)
+                          setOpenTable(null)
+                          void load()
+                          onChanged?.()
+                        }}
+                      />
+                    ) : null}
+                  </TableItem>
+                ),
+              )}
             </SettingCard>
           </>
         )}

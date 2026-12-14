@@ -1,4 +1,4 @@
-import { TimePicker as Base } from '@mantine/dates'
+import { TimePicker as Base, type TimePickerProps } from '@mantine/dates'
 import { forwardRef } from 'react'
 import Icon from '@/components/base/icon/Icon'
 import cn from '@/utils/cn'
@@ -19,6 +19,7 @@ interface Props extends Omit<
   format?: '12h' | '24h'
   maxTime?: string
   minTime?: string
+  popoverProps?: TimePickerProps['popoverProps']
   onChange: (value: string) => void
 }
 
@@ -50,7 +51,7 @@ const InputTime = forwardRef<HTMLInputElement, Props>(
       error: classNames.error,
       field: cn(
         'text-13 font-medium placeholder:font-normal placeholder:text-gray-8 focus:bg-primary-9 focus:text-white focus:placeholder:text-white',
-        !!error ? 'text-gray-12' : 'text-gray-12',
+        error ? 'text-gray-12' : 'text-gray-12',
       ),
       fieldsGroup: cn(
         'text-13 font-medium tracking-normal',

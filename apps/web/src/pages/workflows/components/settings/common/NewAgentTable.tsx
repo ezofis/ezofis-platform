@@ -45,6 +45,7 @@ const inputClass =
 export default function NewAgentTable({
   dynamic,
   fields,
+  initialName = '',
   slug,
   onCancel,
   onCreated,
@@ -59,12 +60,14 @@ export default function NewAgentTable({
     taken: string[]
     onCreate: (name: string, rows: NewField[]) => void
   }
+  /** Starts with this name: a table the agent already names but that has no data yet. */
+  initialName?: string
   slug: string
   onCancel: () => void
   onCreated: (name: string) => void
 }) {
   const { t } = useLingui()
-  const [name, setName] = useState('')
+  const [name, setName] = useState(initialName)
   const [asFields, setAsFields] = useState(false)
   const [asDynamic, setAsDynamic] = useState(false)
   const [cols, setCols] = useState<Col[]>([

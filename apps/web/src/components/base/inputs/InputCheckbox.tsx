@@ -1,11 +1,12 @@
 import { Checkbox as Base } from '@mantine/core'
-import { type ChangeEvent, forwardRef } from 'react'
+import { type ChangeEvent, forwardRef, type KeyboardEvent } from 'react'
 import cn from '@/utils/cn'
 import type { SelectionProps } from './shared/types'
 
 interface Props extends SelectionProps {
   indeterminate?: boolean
   labelClassName?: string
+  onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void
 }
 
 const InputCheckbox = forwardRef<HTMLInputElement, Props>(

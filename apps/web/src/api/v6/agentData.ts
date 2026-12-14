@@ -30,6 +30,8 @@ export interface DataListItem {
   revisions: number
   rows: number
   live_revision?: null | number
+  /** The definition names it but it has no data yet (an imported agent): creating it with this name fills it. */
+  missing?: boolean
   template?: null | string
   updated_at?: null | string
   updated_by?: null | string

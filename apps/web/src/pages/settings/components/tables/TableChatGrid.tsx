@@ -1,7 +1,6 @@
 import { plural } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { useEffect, useRef, useState } from 'react'
-import type { DataTableColumnType } from '@/api/v6/dataTables'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
@@ -10,6 +9,7 @@ import InputText from '@/components/base/inputs/InputText'
 import Popover from '@/components/base/Popover'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import cn from '@/utils/cn'
+import TableCellInput from './TableCellInput'
 import {
   type ChatColumn,
   type ChatTable,
@@ -21,13 +21,6 @@ import {
 } from './tableChat'
 import { COLUMN_TYPE_OPTIONS, humanize } from './tableHelpers'
 import TableInnerColumns from './TableInnerColumns'
-
-const INPUT_TYPES: Partial<Record<DataTableColumnType, string>> = {
-  DATE: 'date',
-  EMAIL: 'email',
-  PHONE: 'tel',
-  URL: 'url',
-}
 
 /** The table being made in the New Table chat: click a heading to change the column, a cell to fill it in. */
 export default function TableChatGrid({
@@ -327,41 +320,27 @@ export default function TableChatGrid({
                             </span>
                           ) : column.type === 'BOOLEAN' ? (
                             <div className='flex justify-center'>
-                              <input
+                              <InputCheckbox
                                 aria-label={label}
                                 checked={/^(yes|true)$/i.test(value)}
-                                className='size-4 accent-primary-9'
                                 disabled={disabled}
-                                type='checkbox'
-                                onChange={(event) =>
+                                onChange={(checked) =>
                                   setCell(
                                     row.id,
                                     column.id,
-                                    event.target.checked ? 'Yes' : 'No',
+                                    checked ? 'Yes' : 'No',
                                   )
                                 }
                               />
                             </div>
                           ) : (
-                            <input
-                              aria-label={label}
+                            <TableCellInput
                               disabled={disabled}
-                              type={INPUT_TYPES[column.type] || 'text'}
+                              label={label}
+                              type={column.type}
                               value={value}
-                              className={cn(
-                                'h-full w-full bg-transparent px-4 outline-none focus:bg-primary-2',
-                                (column.type === 'NUMBER' ||
-                                  column.type === 'CURRENCY') &&
-                                  'text-right tabular-nums',
-                              )}
-                              inputMode={
-                                column.type === 'NUMBER' ||
-                                column.type === 'CURRENCY'
-                                  ? 'decimal'
-                                  : undefined
-                              }
-                              onChange={(event) =>
-                                setCell(row.id, column.id, event.target.value)
+                              onChange={(next) =>
+                                setCell(row.id, column.id, next)
                               }
                             />
                           )}

@@ -15,6 +15,7 @@ import {
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import ConfirmDialog from '@/components/base/ConfirmDialog'
+import EmptyState from '@/components/base/EmptyState'
 import Icon from '@/components/base/icon/Icon'
 import InputCheckbox from '@/components/base/inputs/InputCheckbox'
 import Menu from '@/components/base/menu/Menu'
@@ -24,6 +25,7 @@ import showToast from '@/components/base/toast/showToast'
 import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
 import SlaStepsField, { newStep, slaStepsProblem } from './SlaStepsField'
+import TableCellInput from './TableCellInput'
 import { columnTypeIcon, columnTypeLabel, newId } from './tableChat'
 import {
   COLUMN_TYPE_OPTIONS,
@@ -55,11 +57,6 @@ const ROW_HEIGHTS: Record<RowSize, string> = {
   comfortable: 'h-14',
   compact: 'h-9',
   default: 'h-11',
-}
-
-const INPUT_TYPES: Partial<Record<DataTableColumnType, string>> = {
-  DATE: 'date',
-  DATETIME: 'datetime-local',
 }
 
 const isEmpty = (value: DataTableRowValue | undefined) =>
@@ -899,28 +896,29 @@ export default function TableEntriesGrid({
           </tbody>
         </table>
         {!items.length ? (
-          <div className='sticky left-0 flex flex-col items-center gap-3 px-4 py-14 text-center'>
+          <div className='sticky left-0 flex flex-col items-center px-4 py-10 text-center'>
             {isLoading ? (
               <Icon
                 className='size-6 animate-spin text-primary-11'
                 name='lucide:loader-circle'
               />
+            ) : isNested ? (
+              <p className='text-13 text-gray-11'>{t`No entries yet`}</p>
             ) : (
-              <>
-                <p className='text-13 text-gray-11'>
-                  {synced
+              <EmptyState
+                icon={synced ? 'lucide:refresh-cw' : 'lucide:table-2'}
+                primaryActionIcon='lucide:plus'
+                primaryActionLabel={canAdd ? t`Add entry` : undefined}
+                title={t`No entries yet`}
+                description={
+                  synced
                     ? t`Nothing came from the source yet. Click Sync now.`
-                    : t`No entries yet`}
-                </p>
-                {canAdd && !isNested ? (
-                  <Button
-                    icon='lucide:plus'
-                    label={t`Add entry`}
-                    variant='outline'
-                    onClick={() => addRow()}
-                  />
-                ) : null}
-              </>
+                    : canAdd
+                      ? t`Add a row by hand or import a file, then use this table in your forms.`
+                      : t`Rows added to this table will show here.`
+                }
+                onPrimaryAction={() => addRow()}
+              />
             )}
           </div>
         ) : null}
@@ -1091,7 +1089,7 @@ function CellText({ text }: { text: string }) {
     <div
       className={cn(
         // Clicks go to the field underneath.
-        'pointer-events-none absolute inset-x-0 top-0 flex min-h-full items-center px-4 peer-focus:hidden',
+        'pointer-events-none absolute inset-x-0 top-0 flex min-h-full items-center px-4 peer-focus-within:hidden',
         isOpen && 'z-[5] bg-gray-2 py-2 shadow-sm',
       )}
     >
@@ -1175,64 +1173,43 @@ function EntryCell({
   if (type === 'BOOLEAN')
     return (
       <div className={cn('flex w-52 items-center px-4', height)}>
-        <input
+        <InputCheckbox
           aria-label={label}
           checked={value === true || value === 'true'}
-          className='size-4 cursor-pointer accent-(--primary-9)'
           data-cell={key}
-          type='checkbox'
-          onChange={(event) => onChange(event.target.checked)}
+          onChange={onChange}
           onKeyDown={onKeyDown}
         />
       </div>
     )
 
-  const shared = {
-    'aria-label': label,
-    'className': cn(
-      'block w-full min-w-52 bg-transparent px-4 text-13 text-gray-12 outline-none',
-      height,
-      (type === 'NUMBER' || type === 'CURRENCY') && 'tabular-nums',
-    ),
-    'data-autofocus': autoFocus || undefined,
-    'data-cell': key,
-    onKeyDown,
-  }
   const text = inputValue(type, value)
-  if (type === 'NUMBER' || type === 'CURRENCY' || INPUT_TYPES[type])
+  const input = (className?: string) => (
+    <TableCellInput
+      autoFocus={autoFocus}
+      className={className}
+      dataCell={key}
+      label={label}
+      type={type}
+      value={text}
+      onChange={onChange}
+      onKeyDown={onKeyDown}
+    />
+  )
+  if (
+    type === 'NUMBER' ||
+    type === 'CURRENCY' ||
+    type === 'DATE' ||
+    type === 'DATETIME'
+  )
     return (
-      <input
-        {...shared}
-        inputMode={INPUT_TYPES[type] ? undefined : 'decimal'}
-        type={INPUT_TYPES[type] ?? 'text'}
-        value={text}
-        onChange={(event) => onChange(event.target.value)}
-      />
+      <div className={cn('flex min-w-52 items-center', height)}>{input()}</div>
     )
   // Text is shown on one line; the field itself only shows while it is typed in.
-  const className = cn(
-    shared.className,
-    'peer absolute inset-0 opacity-0 focus:opacity-100',
-  )
   return (
     <div className={cn('group/cell relative min-w-52', height)}>
-      {type === 'LONG_TEXT' ? (
-        // Keeps its line breaks: Shift + Enter adds one.
-        <textarea
-          {...shared}
-          className={cn(className, 'resize-none py-3 leading-5')}
-          rows={1}
-          value={text}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      ) : (
-        <input
-          {...shared}
-          className={className}
-          type='text'
-          value={text}
-          onChange={(event) => onChange(event.target.value)}
-        />
+      {input(
+        'peer absolute inset-0 opacity-0 focus-within:opacity-100 [&_textarea]:!min-h-11 [&_textarea]:!py-3 [&_textarea]:!leading-5',
       )}
       <CellText text={text} />
     </div>

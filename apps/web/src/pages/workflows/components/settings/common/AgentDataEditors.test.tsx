@@ -269,6 +269,33 @@ describe('tables section', () => {
       await screen.findByTestId('agent-table-editor-price-book'),
     ).toBeTruthy()
   })
+
+  it('lists a table the agent names but has no data for, and Add the data starts it with that name', async () => {
+    api.overview.mockResolvedValue(
+      overview({
+        tables: [
+          {
+            declared: true,
+            has_draft: false,
+            missing: true,
+            name: 'ftl-price-book',
+            revisions: 0,
+            rows: 0,
+          },
+        ],
+      }),
+    )
+    renderWithProviders(<AgentTablesEditor slug='toy' />)
+    fireEvent.click(screen.getByText('Tables'))
+    expect(await screen.findByText('No data yet')).toBeTruthy()
+    fireEvent.click(screen.getByText('ftl-price-book'))
+    fireEvent.click(await screen.findByTestId('table-fill-ftl-price-book'))
+    expect(
+      (screen.getByTestId('new-table-name') as HTMLInputElement).value,
+    ).toBe('ftl-price-book')
+    // Its editor is never opened: there is nothing to load yet.
+    expect(api.getTable).not.toHaveBeenCalled()
+  })
 })
 
 describe('option rules (template table)', () => {
@@ -459,6 +486,30 @@ describe('knowledge section', () => {
       ['R1', 'block'],
       ['R2', 'info'],
     ])
+  })
+
+  it('a rule set the agent names but has no rules for opens New rule set with its name', async () => {
+    api.overview.mockResolvedValue(
+      overview({
+        rule_sets: [
+          {
+            declared: true,
+            has_draft: false,
+            missing: true,
+            name: 'ftl-rulebook',
+            revisions: 0,
+            rows: 0,
+          },
+        ],
+      }),
+    )
+    renderWithProviders(<AgentKnowledgeEditor slug='toy' />)
+    fireEvent.click(screen.getByText('Knowledge'))
+    fireEvent.click(await screen.findByText('No rules yet · add them'))
+    expect(
+      (screen.getByLabelText('Rule set name') as HTMLInputElement).value,
+    ).toBe('ftl-rulebook')
+    expect(api.getRules).not.toHaveBeenCalled()
   })
 
   it('does not create a field table with a repeated field name', async () => {

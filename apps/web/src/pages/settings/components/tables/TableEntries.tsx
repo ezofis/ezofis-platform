@@ -6,7 +6,6 @@ import {
 } from '@tanstack/react-query'
 import { AnimatePresence } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { RowSize } from '@/components/base/data-table/types'
 import type { Column } from '@/components/base/data-table/types'
 import {
   type DataTableColumn,
@@ -47,6 +46,9 @@ import {
 } from './tableHelpers'
 import TableHistory from './TableHistory'
 import TableTools from './TableTools'
+
+/** The change history button is hidden for now; set to true to bring it back. */
+const SHOW_HISTORY: boolean = false
 
 /** Column ids are prefixed so a user column called "id" can't clash with the row id. */
 const cellId = (key: string) => `c_${key}`
@@ -352,7 +354,6 @@ export default function TableEntries({
     ]
   }, [rowsQuery.data])
 
-  const [rowSize, setRowSize] = useState<RowSize>('default')
   const loadAllRows = async () => {
     const all: DataTableRow[] = []
     for (let next = 1; ; next++) {
@@ -410,7 +411,7 @@ export default function TableEntries({
             {permissions?.canAdd && model?.source.type === 'MANUAL' ? (
               <Button
                 color='gray'
-                icon='lucide:download'
+                icon='lucide:upload'
                 label={t`Import`}
                 variant='outline'
                 onClick={() => {
@@ -514,11 +515,11 @@ export default function TableEntries({
                 isRefreshing={rowsQuery.isFetching}
                 loadAllRows={loadAllRows}
                 refreshLabel={t`Refresh entries`}
-                rowSize={rowSize}
                 table={table}
-                onHistory={() => setHistoryOpen(true)}
+                onHistory={
+                  SHOW_HISTORY ? () => setHistoryOpen(true) : undefined
+                }
                 onRefresh={() => void refreshAll()}
-                onRowSizeChange={setRowSize}
               />
             }
             onFilterChange={() => {}}
@@ -541,7 +542,7 @@ export default function TableEntries({
                 model={model}
                 ref={gridRef}
                 rows={rowsQuery.data?.items ?? []}
-                rowSize={rowSize}
+                rowSize='default'
                 visibleColumns={table
                   .getVisibleLeafColumns()
                   .map(({ id }) => (id.startsWith('c_') ? id.slice(2) : id))}
