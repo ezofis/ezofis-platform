@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-/** Mobile breakpoint matches Tailwind `md` (768px). */
+/** Narrow-window breakpoint; matches Tailwind `md` (768px). */
 export const MOBILE_MAX_WIDTH = 767
 
 export function useIsMobile(maxWidth = MOBILE_MAX_WIDTH) {

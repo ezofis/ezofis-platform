@@ -26,36 +26,6 @@ const hoverCardClassNames = {
 }
 
 /**
- * Mobile layout (no top bar): a slim orange bar on top inside a sandbox, so it is always clear where you are,
- * with Switch to App and Push to App.
- */
-export const SandboxMobileBar = () => {
-  const { t } = useLingui()
-  const isSandbox = useIsSandbox()
-  // A shared-link guest sees only what was shared with them: no sandbox bar (same rule as the desktop banner).
-  const isGuestShare = useIsGuestShare()
-  const switchTo = useSandboxStore((s) => s.switchTo)
-  const setOpen = useSandboxStore((s) => s.setOpen)
-  // Sign-up sandbox with no App yet: Switch to App creates the App first (go live).
-  const preLive = useSandboxStore((s) => Boolean(s.status?.preLive))
-  if (!isSandbox || isGuestShare) return null
-  return (
-    <div className='sbx-mbar'>
-      <span className='sbx-pill'>{t`SANDBOX`}</span>
-      <span className='sbx-mbar-note'>{t`Not your live App`}</span>
-      <button
-        type='button'
-        onClick={() =>
-          preLive ? setOpen({ pushAllOpen: true }) : void switchTo('live')
-        }
-      >
-        {t`Switch to App`}
-      </button>
-    </div>
-  )
-}
-
-/**
  * Desktop: a slim light-orange strip above the top bar inside a sandbox (the top bar keeps its normal colour).
  * "Sandbox" + an info icon whose popup explains what the sandbox is for, a centred note, and Switch to App.
  */

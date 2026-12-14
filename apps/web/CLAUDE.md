@@ -40,10 +40,6 @@ TanStack Router is file-based, rooted at `src/routes/`, but route files are thin
 - `on-boarding/`, `form-builder/`, `workflow-builder/`, `playground/` — standalone flows outside the main app shell.
 - `stories/` — a live catalogue route per base component (`accordion`, `modal`, `data-table`, ...); check here for intended usage of a `components/base` component before guessing its API.
 
-### Mobile split
-
-Many `_app` routes render `<AdaptiveScreen mobile={...} web={...} />` (from `@/pages/mobile`) to switch between a `src/pages/mobile/**` screen and the desktop `*Page` component at the route level — see `src/routes/_app/folders.tsx`. When touching a page that has both, check `src/pages/mobile` for a parallel implementation that also needs updating.
-
 ### State
 
 Zustand throughout, no single global store — one global store plus per-feature stores colocated with their feature:

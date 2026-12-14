@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import { useRouterState, useSearch } from '@tanstack/react-router'
-import { useIsMobile } from '@/pages/mobile'
 import {
   useWhiteLabelDocumentTitle,
   WHITE_LABEL_TITLES,
@@ -21,7 +20,6 @@ const AuthLayout = ({ children }: Props) => {
     select: (state) => (state.resolvedLocation ?? state.location).pathname,
   })
   const search: Record<string, unknown> = useSearch({ strict: false }) as any
-  const isMobile = useIsMobile()
   const pathname = currentPath.replace(/\/$/, '')
   const isResetPassword =
     pathname === '/account-creation' || pathname === '/setup'
@@ -46,12 +44,6 @@ const AuthLayout = ({ children }: Props) => {
     Boolean(inviteToken) ||
     search?.auth === 'otp' ||
     redirect.includes('/sign-request/')
-
-  if (isMobile) {
-    return (
-      <div className='h-dvh overflow-hidden bg-surface-primary'>{children}</div>
-    )
-  }
 
   if (isCenteredAuth) {
     return (

@@ -94,6 +94,12 @@ export const mapDraftUserToUpdatePayload = (
     delete payload.password
   }
 
+  // Only password logins have an expiry date on the form. Sending a saved one back for other logins fails the save once
+  // it is nearer than "today + password expiry days"; an empty value leaves it unchanged.
+  if (current.loginType !== 'Password') {
+    payload.accountExpiryDate = ''
+  }
+
   return {
     ...payload,
     jobTitle: current.jobTitle,

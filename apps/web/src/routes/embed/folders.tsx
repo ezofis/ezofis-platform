@@ -1,7 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import FoldersPage from '@/pages/folders/FoldersPage'
-import { AdaptiveScreen, FoldersScreen } from '@/pages/mobile'
 import authUserStore from '@/stores/authUserStore'
 
 export const Route = createFileRoute('/embed/folders')({
@@ -45,5 +44,5 @@ function RouteComponent() {
     }
   }, [search])
 
-  return <AdaptiveScreen mobile={<FoldersScreen />} web={<FoldersPage />} />
+  return <FoldersPage />
 }

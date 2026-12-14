@@ -1,6 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
 import AccountCreationPage from '@/pages/account-creation/AccountCreationPage'
-import { AdaptiveScreen, CompleteSetupScreen } from '@/pages/mobile'
 
 export const Route = createFileRoute('/_auth/account-creation/')({
   component: RouteComponent,
@@ -10,10 +9,5 @@ export const Route = createFileRoute('/_auth/account-creation/')({
 })
 
 function RouteComponent() {
-  return (
-    <AdaptiveScreen
-      mobile={<CompleteSetupScreen />}
-      web={<AccountCreationPage />}
-    />
-  )
+  return <AccountCreationPage />
 }
