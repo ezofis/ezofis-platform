@@ -763,7 +763,9 @@ class AgentBuilderRepository:
             _j(input_refs or {}), idempotency_key, model_ref,
         )
         if rec is not None:
-            return _row(rec), True  # type: ignore[return-value]
+            run = _row(rec)
+            await self._audit_run_start(run)  # type: ignore[arg-type]
+            return run, True  # type: ignore[return-value]
         existing = await self._pool.fetchrow(
             "SELECT * FROM agents.run WHERE tenant_id = $1 AND idempotency_key = $2", self.tenant_id, idempotency_key
         )
@@ -791,7 +793,109 @@ class AgentBuilderRepository:
         )
         if rec is None:
             raise NotFoundError(f"run {run_id} not found")
-        return _row(rec)  # type: ignore[return-value]
+        run = _row(rec)
+        await self._audit_run_end(run)  # type: ignore[arg-type]
+        return run  # type: ignore[return-value]
+
+    # ------------------------------------------------------ Audit & Logs
+    # Builder runs go to the tenant's activitylog."AuditOutbox" (app/audit/outbox.py): best effort, never fails a run.
+
+    async def _audit_agent(self, agent_version_id: Any) -> tuple[str, Optional[str]]:
+        rec = await self._pool.fetchrow(
+            "SELECT a.name, v.number FROM agents.agent_version v JOIN agents.agent a ON a.id = v.agent_id WHERE v.id = $1::uuid",
+            str(agent_version_id),
+        )
+        if rec is None:
+            return "Agent", None
+        return str(rec["name"] or "Agent")[:128], (f"v{rec['number']}" if rec["number"] is not None else None)
+
+    @staticmethod
+    def _audit_subject(run: dict[str, Any]) -> tuple[Optional[str], Optional[str]]:
+        if run.get("instance_id"):
+            return "ticket", str(run["instance_id"])
+        return None, None
+
+    async def _audit_run_start(self, run: dict[str, Any]) -> None:
+        from app.audit import outbox
+        from app.control import agent_request_log
+
+        if not outbox.enabled():
+            return
+        try:
+            # Inside a /chat run: this run's own rows stand for it, so the chat run writes none.
+            chat_run = agent_request_log.current()
+            if chat_run is not None:
+                chat_run.audit_handled = True
+            agent, version = await self._audit_agent(run.get("agent_version_id"))
+            subject_type, subject_id = self._audit_subject(run)
+            await outbox.add(self._pool, outbox.run_start(
+                run_id=run["id"], agent=agent, agent_kind="builder", agent_version=version,
+                started_at=run.get("started_at"), trigger_type="workflow" if run.get("workflow_id") else "api",
+                subject_type=subject_type, subject_id=subject_id, model=run.get("model_ref"),
+                context={"correlation_id": run.get("correlation_id")} if run.get("correlation_id") else None,
+            ))
+        except Exception:  # noqa: BLE001 - the audit trail never fails a run
+            return
+
+    async def _audit_step(self, run_id: str, step: dict[str, Any]) -> None:
+        from app.audit import outbox
+
+        if not outbox.enabled():
+            return
+        try:
+            run = await self.get_run(run_id)
+            agent, _ = await self._audit_agent(run.get("agent_version_id"))
+            response = step.get("response") if isinstance(step.get("response"), dict) else {}
+            request = step.get("request") if isinstance(step.get("request"), dict) else {}
+            kind = str(step.get("kind") or "step")
+            tool = request.get("tool") or request.get("name")
+            name = (f"Tool: {tool}" if kind == "tool_call" and tool
+                    else {"model_call": "AI call", "tool_call": "Tool call", "validator": "Check result",
+                          "repair": "Fix result"}.get(kind, kind))
+            seq = int(step.get("seq") or 0)
+            await outbox.add(self._pool, outbox.step(
+                run_id=run_id, agent=agent, seq=seq, name=str(name)[:256],
+                status="failed" if response.get("error") else "done", started_at=run.get("started_at"),
+                duration_ms=step.get("ms"), input_tokens=step.get("tokens_in") or None,
+                output_tokens=step.get("tokens_out") or None,
+                step_id=uuid.uuid5(uuid.UUID(str(run_id)), f"step:{seq}"),
+            ))
+        except Exception:  # noqa: BLE001
+            return
+
+    async def _audit_run_end(self, run: dict[str, Any]) -> None:
+        from app.audit import outbox
+
+        if not outbox.enabled():
+            return
+        try:
+            agent, version = await self._audit_agent(run.get("agent_version_id"))
+            status = str(run.get("status") or "")
+            outcome = {"succeeded": "finished", "review": "review"}.get(status, "failed")
+            error = str(run.get("error") or "").strip() or None
+            reason = run.get("outcome") if outcome == "review" else (error.split(":", 1)[0] if error and outcome == "failed" else None)
+            subject_type, subject_id = self._audit_subject(run)
+            rows = [outbox.run_end(
+                run_id=run["id"], agent=agent, agent_kind="builder", agent_version=version,
+                started_at=run.get("started_at"), finished_at=run.get("finished_at"), outcome=outcome,
+                outcome_reason=str(reason) if reason else None, duration_ms=run.get("latency_ms"),
+                model=run.get("model_ref"), input_tokens=run.get("tokens_in") or None,
+                output_tokens=run.get("tokens_out") or None,
+                error_code=(error.split(":", 1)[0][:64] if error and outcome == "failed" else None),
+                trigger_type="workflow" if run.get("workflow_id") else "api",
+                subject_type=subject_type, subject_id=subject_id,
+            )]
+            verb = {"finished": "finished", "review": "sent the work for review", "failed": "failed"}[outcome]
+            title = f"{agent} {verb}" + (f" on ticket {subject_id}" if subject_id and outcome != "review" else "")
+            rows.append(outbox.event(
+                category="agent", action=f"agent.run_{outcome}", title=title, result=outbox.result_for(outcome),
+                severity="warning" if outcome == "failed" else "info", actor_name=agent, agent=agent,
+                agent_kind="builder", run_id=run["id"], target_type=subject_type, target_id=subject_id,
+                correlation_id=run.get("correlation_id"), created_at=run.get("finished_at"),
+            ))
+            await outbox.add_many(self._pool, rows)
+        except Exception:  # noqa: BLE001
+            return
 
     async def get_run(self, run_id: str) -> dict[str, Any]:
         rec = await self._pool.fetchrow(
@@ -824,7 +928,9 @@ class AgentBuilderRepository:
                     "VALUES ($1::uuid,$2,$3,$4::jsonb,$5::jsonb,$6,$7,$8) RETURNING *",
                     run_id, seq, kind, _j(request), _j(response), tokens_in, tokens_out, ms,
                 )
-        return _row(rec)  # type: ignore[return-value]
+        step = _row(rec)
+        await self._audit_step(run_id, step)  # type: ignore[arg-type]
+        return step  # type: ignore[return-value]
 
     async def list_run_steps(self, run_id: str) -> list[dict[str, Any]]:
         await self.get_run(run_id)

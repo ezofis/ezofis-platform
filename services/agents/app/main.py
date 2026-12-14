@@ -3100,6 +3100,9 @@ async def _chat(request: Request, background_tasks: BackgroundTasks) -> ChatResp
                     except CatalogStoreUnavailableError:
                         custom_agent = None
     request.state.intent = custom_agent["slug"] if custom_agent else intent.value
+    if custom_agent:
+        # Audit & Logs: a Builder agent, not a built-in one.
+        agent_request_log.annotate(agent_kind="builder")
     # Pass-through identity: calls back into the API for this request run as the signed-in user.
     _cfg_for_user = get_settings()
     bind_user_context(
