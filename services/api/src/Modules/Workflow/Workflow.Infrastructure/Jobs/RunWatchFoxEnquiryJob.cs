@@ -108,6 +108,12 @@ public sealed class RunWatchFoxEnquiryJob
                     ? [new StartWorkflowAttachmentPayload(referenceEml, "message.eml", "message/rfc822")]
                     : null;
 
+                // Email form fields only for workflows without a repository (the MJB-style mail workflows);
+                // workflows with a repository start exactly as before.
+                var workflowForFields = await services.GetRequiredService<IWorkflowRepository>()
+                    .GetByIdAsync(args.WorkflowId, CancellationToken.None);
+                var emailFields = workflowForFields is { RepositoryId: null } ? EmailFormFields(args, fileName) : null;
+
                 // The start handler also copies the files inside a .eml into their own attachments.
                 var started = await services.GetRequiredService<IMediator>().Send(
                     new StartWorkflowCommand(
@@ -119,7 +125,7 @@ public sealed class RunWatchFoxEnquiryJob
                         // only when the workflow has an AP AGENT step, so other workflows are not affected.
                         TriggerApAgentPythonJob: bytes is { Length: > 0 },
                         // Fills the form's email fields when it has them (matched by label); other forms ignore them.
-                        FormDataFields: EmailFormFields(args, fileName),
+                        FormDataFields: emailFields,
                         ExtraAttachments: extras,
                         AttachmentBlobPath: args.BlobPath));
 
