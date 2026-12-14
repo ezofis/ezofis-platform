@@ -112,7 +112,9 @@ export function countStepIssues(
     return countApAgentIssues(data, outgoing.length)
   }
 
+  // File steps (FTP, Google Drive, OneDrive): a connection, a folder and a route.
   if (
+    toolType === NODE_TOOL_TYPE.FTP_AGENT ||
     toolType === NODE_TOOL_TYPE.GOOGLE_DRIVE ||
     toolType === NODE_TOOL_TYPE.ONEDRIVE
   ) {
@@ -137,7 +139,6 @@ export function countStepIssues(
     toolType === NODE_TOOL_TYPE.SLACK ||
     toolType === NODE_TOOL_TYPE.TEAMS ||
     toolType === NODE_TOOL_TYPE.CLASSIFICATION_AGENT ||
-    toolType === NODE_TOOL_TYPE.FTP_AGENT ||
     toolType === NODE_TOOL_TYPE.KYC_AGENT ||
     toolType === NODE_TOOL_TYPE.OCR_AGENT ||
     toolType === NODE_TOOL_TYPE.PROCUREMENT_AGENT ||
@@ -177,6 +178,7 @@ export function getStepKind(
       return 'message'
     case NODE_TOOL_TYPE.DATA_SYNC:
       return 'datasync'
+    case NODE_TOOL_TYPE.FTP_AGENT:
     case NODE_TOOL_TYPE.GOOGLE_DRIVE:
     case NODE_TOOL_TYPE.ONEDRIVE:
       return 'files'
@@ -188,7 +190,6 @@ export function getStepKind(
     case NODE_TOOL_TYPE.AP_AGENT:
     case NODE_TOOL_TYPE.CLASSIFICATION_AGENT:
     case NODE_TOOL_TYPE.DOCUMENT_GENERATE_AGENT:
-    case NODE_TOOL_TYPE.FTP_AGENT:
     case NODE_TOOL_TYPE.KYC_AGENT:
     case NODE_TOOL_TYPE.OCR_AGENT:
     case NODE_TOOL_TYPE.PROCUREMENT_AGENT:
