@@ -64,14 +64,16 @@ public sealed partial class AgentBuilderController
         }
     }
 
-    public sealed record DefinitionPutRequest(JsonElement? Definition, string? Format, string? Etag, string? Note);
+    public sealed record DefinitionPutRequest(JsonElement? Definition, string? Format, string? Etag, string? Note, bool? Adopt = null);
 
     /// <summary>
     /// Gap G-06: save a whole definition (YAML or JSON text, or a JSON object) as the agent's next version: the import's checks, the head's ETag
     /// (<c>If-Match</c> or body <c>etag</c>; 409 <c>stale_etag</c>), then a draft with the evaluation gate on or live at once with it off.
+    /// <c>adopt</c>: a file made for another agent is saved into this one, which keeps its id and name ("Import a new version").
+    /// <c>?check=true</c>: says what the save would change and what is wrong, stores nothing, needs no ETag.
     /// </summary>
     [HttpPut("agents/{slug}/definition")]
-    public async Task<IActionResult> AgentDefinitionPut(string slug, [FromBody] DefinitionPutRequest? request, CancellationToken cancellationToken)
+    public async Task<IActionResult> AgentDefinitionPut(string slug, [FromBody] DefinitionPutRequest? request, CancellationToken cancellationToken, [FromQuery] bool check = false)
     {
         if (!IsSlug(slug))
             return NotFound();
@@ -81,15 +83,20 @@ public sealed partial class AgentBuilderController
         if (request?.Definition is not { } definition || definition.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
             return BadRequest(new { error = "definition_required" });
         var etag = ReadEtag(request.Etag);
-        if (etag == null)
+        if (etag == null && !check)
             return StatusCode(422, new { error = "etag_required", detail = "Send the ETag you read (If-Match header or the body field etag)." });
-        var body = new JsonObject { ["definition"] = JsonNode.Parse(definition.GetRawText()), ["etag"] = etag };
+        var body = new JsonObject { ["definition"] = JsonNode.Parse(definition.GetRawText()) };
+        if (etag != null)
+            body["etag"] = etag;
         if (!string.IsNullOrWhiteSpace(request.Format))
             body["format"] = request.Format.Trim().ToLowerInvariant();
         if (!string.IsNullOrWhiteSpace(request.Note))
             body["note"] = request.Note;
-        var reply = await Send(caller!, HttpMethod.Put, $"agents/{slug}/definition", body.ToJsonString(), cancellationToken);
-        Audit("agents.definition.save", caller!, $"agent={slug} status={reply.Status}");
+        if (request.Adopt == true)
+            body["adopt"] = true;
+        var reply = await Send(caller!, HttpMethod.Put, check ? $"agents/{slug}/definition?check=true" : $"agents/{slug}/definition", body.ToJsonString(), cancellationToken);
+        if (!check)
+            Audit("agents.definition.save", caller!, $"agent={slug} status={reply.Status}");
         return Reply(reply);
     }
 

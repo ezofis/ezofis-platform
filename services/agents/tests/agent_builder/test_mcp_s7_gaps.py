@@ -185,6 +185,70 @@ def test_whole_definition_put_is_live_with_the_gate_off(api):
     assert r.status_code == 200 and r.json()["outcome"] == "published" and r.json()["live"] is True
 
 
+# ------------------------------------------------------- "Import a new version": adopt + check
+WITH_TABLE = {"tools": ["submit_output", "lookup_many"], "resources": [{"name": "price-book", "kind": "table"}]}
+
+
+@pytest.fixture
+def no_table_data(monkeypatch):
+    """Every table / rule set is still empty, so the save warns about it (no database here)."""
+    from app.agent_builder.store import data_repo
+
+    class Empty:
+        def __init__(self, repo):
+            pass
+
+        async def newest_number(self, agent_id, name):
+            return 0
+
+    monkeypatch.setattr(data_repo, "DataRepository", Empty)
+
+
+def test_check_says_what_a_file_from_another_agent_would_change_and_stores_nothing(api, no_table_data):
+    gate(True)
+    before = etag(api)
+    other = definition(agent="ftl-quote", name="FTL Quote", instructions="Quote it.", **WITH_TABLE)
+    r = api.put(f"{BASE}/agents/toy/definition?check=true", json={"definition": dump_definition(other, "yaml"), "adopt": True}, headers=H)
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["ok"] is True and out["issues"] == [] and out["slug"] == "toy" and out["name"] == "Toy"
+    assert out["changes"]["tools"] == {"added": ["lookup_many"], "removed": []}
+    assert out["changes"]["tables"] == {"added": ["price-book"], "removed": []} and out["changes"]["instructions_changed"] is True
+    assert out["changes"]["changed"] is True
+    text = " ".join(out["warnings"])
+    assert "ftl-quote" in text and "keeps its name 'Toy'" in text and "Table 'price-book' has no data yet" in text
+    assert api.repo.saved == [] and etag(api) == before
+
+
+def test_check_without_adopt_or_with_a_broken_file_lists_the_problems(api):
+    put = lambda body: api.put(f"{BASE}/agents/toy/definition?check=true", json=body, headers=H)  # noqa: E731
+    other = put({"definition": definition(agent="someone-else")}).json()
+    assert other["ok"] is False and other["issues"][0]["path"] == "agent"
+    broken = put({"definition": {**definition(), "output": {"json_schema": "nope"}}, "adopt": True})
+    assert broken.status_code == 200 and broken.json()["ok"] is False and broken.json()["issues"]
+    same = put({"definition": definition(), "adopt": True}).json()
+    assert same["ok"] is True and same["changes"]["changed"] is False
+    viewer = {**H, "X-Actor-Role": "tenant_user", "X-Actor-Perms": "view,create"}
+    assert api.put(f"{BASE}/agents/toy/definition?check=true", json={"definition": definition()}, headers=viewer).status_code == 403
+    assert api.repo.saved == []
+
+
+def test_adopt_saves_the_file_into_this_agent_which_keeps_its_id_and_name(api, no_table_data):
+    gate(True)
+    other = definition(agent="ftl-quote", name="FTL Quote", instructions="Quote it.", **WITH_TABLE)
+    r = api.put(f"{BASE}/agents/toy/definition", json={"definition": other, "adopt": True, "etag": etag(api)}, headers=H)
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["outcome"] == "draft" and any("price-book" in w for w in out["warnings"])
+    head = api.repo.head["definition"]
+    assert head["agent"] == "toy" and head.get("name") != "FTL Quote" and "lookup_many" in head["tools"]
+    assert api.repo.agents[api.repo.head["agent_id"]]["name"] == "Toy"
+    assert api.repo.saved[-1][:2] == ("definition", "Imported a new version")
+    # a stale ETag still stores nothing
+    stale = api.put(f"{BASE}/agents/toy/definition", json={"definition": other, "adopt": True, "etag": "v1-0000"}, headers=H)
+    assert stale.status_code == 409 and len(api.repo.saved) == 1
+
+
 # ------------------------------------------------------------------------------------------------------------------- G-13
 def _with_draft(api):
     """A draft version 2 on top of the live version 1 (the gate is on), as the head."""

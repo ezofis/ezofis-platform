@@ -13,13 +13,14 @@ import {
 import Button from '@/components/base/button/Button'
 import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
+import ImportNewVersion from './ImportNewVersion'
 import { overviewSection } from './sectionStyle'
 
 const manageHeading = 'text-14 font-semibold text-gray-13'
 const manageButton = 'rounded-lg px-3 text-12 font-semibold'
 const manageGray = `${manageButton} border-gray-5 text-gray-13`
 
-type Open = 'archive' | 'delete' | 'rename' | null
+type Open = 'archive' | 'delete' | 'import' | 'rename' | null
 
 interface Props {
   /** Never published and never run: the server allows a delete (it says so if not). */
@@ -127,6 +128,17 @@ export default function ManageAgent({
               }}
             />
           ) : null}
+          {canEdit ? (
+            <Button
+              className={manageGray}
+              color='gray'
+              data-testid='agent-manage-import-open'
+              label={t`Import a new version`}
+              size='sm'
+              variant='outline'
+              onClick={() => setOpen(open === 'import' ? null : 'import')}
+            />
+          ) : null}
           {canExport ? (
             <Button
               className={manageGray}
@@ -189,6 +201,12 @@ export default function ManageAgent({
               onClick={close}
             />
           </div>
+        </div>
+      ) : null}
+
+      {open === 'import' ? (
+        <div className='rounded-xl border border-gray-4 p-3'>
+          <ImportNewVersion onClose={close} />
         </div>
       ) : null}
 
