@@ -96,7 +96,7 @@ E = Env()
 
 
 async def test_quote_1_priced_with_review_flags_reproduces_the_legacy_totals():
-    o = await E.final(output())
+    o = await E.final(with_universal_door(output()))
     q1 = o["quotes"][0]
     assert (q1["subtotal"], q1["freight"], q1["hst"], q1["total"]) == (8375.04, 0, 1088.76, 9463.80)
     assert o["quote_1_total"] == 9463.80 and o["release_status"] == "REVIEW"
@@ -106,8 +106,7 @@ async def test_quote_1_priced_with_review_flags_reproduces_the_legacy_totals():
     assert await E.errors(o) == []  # the whole package is priced and passes every validator (freight 0 with the freight hold)
 
 
-async def test_quote_2_swaps_the_adaptor_for_the_universal_door():
-    o = output()
+def with_universal_door(o):
     q1 = o["quotes"][0]
     adaptor = q1["lines"][1]
     lines = [dict(l) for l in q1["lines"]]
@@ -117,6 +116,11 @@ async def test_quote_2_swaps_the_adaptor_for_the_universal_door():
     o["compare"][0] = {"variant": 2, "total_delta": 0, "added": [{"code": PANEL, "description": "d", "qty": 1, "unit_price": 1797.60}],
                        "removed": [{"code": adaptor["code"], "description": "d", "qty": 1, "unit_price": adaptor["unit_price"]}],
                        "changed": [{"what": "Car door", "from": "panel adaptor", "to": "universal car door"}], "summary": "Universal door instead of the adaptor"}
+    return o
+
+
+async def test_quote_2_swaps_the_adaptor_for_the_universal_door():
+    o = with_universal_door(output())
     done = await E.final(o)
     q2 = done["quotes"][1]
     assert q2["subtotal"] == 9908.32 and q2["hst"] == 1288.08  # +1,533.28 before HST, the legacy +1,732.61 with HST

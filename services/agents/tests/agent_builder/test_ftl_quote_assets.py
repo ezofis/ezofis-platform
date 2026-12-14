@@ -96,7 +96,7 @@ def test_row_counts_match_sources(tables, rulebooks):
                               "Pricing Control": len(_json("pricing_control.json"))}
     assert len(book.rows) == book.rows_read == 238 and book.warnings == []
     ov = _json("ftl_overrides.json")
-    assert len(rulebooks["ftl-overrides"].rows) == len(ov["overrides"]) + len(ov["decision_rules"]) + len(ov["review_triggers"]) + len(ov["source_register"]) + 3 + 9 == 17  # +3: HIST-001, +9: the owner overrides of 2026-11-20 (EXTRA_OVERRIDES)
+    assert len(rulebooks["ftl-overrides"].rows) == len(ov["overrides"]) + len(ov["decision_rules"]) + len(ov["review_triggers"]) + len(ov["source_register"]) + 3 + 9 + 3 == 20  # +3: HIST-001, +9: the owner overrides of 2026-11-20, +3: DOOR-OPT-001 (EXTRA_OVERRIDES)
 
 
 def test_tables_import_without_warnings(tables):

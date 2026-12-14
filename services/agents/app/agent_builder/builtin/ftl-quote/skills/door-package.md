@@ -9,13 +9,11 @@ Door hardware is counted per CAR DOOR SIDE over all cars (front-only car 1 set, 
 - `SGV2_DOOR_TOOLS` (programming tool, category door_tools): ONE per PROJECT at its price-book price, never free, never zeroed. If the RFQ says the customer already owns one, omit the line and say so.
 If the door hand is not stated anywhere, use LH for every operator and clutch of the project, consistently, and note that hand must be confirmed before release. Never price both hands "to be safe".
 
-Car doors (the RFQ's own wording decides):
-- new, replaced or skinned doors in the base scope (the spec says replace / new car door): universal car door panels (door type, width x height, finish; 2 per car door side for 2C/2T, 1 for 1S, see `panel-pricing`) IN QUOTE 1; no adaptor;
-- existing doors retained (spec says retain car door): no universal panel; no adaptor either when a retained OEM clutch solution applies (`CLUTCH-AMD-001`); otherwise the OEM panel adaptor (needs OEM, configuration, hand, bolt pattern);
-- replacement only as an alternate: Quote 1 keeps the existing doors;
-- silent: the default adaptor rule (priced and flagged; see `flag-dont-hold`): every operator gets a GAL adaptor of its door type (1S/2T/2C) and width and its own hand (LH when unknown) on the line directly below it; add a REVIEW hold item "default adaptor" with the rule id; do not hold the estimate for it;
-- contradictory: do NOT choose; hold the car-door decision.
-Never put an adaptor and a universal door on the same opening.
+Car doors (DOOR-OPT-001): Quote 1 KEEPS the existing car doors, whatever the RFQ says; Quote 2 has new ones (see `variants`). In Quote 1:
+- the RFQ names the existing doors as retained: no adaptor when a retained OEM clutch solution applies (`CLUTCH-AMD-001`); otherwise the OEM panel adaptor (needs OEM, configuration, hand, bolt pattern);
+- silent, or the RFQ asks for new, replaced or skinned doors, or says both: the default adaptor rule (priced and flagged; see `flag-dont-hold`): every operator gets a GAL adaptor of its door type (1S/2T/2C) and width and its own hand (LH when unknown) on the line directly below it; add a REVIEW hold item "default adaptor" with the rule id; do not hold the estimate for it;
+- when the RFQ asks for new doors, also add a REVIEW hold item citing DOOR-OPT-001: "Quote 1 keeps the existing car doors; the new doors the request asks for are in Quote 2".
+Car doors requested with NO door operator are quoted in Quote 1 (universal panels; 2 per car door side for 2C/2T, 1 for 1S).
 
 Operator named in the spec is not a Wittur part: owner override SUBST-001 (2026-11-20; FTL confirmation pending). Quote the Wittur SGV2 kit of the stated door type, width and hand (operator, clutch, restriction line, one tool, detector when asked), every line flagged with a note naming the operator the spec asks for, and ONE REVIEW hold item 'substitution approval' citing SUBST-001 (QUAL-001, DOOR-003, BUNDLE-001 no longer hold the package for this). Hold a single line only when a rule says it cannot be priced; treat every car alike.
 

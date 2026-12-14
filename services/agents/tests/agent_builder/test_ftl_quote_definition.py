@@ -110,7 +110,7 @@ def valid_output() -> dict[str, Any]:
              line("SGV2_CAR_DOOR_RESTRICTOR", "restriction_function", desc="SGV2 Car Door Restriction Function - Included"),
              line("SGV2_DOOR_TOOLS", "door_tools")]
     q1 = quote(1, lines, freight=375)
-    return {
+    out = {
         "outcome": "QUOTED", "quotes": [q1, quote(2), quote(3)], "quote_1_total": q1["total"], "estimate_number": "", "ship_to_place": "mississauga",
         "header": {"company_name": "Example Elevator Co", "contact": "Pat Example", "email": "pat@example.com", "phone": "416-555-0100", "date": "2026-11-01",
                    "billing_address": "", "shipping_address": "10 Example Street, Toronto", "invoice_type": "", "payment_terms": ""},
@@ -124,6 +124,8 @@ def valid_output() -> dict[str, Any]:
         "internal_notes": "Hand not stated: LH used for all.", "warnings": [], "confidence": 0.8, "ai_insight": "Quote 1 total ready; safeties held for review.",
         "project_name": "10 Example Street",
     }
+    with_q2(out)
+    return out
 
 
 # ------------------------------------------------------------------ definition and contract
@@ -314,7 +316,7 @@ async def test_nested_computed_fields_replace_the_models_figures():
     expect = valid_output()["quotes"][0]
     assert done["quotes"][0] == expect  # line totals, freight 375 (one package, mississauga), subtotal, HST half up, total
     assert done["quote_1_total"] == expect["total"]
-    assert done["quotes"][1]["subtotal"] == 0 and done["quotes"][1]["freight"] == 0 and done["quotes"][1]["total"] == 0  # an empty variant
+    assert done["quotes"][2]["subtotal"] == 0 and done["quotes"][2]["freight"] == 0 and done["quotes"][2]["total"] == 0  # an empty variant
     assert await V.errors(done) == []
 
 
@@ -347,20 +349,28 @@ def _replace_lines(lines, freight=375, rules0=None, **top):
                     l["rule_ids"] = list(rules0)
         o["quote_1_total"] = o["quotes"][0]["total"]
         o.update(top)
+        if any(l["category"] == "door_operator" for l in o["quotes"][0]["lines"]) and not any(l["category"] == "car_door_panel" for l in o["quotes"][0]["lines"]):
+            with_q2(o)
+        else:
+            o["quotes"][1], o["compare"] = quote(2), NO_COMPARE()
     return mut
 
 
 def with_q2(o):
-    """Quote 2 = Quote 1 with the adaptor replaced by the 1S universal door (approved branch DOOR-005), plus its compare entry."""
+    """Quote 2 = Quote 1 with new universal car doors in place of the adaptor (DOOR-005, DOOR-OPT-001), plus its compare entry."""
     q1 = o["quotes"][0]
-    panel = {**line("1S_T1_UNIVERSAL_CAR_DOOR_PANEL - 42 X 84", "car_door_panel", needs_engineering_review=True, note="Height 84 in and finish #4 brushed assumed; confirm")}
-    adaptor = next(l for l in q1["lines"] if l["category"] == "panel_adaptor")
+    op = next(l for l in q1["lines"] if l["category"] == "door_operator")
+    two = "_2C" in op["code"]
+    code = "2C_UNIVERSAL_CAR_DOOR_PANEL - 42 X 84 (2-DOOR/SET)" if two else "1S_T1_UNIVERSAL_CAR_DOOR_PANEL - 42 X 84"
+    panel = line(code, "car_door_panel", qty=op["qty"] * (2 if two else 1), needs_engineering_review=True, note="Height 84 in and finish #4 brushed assumed; confirm")
+    adaptor = next((l for l in q1["lines"] if l["category"] == "panel_adaptor"), None)
     lines = [copy.deepcopy(panel) if l is adaptor else copy.deepcopy(l) for l in q1["lines"]]
-    o["quotes"][1] = quote(2, lines, freight=375, rule_ids=["QUOTE-002", "DOOR-005"], reason="Quote 1 plus universal car doors")
-    o["compare"][0] = {"variant": 2, "total_delta": o["quotes"][1]["total"] - q1["total"],
-                       "added": [{"code": panel["code"], "description": panel["description"], "qty": 1, "unit_price": panel["unit_price"]}],
-                       "removed": [{"code": adaptor["code"], "description": adaptor["description"], "qty": 1, "unit_price": adaptor["unit_price"]}],
-                       "changed": [{"what": "Car door", "from": "panel adaptor", "to": "universal car door"}], "summary": "Universal door instead of the adaptor"}
+    if adaptor is None:
+        lines.insert(q1["lines"].index(op) + 1, copy.deepcopy(panel))
+    o["quotes"][1] = quote(2, lines, freight=q1["freight"], rule_ids=["QUOTE-002", "DOOR-005"], reason="Quote 1 plus universal car doors")
+    view = lambda l: {"code": l["code"], "description": l["description"], "qty": l["qty"], "unit_price": l["unit_price"]}  # noqa: E731
+    o["compare"][0] = {"variant": 2, "total_delta": o["quotes"][1]["total"] - q1["total"], "added": [view(panel)], "removed": [view(adaptor)] if adaptor else [],
+                       "changed": [{"what": "Car door", "from": "existing door", "to": "universal car door"}], "summary": "Universal car doors instead of the existing ones"}
 
 
 def _after_q2(*muts):
@@ -385,8 +395,8 @@ TENSION = lambda: line("WG_OL35_TENSION_SHEAVE_SWINGARM", "governor_tension")  #
 GOV = lambda: line("WG_OL35_GOVERNOR_RC", "governor")  # noqa: E731
 CASES = {  # validator id -> (mutation of the valid output, [ids that must fail])
     "Q1-VARIANTS": (lambda o: o["quotes"].reverse(), ["Q1-VARIANTS"]),
-    "Q1-UNUSED-EMPTY": (_set(["quotes", 1, "freight"], 375), ["Q1-UNUSED-EMPTY"]),
-    "Q1-GENERATED-HAS-LINES": (lambda o: o["quotes"][1].update(status="generated"), ["Q1-GENERATED-HAS-LINES", "Q1-VARIANT-RULES"]),
+    "Q1-UNUSED-EMPTY": (_set(["quotes", 2, "freight"], 375), ["Q1-UNUSED-EMPTY"]),
+    "Q1-GENERATED-HAS-LINES": (lambda o: o["quotes"][2].update(status="generated"), ["Q1-GENERATED-HAS-LINES", "Q1-VARIANT-RULES"]),
     "Q1-OUTCOME": (_set(["outcome"], "NO_QUOTE"), ["Q1-OUTCOME"]),
     "Q1-VARIANT-RULES": (lambda o: o["quotes"][1].update(quote(2, [line("SGV2_DOOR_TOOLS", "door_tools")], rule_ids=[])), ["Q1-VARIANT-RULES"]),
     "Q1-HEADER-AMOUNT": (_set(["quote_1_total"], 1.0), ["Q1-HEADER-AMOUNT"]),
@@ -427,11 +437,12 @@ CASES = {  # validator id -> (mutation of the valid output, [ids that must fail]
     "Q5-WHOLE-HOLD-NEEDS-CAUSE": (lambda o: (o.update(outcome="NO_QUOTE"), [h.update(rule_ids=[]) for h in o["hold_items"]]), []),  # severity warn: checked in its own test
     "Q5-Q2-ONLY-APPROVED-CHANGES": (_after_q2(_q2_lines(lambda ls: ls[2].update(qty=2))), ["Q5-Q2-ONLY-APPROVED-CHANGES"]),
     "Q5-Q2-BRANCH-CONDITIONS": (_after_q2(_q2_lines(lambda ls: ls.append(line("SGV2(1S)_PANEL_ADAPTOR_GAL42_LH", "panel_adaptor")))), ["Q5-Q2-BRANCH-CONDITIONS"]),
+    "Q5-DOOR-OPTIONS": (lambda o: o["quotes"].__setitem__(1, quote(2)), ["Q5-DOOR-OPTIONS"]),
     "Q5-Q2-REAL-DIFFERENCE": (lambda o: o["quotes"].__setitem__(1, quote(2, copy.deepcopy(o["quotes"][0]["lines"]), freight=375, rule_ids=["QUOTE-002"])), ["Q5-Q2-REAL-DIFFERENCE"]),
     "Q5-Q2-CITES-RULE": (_after_q2(_set(["quotes", 1, "rule_ids"], ["DOOR-005"])), ["Q5-Q2-CITES-RULE"]),
     "Q5-Q3-CITES-RULE": (lambda o: o["quotes"].__setitem__(2, quote(3, copy.deepcopy(o["quotes"][0]["lines"]), freight=375, rule_ids=["X-1"])), ["Q5-Q3-CITES-RULE"]),
     "Q5-COMPARE-SHAPE": (lambda o: o["compare"].reverse(), ["Q5-COMPARE-SHAPE"]),
-    "Q5-COMPARE-EMPTY-WHEN-NOT-GENERATED": (_set(["compare", 0, "added"], [{"code": "X", "description": "x", "qty": 1, "unit_price": 1.0}]), ["Q5-COMPARE-EMPTY-WHEN-NOT-GENERATED"]),
+    "Q5-COMPARE-EMPTY-WHEN-NOT-GENERATED": (_set(["compare", 1, "added"], [{"code": "X", "description": "x", "qty": 1, "unit_price": 1.0}]), ["Q5-COMPARE-EMPTY-WHEN-NOT-GENERATED"]),
     "Q5-COMPARE-ADDED": (_after_q2(_set(["compare", 0, "added"], [])), ["Q5-COMPARE-ADDED"]),
     "Q5-COMPARE-REMOVED": (_after_q2(_set(["compare", 0, "removed"], [])), ["Q5-COMPARE-REMOVED"]),
     "Q6-ADAPTOR-PER-OPERATOR": (_replace_lines([BASE[0], BASE[2], RESTRICTOR, BASE[4]]), ["Q6-ADAPTOR-PER-OPERATOR", "Q5-DEFAULT-ADAPTOR"][:1]),
@@ -468,7 +479,7 @@ async def test_validator_fails_its_negative_case(vid):
 async def test_the_legal_zero_line_one_s_panels_and_a_governor_with_tension_pass():
     out = valid_output()
     assert any(l["unit_price"] == 0 for l in out["quotes"][0]["lines"])  # the restriction line
-    _replace_lines([BASE[0], BASE[2], BASE[3], BASE[4], line("1S_T1_UNIVERSAL_CAR_DOOR_PANEL - 42 X 84", "car_door_panel", qty=2), GOV(), TENSION(), line("WRG_MOTION_GEAR150", "roller_guide", qty=4)], freight=0, car_door_decision="universal_doors")(out)
+    _replace_lines([BASE[0], BASE[2], BASE[3], BASE[4], BASE[1], GOV(), TENSION(), line("WRG_MOTION_GEAR150", "roller_guide", qty=4)], freight=0)(out)
     assert await V.errors(out) == []
 
 
@@ -501,7 +512,7 @@ async def test_line_no_is_the_one_based_row_in_each_quote():
             l["line_no"] = 99  # wrong on purpose; the platform computes it
     done = await V.finalized(out)
     assert [l["line_no"] for l in done["quotes"][0]["lines"]] == list(range(1, len(out["quotes"][0]["lines"]) + 1))
-    assert done["quotes"][1]["lines"] == []  # an empty variant has no rows
+    assert done["quotes"][2]["lines"] == []  # an empty variant has no rows
 
 
 def test_line_no_is_in_the_schema_as_a_computed_integer_and_in_the_table_columns():
@@ -590,15 +601,14 @@ async def test_substitute_kit_for_a_named_competitor_operator_is_flagged_with_on
 
 
 async def test_i004_is_closed_panels_are_per_physical_panel_and_the_code_is_picked_by_size():
-    """Rule 3: 2C/2T panel qty = 2 per car door side at the price-book unit price; no UOM hold; new doors in Quote 1, retained = none."""
-    lines = TWO_C_BASE + [line("2C_UNIVERSAL_CAR_DOOR_PANEL - 42 X 84 (2-DOOR/SET)", "car_door_panel", qty=2)]
+    """Rule 3: 2C/2T panel qty = 2 per car door side at the price-book unit price; no UOM hold; the panels are offered in Quote 2."""
     out = valid_output()
-    _replace_lines(lines, freight=0, car_door_decision="universal_doors")(out)
+    _replace_lines(TWO_C_BASE, freight=0, car_door_decision="not_applicable")(out)
     out["quotes"][0]["remarks"] = REMARKS
     assert await V.errors(out) == []  # 1 car door side -> 2 physical panels, accepted (the old validator refused any 2C/2T panel)
     out2 = copy.deepcopy(out)
-    out2["quotes"][0]["lines"][-1]["qty"] = 4  # landings counted: 2 sides' worth for one side
-    _replace_lines(out2["quotes"][0]["lines"], freight=0, car_door_decision="universal_doors")(out2)
+    panel = next(l for l in out2["quotes"][1]["lines"] if l["category"] == "car_door_panel")
+    panel["qty"], panel["line_total"] = 4, 4 * panel["unit_price"]  # landings counted: 2 sides' worth for one side
     assert "Q2-PANEL-PER-PHYSICAL" in await V.errors(out2)
     rows = {r["rule_id"]: r for r in _asset_rows("ftl-overrides/Decision Rules.csv")}
     assert "CLOSED" in rows["I-004"]["agent_action"] and "PHYSICAL panel" in rows["I-004"]["agent_action"] and "width x height" in rows["I-004"]["agent_action"]
@@ -610,6 +620,19 @@ async def test_i004_is_closed_panels_are_per_physical_panel_and_the_code_is_pick
         assert "while I-004 is open" not in _text(name) and "while conflict I-004" not in _text(name), name
     assert "replace" in _text("skill:door-package") and "retain" in _text("skill:door-package") and "no adaptor" in _text("skill:door-package")
     assert "(a landing never adds a panel)" in _text("skill:panel-pricing")
+
+
+async def test_a_door_operator_quote_without_the_new_door_option_is_refused():
+    """DOOR-OPT-001: Quote 1 keeps the existing doors and Quote 2 offers new ones; only an unpriceable door (held) excuses Quote 2."""
+    out = valid_output()
+    out["quotes"][1], out["compare"] = quote(2), NO_COMPARE()
+    assert "Q5-DOOR-OPTIONS" in await V.errors(out)
+    out["hold_items"].append({"item": "Car door not priced", "reason": "No price-book panel of that size", "rule_ids": [], "level": "REVIEW", "needed": "Price from FTL"})
+    assert "Q5-DOOR-OPTIONS" not in await V.errors(out)
+    panel_in_q1 = valid_output()
+    _replace_lines([BASE[0], line("1S_T1_UNIVERSAL_CAR_DOOR_PANEL - 42 X 84", "car_door_panel"), BASE[2], BASE[3], BASE[4]], freight=0, car_door_decision="universal_doors")(panel_in_q1)
+    assert "Q5-DOOR-OPTIONS" in await V.errors(panel_in_q1)
+    assert "DOOR-OPT-001" in {r["rule_id"] for r in _asset_rows("ftl-overrides/Decision Rules.csv")} and "DOOR-OPT-001" in _text("skill:door-package")
 
 
 async def test_retained_amd_type_door_has_its_hanger_clutch_and_no_adaptor():
