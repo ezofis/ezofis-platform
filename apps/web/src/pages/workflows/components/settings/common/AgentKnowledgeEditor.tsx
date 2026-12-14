@@ -122,14 +122,18 @@ export default function AgentKnowledgeEditor({
                       data-testid={`agent-rules-${r.name}`}
                       key={r.name}
                       type='button'
-                      onClick={() => setOpenRules(r.name)}
+                      onClick={() =>
+                        // No rules yet: open the New rule set form with its name, which fills it.
+                        r.missing ? setNewName(r.name) : setOpenRules(r.name)
+                      }
                     >
                       <span className='min-w-0 truncate text-13 font-medium text-gray-13'>
                         {r.name}
                       </span>
                       <span className='shrink-0 text-12 text-gray-10'>
-                        {r.rows} {t`rules`}
-                        {r.has_draft ? ` · ${t`draft waiting`}` : ''}
+                        {r.missing
+                          ? t`No rules yet · add them`
+                          : `${r.rows} ${t`rules`}${r.has_draft ? ` · ${t`draft waiting`}` : ''}`}
                       </span>
                     </button>
                   ))}
