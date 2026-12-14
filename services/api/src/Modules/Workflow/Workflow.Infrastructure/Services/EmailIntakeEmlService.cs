@@ -78,6 +78,8 @@ public sealed class EmailIntakeEmlService
         var folder = ArchiveFolder(mailbox.WorkflowId, receivedUtc, providerMessageId);
         var statusPath = EmailIntakeStatusStore.PathFor(folder);
         var saved = await ArchiveAsync(tenantId, folder, eml, attachments, cancellationToken);
+        if (saved.Saved)
+            attachments = WithBlobPaths(attachments, saved.Attachments);
 
         // status.json next to email.eml: what came in and, as it happens, what became of it.
         var status = new EmailIntakeStatus
@@ -149,7 +151,8 @@ public sealed class EmailIntakeEmlService
             ReceivedUnix: new DateTimeOffset(receivedUtc).ToUnixTimeSeconds(),
             ActorUserId: actorUserId,
             Attachments: attachments,
-            StatusPath: statusPath);
+            StatusPath: statusPath,
+            EmlBlobPath: saved.Saved ? saved.Eml : null);
 
         try
         {
@@ -440,6 +443,30 @@ public sealed class EmailIntakeEmlService
                 },
             },
             cancellationToken);
+    }
+
+    /// <summary>
+    /// Gives each saved attachment its blob path. <see cref="ArchiveAsync"/> saves the non-inline attachments
+    /// that have content, in order, so the n-th such attachment is the n-th saved path.
+    /// </summary>
+    internal static IReadOnlyList<IncomingEmailAttachment> WithBlobPaths(
+        IReadOnlyList<IncomingEmailAttachment> attachments,
+        IReadOnlyList<string> savedPaths)
+    {
+        var result = new List<IncomingEmailAttachment>(attachments.Count);
+        var next = 0;
+        foreach (var attachment in attachments)
+        {
+            if (attachment.Info.Inline || attachment.Content is not { Length: > 0 } || next >= savedPaths.Count)
+            {
+                result.Add(attachment);
+                continue;
+            }
+
+            result.Add(attachment with { BlobPath = savedPaths[next++] });
+        }
+
+        return result;
     }
 
     /// <summary><c>email-intake/{workflowId}/{yyyy}/{MM}/{dd}/{message}</c>, one folder per email.</summary>

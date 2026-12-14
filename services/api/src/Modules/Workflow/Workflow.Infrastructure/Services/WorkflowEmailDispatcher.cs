@@ -8,7 +8,11 @@ using SaaSApp.Workflow.Infrastructure.Jobs;
 namespace SaaSApp.Workflow.Infrastructure.Services;
 
 /// <summary>One attachment with its bytes (webhook-only .eml) or a WatchFox download link.</summary>
-public sealed record IncomingEmailAttachment(EmailAttachmentInfo Info, byte[]? Content, string? DownloadUrl);
+public sealed record IncomingEmailAttachment(EmailAttachmentInfo Info, byte[]? Content, string? DownloadUrl)
+{
+    /// <summary>Email Intake: where this attachment is saved in the tenant container (<c>email-intake/…/attachments/…</c>).</summary>
+    public string? BlobPath { get; init; }
+}
 
 /// <summary>An email that reached a workflow's email webhook, from WatchFox or a client's own tool.</summary>
 public sealed record IncomingEmail(
@@ -26,7 +30,9 @@ public sealed record IncomingEmail(
     Guid? ActorUserId,
     IReadOnlyList<IncomingEmailAttachment> Attachments,
     /// <summary>Email Intake: the email's <c>status.json</c>; each ticket job records its outcome there.</summary>
-    string? StatusPath = null);
+    string? StatusPath = null,
+    /// <summary>Email Intake: where the .eml itself is saved in the tenant container.</summary>
+    string? EmlBlobPath = null);
 
 /// <summary>
 /// Turns one incoming email into tickets using the workflow's email settings: one ticket with the
@@ -183,7 +189,9 @@ public sealed class WorkflowEmailDispatcher
             MessageId: email.MessageId,
             ActorUserId: email.ActorUserId,
             Source: email.Source,
-            StatusPath: email.StatusPath);
+            StatusPath: email.StatusPath,
+            BlobPath: email.EmlBlobPath,
+            ReceivedUnix: email.ReceivedUnix);
         if (args.Content is not { Length: > 0 } && string.IsNullOrWhiteSpace(args.DownloadUrl))
         {
             _logger.LogInformation("Email {EventKey} has no .eml. No ticket started.", email.EventKey);
@@ -210,7 +218,9 @@ public sealed class WorkflowEmailDispatcher
             Source: email.Source,
             ReferenceEml: attachEmail ? email.Eml : null,
             ReferenceEmlUrl: attachEmail && email.Eml is not { Length: > 0 } ? email.EmlUrl : null,
-            StatusPath: email.StatusPath);
+            StatusPath: email.StatusPath,
+            BlobPath: attachment.BlobPath,
+            ReceivedUnix: email.ReceivedUnix);
         BackgroundJob.Enqueue<RunWatchFoxEnquiryJob>(job => job.Execute(args, null));
     }
 

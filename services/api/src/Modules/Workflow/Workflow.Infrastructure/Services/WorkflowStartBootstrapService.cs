@@ -233,6 +233,20 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
                     repositoryItemId = upload.RepositoryItemId;
                 }
             }
+            else if (!string.IsNullOrWhiteSpace(request.AttachmentBlobPath))
+            {
+                // No repository, but the file is already saved in the tenant container (Email Intake):
+                // link that path to the ticket so its agents and screens get the file.
+                blobPath = await LinkBlobAttachmentAsync(
+                    connectionString,
+                    instance,
+                    request.AttachmentBlobPath!,
+                    request.AttachmentFileName!,
+                    request.AttachmentContentType,
+                    request.AttachmentStream.CanSeek ? request.AttachmentStream.Length : null,
+                    userId,
+                    cancellationToken);
+            }
             else
             {
                 _logger.LogWarning(
@@ -661,6 +675,57 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
                     extra.FileName,
                     request.Instance.Id);
             }
+        }
+    }
+
+    /// <summary>
+    /// Adds an attachment row without a repository (repository_id and item_id stay null) that points at a file
+    /// already saved in the tenant container. Returns the path, or null when the row could not be written.
+    /// </summary>
+    private async Task<string?> LinkBlobAttachmentAsync(
+        string connectionString,
+        WorkflowInstance instance,
+        string blobPath,
+        string fileName,
+        string? contentType,
+        long? fileSize,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        var table = $"workflow.workflow_attachments_{instance.WorkflowId.ToString("N")[..8]}";
+        var sql = $"""
+            INSERT INTO {table}
+                (id, tenant_id, workflow_instance_id, repository_id, item_id, form_json_id,
+                 file_name, file_path, file_size, content_type, created_at_utc, modified_at_utc, created_by, modified_by, is_deleted)
+            VALUES
+                (@Id, @TenantId, @InstanceId, NULL, NULL, NULL,
+                 @FileName, @FilePath, @FileSize, @ContentType, now(), now(), @UserId, @UserId, false);
+            """;
+        try
+        {
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync(cancellationToken);
+            await using var cmd = new NpgsqlCommand(sql, connection);
+            cmd.Parameters.AddWithValue("@Id", Guid.NewGuid());
+            cmd.Parameters.AddWithValue("@TenantId", instance.TenantId);
+            cmd.Parameters.AddWithValue("@InstanceId", instance.Id);
+            cmd.Parameters.AddWithValue("@FileName", fileName);
+            cmd.Parameters.AddWithValue("@FilePath", blobPath);
+            cmd.Parameters.AddWithValue("@FileSize", (object?)fileSize ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@ContentType", (object?)contentType ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@UserId", userId);
+            await cmd.ExecuteNonQueryAsync(cancellationToken);
+            _logger.LogInformation(
+                "Start attachment linked without a repository: instance {InstanceId} -> {BlobPath}.",
+                instance.Id,
+                blobPath);
+            return blobPath;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // A missing link must not fail the start; the ticket opens without the file, as before.
+            _logger.LogWarning(ex, "Start attachment could not be linked for instance {InstanceId}.", instance.Id);
+            return null;
         }
     }
 

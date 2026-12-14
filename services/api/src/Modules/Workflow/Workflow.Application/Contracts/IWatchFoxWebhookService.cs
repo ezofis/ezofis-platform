@@ -205,4 +205,8 @@ public sealed record WatchFoxEnquiryJobArgs(
     byte[]? ReferenceEml = null,
     string? ReferenceEmlUrl = null,
     /// <summary>Email Intake: the email's <c>status.json</c> in the tenant container, updated with this ticket's outcome.</summary>
-    string? StatusPath = null);
+    string? StatusPath = null,
+    /// <summary>Email Intake: where this ticket's file (the .eml or one attachment) is already saved in the tenant container.</summary>
+    string? BlobPath = null,
+    /// <summary>When the email was received (Unix seconds), written to an "Email Received At" form field.</summary>
+    long? ReceivedUnix = null);

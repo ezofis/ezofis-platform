@@ -59,7 +59,9 @@ public sealed record WorkflowStartBootstrapRequest(
     IReadOnlyDictionary<string, string>? FormDataFields = null,
     string? FormLineItemsJson = null,
     IReadOnlyList<StartWorkflowStagedFileRef>? StagedFiles = null,
-    IReadOnlyList<StartWorkflowAttachmentPayload>? ExtraAttachments = null);
+    IReadOnlyList<StartWorkflowAttachmentPayload>? ExtraAttachments = null,
+    /// <summary>The start file's existing blob path, linked to the ticket when the workflow has no repository.</summary>
+    string? AttachmentBlobPath = null);
 
 public sealed record WorkflowStartBootstrapResult(
     int? FirstTransactionId,
