@@ -488,6 +488,23 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
             repositoryItemId ??= archived.ItemId;
             blobPath ??= archived.FilePath;
         }
+        else if (request.AttachmentStream != null
+            && !string.IsNullOrWhiteSpace(request.AttachmentFileName)
+            && repositoryGuid == null
+            && !string.IsNullOrWhiteSpace(request.AttachmentBlobPath))
+        {
+            // No repository, but the file is already saved in the tenant container (Email Intake):
+            // link that path to the ticket so its agents and screens get the file.
+            blobPath ??= await LinkBlobAttachmentAsync(
+                connectionString,
+                instance,
+                request.AttachmentBlobPath!,
+                request.AttachmentFileName!,
+                request.AttachmentContentType,
+                request.AttachmentStream.CanSeek ? request.AttachmentStream.Length : null,
+                userId,
+                cancellationToken);
+        }
 
         await UploadExtraAttachmentsAsync(request, repositoryGuid, currentTransactionId, cancellationToken);
 
