@@ -8,7 +8,7 @@ API settings (Azure App Settings, `__` for nesting):
 - `AgentBuilder__TenantIds=<tenant guid>[,<guid>]` (empty list = every tenant, so always set it on nonprod)
 - Gateway key: `AiGateway__AdminKey` (shared with the agents service; `AgentBuilder__GatewayKey` / `AgentBuilder__Run__GatewayKey` override). Never put the value in the repo.
 - Agents address: `AgentBuilder__Run__BaseUrl` (default: origin of `Agents__ChatUrl`).
-- Optional engine tuning: `AgentBuilder__Engine__PollIntervalMs` (2000), `PollTimeoutSec` (300), `MaxAttempts` (2), `SmallFileBytes` (1 MB inline limit), `InlineBudgetBytes` (3 MB).
+- Optional engine tuning: `AgentBuilder__Engine__PollIntervalMs` (2000), `PollTimeoutSec` (300), `MaxAttempts` (2), `TransientRetryEnabled` (true), `TransientMaxAttempts` (3, first run included), `TransientWaitSeconds` (20, doubles), `SmallFileBytes` (1 MB inline limit), `InlineBudgetBytes` (3 MB).
 - Optional route to action table: `AgentBuilder__RouteActions__<route key>="view,edit"` (strings).
 Agents service: `AGENT_BUILDER_MAX_FILE_BYTES` (100 MB), `AGENT_BUILDER_ENGINE_STALE_RUN_S` (900), `AGENT_BUILDER_ROUTE_ACTIONS`, `AGENT_BUILDER_ALLOW_LOCAL_PATHS` (keep false), `AGENT_BUILDER_SCHEMA_MODE`. Each tenant needs pgvector in its database (see the pgvector script).
 With the flag off the Agent Builder routes answer 404 `agent_builder_disabled`, the editor hides the Agent node, and an Agent step that still exists fails visibly into its review route.

@@ -85,13 +85,35 @@ public static class AgentOutputPath
 /// <summary>Failure kinds of a failed run (<c>error</c> is "&lt;kind&gt;: &lt;message&gt;") and the retry rules.</summary>
 public static class AgentFailure
 {
+    /// <summary>Temporary by nature: the run did not get a fair try (the agents service, the model or the database was unavailable).</summary>
     private static readonly HashSet<string> TransientKinds = new(StringComparer.OrdinalIgnoreCase)
     {
         "abandoned", "interrupted", "model_timeout", "model_error", "service_unavailable",
     };
 
+    /// <summary>
+    /// Never re-run by itself, whatever the message says: a person has to fix something (the agent's definition, the input, the model
+    /// setting) or the same run would fail the same way and bill again.
+    /// </summary>
+    private static readonly HashSet<string> NeverRetryKinds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "bad_config", "bad_input", "rejected", "model_resolution", "no_tool_support", "unsupported_tool", "output_schema",
+        "validators_unavailable", "resource_missing", "round_limit", "no_output", "validation", "timeout",
+    };
+
+    /// <summary>Text a database or network layer uses when it ran out of connections or lost them (Postgres 53300, pool exhaustion, gateway errors).</summary>
+    private static readonly string[] TransientMarkers =
+    {
+        "53300", "remaining connection slots", "too many clients", "too many connections", "connection pool", "connection refused",
+        "connection reset", "gateway timeout", "bad gateway", "temporarily unavailable",
+    };
+
     public const int DefaultMaxAttempts = 2;
     public const int AbsoluteMaxAttempts = 5;
+    /// <summary>Attempts in total (the first run included) when a failure is temporary and the engine settings say nothing else.</summary>
+    public const int DefaultTransientMaxAttempts = 3;
+    public const int DefaultTransientWaitSeconds = 20;
+    private const int MaxTransientWaitSeconds = 120;
 
     public static string? Kind(string? error)
     {
@@ -101,13 +123,26 @@ public static class AgentFailure
         return (colon > 0 ? error[..colon] : error).Trim();
     }
 
-    public static bool IsTransient(string? error) => Kind(error) is { } k && TransientKinds.Contains(k);
+    /// <summary>
+    /// A temporary failure that a later run can get past: a kind that is temporary by nature, or any other kind whose message names a
+    /// database or gateway shortage. Kinds a person must fix are never temporary, whatever their message says.
+    /// </summary>
+    public static bool IsTransient(string? error)
+    {
+        var kind = Kind(error);
+        if (kind is null || NeverRetryKinds.Contains(kind))
+            return false;
+        if (TransientKinds.Contains(kind))
+            return true;
+        return TransientMarkers.Any(m => error!.Contains(m, StringComparison.OrdinalIgnoreCase));
+    }
 
     /// <summary>
-    /// Whether to start another attempt after a failed run. A transient failure (abandoned, interrupted, model timeout/error) gets exactly one
-    /// extra attempt whatever the policy; policy <c>retry</c> allows up to <c>maxAttempts</c> attempts in total for any failure kind.
+    /// Whether to start another attempt after a failed run. A transient failure (see <see cref="IsTransient"/>) gets more attempts, up to
+    /// <paramref name="transientMaxAttempts"/> in all (1 = automatic re-runs are off), whatever the policy; policy <c>retry</c> allows up
+    /// to <c>maxAttempts</c> attempts in total for any failure kind except a timeout.
     /// </summary>
-    public static bool ShouldRetry(AgentNodeSettings settings, int attempt, int firstAttempt, string? error)
+    public static bool ShouldRetry(AgentNodeSettings settings, int attempt, int firstAttempt, string? error, int transientMaxAttempts = DefaultTransientMaxAttempts)
     {
         // A client-side timeout leaves the first run in flight on the agents (their reaper ends it); a second run beside it would double the cost.
         if (string.Equals(Kind(error), "timeout", StringComparison.OrdinalIgnoreCase))
@@ -121,7 +156,25 @@ public static class AgentFailure
                 return true;
         }
 
-        return IsTransient(error) && attempt == firstAttempt;
+        return IsTransient(error) && attempt - firstAttempt + 1 < Math.Clamp(transientMaxAttempts, 1, AbsoluteMaxAttempts);
+    }
+
+    /// <summary>The wait before the next attempt of a temporary failure: it doubles each time (20 s, 40 s, ...) and never passes two minutes.</summary>
+    public static TimeSpan WaitBeforeRetry(int retriesDone, int baseSeconds)
+    {
+        var seconds = Math.Clamp(baseSeconds, 0, MaxTransientWaitSeconds);
+        for (var i = 1; i < retriesDone && seconds < MaxTransientWaitSeconds; i++)
+            seconds = Math.Min(seconds * 2, MaxTransientWaitSeconds);
+        return TimeSpan.FromSeconds(seconds);
+    }
+
+    /// <summary>The line the ticket history shows when earlier attempts failed for a temporary reason and the step was run again by itself.</summary>
+    public static string? RetryNote(IReadOnlyList<string> earlierErrors, int maxAttempts)
+    {
+        if (earlierErrors.Count == 0)
+            return null;
+        var kinds = string.Join(", ", earlierErrors.Select(Kind).Where(k => k != null).Distinct());
+        return $"Run again automatically {earlierErrors.Count} time{(earlierErrors.Count == 1 ? string.Empty : "s")} after a temporary problem ({kinds}); at most {Math.Clamp(maxAttempts, 1, AbsoluteMaxAttempts)} attempts.";
     }
 }
 

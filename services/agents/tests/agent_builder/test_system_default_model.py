@@ -1,7 +1,7 @@
 """A tenant with no model selected runs on the system default; a broken selection or lookup never does."""
 import pytest
 
-from app.agent_builder.runner.model import ModelResolutionError, TenantDefaultResolver
+from app.agent_builder.runner.model import ModelLookupUnavailable, ModelResolutionError, TenantDefaultResolver
 
 NONE = {"default_slug": None, "fallback_slug": None, "fallback2_slug": None}
 
@@ -32,10 +32,33 @@ async def test_nothing_selected_runs_the_system_default(presets):
     assert res.label == "system_default:sys-model" and res.primary.model == "azure/sys-model" and res.fallbacks == []
 
 
-@pytest.mark.parametrize("catalog", [Catalog({**NONE, "default_slug": "no-key"}), Catalog(error=True)])
-async def test_unusable_selection_or_failed_lookup_is_still_an_error(presets, catalog):
-    with pytest.raises(ModelResolutionError):
-        await TenantDefaultResolver(catalog).resolve("t", "agent", "tenant_default")
+async def test_unusable_selection_is_still_a_model_resolution_error(presets):
+    with pytest.raises(ModelResolutionError) as ei:
+        await TenantDefaultResolver(Catalog({**NONE, "default_slug": "no-key"})).resolve("t", "agent", "tenant_default")
+    assert ei.value.kind == "model_resolution"
+
+
+async def test_failed_lookup_is_a_temporary_failure_not_a_missing_model(presets):
+    # A database refusal (for example Postgres 53300) must not read "missing selection or API key": nothing a person can fix.
+    with pytest.raises(ModelLookupUnavailable) as ei:
+        await TenantDefaultResolver(Catalog(error=True)).resolve("t", "agent", "tenant_default")
+    assert ei.value.kind == "service_unavailable"
+    assert "database down" not in str(ei.value)  # only the error type is shown
+
+
+async def test_lookup_that_failed_once_then_works_is_temporary_too(presets, monkeypatch):
+    # First read fails inside apply_tenant_agent_llm (answered empty), the second read finds the selection.
+    calls = {"n": 0}
+
+    class Flaky(Catalog):
+        async def resolve_tenant_agent_llm_slugs(self, tenant_id, agent_slug):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise RuntimeError("53300")
+            return {**NONE, "default_slug": "sys-model"}
+
+    with pytest.raises(ModelLookupUnavailable):
+        await TenantDefaultResolver(Flaky()).resolve("t", "agent", "tenant_default")
 
 
 async def test_system_default_without_a_key_is_an_error(presets, monkeypatch):

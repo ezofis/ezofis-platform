@@ -41,7 +41,7 @@ public sealed class AgentStepServiceTests
         var (progress, stub) = StubProxy<IApAgentJobProgressService>.Create();
         rig.Progress = stub;
         rig.Service = new AgentStepService(
-            rig.Env, rig.Runs, progress, MsOptions.Create(new AgentEngineOptions { PollIntervalMs = 1 }), NullLogger<AgentStepService>.Instance,
+            rig.Env, rig.Runs, progress, MsOptions.Create(new AgentEngineOptions { PollIntervalMs = 1, TransientWaitSeconds = 0 }), NullLogger<AgentStepService>.Instance,
             rig.Mapper, rig.Summary, rig.Summary);
         return rig;
     }
@@ -116,17 +116,43 @@ public sealed class AgentStepServiceTests
     }
 
     [Fact]
-    public async Task Failed_run_routes_to_review_by_policy_after_the_one_transient_retry()
+    public async Task Failed_run_routes_to_review_by_policy_after_the_automatic_re_runs()
     {
         var rig = Build("act_qualify", null, Envelope("ftl-qualify.failed")); // model_timeout, repeats
         await rig.Service.ExecuteAsync(Args("act_qualify"), "job-1");
-        Assert.Equal(2, rig.Runs.Starts.Count);
+        Assert.Equal(3, rig.Runs.Starts.Count); // the first run and two automatic re-runs, then it stays failed
         var move = Assert.Single(rig.Env.Moves);
         Assert.Equal("Needs review", move.Review);
         Assert.Contains("could not finish", move.Comments);
         Assert.Contains("model_timeout", move.Comments);
         Assert.Contains("Sent to review", move.Comments);
+        Assert.Contains("Run again automatically 2 times", move.Comments); // the ticket history says so
         Assert.Null(move.FormDataFields);
+    }
+
+    [Fact]
+    public async Task A_temporary_failure_that_passes_on_the_second_run_moves_the_ticket_and_says_it_was_re_run()
+    {
+        var rig = Build("act_qualify", null, Envelope("ftl-qualify.failed"), Envelope("ftl-qualify.qualify"));
+        await rig.Service.ExecuteAsync(Args("act_qualify"), "job-1");
+        Assert.Equal(2, rig.Runs.Starts.Count);
+        Assert.NotEqual(rig.Runs.Starts[0].IdempotencyKey, rig.Runs.Starts[1].IdempotencyKey); // a new run, not the stored failure
+        var move = Assert.Single(rig.Env.Moves);
+        Assert.Equal("Qualify", move.Review);
+        Assert.Contains("Run again automatically 1 time", move.Comments);
+    }
+
+    [Fact]
+    public async Task Automatic_re_runs_can_be_turned_off()
+    {
+        var rig = Build("act_qualify", null, Envelope("ftl-qualify.failed"));
+        var service = new AgentStepService(
+            rig.Env, rig.Runs, StubProxy<IApAgentJobProgressService>.Create().Instance,
+            MsOptions.Create(new AgentEngineOptions { PollIntervalMs = 1, TransientRetryEnabled = false }), NullLogger<AgentStepService>.Instance,
+            rig.Mapper, rig.Summary, rig.Summary);
+        await service.ExecuteAsync(Args("act_qualify"), "job-1");
+        Assert.Single(rig.Runs.Starts);
+        Assert.DoesNotContain("automatically", Assert.Single(rig.Env.Moves).Comments);
     }
 
     [Fact]
@@ -202,7 +228,7 @@ public sealed class AgentStepServiceTests
         var abandoned = Envelope("ftl-qualify.failed") with { Error = "abandoned: x" };
         var rig = Build("act_qualify", null, abandoned);
         await rig.Service.ExecuteAsync(Args("act_qualify"), "job-1");
-        Assert.Equal(2, rig.Runs.Starts.Count);
+        Assert.Equal(3, rig.Runs.Starts.Count); // the first run and two automatic re-runs, then the failure policy
         Assert.Equal("Needs review", Assert.Single(rig.Env.Moves).Review);
     }
 
@@ -314,7 +340,7 @@ public sealed class AgentStepServiceTests
         var checks = 0;
         // on the node for the start check, gone by the pre-move check
         var env = new FlipEnv(rig.Env, () => ++checks <= 1);
-        var service = new AgentStepService(env, rig.Runs, StubProxy<IApAgentJobProgressService>.Create().Instance, MsOptions.Create(new AgentEngineOptions { PollIntervalMs = 1 }), NullLogger<AgentStepService>.Instance);
+        var service = new AgentStepService(env, rig.Runs, StubProxy<IApAgentJobProgressService>.Create().Instance, MsOptions.Create(new AgentEngineOptions { PollIntervalMs = 1, TransientWaitSeconds = 0 }), NullLogger<AgentStepService>.Instance);
         await service.ExecuteAsync(Args("act_qualify"), "j");
         Assert.Empty(rig.Env.Moves);
     }
@@ -359,7 +385,7 @@ public sealed class AgentStepServiceTests
     {
         var node = Node("act_qualify") with { Inputs = new AgentNodeInputs { Attachments = JsonSerializer.SerializeToElement("all") } };
         var rig = Build("act_qualify", node, Envelope("ftl-qualify.qualify"));
-        var svc = new AgentStepService(rig.Env, rig.Runs, StubProxy<IApAgentJobProgressService>.Create().Instance, MsOptions.Create(new AgentEngineOptions()), NullLogger<AgentStepService>.Instance);
+        var svc = new AgentStepService(rig.Env, rig.Runs, StubProxy<IApAgentJobProgressService>.Create().Instance, MsOptions.Create(new AgentEngineOptions { TransientWaitSeconds = 0 }), NullLogger<AgentStepService>.Instance);
         await svc.ExecuteAsync(Args("act_qualify"), "j");
         Assert.Equal("Qualify", Assert.Single(rig.Env.Moves).Review);
     }
@@ -584,7 +610,7 @@ public sealed class AgentStepServiceTests
         rig.Summary!.Rows[(Inst, "act_prep")] = new AgentTicketSummaryRow(Inst, "act_prep", Wf, "Prep", "document-preparation", 1, Guid.Parse(started.RunId), "succeeded", "PARTIAL", null, null, null, null, null, null, null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
         var combined = new CompositeRuns(rig.Runs, prepRun);
         var (progress, _) = StubProxy<IApAgentJobProgressService>.Create();
-        var svc = new AgentStepService(rig.Env, combined, progress, MsOptions.Create(new AgentEngineOptions { PollIntervalMs = 1 }), NullLogger<AgentStepService>.Instance, rig.Mapper, rig.Summary, rig.Summary);
+        var svc = new AgentStepService(rig.Env, combined, progress, MsOptions.Create(new AgentEngineOptions { PollIntervalMs = 1, TransientWaitSeconds = 0 }), NullLogger<AgentStepService>.Instance, rig.Mapper, rig.Summary, rig.Summary);
         await svc.ExecuteAsync(Args("act_qualify"), "j");
         var prep = Inputs(rig).GetProperty("steps").GetProperty("prep");
         Assert.Equal("succeeded", prep.GetProperty("status").GetString());

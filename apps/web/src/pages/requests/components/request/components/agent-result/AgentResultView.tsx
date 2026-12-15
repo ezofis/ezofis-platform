@@ -23,12 +23,16 @@ import StatusChip from './StatusChip'
 
 type Props = {
   className?: string
+  /** A retry is running: the button waits. */
+  retrying?: boolean
   run: AgentRunEnvelope
   /** Output JSON Schema with x-display hints; without it the layout is inferred. */
   schema?: SchemaLike
   statusMap?: StatusMap | null
   /** Editable tables write to the ticket form: this opens it. */
   onOpenForm?: () => void
+  /** Shows a Retry button in the failed-step box; the caller decides when a retry is allowed (see canRetryAgentStep). */
+  onRetry?: () => void
 }
 
 type SchemaLike = Parameters<typeof buildSections>[0]
@@ -536,10 +540,12 @@ const WarningsBlock = ({ run }: { run: AgentRunEnvelope }) => {
  */
 const AgentResultView = ({
   className,
+  retrying,
   run,
   schema,
   statusMap,
   onOpenForm,
+  onRetry,
 }: Props) => {
   const { t } = useLingui()
   const sections = useMemo(
@@ -585,6 +591,20 @@ const AgentResultView = ({
           <p className='font-semibold'>{t`The agent could not finish this step.`}</p>
           {run.error ? (
             <p className='mt-1 break-words text-red-11'>{run.error}</p>
+          ) : null}
+          {onRetry ? (
+            <div className='mt-3'>
+              <Button
+                color='gray'
+                disabled={retrying}
+                icon='lucide:refresh-cw'
+                label={t`Retry`}
+                loading={retrying}
+                size='sm'
+                variant='outline'
+                onClick={onRetry}
+              />
+            </div>
           ) : null}
         </div>
         <WarningsBlock run={run} />

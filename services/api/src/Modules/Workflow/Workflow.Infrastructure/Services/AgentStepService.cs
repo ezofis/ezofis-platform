@@ -94,7 +94,7 @@ public sealed class AgentStepService : IAgentStepService
         var run = await RunAsync(ctx, args.TenantId, args.WorkflowId, args.InstanceId, args.ActivityId, args.Attempt, hangfireJobId, "workflow", args.RunMarker, null, null, cancellationToken);
         await ReportAsync(hangfireJobId, "PROCESSING", $"{AgentLabel} finished, routing the ticket", 80, cancellationToken);
 
-        var finish = await FinishAsync(ctx, args.TenantId, args.UserId, args.WorkflowId, args.InstanceId, args.ActivityId, run.Envelope, isRerun: false, cancellationToken);
+        var finish = await FinishAsync(ctx, args.TenantId, args.UserId, args.WorkflowId, args.InstanceId, args.ActivityId, run.Envelope, isRerun: false, cancellationToken, run.Retried);
         if (finish.StopReason != null)
             throw new AgentStepStoppedException(finish.StopReason);
     }
@@ -117,7 +117,7 @@ public sealed class AgentStepService : IAgentStepService
         var onNode = await _env.IsTicketOnActivityAsync(request.InstanceId, request.ActivityId, cancellationToken);
         if (request.ConfirmMove && onNode)
         {
-            var finish = await FinishAsync(ctx, request.TenantId, request.UserId, request.WorkflowId, request.InstanceId, request.ActivityId, env, isRerun: true, cancellationToken);
+            var finish = await FinishAsync(ctx, request.TenantId, request.UserId, request.WorkflowId, request.InstanceId, request.ActivityId, env, isRerun: true, cancellationToken, run.Retried);
             return new AgentRerunResult(env.RunId, run.Attempt, env.Status, env.Outcome, finish.Moved, finish.Mapping, env);
         }
 
@@ -213,7 +213,8 @@ public sealed class AgentStepService : IAgentStepService
 
     // ------------------------------------------------------------------ the run (inputs, start, poll, attempt+1)
 
-    internal sealed record RunOutcome(AgentRunEnvelope Envelope, int Attempt);
+    /// <param name="Retried">The errors of the attempts that were run again by themselves (temporary failures), in order.</param>
+    internal sealed record RunOutcome(AgentRunEnvelope Envelope, int Attempt, IReadOnlyList<string>? Retried = null);
 
     private async Task<RunOutcome> RunAsync(
         AgentStepContext ctx,
@@ -246,6 +247,8 @@ public sealed class AgentStepService : IAgentStepService
 
         var timeout = TimeSpan.FromSeconds(Math.Clamp(settings.TimeoutSec ?? _options.PollTimeoutSec, minWaitSec, 3600));
         var attempt = firstAttempt;
+        var retried = new List<string>();
+        var transientLimit = _options.TransientRetryEnabled ? _options.TransientMaxAttempts : 1;
         while (true)
         {
             AgentRunEnvelope env;
@@ -278,15 +281,26 @@ public sealed class AgentStepService : IAgentStepService
                 env = Failed(settings, ex.AsRunError());
             }
 
-            if (env.Status == AgentRunStatuses.Failed && AgentFailure.ShouldRetry(settings, attempt, firstAttempt, env.Error))
+            if (env.Status == AgentRunStatuses.Failed && AgentFailure.ShouldRetry(settings, attempt, firstAttempt, env.Error, transientLimit))
             {
+                var transient = AgentFailure.IsTransient(env.Error);
                 _logger.LogWarning("Agent run for instance {InstanceId} activity {ActivityId} failed on attempt {Attempt} ({Error}); starting attempt {Next}.",
                     instanceId, activityId, attempt, env.Error, attempt + 1);
+                if (transient)
+                {
+                    // Give the shortage time to pass (a retry at once meets the same full database), then make sure the step is still ours:
+                    // a ticket that moved on or was re-run meanwhile is never run a second time.
+                    await Task.Delay(AgentFailure.WaitBeforeRetry(retried.Count + 1, _options.TransientWaitSeconds), _time, cancellationToken);
+                    if (sourceKind == "workflow" && !await _env.IsTicketOnActivityAsync(instanceId, activityId, cancellationToken))
+                        return new RunOutcome(env, attempt, retried);
+                    retried.Add(env.Error ?? string.Empty);
+                }
+
                 attempt++;
                 continue;
             }
 
-            return new RunOutcome(env, attempt);
+            return new RunOutcome(env, attempt, retried);
         }
     }
 
@@ -331,7 +345,8 @@ public sealed class AgentStepService : IAgentStepService
         string activityId,
         AgentRunEnvelope env,
         bool isRerun,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyList<string>? retried = null)
     {
         // Order (integration notes): summary row, mapper, comment, move. Review/failed runs write no form values, but still get a summary row.
         await UpsertSummaryAsync(ctx, workflowId, instanceId, activityId, env, cancellationToken);
@@ -366,7 +381,7 @@ public sealed class AgentStepService : IAgentStepService
                 decision = review;
         }
 
-        var comment = BuildComment(ctx.Settings, env, decision, map);
+        var comment = BuildComment(ctx.Settings, env, decision, map, AgentFailure.RetryNote(retried ?? Array.Empty<string>(), _options.TransientMaxAttempts));
         var author = await _env.ResolveCommentAuthorAsync(tenantId, cancellationToken);
         var mapping = new AgentRerunMapping(
             map?.FormDataFields.Keys.ToList() ?? new List<string>(),
@@ -535,7 +550,7 @@ public sealed class AgentStepService : IAgentStepService
     }
 
     /// <summary>The ticket comment for a finished run. Pure (unit tested).</summary>
-    internal static string BuildComment(AgentNodeSettings settings, AgentRunEnvelope env, AgentRouteDecision decision, AgentMapResult? map)
+    internal static string BuildComment(AgentNodeSettings settings, AgentRunEnvelope env, AgentRouteDecision decision, AgentMapResult? map, string? retryNote = null)
     {
         string text;
         if (env.Status == AgentRunStatuses.Failed)
@@ -550,6 +565,9 @@ public sealed class AgentStepService : IAgentStepService
             text += "\n" + decision.Reason;
         else if (decision.ViaFailurePolicy && decision.Decision == AgentDecision.Route)
             text += "\nSent to review.";
+
+        if (!string.IsNullOrWhiteSpace(retryNote))
+            text += "\n" + retryNote;
 
         if (map is { Warnings.Count: > 0 })
         {

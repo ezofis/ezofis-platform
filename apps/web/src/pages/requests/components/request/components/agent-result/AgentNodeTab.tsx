@@ -18,7 +18,12 @@ import AgentLegacyResult from './AgentLegacyResult'
 import AgentQuoteForm from './AgentQuoteForm'
 import AgentRerunDialog from './AgentRerunDialog'
 import AgentResultLoading from './AgentResultLoading'
-import { buildSections, isRunActive, type StatusMap } from './agentResultModel'
+import {
+  buildSections,
+  canRetryAgentStep,
+  isRunActive,
+  type StatusMap,
+} from './agentResultModel'
 import AgentResultView from './AgentResultView'
 import AgentRunDetailsDialog from './AgentRunDetailsDialog'
 import DocumentPrepResultView from './DocumentPrepResultView'
@@ -121,6 +126,14 @@ const AgentNodeTab = ({
     rerun.outcome && rerun.outcome.submittedAt > dismissedAt
       ? rerun.outcome
       : null
+
+  // Retry on a failed step: the same re-run as the Re-run button, without the dialog, and the request moves on when it succeeds.
+  const canRetry = canRetryAgentStep({
+    canEdit,
+    nodeIsCurrent,
+    rerunning: rerun.running,
+    run: env,
+  })
 
   const onConfirm = (
     confirmMove: boolean,
@@ -371,10 +384,17 @@ const AgentNodeTab = ({
             </div>
           ) : (
             <AgentResultView
+              retrying={rerun.running}
               run={env}
               schema={schema}
               statusMap={statusMap}
               onOpenForm={onOpenForm}
+              onRetry={
+                canRetry
+                  ? () =>
+                      rerun.start(true, { excludeDocIds: [], newDocIds: [] })
+                  : undefined
+              }
             />
           )}
         </div>

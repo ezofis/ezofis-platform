@@ -130,6 +130,28 @@ describe('AgentResultView', () => {
     expect(screen.getByRole('alert').textContent).toContain('model_timeout')
   })
 
+  it('failed: no Retry button unless the caller allows a retry', () => {
+    renderWithProviders(
+      <AgentResultView run={envelope('ftl-qualify.failed')} schema={schema} />,
+    )
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+  })
+
+  it('failed: Retry sits in the error box and calls onRetry', () => {
+    const onRetry = vi.fn()
+    renderWithProviders(
+      <AgentResultView
+        run={envelope('ftl-qualify.failed')}
+        schema={schema}
+        onRetry={onRetry}
+      />,
+    )
+    fireEvent.click(
+      within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' }),
+    )
+    expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+
   it('running: live status', () => {
     renderWithProviders(
       <AgentResultView run={envelope('ftl-qualify.running')} schema={schema} />,
@@ -289,6 +311,46 @@ describe('AgentNodeTab', () => {
     renderWithProviders(<AgentNodeTab {...base} run={run} />)
     await waitFor(() => expect(api.getAgentBuilderStatus).toHaveBeenCalled())
     expect(screen.queryByRole('button', { name: 'Re-run' })).toBeNull()
+  })
+
+  describe('Retry on a failed step', () => {
+    const failed = { ...run, run: envelope('ftl-qualify.failed') }
+
+    it('is offered when the request waits at the failed step, and re-runs it and moves on', async () => {
+      renderWithProviders(<AgentNodeTab {...base} run={failed} nodeIsCurrent />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+      await waitFor(() =>
+        expect(api.rerunAgent).toHaveBeenCalledWith('wf-1', 'inst-1', {
+          activityId: 'act_qualify',
+          confirmMove: true,
+          excludeDocIds: [],
+          newDocIds: [],
+        }),
+      )
+    })
+
+    it('is not offered once the request has moved on from the step', async () => {
+      renderWithProviders(<AgentNodeTab {...base} run={failed} />)
+      await screen.findByRole('alert')
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+    })
+
+    it('is not offered without the edit action', async () => {
+      api.getAgentBuilderStatus.mockResolvedValue({
+        enabled: true,
+        permissions: ['view'],
+        tenantAllowed: true,
+      })
+      renderWithProviders(<AgentNodeTab {...base} run={failed} nodeIsCurrent />)
+      await waitFor(() => expect(api.getAgentBuilderStatus).toHaveBeenCalled())
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+    })
+
+    it('is not offered for a step that succeeded', async () => {
+      renderWithProviders(<AgentNodeTab {...base} run={run} nodeIsCurrent />)
+      await waitFor(() => expect(api.getAgentBuilderStatus).toHaveBeenCalled())
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+    })
   })
 
   it('shows no run card or Run details button', async () => {

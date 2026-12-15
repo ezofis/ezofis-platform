@@ -15,7 +15,16 @@ public sealed class AgentRunHelpersTests
     [InlineData("model_timeout: model call exceeded the 180s timeout", true)]
     [InlineData("model_error: 500", true)]
     [InlineData("service_unavailable: could not reach", true)]
+    [InlineData("internal_error: FATAL: remaining connection slots are reserved (53300)", true)]
+    [InlineData("service_unavailable: The agents service failed (503).", true)]
     [InlineData("bad_input: nothing to read", false)]
+    [InlineData("bad_config: the node has no agent selected.", false)]
+    [InlineData("output_schema: the answer does not match the schema", false)]
+    [InlineData("internal_error: KeyError", false)]
+    // a person has to fix a missing model; it never counts as temporary, whatever its text
+    [InlineData("model_resolution: tenant has no usable default model for catalog agent 'agent-builder' (missing selection or API key)", false)]
+    [InlineData("model_resolution: lookup said 53300", false)]
+    [InlineData("timeout: the agent did not finish within 300 seconds.", false)]
     [InlineData("validation: failed", false)]
     [InlineData("disabled: Agent Builder is not enabled", false)]
     [InlineData(null, false)]
@@ -26,12 +35,42 @@ public sealed class AgentRunHelpersTests
         Assert.Equal("model_timeout", AgentFailure.Kind("model_timeout: model call exceeded"));
 
     [Fact]
-    public void A_transient_failure_gets_exactly_one_extra_attempt_whatever_the_policy()
+    public void A_transient_failure_gets_attempts_up_to_the_limit_whatever_the_policy()
     {
         var node = Node("act_qualify"); // route_to_review
         Assert.True(AgentFailure.ShouldRetry(node, attempt: 1, firstAttempt: 1, "abandoned: x"));
-        Assert.False(AgentFailure.ShouldRetry(node, attempt: 2, firstAttempt: 1, "abandoned: x"));
+        Assert.True(AgentFailure.ShouldRetry(node, attempt: 2, firstAttempt: 1, "abandoned: x"));
+        Assert.False(AgentFailure.ShouldRetry(node, attempt: 3, firstAttempt: 1, "abandoned: x")); // 3 attempts in all
         Assert.False(AgentFailure.ShouldRetry(node, attempt: 1, firstAttempt: 1, "bad_input: x"));
+        Assert.False(AgentFailure.ShouldRetry(node, attempt: 1, firstAttempt: 1, "model_resolution: no model"));
+    }
+
+    [Fact]
+    public void The_transient_limit_is_settable_and_never_above_the_absolute_maximum()
+    {
+        var node = Node("act_qualify");
+        Assert.False(AgentFailure.ShouldRetry(node, 1, 1, "abandoned: x", transientMaxAttempts: 1)); // off
+        Assert.True(AgentFailure.ShouldRetry(node, 1, 1, "abandoned: x", transientMaxAttempts: 2));
+        Assert.False(AgentFailure.ShouldRetry(node, 2, 1, "abandoned: x", transientMaxAttempts: 2));
+        Assert.False(AgentFailure.ShouldRetry(node, 5, 1, "abandoned: x", transientMaxAttempts: 99)); // clamped to 5 in all
+    }
+
+    [Fact]
+    public void The_wait_doubles_and_is_capped()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(20), AgentFailure.WaitBeforeRetry(1, 20));
+        Assert.Equal(TimeSpan.FromSeconds(40), AgentFailure.WaitBeforeRetry(2, 20));
+        Assert.Equal(TimeSpan.FromSeconds(120), AgentFailure.WaitBeforeRetry(9, 20));
+        Assert.Equal(TimeSpan.Zero, AgentFailure.WaitBeforeRetry(1, 0));
+    }
+
+    [Fact]
+    public void The_history_note_counts_the_automatic_re_runs()
+    {
+        Assert.Null(AgentFailure.RetryNote(Array.Empty<string>(), 3));
+        var note = AgentFailure.RetryNote(new[] { "service_unavailable: a", "service_unavailable: b" }, 3);
+        Assert.Contains("2 times", note);
+        Assert.Contains("service_unavailable", note);
     }
 
     [Fact]

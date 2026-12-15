@@ -405,6 +405,21 @@ export const chipForRun = (
 export const isRunActive = (run: AgentRunEnvelope | undefined | null) =>
   run?.status === 'running' || run?.status === 'queued'
 
+/**
+ * The Retry button of a failed step: the step's run failed, the request is still waiting at that step, the person may edit agents and no
+ * re-run is already going. A step the request has moved on from, or a run that is still working, is never offered a retry (no double run).
+ */
+export const canRetryAgentStep = (args: {
+  canEdit: boolean
+  nodeIsCurrent: boolean
+  rerunning: boolean
+  run: AgentRunEnvelope | undefined | null
+}) =>
+  args.run?.status === 'failed' &&
+  args.nodeIsCurrent &&
+  args.canEdit &&
+  !args.rerunning
+
 /** Newest attempt per node. The endpoint already does this; be safe anyway. */
 export const latestRunByActivity = (
   runs: InstanceAgentRun[],

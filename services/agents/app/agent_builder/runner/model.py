@@ -38,6 +38,16 @@ class ModelResolutionError(ModelError):
         super().__init__(message, kind="model_resolution")
 
 
+class ModelLookupUnavailable(ModelResolutionError):
+    """The tenant's model selection could not be READ (the database refused or dropped the connection). Nothing is known about
+    the selection, so this is not "no model configured": the run fails as ``service_unavailable``, a temporary failure the
+    workflow engine re-runs by itself. A person has nothing to fix."""
+
+    def __init__(self, message: str):
+        super().__init__(message)
+        self.kind = "service_unavailable"
+
+
 # ----------------------------------------------------------------- data types
 @dataclass
 class ToolCall:
@@ -271,9 +281,13 @@ class TenantDefaultResolver:
             slugs = await self._catalog.resolve_tenant_agent_llm_slugs((tenant_id or "").strip(), self._slug)
         except Exception as exc:
             logger.warning("agent_builder_model_lookup_failed", extra={"error_type": type(exc).__name__})
-            return None
+            raise ModelLookupUnavailable(
+                f"the tenant's model selection could not be read ({type(exc).__name__}); try again shortly"
+            ) from exc
         if (slugs.get("default_slug") or "").strip():
-            return None
+            # The first read (inside apply_tenant_agent_llm) failed and was reported as empty; this one worked: a passing
+            # database problem, not a missing selection.
+            raise ModelLookupUnavailable("the tenant's model selection could not be read on the first try; try again shortly")
         preset = model_presets.DEFAULT_PRESET_ID
         ov = model_presets.resolve_preset_overrides(preset)
         if not ov:
