@@ -228,7 +228,7 @@ public sealed class AgentStepServiceTests
         var abandoned = Envelope("ftl-qualify.failed") with { Error = "abandoned: x" };
         var rig = Build("act_qualify", null, abandoned);
         await rig.Service.ExecuteAsync(Args("act_qualify"), "job-1");
-        Assert.Equal(2, rig.Runs.Starts.Count);
+        Assert.Equal(3, rig.Runs.Starts.Count); // the first run and two automatic re-runs, then the failure policy
         Assert.Equal("Needs review", Assert.Single(rig.Env.Moves).Review);
     }
 
