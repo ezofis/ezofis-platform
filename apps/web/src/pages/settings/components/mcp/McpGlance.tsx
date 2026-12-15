@@ -75,7 +75,7 @@ export function McpGoodToKnow({
       ? [
           t`Turning MCP off stops every connection at once. Keys are kept for when you turn it back on.`,
           t`Start with read only if you are unsure. You can allow changes later.`,
-          t`Every call is logged. See it in Activity or Audit & Monitoring.`,
+          t`Every call is logged. See it in Activity or Audit & Logs.`,
         ]
       : [
           ...(signIn

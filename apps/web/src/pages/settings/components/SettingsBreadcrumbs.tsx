@@ -38,7 +38,8 @@ export default function SettingsBreadcrumbs({ items, onNavigate }: Props) {
       case 'Branding':
         return t`Branding`
       case 'Audit & Monitoring':
-        return t`Audit & Monitoring`
+      case 'Audit & Logs':
+        return t`Audit & Logs`
       case 'Credit Usage':
         return t`Credit Usage`
       case 'Playground API':

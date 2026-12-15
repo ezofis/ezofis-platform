@@ -84,7 +84,7 @@ public sealed class LogShipper(AuditLogDatabaseOptions options, ILogger logger)
     /// <summary>One round for one tenant: up to <see cref="AuditLogDatabaseOptions.ShipBatchSize"/> rows.</summary>
     public async Task<LogShipResult> ShipAsync(LogShipTarget target, CancellationToken cancellationToken)
     {
-        await using var tenant = new NpgsqlConnection(TenantConnectionPool.Apply(target.TenantConnectionString));
+        await using var tenant = new NpgsqlConnection(TenantConnection(target));
         await tenant.OpenAsync(cancellationToken);
         await using var tx = await tenant.BeginTransactionAsync(cancellationToken);
 
@@ -146,7 +146,7 @@ public sealed class LogShipper(AuditLogDatabaseOptions options, ILogger logger)
     /// <summary>Deletes outbox rows shipped more than <see cref="AuditLogDatabaseOptions.KeepShippedDays"/> days ago.</summary>
     public async Task<int> DeleteShippedAsync(LogShipTarget target, CancellationToken cancellationToken)
     {
-        await using var tenant = new NpgsqlConnection(TenantConnectionPool.Apply(target.TenantConnectionString));
+        await using var tenant = new NpgsqlConnection(TenantConnection(target));
         await tenant.OpenAsync(cancellationToken);
         await using var cmd = new NpgsqlCommand(
             """
@@ -167,7 +167,7 @@ public sealed class LogShipper(AuditLogDatabaseOptions options, ILogger logger)
     /// <summary>Rows waiting and the age of the oldest one, for the health check.</summary>
     public static async Task<(long Waiting, DateTime? OldestUtc)> BacklogAsync(LogShipTarget target, CancellationToken cancellationToken)
     {
-        await using var tenant = new NpgsqlConnection(TenantConnectionPool.Apply(target.TenantConnectionString));
+        await using var tenant = new NpgsqlConnection(TenantConnection(target));
         await tenant.OpenAsync(cancellationToken);
         await using var cmd = new NpgsqlCommand(
             """
@@ -659,15 +659,21 @@ public sealed class LogShipper(AuditLogDatabaseOptions options, ILogger logger)
 
     // ---------------------------------------------------------------- connections
 
-    /// <summary>The writer login when configured, otherwise the tenant connection's own login.</summary>
+    // No pooling here: the worker visits every tenant DB and log DB in turn. Pooled, each one keeps its connection
+    // open afterwards, and with a visit every few seconds they never close: one connection per tenant DB plus one per
+    // log DB, which fills a small server (50 slots, 53300). Unpooled, the worker holds about two per tenant it is
+    // copying right now (at most 4 at once).
+
+    /// <summary>The tenant DB, opened for this one step and closed again.</summary>
+    internal static string TenantConnection(LogShipTarget target) =>
+        new NpgsqlConnectionStringBuilder(target.TenantConnectionString) { Pooling = false, Timeout = 15 }.ConnectionString;
+
+    /// <summary>The writer login when configured, otherwise the tenant connection's own login. Not pooled.</summary>
     public string WriterConnectionString(LogShipTarget target)
     {
         var b = new NpgsqlConnectionStringBuilder(target.LogConnectionString)
         {
-            Pooling = true,
-            MaxPoolSize = 3,
-            MinPoolSize = 0,
-            ConnectionIdleLifetime = 30,
+            Pooling = false,
             Timeout = 15
         };
         if (!string.IsNullOrWhiteSpace(options.WriterUsername))

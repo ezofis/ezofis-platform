@@ -274,7 +274,9 @@ describe('Monitoring', () => {
     api.getMonitoring.mockRejectedValue(new Error('503'))
     renderWithProviders(<Monitoring status={status} />)
     expect(
-      await screen.findByText('Monitoring could not be loaded. Try again.'),
+      await screen.findByText(
+        'Live Monitoring could not be loaded. Try again.',
+      ),
     ).toBeTruthy()
   })
 })

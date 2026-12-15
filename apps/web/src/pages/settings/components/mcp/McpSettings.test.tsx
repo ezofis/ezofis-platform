@@ -406,7 +406,7 @@ describe('McpSettings', () => {
     await waitFor(() =>
       expect(mocks.api.activity.mock.calls.length).toBeGreaterThan(before),
     )
-    fireEvent.click(screen.getByText('Open Audit & Monitoring'))
+    fireEvent.click(screen.getByText('Open Audit & Logs'))
     expect(openAudit).toHaveBeenCalledTimes(1)
   })
 

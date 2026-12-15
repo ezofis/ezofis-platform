@@ -135,7 +135,7 @@ public sealed class AlertNotifier(
                         new { type = "TextBlock", text = alert.Text, wrap = true },
                         new { type = "TextBlock", text = $"{alert.CustomerName} · {alert.At:yyyy-MM-dd HH:mm} UTC", isSubtle = true, size = "Small", wrap = true },
                     },
-                    ["actions"] = new object[] { new { type = "Action.OpenUrl", title = "Open Monitoring", url = link } },
+                    ["actions"] = new object[] { new { type = "Action.OpenUrl", title = "Open Live Monitoring", url = link } },
                 },
             },
         },
@@ -150,8 +150,8 @@ public sealed class AlertNotifier(
               <p style="margin:0 0 4px;color:{color};font-weight:600">{E(alert.Title)}</p>
               <p style="margin:0 0 12px">{E(alert.Text)}</p>
               <p style="margin:0 0 16px;color:#6b7280;font-size:12px">{E(alert.CustomerName)} · {alert.At:yyyy-MM-dd HH:mm} UTC</p>
-              <a href="{E(link)}" style="background:#4f46e5;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none">Open Monitoring</a>
-              <p style="margin:20px 0 0;color:#9ca3af;font-size:12px">You get this because you are on the alert rule "{E(alert.Rule.Name)}" in EZOFIS Monitoring.
+              <a href="{E(link)}" style="background:#4f46e5;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none">Open Live Monitoring</a>
+              <p style="margin:20px 0 0;color:#9ca3af;font-size:12px">You get this because you are on the alert rule "{E(alert.Rule.Name)}" in EZOFIS Live Monitoring.
               An admin can change or turn off the rule there.</p>
             </div>
             """;

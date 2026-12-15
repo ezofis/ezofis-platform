@@ -209,7 +209,7 @@ export default function AuditLogs({ status, onBack }: Props) {
               <Button
                 color='gray'
                 icon='lucide:activity'
-                label={t`Open Monitoring`}
+                label={t`Open Live Monitoring`}
                 size='md'
                 variant='outline'
                 onClick={() => void navigate({ to: '/monitoring' })}
