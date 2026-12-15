@@ -1,6 +1,8 @@
 import { useLingui } from '@lingui/react/macro'
 import type { DataIssue } from '@/api/v6/agentData'
 import Button from '@/components/base/button/Button'
+import Icon from '@/components/base/icon/Icon'
+import InputText from '@/components/base/inputs/InputText'
 
 export type DataSaveState =
   | { kind: 'conflict' }
@@ -38,24 +40,29 @@ export default function AgentDataSaveBar({
   const { t } = useLingui()
   return (
     <div
-      className='space-y-2 border-t border-gray-3 pt-2'
+      className='space-y-2.5 rounded-lg border border-gray-3 bg-gray-2 p-3'
       data-testid='agent-data-save-bar'
     >
-      <div className='flex flex-wrap items-center gap-2'>
-        <input
+      <div className='flex flex-wrap items-center gap-2 [&_input]:!h-8 [&_input]:!min-h-8 [&_input]:!text-12'>
+        <InputText
           aria-label={t`What did you change? (optional)`}
-          className='min-w-40 flex-1 rounded-md border border-gray-4 px-2 py-1 text-12'
+          className='min-w-48 flex-1'
           disabled={disabled}
-          maxLength={300}
           placeholder={t`What did you change? (optional)`}
           value={note}
-          onChange={(e) => onNote(e.target.value)}
+          onChange={(value) => onNote(value.slice(0, 300))}
         />
+        {dirty ? (
+          <span className='flex items-center gap-1.5 text-12 font-medium text-orange-11'>
+            <span className='size-1.5 rounded-full bg-orange-9' />
+            {t`Unsaved changes`}
+          </span>
+        ) : null}
         <Button
           data-testid='data-save'
           disabled={disabled || !dirty || state.kind === 'saving'}
           label={state.kind === 'saving' ? t`Saving…` : t`Save`}
-          size='xs'
+          size='md'
           onClick={onSave}
         />
         <Button
@@ -63,12 +70,13 @@ export default function AgentDataSaveBar({
           data-testid='data-history'
           icon='lucide:history'
           label={t`History`}
-          size='xs'
+          size='md'
           variant='outline'
           onClick={onHistory}
         />
       </div>
-      <p className='text-11 text-gray-9'>
+      <p className='flex items-center gap-1.5 text-12 text-gray-10'>
+        <Icon className='size-3.5 shrink-0' name='lucide:info' />
         {gated
           ? t`Your company checks changes first: a saved change waits as a draft until it is accepted.`
           : t`Saving makes a new revision that every workflow using this agent follows. You can always go back in History.`}

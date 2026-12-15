@@ -88,6 +88,71 @@ const mountTable = (props: object = {}) =>
   )
 
 describe('table editor', () => {
+  it('shows no error when an older load fails after a newer one succeeded', async () => {
+    // A newer identical request cancels the older one (the screen asks twice in development), and that failure arrives late.
+    api.getTable
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('cancelled')), 80),
+          ),
+      )
+      .mockResolvedValue(table())
+    const editor = (name: string) => (
+      <AgentTableEditor
+        name={name}
+        slug='toy'
+        onChanged={() => {}}
+        onClose={() => {}}
+      />
+    )
+    const view = renderWithProviders(editor('prices'))
+    view.rerender(editor('prices-2'))
+    expect(await screen.findByTestId('cell-0-Code')).toBeTruthy()
+    // the first request fails now: the table must stay
+    await new Promise((r) => setTimeout(r, 160))
+    expect(screen.queryByText('This table could not be loaded.')).toBeNull()
+    expect(screen.getByTestId('cell-0-Code')).toBeTruthy()
+  })
+
+  it('downloads the table on screen as a CSV file named after it', async () => {
+    api.getTable.mockResolvedValue(table())
+    const blobs: Blob[] = []
+    const names: string[] = []
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, {
+        createObjectURL: (b: Blob) => (blobs.push(b), 'blob:x'),
+        revokeObjectURL: () => {},
+      }),
+    )
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        names.push(this.download)
+      })
+    renderWithProviders(
+      <AgentTableEditor
+        name='prices'
+        slug='toy'
+        onChanged={() => {}}
+        onClose={() => {}}
+      />,
+    )
+    await screen.findByTestId('cell-0-Code')
+    fireEvent.click(screen.getByTestId('data-download'))
+    expect(names).toEqual(['prices.csv'])
+    const text = await new Promise<string>((resolve) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result))
+      reader.readAsText(blobs[0])
+    })
+    expect(text).toContain('"Code","Price"')
+    expect(text).toContain('"A1","10.5"')
+    click.mockRestore()
+    vi.unstubAllGlobals()
+  })
+
   it('edits a cell and saves with the ETag that was read, then shows the new revision', async () => {
     api.getTable.mockResolvedValue(table())
     api.saveTable.mockResolvedValue({

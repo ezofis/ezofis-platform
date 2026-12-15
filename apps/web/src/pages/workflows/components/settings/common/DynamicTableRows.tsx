@@ -24,6 +24,7 @@ import {
   DATA_TABLES_KEY,
   isSyncedSource,
 } from '@/pages/settings/components/tables/tableHelpers'
+import { AgentLoading } from './AgentStates'
 
 /** The rows of a Settings table, filled in right on the agent. Columns are changed in Settings. */
 export default function DynamicTableRows({ tableId }: { tableId: string }) {
@@ -56,11 +57,21 @@ export default function DynamicTableRows({ tableId }: { tableId: string }) {
   const model = table.data
   if (table.isError || rows.isError)
     return (
-      <p className='text-12 text-red-10' role='alert'>
-        {t`The rows could not be loaded.`}
-      </p>
+      <div className='flex flex-wrap items-center gap-2' role='alert'>
+        <p className='text-12 text-red-10'>{t`The rows could not be loaded.`}</p>
+        <Button
+          icon='lucide:refresh-cw'
+          label={t`Try again`}
+          size='xs'
+          variant='outline'
+          onClick={() => {
+            void table.refetch()
+            void rows.refetch()
+          }}
+        />
+      </div>
     )
-  if (!model) return <p className='text-11 text-gray-9'>{t`Loading…`}</p>
+  if (!model) return <AgentLoading label={t`Loading the table…`} />
 
   const total = rows.data?.total ?? 0
   const changeRows = (change: (items: DataTableRow[]) => DataTableRow[]) => {

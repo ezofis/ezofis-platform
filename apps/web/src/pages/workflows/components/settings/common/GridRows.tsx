@@ -5,7 +5,7 @@ import IconButton from '@/components/base/button/IconButton'
 import cn from '@/utils/cn'
 
 const ON_HOVER =
-  'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
+  'opacity-60 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100'
 
 /** The small x at the end of a row. */
 export function RowDelete({

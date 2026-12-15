@@ -232,7 +232,9 @@ describe('AgentNodeSettingsPanel with an installed agent (directory form: skills
     fireEvent.click(screen.getByText('Tables'))
     expect(await screen.findByTestId('agent-doc-Guide.pdf')).toBeTruthy()
     expect(
-      (await screen.findByTestId('agent-table-limits')).textContent,
+      // the count sits beside the name button, in the same header row
+      (await screen.findByTestId('agent-table-limits')).parentElement
+        ?.textContent,
     ).toContain('4 rows')
   })
 

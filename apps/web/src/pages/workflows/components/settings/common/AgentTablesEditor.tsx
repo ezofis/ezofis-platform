@@ -1,15 +1,19 @@
 import { useLingui } from '@lingui/react/macro'
+import { useQuery } from '@tanstack/react-query'
 import {
   type ReactNode,
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from 'react'
 import type { AgentDataTable } from '@/api/v6/agentDataTables'
 import { agentDataApi, type DataOverview } from '@/api/v6/agentData'
+import { listDataTables } from '@/api/v6/dataTables'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
+import { DATA_TABLES_KEY } from '@/pages/settings/components/tables/tableHelpers'
 import cn from '@/utils/cn'
 import { type LoadStatus, StatusNote } from './AgentReadOnlySections'
 import { AgentEmpty } from './AgentStates'
@@ -21,6 +25,7 @@ import { type NewField } from './NewFieldGrid'
 import SettingCard from './SettingCard'
 import SettingsSection, { SectionsOpenByDefault } from './SettingsSection'
 import TurnIntoDynamic from './TurnIntoDynamic'
+import useDataTableSummary from './useDataTableSummary'
 
 export interface AgentDynamicTables {
   tables: AgentDataTable[]
@@ -36,6 +41,8 @@ export interface AgentFieldTables {
   groups: string[]
   /** Names a new field table cannot take. */
   taken: string[]
+  /** How many fields each table holds, by group (`''` is the top-level one). */
+  counts?: Record<string, number>
   /** The rows of one table; `''` is the top-level one. */
   sheet: (group: string) => ReactNode
   onCreate: (name: string, rows: NewField[]) => void
@@ -72,19 +79,27 @@ export default function AgentTablesEditor({
   const [failed, setFailed] = useState(false)
   const [openTable, setOpenTable] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const [cardOpen, setCardOpen] = useState(true)
   // The name a new table starts with: a table the agent names but that has no data yet.
   const [newName, setNewName] = useState('')
   const [created, setCreated] = useState('')
   const [kept, setKept] = useState('')
   const [openFields, setOpenFields] = useState<string[]>([])
+  // Lookups whose rows could not be loaded: they cannot be turned into a Dynamic table.
+  const [broken, setBroken] = useState<string[]>([])
   const disabled = Boolean(disabledReason)
 
+  // Only the newest load may set the state (an identical request cancels the one before it).
+  const newest = useRef(0)
   const load = useCallback(async () => {
+    const mine = ++newest.current
     try {
-      setOverview(await agentDataApi.overview(slug))
+      const next = await agentDataApi.overview(slug)
+      if (mine !== newest.current) return
+      setOverview(next)
       setFailed(false)
     } catch {
-      setFailed(true)
+      if (mine === newest.current) setFailed(true)
     }
   }, [slug])
   useEffect(() => {
@@ -95,7 +110,34 @@ export default function AgentTablesEditor({
   // A field table is a table like any other: listed when it has rows.
   const fieldTables = fields?.groups ?? []
   const shared = dynamic?.tables ?? []
+  // What each linked table holds, from the same list the picker uses.
+  const summary = useDataTableSummary()
+  const catalog = useQuery({
+    enabled: shared.length > 0,
+    queryFn: listDataTables,
+    queryKey: DATA_TABLES_KEY,
+  }).data
   const tableCount = tables.length + fieldTables.length + shared.length
+  const fieldCount = (n?: number) =>
+    n === undefined ? undefined : n === 1 ? t`1 field` : t`${n} fields`
+  // On a list row the count is always the last thing on the right; what else matters sits by the name.
+  /** Beside a Lookup's name: its revision, and what needs attention. */
+  const lookupMeta = (tb: {
+    declared: boolean
+    has_draft: boolean
+    revisions?: number
+  }) => {
+    const revision = tb.revisions
+    return [
+      revision ? t`Revision ${revision}` : '',
+      tb.has_draft ? t`draft waiting` : '',
+      !tb.declared ? t`not used by this agent` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }
+  const lookupCount = (rows: null | number) => `${rows ?? ''} ${t`rows`}`
+  const sharedInfo = (id: string) => catalog?.find((x) => x.id === id)
   // A table just created is shown before the list has caught up. Only that one: any other
   // open name that is not in the list was removed.
   const listed =
@@ -140,11 +182,32 @@ export default function AgentTablesEditor({
             <SettingCard
               icon='lucide:table-2'
               iconClassName='text-blue-10'
+              open={cardOpen}
               title={t`Tables`}
               description={
-                fields
-                  ? t`The fields the agent gives back, and lists it can look things up in.`
-                  : t`Lists the agent can look things up in.`
+                // The button shares the description's line: no row of its own, and the header stays a plain title.
+                <span className='flex items-center justify-between gap-3'>
+                  <span className='min-w-0'>
+                    {fields
+                      ? t`The fields the agent gives back, and lists it can look things up in.`
+                      : t`Lists the agent can look things up in.`}
+                  </span>
+                  <Button
+                    className='shrink-0'
+                    data-testid='table-new'
+                    disabled={disabled}
+                    icon='lucide:plus'
+                    label={t`New table`}
+                    size='xs'
+                    onClick={() => {
+                      setNewName('')
+                      setCreating(true)
+                      setOpenTable(null)
+                      // The form is inside the card: open it if it was folded.
+                      setCardOpen(true)
+                    }}
+                  />
+                </span>
               }
               status={
                 !overview
@@ -155,21 +218,8 @@ export default function AgentTablesEditor({
                       ? t`1 table`
                       : t`${tableCount} tables`
               }
+              onOpenChange={setCardOpen}
             >
-              <div className='flex justify-end'>
-                <Button
-                  data-testid='table-new'
-                  disabled={disabled}
-                  icon='lucide:plus'
-                  label={t`New table`}
-                  size='xs'
-                  onClick={() => {
-                    setNewName('')
-                    setCreating(true)
-                    setOpenTable(null)
-                  }}
-                />
-              </div>
               {creating ? (
                 <div className='rounded-lg border border-primary-8 p-3'>
                   <NewAgentTable
@@ -215,6 +265,7 @@ export default function AgentTablesEditor({
                   isOpen={openFields.includes(group)}
                   key={group}
                   name={group || t`Fields`}
+                  note={fieldCount(fields?.counts?.[group])}
                   testId={
                     group ? `agent-fields-table-${group}` : 'agent-fields-table'
                   }
@@ -243,8 +294,27 @@ export default function AgentTablesEditor({
                   isOpen={openTable === tb.name}
                   key={tb.name}
                   name={tb.title ?? tb.name}
-                  note={tb.missing ? t`No longer in Settings` : undefined}
                   testId={`agent-dynamic-table-${tb.name}`}
+                  meta={
+                    tb.missing
+                      ? undefined
+                      : (() => {
+                          const info = sharedInfo(tb.tableId)
+                          return info
+                            ? summary(info, { part: 'detail' })
+                            : undefined
+                        })()
+                  }
+                  note={
+                    tb.missing
+                      ? t`No longer in Settings`
+                      : (() => {
+                          const info = sharedInfo(tb.tableId)
+                          return info
+                            ? summary(info, { part: 'count' })
+                            : undefined
+                        })()
+                  }
                   onToggle={() =>
                     setOpenTable((open) => (open === tb.name ? null : tb.name))
                   }
@@ -297,52 +367,67 @@ export default function AgentTablesEditor({
                     badge={tb.template ? t`Policy` : t`Lookup`}
                     isOpen={openTable === tb.name}
                     key={tb.name}
+                    meta={lookupMeta(tb)}
                     name={tb.name}
+                    note={lookupCount(tb.rows)}
                     testId={`agent-table-${tb.name}`}
-                    note={`${tb.rows ?? ''} ${t`rows`}${
-                      tb.has_draft ? ` · ${t`draft waiting`}` : ''
-                    }${!tb.declared ? ` · ${t`not used by this agent`}` : ''}`}
                     onToggle={() =>
                       setOpenTable((open) =>
                         open === tb.name ? null : tb.name,
                       )
                     }
                   >
-                    <AgentTableEditor
-                      disabled={disabled}
-                      gated={overview?.save.evaluation_gate}
-                      name={tb.name}
-                      slug={slug}
-                      otherTables={tables
-                        .filter((x) => x.name !== tb.name)
-                        .map((x) => x.name)}
-                      onChanged={() => {
-                        void load()
-                        onChanged?.()
-                      }}
-                      onClose={() => setOpenTable(null)}
-                    />
-                    {dynamic ? (
-                      <TurnIntoDynamic
-                        disabled={disabled}
-                        name={tb.name}
-                        slug={slug}
-                        link={(table, reuse) =>
-                          dynamic.link(
-                            table,
-                            tables
-                              .map((x) => x.name)
-                              .filter((x) => !(reuse && x === tb.name)),
-                          )
-                        }
-                        onDone={(note) => {
-                          setKept(note)
-                          setOpenTable(null)
-                          void load()
-                          onChanged?.()
-                        }}
-                      />
-                    ) : null}
+                    {(actions) => (
+                      <>
+                        <AgentTableEditor
+                          actionsSlot={actions}
+                          disabled={disabled}
+                          gated={overview?.save.evaluation_gate}
+                          name={tb.name}
+                          slug={slug}
+                          otherTables={tables
+                            .filter((x) => x.name !== tb.name)
+                            .map((x) => x.name)}
+                          onChanged={() => {
+                            void load()
+                            onChanged?.()
+                          }}
+                          onClose={() => setOpenTable(null)}
+                          onLoadFailed={(failed) =>
+                            setBroken((now) =>
+                              failed
+                                ? now.includes(tb.name)
+                                  ? now
+                                  : [...now, tb.name]
+                                : now.includes(tb.name)
+                                  ? now.filter((x) => x !== tb.name)
+                                  : now,
+                            )
+                          }
+                        />
+                        {dynamic && !broken.includes(tb.name) ? (
+                          <TurnIntoDynamic
+                            disabled={disabled}
+                            name={tb.name}
+                            slug={slug}
+                            link={(table, reuse) =>
+                              dynamic.link(
+                                table,
+                                tables
+                                  .map((x) => x.name)
+                                  .filter((x) => !(reuse && x === tb.name)),
+                              )
+                            }
+                            onDone={(note) => {
+                              setKept(note)
+                              setOpenTable(null)
+                              void load()
+                              onChanged?.()
+                            }}
+                          />
+                        ) : null}
+                      </>
+                    )}
                   </TableItem>
                 ),
               )}
@@ -405,19 +490,25 @@ function TableItem({
   badge,
   children,
   isOpen,
+  meta,
   name,
   note,
   testId,
   onToggle,
 }: {
   badge: string
-  children: ReactNode
+  /** A function gets the spot in the header (beside the count) where the open table puts its own actions. */
+  children: ((actions: HTMLElement | null) => ReactNode) | ReactNode
   isOpen: boolean
+  /** Next to the name: what else matters (revision, source, a draft). */
+  meta?: string
   name: string
+  /** The count, always the last thing at the right. */
   note?: string
   testId: string
   onToggle: () => void
 }) {
+  const [actions, setActions] = useState<HTMLElement | null>(null)
   return (
     <div
       className={cn(
@@ -425,28 +516,41 @@ function TableItem({
         isOpen ? 'border-primary-8' : 'border-gray-3',
       )}
     >
-      <button
-        aria-expanded={isOpen}
-        className='flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left hover:bg-surface-hover'
-        data-testid={testId}
-        type='button'
-        onClick={onToggle}
-      >
-        <Icon
-          className='size-4 shrink-0 text-gray-9'
-          name={isOpen ? 'lucide:chevron-down' : 'lucide:chevron-right'}
-        />
-        <span className='min-w-0 truncate text-13 font-medium text-gray-13'>
-          {name}
+      <div className='flex items-center gap-2 rounded-lg pr-3 hover:bg-surface-hover'>
+        <button
+          aria-expanded={isOpen}
+          className='flex min-w-0 flex-1 items-center gap-2 rounded-lg py-2.5 pl-3 text-left'
+          data-testid={testId}
+          type='button'
+          onClick={onToggle}
+        >
+          <Icon
+            className='size-4 shrink-0 text-gray-9'
+            name={isOpen ? 'lucide:chevron-down' : 'lucide:chevron-right'}
+          />
+          <span className='min-w-0 truncate text-13 font-medium text-gray-13'>
+            {name}
+          </span>
+          <span className='shrink-0 rounded-full bg-primary-3 px-2 py-0.5 text-11 text-primary-11'>
+            {badge}
+          </span>
+          {meta ? (
+            <span className='min-w-0 truncate text-11 text-gray-9'>{meta}</span>
+          ) : null}
+        </button>
+        {isOpen && typeof children === 'function' ? (
+          <span className='mr-1 flex shrink-0 items-center' ref={setActions} />
+        ) : null}
+        <span
+          className='shrink-0 cursor-pointer py-2.5 text-12 text-gray-10'
+          onClick={onToggle}
+        >
+          {note}
         </span>
-        <span className='shrink-0 rounded-full bg-primary-3 px-2 py-0.5 text-11 text-primary-11'>
-          {badge}
-        </span>
-        <span className='ml-auto shrink-0 text-12 text-gray-10'>{note}</span>
-      </button>
+      </div>
       {isOpen ? (
         <div className='animate-in fade-in border-t border-gray-3 p-3'>
-          {children}
+          {typeof children === 'function' ? children(actions) : children}
         </div>
       ) : null}
     </div>

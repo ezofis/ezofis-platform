@@ -12,6 +12,7 @@ import InputSelect from '@/components/base/inputs/InputSelect'
 import {
   DATA_TABLES_KEY,
   isSyncedSource,
+  SOURCE_META,
 } from '@/pages/settings/components/tables/tableHelpers'
 
 /**
@@ -31,7 +32,7 @@ export default function AgentWriteAccess({
   /** Saves the agent's key column; null takes writing away. */
   onSetKey: (key: null | string) => Promise<void>
 }) {
-  const { t } = useLingui()
+  const { i18n, t } = useLingui()
   const client = useQueryClient()
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
@@ -47,9 +48,29 @@ export default function AgentWriteAccess({
     queryFn: () => listAgentWriters(table.tableId),
   })
 
-  if (!model || !manages) return null
+  if (!model) return null
   const type = model.source.type
-  if (isSyncedSource(type) || type === 'SLA') return null
+  // Say why the switch is not there, so nobody looks for it.
+  if (type === 'SLA')
+    return (
+      <p className='text-11 text-gray-9' data-testid='agent-write-reason'>
+        {t`Agents can only read an SLA table. Its rows are the time limit rules of your workflows.`}
+      </p>
+    )
+  if (isSyncedSource(type)) {
+    const source = i18n._(SOURCE_META[type].label)
+    return (
+      <p className='text-11 text-gray-9' data-testid='agent-write-reason'>
+        {t`Agents can only read this table. Its rows come from ${source}, so they are kept in step with it.`}
+      </p>
+    )
+  }
+  if (!manages)
+    return (
+      <p className='text-11 text-gray-9' data-testid='agent-write-reason'>
+        {t`Only someone who manages this table can let an agent add and update its rows.`}
+      </p>
+    )
 
   const allowed = Boolean(writers.data?.includes(slug))
   const on = allowed && Boolean(table.writeKey)
@@ -94,12 +115,19 @@ export default function AgentWriteAccess({
         label={t`Let this agent add and update rows`}
         onChange={(next) => void turn(next)}
       />
+      {!on ? (
+        <p className='text-11 text-gray-9' data-testid='agent-write-reason'>
+          {allowed
+            ? t`The table allows this agent, but no column is chosen to find each row. Tick the box again and pick one.`
+            : t`Off: the agent only reads this table. Turning it on lets the table's manager allow this agent and picks the column that finds each row.`}
+        </p>
+      ) : null}
       {on ? (
         <>
           <InputSelect
             className='max-w-sm'
             disabled={disabled || busy}
-            label={t`Match rows by`}
+            label={t`Key column`}
             options={columns}
             value={columns.find((c) => c.id === table.writeKey) ?? null}
             onChange={(option) => {

@@ -1,7 +1,9 @@
-import type { ClipboardEvent } from 'react'
 import { useLingui } from '@lingui/react/macro'
+import { type ClipboardEvent, useState } from 'react'
 import type { ColumnType } from '@/api/v6/agentData'
+import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
+import Icon from '@/components/base/icon/Icon'
 import cn from '@/utils/cn'
 import {
   duplicateRow,
@@ -40,11 +42,15 @@ interface Props {
   /** When given, the column names and types are edited in the header and columns can be added or removed there. */
   columnTools?: ColumnTools
   disabled?: boolean
+  /** A search text kept by the screen (its box sits in the toolbar). Without it the grid shows its own box. */
+  search?: string
   onChange: (rows: TextRow[]) => void
 }
 
+const isNumeric = (type?: ColumnType) => type === 'number' || type === 'money'
+
 const inputClass =
-  'block w-full min-w-24 rounded-md border border-transparent bg-transparent px-1.5 py-1 text-12 text-gray-12 outline-none focus:border-primary-8 focus:bg-surface disabled:opacity-60'
+  'block w-full min-w-24 rounded-md border border-transparent bg-transparent px-2 py-1.5 text-13 text-gray-12 outline-none focus:border-primary-8 focus:bg-surface disabled:opacity-60'
 
 /** A table you edit like a sheet: type in cells, paste several cells at once, add, duplicate and delete rows. */
 export default function AgentDataGrid({
@@ -55,9 +61,20 @@ export default function AgentDataGrid({
   issues,
   keys,
   rows,
+  search,
   onChange,
 }: Props) {
   const { t } = useLingui()
+  const [query, setQuery] = useState('')
+  const needle = (search ?? query).trim().toLowerCase()
+  const matches = (row: TextRow) =>
+    !needle ||
+    Object.values(row).some((v) =>
+      String(v ?? '')
+        .toLowerCase()
+        .includes(needle),
+    )
+  const hidden = needle ? rows.filter((r) => !matches(r)).length : 0
   const addRow = addLabel ?? t`Add row`
   const { clear, selected, toggle, setAll } = useRowSelection<number>(
     rows.length,
@@ -68,6 +85,15 @@ export default function AgentDataGrid({
     text: t`Text`,
     yes_no: t`Yes / No`,
   }
+  const keyBadge = (
+    <span
+      className='text-10 inline-flex shrink-0 items-center gap-0.5 rounded-full bg-primary-3 px-1.5 py-px font-medium text-primary-11'
+      title={t`Key: the column that is different on every row`}
+    >
+      <Icon className='size-3' name='lucide:key-round' />
+      {t`Key`}
+    </span>
+  )
   const insertRow = (at: number) =>
     onChange([...rows.slice(0, at), emptyRow(columns), ...rows.slice(at)])
 
@@ -104,7 +130,30 @@ export default function AgentDataGrid({
         onClear={clear}
         onDelete={() => onChange(rows.filter((_, i) => !selected.has(i)))}
       />
-      <div className='max-h-96 overflow-auto px-2.5 pb-2.5'>
+      {rows.length > 8 && search === undefined ? (
+        <div className='flex items-center gap-2 px-2.5'>
+          <input
+            aria-label={t`Search rows`}
+            className='w-56 rounded-md border border-gray-4 bg-surface px-2 py-1 text-12 outline-none focus:border-primary-8'
+            data-testid='grid-search'
+            placeholder={t`Search rows`}
+            type='search'
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {needle ? (
+            <span className='text-11 text-gray-10'>
+              {t`Showing ${rows.length - hidden} of ${rows.length} rows`}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+      {needle && search !== undefined ? (
+        <p className='px-2.5 text-11 text-gray-10'>
+          {t`Showing ${rows.length - hidden} of ${rows.length} rows`}
+        </p>
+      ) : null}
+      <div className='max-h-96 [scrollbar-width:thin] [scrollbar-color:var(--gray-6)_transparent] overflow-auto px-2.5 pb-2.5'>
         <table className={GRID_TABLE}>
           <thead className='sticky top-0 z-[3]'>
             <tr className='group/row'>
@@ -143,18 +192,24 @@ export default function AgentDataGrid({
                   key={columnTools ? i : c.name}
                   className={cn(
                     GRID_CELL,
-                    'group/col px-3 py-2 align-middle text-12 font-semibold whitespace-nowrap text-gray-11',
-                    columnTools && 'px-1.5 py-1.5 align-top',
+                    'group/col bg-gray-2 px-3 py-2 align-middle text-12 font-semibold whitespace-nowrap text-gray-11',
+                    columnTools && 'min-w-40 px-1 py-1 align-middle',
+                    keys.includes(c.name) && 'min-w-56',
+                    isNumeric(c.type) && 'text-right',
                   )}
                 >
                   {columnTools ? (
                     <>
-                      <div className='flex items-center gap-0.5'>
+                      <div className='relative flex items-center'>
                         <input
                           aria-label={t`Column ${i + 1} name`}
-                          className={cn(inputClass, 'font-medium')}
                           disabled={disabled}
                           value={c.name}
+                          className={cn(
+                            inputClass,
+                            'py-0 leading-5 font-semibold text-gray-12',
+                            isNumeric(c.type) && 'text-right',
+                          )}
                           onChange={(e) =>
                             columnTools.onRename(i, e.target.value)
                           }
@@ -162,6 +217,7 @@ export default function AgentDataGrid({
                         {columns.length > 1 && !keys.includes(c.name) ? (
                           <IconButton
                             ariaLabel={t`Remove column ${i + 1}`}
+                            className='absolute top-1/2 right-0.5 -translate-y-1/2 bg-gray-2 opacity-0 group-hover/col:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
                             color='gray'
                             disabled={disabled}
                             icon='lucide:x'
@@ -172,21 +228,40 @@ export default function AgentDataGrid({
                           />
                         ) : null}
                       </div>
-                      <select
-                        aria-label={t`Column ${i + 1} type`}
-                        className='rounded-md border border-transparent bg-transparent px-0.5 text-11 font-normal text-gray-10'
-                        disabled={disabled}
-                        value={c.type}
-                        onChange={(e) =>
-                          columnTools.onType(i, e.target.value as ColumnType)
-                        }
+                      <div
+                        className={cn(
+                          'flex items-center gap-1.5 px-1',
+                          isNumeric(c.type) && 'justify-end',
+                        )}
                       >
-                        {(Object.keys(typeNames) as ColumnType[]).map((k) => (
-                          <option key={k} value={k}>
-                            {typeNames[k]}
-                          </option>
-                        ))}
-                      </select>
+                        <span className='relative inline-flex items-center'>
+                          <select
+                            aria-label={t`Column ${i + 1} type`}
+                            className='[field-sizing:content] max-w-full cursor-pointer appearance-none rounded-md border border-transparent bg-transparent py-0 pr-4 pl-1 text-11 leading-4 font-normal text-gray-10 hover:bg-gray-3 focus-visible:border-primary-8'
+                            disabled={disabled}
+                            value={c.type}
+                            onChange={(e) =>
+                              columnTools.onType(
+                                i,
+                                e.target.value as ColumnType,
+                              )
+                            }
+                          >
+                            {(Object.keys(typeNames) as ColumnType[]).map(
+                              (k) => (
+                                <option key={k} value={k}>
+                                  {typeNames[k]}
+                                </option>
+                              ),
+                            )}
+                          </select>
+                          <Icon
+                            className='pointer-events-none absolute right-1 size-3 text-gray-9'
+                            name='lucide:chevron-down'
+                          />
+                        </span>
+                        {keys.includes(c.name) ? keyBadge : null}
+                      </div>
                       <GridInsert
                         axis='column'
                         disabled={disabled}
@@ -202,10 +277,8 @@ export default function AgentDataGrid({
                   ) : (
                     (c.label ?? c.name)
                   )}
-                  {keys.includes(c.name) ? (
-                    <span className='ml-1 text-primary-9' title={t`Key`}>
-                      {t`(key)`}
-                    </span>
+                  {!columnTools && keys.includes(c.name) ? (
+                    <span className='ml-1.5 align-middle'>{keyBadge}</span>
                   ) : null}
                 </th>
               ))}
@@ -226,13 +299,27 @@ export default function AgentDataGrid({
                 </td>
               </tr>
             ) : null}
+            {needle && hidden === rows.length ? (
+              <tr>
+                <td
+                  className={cn(GRID_CELL, 'px-3 py-3 text-12 text-gray-10')}
+                  colSpan={columns.length + 2}
+                >
+                  {t`No row matches “${search ?? query}”.`}
+                </td>
+              </tr>
+            ) : null}
             {rows.map((row, r) => {
+              if (!matches(row)) return null
               const rowIssue = issues.get(`${r + 1}`)
               return (
                 <tr
-                  className={cn('group/row', rowIssue && 'bg-red-2')}
                   data-testid={`grid-row-${r}`}
                   key={r}
+                  className={cn(
+                    'group/row transition-colors',
+                    rowIssue ? 'bg-red-2' : 'hover:bg-gray-2',
+                  )}
                 >
                   <td className={GRID_TICK}>
                     <RowTick
@@ -260,7 +347,7 @@ export default function AgentDataGrid({
                         title={problem}
                         className={cn(
                           GRID_CELL,
-                          'px-1.5 py-1.5 align-middle',
+                          'px-1 py-1 align-middle',
                           problem && 'bg-red-3',
                         )}
                       >
@@ -298,8 +385,7 @@ export default function AgentDataGrid({
                             value={row[c.name] ?? ''}
                             className={cn(
                               inputClass,
-                              (c.type === 'number' || c.type === 'money') &&
-                                'text-right tabular-nums',
+                              isNumeric(c.type) && 'text-right tabular-nums',
                             )}
                             onChange={(e) => setCell(r, c.name, e.target.value)}
                             onPaste={(e) => pasteAt(e, r, ci)}
@@ -316,7 +402,7 @@ export default function AgentDataGrid({
                   >
                     <IconButton
                       ariaLabel={t`Duplicate row ${r + 1}`}
-                      className='opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
+                      className='opacity-40 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100'
                       color='gray'
                       disabled={disabled}
                       icon='lucide:copy'
@@ -337,6 +423,17 @@ export default function AgentDataGrid({
           </tbody>
         </table>
       </div>
+      {disabled || needle ? null : (
+        <Button
+          className='ml-2.5'
+          color='gray'
+          icon='lucide:plus'
+          label={addRow}
+          size='xs'
+          variant='ghost'
+          onClick={() => insertRow(rows.length)}
+        />
+      )}
     </div>
   )
 }

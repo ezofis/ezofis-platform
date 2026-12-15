@@ -11,9 +11,12 @@ interface Props {
   children?: ReactNode
   description?: ReactNode
   iconClassName?: string
+  /** Set to open or close the card from outside (Agents tabs); leave out to let the card keep its own state. */
+  open?: boolean
   /** One short line under the title, e.g. "None yet" or "4 on" (Agents tabs only). */
   status?: ReactNode
   testId?: string
+  onOpenChange?: (open: boolean) => void
 }
 
 /**
@@ -28,13 +31,20 @@ export default function SettingCard({
   description,
   icon,
   iconClassName = 'text-purple-10',
+  open: controlledOpen,
   status,
   testId,
   title,
+  onOpenChange,
 }: Props) {
   const tile = useContext(SectionsBare)
   const section = useContext(InsideFlatSection)
-  const [open, setOpen] = useState(true)
+  const [ownOpen, setOwnOpen] = useState(true)
+  const open = controlledOpen ?? ownOpen
+  const setOpen = (next: boolean) => {
+    setOwnOpen(next)
+    onOpenChange?.(next)
+  }
   if (tile)
     return (
       <div
@@ -46,7 +56,7 @@ export default function SettingCard({
             aria-expanded={open}
             className='group flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-primary-7'
             type='button'
-            onClick={() => setOpen((v) => !v)}
+            onClick={() => setOpen(!open)}
           >
             <span className='flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-3 text-primary-11 transition-colors group-hover:bg-primary-4'>
               <Icon className='size-4' name={icon} />

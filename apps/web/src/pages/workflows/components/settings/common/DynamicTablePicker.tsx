@@ -6,6 +6,7 @@ import type { Option } from '@/types/option'
 import { listDataTables } from '@/api/v6/dataTables'
 import Button from '@/components/base/button/Button'
 import InputSelect from '@/components/base/inputs/InputSelect'
+import useDataTableSummary from './useDataTableSummary'
 
 /** Picks a table of Settings > Tables for the agent to read. */
 export default function DynamicTablePicker({
@@ -26,9 +27,15 @@ export default function DynamicTablePicker({
     queryFn: listDataTables,
     queryKey: ['data-tables'],
   })
+  const summary = useDataTableSummary()
+  // Each choice says what is inside, so tables with similar names can be told apart.
   const options = (tables.data ?? [])
     .filter((x) => !linked.includes(x.id))
-    .map((x): Option => ({ id: x.id, name: x.name }))
+    .map((x): Option => ({
+      description: summary(x, { columns: true }),
+      id: x.id,
+      name: x.name,
+    }))
 
   const add = async () => {
     if (!picked) return
