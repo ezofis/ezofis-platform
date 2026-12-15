@@ -19,6 +19,7 @@ logger = logging.getLogger("orchestrator.agent_builder")
 FAILURE_KINDS = frozenset({
     "model_resolution", "model_timeout", "model_error", "no_tool_support", "unsupported_tool", "output_schema",
     "validators_unavailable", "resource_missing", "bad_input", "round_limit", "no_output", "internal_error", "interrupted", "abandoned",
+    "service_unavailable",
 })
 STATUSES = ("succeeded", "review", "failed")
 

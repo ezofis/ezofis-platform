@@ -3,6 +3,7 @@ import {
   apResultAgentData,
   buildCompareRows,
   buildSections,
+  canRetryAgentStep,
   chipForRun,
   countAttention,
   formatScalar,
@@ -369,5 +370,36 @@ describe('apResultAgentData (generic step with apResult on)', () => {
   it('is null without an AP result row (header-only data stays)', () => {
     expect(apResultAgentData(undefined, header)).toBeNull()
     expect(apResultAgentData({}, header)).toBeNull()
+  })
+})
+
+describe('canRetryAgentStep', () => {
+  const failed = envelope('ftl-qualify.failed')
+  const ok = { canEdit: true, nodeIsCurrent: true, rerunning: false }
+
+  it('is true only for a failed run on the step the request waits at', () => {
+    expect(canRetryAgentStep({ ...ok, run: failed })).toBe(true)
+  })
+
+  it('is false for a run that did not fail', () => {
+    expect(
+      canRetryAgentStep({ ...ok, run: envelope('ftl-qualify.qualify') }),
+    ).toBe(false)
+    expect(
+      canRetryAgentStep({ ...ok, run: envelope('ftl-qualify.running') }),
+    ).toBe(false)
+    expect(canRetryAgentStep({ ...ok, run: undefined })).toBe(false)
+  })
+
+  it('is false when the request moved on, the person cannot edit, or a re-run is going', () => {
+    expect(
+      canRetryAgentStep({ ...ok, nodeIsCurrent: false, run: failed }),
+    ).toBe(false)
+    expect(canRetryAgentStep({ ...ok, canEdit: false, run: failed })).toBe(
+      false,
+    )
+    expect(canRetryAgentStep({ ...ok, rerunning: true, run: failed })).toBe(
+      false,
+    )
   })
 })
