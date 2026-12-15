@@ -31,6 +31,7 @@ const MergedSection = ({
   nodeIsCurrent,
   rawWorkflowData,
   requestData,
+  shownWithCurrent,
   viewOnly,
   workflowId,
   onOpenAttachments,
@@ -45,6 +46,7 @@ const MergedSection = ({
   nodeIsCurrent: boolean
   rawWorkflowData?: unknown
   requestData?: unknown
+  shownWithCurrent: boolean
   viewOnly?: boolean
   workflowId: number | string
   onOpenAttachments?: () => void
@@ -91,6 +93,7 @@ const MergedSection = ({
           rawWorkflowData={rawWorkflowData}
           requestData={requestData}
           run={merged.run}
+          shownWithCurrent={shownWithCurrent}
           viewOnly={viewOnly}
           workflowId={workflowId}
           embedded
@@ -173,6 +176,7 @@ const GenericAgentDetail = ({
           nodeIsCurrent={currentActivity === m.block.id}
           rawWorkflowData={rawWorkflowData}
           requestData={requestData}
+          shownWithCurrent={currentActivity === agentBlock.id}
           viewOnly={viewOnly}
           workflowId={workflowId}
           onOpenAttachments={onOpenAttachments}

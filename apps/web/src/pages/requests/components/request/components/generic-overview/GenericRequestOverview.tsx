@@ -95,9 +95,9 @@ import LeftViewerAttachmentStrip, {
   attachmentKeyOf,
 } from './LeftViewerAttachmentStrip'
 import SplitResizeHandle, {
-  RIGHT_PANE_MAX,
   RIGHT_PANE_DEFAULT,
   RIGHT_PANE_DEFAULT_EMAIL,
+  RIGHT_PANE_MAX,
   useRightPaneWidth,
 } from './SplitResizeHandle'
 import TaskRequirements from './TaskRequirements'
@@ -148,6 +148,11 @@ interface Props {
   rawWorkflowData: any
   rightView: 'overview' | 'history' | 'attachments' | 'comments' | 'subProcess'
   selectedItem: any
+  /**
+   * Agent buttons (Re-run, Retry) only: false while the person may not run agents on this request. Unlike `viewOnly` it stays open while the
+   * request sits on an agent step, because that is when a failed step needs them. Defaults to `viewOnly`.
+   */
+  agentViewOnly?: boolean
   /** True while the attachment list is still being fetched. */
   attachmentsLoading?: boolean
   // Manual User (INTERNAL_ACTOR) task requirements for the current stage,
@@ -399,6 +404,7 @@ const DocumentApprovalSplitLayout = ({
 const FORM_DATA_TAB = 'form_data'
 
 const DocumentFormSplitLayout = ({
+  agentViewOnly,
   attachments,
   attachmentsCount,
   attachmentsLoading = false,
@@ -422,6 +428,7 @@ const DocumentFormSplitLayout = ({
   onFieldChange,
   onFieldsChange,
 }: {
+  agentViewOnly?: boolean
   attachments: AttachmentItem[]
   attachmentsCount?: number
   attachmentsLoading?: boolean
@@ -1044,8 +1051,8 @@ const DocumentFormSplitLayout = ({
 
           <SplitResizeHandle
             containerRef={splitRowRef}
-            rightPct={rightPct}
             defaultPct={defaultRightPct}
+            rightPct={rightPct}
             onChange={setRightPct}
           />
         </>
@@ -1132,7 +1139,7 @@ const DocumentFormSplitLayout = ({
                   requestData={selectedItem}
                   run={genericRuns.runsByActivity[selectedAgentBlock.id]}
                   title={formatAgentDisplayLabel(selectedAgentBlock)}
-                  viewOnly={viewOnly}
+                  viewOnly={agentViewOnly ?? viewOnly}
                   formView={{
                     formModel,
                     hiddenFieldIds,
@@ -1216,6 +1223,7 @@ const DocumentFormSplitLayout = ({
 // uploading a file swaps the whole area for AttachmentSplitView, matching
 // the New Request compose layout.
 const GenericRequestOverview = ({
+  agentViewOnly,
   attachments,
   attachmentsLoading = false,
   checklistChecked = {},
@@ -1970,6 +1978,7 @@ const GenericRequestOverview = ({
             rawWorkflowData?.workflowJson?.settings?.general?.initiateUsing
               ?.type === 'DOCUMENT_FORM' ? (
             <DocumentFormSplitLayout
+              agentViewOnly={agentViewOnly}
               attachments={attachments}
               attachmentsCount={attachments.length}
               attachmentsLoading={attachmentsLoading}
@@ -2163,7 +2172,7 @@ const GenericRequestOverview = ({
                         requestData={selectedItem}
                         run={genericRuns.runsByActivity[selectedAgentBlock.id]}
                         title={formatAgentDisplayLabel(selectedAgentBlock)}
-                        viewOnly={viewOnly}
+                        viewOnly={agentViewOnly ?? viewOnly}
                         formView={{
                           formModel,
                           hiddenFieldIds,
