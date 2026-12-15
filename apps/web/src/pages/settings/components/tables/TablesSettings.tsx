@@ -23,6 +23,7 @@ import MenuItem from '@/components/base/menu/MenuItem'
 import Pagination from '@/components/base/pagination/Pagination'
 import showToast from '@/components/base/toast/showToast'
 import CustomFilter from '@/components/common/CustomFilter'
+import NewBuilderMenu from '@/components/common/NewBuilderMenu'
 import { formatDatetime } from '@/utils/dayjs'
 import SettingsPageHeader from '../SettingsPageHeader'
 import TableCreate from './TableCreate'
@@ -41,7 +42,10 @@ type TableRow = Omit<DataTableListItem, 'sourceType'> & {
   status: 'active' | 'inactive'
 }
 
-type View = { id: string; kind: 'edit' } | { kind: 'create' } | { kind: 'list' }
+type View =
+  | { id: string; kind: 'edit' }
+  | { kind: 'create'; manual?: boolean }
+  | { kind: 'list' }
 
 const DELETED_TABLES_KEY = [...DATA_TABLES_KEY, 'deleted'] as const
 
@@ -58,7 +62,7 @@ export function TablesList({
 }: {
   mode: 'manage' | 'use'
   onBack?: () => void
-  onCreate?: () => void
+  onCreate?: (manual?: boolean) => void
   onEdit?: (id: string) => void
   onOpen?: (id: string) => void
 }) {
@@ -446,15 +450,6 @@ export function TablesList({
               ...(sourceFilter ? { source: sourceFilter } : {}),
               ...(accessFilter ? { access: accessFilter } : {}),
             }}
-            addButton={
-              onCreate
-                ? {
-                    label: t`New Table`,
-                    tooltip: t`New Table`,
-                    onClick: onCreate,
-                  }
-                : undefined
-            }
             filters={[
               {
                 id: 'access',
@@ -473,7 +468,6 @@ export function TablesList({
                     'SLA',
                     'GOOGLE_SHEETS',
                     'ONEDRIVE',
-                    'DROPBOX',
                     'QUICKBOOKS',
                     'SAP_XSUAA',
                   ] as const
@@ -496,6 +490,22 @@ export function TablesList({
                     void deletedQuery.refetch()
                   }}
                 />
+                {onCreate ? (
+                  <NewBuilderMenu
+                    target={
+                      <IconButton
+                        ariaLabel={t`New Table`}
+                        color='primary'
+                        icon='lucide:plus'
+                        size='md'
+                        tooltip={t`New Table`}
+                        variant='solid'
+                      />
+                    }
+                    onAi={() => onCreate()}
+                    onManual={() => onCreate(true)}
+                  />
+                ) : null}
               </>
             }
             onFilterChange={(id, value) => {
@@ -540,7 +550,7 @@ export function TablesList({
                   ? t`Add rows by hand or sync them from a connection, then use them in your forms.`
                   : t`No tables are shared with you yet.`
               }
-              onEmptyPrimaryAction={onCreate}
+              onEmptyPrimaryAction={onCreate ? () => onCreate() : undefined}
               onReload={() => void tablesQuery.refetch()}
             />
           </div>
@@ -592,6 +602,16 @@ export default function TablesSettings({ onBack }: { onBack: () => void }) {
   const [view, setView] = useState<View>({ kind: 'list' })
   const toList = () => setView({ kind: 'list' })
 
+  if (view.kind === 'create' && view.manual) {
+    return (
+      <TableWizard
+        onBackToSettings={onBack}
+        onCancel={toList}
+        onSaved={toList}
+      />
+    )
+  }
+
   if (view.kind === 'create') {
     return (
       <TableCreate
@@ -617,7 +637,7 @@ export default function TablesSettings({ onBack }: { onBack: () => void }) {
     <TablesList
       mode='manage'
       onBack={onBack}
-      onCreate={() => setView({ kind: 'create' })}
+      onCreate={(manual) => setView({ kind: 'create', manual })}
       onEdit={(id) => setView({ id, kind: 'edit' })}
     />
   )

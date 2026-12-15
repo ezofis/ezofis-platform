@@ -17,9 +17,8 @@ import { getActiveWizardDraft, saveWizardDraft } from '@/api/v6/wizardDrafts'
 import GoogleDriveLogo from '@/assets/brands/googledrive.svg'
 import OneDriveLogo from '@/assets/brands/onedrive.svg'
 import Button from '@/components/base/button/Button'
-import IconButton from '@/components/base/button/IconButton'
+import HelpHint from '@/components/base/HelpHint'
 import Icon from '@/components/base/icon/Icon'
-import InfoCard from '@/components/base/InfoCard'
 import InputCheckbox from '@/components/base/inputs/InputCheckbox'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputText from '@/components/base/inputs/InputText'
@@ -40,16 +39,13 @@ import {
   shortenFolderName,
 } from '@/services/ai/folderConfig'
 import cn from '@/utils/cn'
+import { profileSummary, suggestFolders } from '../../helpers/folderSuggestions'
 import {
   buildFolderDraftJson,
   folderStepFromDraft,
   folderStepKey,
   hydrateFolderFromDraft,
 } from '../../helpers/wizardDraftState'
-import {
-  profileSummary,
-  suggestFolders,
-} from '../../helpers/folderSuggestions'
 import useSettingsTopbar from '../../hooks/useSettingsTopbar'
 import {
   BuilderTimelineStep,
@@ -258,13 +254,13 @@ function stripEditableIds(fields: EditableField[]): FolderConfigField[] {
 function SuggestionChipRow({
   chips,
   disabled,
-  onSelect,
   selectedValue,
+  onSelect,
 }: {
   chips: ChipOption[]
   disabled?: boolean
-  onSelect: (value: string) => void
   selectedValue?: string
+  onSelect: (value: string) => void
 }) {
   const { t } = useLingui()
   const [expanded, setExpanded] = useState(false)
@@ -278,30 +274,27 @@ function SuggestionChipRow({
       {visibleChips.map((chip) => {
         const isSelected = Boolean(
           selectedValue &&
-            (chip.value.toLowerCase() === selectedValue.toLowerCase() ||
-              chip.label.toLowerCase() === selectedValue.toLowerCase()),
+          (chip.value.toLowerCase() === selectedValue.toLowerCase() ||
+            chip.label.toLowerCase() === selectedValue.toLowerCase()),
         )
         return (
           <button
+            disabled={disabled}
+            key={chip.value}
+            type='button'
             className={cn(
               'inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-[12px] font-semibold whitespace-nowrap transition disabled:opacity-50',
               isSelected
                 ? 'border-2 border-primary-9 bg-primary-1 text-primary-9 shadow-xs'
                 : 'border border-primary-4 bg-surface text-primary-11 hover:border-primary-9 hover:bg-primary-2 hover:text-primary-9',
             )}
-            disabled={disabled}
-            key={chip.value}
-            type='button'
             onClick={() => onSelect(chip.value)}
           >
             {chip.logo ? (
               <img alt='' className='size-3.5 object-contain' src={chip.logo} />
             ) : null}
             {chip.icon ? (
-              <Icon
-                className='size-3.5 text-primary-9'
-                name={chip.icon}
-              />
+              <Icon className='size-3.5 text-primary-9' name={chip.icon} />
             ) : null}
             {isSelected ? (
               <Check className='size-3.5 stroke-[3] text-primary-9' />
@@ -451,21 +444,23 @@ type EditFieldForm = {
 
 function FieldsEditor({
   fields,
+  hasToggledRequired: _hasToggledRequired = false,
   onChange,
   onUserToggledRequired,
-  hasToggledRequired: _hasToggledRequired = false,
 }: {
   fields: EditableField[]
+  hasToggledRequired?: boolean
   onChange: (fields: EditableField[]) => void
   onUserToggledRequired?: () => void
-  hasToggledRequired?: boolean
 }) {
   const { t } = useLingui()
   const [newFieldName, setNewFieldName] = useState('')
   const [newDataType, setNewDataType] = useState('SHORT_TEXT')
   const [newIsMandatory, setNewIsMandatory] = useState(false)
   const [newIsFolder, setNewIsFolder] = useState(false)
-  const [newFieldSettings, setNewFieldSettings] = useState<Record<string, any>>({})
+  const [newFieldSettings, setNewFieldSettings] = useState<Record<string, any>>(
+    {},
+  )
   const [isAddingField, setIsAddingField] = useState(false)
 
   const [editingFieldId, setEditingFieldId] = useState<string | null>(null)
@@ -585,9 +580,7 @@ function FieldsEditor({
         (field.includeInFolderStructure ? 'folder' : 'document'),
       id: field.id,
       includeInFolderStructure: Boolean(field.includeInFolderStructure),
-      isMandatory: Boolean(
-        field.includeInFolderStructure || field.isMandatory,
-      ),
+      isMandatory: Boolean(field.includeInFolderStructure || field.isMandatory),
       settings: field.settings ? { ...field.settings } : {},
     })
   }
@@ -680,10 +673,10 @@ function FieldsEditor({
           <div className='grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_180px]'>
             <div>
               <InputText
-                autoFocus
                 label={t`Field Name`}
                 placeholder={t`e.g. Cost Center`}
                 value={editForm.fieldName}
+                autoFocus
                 onChange={(val) =>
                   setEditForm((prev) =>
                     prev ? { ...prev, fieldName: val } : null,
@@ -705,8 +698,8 @@ function FieldsEditor({
                 label={t`Type`}
                 options={fieldTypeOptions}
                 searchPlaceholder={t`Search type`}
-                searchable
                 width='target'
+                searchable
                 value={
                   fieldTypeOptions.find(
                     (opt) => opt.id === editForm.dataType,
@@ -786,10 +779,10 @@ function FieldsEditor({
 
               <label className='flex cursor-pointer items-center gap-2 text-13 font-medium text-gray-12'>
                 <InputCheckbox
+                  disabled={editForm.includeInFolderStructure}
                   checked={
                     editForm.includeInFolderStructure || editForm.isMandatory
                   }
-                  disabled={editForm.includeInFolderStructure}
                   onChange={(checked) => {
                     setEditForm((prev) =>
                       prev ? { ...prev, isMandatory: Boolean(checked) } : null,
@@ -802,16 +795,16 @@ function FieldsEditor({
 
             <div className='flex items-center gap-2'>
               <Button
+                label={t`Cancel`}
                 size='sm'
                 variant='ghost'
-                label={t`Cancel`}
                 onClick={cancelEditingField}
               />
               <Button
                 color='primary'
-                size='sm'
                 icon='lucide:check'
                 label={t`Save Field`}
+                size='sm'
                 onClick={saveEditingField}
               />
             </div>
@@ -825,8 +818,8 @@ function FieldsEditor({
     if (!isAddingField) {
       return (
         <button
-          type='button'
           className='flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-gray-4 bg-gray-1/60 py-2.5 text-13 font-medium text-gray-11 transition hover:border-primary-6 hover:bg-primary-1/30 hover:text-primary-11'
+          type='button'
           onClick={() => {
             setIsAddingField(true)
             cancelEditingField()
@@ -865,10 +858,10 @@ function FieldsEditor({
           <div className='grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_180px]'>
             <div>
               <InputText
-                autoFocus
                 label={t`Field Name`}
                 placeholder={t`e.g. Cost Center`}
                 value={newFieldName}
+                autoFocus
                 onChange={setNewFieldName}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
@@ -886,8 +879,8 @@ function FieldsEditor({
                 label={t`Type`}
                 options={fieldTypeOptions}
                 searchPlaceholder={t`Search type`}
-                searchable
                 width='target'
+                searchable
                 value={
                   fieldTypeOptions.find((opt) => opt.id === newDataType) ||
                   fieldTypeOptions[0]
@@ -962,16 +955,16 @@ function FieldsEditor({
 
             <div className='flex items-center gap-2'>
               <Button
+                label={t`Cancel`}
                 size='sm'
                 variant='ghost'
-                label={t`Cancel`}
                 onClick={() => setIsAddingField(false)}
               />
               <Button
                 color='primary'
-                size='sm'
                 icon='lucide:plus'
                 label={t`Add Field`}
+                size='sm'
                 onClick={addField}
               />
             </div>
@@ -1033,7 +1026,7 @@ function FieldsEditor({
             trailing={
               <div className='ml-auto flex shrink-0 items-center gap-1.5'>
                 {/* Type Badge */}
-                <span className='rounded bg-gray-2 px-1.5 py-0.5 text-[11px] font-medium text-gray-10 select-none whitespace-nowrap'>
+                <span className='rounded bg-gray-2 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-gray-10 select-none'>
                   {formatDataTypeLabel(field.dataType)}
                 </span>
 
@@ -1077,6 +1070,7 @@ function FieldsEditor({
 
             {/* Folder vs Document Icon Indicator */}
             <Tooltip
+              position='top'
               content={
                 field.includeInFolderStructure
                   ? isLastFolder
@@ -1084,7 +1078,6 @@ function FieldsEditor({
                     : t`Folder hierarchy field`
                   : t`Document field`
               }
-              position='top'
             >
               <div
                 className={cn(
@@ -1101,8 +1094,8 @@ function FieldsEditor({
             <div className='flex min-w-0 items-center gap-1'>
               <button
                 className='truncate text-left text-13 font-semibold text-gray-12 transition-colors hover:text-primary-10'
-                type='button'
                 title={t`Click to edit field`}
+                type='button'
                 onClick={() => startEditingField(field)}
               >
                 {field.fieldName || t`Untitled`}
@@ -1110,6 +1103,7 @@ function FieldsEditor({
 
               {isMandatory ? (
                 <Tooltip
+                  position='top'
                   content={
                     field.includeInFolderStructure
                       ? isLastFolder
@@ -1117,7 +1111,6 @@ function FieldsEditor({
                         : t`Required for folder hierarchy`
                       : t`Required field`
                   }
-                  position='top'
                 >
                   <span
                     aria-label={t`Required`}
@@ -1227,10 +1220,6 @@ export default function AiFolderBuilder({
   const persistReadyRef = useRef(false)
   const skipNextPersistRef = useRef(false)
 
-  const handleBack = useCallback(() => {
-    onBack()
-  }, [onBack])
-
   const breadcrumbConfig = useMemo(
     () => ({
       items: [
@@ -1269,7 +1258,10 @@ export default function AiFolderBuilder({
               {t`Define metadata fields used for search, filtering, and folder structure.`}
             </span>
             <div className='flex items-center gap-1.5 text-[11px] text-gray-9'>
-              <Icon className='size-3 shrink-0 text-gray-8' name='lucide:info' />
+              <Icon
+                className='size-3 shrink-0 text-gray-8'
+                name='lucide:info'
+              />
               <span>
                 {t`Fields marked with an asterisk (*) are mandatory. Edit a field to configure mandatory or folder hierarchy.`}
               </span>
@@ -1625,7 +1617,14 @@ export default function AiFolderBuilder({
       done.add(5)
     }
     return done
-  }, [activeStep, maxReachedStep, draft, editableFields.length, hasReachedReview, phase])
+  }, [
+    activeStep,
+    maxReachedStep,
+    draft,
+    editableFields.length,
+    hasReachedReview,
+    phase,
+  ])
 
   const unlockedStep =
     hasReachedReview || phase === 'ready'
@@ -2383,7 +2382,10 @@ export default function AiFolderBuilder({
                       className='mt-1.5 inline-flex shrink-0 text-primary-9'
                       title={t`Generated by AI`}
                     >
-                      <AiBrandIcon className='size-3.5 shrink-0' variant='outline-purple' />
+                      <AiBrandIcon
+                        className='size-3.5 shrink-0'
+                        variant='outline-purple'
+                      />
                     </span>
                   ) : null}
                 </div>
@@ -2445,7 +2447,12 @@ export default function AiFolderBuilder({
         {phase === 'fields_ready' && !typingId && !isSending ? (
           <div className='space-y-3'>
             {/* Live summary line */}
-            <div className={cn('flex items-center justify-between text-[12px] font-medium text-gray-10', iconGutter)}>
+            <div
+              className={cn(
+                'flex items-center justify-between text-[12px] font-medium text-gray-10',
+                iconGutter,
+              )}
+            >
               <span>
                 {t`${editableFields.filter((f) => f.isMandatory || f.includeInFolderStructure).length} of ${editableFields.length} fields required`}
               </span>
@@ -2660,13 +2667,13 @@ export default function AiFolderBuilder({
             ) : null}
           </div>
           <Button
+            className='bg-transparent'
             color='gray'
             icon='lucide:pencil'
+            iconClass='size-3'
             label={t`Edit`}
             size='xs'
             variant='subtle'
-            className='bg-transparent'
-            iconClass='size-3'
             onClick={() => editFromReview(1)}
           />
         </div>
@@ -2735,13 +2742,13 @@ export default function AiFolderBuilder({
             </div>
           </div>
           <Button
+            className='bg-transparent'
             color='gray'
             icon='lucide:pencil'
+            iconClass='size-3'
             label={t`Edit`}
             size='xs'
-               iconClass='size-3'
             variant='subtle'
-             className='bg-transparent'
             onClick={() => editFromReview(2)}
           />
         </div>
@@ -2759,8 +2766,8 @@ export default function AiFolderBuilder({
               </p>
             </div>
             <Button
+              className='bg-transparent'
               color='gray'
-               className='bg-transparent'
               icon='lucide:pencil'
               size='xs'
               variant='subtle'
@@ -2779,9 +2786,9 @@ export default function AiFolderBuilder({
               </p>
             </div>
             <Button
+              className='bg-transparent'
               color='gray'
               icon='lucide:pencil'
-               className='bg-transparent'
               size='xs'
               variant='subtle'
               onClick={() => editFromReview(4)}
@@ -2801,8 +2808,8 @@ export default function AiFolderBuilder({
               </p>
             </div>
             <Button
+              className='bg-transparent'
               color='gray'
-               className='bg-transparent'
               icon='lucide:pencil'
               size='xs'
               variant='subtle'
@@ -2849,7 +2856,10 @@ export default function AiFolderBuilder({
               className='mt-0.5 inline-flex shrink-0 text-primary-9'
               title={t`Generated by AI`}
             >
-              <AiBrandIcon className='size-3.5 shrink-0' variant='outline-purple' />
+              <AiBrandIcon
+                className='size-3.5 shrink-0'
+                variant='outline-purple'
+              />
             </span>
           ) : null}
         </div>
@@ -2878,27 +2888,14 @@ export default function AiFolderBuilder({
     6: renderReviewStepBody(),
   }
 
+  // The page guide for the stage being worked on (Review once ready).
+  const folderGuideStep =
+    phase === 'ready' && !editingFromReview ? 6 : activeStep
+  const folderGuide = AI_FOLDER_BUILDER_GUIDES[folderGuideStep]
+
   return (
     <div className='flex h-full min-h-0 flex-col bg-[var(--gray-1)]'>
-      <div className='flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-default)] bg-surface px-4 py-3'>
-        <div className='flex min-w-0 items-center gap-2'>
-          <IconButton
-            ariaLabel={t`Back`}
-            color='gray'
-            icon='lucide:arrow-left'
-            size='md'
-            variant='ghost'
-            onClick={handleBack}
-          />
-          <div className='min-w-0'>
-            <h1 className='mb-0.5 truncate text-15 font-semibold text-[var(--gray-13)]'>
-              {t`AI Folder Builder`}
-            </h1>
-            <p className='truncate text-12 text-[var(--gray-9)]'>
-              {t`Complete each stage, then continue`}
-            </p>
-          </div>
-        </div>
+      <div className='flex shrink-0 items-center justify-end gap-3 border-b border-[var(--border-default)] bg-surface px-4 py-2'>
         <Button
           color='primary'
           disabled={!canApply || isSavingFolder}
@@ -2910,21 +2907,6 @@ export default function AiFolderBuilder({
 
       <div className='min-h-0 flex-1 overflow-y-auto' ref={listRef}>
         <div className='mx-auto flex w-full max-w-[720px] flex-col px-4 py-8 sm:px-6'>
-          {/* Page guide for the stage being worked on (Review once ready). */}
-          {(() => {
-            const guideStep =
-              phase === 'ready' && !editingFromReview ? 6 : activeStep
-            const guide = AI_FOLDER_BUILDER_GUIDES[guideStep]
-            return guide ? (
-              <InfoCard
-                className='mb-5'
-                description={i18n._(guide.description)}
-                key={guideStep}
-                title={i18n._(guide.title)}
-                showVideo
-              />
-            ) : null
-          })()}
           {phase === 'ready' && !editingFromReview ? (
             <div className='mb-4 flex items-center justify-between rounded-[12px] border border-primary-4 bg-primary-1/30 px-4 py-2.5'>
               <div className='flex items-center gap-2'>
@@ -3007,6 +2989,16 @@ export default function AiFolderBuilder({
                   stepId={item.id}
                   title={item.title}
                   topConnectorState={topConnectorState}
+                  headerAction={
+                    item.id === folderGuideStep && folderGuide ? (
+                      <HelpHint
+                        description={i18n._(folderGuide.description)}
+                        key={folderGuideStep}
+                        placement='title'
+                        title={i18n._(folderGuide.title)}
+                      />
+                    ) : undefined
+                  }
                   summary={
                     isMinimized
                       ? compactSummaries[item.id]
@@ -3019,7 +3011,9 @@ export default function AiFolderBuilder({
                 >
                   {item.id === 6 && phase === 'ready'
                     ? renderReviewStepBody()
-                    : status === 'active' || isEditingThis || activeStep === item.id
+                    : status === 'active' ||
+                        isEditingThis ||
+                        activeStep === item.id
                       ? renderActiveStepBody(item.id)
                       : null}
                 </BuilderTimelineStep>

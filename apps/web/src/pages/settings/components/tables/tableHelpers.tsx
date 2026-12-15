@@ -83,6 +83,12 @@ export const PROVIDER_ICONS: Record<string, string> = {
   TEAMS: 'logos:microsoft-teams',
 }
 
+/** A missing value reads as a hint (blue), not a failure (red). */
+export const INFO_HINT_CLASSNAMES = {
+  error: 'text-blue-11',
+  input: 'data-[error]:border-blue-7 data-[error]:ring-blue-5',
+}
+
 export const COLUMN_TYPE_OPTIONS: Array<{
   description: ReturnType<typeof msg>
   icon: string

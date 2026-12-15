@@ -3,7 +3,7 @@ import { useLingui } from '@lingui/react/macro'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PageGuide } from '@/constants/pageGuides'
 import Button from '@/components/base/button/Button'
-import InfoCard from '@/components/base/InfoCard'
+import HelpHint from '@/components/base/HelpHint'
 import Stepper from '@/components/base/Stepper'
 import { resolveHelpVideoUrl } from '@/constants/helpVideos'
 import useLeaveGuardStore, { useLeaveGuard } from '@/stores/useLeaveGuardStore'
@@ -349,13 +349,14 @@ export default function SettingsWizardLayout({
               )}
             >
               {activeGuide && !hideGuide ? (
-                <InfoCard
+                <HelpHint
+                  className='-mb-6 md:-mb-7'
                   description={activeGuide.description}
                   key={activeStep}
+                  placement='step'
                   resolveVideoUrl={resolveHelpVideoUrl}
                   title={activeGuide.title}
                   videoUrl={steps[activeStep]?.videoUrl}
-                  showVideo
                 />
               ) : null}
               <div className='flex flex-col gap-6 md:gap-7'>{children}</div>

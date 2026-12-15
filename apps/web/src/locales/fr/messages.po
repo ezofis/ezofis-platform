@@ -32814,43 +32814,51 @@ msgstr ""
 msgid "The document could not be removed."
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/RouteReviewCard.tsx:124
-msgid "Choose the buttons the reviewer sees in each case."
-msgstr ""
-
-#: src/pages/workflows/components/settings/manual-user/RouteReviewCard.tsx:168
+#: src/pages/workflows/components/settings/manual-user/RouteReviewSwitches.tsx
 msgid "Keep at least one button for this case."
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/RouteReviewCard.tsx:126
-msgid "Review by how the request arrived"
+#: src/pages/workflows/components/settings/manual-user/RouteReviewSwitches.tsx
+msgid "Show this button"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/RouteReviewCard.tsx:154
-msgid "Show"
-msgstr ""
-
-#: src/pages/workflows/components/settings/manual-user/RouteReviewCard.tsx:130
-msgid "Show all"
-msgstr ""
-
-#: src/pages/workflows/components/settings/manual-user/RouteReviewCard.tsx:114
+#: src/pages/workflows/components/settings/manual-user/RouteReviewSwitches.tsx
 msgid "When {who} cannot finish"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/RouteReviewCard.tsx:85
+#: src/pages/workflows/components/settings/manual-user/RouteReviewSwitches.tsx
 msgid "When {who} clicks {what}"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/RouteReviewCard.tsx:89
-#: src/pages/workflows/components/settings/manual-user/RouteReviewCard.tsx:116
+#: src/pages/workflows/components/settings/manual-user/RouteReviewSwitches.tsx
+#: src/pages/workflows/components/settings/manual-user/RouteReviewSwitches.tsx
 msgid "When {who} ends with {what}"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/RouteReviewCard.tsx:109
+#: src/pages/workflows/components/settings/manual-user/RouteReviewSwitches.tsx
 msgid "When {who} finds {found}"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/RouteReviewCard.tsx:102
+#: src/pages/workflows/components/settings/manual-user/RouteReviewSwitches.tsx
 msgid "When {who} finds {found}, or cannot finish"
+msgstr ""
+
+#: src/components/common/NewBuilderMenu.tsx
+msgid "Manual builder"
+msgstr ""
+
+#: src/components/common/NewBuilderMenu.tsx
+msgid "AI builder"
+msgstr ""
+
+#: src/components/base/HelpHint.tsx
+msgid "Show help"
+msgstr ""
+
+#: src/constants/pageGuides.ts
+msgid "Describe your table"
+msgstr ""
+
+#: src/constants/pageGuides.ts
+msgid "Describe the table in plain words, such as what it tracks and the columns it needs, or pick a sample prompt. You can also attach a file or connect a source. AI drafts the table, which you can edit before saving."
 msgstr ""

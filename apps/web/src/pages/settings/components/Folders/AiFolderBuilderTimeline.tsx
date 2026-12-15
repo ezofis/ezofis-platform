@@ -16,6 +16,7 @@ export function BuilderTimelineStep({
   bottomConnectorState,
   children,
   description,
+  headerAction,
   minimized = false,
   showTopConnector,
   status,
@@ -28,6 +29,8 @@ export function BuilderTimelineStep({
   bottomConnectorState: TimelineConnectorState
   children?: ReactNode
   description: ReactNode
+  /** Shown at the right end of the header row (for example the help icon). */
+  headerAction?: ReactNode
   minimized?: boolean
   showTopConnector?: boolean
   status: TimelineStepStatus
@@ -42,9 +45,7 @@ export function BuilderTimelineStep({
   const isCompleted = status === 'completed'
   const showBody = Boolean((isCompleted && summary) || (isActive && children))
   const hasBottomConnector = bottomConnectorState !== 'hidden'
-  const isClickable = Boolean(
-    onSelectStep && (isCompleted || !isActive),
-  )
+  const isClickable = Boolean(onSelectStep && (isCompleted || !isActive))
 
   if (minimized) {
     return (
@@ -215,6 +216,15 @@ export function BuilderTimelineStep({
               )}
             </div>
 
+            {headerAction && isActive && !isCompleted ? (
+              <div
+                className='ml-3 shrink-0'
+                onClick={(e) => e.stopPropagation()}
+              >
+                {headerAction}
+              </div>
+            ) : null}
+
             {isCompleted && onSelectStep ? (
               <button
                 className='inline-flex items-center gap-1.5 rounded-lg border border-primary-4 bg-surface px-3 py-1.5 text-[12px] font-semibold text-primary-9 shadow-2xs transition-colors hover:border-primary-6 hover:bg-primary-3'
@@ -300,7 +310,7 @@ function StepCircle({
             ? 'border border-green-6 bg-green-6 text-white shadow-xs'
             : isActive
               ? 'bg-primary-9 text-white shadow-[0_0_0_4px_rgba(106,76,240,0.25)]'
-              : 'bg-surface border border-primary-4 text-primary-9',
+              : 'border border-primary-4 bg-surface text-primary-9',
         )}
       >
         {isCompleted ? (

@@ -4,6 +4,11 @@ import { useEffect, useId, useRef, useState } from 'react'
 import Icon from '@/components/base/icon/Icon'
 import Modal from '@/components/base/Modal'
 import cn from '@/utils/cn'
+import {
+  DEFAULT_INFO_VIDEO_URL,
+  embedSrc,
+  isEmbedVideo,
+} from '@/utils/infoVideo'
 
 export type InfoCardSize = 'sm' | 'md'
 
@@ -109,22 +114,6 @@ const SIZE_CONFIG: Record<
     title: 'text-13 font-semibold leading-snug',
     videoButton: 'size-7 [&_svg]:size-3.5',
   },
-}
-
-const DEFAULT_INFO_VIDEO_URL =
-  'https://app.supademo.com/embed/clxbirpmz0rgat2oea5devc2m'
-
-const isEmbedVideo = (url: string) =>
-  /youtube\.com|youtu\.be|vimeo\.com|supademo\.com|\/embed\//i.test(url)
-
-const embedSrc = (url: string) => {
-  const youtube = url.match(
-    /(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([\w-]{6,})/i,
-  )
-  if (youtube?.[1]) return `https://www.youtube.com/embed/${youtube[1]}`
-  const vimeo = url.match(/vimeo\.com\/(\d+)/i)
-  if (vimeo?.[1]) return `https://player.vimeo.com/video/${vimeo[1]}`
-  return url
 }
 
 export default function InfoCard({

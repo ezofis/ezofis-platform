@@ -44,6 +44,7 @@ const Stepper = ({
   return (
     <Base
       active={active}
+      data-wizard-stepper
       orientation={orientation}
       size='xs'
       classNames={{
