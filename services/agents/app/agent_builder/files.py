@@ -22,6 +22,7 @@ import contextvars
 import logging
 import posixpath
 import re
+import time
 from typing import Any, Callable, Optional
 
 from fastapi import HTTPException
@@ -155,12 +156,18 @@ class RunFiles:
 
     async def warm(self, files: list[dict[str, Any]]) -> None:
         """Read every blob of ``files`` off the event loop so the (synchronous) text-layer tools find them in memory."""
+        start, count, failed = time.perf_counter(), 0, 0
         for f in files:
             if f.get("blob_path"):
+                count += 1
                 try:
                     await asyncio.to_thread(self.fetch, f["blob_path"])
                 except BlobProblem:
-                    pass  # recorded in the memo; shown as an unreadable document
+                    failed += 1  # recorded in the memo; shown as an unreadable document
+        if count:
+            logger.info("agent_run_files_fetched", extra={
+                "tenant_id": self.tenant_id, "files": count, "failed": failed, "ms": round((time.perf_counter() - start) * 1000, 1),
+                "bytes": sum(len(v) for v in self._memo.values() if isinstance(v, (bytes, bytearray)))})
 
 
 current_run_files: contextvars.ContextVar[Optional[RunFiles]] = contextvars.ContextVar("agent_builder_run_files", default=None)

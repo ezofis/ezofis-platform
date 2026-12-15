@@ -20,18 +20,22 @@ content hash (``PrepCache``), so a second call for the same bytes parses nothing
 from __future__ import annotations
 
 import base64
+import contextvars
 import email
 import email.message
 import email.policy
 import hashlib
 import html
 import io
+import logging
 import os
 import re
 import threading
+import time
 from collections import OrderedDict
+from contextlib import contextmanager
 from html.parser import HTMLParser
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
 from app.agent_builder.docprep import formfields, tables
 from app.agent_builder.docprep.ocr import OcrFailed, OcrReader, current_ocr
@@ -57,6 +61,28 @@ PREPARED_BY_OCR = "docprep.textlayer (text layer, OCR for images and scanned pag
 
 
 # ------------------------------------------------------------------ cache
+logger = logging.getLogger("orchestrator.agent_builder")
+
+# Time spent per step while one file is read: {"text_ms", "fields_ms", "tables_ms", "ocr_ms"} and how often each ran ("*_calls"). Set by
+# _cached_read around one read and logged with it (agent_document_prepared); None when nobody is timing.
+_timings: contextvars.ContextVar[Optional[dict[str, float]]] = contextvars.ContextVar("docprep_timings", default=None)
+
+
+@contextmanager
+def _step(name: str) -> Iterator[None]:
+    """Adds the time of the block to ``<name>_ms`` of the current file's timings (nothing when no file is being timed)."""
+    t = _timings.get()
+    if t is None:
+        yield
+        return
+    start = time.perf_counter()
+    try:
+        yield
+    finally:
+        t[f"{name}_ms"] = t.get(f"{name}_ms", 0.0) + (time.perf_counter() - start) * 1000
+        t[f"{name}_calls"] = t.get(f"{name}_calls", 0) + 1
+
+
 class PrepCache:
     """Small LRU keyed by content hash. ``parses`` counts real parses (tests and the cost report use it)."""
 
@@ -238,9 +264,11 @@ def read_pdf(data: bytes, name: str, source: str, ocr: Optional[OcrReader] = Non
             for i, page in enumerate(doc, start=1):
                 if i > MAX_PAGES:
                     break
-                text = page.get_text("text")
+                with _step("text"):
+                    text = page.get_text("text")
                 try:
-                    page_fields = formfields.page_fields(page, i)
+                    with _step("fields"):
+                        page_fields = formfields.page_fields(page, i)
                 except Exception:  # noqa: BLE001 - form fields are optional
                     page_fields = []
                 if page_fields:  # the answers live in the widgets, not in the printed text: put them next to it
@@ -248,7 +276,8 @@ def read_pdf(data: bytes, name: str, source: str, ocr: Optional[OcrReader] = Non
                     text = text.rstrip() + "\n\n" + formfields.render_page_block(page_fields)
                 pages.append(text)
                 if len(text.strip()) >= MIN_USABLE_PAGE_CHARS:
-                    page_tables[i] = tables.page_tables_block(page)
+                    with _step("tables"):
+                        page_tables[i] = tables.page_tables_block(page)
                 if ocr is not None and len(text.strip()) < MIN_USABLE_PAGE_CHARS and _page_has_images(page):
                     if len(scans) < ocr.max_pages:
                         scans[i] = _single_page_pdf(doc, i - 1)
@@ -268,7 +297,8 @@ def read_pdf(data: bytes, name: str, source: str, ocr: Optional[OcrReader] = Non
         return _fail(name, source, "pdf", "unreadable", "unreadable_pdf", err)
     ocr_pages, ocr_failed = ([], 0)
     if ocr is not None and scans and not err:  # after a fallback parse the page list is not PyMuPDF's: no OCR on it
-        ocr_pages, ocr_failed = _ocr_pdf_pages(pages, scans, ocr, name)
+        with _step("ocr"):
+            ocr_pages, ocr_failed = _ocr_pdf_pages(pages, scans, ocr, name)
     usable = [i for i, t in enumerate(pages, start=1) if len(t.strip()) >= MIN_USABLE_PAGE_CHARS]
     if not usable:
         if scans and ocr_failed:
@@ -365,7 +395,8 @@ def read_image(data: bytes, name: str, source: str, content_type: str = "", ocr:
     if ocr is None:
         return _fail(name, source, "image", "needs_ocr", "image_file", "image file; the platform OCR agent is required to read it")
     try:
-        text = ocr.read(data, name, content_type)
+        with _step("ocr"):
+            text = ocr.read(data, name, content_type)
     except OcrFailed as exc:
         return _fail(name, source, "image", "needs_ocr", "ocr_failed", f"image file; {exc}")
     if len(text) < MIN_USABLE_PAGE_CHARS:
@@ -374,23 +405,43 @@ def read_image(data: bytes, name: str, source: str, content_type: str = "", ocr:
                ocr_pages=[1], text_source="ocr", warnings=["read by OCR; check numbers and names"])
 
 
+def reader_kind(name: str, content_type: str = "") -> str:
+    """Which reader takes a file: pdf | docx | image | html | text | other, from its extension or else its content type. The same
+    bytes read by the same reader give the same document, whatever the content type says (an email attachment carries one, a
+    stored file usually not)."""
+    suffix = os.path.splitext(name)[1].lower()
+    ctype = (content_type or "").lower()
+    if suffix == ".pdf" or ctype == "application/pdf":
+        return "pdf"
+    if suffix == ".docx" or ctype.endswith("wordprocessingml.document"):
+        return "docx"
+    if suffix in IMAGE_SUFFIXES or ctype.startswith("image/"):
+        return "image"
+    if suffix in (".html", ".htm") or ctype == "text/html":
+        return "html"
+    if suffix in TEXT_SUFFIXES or ctype.startswith("text/"):
+        return "text"
+    return "other"
+
+
 def read_bytes(data: bytes, name: str, source: str, content_type: str = "", ocr: Optional[OcrReader] = None) -> dict[str, Any]:
     """One attachment/file -> prepared document (no doc_id yet). Never raises."""
     suffix = os.path.splitext(name)[1].lower()
     ctype = (content_type or "").lower()
+    kind = reader_kind(name, ctype)
     if len(data) > max_file_bytes():
         return _fail(name, source, "other", "unreadable", "file_too_large", f"{len(data)} bytes")
     try:
-        if suffix == ".pdf" or ctype == "application/pdf":
+        if kind == "pdf":
             return read_pdf(data, name, source, ocr)
-        if suffix == ".docx" or ctype.endswith("wordprocessingml.document"):
+        if kind == "docx":
             return read_docx(data, name, source)
-        if suffix in IMAGE_SUFFIXES or ctype.startswith("image/"):
+        if kind == "image":
             return read_image(data, name, source, ctype, ocr)
-        if suffix in (".html", ".htm") or ctype == "text/html":
+        if kind == "html":
             text = html_to_text(data.decode("utf-8", errors="replace"))
             return _ok(name, source, "text", text=text, headings=[], form_fields=[]) if text else _fail(name, source, "text", "unreadable", "empty_document")
-        if suffix in TEXT_SUFFIXES or ctype.startswith("text/"):
+        if kind == "text":
             text = data.decode("utf-8", errors="replace").strip()
             return _ok(name, source, "text", text=text, headings=[], form_fields=[]) if text else _fail(name, source, "text", "unreadable", "empty_document")
     except Exception as exc:  # noqa: BLE001 - a parser bug must not kill preparation
@@ -453,15 +504,54 @@ def read_eml(data: bytes, name: str, *, depth: int = 0, cache: Optional[PrepCach
 
 def _cached_read(data: bytes, name: str, source: str, ctype: str, cache: Optional[PrepCache], ocr: Optional[OcrReader] = None) -> dict[str, Any]:
     cache = cache if cache is not None else DEFAULT_CACHE
-    key = content_hash(data) + "|" + os.path.splitext(name)[1].lower() + "|" + ctype + ("|" + ocr.cache_tag if ocr is not None else "")
+    digest = content_hash(data)
+    kind = reader_kind(name, ctype)
+    # pdf, docx, html and text read the same whatever the content type says; images (OCR gets the type) and unknown files keep it
+    how = kind if kind in ("pdf", "docx", "html", "text") else kind + "|" + os.path.splitext(name)[1].lower() + "|" + ctype
+    key = digest + "|" + how + ("|" + ocr.cache_tag if ocr is not None else "")
+    start = time.perf_counter()
     hit = cache.get(key)
+    cached = hit is not None
+    timings: dict[str, float] = {}
     if hit is None:
         cache.parses += 1
-        hit = read_bytes(data, name, source, ctype, ocr)
-        hit["content_hash"] = content_hash(data)
+        token = _timings.set(timings)
+        try:
+            hit = read_bytes(data, name, source, ctype, ocr)
+        finally:
+            _timings.reset(token)
+        hit["content_hash"] = digest
         if hit.get("reason") != "ocr_failed" and not hit.get("ocr_failed"):  # an OCR outage is retried by the next read, not remembered
             cache.put(key, hit)
+    _log_prepared(hit, data, name, ctype, ocr, cached=cached, ms=(time.perf_counter() - start) * 1000,
+                  timings=timings)
     return {**hit, "name": name, "source": source}  # same bytes under another name keep the content, not the label
+
+
+def _log_prepared(doc: dict[str, Any], data: bytes, name: str, ctype: str, ocr: Optional[OcrReader], *, cached: bool, ms: float,
+                  timings: dict[str, float]) -> None:
+    """One line per file read for a run: how big it is, whether the cache had it, and where the time went. No file name and no
+    content (customer data): the file is known by the start of its content hash and its extension."""
+    try:
+        from app.agent_builder.files import current_run_files
+
+        tenant_id = getattr(current_run_files.get(), "tenant_id", None)
+    except ImportError:  # the reader also runs without the web stack (scripts): the line then has no tenant
+        tenant_id = None
+    extra: dict[str, Any] = {
+        "tenant_id": tenant_id, "content_hash": str(doc.get("content_hash") or "").split(":")[-1][:12],
+        "file_ext": os.path.splitext(name)[1].lower() or ctype or "unknown", "bytes": len(data), "kind": doc.get("kind"),
+        "status": doc.get("status"), "reason": doc.get("reason"), "pages": len(doc.get("pages") or []),
+        "ocr_pages": len(doc.get("ocr_pages") or []), "ocr": ocr is not None, "cache": "hit" if cached else "miss",
+        "total_ms": round(ms, 1)}
+    for step in ("text", "fields", "tables", "ocr"):
+        if f"{step}_ms" in timings:
+            extra[f"{step}_ms"] = round(timings[f"{step}_ms"], 1)
+            extra[f"{step}_calls"] = int(timings[f"{step}_calls"])
+    try:
+        logger.info("agent_document_prepared", extra=extra)
+    except Exception:  # noqa: BLE001 - a log line must never stop the preparation
+        logger.debug("agent_document_prepared could not be logged", exc_info=True)
 
 
 def prepare_files(files: list[dict[str, Any]], *, cache: Optional[PrepCache] = None, ocr: Optional[OcrReader] = None) -> dict[str, Any]:

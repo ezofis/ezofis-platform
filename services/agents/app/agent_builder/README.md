@@ -241,6 +241,11 @@ curl -s -X POST "$AGENTS/internal/agent-builder/tenants/$TENANT/agent-runs" \
 
 Logs (`orchestrator.agent_builder`, JSON): `agent_run_requested`, `agent_run_started`, `agent_run_finished` carry `run_id, tenant_id,
 agent, agent_version, correlation_id`, status, tokens, latency, model_ref, counts. Never inputs, documents, outputs, prompts or keys.
+`agent_run_requested` also has `prepare_ms` (blob download + document preparation before the run exists). File reading adds
+`agent_run_files_fetched` (`tenant_id, files, failed, bytes, ms`) and one `agent_document_prepared` per file read (`tenant_id`,
+first 12 characters of the content hash, `file_ext, bytes, kind, status, pages, ocr_pages, cache` = hit | miss, `total_ms`, and on
+a miss `text_ms, fields_ms, tables_ms, ocr_ms` with their `*_calls`). No file names. The cache key is the content hash plus the
+reader (`reader_kind`), so the PDF inside an email and the same PDF stored beside it are read once.
 Metrics (`GET /metrics`, fixed labels only): `agent_builder_runs_total{outcome}` (outcome = run status: succeeded, review, failed; the label key is reused because `tests/test_metrics_no_identifier_leakage.py` fixes the allowed keys) (review rate = review / all),
 `agent_builder_run_failures_total{kind}`, `agent_builder_run_latency_seconds{outcome}`, `agent_builder_tokens_total{kind}`,
 `agent_builder_validator_failures_total{kind}`, `agent_builder_repairs_total`, `agent_builder_schema_ensure_total{outcome}`,

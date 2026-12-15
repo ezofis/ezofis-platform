@@ -22,6 +22,7 @@ import asyncio
 import base64
 import logging
 import re
+import time
 import uuid
 from datetime import datetime
 from typing import Any, Literal, Optional
@@ -270,13 +271,15 @@ async def create_run(tenant_id: str, request: Request, actor: Actor = Depends(ge
         raise HTTPException(status_code=422, detail="attempt must be between 1 and 1000")
     version = await _resolve_version(repo, body)
     correlation_id = _correlation(request, body)
+    prep_start = time.perf_counter()
     inputs, run_files, overrides, extra_refs = await _prepare_run_inputs(request, tenant_id, body, version, actor)
+    prepare_ms = round((time.perf_counter() - prep_start) * 1000, 1)  # blob download + document preparation, before the run exists
     runner = build_runner(request, repo)
     kwargs = dict(workflow_id=body.workflow_id, instance_id=body.instance_id, activity_id=body.activity_id, attempt=body.attempt,
                   correlation_id=correlation_id, idempotency_key=body.idempotency_key, overrides=overrides, extra_refs=extra_refs)
     logger.info("agent_run_requested", extra={
         "tenant_id": tenant_id, "agent_version_id": str(version["id"]), "mode": body.mode, "actor": actor.id, "actor_role": actor.role,
-        "correlation_id": correlation_id, "input_keys": sorted(body.inputs)[:20], "source_kind": (body.source or {}).get("kind")})
+        "correlation_id": correlation_id, "input_keys": sorted(body.inputs)[:20], "source_kind": (body.source or {}).get("kind"), "prepare_ms": prepare_ms})
 
     if body.mode == "sync":
         token = current_run_files.set(run_files)
