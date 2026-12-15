@@ -56,7 +56,7 @@ public sealed record MonitoringSnapshot(
     MonitoringTiles Tiles, MonitoringTiles Previous, IReadOnlyList<MonitoringPoint> Series, IReadOnlyList<MonitoringAgent> Agents,
     IReadOnlyList<MonitoringCause> FailureCauses, IReadOnlyList<AuditEventRow> LatestFailures,
     IReadOnlyList<MonitoringSystem> Systems, IReadOnlyList<MonitoringSignInPoint> SignIns,
-    IReadOnlyList<MonitoringCategory> Categories);
+    IReadOnlyList<MonitoringCategory> Categories, int? OpenAlerts = null);
 
 /// <summary>
 /// Dashboard › Monitoring for one customer, read-only from its log database. Run counts, time and credits come from
@@ -90,7 +90,9 @@ public static class MonitoringReader
             await LatestFailuresAsync(conn, environment, w, agent, ct),
             await SystemsAsync(conn, environment, w, ct),
             await SignInsAsync(conn, environment, w, ct),
-            await CategoriesAsync(conn, environment, w, ct));
+            await CategoriesAsync(conn, environment, w, ct),
+            // Null while scripts/2026-12-15_audit_log_alerts.sql has not run on this log database.
+            await AlertStore.CountOpenAsync(conn, environment, ct));
     }
 
     // ---------------------------------------------------------------- runs over time
@@ -209,7 +211,7 @@ public static class MonitoringReader
 
     // ---------------------------------------------------------------- agents and speed
 
-    private const string RunWindow =
+    internal const string RunWindow =
         "environment = @env AND outcome IN ('finished', 'review', 'failed') AND started_at >= @from - interval '1 day' " +
         "AND coalesce(finished_at, started_at) >= @from AND coalesce(finished_at, started_at) < @to";
 

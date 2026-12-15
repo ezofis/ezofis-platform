@@ -9,7 +9,9 @@ using SaaSApp.Catalog.Persistence;
 namespace SaaSApp.Api.Services.AuditLog;
 
 /// <summary>The customer's log database for one tenant, and which environment (app | sandbox) that tenant writes.</summary>
-public sealed record AuditLogSource(Guid TenantId, string Environment, string ConnectionString);
+/// <param name="ConnectionString">Read-only (<c>ezofis_log_reader</c>).</param>
+/// <param name="WriterConnectionString">For the admins' own settings in the log database (alert rules), as <c>ezofis_log_writer</c>.</param>
+public sealed record AuditLogSource(Guid TenantId, string Environment, string ConnectionString, string? WriterConnectionString = null);
 
 /// <summary>Filters of Settings â€º Audit &amp; Logs. <see cref="From"/>/<see cref="To"/> are always set (at most 12 months apart).</summary>
 public sealed record AuditEventFilter(
@@ -84,7 +86,8 @@ public sealed class AuditLogReader(IDbContextFactory<CatalogDbContext> catalog, 
             if (!await r.ReadAsync(ct) || r.IsDBNull(2) || r.IsDBNull(1))
                 return null;
             var env = string.Equals(r.IsDBNull(0) ? null : r.GetString(0), "sandbox", StringComparison.OrdinalIgnoreCase) ? "sandbox" : "app";
-            return new AuditLogSource(tenantId, env, ReaderConnectionString(r.GetString(2), r.GetString(1)));
+            return new AuditLogSource(tenantId, env, ReaderConnectionString(r.GetString(2), r.GetString(1)),
+                WriterConnectionString(r.GetString(2), r.GetString(1)));
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UndefinedColumn)
         {
@@ -110,6 +113,28 @@ public sealed class AuditLogReader(IDbContextFactory<CatalogDbContext> catalog, 
             b.Username = tenant.Username;
             b.Password = tenant.Password;
             b.Options = $"-c role={LogDatabaseCreator.ReaderRole}";
+        }
+        return b.ConnectionString;
+    }
+
+    /// <summary>The writer login when configured, otherwise the tenant's admin login acting as <c>ezofis_log_writer</c>.</summary>
+    public string WriterConnectionString(string logConnectionString, string tenantConnectionString)
+    {
+        var b = new NpgsqlConnectionStringBuilder(logConnectionString)
+        {
+            Pooling = true, MaxPoolSize = 3, MinPoolSize = 0, ConnectionIdleLifetime = 60, Timeout = 15, CommandTimeout = 30,
+        };
+        if (!string.IsNullOrWhiteSpace(options.Value.WriterUsername))
+        {
+            b.Username = options.Value.WriterUsername;
+            b.Password = options.Value.WriterPassword;
+        }
+        else
+        {
+            var tenant = new NpgsqlConnectionStringBuilder(tenantConnectionString);
+            b.Username = tenant.Username;
+            b.Password = tenant.Password;
+            b.Options = $"-c role={LogDatabaseCreator.WriterRole}";
         }
         return b.ConnectionString;
     }

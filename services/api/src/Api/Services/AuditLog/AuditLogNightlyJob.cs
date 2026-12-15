@@ -45,9 +45,9 @@ public sealed class AuditLogNightlyJob(
         if (!options.Value.Enabled)
             return;
 
-        var targets = await ReadLogDatabasesAsync(ct);
+        var targets = await LogDatabaseTargets.ReadAsync(catalog, logger, ct);
         int archived = 0, dropped = 0, failed = 0;
-        foreach (var (name, ownerConnectionString) in targets)
+        foreach (var (name, ownerConnectionString, _) in targets)
         {
             ct.ThrowIfCancellationRequested();
             try
@@ -279,42 +279,5 @@ public sealed class AuditLogNightlyJob(
     {
         await using var cmd = new NpgsqlCommand(sql, conn) { CommandTimeout = 0 };
         await cmd.ExecuteNonQueryAsync(ct);
-    }
-
-    /// <summary>
-    /// Each log database once, with an owner connection: the admin login of a tenant that uses it (its App or Sandbox)
-    /// on the host/port of the log database's stored connection string.
-    /// </summary>
-    private async Task<List<(string Name, string OwnerConnectionString)>> ReadLogDatabasesAsync(CancellationToken ct)
-    {
-        var list = new List<(string, string)>();
-        await using var db = await catalog.CreateDbContextAsync(ct);
-        await using var conn = new NpgsqlConnection(db.Database.GetConnectionString());
-        await conn.OpenAsync(ct);
-        await using var cmd = new NpgsqlCommand(
-            """
-            SELECT DISTINCT ON ("LogDatabaseName") "LogDatabaseName", "LogConnectionString", "ConnectionString"
-            FROM catalog."Tenants"
-            WHERE "LogDatabaseName" IS NOT NULL AND "LogConnectionString" IS NOT NULL
-            ORDER BY "LogDatabaseName", "IsActive" DESC, "CreatedAtUtc"
-            """, conn);
-        try
-        {
-            await using var r = await cmd.ExecuteReaderAsync(ct);
-            while (await r.ReadAsync(ct))
-            {
-                var name = r.GetString(0);
-                if (!LogDatabaseCreator.NamePattern().IsMatch(name))
-                    continue;
-                var log = new NpgsqlConnectionStringBuilder(r.GetString(1));
-                var owner = new NpgsqlConnectionStringBuilder(r.GetString(2)) { Host = log.Host, Port = log.Port, Database = name };
-                list.Add((name, owner.ConnectionString));
-            }
-        }
-        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UndefinedColumn)
-        {
-            logger.LogWarning("catalog.Tenants has no LogDatabaseName column: run scripts/2026-12-14_catalog_audit_log_database.sql.");
-        }
-        return list;
     }
 }

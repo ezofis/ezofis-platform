@@ -53,6 +53,16 @@ export function change(now: number, before: number): number | null {
   return Math.round(((now - before) / before) * 100)
 }
 
+/** An alert value with its unit: "7", "12.5%", "42 s". */
+export function formatAlertValue(metric: string, value: number): string {
+  const n = Number.isInteger(value)
+    ? value.toLocaleString()
+    : value.toLocaleString(undefined, { maximumFractionDigits: 2 })
+  if (metric === 'failure_rate' || metric === 'review_rate') return `${n}%`
+  if (metric === 'slow_runs') return `${n} s`
+  return n
+}
+
 export function formatCredits(n: number) {
   return n.toLocaleString(undefined, { maximumFractionDigits: 2 })
 }
@@ -77,3 +87,14 @@ export function pointLabel(at: string, range: MonitoringRange) {
     return `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} ${time}`
   return time
 }
+
+/** Metrics that can be narrowed to one agent (read from agent runs). */
+export const RUN_METRICS = [
+  'failed_runs',
+  'failure_rate',
+  'review_rate',
+  'slow_runs',
+  'credits',
+]
+
+export const ALERT_WINDOWS = [15, 60, 360, 1440]

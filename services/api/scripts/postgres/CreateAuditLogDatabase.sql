@@ -180,6 +180,51 @@ CREATE TABLE IF NOT EXISTS audit.archive_manifest (
 );
 
 -- ============================================================
+-- 5b. Monitoring alerts: rules set by the customer's admins, and the alerts they fired.
+--     Existing log databases: scripts/2026-12-15_audit_log_alerts.sql adds the same.
+-- ============================================================
+CREATE TABLE IF NOT EXISTS audit.alert_rules (
+    id              uuid          NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+    environment     varchar(16)   NOT NULL,              -- app | sandbox
+    name            varchar(200)  NOT NULL,
+    metric          varchar(32)   NOT NULL,              -- failed_runs | failure_rate | review_rate | slow_runs | credits | failed_sign_ins | system_failures
+    agent           varchar(128)  NULL,                  -- null = every agent (run metrics only)
+    threshold       numeric(14,2) NOT NULL,              -- fires when the value reaches it
+    window_minutes  integer       NOT NULL DEFAULT 60,
+    severity        varchar(16)   NOT NULL DEFAULT 'warning', -- warning | critical
+    notify_emails   text[]        NOT NULL DEFAULT '{}',
+    teams_webhook   text          NULL,                  -- Microsoft Teams incoming webhook (never returned by the API)
+    enabled         boolean       NOT NULL DEFAULT true,
+    created_by      varchar(256)  NULL,
+    created_at      timestamptz   NOT NULL DEFAULT now(),
+    updated_at      timestamptz   NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS audit.alerts (
+    id              uuid          NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+    rule_id         uuid          NULL,                  -- kept when the rule is deleted (rule_name stays)
+    rule_name       varchar(200)  NOT NULL,
+    environment     varchar(16)   NOT NULL,
+    metric          varchar(32)   NOT NULL,
+    agent           varchar(128)  NULL,
+    severity        varchar(16)   NOT NULL,
+    threshold       numeric(14,2) NOT NULL,
+    value           numeric(14,2) NOT NULL,              -- latest value while open
+    window_minutes  integer       NOT NULL,
+    state           varchar(16)   NOT NULL DEFAULT 'open', -- open | acknowledged | resolved
+    fired_at        timestamptz   NOT NULL DEFAULT now(),
+    acknowledged_at timestamptz   NULL,
+    acknowledged_by varchar(256)  NULL,
+    resolved_at     timestamptz   NULL,
+    notified        jsonb         NULL                   -- [{"channel":"email","to":"ops@acme.com","ok":true}]
+);
+
+CREATE INDEX IF NOT EXISTS ix_alerts_fired ON audit.alerts (environment, fired_at DESC);
+-- One open (or acknowledged) alert per rule: a rule that stays over its threshold does not fire again.
+CREATE UNIQUE INDEX IF NOT EXISTS ux_alerts_rule_active ON audit.alerts (rule_id)
+    WHERE rule_id IS NOT NULL AND state IN ('open', 'acknowledged');
+
+-- ============================================================
 -- 6. Partition helpers (used by the nightly job; no pg_partman needed)
 -- ============================================================
 
@@ -328,8 +373,14 @@ GRANT SELECT (run_id, environment, started_at, agent, finished_at),
 -- Totals are counters, not audit records: the worker adds to them.
 GRANT SELECT, INSERT, UPDATE ON audit.totals TO ezofis_log_writer;
 
+-- Alert rules are settings the admins change on the Monitoring page; alerts are only acknowledged there
+-- (the alert job, as the owner, fires and resolves them).
+GRANT SELECT, INSERT, UPDATE, DELETE ON audit.alert_rules TO ezofis_log_writer;
+GRANT SELECT, UPDATE (state, acknowledged_at, acknowledged_by) ON audit.alerts TO ezofis_log_writer;
+
 GRANT SELECT ON audit.events, audit.agent_runs, audit.agent_run_steps,
-               audit.totals, audit.retention, audit.archive_manifest TO ezofis_log_reader;
+               audit.totals, audit.retention, audit.archive_manifest,
+               audit.alert_rules, audit.alerts TO ezofis_log_reader;
 
 -- Create this month's partitions now (plus last month and 3 ahead).
 SELECT audit.ensure_partitions(3);

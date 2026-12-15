@@ -143,6 +143,11 @@ builder.Services.AddScoped<SaaSApp.Api.Services.AuditLog.AuditLogReader>();
 // Once: the old Event Log of the live period goes to the log database too (AuditLogDatabase:CopyOldEventLogs).
 builder.Services.AddScoped<SaaSApp.Api.Services.AuditLog.EventLogCopier>();
 builder.Services.AddHostedService<SaaSApp.Api.Services.AuditLog.EventLogCopyService>();
+// Dashboard › Monitoring alerts: rules in the log database, checked every 5 minutes; email (MailSettings) and Teams webhooks.
+builder.Services.AddScoped<SaaSApp.Api.Services.AuditLog.IAlertNotifier, SaaSApp.Api.Services.AuditLog.AlertNotifier>();
+builder.Services.AddScoped<SaaSApp.Api.Services.AuditLog.AlertCheckJob>();
+builder.Services.AddHttpClient(SaaSApp.Api.Services.AuditLog.AlertNotifier.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false }); // only the Teams host the admin saved
 builder.Services.AddScoped<SaaSApp.Repository.Application.Contracts.IActivityCreditCharger, ActivityCreditCharger>();
 builder.Services.AddScoped<SaaSApp.SharedKernel.Billing.ICreditGate, CreditGate>();
 builder.Services.Configure<BrandingOptions>(builder.Configuration.GetSection(BrandingOptions.SectionName));
@@ -663,6 +668,9 @@ if (hangfireEnabled)
         RecurringJob.AddOrUpdate<SaaSApp.Api.Services.AuditLog.AuditLogNightlyJob>(
             SaaSApp.Api.Services.AuditLog.AuditLogNightlyJob.JobId, j => j.RunAsync(CancellationToken.None),
             app.Configuration[SaaSApp.Api.Services.AuditLog.AuditLogArchiveOptions.SectionName + ":NightlyCron"] is { Length: > 0 } auditCron ? auditCron : "0 2 * * *");
+        // Every 5 minutes: Monitoring alert rules (does nothing while AuditLogDatabase:Enabled is off).
+        RecurringJob.AddOrUpdate<SaaSApp.Api.Services.AuditLog.AlertCheckJob>(
+            SaaSApp.Api.Services.AuditLog.AlertCheckJob.JobId, j => j.RunAsync(CancellationToken.None), "*/5 * * * *");
     }
     catch (Exception ex)
     {
