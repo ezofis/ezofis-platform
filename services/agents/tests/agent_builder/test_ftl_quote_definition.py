@@ -181,7 +181,7 @@ def test_text_is_generic_and_the_prompt_is_bounded():
     d = definition()
     prompt = build_system_prompt(d, {}, {}, d.output.json_schema)
     assert len(prompt) < 52_000  # about 7.5k tokens (was 50k before the 2026-11-20 owner rules: substitution, per-physical panels, remarks); the output schema is about half of it
-    assert sum(len(s.body) for s in d.skills if s.mode == "always") < 22_000  # (was 20k before the 2026-11-20 owner rules) the core skills arrive in the first prompt: no round trip per load_skill
+    assert sum(len(s.body) for s in d.skills if s.mode == "always") < 23_000  # (was 20k before the 2026-11-20 owner rules, 22k before the 2026-12-14 width and clutch rules) the core skills arrive in the first prompt: no round trip per load_skill
     text = " ".join([d.instructions, *[s.body for s in d.skills], *[r.body for r in d.rules]])
     for needle in ("Telegram", "Hurontario", "Bloor", "Lorne", "EST-26", "SO-26", "search_pricelist", "submit_quote", "_enforce"):
         assert needle not in text, needle
@@ -635,7 +635,9 @@ async def test_a_door_operator_quote_without_the_new_door_option_is_refused():
     out = valid_output()
     out["quotes"][1], out["compare"] = quote(2), NO_COMPARE()
     assert "Q5-DOOR-OPTIONS" in await V.errors(out)
-    out["hold_items"].append({"item": "Car door not priced", "reason": "No price-book panel of that size", "rule_ids": [], "level": "REVIEW", "needed": "Price from FTL"})
+    out["hold_items"].append({"item": "Car door not priced", "reason": "Door width is not stated", "rule_ids": [], "level": "REVIEW", "needed": "Survey"})
+    assert "Q5-DOOR-OPTIONS" in await V.errors(out)  # a missing fact is assumed and flagged, it is no reason to leave the option out
+    out["hold_items"][-1]["reason"] = "No price-book panel of that size"
     assert "Q5-DOOR-OPTIONS" not in await V.errors(out)
     panel_in_q1 = valid_output()
     _replace_lines([BASE[0], line("1S_T1_UNIVERSAL_CAR_DOOR_PANEL - 42 X 84", "car_door_panel"), BASE[2], BASE[3], BASE[4]], freight=0, car_door_decision="universal_doors")(panel_in_q1)

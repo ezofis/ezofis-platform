@@ -6,7 +6,8 @@ import pytest
 from app.agent_builder import run_facts
 from app.agent_builder.run_facts import RunFacts, unread_mentions
 from app.agent_builder.runner.engine import partial_reads
-from app.agent_builder.tools.base import ToolContext
+from app.agent_builder.tools import builtin
+from app.agent_builder.tools.base import ToolContext, ToolError
 from app.agent_builder.tools.builtin import read_document
 from app.agent_builder.validators.engine import EvalContext, ExpressionSchema
 from app.agent_builder.validators.integration import get_default_engine
@@ -60,3 +61,22 @@ def test_a_slow_scan_does_not_use_up_the_time_of_the_other_checks(monkeypatch):
     for _ in range(3):  # three checks share one time limit of 0.5 s
         assert engine.evaluate(compiled, act).value is True
 
+
+
+async def test_one_read_takes_several_ranges_and_counts_only_those_pages():
+    ctx = ToolContext(repo=None, agent_id="a", definition=None, output_schema={}, documents={"spec": DOC})
+    got = await read_document({"doc_id": "spec", "pages": "1, 3-4"}, ctx)
+    assert got["pages"] == "1, 3-4" and "[page 3]" in got["text"] and "[page 2]" not in got["text"]
+    assert ctx.pages_read == {"spec": {1, 3, 4}}
+    said = partial_reads([{"kind": "tool_call", "request": {"name": "read_document"}, "response": {"ok": True, **got}}])
+    assert said[0]["msg"].startswith("Read 3 of 4 pages of spec.")
+    for bad in ("three", "4-2", "9"):
+        with pytest.raises(ToolError):
+            await read_document({"doc_id": "spec", "pages": bad}, ctx)
+
+
+async def test_listed_pages_that_do_not_fit_are_named_for_the_next_call(monkeypatch):
+    monkeypatch.setattr(builtin, "MAX_DOC_CHARS", 60)
+    ctx = ToolContext(repo=None, agent_id="a", definition=None, output_schema={}, documents={"spec": DOC})
+    got = await read_document({"doc_id": "spec", "pages": "1, 3-4"}, ctx)
+    assert got["pages"] == "1" and got["remaining_pages"] == "3-4" and ctx.pages_read == {"spec": {1}}

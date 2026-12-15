@@ -240,6 +240,32 @@ async def lookup(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------ read_document
+def _listed_pages(spec: str, pages: dict[int, str]) -> list[int]:
+    """The document's pages named by ``"3, 7-9"``, in order."""
+    wanted: set[int] = set()
+    for part in str(spec).split(","):
+        m = re.fullmatch(r"\s*(\d+)\s*(?:-\s*(\d+)\s*)?", part)
+        if not m:
+            raise ToolError(f"pages must look like \"3, 7-9\", not {spec!r}")
+        lo, hi = int(m.group(1)), int(m.group(2) or m.group(1))
+        if lo > hi:
+            raise ToolError(f"pages: {part.strip()} runs backwards")
+        wanted.update(p for p in pages if lo <= p <= hi)
+    if not wanted:
+        raise ToolError(f"no pages in {spec!r}; the document has pages {min(pages)}-{max(pages)}")
+    return sorted(wanted)
+
+
+def _ranges_text(numbers: list[int]) -> str:
+    out: list[list[int]] = []
+    for n in numbers:
+        if out and n == out[-1][1] + 1:
+            out[-1][1] = n
+        else:
+            out.append([n, n])
+    return ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in out)
+
+
 async def read_document(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     doc_id = args["doc_id"]
     doc = ctx.documents.get(doc_id)
@@ -261,6 +287,21 @@ async def read_document(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
         if not hit:
             raise ToolError(f"no section matching {args['section']!r}; sections: {[s.get('title') for s in sections]}")
         text, label = "\n\n".join(f"## {s.get('title')}\n{s.get('text', '')}" for s in hit), {"section": args["section"]}
+    elif args.get("pages") and pages:
+        chosen = _listed_pages(args["pages"], pages)
+        got = fit_pages([(p, pages[p]) for p in chosen], MAX_DOC_CHARS)
+        first, last = got["pages"]
+        here = [p for p in chosen if first <= p <= last]
+        ctx.pages_read.setdefault(doc_id, set()).update(here)
+        got["pages"] = _ranges_text(here)  # pages from here and there: named, not given as a first and last
+        got["page_numbers"] = here
+        left = [p for p in chosen if p > last]
+        got.pop("next_page", None)
+        if left:
+            got["remaining_pages"] = _ranges_text(left)
+            got["note"] = (f"Only pages {got['pages']} are here. The rest has NOT been read: call again with "
+                           f"pages=\"{got['remaining_pages']}\".")
+        return {"doc_id": doc_id, **got, "page_count": len(pages)}
     else:
         if not pages:
             text, label = str(doc.get("text", "")), {"pages": None}
@@ -327,7 +368,7 @@ ALL_TOOLS: list[Tool] = [
     Tool("load_rule", "Load the full text of an on-demand rule or example listed in the catalogue.", _obj({"name": {"type": "string"}}, ["name"]), load_rule),
     Tool("read_document", "Read pages or a named section of a prepared input document. With `find`, list the pages that name some words "
          "(a few extracts, to decide what to read in a long document); separate alternatives with |.",
-         _obj({"doc_id": {"type": "string"}, "find": {"type": "string", "description": "words to look for, e.g. brake | braking"}, "page": {"type": "integer", "minimum": 1}, "page_start": {"type": "integer", "minimum": 1}, "page_end": {"type": "integer", "minimum": 1}, "section": {"type": "string"}}, ["doc_id"]), read_document),
+         _obj({"doc_id": {"type": "string"}, "find": {"type": "string", "description": "words to look for, e.g. brake | braking"}, "page": {"type": "integer", "minimum": 1}, "page_start": {"type": "integer", "minimum": 1}, "page_end": {"type": "integer", "minimum": 1}, "pages": {"type": "string", "description": "several pages or ranges in one call, e.g. 61-62, 71, 80-83"}, "section": {"type": "string"}}, ["doc_id"]), read_document),
     Tool("search_memory", "Keyword search over the agent's uploaded resources (manuals, catalogues, policies). Check low_confidence before relying on the result.",
          _obj({"query": {"type": "string"}, "collection": {"type": "string"}, "top_k": {"type": "integer", "minimum": 1, "maximum": 20}}, ["query"]), search_memory),
 ]

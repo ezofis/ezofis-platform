@@ -428,7 +428,7 @@ def build_implementations(ctx: EvalContext, deadline: Deadline) -> dict[str, Cal
         deadline.end += time.monotonic() - started
         if left:
             ctx.notes.append(f"Pages that name these items have not been read: {'; '.join(left)}. Read them with read_document, "
-                             "asking for the ranges together in one turn, and submit again.")
+                             "passing the page numbers together in one call as pages (e.g. pages=\"3, 7-9\"), and submit again.")
         return not left
 
     def terms_addressed(terms: Any, matched: Any, excluded: Any) -> bool:

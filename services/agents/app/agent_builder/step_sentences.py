@@ -92,6 +92,9 @@ def _read_document(f: StepFacts) -> str:
         hits = f.response.get("pages_with_match")
         return f"Searched {doc} for \"{f.arg('find')}\" ({len(hits) if isinstance(hits, list) else 0} pages)"
     got, rest = f.response.get("pages"), f.response.get("next_page")
+    if doc and f.ok and f.arg("pages") and isinstance(got, str):
+        left = f.response.get("remaining_pages")
+        return f"Read {doc} pages {got}" + (f" (pages {left} not read yet)" if left else "")
     if doc and f.ok and rest and isinstance(got, list) and len(got) == 2:  # say what was read, not what was asked for
         return f"Read {doc} (page {got[0]}-{got[1]} only; page {rest} onwards was too much for one read)"
     where = f" (page {page})" if page else (f" (section {section})" if section else "")
