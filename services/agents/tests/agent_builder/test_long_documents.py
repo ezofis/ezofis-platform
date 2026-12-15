@@ -1,8 +1,15 @@
 """Long documents: searching inside them, refusing an answer while the pages that name the wanted items are unread, and saying how much was read."""
+import time
+
+import pytest
+
+from app.agent_builder import run_facts
 from app.agent_builder.run_facts import RunFacts, unread_mentions
 from app.agent_builder.runner.engine import partial_reads
 from app.agent_builder.tools.base import ToolContext
 from app.agent_builder.tools.builtin import read_document
+from app.agent_builder.validators.engine import EvalContext, ExpressionSchema
+from app.agent_builder.validators.integration import get_default_engine
 
 DOC = {"pages": [{"page": 1, "text": "General conditions of the contract."}, {"page": 2, "text": "Contents"},
                  {"page": 3, "text": "Provide new roller\nguides."}, {"page": 4, "text": "Provide a new brake."}]}
@@ -34,3 +41,22 @@ def test_a_partial_read_is_said_on_the_result():
 
     assert partial_reads([step([1, 2])])[0]["msg"].startswith("Read 2 of 4 pages of spec.")
     assert partial_reads([step([1, 2]), step([3, 4])]) == [] and partial_reads([]) == []
+
+
+def test_the_document_is_scanned_once_in_a_run():
+    f = facts()
+    first = unread_mentions(f, TERMS)
+    kept = dict(f.scans)
+    f.pages_read["spec"] = {3, 4}
+    assert first and unread_mentions(f, TERMS) == [] and f.scans == kept
+
+
+def test_a_slow_scan_does_not_use_up_the_time_of_the_other_checks(monkeypatch):
+    pytest.importorskip("cel_expr_python")
+    engine = get_default_engine()
+    compiled = engine.compile('named_pages_read(["brake"])', ExpressionSchema({}))
+    monkeypatch.setattr(run_facts, "unread_mentions", lambda *_: time.sleep(0.3) or [])
+    act = engine.activation({}, EvalContext(run=facts()))
+    for _ in range(3):  # three checks share one time limit of 0.5 s
+        assert engine.evaluate(compiled, act).value is True
+

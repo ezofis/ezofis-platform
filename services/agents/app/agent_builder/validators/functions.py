@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import math
 import re
+import time
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -420,7 +421,11 @@ def build_implementations(ctx: EvalContext, deadline: Deadline) -> dict[str, Cal
     def named_pages_read(terms: Any) -> bool:
         if ctx.run is None:
             return True
-        left = run_facts.unread_mentions(ctx.run, [_plain(t) for t in _items(terms, "named_pages_read")])
+        names = [_plain(t) for t in _items(terms, "named_pages_read")]
+        started = time.monotonic()
+        left = run_facts.unread_mentions(ctx.run, names)
+        # Reading through a long document is the platform's work, bounded by its size: it must not use up the time the other checks share.
+        deadline.end += time.monotonic() - started
         if left:
             ctx.notes.append(f"Pages that name these items have not been read: {'; '.join(left)}. Read them with read_document, "
                              "asking for the ranges together in one turn, and submit again.")

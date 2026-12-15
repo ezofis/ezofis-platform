@@ -16,6 +16,7 @@ class RunFacts:
     documents: Mapping[str, Any] = field(default_factory=dict)  # doc_id -> prepared document ({pages: [{page, text}]} or {text})
     by_reference: set[str] = field(default_factory=set)  # documents too long for the prompt, to be read with read_document
     pages_read: dict[str, set[int]] = field(default_factory=dict)  # pages read_document has returned, per document
+    scans: dict[Any, Any] = field(default_factory=dict)  # work kept for the run: the documents do not change, so scan them once
 
 
 def _ranges(pages: list[int]) -> str:
@@ -47,20 +48,39 @@ def find_pages(doc: Mapping[str, Any], pattern: re.Pattern[str]) -> list[tuple[O
     return [(page, snippet) for _, page, snippet in _mentions({"": doc}, pattern)]
 
 
+def _flat_pages(facts: RunFacts, doc_id: str) -> list[tuple[Optional[int], str, str]]:
+    """``(page, text on one line, the same in lower case)`` of every page, made once per run."""
+    key = ("flat", doc_id)
+    if key not in facts.scans:
+        flat = [(page, " ".join(text.split())) for page, text in _pages(facts.documents.get(doc_id) or {})]
+        facts.scans[key] = [(page, text, text.lower()) for page, text in flat]
+    return facts.scans[key]
+
+
+def _pages_naming(facts: RunFacts, doc_id: str, entry: str, pattern: re.Pattern[str]) -> list[Optional[int]]:
+    """The pages that name the words. Checks have a short time limit and this runs on long documents, so a page is searched with the
+    pattern only when it holds the first word of one of the names (a plain string test, many times faster), and the answer is kept."""
+    key = ("names", doc_id, entry)
+    if key not in facts.scans:
+        name, sep, words = entry.partition(":")
+        firsts = [parts[0].lower() for phrase in (words if sep else name).split("|") if (parts := re.split(r"[\s\-]+", phrase.strip())) and parts[0]]
+        facts.scans[key] = [page for page, text, low in _flat_pages(facts, doc_id) if any(w in low for w in firsts) and pattern.search(text)]
+    return facts.scans[key]
+
+
 def unread_mentions(facts: RunFacts, terms: list[Any]) -> list[str]:
     """Pages that name one of the words and have not been read, one line per document with the page ranges and the names.
     A document included in the prompt counts as read."""
-    patterns = parse_terms(terms)
+    patterns = [(str(t), name, pattern) for t in terms for name, pattern in parse_terms([t])]
     out = []
     for doc_id in sorted(facts.by_reference):
-        doc = facts.documents.get(doc_id) or {}
-        if doc.get("unreadable"):
+        if (facts.documents.get(doc_id) or {}).get("unreadable"):
             continue
         read = facts.pages_read.get(doc_id)
         missing: dict[int, None] = {}
         names = []
-        for name, pattern in patterns:
-            pages = [page for page, _ in find_pages(doc, pattern)]
+        for entry, name, pattern in patterns:
+            pages = _pages_naming(facts, doc_id, entry, pattern)
             left = [p for p in pages if (read is None if p is None else p not in (read or set()))]
             if left:
                 names.append(name)
