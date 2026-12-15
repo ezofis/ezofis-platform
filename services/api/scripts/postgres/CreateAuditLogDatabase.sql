@@ -315,9 +315,13 @@ REVOKE ALL ON FUNCTION audit.ensure_partitions(integer), audit.drop_partition(te
 REVOKE ALL ON ALL TABLES IN SCHEMA audit FROM PUBLIC;
 
 GRANT INSERT ON audit.events, audit.agent_runs, audit.agent_run_steps TO ezofis_log_writer;
+-- Key columns only, so the worker can see which rows were new (INSERT ... RETURNING) and count
+-- each event once in the totals, even when a copy is retried.
+GRANT SELECT (id, environment, created_at) ON audit.events TO ezofis_log_writer;
+GRANT SELECT (step_id, environment, started_at) ON audit.agent_run_steps TO ezofis_log_writer;
 -- Runs are added when they start and closed when they finish: the writer may update
 -- only the "finish" columns, never who / what / when.
-GRANT SELECT (run_id, environment, started_at),
+GRANT SELECT (run_id, environment, started_at, agent, finished_at),
       UPDATE (outcome, outcome_reason, finished_at, duration_ms, steps, model,
               input_tokens, output_tokens, credits, error_code, context)
       ON audit.agent_runs TO ezofis_log_writer;

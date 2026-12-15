@@ -1,6 +1,9 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using Npgsql;
+using SaaSApp.ActivityLog.Application.Contracts;
+using SaaSApp.ActivityLog.Infrastructure.Services;
+using SaaSApp.MultiTenancy;
 using SaaSApp.Workflow.Application.Contracts;
 using SaaSApp.Workflow.Infrastructure.Services;
 
@@ -105,6 +108,9 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         await src.OpenAsync(ct);
         await dst.OpenAsync(ct);
 
+        // Audit & Logs: a bulk copy is one event, not a row-change record per copied row.
+        await AuditSessionSql.AuditOffAsync(dst, ct);
+
         var (w, f, r, c, wfJson) = await ResolveAsync(src, sandboxConn, sandboxTenantId, workflowNames, folderNames, formIds, notes, ct);
 
         var Rewrite = await BuildRewriteAsync(src, dst, sandboxTenantId, appTenantId, ownerEmail, notes, ct);
@@ -159,7 +165,40 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
 
         logger.LogInformation("Setup copy {Sandbox} → {App}: {W} workflows, {F} forms, {R} folders, {Rows} rows, {Tables} tables.",
             sandboxTenantId, appTenantId, w.Count, f.Count, r.Count, rows, tables);
+        await RecordCopyEventAsync(dst, replace, ownerEmail, w.Count, f.Count, r.Count, ct);
         return new SetupCopyResult(w.Count, f.Count, r.Count, rows, tables, notes);
+    }
+
+    /// <summary>"Sandbox copied from App" / "Pushed from Sandbox": the one event that stands for the whole copy.</summary>
+    private async Task RecordCopyEventAsync(
+        NpgsqlConnection dst, bool push, string ownerEmail, int workflows, int forms, int folders, CancellationToken ct)
+    {
+        if (!configuration.GetValue<bool>("AuditLogDatabase:Enabled"))
+            return;
+
+        try
+        {
+            await using (var check = new NpgsqlCommand("SELECT to_regclass('activitylog.\"AuditOutbox\"') IS NOT NULL", dst))
+            {
+                if (await check.ExecuteScalarAsync(ct) is not true)
+                    return;
+            }
+
+            var record = new AuditRecord(
+                Category: "settings",
+                Action: push ? "sandbox.pushed_to_app" : "sandbox.copied_from_app",
+                Title: push
+                    ? $"Pushed from Sandbox: {workflows} workflows, {forms} forms, {folders} folders"
+                    : $"Sandbox copied from App: {workflows} workflows, {forms} forms, {folders} folders",
+                TargetType: "sandbox",
+                Context: new { workflows, forms, folders });
+            var actor = new AuditActor("user", Name: ownerEmail, Email: ownerEmail);
+            await AuditOutbox.AddAsync(dst, null, AuditOutbox.FromRecord(record, actor), ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Could not record the sandbox copy in Audit & Logs");
+        }
     }
 
     private async Task<(HashSet<string> W, HashSet<string> F, HashSet<string> R, HashSet<string> C, Dictionary<Guid, string> WfJson)> ResolveAsync(

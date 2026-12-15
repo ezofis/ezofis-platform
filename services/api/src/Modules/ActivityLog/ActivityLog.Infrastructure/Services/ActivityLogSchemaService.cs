@@ -11,6 +11,9 @@ public sealed class ActivityLogSchemaService : IActivityLogSchemaService
     public Task ApplyAuditOutboxSchemaAsync(string connectionString, CancellationToken cancellationToken = default) =>
         RunScriptAsync(connectionString, "CreateAuditOutbox.sql", cancellationToken);
 
+    public Task ApplyAuditTriggersAsync(string connectionString, CancellationToken cancellationToken = default) =>
+        RunScriptAsync(connectionString, "CreateAuditTriggers.sql", cancellationToken);
+
     private static async Task RunScriptAsync(string connectionString, string scriptName, CancellationToken cancellationToken)
     {
         var script = await LoadScriptAsync(scriptName, cancellationToken);

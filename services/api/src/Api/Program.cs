@@ -128,6 +128,12 @@ builder.Services.Configure<SaaSApp.Api.Services.AuditLog.AuditLogDatabaseOptions
 builder.Services.AddScoped<SaaSApp.Api.Services.AuditLog.ILogDatabaseCreator, SaaSApp.Api.Services.AuditLog.LogDatabaseCreator>();
 builder.Services.AddScoped<SaaSApp.Api.Services.AuditLog.IAuditLogDatabaseProvisioner, SaaSApp.Api.Services.AuditLog.AuditLogDatabaseProvisioner>();
 builder.Services.AddHostedService<SaaSApp.Api.Services.AuditLog.AuditLogDatabaseBackfillService>();
+// Audit & Logs capture: who made a change (row-change triggers), audit.Record, and the worker that copies each
+// tenant's outbox to its log database. All do nothing while AuditLogDatabase:Enabled is off.
+builder.Services.AddScoped<SaaSApp.MultiTenancy.IAuditSession, SaaSApp.Api.Services.AuditLog.HttpAuditSession>();
+builder.Services.AddScoped<SaaSApp.ActivityLog.Application.Contracts.IAuditRecorder, SaaSApp.Api.Services.AuditLog.AuditRecorder>();
+builder.Services.AddSingleton<SaaSApp.Api.Services.AuditLog.LogShippingStatus>();
+builder.Services.AddHostedService<SaaSApp.Api.Services.AuditLog.LogShippingWorker>();
 builder.Services.AddScoped<SaaSApp.Repository.Application.Contracts.IActivityCreditCharger, ActivityCreditCharger>();
 builder.Services.AddScoped<SaaSApp.SharedKernel.Billing.ICreditGate, CreditGate>();
 builder.Services.Configure<BrandingOptions>(builder.Configuration.GetSection(BrandingOptions.SectionName));
@@ -484,7 +490,8 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 // Health checks
-builder.Services.AddHealthChecks();
+builder.Services.AddHealthChecks()
+    .AddCheck<SaaSApp.Api.Services.AuditLog.LogShippingHealthCheck>("audit-log-shipping", tags: ["audit"]);
 
 // CORS (configure for Azure API Management / SPA as needed)
 builder.Services.AddCors(options =>

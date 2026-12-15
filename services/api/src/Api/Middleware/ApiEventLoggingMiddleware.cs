@@ -7,6 +7,7 @@ using SaaSApp.ActivityLog.Application;
 using SaaSApp.ActivityLog.Application.Contracts;
 using SaaSApp.ActivityLog.Infrastructure.Options;
 using SaaSApp.ActivityLog.Infrastructure.Services;
+using SaaSApp.Api.Services.AuditLog;
 using SaaSApp.Logging;
 using SaaSApp.MultiTenancy;
 
@@ -16,6 +17,9 @@ namespace SaaSApp.Api.Middleware;
 /// Writes Event Log rows for authenticated API completions (and Auth login routes).
 /// Uses Response.OnCompleted so StatusCode matches the client response.
 /// Event Log failures never affect the API response.
+/// The request only queues the row: name lookups and the insert run in the background
+/// (<see cref="AuditWriteService"/>). Only DELETE looks the name up first, because the row is gone afterwards.
+/// With Audit &amp; Logs on, the same row also goes to the tenant's outbox for the log database.
 /// </summary>
 public sealed class ApiEventLoggingMiddleware
 {
@@ -33,11 +37,16 @@ public sealed class ApiEventLoggingMiddleware
 
     private readonly RequestDelegate _next;
     private readonly EventLogOptions _options;
+    private readonly bool _auditOutbox;
 
-    public ApiEventLoggingMiddleware(RequestDelegate next, IOptions<EventLogOptions> options)
+    public ApiEventLoggingMiddleware(
+        RequestDelegate next,
+        IOptions<EventLogOptions> options,
+        IOptions<AuditLogDatabaseOptions> auditLogOptions)
     {
         _next = next;
         _options = options.Value;
+        _auditOutbox = auditLogOptions.Value.Enabled;
     }
 
     public async Task InvokeAsync(
@@ -68,7 +77,10 @@ public sealed class ApiEventLoggingMiddleware
             if (ShouldPeekBody(method, path))
                 subject = await PeekSubjectAsync(context);
 
-            subject = await EnrichSubjectFromDbAsync(subject, method, path, connectionString, context.RequestAborted);
+            // DELETE: look the name up now, while the row still exists. Other methods do it in the background.
+            var enrichLater = !HttpMethods.IsDelete(method);
+            if (!enrichLater)
+                subject = await EnrichSubjectFromDbAsync(subject, method, path, connectionString, context.RequestAborted);
 
             if (isAuthLogin)
             {
@@ -103,36 +115,42 @@ public sealed class ApiEventLoggingMiddleware
                     var loginAccessToken = tokenObj as string;
 
                     var actor = ResolveActor(context, isAuthLogin, statusCode, subjectForLog, loginAccessToken);
-                    var mapped = EventLogRouteMapper.Map(
-                        method,
-                        path,
-                        statusCode,
-                        subjectForLog.With(email: actor.Email));
-
-                    // Skip generic unmapped routes (titles like "All completed", "Chatbot completed").
-                    if (string.Equals(mapped.EventType, "Api Request", StringComparison.OrdinalIgnoreCase))
-                        return Task.CompletedTask;
-
                     context.Items.TryGetValue(CorrelationIdMiddleware.CorrelationIdItemKey, out var correlationObj);
+                    var correlationId = correlationObj as string;
+                    var clientIp = GetClientIp(context);
+                    var createdAtUtc = DateTime.UtcNow;
+                    var tenant = tenantId.Value;
+                    var cs = connectionString;
 
-                    var entry = new EventLogEntry(
-                        Guid.NewGuid(),
-                        tenantId.Value,
-                        actor.UserId,
-                        actor.DisplayName,
-                        actor.Email,
-                        mapped.EventTitle,
-                        mapped.EventType,
-                        mapped.Category,
-                        mapped.Severity,
-                        GetClientIp(context),
-                        method,
-                        path,
-                        statusCode,
-                        correlationObj as string,
-                        DateTime.UtcNow);
+                    // Everything taken from HttpContext is copied above; the rest runs in the background.
+                    writer.Enqueue(cs, async ct =>
+                    {
+                        var subjectNow = enrichLater
+                            ? await EnrichSubjectFromDbAsync(subjectForLog, method, path, cs, ct)
+                            : subjectForLog;
+                        var mapped = EventLogRouteMapper.Map(method, path, statusCode, subjectNow.With(email: actor.Email));
 
-                    writer.Enqueue(entry, connectionString);
+                        // Skip generic unmapped routes (titles like "All completed", "Chatbot completed").
+                        if (string.Equals(mapped.EventType, "Api Request", StringComparison.OrdinalIgnoreCase))
+                            return null;
+
+                        return new EventLogEntry(
+                            Guid.NewGuid(),
+                            tenant,
+                            actor.UserId,
+                            actor.DisplayName,
+                            actor.Email,
+                            mapped.EventTitle,
+                            mapped.EventType,
+                            mapped.Category,
+                            mapped.Severity,
+                            clientIp,
+                            method,
+                            path,
+                            statusCode,
+                            correlationId,
+                            createdAtUtc);
+                    }, _auditOutbox);
                 }
                 catch
                 {
