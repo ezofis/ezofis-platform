@@ -61621,6 +61621,10 @@
               "$ref": "#/components/schemas/RequestFormInput"
             },
             "nullable": true
+          },
+          "startAction": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false,

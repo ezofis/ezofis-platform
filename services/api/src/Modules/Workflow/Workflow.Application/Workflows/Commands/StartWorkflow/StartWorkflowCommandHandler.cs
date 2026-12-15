@@ -107,6 +107,12 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
         if (workflow.Status != WorkflowStatus.Active)
             throw new InvalidOperationException("Only active workflows can be started.");
 
+        // A picked start action must be the first step's own, before a request number is used.
+        if (!string.IsNullOrWhiteSpace(request.StartAction)
+            && !WorkflowStepActionsHelper.ParseActions(workflow.Steps.OrderBy(s => s.Order).FirstOrDefault()?.ActionsJson)
+                .Any(a => string.Equals(a.ProceedAction?.Trim(), request.StartAction.Trim(), StringComparison.OrdinalIgnoreCase)))
+            throw new WorkflowStartActionException(request.StartAction.Trim());
+
         // Multi-form workflows: check the forms the requester filled before a request number is used.
         var multiFormRows = await PrepareMultiFormRowsAsync(workflow.Id, request.Forms, cancellationToken);
 
@@ -138,7 +144,8 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
             workflow.Id,
             workflow.Steps.OrderBy(s => s.Order).ToList(),
             request.FormDataFields,
-            cancellationToken);
+            cancellationToken,
+            request.StartAction);
 
         // Times limited to "Between two other Time fields" (e.g. a shift window).
         if (_formJsons != null && !string.IsNullOrWhiteSpace(workflow.FormId) && request.FormDataFields is { Count: > 0 })
@@ -227,7 +234,8 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
                     request.FormLineItemsJson,
                     request.StagedFiles,
                     request.ExtraAttachments,
-                    request.AttachmentBlobPath),
+                    request.AttachmentBlobPath,
+                    request.StartAction),
                 cancellationToken);
 
             _logger.LogInformation(

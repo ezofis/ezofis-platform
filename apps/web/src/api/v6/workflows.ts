@@ -264,6 +264,8 @@ export interface StartWorkflowJsonPayload {
   context?: string
   envType?: string
   formData?: Record<string, any>
+  /** The first step's action picked on New request, when it has more than one. */
+  startAction?: string
   /** Workflows with more than one form: every connected form, filled or not. */
   forms?: {
     filled: boolean
@@ -787,12 +789,15 @@ const locateInstance = async (
 const getInstanceHistory = async (
   workflowId: number | string,
   instanceId: number | string,
+  /** Keep this call when another part of the page asks for the same history. */
+  options?: { skipCancellation?: boolean },
 ) => {
   const response: { data: any; error: string } = { data: null, error: '' }
   try {
     const { data, status } = await axiosV6({
       headers: getTenantHeaders(),
       method: 'GET',
+      skipCancellation: options?.skipCancellation,
       url: `/workflows/${workflowId}/instances/${instanceId}/history`,
     })
     if (status !== 200) throw new Error('invalid status code')

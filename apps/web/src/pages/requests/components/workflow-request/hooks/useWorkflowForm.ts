@@ -909,10 +909,14 @@ export const useWorkflowForm = (
    * workflow's first form (the one this hook renders) wasn't picked, so its fields don't block the
    * submit and its values aren't sent.
    */
-  const submit = async (multi?: {
-    forms: NonNullable<StartWorkflowJsonPayload['forms']>
-    skipFormChecks: boolean
-  }) => {
+  const submit = async (
+    multi?: {
+      forms: NonNullable<StartWorkflowJsonPayload['forms']>
+      skipFormChecks: boolean
+    },
+    /** The first step's action the requester picked. */
+    startAction?: string,
+  ) => {
     const skipFormChecks = Boolean(multi?.skipFormChecks)
     setHasAttemptedSubmit(true)
     setSubmitAttempt((n) => n + 1)
@@ -1008,12 +1012,15 @@ export const useWorkflowForm = (
           fileName: a.fileName,
           repositoryId: a.repositoryId,
         }))
-      const payload = buildStartWorkflowPayload(
-        panels,
-        staged.formModel,
-        stagedAttachmentFiles,
-        context,
-      )
+      const payload = {
+        ...buildStartWorkflowPayload(
+          panels,
+          staged.formModel,
+          stagedAttachmentFiles,
+          context,
+        ),
+        ...(startAction ? { startAction } : {}),
+      }
 
       let resData, resError
 

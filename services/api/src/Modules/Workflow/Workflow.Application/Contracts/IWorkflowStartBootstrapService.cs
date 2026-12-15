@@ -61,7 +61,9 @@ public sealed record WorkflowStartBootstrapRequest(
     IReadOnlyList<StartWorkflowStagedFileRef>? StagedFiles = null,
     IReadOnlyList<StartWorkflowAttachmentPayload>? ExtraAttachments = null,
     /// <summary>The start file's existing blob path, linked to the ticket when the workflow has no repository.</summary>
-    string? AttachmentBlobPath = null);
+    string? AttachmentBlobPath = null,
+    /// <summary>The first step's action the requester picked; null keeps the default.</summary>
+    string? StartAction = null);
 
 public sealed record WorkflowStartBootstrapResult(
     int? FirstTransactionId,

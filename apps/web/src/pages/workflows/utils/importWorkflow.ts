@@ -764,6 +764,10 @@ export const importWorkflow = (
               })
               .filter(Boolean)
           : undefined,
+        // Buttons hidden for the route a request arrived by; unset shows all.
+        ...(block.settings?.routeButtonRules
+          ? { routeButtonRules: block.settings.routeButtonRules }
+          : {}),
         // Agent status card on the request page; unset means shown.
         ...(block.settings?.showInRequestPage !== undefined
           ? { showInRequestPage: block.settings.showInRequestPage !== false }

@@ -14,7 +14,8 @@ public interface IWorkflowDynamicAssigneeService
         Guid workflowId,
         IReadOnlyList<WorkflowStep> orderedSteps,
         IReadOnlyDictionary<string, string>? formDataFields,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? startAction = null);
 }
 
 /// <summary>A Dynamic User stage cannot be assigned. The message is safe to show to the person acting.</summary>

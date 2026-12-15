@@ -46,6 +46,11 @@ import cn from '@/utils/cn'
 import { parseInsightText } from '@/utils/parseInsightText'
 import { isAdminRole } from '@/utils/sessionPermissions'
 import { parseUtcDate } from '@/utils/utcDate'
+import {
+  ACTION_BORDER_CLASS,
+  isRejectLikeAction,
+  resolveActionColor,
+} from './actionButtonStyle'
 import { isAmountStillLoading } from './headerAmounts'
 import StageTrail from './StageTrail'
 
@@ -227,35 +232,6 @@ const AiInsightsTrigger = ({
 }
 
 /** Negative review actions (Reject, Disqualify) share the red styling. */
-const isRejectLikeAction = (label: string) =>
-  label.includes('reject') || label.includes('disqualif')
-
-const ACTION_BORDER_CLASS: Record<ButtonColor, string> = {
-  gray: 'border-gray-4 hover:border-gray-6 shadow-sm hover:shadow-md transition-shadow',
-  green:
-    'border-green-4 hover:border-green-6 shadow-sm hover:shadow-md transition-shadow',
-  orange:
-    'border-orange-4 hover:border-orange-6 shadow-sm hover:shadow-md transition-shadow',
-  primary:
-    'border-primary-4 hover:border-primary-6 shadow-sm hover:shadow-md transition-shadow',
-  red: 'border-red-4 hover:border-red-6 shadow-sm hover:shadow-md transition-shadow',
-  secondary:
-    'border-secondary-4 hover:border-secondary-6 shadow-sm hover:shadow-md transition-shadow',
-}
-
-/**
- * Review button color: the color set on the workflow connection wins;
- * otherwise Approve is green, Reject / Disqualify red, the rest primary.
- */
-const resolveActionColor = (action: any): ButtonColor => {
-  const explicit = String(action?.color || '').toLowerCase()
-  if (explicit in ACTION_BORDER_CLASS) return explicit as ButtonColor
-  const label = String(action?.label || '').toLowerCase()
-  if (label.includes('approve')) return 'green'
-  if (isRejectLikeAction(label)) return 'red'
-  return 'primary'
-}
-
 // Generates a consistent color from a string (name/email)
 const getAvatarColor = (_str?: string) => {
   return 'bg-[var(--primary-3)] text-[var(--primary-9)] font-semibold'
