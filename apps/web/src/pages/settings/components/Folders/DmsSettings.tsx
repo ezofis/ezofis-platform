@@ -1758,6 +1758,18 @@ export default function DmsFolderConfiguration({
     setShowAiBuilder(true)
   }
 
+  // Arrived from the Folders templates "+": open the chosen builder straight away (once).
+  const builderLinkHandled = useRef(false)
+  useEffect(() => {
+    if (builderLinkHandled.current) return
+    builderLinkHandled.current = true
+    const builder = new URLSearchParams(globalThis.location?.search ?? '').get(
+      'builder',
+    )
+    if (builder === 'manual') void openManualBuilder()
+    else if (builder === 'ai') void openAiBuilder()
+  }, [])
+
   const handleAiBuilderApply = async (payload: {
     description: string
     fields: Array<{

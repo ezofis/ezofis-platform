@@ -23,6 +23,7 @@ import MenuItem from '@/components/base/menu/MenuItem'
 import Pagination from '@/components/base/pagination/Pagination'
 import showToast from '@/components/base/toast/showToast'
 import CustomFilter from '@/components/common/CustomFilter'
+import ModuleTemplatesView from '@/components/common/templates/ModuleTemplatesView'
 import { formatDatetime } from '@/utils/dayjs'
 import SettingsPageHeader from '../SettingsPageHeader'
 import TableCreate from './TableCreate'
@@ -41,7 +42,10 @@ type TableRow = Omit<DataTableListItem, 'sourceType'> & {
   status: 'active' | 'inactive'
 }
 
-type View = { id: string; kind: 'edit' } | { kind: 'create' } | { kind: 'list' }
+type View =
+  | { id: string; kind: 'edit' }
+  | { kind: 'create'; manual?: boolean }
+  | { kind: 'list' }
 
 const DELETED_TABLES_KEY = [...DATA_TABLES_KEY, 'deleted'] as const
 
@@ -595,6 +599,7 @@ export default function TablesSettings({ onBack }: { onBack: () => void }) {
   if (view.kind === 'create') {
     return (
       <TableCreate
+        startManual={view.manual}
         onBackToSettings={onBack}
         onCancel={toList}
         onSaved={toList}
@@ -614,11 +619,21 @@ export default function TablesSettings({ onBack }: { onBack: () => void }) {
   }
 
   return (
-    <TablesList
-      mode='manage'
-      onBack={onBack}
-      onCreate={() => setView({ kind: 'create' })}
-      onEdit={(id) => setView({ id, kind: 'edit' })}
-    />
+    <ModuleTemplatesView
+      module='tables'
+      padded
+      onNew={{
+        ai: () => setView({ kind: 'create' }),
+        manual: () => setView({ kind: 'create', manual: true }),
+      }}
+      onOpenCopy={(id) => setView({ id, kind: 'edit' })}
+    >
+      <TablesList
+        mode='manage'
+        onBack={onBack}
+        onCreate={() => setView({ kind: 'create' })}
+        onEdit={(id) => setView({ id, kind: 'edit' })}
+      />
+    </ModuleTemplatesView>
   )
 }

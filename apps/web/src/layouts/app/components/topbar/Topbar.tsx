@@ -3,6 +3,7 @@ import { useLocation } from '@tanstack/react-router'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
+import TopbarModuleTabs from '@/components/common/templates/TopbarModuleTabs'
 import SandboxTip from '@/features/sandbox/SandboxTip'
 import { SandboxRight } from '@/features/sandbox/SandboxTopbar'
 import SetupGuide from '@/features/setup-guide/SetupGuide'
@@ -58,6 +59,7 @@ const Topbar = () => {
           </div>
         )}
         {!isAskAIMaximized && <PageTitle />}
+        {!isAskAIMaximized && <TopbarModuleTabs />}
       </div>
 
       <div className='flex items-center max-lg:shrink-0'>

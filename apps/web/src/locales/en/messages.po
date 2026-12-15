@@ -32860,3 +32860,779 @@ msgstr "When {who} finds {found}"
 #: src/pages/workflows/components/settings/manual-user/RouteReviewCard.tsx:102
 msgid "When {who} finds {found}, or cannot finish"
 msgstr "When {who} finds {found}, or cannot finish"
+
+#: src/components/common/templates
+msgid "Categories"
+msgstr "Categories"
+
+#: src/components/common/templates
+msgid "Each agent comes pre-configured with extraction fields, guardrails, and lookup tables. Use a template to customize your own copy."
+msgstr "Each agent comes pre-configured with extraction fields, guardrails, and lookup tables. Use a template to customize your own copy."
+
+#: src/components/common/templates
+msgid "Every form is backed by a Field Table and Lookup validation. Publish internally or embed in a Portal."
+msgstr "Every form is backed by a Field Table and Lookup validation. Publish internally or embed in a Portal."
+
+#: src/components/common/templates
+msgid "Intake & Portal Form Templates"
+msgstr "Intake & Portal Form Templates"
+
+#: src/components/common/templates
+msgid "My Agents"
+msgstr "My Agents"
+
+#: src/components/common/templates
+msgid "My Folders"
+msgstr "My Folders"
+
+#: src/components/common/templates
+msgid "My Forms"
+msgstr "My Forms"
+
+#: src/components/common/templates
+msgid "My Tables"
+msgstr "My Tables"
+
+#: src/components/common/templates
+msgid "My Workflows"
+msgstr "My Workflows"
+
+#: src/components/common/templates
+msgid "New Agent"
+msgstr "New Agent"
+
+#: src/components/common/templates
+msgid "New Folder"
+msgstr "New Folder"
+
+#: src/components/common/templates
+msgid "New Table"
+msgstr "New Table"
+
+#: src/components/common/templates
+msgid "No templates match"
+msgstr "No templates match"
+
+#: src/components/common/templates
+msgid "Pre-built schemas, lookup masters, and policy matrices. Click Use template to open your copy in the table builder."
+msgstr "Pre-built schemas, lookup masters, and policy matrices. Click Use template to open your copy in the table builder."
+
+#: src/components/common/templates
+msgid "Pre-structured Folder Blueprints"
+msgstr "Pre-structured Folder Blueprints"
+
+#: src/components/common/templates
+msgid "Pre-wired with EZOFIS agents, tables, and approval steps. Click Use template to create your own editable copy."
+msgstr "Pre-wired with EZOFIS agents, tables, and approval steps. Click Use template to create your own editable copy."
+
+#: src/components/common/templates
+msgid "Ready-to-run AI Agent templates"
+msgstr "Ready-to-run AI Agent templates"
+
+#: src/components/common/templates
+msgid "Search agent templates..."
+msgstr "Search agent templates..."
+
+#: src/components/common/templates
+msgid "Search folder blueprints..."
+msgstr "Search folder blueprints..."
+
+#: src/components/common/templates
+msgid "Search form templates..."
+msgstr "Search form templates..."
+
+#: src/components/common/templates
+msgid "Search table templates..."
+msgstr "Search table templates..."
+
+#: src/components/common/templates
+msgid "Search workflow templates..."
+msgstr "Search workflow templates..."
+
+#: src/components/common/templates
+msgid "Start from an enterprise workflow template"
+msgstr "Start from an enterprise workflow template"
+
+#: src/components/common/templates
+msgid "Start with an enterprise Table template"
+msgstr "Start with an enterprise Table template"
+
+#: src/components/common/templates
+msgid "Start with smart folder hierarchies, auto-indexing fields, and retention rules ready for your workflows."
+msgstr "Start with smart folder hierarchies, auto-indexing fields, and retention rules ready for your workflows."
+
+#: src/components/common/templates
+msgid "Templates"
+msgstr "Templates"
+
+#: src/components/common/templates
+msgid "Templates ({templatesCount})"
+msgstr "Templates ({templatesCount})"
+
+#: src/components/common/templates
+msgid "Try a different search or category."
+msgstr "Try a different search or category."
+
+#: src/components/common/templates
+msgid "Use agent template"
+msgstr "Use agent template"
+
+#: src/components/common/templates
+msgid "Use folder blueprint"
+msgstr "Use folder blueprint"
+
+#: src/components/common/templates
+msgid "Use form template"
+msgstr "Use form template"
+
+#: src/components/common/templates
+msgid "Use table template"
+msgstr "Use table template"
+
+#: src/components/common/templates
+msgid "We could not create your copy. Nothing was changed."
+msgstr "We could not create your copy. Nothing was changed."
+
+#: src/components/common/templates
+msgid "Your copy is ready."
+msgstr "Your copy is ready."
+
+#: src/components/common/templates
+msgid "Includes"
+msgstr "Includes"
+
+#: src/components/common/templates
+msgid "See what this sets up"
+msgstr "See what this sets up"
+
+#: src/components/common/templates
+msgid "What this sets up"
+msgstr "What this sets up"
+
+#: src/components/common/templates
+msgid "3 example rows you can delete"
+msgstr "3 example rows you can delete"
+
+#: src/components/common/templates
+msgid "AI agent"
+msgstr "AI agent"
+
+#: src/components/common/templates
+msgid "Activate it, then copy the link or embed code."
+msgstr "Activate it, then copy the link or embed code."
+
+#: src/components/common/templates
+msgid "Add documents"
+msgstr "Add documents"
+
+#: src/components/common/templates
+msgid "Adjust fields and rules"
+msgstr "Adjust fields and rules"
+
+#: src/components/common/templates
+msgid "Admins can edit · team members can view"
+msgstr "Admins can edit · team members can view"
+
+#: src/components/common/templates
+msgid "Admins full access · team members view and upload"
+msgstr "Admins full access · team members view and upload"
+
+#: src/components/common/templates
+msgid "Agents, forms and workflow steps as a lookup"
+msgstr "Agents, forms and workflow steps as a lookup"
+
+#: src/components/common/templates
+msgid "An AI agent reads it and pulls out the details"
+msgstr "An AI agent reads it and pulls out the details"
+
+#: src/components/common/templates
+msgid "Anything that doesn’t match goes to a person"
+msgstr "Anything that doesn’t match goes to a person"
+
+#: src/components/common/templates
+msgid "Approval Policy"
+msgstr "Approval Policy"
+
+#: src/components/common/templates
+msgid "Approval routing"
+msgstr "Approval routing"
+
+#: src/components/common/templates
+msgid "Approvers are reminded after 48 hours"
+msgstr "Approvers are reminded after 48 hours"
+
+#: src/components/common/templates
+msgid "Assign approvers"
+msgstr "Assign approvers"
+
+#: src/components/common/templates
+msgid "Attach the table as a lookup in an agent, form or workflow step."
+msgstr "Attach the table as a lookup in an agent, form or workflow step."
+
+#: src/components/common/templates
+msgid "Below 85% goes to a person for review"
+msgstr "Below 85% goes to a person for review"
+
+#: src/components/common/templates
+msgid "Blueprint"
+msgstr "Blueprint"
+
+#: src/components/common/templates
+msgid "Bring in your data"
+msgstr "Bring in your data"
+
+#: src/components/common/templates
+msgid "Check each agent step"
+msgstr "Check each agent step"
+
+#: src/components/common/templates
+msgid "Check how long documents are kept and when they are archived."
+msgstr "Check how long documents are kept and when they are archived."
+
+#: src/components/common/templates
+msgid "Checks against"
+msgstr "Checks against"
+
+#: src/components/common/templates
+msgid "Checks against your records"
+msgstr "Checks against your records"
+
+#: src/components/common/templates
+msgid "Choose where it lives"
+msgstr "Choose where it lives"
+
+#: src/components/common/templates
+msgid "Confirm auto-index fields"
+msgstr "Confirm auto-index fields"
+
+#: src/components/common/templates
+msgid "Connect a workflow"
+msgstr "Connect a workflow"
+
+#: src/components/common/templates
+msgid "Connect the trigger"
+msgstr "Connect the trigger"
+
+#: src/components/common/templates
+msgid "Controls"
+msgstr "Controls"
+
+#: src/components/common/templates
+msgid "Default, Google Drive or SharePoint — you choose next"
+msgstr "Default, Google Drive or SharePoint — you choose next"
+
+#: src/components/common/templates
+msgid "Draft — attach it to a workflow when ready"
+msgstr "Draft — attach it to a workflow when ready"
+
+#: src/components/common/templates
+msgid "Draft — nothing runs until you publish"
+msgstr "Draft — nothing runs until you publish"
+
+#: src/components/common/templates
+msgid "Draft — preview it before sharing"
+msgstr "Draft — preview it before sharing"
+
+#: src/components/common/templates
+msgid "Drop in one real file in the Test panel to see what the agent extracts."
+msgstr "Drop in one real file in the Test panel to see what the agent extracts."
+
+#: src/components/common/templates
+msgid "Duplicates"
+msgstr "Duplicates"
+
+#: src/components/common/templates
+msgid "Email to whoever needs to act next"
+msgstr "Email to whoever needs to act next"
+
+#: src/components/common/templates
+msgid "Every change keeps the earlier version"
+msgstr "Every change keeps the earlier version"
+
+#: src/components/common/templates
+msgid "Field table"
+msgstr "Field table"
+
+#: src/components/common/templates
+msgid "Flags anything that doesn’t match"
+msgstr "Flags anything that doesn’t match"
+
+#: src/components/common/templates
+msgid "Give teams view or edit access. Restricted folders start with admins only."
+msgstr "Give teams view or edit access. Restricted folders start with admins only."
+
+#: src/components/common/templates
+msgid "How it works"
+msgstr "How it works"
+
+#: src/components/common/templates
+msgid "If you already have an item with the same name, it is linked instead of copied again."
+msgstr "If you already have an item with the same name, it is linked instead of copied again."
+
+#: src/components/common/templates
+msgid "Import a CSV, paste rows, or connect the ERP sync."
+msgstr "Import a CSV, paste rows, or connect the ERP sync."
+
+#: src/components/common/templates
+msgid "Index"
+msgstr "Index"
+
+#: src/components/common/templates
+msgid "Limits and approvers come from the policy table"
+msgstr "Limits and approvers come from the policy table"
+
+#: src/components/common/templates
+msgid "Look through the structure"
+msgstr "Look through the structure"
+
+#: src/components/common/templates
+msgid "Mark required fields and edit dropdown options and validation."
+msgstr "Mark required fields and edit dropdown options and validation."
+
+#: src/components/common/templates
+msgid "Marked for you — change any of them"
+msgstr "Marked for you — change any of them"
+
+#: src/components/common/templates
+msgid "Missing fields"
+msgstr "Missing fields"
+
+#: src/components/common/templates
+msgid "New or linked"
+msgstr "New or linked"
+
+#: src/components/common/templates
+msgid "Next step in the process"
+msgstr "Next step in the process"
+
+#: src/components/common/templates
+msgid "Nothing uncertain goes through on its own"
+msgstr "Nothing uncertain goes through on its own"
+
+#: src/components/common/templates
+msgid "Open every agent step and confirm the lookup table it reads from."
+msgstr "Open every agent step and confirm the lookup table it reads from."
+
+#: src/components/common/templates
+msgid "Open the folder and check the sub-folders match how your team files documents."
+msgstr "Open the folder and check the sub-folders match how your team files documents."
+
+#: src/components/common/templates
+msgid "Open the preview to see it exactly as people will fill it in."
+msgstr "Open the preview to see it exactly as people will fill it in."
+
+#: src/components/common/templates
+msgid "PDF, email or scan"
+msgstr "PDF, email or scan"
+
+#: src/components/common/templates
+msgid "PDF, scans, images and email bodies"
+msgstr "PDF, scans, images and email bodies"
+
+#: src/components/common/templates
+msgid "Personal data is masked in logs"
+msgstr "Personal data is masked in logs"
+
+#: src/components/common/templates
+msgid "Pick the column agents and forms use to look up a row."
+msgstr "Pick the column agents and forms use to look up a row."
+
+#: src/components/common/templates
+msgid "Pick the people or roles for each approval step in the policy."
+msgstr "Pick the people or roles for each approval step in the policy."
+
+#: src/components/common/templates
+msgid "Pick the workflow that starts when someone submits the form."
+msgstr "Pick the workflow that starts when someone submits the form."
+
+#: src/components/common/templates
+msgid "Point the first step at your inbox or upload folder so documents start flowing in."
+msgstr "Point the first step at your inbox or upload folder so documents start flowing in."
+
+#: src/components/common/templates
+msgid "Policy table"
+msgstr "Policy table"
+
+#: src/components/common/templates
+msgid "Preview the form"
+msgstr "Preview the form"
+
+#: src/components/common/templates
+msgid "Privacy"
+msgstr "Privacy"
+
+#: src/components/common/templates
+msgid "Publish and attach"
+msgstr "Publish and attach"
+
+#: src/components/common/templates
+msgid "Publish and share"
+msgstr "Publish and share"
+
+#: src/components/common/templates
+msgid "Publish internally for staff, or to a Portal for suppliers and customers."
+msgstr "Publish internally for staff, or to a Portal for suppliers and customers."
+
+#: src/components/common/templates
+msgid "Publish the agent and add it as a step in a workflow."
+msgstr "Publish the agent and add it as a step in a workflow."
+
+#: src/components/common/templates
+msgid "Publish the workflow"
+msgstr "Publish the workflow"
+
+#: src/components/common/templates
+msgid "Published to"
+msgstr "Published to"
+
+#: src/components/common/templates
+msgid "Pulls out the fields"
+msgstr "Pulls out the fields"
+
+#: src/components/common/templates
+msgid "Reads"
+msgstr "Reads"
+
+#: src/components/common/templates
+msgid "Reads the document"
+msgstr "Reads the document"
+
+#: src/components/common/templates
+msgid "Reminders"
+msgstr "Reminders"
+
+#: src/components/common/templates
+msgid "Rename columns or change their types to match your data."
+msgstr "Rename columns or change their types to match your data."
+
+#: src/components/common/templates
+msgid "Rename, add or remove fields so they match your documents."
+msgstr "Rename, add or remove fields so they match your documents."
+
+#: src/components/common/templates
+msgid "Required fields"
+msgstr "Required fields"
+
+#: src/components/common/templates
+msgid "Review extraction fields"
+msgstr "Review extraction fields"
+
+#: src/components/common/templates
+msgid "Review retention"
+msgstr "Review retention"
+
+#: src/components/common/templates
+msgid "Review the columns"
+msgstr "Review the columns"
+
+#: src/components/common/templates
+msgid "Rows with the same key are blocked"
+msgstr "Rows with the same key are blocked"
+
+#: src/components/common/templates
+msgid "Rules are checked automatically"
+msgstr "Rules are checked automatically"
+
+#: src/components/common/templates
+msgid "Run a test"
+msgstr "Run a test"
+
+#: src/components/common/templates
+msgid "Run the built-in test cases and fix any field that fails."
+msgstr "Run the built-in test cases and fix any field that fails."
+
+#: src/components/common/templates
+msgid "Run the test cases"
+msgstr "Run the test cases"
+
+#: src/components/common/templates
+msgid "Saved in the folder created with it"
+msgstr "Saved in the folder created with it"
+
+#: src/components/common/templates
+msgid "Send one sample document through and watch it move step by step."
+msgstr "Send one sample document through and watch it move step by step."
+
+#: src/components/common/templates
+msgid "Sends unclear cases to a person"
+msgstr "Sends unclear cases to a person"
+
+#: src/components/common/templates
+msgid "Sent to a person instead of guessed"
+msgstr "Sent to a person instead of guessed"
+
+#: src/components/common/templates
+msgid "Set the confidence threshold and what happens when a field is missing."
+msgstr "Set the confidence threshold and what happens when a field is missing."
+
+#: src/components/common/templates
+msgid "Set the key column"
+msgstr "Set the key column"
+
+#: src/components/common/templates
+msgid "Set who can see it"
+msgstr "Set who can see it"
+
+#: src/components/common/templates
+msgid "Settings applied for you"
+msgstr "Settings applied for you"
+
+#: src/components/common/templates
+msgid "Starter rows"
+msgstr "Starter rows"
+
+#: src/components/common/templates
+msgid "Starts as"
+msgstr "Starts as"
+
+#: src/components/common/templates
+msgid "Starts when"
+msgstr "Starts when"
+
+#: src/components/common/templates
+msgid "Sub-folders"
+msgstr "Sub-folders"
+
+#: src/components/common/templates
+msgid "Submissions"
+msgstr "Submissions"
+
+#: src/components/common/templates
+msgid "Submissions saved to"
+msgstr "Submissions saved to"
+
+#: src/components/common/templates
+msgid "Switch it from Draft to Published. Live documents start processing."
+msgstr "Switch it from Draft to Published. Live documents start processing."
+
+#: src/components/common/templates
+msgid "Text and number boxes, dropdowns, date pickers, file upload"
+msgstr "Text and number boxes, dropdowns, date pickers, file upload"
+
+#: src/components/common/templates
+msgid "The finished result is sent on"
+msgstr "The finished result is sent on"
+
+#: src/components/common/templates
+msgid "These fields are read from each document and used to file it automatically."
+msgstr "These fields are read from each document and used to file it automatically."
+
+#: src/components/common/templates
+msgid "This is where requests come in"
+msgstr "This is where requests come in"
+
+#: src/components/common/templates
+msgid "Tune guardrails"
+msgstr "Tune guardrails"
+
+#: src/components/common/templates
+msgid "Upload a sample document"
+msgstr "Upload a sample document"
+
+#: src/components/common/templates
+msgid "Upload files, or connect Google Drive or SharePoint as the storage."
+msgstr "Upload files, or connect Google Drive or SharePoint as the storage."
+
+#: src/components/common/templates
+msgid "Use it somewhere"
+msgstr "Use it somewhere"
+
+#: src/components/common/templates
+msgid "Used by"
+msgstr "Used by"
+
+#: src/components/common/templates
+msgid "What gets created"
+msgstr "What gets created"
+
+#: src/components/common/templates
+msgid "What you finish after creating it"
+msgstr "What you finish after creating it"
+
+#: src/components/common/templates
+msgid "You get your own copy to change. The template stays as it is, and you can delete the copy at any time."
+msgstr "You get your own copy to change. The template stays as it is, and you can delete the copy at any time."
+
+#: src/components/common/templates
+msgid "items created"
+msgstr "items created"
+
+#: src/components/common/templates
+msgid "settings applied"
+msgstr "settings applied"
+
+#: src/components/common/templates
+msgid "steps to finish"
+msgstr "steps to finish"
+
+#: src/components/common/templates
+msgid "template"
+msgstr "template"
+
+#: src/components/common/templates
+msgid "used for lookups"
+msgstr "used for lookups"
+
+#: src/components/common/templates
+msgid "AI builder"
+msgstr "AI builder"
+
+#: src/components/common/templates
+msgid "Adding extraction fields"
+msgstr "Adding extraction fields"
+
+#: src/components/common/templates
+msgid "Adding starter rows"
+msgstr "Adding starter rows"
+
+#: src/components/common/templates
+msgid "Adding test cases"
+msgstr "Adding test cases"
+
+#: src/components/common/templates
+msgid "Adding the columns"
+msgstr "Adding the columns"
+
+#: src/components/common/templates
+msgid "Adding the fields"
+msgstr "Adding the fields"
+
+#: src/components/common/templates
+msgid "Adding the steps"
+msgstr "Adding the steps"
+
+#: src/components/common/templates
+msgid "Applying retention rules"
+msgstr "Applying retention rules"
+
+#: src/components/common/templates
+msgid "Applying validation rules"
+msgstr "Applying validation rules"
+
+#: src/components/common/templates
+msgid "Building"
+msgstr "Building"
+
+#: src/components/common/templates
+msgid "Configuring auto-indexing"
+msgstr "Configuring auto-indexing"
+
+#: src/components/common/templates
+msgid "Create copy"
+msgstr "Create copy"
+
+#: src/components/common/templates
+msgid "Creating the agent"
+msgstr "Creating the agent"
+
+#: src/components/common/templates
+msgid "Creating the folder hierarchy"
+msgstr "Creating the folder hierarchy"
+
+#: src/components/common/templates
+msgid "Creating the form"
+msgstr "Creating the form"
+
+#: src/components/common/templates
+msgid "Creating the table"
+msgstr "Creating the table"
+
+#: src/components/common/templates
+msgid "Creating the workflow"
+msgstr "Creating the workflow"
+
+#: src/components/common/templates
+msgid "Go to My Agents"
+msgstr "Go to My Agents"
+
+#: src/components/common/templates
+msgid "Go to My Folders"
+msgstr "Go to My Folders"
+
+#: src/components/common/templates
+msgid "Go to My Forms"
+msgstr "Go to My Forms"
+
+#: src/components/common/templates
+msgid "Go to My Tables"
+msgstr "Go to My Tables"
+
+#: src/components/common/templates
+msgid "Go to My Workflows"
+msgstr "Go to My Workflows"
+
+#: src/components/common/templates
+msgid "It is ready to use. Your copy is saved as a draft you can change."
+msgstr "It is ready to use. Your copy is saved as a draft you can change."
+
+#: src/components/common/templates
+msgid "Linking agents and tables"
+msgstr "Linking agents and tables"
+
+#: src/components/common/templates
+msgid "Linking the submissions table"
+msgstr "Linking the submissions table"
+
+#: src/components/common/templates
+msgid "Manual builder"
+msgstr "Manual builder"
+
+#: src/components/common/templates
+msgid "Name of your copy"
+msgstr "Name of your copy"
+
+#: src/components/common/templates
+msgid "Open it"
+msgstr "Open it"
+
+#: src/components/common/templates
+msgid "Saving as draft"
+msgstr "Saving as draft"
+
+#: src/components/common/templates
+msgid "Setting guardrails"
+msgstr "Setting guardrails"
+
+#: src/components/common/templates
+msgid "Setting permissions"
+msgstr "Setting permissions"
+
+#: src/components/common/templates
+msgid "Setting the key column"
+msgstr "Setting the key column"
+
+#: src/components/common/templates
+msgid "Setting up approvals"
+msgstr "Setting up approvals"
+
+#: src/components/common/templates
+msgid "This makes an editable copy of your own. The template stays as it is."
+msgstr "This makes an editable copy of your own. The template stays as it is."
+
+#: src/components/common/templates
+msgid "Use this template?"
+msgstr "Use this template?"
+
+#: src/components/common/templates
+msgid "Your agent is ready"
+msgstr "Your agent is ready"
+
+#: src/components/common/templates
+msgid "Your folder is ready"
+msgstr "Your folder is ready"
+
+#: src/components/common/templates
+msgid "Your form is ready"
+msgstr "Your form is ready"
+
+#: src/components/common/templates
+msgid "Your table is ready"
+msgstr "Your table is ready"
+
+#: src/components/common/templates
+msgid "Your workflow is ready"
+msgstr "Your workflow is ready"
+
+#: src/components/common/templates
+msgid "steps done in"
+msgstr "steps done in"

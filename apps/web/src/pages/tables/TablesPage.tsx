@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import ModuleTemplatesView from '@/components/common/templates/ModuleTemplatesView'
 import TableCreate from '@/pages/settings/components/tables/TableCreate'
 import TableEntries from '@/pages/settings/components/tables/TableEntries'
 import { TablesList } from '@/pages/settings/components/tables/TablesSettings'
@@ -8,7 +9,7 @@ import { isPermissionVisible } from '@/utils/sessionPermissions'
 
 type View =
   | { id: string; kind: 'edit' | 'entries' }
-  | { kind: 'create' }
+  | { kind: 'create'; manual?: boolean }
   | { kind: 'list' }
 
 /**
@@ -40,6 +41,7 @@ export default function TablesPage() {
       <div className='flex h-full min-h-0 flex-col overflow-hidden'>
         {view.kind === 'create' ? (
           <TableCreate
+            startManual={view.manual}
             onBackToSettings={toList}
             onCancel={toList}
             onSaved={toList}
@@ -57,11 +59,25 @@ export default function TablesPage() {
   }
 
   return (
-    <TablesList
-      mode='use'
-      onCreate={canCreate ? () => setView({ kind: 'create' }) : undefined}
-      onEdit={(id) => setView({ id, kind: 'edit' })}
-      onOpen={(id) => setView({ id, kind: 'entries' })}
-    />
+    <ModuleTemplatesView
+      module='tables'
+      padded
+      onNew={
+        canCreate
+          ? {
+              ai: () => setView({ kind: 'create' }),
+              manual: () => setView({ kind: 'create', manual: true }),
+            }
+          : undefined
+      }
+      onOpenCopy={(id) => setView({ id, kind: 'edit' })}
+    >
+      <TablesList
+        mode='use'
+        onCreate={canCreate ? () => setView({ kind: 'create' }) : undefined}
+        onEdit={(id) => setView({ id, kind: 'edit' })}
+        onOpen={(id) => setView({ id, kind: 'entries' })}
+      />
+    </ModuleTemplatesView>
   )
 }

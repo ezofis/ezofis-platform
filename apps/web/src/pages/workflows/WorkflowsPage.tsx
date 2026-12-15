@@ -1,6 +1,7 @@
 import { useLingui } from '@lingui/react/macro'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
+import ModuleTemplatesView from '@/components/common/templates/ModuleTemplatesView'
 import useSettingsOriginBreadcrumbs from '@/pages/settings/hooks/useSettingsOriginBreadcrumbs'
 import AiWorkflowBuilder from './components/AiWorkflowBuilder'
 import Table from './components/Table'
@@ -54,8 +55,10 @@ const WorkflowsPage = () => {
 
   return (
     <div className='flex h-full min-h-0 flex-col'>
-      <div className='bg-surface-muted/50 flex min-h-0 flex-1 flex-col overflow-hidden p-4'>
-        <Table onCreate={handleCreate} />
+      <div className='flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-muted/50 p-4'>
+        <ModuleTemplatesView module='workflows'>
+          <Table onCreate={handleCreate} />
+        </ModuleTemplatesView>
       </div>
     </div>
   )
