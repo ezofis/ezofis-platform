@@ -30,6 +30,12 @@ public sealed class AgentRunClientOptions
     /// <summary>Never committed; set as an environment secret. Empty = the engine cannot call the agents (runs fail with service_unavailable).</summary>
     public string? GatewayKey { get; set; }
 
-    /// <summary>Timeout of one HTTP call (start/get), not of the whole run.</summary>
+    /// <summary>Timeout of one HTTP call (get, list), not of the whole run.</summary>
     public int HttpTimeoutSeconds { get; set; } = 30;
+
+    /// <summary>
+    /// Timeout of the start call only. The agents service downloads and reads the run's files (OCR of scanned pages) before it
+    /// answers, which takes close to a minute for a large PDF; with the 30-second limit the API gave up while the run had started.
+    /// </summary>
+    public int StartTimeoutSeconds { get; set; } = 180;
 }

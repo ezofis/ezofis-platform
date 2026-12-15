@@ -149,6 +149,58 @@ public sealed class AgentFakeServerIntegrationTests
         }
     }
 
+    /// <summary>Answers every call after a delay, like an agents service that reads a large PDF before it answers the start call.</summary>
+    private sealed class SlowHandler(TimeSpan delay) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(delay, cancellationToken);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.Accepted)
+            {
+                Content = new StringContent("{\"run_id\":\"r1\",\"status\":\"running\",\"created\":true}", System.Text.Encoding.UTF8, "application/json"),
+            };
+        }
+    }
+
+    private static AgentRunClient SlowClient(TimeSpan delay, int httpTimeoutSeconds, int startTimeoutSeconds)
+    {
+        var (tenant, stub) = StubProxy<ITenantContext>.Create();
+        stub.Handlers["get_TenantId"] = _ => (Guid?)Tenant;
+        return new AgentRunClient(new HttpClient(new SlowHandler(delay)),
+            MsOptions.Create(new AgentRunClientOptions { BaseUrl = "http://agents", GatewayKey = "test-key", HttpTimeoutSeconds = httpTimeoutSeconds, StartTimeoutSeconds = startTimeoutSeconds }),
+            MsOptions.Create(new AgentsChatOptions()), MsOptions.Create(new AgentEngineOptions()), tenant, Config(), NullLogger<AgentRunClient>.Instance);
+    }
+
+    [Fact]
+    public async Task A_slow_start_waits_for_the_start_limit_not_the_normal_call_limit()
+    {
+        // The agents service answers after 1.5 s: longer than the normal 1 s limit, within the 5 s start limit.
+        var client = SlowClient(TimeSpan.FromMilliseconds(1500), httpTimeoutSeconds: 1, startTimeoutSeconds: 5);
+        var start = await client.StartAsync(new AgentRunRequest { AgentSlug = "a", Inputs = JsonSerializer.SerializeToElement(new { }) });
+        Assert.Equal("r1", start.RunId);
+
+        // Other calls keep the normal limit.
+        var ex = await Assert.ThrowsAsync<AgentRunClientException>(() => client.GetAsync("r1"));
+        Assert.Equal("service_unavailable", ex.Kind);
+    }
+
+    [Fact]
+    public async Task A_start_past_its_limit_is_still_service_unavailable()
+    {
+        var client = SlowClient(TimeSpan.FromSeconds(5), httpTimeoutSeconds: 1, startTimeoutSeconds: 1);
+        var ex = await Assert.ThrowsAsync<AgentRunClientException>(
+            () => client.StartAsync(new AgentRunRequest { AgentSlug = "a", Inputs = JsonSerializer.SerializeToElement(new { }) }));
+        Assert.Equal("service_unavailable", ex.Kind);
+    }
+
+    [Fact]
+    public void The_start_call_waits_longer_than_other_calls_by_default()
+    {
+        var defaults = new AgentRunClientOptions();
+        Assert.Equal(30, defaults.HttpTimeoutSeconds);
+        Assert.True(defaults.StartTimeoutSeconds >= 120, "a large PDF takes about a minute to read before the agents service answers");
+    }
+
     [Theory]
     [InlineData(AgentOcrModes.Off, true)]
     [InlineData(AgentOcrModes.Auto, false)]
