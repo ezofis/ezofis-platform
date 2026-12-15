@@ -32,7 +32,8 @@ async def test_ensure_schema_twice_and_seed_luna(conn):
     await store.seed_defaults(MODEL_PRESETS, None)
     rows = {r["slug"]: r for r in await conn.fetch("SELECT slug, api_style, reasoning_effort FROM catalog_models")}
     assert rows["gpt-6-luna"]["api_style"] == "responses" and rows["gpt-6-luna"]["reasoning_effort"] == "low"
-    assert all(r["api_style"] == "chat" and r["reasoning_effort"] is None for s, r in rows.items() if s != "gpt-6-luna")
+    assert rows["gpt-6-sol"]["api_style"] == "responses" and rows["gpt-6-sol"]["reasoning_effort"] == "medium"
+    assert all(r["api_style"] == "chat" and r["reasoning_effort"] is None for s, r in rows.items() if s not in ("gpt-6-luna", "gpt-6-sol"))
 
 
 async def test_legacy_table_without_columns_is_upgraded_and_existing_rows_keep_behaviour(conn):
