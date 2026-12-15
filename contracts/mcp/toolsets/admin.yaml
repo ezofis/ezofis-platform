@@ -13,6 +13,30 @@ routes:
     include: false
     reason: Not in the API description ([ApiExplorerSettings(IgnoreApi = true)]), so no tool can be generated. Planned tool
       `activity_logs` (admin, read); include it once the API describes the route
+  # AuditLogsController (Settings › Audit & Logs, read from the customer's log database)
+  - route: GET /api/audit/status
+    include: false
+    reason: Page state of Settings › Audit & Logs (on/off, retention, agent list); event_logs stays the MCP read of the log
+      until Audit & Logs gets its own reviewed tools
+  - route: GET /api/audit/events
+    include: false
+    reason: Holds personal data of every user (names, emails, IP addresses); not offered over MCP until reviewed. event_logs
+      stays the MCP read of the log
+  - route: GET /api/audit/counts
+    include: false
+    reason: Tab numbers of the Settings › Audit & Logs page
+  - route: GET /api/audit/events/{id}
+    include: false
+    reason: Holds personal data and changed values of records; not offered over MCP until reviewed
+  - route: GET /api/audit/runs/{runId}
+    include: false
+    reason: An agent run's steps and evidence for the Audit & Logs popup; not offered over MCP until reviewed
+  - route: GET /api/audit/export
+    include: false
+    reason: CSV file download (up to 100,000 rows of personal data); app only
+  - route: POST /api/audit/archive-requests
+    include: false
+    reason: Asks Ezofis support for archived months; a person's decision in the app, not an assistant's
   # BillingCreditsController
   - route: POST /api/billing/credits/update
     include: false

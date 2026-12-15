@@ -138,6 +138,8 @@ builder.Services.AddHostedService<SaaSApp.Api.Services.AuditLog.LogShippingWorke
 builder.Services.Configure<SaaSApp.Api.Services.AuditLog.AuditLogArchiveOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.AuditLog.AuditLogArchiveOptions.SectionName));
 builder.Services.AddSingleton<SaaSApp.Api.Services.AuditLog.IAuditLogArchiveStore, SaaSApp.Api.Services.AuditLog.BlobAuditLogArchiveStore>();
 builder.Services.AddScoped<SaaSApp.Api.Services.AuditLog.AuditLogNightlyJob>();
+// Settings › Audit & Logs reads the log database as ezofis_log_reader.
+builder.Services.AddScoped<SaaSApp.Api.Services.AuditLog.AuditLogReader>();
 builder.Services.AddScoped<SaaSApp.Repository.Application.Contracts.IActivityCreditCharger, ActivityCreditCharger>();
 builder.Services.AddScoped<SaaSApp.SharedKernel.Billing.ICreditGate, CreditGate>();
 builder.Services.Configure<BrandingOptions>(builder.Configuration.GetSection(BrandingOptions.SectionName));
