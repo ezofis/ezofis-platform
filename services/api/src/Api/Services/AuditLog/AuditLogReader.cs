@@ -11,7 +11,7 @@ namespace SaaSApp.Api.Services.AuditLog;
 /// <summary>The customer's log database for one tenant, and which environment (app | sandbox) that tenant writes.</summary>
 public sealed record AuditLogSource(Guid TenantId, string Environment, string ConnectionString);
 
-/// <summary>Filters of Settings › Audit &amp; Logs. <see cref="From"/>/<see cref="To"/> are always set (at most 12 months apart).</summary>
+/// <summary>Filters of Settings â€º Audit &amp; Logs. <see cref="From"/>/<see cref="To"/> are always set (at most 12 months apart).</summary>
 public sealed record AuditEventFilter(
     DateTimeOffset From,
     DateTimeOffset To,
@@ -54,7 +54,7 @@ public sealed record AuditAgentOption(string Name, string? Kind);
 public sealed record AuditRetentionRule(string Table, string Environment, int LiveMonths, bool Archive, int? ArchiveYears);
 
 /// <summary>
-/// Reads Settings › Audit &amp; Logs from the customer's log database, read-only (<c>ezofis_log_reader</c>). Every query
+/// Reads Settings â€º Audit &amp; Logs from the customer's log database, read-only (<c>ezofis_log_reader</c>). Every query
 /// is limited to one environment and a time window, newest first, paged by (created_at, id).
 /// </summary>
 public sealed class AuditLogReader(IDbContextFactory<CatalogDbContext> catalog, IOptions<AuditLogDatabaseOptions> options)
@@ -63,7 +63,7 @@ public sealed class AuditLogReader(IDbContextFactory<CatalogDbContext> catalog, 
     public const int MaxExportRows = 100_000;
     public static readonly TimeSpan MaxWindow = TimeSpan.FromDays(366);
 
-    private const string EventColumns =
+    internal const string EventColumns =
         "id, created_at, category, action, title, severity, result, actor_type, actor_name, actor_email, " +
         "target_type, target_id, target_name, agent, agent_kind, run_id";
 
@@ -337,20 +337,20 @@ public sealed class AuditLogReader(IDbContextFactory<CatalogDbContext> catalog, 
         return null;
     }
 
-    private static async Task<NpgsqlConnection> OpenAsync(AuditLogSource source, CancellationToken ct)
+    internal static async Task<NpgsqlConnection> OpenAsync(AuditLogSource source, CancellationToken ct)
     {
         var conn = new NpgsqlConnection(source.ConnectionString);
         await conn.OpenAsync(ct);
         return conn;
     }
 
-    private static AuditEventRow ReadEvent(NpgsqlDataReader r) => new(
+    internal static AuditEventRow ReadEvent(NpgsqlDataReader r) => new(
         r.GetGuid(0), r.GetFieldValue<DateTimeOffset>(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetString(5),
         r.GetString(6), r.GetString(7), Str(r, 8), Str(r, 9), Str(r, 10), Str(r, 11), Str(r, 12), Str(r, 13), Str(r, 14),
         r.IsDBNull(15) ? null : r.GetGuid(15));
 
-    private static string? Str(NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
-    private static int? Int(NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetInt32(i);
+    internal static string? Str(NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
+    internal static int? Int(NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetInt32(i);
 
     private static JsonElement? Json(NpgsqlDataReader r, int i)
     {

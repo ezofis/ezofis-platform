@@ -3,6 +3,8 @@ import * as z from 'zod'
 import SettingsPage from '@/pages/settings/SettingsPage'
 
 const settingsSearchSchema = z.object({
+  /** Audit & Logs opened with this agent filter (with page=audit-monitoring): links from Monitoring. */
+  agent: z.string().optional(),
   /** Apply license key box open on arrival (with page=license): the link in the license email. */
   apply: z.string().optional(),
   /** Settings page to open, e.g. "license". */

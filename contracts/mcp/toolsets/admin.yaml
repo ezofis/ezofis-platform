@@ -37,6 +37,11 @@ routes:
   - route: POST /api/audit/archive-requests
     include: false
     reason: Asks Ezofis support for archived months; a person's decision in the app, not an assistant's
+  # MonitoringController (Dashboard › Monitoring, read from the customer's log database)
+  - route: GET /api/audit/monitoring
+    include: false
+    reason: The Dashboard › Monitoring page in one call (charts, tables, latest failures with names); not offered over MCP
+      until reviewed with the Audit & Logs tools
   # BillingCreditsController
   - route: POST /api/billing/credits/update
     include: false

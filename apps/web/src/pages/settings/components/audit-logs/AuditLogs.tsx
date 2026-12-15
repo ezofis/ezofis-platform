@@ -2,6 +2,7 @@ import { Icon } from '@iconify/react'
 import { useLingui } from '@lingui/react/macro'
 import { useDebouncedValue } from '@mantine/hooks'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import {
   type AuditEnvironment,
@@ -56,8 +57,16 @@ const RANGE_HOURS: Record<Exclude<Range, 'older'>, number> = {
  */
 export default function AuditLogs({ status, onBack }: Props) {
   const { t } = useLingui()
+  const navigate = useNavigate()
   const [view, setView] = useState<AuditView>('all')
-  const [filters, setFilters] = useState<Record<string, string>>({})
+  // A link from Monitoring (?agent=AP Agent) opens the list for that agent.
+  const [filters, setFilters] = useState<Record<string, string>>(() => {
+    const agent = new URLSearchParams(globalThis.location?.search ?? '').get(
+      'agent',
+    )
+    const initial: Record<string, string> = agent ? { agent } : {}
+    return initial
+  })
   const [search, setSearch] = useState('')
   const [debouncedSearch] = useDebouncedValue(search, 350)
   const [range, setRange] = useState<Range>('7d')
@@ -202,9 +211,8 @@ export default function AuditLogs({ status, onBack }: Props) {
                 icon='lucide:activity'
                 label={t`Open Monitoring`}
                 size='md'
-                title={t`Coming soon`}
                 variant='outline'
-                disabled
+                onClick={() => void navigate({ to: '/monitoring' })}
               />
               <Button
                 color='gray'

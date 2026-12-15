@@ -20256,6 +20256,68 @@
         }
       }
     },
+    "/api/audit/monitoring": {
+      "get": {
+        "tags": [
+          "Monitoring"
+        ],
+        "summary": "`range`: 1h, 24h (default), 7d or 30d. `agent` narrows runs, speed and failures to one agent.",
+        "parameters": [
+          {
+            "name": "range",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "environment",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "agent",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitoringSnapshot"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitoringSnapshot"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitoringSnapshot"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/notifications": {
       "get": {
         "tags": [
@@ -57759,6 +57821,303 @@
           "base64": {
             "type": "string",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "MonitoringAgent": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string",
+            "nullable": true
+          },
+          "kind": {
+            "type": "string",
+            "nullable": true
+          },
+          "runs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "finished": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "review": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "avgMs": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "p95Ms": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "slowestMs": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "credits": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MonitoringCategory": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "nullable": true
+          },
+          "events": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MonitoringCause": {
+        "type": "object",
+        "properties": {
+          "cause": {
+            "type": "string",
+            "nullable": true
+          },
+          "runs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MonitoringPoint": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "runs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "finished": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "review": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "avgMs": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "credits": {
+            "type": "number",
+            "format": "double"
+          },
+          "events": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MonitoringSignInPoint": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "succeeded": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MonitoringSnapshot": {
+        "type": "object",
+        "properties": {
+          "range": {
+            "type": "string",
+            "nullable": true
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "step": {
+            "type": "string",
+            "nullable": true
+          },
+          "environment": {
+            "type": "string",
+            "nullable": true
+          },
+          "agent": {
+            "type": "string",
+            "nullable": true
+          },
+          "tiles": {
+            "$ref": "#/components/schemas/MonitoringTiles"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/MonitoringTiles"
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonitoringPoint"
+            },
+            "nullable": true
+          },
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonitoringAgent"
+            },
+            "nullable": true
+          },
+          "failureCauses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonitoringCause"
+            },
+            "nullable": true
+          },
+          "latestFailures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEventRow"
+            },
+            "nullable": true
+          },
+          "systems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonitoringSystem"
+            },
+            "nullable": true
+          },
+          "signIns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonitoringSignInPoint"
+            },
+            "nullable": true
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonitoringCategory"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "MonitoringSystem": {
+        "type": "object",
+        "properties": {
+          "system": {
+            "type": "string",
+            "nullable": true
+          },
+          "calls": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "avgMs": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "p95Ms": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "lastFailedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "MonitoringTiles": {
+        "type": "object",
+        "properties": {
+          "runs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "finished": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "review": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "avgMs": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "p95Ms": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "slowestMs": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "credits": {
+            "type": "number",
+            "format": "double"
+          },
+          "events": {
+            "type": "integer",
+            "format": "int64"
           }
         },
         "additionalProperties": false
