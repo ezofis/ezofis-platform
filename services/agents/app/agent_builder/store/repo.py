@@ -245,7 +245,7 @@ class AgentBuilderRepository:
                     version_id, _j(meta or {}),
                 )
                 await conn.execute(
-                    "UPDATE agents.agent SET current_version_id = $1::uuid, status = 'active', updated_at = now() WHERE id = $2::uuid",
+                    "UPDATE agents.agent SET current_version_id = $1::uuid, status = 'active', updated_at = now(), kind = COALESCE((SELECT definition->>'kind' FROM agents.agent_version WHERE id = $1::uuid), kind) WHERE id = $2::uuid",
                     version_id, v["agent_id"],
                 )
         return _row(rec)  # type: ignore[return-value]
@@ -288,7 +288,7 @@ class AgentBuilderRepository:
                     note or f"rollback to version {version_number}", _j({**(meta or {}), "rolled_back_from": version_number}), created_by,
                 )
                 await conn.execute(
-                    "UPDATE agents.agent SET current_version_id = $1, status = 'active', updated_at = now() WHERE id = $2::uuid",
+                    "UPDATE agents.agent SET current_version_id = $1, status = 'active', updated_at = now(), kind = COALESCE((SELECT definition->>'kind' FROM agents.agent_version WHERE id = $1), kind) WHERE id = $2::uuid",
                     rec["id"], agent_id,
                 )
                 # keep numbers increasing in publish order: move an open draft above the new version

@@ -111,7 +111,7 @@ public sealed class UserTenantLoginNameBackfillService : BackgroundService
             copied, tenantIds.Count, failed);
     }
 
-    private static async Task<List<(Guid UserId, string Email, string LoginName)>> ReadUsernamesAsync(
+    internal static async Task<List<(Guid UserId, string Email, string LoginName)>> ReadUsernamesAsync(
         ITenantConnectionStringResolver resolver,
         Guid tenantId,
         CancellationToken ct)
@@ -121,7 +121,7 @@ public sealed class UserTenantLoginNameBackfillService : BackgroundService
         if (string.IsNullOrWhiteSpace(connectionString))
             return result;
 
-        await using var connection = new NpgsqlConnection(TenantConnectionPool.Apply(connectionString));
+        await using var connection = new NpgsqlConnection(TenantConnectionPool.WithoutPooling(connectionString));
         await connection.OpenAsync(ct);
         await using var command = new NpgsqlCommand(
             """

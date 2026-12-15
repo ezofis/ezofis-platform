@@ -82,6 +82,8 @@ TEMPLATES: list[dict[str, Any]] = [
      "params": [{"name": "field", "type": "field"}]},
     {"id": "whole_documents_read", "title": "The whole document was read", "sentence": "every page of the documents must have been read",
      "params": []},
+    {"id": "named_pages_read", "title": "Pages naming these items were read", "sentence": "every page that names one of the listed items must have been read",
+     "params": [{"name": "terms", "type": "list"}]},
     {"id": "terms_addressed", "title": "Named items are addressed", "sentence": "everything the documents name must be matched or ruled out",
      "params": [{"name": "terms", "type": "list"}, {"name": "matched_list", "type": "field", "lists": True},
                 {"name": "ruled_out_list", "type": "field", "lists": True}]},
@@ -369,6 +371,11 @@ def compile_builder(builder: Any, schema: Optional[OutputSchema] = None) -> dict
     elif tid == "whole_documents_read":
         expect = "whole_documents_read()"
         sentence = "every page of the documents must have been read"
+    elif tid == "named_pages_read":
+        terms = p.get("terms")
+        expect = f"named_pages_read({lit_list(terms, 'params.terms')})"
+        names = ", ".join(str(t).partition(":")[0].strip().replace("_", " ") for t in terms)
+        sentence = f"every page that names {names} must have been read"
     elif tid == "terms_addressed":
         terms = p.get("terms")
         words = lit_list(terms, "params.terms")

@@ -132,6 +132,21 @@ async def test_max_tool_rounds_then_forced_submit():
     assert any(s["request"] and s["request"].get("forced_final") for s in repo.steps[env["run_id"]] if s["kind"] == "model_call")
 
 
+async def test_pages_refused_as_unread_can_still_be_read_after_the_last_round():
+    repo, vid = await setup(definition(params={"max_tool_rounds": 1}, tools=["submit_output", "calculate", "read_document"], validators=[{"id": "V-1", "expect": "true"}]))
+    refusals = [[err("Pages have not been read. Read them with read_document and submit again.")], []]
+    validator = RuleValidator(lambda output, context: refusals.pop(0))
+    runner, fake = make_runner(repo, [tool_turn(("calculate", {"expression": "1+1"})), submit(GOOD),
+                                      tool_turn(("read_document", {"doc_id": "x", "pages": "1"})), submit(GOOD)],
+                               validator_factory=lambda _d: validator)
+    env = await runner.run_version(vid, INPUTS)
+    assert env["status"] == "succeeded"
+    offered = [[t["function"]["name"] for t in r.tools] for r in fake.requests]
+    assert offered[1] == ["submit_output"]  # the rounds are used up
+    assert offered[2] == ["submit_output", "read_document"]  # refused for unread pages: one more turn to read them
+    assert offered[3] == ["submit_output"]
+
+
 async def test_forced_round_without_submit_fails_without_output():
     repo, vid = await setup(definition(params={"max_tool_rounds": 1}, tools=["submit_output", "calculate"]))
     runner, _ = make_runner(repo, [tool_turn(("calculate", {"expression": "1+1"})), text_turn("I think it is fine")])

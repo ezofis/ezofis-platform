@@ -30,3 +30,8 @@ validators:
   expect: money(quote_1_total) == money(quotes[0].total)
   message: "quote_1_total must equal the total of Quote 1 (the platform computes it; fix the lines)."
   applies_to: quote_1_total
+- id: Q1-READ-NAMED
+  severity: error
+  expect: "named_pages_read([\"door_operator: door operator\", \"detector: door protective device | door detector | electronic door edge | light curtain\", \"clutch: clutch\", \"car_door_panel: car door panel | new car door\", \"governor: governor\", \"car_safety: safety gear | car safety | car safeties\", \"roller_guide: roller guide\"])"
+  message: "Read every page that names an FTL product before answering. A page you have not read is not missing from the documents."
+  applies_to: unit_groups

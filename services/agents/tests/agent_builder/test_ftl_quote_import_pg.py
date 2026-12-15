@@ -28,7 +28,7 @@ async def test_recipe_imports_without_embeddings_and_publishes(pool):
     out = await I.import_ftl_quote(pool, TENANT, definition_text=_definition())
     assert out["issues"] == [] and out["published"] is True
     got = {k: (v["ok"], v["rows_kept"]) for k, v in out["resources"].items()}
-    assert got == {"ftl-overrides": (True, 17), "ftl-rulebook": (True, 238), "ftl-price-book": (True, 106), "ftl-freight": (True, 75),
+    assert got == {"ftl-overrides": (True, 20), "ftl-rulebook": (True, 238), "ftl-price-book": (True, 106), "ftl-freight": (True, 75),
                    "ftl-recommendations": (True, 3), "ftl-inflow": (True, 146)}
     assert out["resources"]["ftl-price-book"]["alias_rows"] == 87 and out["resources"]["ftl-inflow"]["alias_rows"] == 142
 

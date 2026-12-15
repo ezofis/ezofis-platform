@@ -279,6 +279,56 @@ public sealed class DataTableStoragePostgresTests(ITestOutputHelper output)
         }
     }
 
+    [Fact]
+    public async Task Imported_and_synced_rows_say_how_they_were_written()
+    {
+        if (string.IsNullOrWhiteSpace(Admin))
+            return;
+        var (conn, drop) = await ScratchAsync();
+        try
+        {
+            await ExecAsync(conn, $"INSERT INTO users.\"Users\" (\"Id\", \"DisplayName\", \"Email\") VALUES ('{User.UserId}', 'Ana Lopez', 'ana@example.test')");
+            var connectors = DispatchProxy.Create<IConnectorOAuthService, FakeConnectors>();
+            var fake = (FakeConnectors)(object)connectors;
+            fake.Customers = ["One", "Two"];
+            var app = Service(conn, connectors);
+            var mcp = Service(conn, connectors, new FixedVia(new RequestVia("mcp", "Claude", "…6515")));
+            const string viaMcp = "Ana Lopez via MCP (Claude, key …6515)";
+            async Task<List<string?>> ChangedBy(Guid id) =>
+                (await app.ListRowsAsync(Tenant, User, id, new DataTableRowQuery(1, 50, null, "__created", false)))!
+                    .Items.Select(r => r.ChangedBy).ToList();
+
+            var manual = await app.CreateAsync(Tenant, User, Upsert("Prices"));
+            DataTableFieldMapDto[] map = [new("code", "Code"), new("amount", "Amount")];
+            await mcp.ImportFileAsync(Tenant, User, manual.Id, new MemoryStream(Encoding.UTF8.GetBytes("Code,Amount\nA,1\nB,2\n")), "p.csv", null, map, "APPEND");
+            await WaitAsync(app, manual.Id);
+            Assert.Equal([viaMcp, viaMcp], await ChangedBy(manual.Id));
+
+            var synced = await app.CreateAsync(Tenant, User, Upsert("Customers") with
+            {
+                Columns = [new("name", "Name", "TEXT", false, "DisplayName")],
+                Source = new DataTableSourceDto(DataTableSourceTypes.QuickBooks, Guid.NewGuid(), null, null, "Customer", 0, DataTableSyncModes.New),
+            });
+            Assert.Equal(["Ana Lopez", "Ana Lopez"], await ChangedBy(synced.Id));
+
+            // A sync through MCP marks the rows it changes and adds, and only those.
+            fake.Customers = ["One", "Two renamed", "Three"];
+            await mcp.SyncAsync(Tenant, User, synced.Id);
+            await WaitAsync(app, synced.Id);
+            Assert.Equal(["Ana Lopez", viaMcp, viaMcp], await ChangedBy(synced.Id));
+
+            // A later sync from the app does not leave the earlier mark on a row it changes.
+            fake.Customers = ["One", "Two again", "Three"];
+            await app.SyncAsync(Tenant, User, synced.Id);
+            await WaitAsync(app, synced.Id);
+            Assert.Equal(["Ana Lopez", "Ana Lopez", viaMcp], await ChangedBy(synced.Id));
+        }
+        finally
+        {
+            await drop();
+        }
+    }
+
     public class FakeConnectors : DispatchProxy
     {
         public List<string> Customers = [];

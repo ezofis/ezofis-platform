@@ -317,6 +317,8 @@ export type TenantDeletionTarget = {
   environment: string
   hasStripeSubscription: boolean
   id: string
+  /** Audit & Logs database shared by the App and its Sandbox; dropped with them. */
+  logDatabase?: null | string
   name: string
   owner: null | string
   pairedOnly: boolean

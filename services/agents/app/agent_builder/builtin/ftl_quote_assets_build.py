@@ -268,12 +268,11 @@ def recommendation_rows() -> list[dict[str, Any]]:
     """Approved recommendation rules (legacy ``quote_variants.RECOMMENDATION_RULES`` and the Quote 3 branch), as data."""
     return [
         {"key": "universal_car_doors", "quote": 2, "title": "New Wittur universal car doors", "rule_ids": "DOOR-004 DOOR-005 QUOTE-002",
-         "applies_when": "Quote 1 has a door operator and carries panel adaptors for the existing car doors (retained, stated, or the DOOR-006 default), or the landing locks are converted to GAL",
-         "never_when": "no door operator; a car door panel is already in Quote 1; the spec requires replacing the doors (DOOR-004: they are in Quote 1 itself); the RFQ prices them only as an alternate (Quote 3); the car-door statement is contradictory",
+         "applies_when": "Always when Quote 1 has a door operator: Quote 1 keeps the existing car doors and Quote 2 offers new ones, also when the RFQ asks for new doors (DOOR-OPT-001)",
+         "never_when": "no door operator; a car door panel is already in Quote 1",
          "adds": "car_door_panel (matched to each operator's type and width, 84 in; 1 panel for 1S, 2 physical panels for 2C/2T, I-004 closed)", "removes": "panel_adaptor",
          "status_when_none": "NO VALID RECOMMENDED VARIANT", "note": "Labelled 'FTL recommended'; height 84 in and finish #4 brushed are assumed and flagged for confirmation.",
-         "variant": 2, "order": 1, "action": "replace", "requires_categories": "door_operator panel_adaptor", "forbids_categories": "car_door_panel",
-         "forbids_facts": "rfq_replaces_doors rfq_prices_doors_as_alternate car_door_statement_contradictory",
+         "variant": 2, "order": 1, "action": "replace", "requires_categories": "door_operator", "forbids_categories": "car_door_panel",
          "source_category": "door_operator", "source_code_regex": r"^SGV2_DOOR_OP_(?P<type>1S|2C|2T)(?P<width>\d+)_",
          "target_codes": "{type}_T1_UNIVERSAL_CAR_DOOR_PANEL - {width} X 84|{type}_UNIVERSAL_CAR_DOOR_PANEL - {width} X 84 (2-DOOR/SET)", "target_category": "car_door_panel",
          "remove_category": "panel_adaptor", "qty_multiplier": 1, "qty_multiplier_by": "type:1S=1 2C=2 2T=2", "place": "after_source",
@@ -290,17 +289,12 @@ def recommendation_rows() -> list[dict[str, Any]]:
          "line_note": "FTL recommended (DET-001): Formula VisionPlus 3D detector, one per opening; 24 V plug-and-play. No separate power supply (DET-002).",
          "no_option_reason": "No approved FTL recommendation rule applies to this scope (QUOTE-002): the base quote already contains the FTL solution, or the trigger conditions are not met. An upgrade is never invented to raise the quote value."},
         {"key": "alternate_car_doors", "quote": 3, "title": "Alternate / complete solution", "rule_ids": "QUOTE-003 DOOR-004 DOOR-006",
-         "applies_when": "the RFQ prices new universal car doors only as an alternate (the base quote retains the existing doors), or a manual alternate is detected",
-         "never_when": "no consultant / customer alternate and no approved broader FTL configuration: a third quote is never filled for the sake of having three",
+         "applies_when": "an alternate other than new car doors is defined by the RFQ, the consultant or the customer",
+         "never_when": "no consultant / customer alternate and no approved broader FTL configuration: a third quote is never filled for the sake of having three; new car doors are Quote 2 (DOOR-OPT-001)",
          "adds": "alternate defined by the RFQ", "removes": "", "status_when_none": "NO VALID THIRD OPTION",
          "note": "Status ALTERNATE DETECTED - ESTIMATOR TO BUILD when an alternate exists but is not mechanically derivable.",
-         "variant": 3, "order": 1, "action": "replace", "requires_categories": "door_operator panel_adaptor", "forbids_categories": "car_door_panel",
-         "requires_facts": "rfq_prices_doors_as_alternate", "forbids_facts": "car_door_statement_contradictory",
-         "source_category": "door_operator", "source_code_regex": r"^SGV2_DOOR_OP_(?P<type>1S|2C|2T)(?P<width>\d+)_",
-         "target_codes": "{type}_T1_UNIVERSAL_CAR_DOOR_PANEL - {width} X 84|{type}_UNIVERSAL_CAR_DOOR_PANEL - {width} X 84 (2-DOOR/SET)", "target_category": "car_door_panel",
-         "remove_category": "panel_adaptor", "qty_multiplier": 1, "qty_multiplier_by": "type:1S=1 2C=2 2T=2", "place": "after_source",
-         "line_note": "Alternate defined by the RFQ (QUOTE-003): new universal car door instead of the panel adaptor. Height 84 in and finish #4 brushed are assumed; confirm.",
-         "no_option_reason": "No consultant / customer alternate and no approved broader FTL configuration applies (QUOTE-003). A third quote is never filled for the sake of having three."},
+         "variant": 3, "order": 1, "action": "", "source_category": "door_operator",
+                  "no_option_reason": "No third option: new car doors are already Quote 2 (DOOR-OPT-001). Another alternate the RFQ defines is built by an estimator (QUOTE-003)."},
     ]
 
 
@@ -440,6 +434,23 @@ EXTRA_OVERRIDES["Source Register"] += [
     {"source_id": "S-HUMAN-QUOTE-2026-11-18", "file_source": _HUMAN_QUOTE_SOURCE, "role": "Issued FTL quote (evidence, FTL confirmation pending)",
      "primary_use": "AMD hanger clutch codes and price (CLUTCH-AMD-001)", "control_note": "Codes and price seen on an issued quote; not in the price book of record."},
 ]
+
+
+_OWNER_SOURCE_3 = "EZOFIS owner decision 2026-12-14 (Seth), requested by FTL"
+EXTRA_OVERRIDES["Overrides"].append({
+    "id": "OVR-2026-12-14-DOOR-OPTIONS", "source": _OWNER_SOURCE_3,
+    "summary": "Every door operator package is quoted two ways: Quote 1 keeps the existing car doors, Quote 2 has new universal car doors (DOOR-OPT-001)."})
+EXTRA_OVERRIDES["Decision Rules"].append(
+    _dr("DOOR-OPT-001", "Car door options",
+        "Any RFQ whose quote has a door operator",
+        "Quote 1 keeps the existing car doors (panel adaptor, or the retained-door clutch of CLUTCH-AMD-001) and has no universal car door panel. Quote 2 is Quote 1 with new universal car "
+        "door panels, derived from the recommendation rules. This applies also when the RFQ or specification asks for new car doors: add a REVIEW hold item saying Quote 1 leaves the new "
+        "doors out and Quote 2 includes them. A request for car doors with no door operator is quoted in Quote 1 as asked.",
+        "Owner decision", "Door type, clear width and car door sides", "The request asks for new car doors",
+        _OWNER_SOURCE_3 + ". Amends DOOR-004 (new doors move from Quote 1 to Quote 2) for door operator packages"))
+EXTRA_OVERRIDES["Source Register"].append(
+    {"source_id": "S-OWNER-2026-12-14", "file_source": _OWNER_SOURCE_3, "role": "Owner override",
+     "primary_use": "Two car door options on every door operator package (DOOR-OPT-001)", "control_note": "Amends DOOR-004 for door operator packages."})
 
 
 def override_sheets() -> dict[str, list[dict[str, Any]]]:

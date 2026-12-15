@@ -38,8 +38,8 @@ logger = logging.getLogger("orchestrator.agent_builder")
 
 router = APIRouter(prefix="/internal/agent-builder", tags=["agent-builder-drafts"], dependencies=[Depends(require_key)])
 
-READ_SECTIONS = ("instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records", "data_tables", "limits", "starter_update", "chat")
-WRITE_SECTIONS = ("instructions", "skills", "rules", "checks", "formula_tools", "output", "data_tables", "limits", "starter_update", "chat")
+READ_SECTIONS = ("instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records", "data_tables", "limits", "starter_update", "chat", "kind")
+WRITE_SECTIONS = ("instructions", "skills", "rules", "checks", "formula_tools", "output", "data_tables", "limits", "starter_update", "chat", "kind")
 # "Reading limit": the token budget of one run, offered as named levels (smallest first). The highest a save may pick is the server's
 # ``agent_builder_max_reading_level``.
 READING_LEVELS = {"standard": 120_000, "large": 300_000, "very_large": 600_000}
@@ -213,6 +213,8 @@ async def section_value(repo: Any, version: dict[str, Any], section: str) -> Any
         return limits_view(d.model.params.token_budget)
     if section == "chat":
         return d.chat.model_dump() if d.chat else {"max_follow_ups": 3} if d.kind == "chat" else None
+    if section == "kind":  # chat: fills a form with a person; workflow: runs as a workflow step
+        return "chat" if d.kind == "chat" else "workflow"
     if section == "instructions":
         return {"text": d.instructions, "chars": len(d.instructions), "tokens_estimate": _tokens(d.instructions)}
     if section == "skills":
@@ -295,6 +297,18 @@ def _validate_item_list(kind: str, value: Any) -> list[dict[str, str]]:
     return issues
 
 
+def _with_kind(raw: dict[str, Any], kind: str) -> dict[str, Any]:
+    """The definition as the other type of agent. Instructions, skills, rules and tables stay. A chat agent takes its output and inputs from the
+    form; a workflow agent starts with the same ones a new agent gets."""
+    from app.agent_builder.lifecycle_api import blank_definition
+
+    out = {k: v for k, v in raw.items() if k not in ("output", "inputs", "chat", "display")}
+    if kind == "chat":
+        return {**out, "kind": "chat", "chat": {"max_follow_ups": 3}}
+    blank = blank_definition(raw["agent"], raw.get("name") or raw["agent"], raw.get("description") or "", ["text"])
+    return {**out, "kind": blank["kind"], "inputs": blank["inputs"], "output": blank["output"]}
+
+
 def build_candidate(head_definition: dict[str, Any], section: str, value: Any) -> dict[str, Any]:
     """The head's definition with ``section`` replaced by ``value``, loaded through the import loader and returned canonical
     (``version`` left out). Raises ``HTTPException`` 422 with the issues; nothing here touches the database."""
@@ -326,6 +340,11 @@ def build_candidate(head_definition: dict[str, Any], section: str, value: Any) -
         if raw.get("kind") != "chat" or not isinstance(n, int) or isinstance(n, bool) or not 0 <= n <= 10:
             raise _refuse(422, "invalid", issues=[_issue("chat.max_follow_ups", "a chat agent takes 0 to 10 follow-up questions")])
         raw["chat"] = {"max_follow_ups": n}
+    elif section == "kind":
+        if value not in ("chat", "workflow"):
+            raise _refuse(422, "invalid", issues=[_issue("kind", "choose chat or workflow")])
+        if (raw.get("kind") == "chat") != (value == "chat"):
+            raw = _with_kind(raw, value)
     elif section == "data_tables":
         items = value if isinstance(value, list) and all(isinstance(x, dict) and set(x) <= {"name", "table_id", "description", "write"} for x in value) else None
         if items is None:
@@ -556,6 +575,19 @@ async def draft_put_section(tenant_id: str, slug: str, section: str, request: Re
     return await commit_candidate(repo, agent, candidate, section=section, expected=expected, note=note, actor=actor, tenant_id=tenant_id, slug=slug)
 
 
+def _checks_that_do_not_compile(definition: dict[str, Any]) -> list[str]:
+    """One line per check that cannot run against the definition's own output, such as one naming a field the output does not have."""
+    from app.agent_builder.definition import definition_from_dict
+    from app.agent_builder.validators.adapter import CelValidator
+    from app.agent_builder.validators.runner import ValidatorCompileError
+
+    try:
+        CelValidator(definition_from_dict(definition))
+    except ValidatorCompileError as exc:
+        return [f"{i.validator_id}: {i.issue.message}" for i in exc.issues]
+    return []
+
+
 async def apply_starter_update(repo: Any, agent: dict[str, Any], head: dict[str, Any], value: Any, *, expected: str, actor: Actor,
                                tenant_id: str, slug: str) -> dict[str, Any]:
     """Take EZOFIS's newer starter agent into a DRAFT (never published here). ``value.take`` names the conflicts where EZOFIS's value wins."""
@@ -574,6 +606,10 @@ async def apply_starter_update(repo: Any, agent: dict[str, Any], head: dict[str,
     except DefinitionError as exc:
         raise _refuse(422, "invalid", issues=[_issue(i.path, observability.clip(i.message, 300)) for i in exc.issues][:30]) from None
     candidate.pop("version", None)
+    broken = _checks_that_do_not_compile(candidate)
+    if broken and not _checks_that_do_not_compile(head["definition"]):
+        raise _refuse(422, "invalid", issues=[_issue("starter_update", observability.clip(f"The update would leave a check that cannot run: {m}", 300))
+                                              for m in broken][:30])
     try:
         result = await DraftRepository(repo).save(str(agent["id"]), candidate, expected_etag=expected, actor=actor.id, actor_role=actor.role,
                                                   section="starter_update", note="Starter update", publish=False)
@@ -581,7 +617,7 @@ async def apply_starter_update(repo: Any, agent: dict[str, Any], head: dict[str,
         raise _refuse(409, "stale_etag", current_etag=exc.current, detail="The agent was changed by someone else since you opened it. Reload to see their change.") from None
     version = result["version"]
     if result["outcome"] != "unchanged":
-        await starter_updates.record_taken(repo, str(agent["id"]), version["number"], actor=actor.id, actor_role=actor.role,
+        await starter_updates.record_taken(repo, str(agent["id"]), version, actor=actor.id, actor_role=actor.role,
                                            shipped=await starter_updates.shipped_for(repo, agent))
     logger.info("agent_starter_update_taken", extra={"tenant_id": tenant_id, "agent": slug, "agent_version": version["number"], "actor": actor.id})
     agent = await repo.get_agent(str(agent["id"]))
@@ -613,7 +649,7 @@ async def commit_candidate(repo: Any, agent: dict[str, Any], candidate: dict[str
     drafts = DraftRepository(repo)
     mode = await save_mode(repo, agent)
     require_expected_mode(actor, mode)
-    publish = not mode["evaluation_gate"]
+    publish = not mode["evaluation_gate"] and section != "kind"  # a change of type waits for Publish
     publish_issues: list[str] = []
     if publish:
         issues = await publish_check(repo, {"definition": candidate, "agent_id": agent["id"]})
@@ -625,6 +661,8 @@ async def commit_candidate(repo: Any, agent: dict[str, Any], candidate: dict[str
     except StaleEtagError as exc:
         raise _refuse(409, "stale_etag", current_etag=exc.current, detail="The agent was changed by someone else since you opened it. Reload to see their change.") from None
     version = result["version"]
+    if section == "kind" and not agent.get("current_version_id"):  # never published: the list and the pickers can follow at once
+        await repo.update_agent(str(agent["id"]), updated_by=actor.id, kind=version["definition"]["kind"])
     agent = await repo.get_agent(str(agent["id"]))
     out: dict[str, Any] = {"etag": etag_of(version), "outcome": result["outcome"], "version": _version_view(version, agent.get("current_version_id")),
                            "live": result["outcome"] == "published" or bool(result.get("draft_removed")), "save": mode}

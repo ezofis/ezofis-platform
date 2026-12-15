@@ -14,11 +14,20 @@ validators:
   severity: error
   expect: >-
     quotes[1].status != 'generated' || (
-    (!quotes[1].lines.exists(l, l.category == 'car_door_panel') || (quotes[0].lines.exists(m, m.category == 'panel_adaptor') &&
+    (!quotes[1].lines.exists(l, l.category == 'car_door_panel') || (quotes[0].lines.exists(m, m.category == 'door_operator') &&
     !quotes[0].lines.exists(m, m.category == 'car_door_panel') && !quotes[1].lines.exists(l, l.category == 'panel_adaptor'))) &&
     (!quotes[0].lines.exists(m, m.category == 'door_protective_device') ||
     sum_by(quotes[1].lines.filter(l, l.category == 'door_protective_device'), 'qty') == sum_by(quotes[0].lines.filter(m, m.category == 'door_protective_device'), 'qty')))
-  message: "Universal car door panels are offered only where Quote 1 carries panel adaptors (and no panels), and they replace ALL the adaptors. A detector is added only when Quote 1 has none."
+  message: "Universal car door panels are offered only where Quote 1 has a door operator and no panels, and they replace ALL the adaptors. A detector is added only when Quote 1 has none."
+  applies_to: quotes
+- id: Q5-DOOR-OPTIONS
+  severity: error
+  expect: >-
+    quotes[0].status != 'generated' || !quotes[0].lines.exists(l, l.category == 'door_operator') || (
+    !quotes[0].lines.exists(l, l.category == 'car_door_panel') && (
+    (quotes[1].status == 'generated' && quotes[1].lines.exists(l, l.category == 'car_door_panel')) ||
+    hold_items.exists(h, h.item.matches("(?i)car doors? not priced") && h.reason.matches("(?i)no price[ -]?book"))))
+  message: "With a door operator there are two car door options (DOOR-OPT-001): Quote 1 keeps the existing doors (no universal panel) and Quote 2 has new universal car doors (call derive_variant for variant 2). Only when the price book has no code for the panel may Quote 2 be left out: add a REVIEW hold item whose item reads 'Car door not priced' and whose reason says there is no price-book code and why. An unstated door width is no reason: assume 42 in and flag it."
   applies_to: quotes
 - id: Q5-Q2-REAL-DIFFERENCE
   severity: error

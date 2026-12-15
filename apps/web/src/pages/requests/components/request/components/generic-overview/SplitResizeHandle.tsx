@@ -14,6 +14,8 @@ export const RIGHT_PANE_MIN = 30
 export const RIGHT_PANE_MAX = 100
 /** Default split: 50 % document viewer, 50 % right side. */
 export const RIGHT_PANE_DEFAULT = 50
+/** Default when the left side is an email: it needs less room than the result beside it. */
+export const RIGHT_PANE_DEFAULT_EMAIL = 65
 const STORAGE_KEY = 'request-overview:right-pane-pct'
 const STEP = 5
 
@@ -24,41 +26,51 @@ const readStored = () => {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     const value = raw === null ? NaN : Number(raw)
-    return Number.isFinite(value) ? clampRightPane(value) : RIGHT_PANE_DEFAULT
+    return Number.isFinite(value) ? clampRightPane(value) : null
   } catch {
-    return RIGHT_PANE_DEFAULT
+    return null
   }
 }
 
-/** Width of the request page's right pane in percent (30-100), remembered per browser. */
-export const useRightPaneWidth = () => {
-  const [rightPct, setRightPctState] = useState(readStored)
+/**
+ * Width of the request page's right pane in percent (30-100). A width the user chose is remembered per browser; until then
+ * `defaultPct` applies.
+ */
+export const useRightPaneWidth = (defaultPct = RIGHT_PANE_DEFAULT) => {
+  const [chosen, setChosen] = useState(readStored)
   const setRightPct = useCallback((value: number) => {
     const next = clampRightPane(value)
-    setRightPctState(next)
+    setChosen(next)
     try {
       window.localStorage.setItem(STORAGE_KEY, String(next))
     } catch {
       // Storage off (private window): the width still works for this page.
     }
   }, [])
-  return { rightPct, setRightPct }
+  return { rightPct: chosen ?? defaultPct, setRightPct }
 }
 
 interface Props {
   /** The row holding both panes: the width is measured against it. */
   containerRef: RefObject<HTMLDivElement | null>
   rightPct: number
+  /** Where a double-click and "Show the document" put the slider back to. */
+  defaultPct?: number
   onChange: (rightPct: number) => void
 }
 
 /**
  * The slider between the document (left) and the agent / form view (right): drag the grip to give the right side 30 to 100 % of the
  * width. Arrow keys move it by 5 %, Home / End jump to the smallest / full width, a double-click puts it back to the default. The arrow
- * button under the grip widens the right side to 100 %, and when it is full brings the document back (50 / 50). Used only on workflows
+ * button under the grip widens the right side to 100 %, and when it is full brings the document back (default split). Used only on workflows
  * started with a document and a form (DOCUMENT_FORM), where the document is shown on the left.
  */
-const SplitResizeHandle = ({ containerRef, rightPct, onChange }: Props) => {
+const SplitResizeHandle = ({
+  containerRef,
+  defaultPct = RIGHT_PANE_DEFAULT,
+  rightPct,
+  onChange,
+}: Props) => {
   const { t } = useLingui()
   const [dragging, setDragging] = useState(false)
   const frame = useRef(0)
@@ -129,7 +141,7 @@ const SplitResizeHandle = ({ containerRef, rightPct, onChange }: Props) => {
           'absolute inset-0 flex cursor-col-resize touch-none items-center justify-center transition-colors select-none group-hover/split:bg-primary-2 focus-visible:bg-primary-2 focus-visible:outline-none',
           dragging && 'bg-primary-2',
         )}
-        onDoubleClick={() => onChange(RIGHT_PANE_DEFAULT)}
+        onDoubleClick={() => onChange(defaultPct)}
         onKeyDown={onKeyDown}
         onLostPointerCapture={() => setDragging(false)}
         onPointerCancel={stopDrag}
@@ -165,7 +177,7 @@ const SplitResizeHandle = ({ containerRef, rightPct, onChange }: Props) => {
         className={cn(
           'animate-in fade-in absolute top-1/2 left-1/2 z-10 flex size-5 -translate-x-1/2 translate-y-6 items-center justify-center rounded-full border border-gray-4 bg-surface text-gray-10 shadow-xs transition-all duration-200 group-hover/split:border-primary-9 group-hover/split:text-primary-11 hover:bg-primary-2 focus-visible:border-primary-9 focus-visible:outline-none active:scale-90',
         )}
-        onClick={() => onChange(expanded ? RIGHT_PANE_DEFAULT : RIGHT_PANE_MAX)}
+        onClick={() => onChange(expanded ? defaultPct : RIGHT_PANE_MAX)}
         onDoubleClick={(event) => event.stopPropagation()}
         onPointerDown={(event) => event.stopPropagation()}
       >

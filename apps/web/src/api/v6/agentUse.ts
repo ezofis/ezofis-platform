@@ -101,6 +101,8 @@ export interface WhereUsedRow {
   workflowId: string
   workflowLive: boolean
   workflowName: string
+  /** Conversational form rows only: the form the workflow starts with. */
+  formId?: null | string
 }
 
 export class UseError extends Error {
@@ -241,6 +243,7 @@ export const normalizeWhereUsed = (raw: unknown): WhereUsed => {
       const x = rec(s)
       return {
         copySlug: str(x.copySlug) || null,
+        formId: str(x.formId) || null,
         pinnedVersion: num(x.pinnedVersion),
         scope: x.scope === 'own_copy' ? 'own_copy' : 'shared',
         stepId: str(x.stepId),

@@ -1,4 +1,8 @@
 {
+ "Q1-READ-NAMED": {
+  "text": "Every page that names one of FTL's products must have been read before the quote is accepted.",
+  "hash": "a0274ee29fbf"
+ },
  "Q1-HOLD-COMPLETE": {
   "text": "Every item put on hold must say what the item is, why it is held, and what is needed to release it.",
   "hash": "48d3ae74b4a0"
@@ -188,8 +192,12 @@
   "hash": "e4ea6a009a65"
  },
  "Q5-Q2-BRANCH-CONDITIONS": {
-  "text": "Universal door panels may appear in quote 2 only where quote 1 has adaptors and no panels, and they must replace all adaptors; a detector is added only when quote 1 has none.",
-  "hash": "aab7a757c4e3"
+  "text": "Universal door panels may appear in quote 2 only where quote 1 has a door operator and no panels, and they must replace all adaptors; a detector is added only when quote 1 has none.",
+  "hash": "07a88a316421"
+ },
+ "Q5-DOOR-OPTIONS": {
+  "text": "When quote 1 has a door operator, it keeps the existing car doors and quote 2 offers new ones, unless a hold item says the price book has nothing for those doors.",
+  "hash": "d1101c63b89b"
  },
  "Q5-Q2-REAL-DIFFERENCE": {
   "text": "A generated quote 2 must really differ from quote 1; otherwise it must be marked 'no valid option'.",

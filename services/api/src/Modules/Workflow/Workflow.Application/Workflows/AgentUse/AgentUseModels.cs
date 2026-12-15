@@ -90,4 +90,5 @@ public sealed record AgentUseWhereUsedRow(
     string VersionPolicy,
     int? PinnedVersion,
     string Scope,
-    string? CopySlug);
+    string? CopySlug,
+    string? FormId = null);

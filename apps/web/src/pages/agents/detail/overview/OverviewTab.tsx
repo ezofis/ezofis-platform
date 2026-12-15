@@ -6,6 +6,7 @@ import { formatDatetime } from '@/utils/dayjs'
 import { formatReviewRate } from '../../list/agentListModel'
 import { useAgentDetail } from '../AgentDetailContext'
 import useAgentPublish from '../useAgentPublish'
+import AgentType from './AgentType'
 import FollowUpLimit from './FollowUpLimit'
 import ManageAgent from './ManageAgent'
 import ReadingLimit from './ReadingLimit'
@@ -161,6 +162,7 @@ export default function OverviewTab() {
 
         {can('edit') ? <StarterUpdate /> : null}
 
+        {can('edit') ? <AgentType /> : null}
         {can('edit') ? <FollowUpLimit /> : null}
         {can('edit') ? <ReadingLimit /> : null}
 

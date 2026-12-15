@@ -52,7 +52,8 @@
     "output",
     "data_tables",
     "limits",
-    "starter_update"
+    "starter_update",
+    "kind"
   ],
   "sections": {
     "instructions": {
@@ -172,7 +173,8 @@
       "changes": [],
       "conflicts": []
     },
-    "data_tables": []
+    "data_tables": [],
+    "kind": "workflow"
   },
   "used_by": {
     "count": 2,

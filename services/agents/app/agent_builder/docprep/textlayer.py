@@ -33,7 +33,7 @@ from collections import OrderedDict
 from html.parser import HTMLParser
 from typing import Any, Optional
 
-from app.agent_builder.docprep import formfields
+from app.agent_builder.docprep import formfields, tables
 from app.agent_builder.docprep.ocr import OcrFailed, OcrReader, current_ocr
 
 TEXT_SUFFIXES = {".txt", ".md", ".csv", ".json", ".log", ".xml"}
@@ -228,6 +228,7 @@ def read_pdf(data: bytes, name: str, source: str, ocr: Optional[OcrReader] = Non
     pages: list[str] = []
     fields: list[dict[str, Any]] = []
     scans: dict[int, bytes] = {}  # page -> single-page PDF, for the pages OCR reads
+    page_tables: dict[int, str] = {}  # page -> its tables with their columns (tables.py)
     skipped_by_cap = 0
     err = ""
     try:
@@ -246,6 +247,8 @@ def read_pdf(data: bytes, name: str, source: str, ocr: Optional[OcrReader] = Non
                     fields.extend(page_fields)
                     text = text.rstrip() + "\n\n" + formfields.render_page_block(page_fields)
                 pages.append(text)
+                if len(text.strip()) >= MIN_USABLE_PAGE_CHARS:
+                    page_tables[i] = tables.page_tables_block(page)
                 if ocr is not None and len(text.strip()) < MIN_USABLE_PAGE_CHARS and _page_has_images(page):
                     if len(scans) < ocr.max_pages:
                         scans[i] = _single_page_pdf(doc, i - 1)
@@ -277,7 +280,11 @@ def read_pdf(data: bytes, name: str, source: str, ocr: Optional[OcrReader] = Non
         return _fail(name, source, "pdf", "needs_ocr", "no_text_layer",
                      f"{len(pages)} page(s) without a usable text layer; run the platform OCR agent on this file")
     plist = [{"page": i, "text": t.strip()} for i, t in enumerate(pages, start=1)]
-    doc = _ok(name, source, "pdf", pages=plist, headings=detect_headings([(p["page"], p["text"]) for p in plist]), form_fields=fields)
+    headings = detect_headings([(p["page"], p["text"]) for p in plist])  # before the tables are added: they are no headings
+    for p in plist:
+        if page_tables.get(p["page"]):
+            p["text"] = f"{p['text']}\n\n{page_tables[p['page']]}"
+    doc = _ok(name, source, "pdf", pages=plist, headings=headings, form_fields=fields)
     warnings: list[str] = []
     if ocr_pages:
         doc["ocr_pages"] = ocr_pages

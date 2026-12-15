@@ -122,7 +122,7 @@ public sealed partial class DataTableService
         }
 
         await WriteRowsAsync(Payloads(), job, (payloads, externalIds) =>
-            InsertRowsAsync(connection, tx, table.Id, userId, payloads, externalIds));
+            InsertRowsAsync(connection, tx, table.Id, userId, job.Via, payloads, externalIds));
         await TouchTableAsync(connection, table.Id, userId, null, CancellationToken.None, tx);
         await FinishInAsync(connection, tx, job);
         await tx.CommitAsync();
@@ -194,7 +194,7 @@ public sealed partial class DataTableService
         if (source.SyncMode == DataTableSyncModes.New)
         {
             await WriteRowsAsync(Payloads(), job, (payloads, externalIds) =>
-                MergeRowsAsync(connection, tx, id, userId, payloads, externalIds));
+                MergeRowsAsync(connection, tx, id, userId, job?.Via, payloads, externalIds));
         }
         else
         {
@@ -208,7 +208,7 @@ public sealed partial class DataTableService
             }
 
             await WriteRowsAsync(Payloads(), job, (payloads, externalIds) =>
-                InsertRowsAsync(connection, tx, id, userId, payloads, externalIds, fromSource: true));
+                InsertRowsAsync(connection, tx, id, userId, job?.Via, payloads, externalIds, fromSource: true));
         }
 
         const string updateSql = """
@@ -277,7 +277,7 @@ public sealed partial class DataTableService
     /// added are never touched. Records without an id are added only when no source row holds the same values.
     /// </summary>
     private static async Task MergeRowsAsync(
-        NpgsqlConnection connection, NpgsqlTransaction tx, Guid tableId, Guid userId,
+        NpgsqlConnection connection, NpgsqlTransaction tx, Guid tableId, Guid userId, string? via,
         IReadOnlyList<string> payloads, IReadOnlyList<string?> externalIds)
     {
         const string mergeSql = """
@@ -288,7 +288,7 @@ public sealed partial class DataTableService
             ),
             upd AS (
                 UPDATE workflow.data_table_rows r
-                SET data = src.data, source_data = src.data, modified_by = @UserId, modified_at_utc = now()
+                SET data = src.data, source_data = src.data, modified_by = @UserId, modified_agent = NULL, modified_via = @Via, modified_at_utc = now()
                 FROM src
                 WHERE r.table_id = @TableId AND src.ext IS NOT NULL AND r.external_id = src.ext
                   AND r.source_data IS DISTINCT FROM src.data
@@ -305,32 +305,33 @@ public sealed partial class DataTableService
                     SELECT 1 FROM workflow.data_table_rows r
                     WHERE r.table_id = @TableId AND r.external_id IS NULL AND r.source_data = src.data)
             )
-            INSERT INTO workflow.data_table_rows (id, table_id, external_id, data, source_data, created_by, created_at_utc, modified_by, modified_at_utc)
-            SELECT gen_random_uuid(), @TableId, ext, data, data, @UserId, now(), @UserId, now()
+            INSERT INTO workflow.data_table_rows (id, table_id, external_id, data, source_data, created_by, created_at_utc, modified_by, modified_at_utc, modified_via)
+            SELECT gen_random_uuid(), @TableId, ext, data, data, @UserId, now(), @UserId, now(), @Via
             FROM added
             ORDER BY ord;
             """;
-        await ExecuteRowsAsync(mergeSql, connection, tx, tableId, userId, payloads, externalIds);
+        await ExecuteRowsAsync(mergeSql, connection, tx, tableId, userId, via, payloads, externalIds);
     }
 
     private static Task InsertRowsAsync(
-        NpgsqlConnection connection, NpgsqlTransaction tx, Guid tableId, Guid userId,
+        NpgsqlConnection connection, NpgsqlTransaction tx, Guid tableId, Guid userId, string? via,
         IReadOnlyList<string> payloads, IReadOnlyList<string?> externalIds, bool fromSource = false) =>
         // Synced rows also keep their source values, so later syncs can tell them from rows people added.
         ExecuteRowsAsync($"""
-            INSERT INTO workflow.data_table_rows (id, table_id, external_id, data, source_data, created_by, created_at_utc, modified_by, modified_at_utc)
-            SELECT gen_random_uuid(), @TableId, x.ext, x.payload::jsonb, {(fromSource ? "x.payload::jsonb" : "NULL")}, @UserId, now(), @UserId, now()
+            INSERT INTO workflow.data_table_rows (id, table_id, external_id, data, source_data, created_by, created_at_utc, modified_by, modified_at_utc, modified_via)
+            SELECT gen_random_uuid(), @TableId, x.ext, x.payload::jsonb, {(fromSource ? "x.payload::jsonb" : "NULL")}, @UserId, now(), @UserId, now(), @Via
             FROM unnest(@Payloads, @ExternalIds) WITH ORDINALITY AS x(payload, ext, ord)
             ORDER BY x.ord;
-            """, connection, tx, tableId, userId, payloads, externalIds);
+            """, connection, tx, tableId, userId, via, payloads, externalIds);
 
     private static async Task ExecuteRowsAsync(
-        string sql, NpgsqlConnection connection, NpgsqlTransaction tx, Guid tableId, Guid userId,
+        string sql, NpgsqlConnection connection, NpgsqlTransaction tx, Guid tableId, Guid userId, string? via,
         IReadOnlyList<string> payloads, IReadOnlyList<string?> externalIds)
     {
         await using var cmd = new NpgsqlCommand(sql, connection, tx) { CommandTimeout = WriteTimeout };
         cmd.Parameters.AddWithValue("@TableId", tableId);
         cmd.Parameters.AddWithValue("@UserId", userId);
+        cmd.Parameters.Add(new NpgsqlParameter("@Via", NpgsqlDbType.Varchar) { Value = (object?)via ?? DBNull.Value });
         cmd.Parameters.AddWithValue("@Payloads", NpgsqlDbType.Array | NpgsqlDbType.Text, payloads.ToArray());
         cmd.Parameters.AddWithValue("@ExternalIds", NpgsqlDbType.Array | NpgsqlDbType.Text, externalIds.Select(e => (object?)e ?? DBNull.Value).ToArray());
         await cmd.ExecuteNonQueryAsync();
