@@ -4,6 +4,73 @@ import { axiosV6 } from '../axios'
 
 /** Dashboard › Monitoring (one log database per customer). API: services/api MonitoringController. */
 
+export type AlertMetric =
+  | 'credits'
+  | 'failed_runs'
+  | 'failed_sign_ins'
+  | 'failure_rate'
+  | 'review_rate'
+  | 'slow_runs'
+  | 'system_failures'
+
+export interface AlertNotice {
+  channel: 'email' | 'teams'
+  ok: boolean
+  to: string
+}
+
+export interface AlertRow {
+  acknowledgedAt: null | string
+  acknowledgedBy: null | string
+  agent: null | string
+  environment: AuditEnvironment
+  firedAt: string
+  id: string
+  metric: AlertMetric
+  notified: AlertNotice[]
+  resolvedAt: null | string
+  ruleId: null | string
+  ruleName: string
+  severity: AlertSeverity
+  state: 'acknowledged' | 'open' | 'resolved'
+  threshold: number
+  value: number
+  windowMinutes: number
+}
+
+export interface AlertRule {
+  agent: null | string
+  createdAt: string
+  createdBy: null | string
+  enabled: boolean
+  environment: AuditEnvironment
+  hasTeamsWebhook: boolean
+  id: string
+  metric: AlertMetric
+  name: string
+  notifyEmails: string[]
+  severity: AlertSeverity
+  threshold: number
+  updatedAt: string
+  windowMinutes: number
+}
+
+/** teamsWebhook: undefined keeps the saved one, '' removes it. */
+export interface AlertRuleInput {
+  agent: null | string
+  enabled: boolean
+  environment: AuditEnvironment
+  metric: AlertMetric
+  name: string
+  notifyEmails: string[]
+  severity: AlertSeverity
+  threshold: number
+  windowMinutes: number
+  teamsWebhook?: string
+}
+
+export type AlertSeverity = 'critical' | 'warning'
+
 export interface MonitoringAgent {
   agent: string
   avgMs: number | null
@@ -15,6 +82,16 @@ export interface MonitoringAgent {
   review: number
   runs: number
   slowestMs: number | null
+}
+
+// ---------------------------------------------------------------- alerts
+
+export interface MonitoringAlertsView {
+  alerts: AlertRow[]
+  environment: AuditEnvironment
+  /** False until scripts/2026-12-15_audit_log_alerts.sql ran on this log database. */
+  ready: boolean
+  rules: AlertRule[]
 }
 
 export interface MonitoringPoint {
@@ -38,6 +115,8 @@ export interface MonitoringSnapshot {
   failureCauses: Array<{ cause: string; runs: number }>
   from: string
   latestFailures: AuditEventRow[]
+  /** Null until the alert tables are in this log database. */
+  openAlerts: null | number
   previous: MonitoringTiles
   range: MonitoringRange
   series: MonitoringPoint[]
@@ -69,6 +148,26 @@ export interface MonitoringTiles {
   slowestMs: number | null
 }
 
+export async function acknowledgeAlert(
+  id: string,
+  environment: AuditEnvironment,
+): Promise<void> {
+  await axiosV6.post(`/audit/monitoring/alerts/${id}/acknowledge`, null, {
+    headers: tenantHeaders(),
+    params: { environment },
+  })
+}
+
+export async function deleteAlertRule(
+  id: string,
+  environment: AuditEnvironment,
+): Promise<void> {
+  await axiosV6.delete(`/audit/monitoring/alert-rules/${id}`, {
+    headers: tenantHeaders(),
+    params: { environment },
+  })
+}
+
 export async function getMonitoring(
   q: { agent?: string; environment?: AuditEnvironment; range: MonitoringRange },
   signal?: AbortSignal,
@@ -82,6 +181,52 @@ export async function getMonitoring(
     signal,
   })
   return data
+}
+
+export async function getMonitoringAlerts(
+  environment: AuditEnvironment | undefined,
+  signal?: AbortSignal,
+): Promise<MonitoringAlertsView> {
+  const { data } = await axiosV6.get<MonitoringAlertsView>(
+    '/audit/monitoring/alerts',
+    {
+      headers: tenantHeaders(),
+      params: environment ? { environment } : undefined,
+      signal,
+    },
+  )
+  return data
+}
+
+export async function saveAlertRule(
+  id: null | string,
+  rule: AlertRuleInput,
+): Promise<AlertRule> {
+  const { data } = id
+    ? await axiosV6.put<AlertRule>(
+        `/audit/monitoring/alert-rules/${id}`,
+        rule,
+        { headers: tenantHeaders() },
+      )
+    : await axiosV6.post<AlertRule>('/audit/monitoring/alert-rules', rule, {
+        headers: tenantHeaders(),
+      })
+  return data
+}
+
+export async function testAlertRule(
+  id: string,
+  environment: AuditEnvironment,
+): Promise<AlertNotice[]> {
+  const { data } = await axiosV6.post<{ sent: AlertNotice[] }>(
+    `/audit/monitoring/alert-rules/${id}/test`,
+    null,
+    {
+      headers: tenantHeaders(),
+      params: { environment },
+    },
+  )
+  return data.sent
 }
 
 function tenantHeaders() {
