@@ -2298,6 +2298,23 @@ const Request = ({
     selectedItem?.completedAtUtc,
   ])
 
+  // Re-run / Retry of an agent step: allowed on the agent step the request sits on (where `canActOnRequest` is always false) but not on a
+  // shared view or a finished request. The server checks the agent `edit` action and the ticket access.
+  const canRunAgents = useMemo(
+    () =>
+      !isViewOnlyShare &&
+      !(stageRow?.completedAtUtc || selectedItem?.completedAtUtc) &&
+      (isAutoRoutedAgentStage || isConnectorStage || canActOnRequest),
+    [
+      canActOnRequest,
+      isAutoRoutedAgentStage,
+      isConnectorStage,
+      isViewOnlyShare,
+      stageRow?.completedAtUtc,
+      selectedItem?.completedAtUtc,
+    ],
+  )
+
   // "Review by how the request arrived": the step can hide some buttons for
   // the route that brought the request here. History is read only for steps
   // that have this set.
@@ -4022,6 +4039,7 @@ const Request = ({
           <AnimateFadeIn className='mt-0 flex min-h-0 flex-1 flex-col overflow-hidden px-0 pb-0'>
             {isGenericWorkflow ? (
               <GenericRequestOverview
+                agentViewOnly={hideActions || trialViewOnly || !canRunAgents}
                 attachments={genericAttachments}
                 checklistChecked={checklistChecked}
                 comments={genericComments}

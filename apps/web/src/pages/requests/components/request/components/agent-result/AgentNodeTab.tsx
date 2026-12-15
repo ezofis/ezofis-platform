@@ -51,6 +51,8 @@ type Props = {
   rawWorkflowData?: unknown
   requestData?: unknown
   run?: InstanceAgentRun
+  /** This node's result is shown inside the step the ticket is on (display.showWithNext): the request waits there too, so Retry is offered. */
+  shownWithCurrent?: boolean
   viewOnly?: boolean
   workflowId: number | string
   /** Opens the Attachments tab (so a document can be added before re-running). */
@@ -73,6 +75,7 @@ const AgentNodeTab = ({
   rawWorkflowData,
   requestData,
   run,
+  shownWithCurrent,
   viewOnly,
   workflowId,
   onOpenAttachments,
@@ -130,7 +133,7 @@ const AgentNodeTab = ({
   // Retry on a failed step: the same re-run as the Re-run button, without the dialog, and the request moves on when it succeeds.
   const canRetry = canRetryAgentStep({
     canEdit,
-    nodeIsCurrent,
+    nodeIsCurrent: nodeIsCurrent || Boolean(shownWithCurrent),
     rerunning: rerun.running,
     run: env,
   })
@@ -392,7 +395,10 @@ const AgentNodeTab = ({
               onRetry={
                 canRetry
                   ? () =>
-                      rerun.start(true, { excludeDocIds: [], newDocIds: [] })
+                      rerun.start(nodeIsCurrent, {
+                        excludeDocIds: [],
+                        newDocIds: [],
+                      })
                   : undefined
               }
             />
