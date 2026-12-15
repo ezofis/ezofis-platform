@@ -102,6 +102,20 @@ MODEL_PRESETS: list[dict[str, Any]] = [
         "reasoning_effort": "low",
     },
     {
+        # Azure OpenAI deployment "gpt-6-sol", a stronger model than gpt-6-luna, for long or exacting runs. Same resource, Responses API
+        # and settings as gpt-6-luna; the default reasoning effort is "medium" and can be overridden per run.
+        "id": "gpt-6-sol",
+        "label": "gpt-6-sol",
+        "model": "azure/gpt-6-sol",
+        "model_version": "2026-09-22",
+        "region": "Canada Central",
+        "api_base_attr": "azure_south_india_api_base",
+        "api_key_attr": "azure_south_india_api_key",
+        "api_version": "2025-04-01-preview",
+        "api_style": "responses",
+        "reasoning_effort": "medium",
+    },
+    {
         "id": "gpt-4o-mini",
         "label": "gpt-4o-mini",
         "model": "azure/gpt-4o-mini",

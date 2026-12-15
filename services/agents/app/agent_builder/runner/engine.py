@@ -400,6 +400,7 @@ class AgentRunner:
         gate_rejects = 0  # submit_output refused only because a required tool was not called yet (not counted as repairs)
         max_gate_rejects = 2 + len(definition.required_tools)
         cap = (p.max_tool_rounds + max_repairs + 3 + max_gate_rejects) * 2
+        owes_reading = False  # the last answer was refused for pages not read: one more reading turn, even with the rounds used up
 
         while True:
             over = _budget_exceeded(p, usage)
@@ -414,6 +415,8 @@ class AgentRunner:
             missing_req = [t for t in definition.required_tools if t not in ctx.called_tools]
             if forced and missing_req:  # the last round must still be able to call what submit_output is waiting for
                 tools, choice = registry.specs(["submit_output", *missing_req]), ToolChoice("auto")
+            elif forced and owes_reading and "read_document" in definition.tools:
+                tools, choice = registry.specs(["submit_output", "read_document"]), ToolChoice("auto")
             elif forced:
                 tools, choice = registry.specs(["submit_output"]), ToolChoice("tool", "submit_output")
             else:
@@ -464,7 +467,7 @@ class AgentRunner:
             used_tool = False
             for tc in resp.tool_calls:
                 dup_hit = False
-                if forced and tc.name != "submit_output" and tc.name not in missing_req:
+                if forced and tc.name != "submit_output" and tc.name not in missing_req and not (owes_reading and tc.name == "read_document"):
                     result = ToolResult(False, {"error": "only submit_output is allowed now"}, 0, "only submit_output is allowed now")
                 else:
                     dup_key = _dup_key(tc.name, tc.arguments)
@@ -505,6 +508,7 @@ class AgentRunner:
                     repairs += 1
                     stats["repairs"] += 1
                     last_errors = result.content.get("errors") or [{"id": "tool_error", "message": result.error or "submit_output failed"}]
+                    owes_reading = any("read_document" in str(e.get("message", "")) for e in last_errors)
                     await self.repo.add_run_step(run_id, kind="repair", request={"round": repairs, "max_repairs": max_repairs,
                                                  "submitted": _safe_json(tc.arguments)}, response={"errors": last_errors})
                     if repairs > max_repairs:
@@ -513,6 +517,8 @@ class AgentRunner:
                     used_tool = True
             if used_tool:
                 tool_rounds += 1
+                if forced:
+                    owes_reading = False
 
     @staticmethod
     def _route(definition: AgentDefinition, output: dict[str, Any]) -> Optional[str]:
@@ -550,6 +556,8 @@ class AgentRunner:
             review = {"reason": info.get("reason") if isinstance(info, dict) else None, "repairs": info.get("repairs") if isinstance(info, dict) else None,
                       "errors": errors, "rejected_output": (rejected or {}).get("output") if isinstance(rejected, dict) else None,
                       "note": "rejected_output FAILED validation and is shown for the reviewer only; it is not an accepted result"}
+        if status == "succeeded":
+            warnings = warnings + partial_reads(steps)
         mc = [s for s in steps if s["kind"] == "model_call"]
         dropped = sorted({d for s in mc for d in (s["response"] or {}).get("dropped_params", [])})
         out = output or {}
@@ -606,6 +614,25 @@ def _dup_key(name: str, arguments: str) -> Optional[tuple[str, str]]:
     if not isinstance(args, dict):
         return None
     return name, json.dumps(args, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def partial_reads(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One warning per document the run read only part of, so a reader of the result knows what the answer rests on."""
+    read: dict[str, set[int]] = {}
+    total: dict[str, int] = {}
+    for s in steps:
+        req, res = s.get("request") or {}, s.get("response") or {}
+        if s["kind"] != "tool_call" or req.get("name") != "read_document" or not res.get("ok"):
+            continue
+        doc, pages, count = res.get("doc_id"), res.get("pages"), res.get("page_count")
+        numbers = res.get("page_numbers")  # a read of listed pages
+        if not numbers and isinstance(pages, list) and len(pages) == 2:
+            numbers = range(int(pages[0]), int(pages[1]) + 1)
+        if doc and count and numbers:
+            total[doc] = int(count)
+            read.setdefault(doc, set()).update(int(n) for n in numbers)
+    return [{"rule": "pages-read", "level": "warn", "msg": f"Read {len(read[d])} of {total[d]} pages of {d}. Check the pages that were not read.", "path": ""}
+            for d in sorted(read) if len(read[d]) < total[d]]
 
 
 def weighted_tokens(tokens_in: int, tokens_out: int, cached: int, weight: Optional[float]) -> int:

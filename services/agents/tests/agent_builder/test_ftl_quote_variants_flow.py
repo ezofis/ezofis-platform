@@ -109,27 +109,20 @@ async def test_tool_called_then_quote_2_is_the_universal_door_swap_and_quote_3_h
     q2, q3 = out["quotes"][1], out["quotes"][2]
     assert q2["status"] == "generated" and "QUOTE-002" in q2["rule_ids"] and q2["subtotal"] == 9908.32 and q2["total"] == 11196.40
     assert [l["code"] for l in q2["lines"]][1] == PANEL and AD not in [l["code"] for l in q2["lines"]]
-    assert q3["status"] == "no_valid_option" and q3["lines"] == [] and q3["reason"].startswith("No consultant / customer alternate")
+    assert q3["status"] == "no_valid_option" and q3["lines"] == [] and q3["reason"].startswith("No third option")
     assert out["compare"][0]["total_delta"] == 1732.60 and out["compare"][1]["total_delta"] == -9463.80
 
 
-async def test_forbidding_facts_give_the_tables_no_option_reason():
-    facts = {"rfq_replaces_doors": True}
-    repo, fake, env = await run(lambda base: [derive_turn(base, facts, facts, ev("rfq_replaces_doors", REPLACE_SENTENCE)), lambda req: final_output(req, base, facts)])
-    assert env["status"] == "succeeded", (env["status"], env.get("warnings"))
-    q2 = env["output"]["quotes"][1]
-    assert q2["status"] == "no_valid_option" and q2["lines"] == [] and q2["total"] == 0
-    assert q2["reason"].startswith("No approved FTL recommendation rule applies to this scope (QUOTE-002)")
-    assert env["output"]["compare"][0]["added"] == [] and env["output"]["compare"][0]["total_delta"] == -9463.80
-
-
-async def test_alternate_fact_builds_quote_3_only_when_it_differs_from_quote_2():
-    # the RFQ prices new doors only as an alternate: Quote 2 must not offer the swap, Quote 3 does (QUOTE-003)
-    f2 = {"rfq_prices_doors_as_alternate": True}
-    repo, fake, env = await run(lambda base: [derive_turn(base, f2, f2, ev("rfq_prices_doors_as_alternate", ALTERNATE_SENTENCE)), lambda req: final_output(req, base, f2)])
-    assert env["status"] == "succeeded", (env["status"], env.get("warnings"))
-    q2, q3 = env["output"]["quotes"][1:]
-    assert q2["status"] == "no_valid_option" and q3["status"] == "generated" and "QUOTE-003" in q3["rule_ids"] and PANEL in [l["code"] for l in q3["lines"]]
+async def test_new_doors_in_the_rfq_still_give_quote_2_and_quote_3_says_why_it_is_empty():
+    # DOOR-OPT-001: Quote 1 keeps the existing doors and Quote 2 offers new ones, whether the RFQ asks for them in the base scope or as an alternate
+    for fact, sentence in (("rfq_replaces_doors", REPLACE_SENTENCE), ("rfq_prices_doors_as_alternate", ALTERNATE_SENTENCE)):
+        facts = {fact: True}
+        repo, fake, env = await run(lambda base: [derive_turn(base, facts, facts, ev(fact, sentence)), lambda req: final_output(req, base, facts)])
+        assert env["status"] == "succeeded", (fact, env["status"], env.get("warnings"))
+        q2, q3 = env["output"]["quotes"][1:]
+        assert q2["status"] == "generated" and PANEL in [l["code"] for l in q2["lines"]], fact
+        assert q3["status"] == "no_valid_option" and "already Quote 2" in q3["reason"], fact
+        assert env["output"]["compare"][1]["added"] == []
 
 
 async def test_submitting_before_calling_the_tool_is_refused_and_does_not_use_a_repair():

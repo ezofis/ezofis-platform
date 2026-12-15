@@ -5,17 +5,26 @@ namespace SaaSApp.ActivityLog.Infrastructure.Services;
 
 public sealed class ActivityLogSchemaService : IActivityLogSchemaService
 {
-    public async Task ApplyBaseSchemaAsync(string connectionString, CancellationToken cancellationToken = default)
+    public Task ApplyBaseSchemaAsync(string connectionString, CancellationToken cancellationToken = default) =>
+        RunScriptAsync(connectionString, "CreateActivityLogSchema.sql", cancellationToken);
+
+    public Task ApplyAuditOutboxSchemaAsync(string connectionString, CancellationToken cancellationToken = default) =>
+        RunScriptAsync(connectionString, "CreateAuditOutbox.sql", cancellationToken);
+
+    public Task ApplyAuditTriggersAsync(string connectionString, CancellationToken cancellationToken = default) =>
+        RunScriptAsync(connectionString, "CreateAuditTriggers.sql", cancellationToken);
+
+    private static async Task RunScriptAsync(string connectionString, string scriptName, CancellationToken cancellationToken)
     {
-        var script = await LoadScriptAsync(cancellationToken);
+        var script = await LoadScriptAsync(scriptName, cancellationToken);
 
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
 
         try
         {
-            // The ported Postgres script uses CREATE SCHEMA/TABLE/INDEX IF NOT EXISTS throughout
-            // (no SQL Server "GO" batch separators), so it can run as a single multi-statement batch.
+            // The ported Postgres scripts use CREATE SCHEMA/TABLE/INDEX IF NOT EXISTS throughout
+            // (no SQL Server "GO" batch separators), so each runs as a single multi-statement batch.
             await using var command = new NpgsqlCommand(script, connection) { CommandTimeout = 120 };
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
@@ -29,11 +38,11 @@ public sealed class ActivityLogSchemaService : IActivityLogSchemaService
         }
     }
 
-    private static async Task<string> LoadScriptAsync(CancellationToken cancellationToken)
+    private static async Task<string> LoadScriptAsync(string scriptName, CancellationToken cancellationToken)
     {
         var asm = typeof(ActivityLogSchemaService).Assembly;
         var resourceName = asm.GetManifestResourceNames()
-            .FirstOrDefault(n => n.EndsWith("CreateActivityLogSchema.sql", StringComparison.OrdinalIgnoreCase));
+            .FirstOrDefault(n => n.EndsWith(scriptName, StringComparison.OrdinalIgnoreCase));
         if (resourceName != null)
         {
             await using var stream = asm.GetManifestResourceStream(resourceName)!;
@@ -43,8 +52,8 @@ public sealed class ActivityLogSchemaService : IActivityLogSchemaService
 
         var candidates = new[]
         {
-            Path.Combine(AppContext.BaseDirectory, "scripts", "postgres", "CreateActivityLogSchema.sql"),
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "scripts", "postgres", "CreateActivityLogSchema.sql"))
+            Path.Combine(AppContext.BaseDirectory, "scripts", "postgres", scriptName),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "scripts", "postgres", scriptName))
         };
 
         foreach (var path in candidates)
@@ -53,6 +62,6 @@ public sealed class ActivityLogSchemaService : IActivityLogSchemaService
                 return await File.ReadAllTextAsync(path, cancellationToken);
         }
 
-        throw new FileNotFoundException("CreateActivityLogSchema.sql not found. Rebuild SaaSApp.Api.");
+        throw new FileNotFoundException($"{scriptName} not found. Rebuild SaaSApp.Api.");
     }
 }

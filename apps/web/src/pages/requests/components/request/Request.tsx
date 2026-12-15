@@ -43,6 +43,12 @@ import {
   requestTitleModeOf,
 } from '@/pages/workflows/utils/multiForm'
 import { canReinitiateFromBlock } from '@/pages/workflows/utils/reprocess'
+import {
+  getHiddenButtonLabels,
+  readRouteButtonRules,
+  type RouteHistoryRow,
+  withoutHiddenButtons,
+} from '@/pages/workflows/utils/routeButtons'
 import authUserStore from '@/stores/authUserStore'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
 import workflowApi from '../../../../api/workflow/workflow'
@@ -2292,7 +2298,49 @@ const Request = ({
     selectedItem?.completedAtUtc,
   ])
 
-  const stageActions = useMemo(() => {
+  // "Review by how the request arrived": the step can hide some buttons for
+  // the route that brought the request here. History is read only for steps
+  // that have this set.
+  const routeButtonRules = useMemo(
+    () => readRouteButtonRules(currentBlockSettings.routeButtonRules),
+    [currentBlockSettings.routeButtonRules],
+  )
+  const routeHistory = useQuery({
+    enabled: Boolean(
+      routeButtonRules.length && signWorkflowId && signInstanceId,
+    ),
+    queryKey: [
+      'workflow-arrival-history',
+      signWorkflowId,
+      signInstanceId,
+      currentActivityId,
+      selectedItem?.transactionId,
+    ],
+    staleTime: 0,
+    queryFn: async () => {
+      const { data, error } = await workflowsApiV6.getInstanceHistory(
+        signWorkflowId,
+        signInstanceId,
+        { skipCancellation: true },
+      )
+      // A failed read must not be kept as "no history".
+      if (error) throw new Error(String(error))
+      const flows = Array.isArray(data?.flows) ? data.flows : data
+      return (Array.isArray(flows) ? flows : []) as RouteHistoryRow[]
+    },
+  })
+  const hiddenButtons = useMemo(
+    () =>
+      getHiddenButtonLabels({
+        activityId: String(currentActivityId || ''),
+        rows: routeHistory.data ?? [],
+        rules: workflowGraph.rules,
+        saved: routeButtonRules,
+      }),
+    [currentActivityId, routeHistory.data, workflowGraph, routeButtonRules],
+  )
+
+  const allStageActions = useMemo(() => {
     if (!canActOnRequest) return []
 
     if (ruleActions.length > 0) return ruleActions
@@ -2317,6 +2365,14 @@ const Request = ({
     rawWorkflowData,
     selectedWorkflow?.flowJson,
   ])
+  // No buttons until the arrival route is known, so none flashes up and goes.
+  const stageActions = useMemo(
+    () =>
+      routeHistory.isLoading
+        ? []
+        : withoutHiddenButtons(allStageActions, hiddenButtons),
+    [allStageActions, hiddenButtons, routeHistory.isLoading],
+  )
   const headerActions = useMemo(
     () =>
       trialViewOnly

@@ -315,8 +315,9 @@ export default function FTPAgentSettingsPanel({
   const [openBasic, setOpenBasic] = useState(false)
 
   return (
-    <div className='flex h-full flex-col overflow-hidden bg-surface font-inter text-gray-12'>
-      <div className='flex-1 space-y-1 overflow-y-auto px-4 pt-2 pb-4'>
+    // No scroll area of its own: the step panel scrolls as a whole (AI box included).
+    <div className='flex flex-col bg-surface font-inter text-gray-12'>
+      <div className='space-y-1 px-4 pt-2 pb-4'>
         <SettingsSection
           icon='lucide:settings-2'
           isOpen={openBasic}

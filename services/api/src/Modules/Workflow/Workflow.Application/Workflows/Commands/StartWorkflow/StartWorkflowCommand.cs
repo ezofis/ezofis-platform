@@ -31,7 +31,13 @@ public record StartWorkflowCommand(
     /// tenant's blob container (<c>email-intake/…</c>). A workflow without a repository links this path to the ticket
     /// instead of dropping the file.
     /// </summary>
-    string? AttachmentBlobPath = null) : IRequest<StartWorkflowCommandResult>;
+    string? AttachmentBlobPath = null,
+    /// <summary>The first step's action the requester picked; null keeps the default ("Submit", else the first action).</summary>
+    string? StartAction = null) : IRequest<StartWorkflowCommandResult>;
+
+/// <summary>The picked start action is not one of the first step's actions.</summary>
+public sealed class WorkflowStartActionException(string action)
+    : Exception($"'{action}' is not an action of the workflow's first step.");
 
 /// <summary>Optional file uploaded during start (also supported via multipart on the API).</summary>
 public record StartWorkflowAttachmentPayload(

@@ -123,6 +123,26 @@ builder.Services.AddScoped<SaaSApp.Api.Services.Licensing.StripeBillingService>(
 // Staff console → Delete tenant (protected tenant ids / emails in TenantDeletion; EZOFIS Admin is always protected).
 builder.Services.Configure<SaaSApp.Api.Services.TenantDeletion.TenantDeletionOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.TenantDeletion.TenantDeletionOptions.SectionName));
 builder.Services.AddScoped<SaaSApp.Api.Services.TenantDeletion.TenantDeletionService>();
+// Audit & Logs: one log database per customer (App + Sandbox). Off until AuditLogDatabase:Enabled = true.
+builder.Services.Configure<SaaSApp.Api.Services.AuditLog.AuditLogDatabaseOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.AuditLog.AuditLogDatabaseOptions.SectionName));
+builder.Services.AddScoped<SaaSApp.Api.Services.AuditLog.ILogDatabaseCreator, SaaSApp.Api.Services.AuditLog.LogDatabaseCreator>();
+builder.Services.AddScoped<SaaSApp.Api.Services.AuditLog.IAuditLogDatabaseProvisioner, SaaSApp.Api.Services.AuditLog.AuditLogDatabaseProvisioner>();
+builder.Services.AddHostedService<SaaSApp.Api.Services.AuditLog.AuditLogDatabaseBackfillService>();
+// Audit & Logs capture: who made a change (row-change triggers), audit.Record, and the worker that copies each
+// tenant's outbox to its log database. All do nothing while AuditLogDatabase:Enabled is off.
+builder.Services.AddScoped<SaaSApp.MultiTenancy.IAuditSession, SaaSApp.Api.Services.AuditLog.HttpAuditSession>();
+builder.Services.AddScoped<SaaSApp.ActivityLog.Application.Contracts.IAuditRecorder, SaaSApp.Api.Services.AuditLog.AuditRecorder>();
+builder.Services.AddSingleton<SaaSApp.Api.Services.AuditLog.LogShippingStatus>();
+builder.Services.AddHostedService<SaaSApp.Api.Services.AuditLog.LogShippingWorker>();
+// Audit & Logs nightly job: partitions ahead, archive old App months to Blob (Parquet), drop old months, roll up totals.
+builder.Services.Configure<SaaSApp.Api.Services.AuditLog.AuditLogArchiveOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.AuditLog.AuditLogArchiveOptions.SectionName));
+builder.Services.AddSingleton<SaaSApp.Api.Services.AuditLog.IAuditLogArchiveStore, SaaSApp.Api.Services.AuditLog.BlobAuditLogArchiveStore>();
+builder.Services.AddScoped<SaaSApp.Api.Services.AuditLog.AuditLogNightlyJob>();
+// Settings › Audit & Logs reads the log database as ezofis_log_reader.
+builder.Services.AddScoped<SaaSApp.Api.Services.AuditLog.AuditLogReader>();
+// Once: the old Event Log of the live period goes to the log database too (AuditLogDatabase:CopyOldEventLogs).
+builder.Services.AddScoped<SaaSApp.Api.Services.AuditLog.EventLogCopier>();
+builder.Services.AddHostedService<SaaSApp.Api.Services.AuditLog.EventLogCopyService>();
 builder.Services.AddScoped<SaaSApp.Repository.Application.Contracts.IActivityCreditCharger, ActivityCreditCharger>();
 builder.Services.AddScoped<SaaSApp.SharedKernel.Billing.ICreditGate, CreditGate>();
 builder.Services.Configure<BrandingOptions>(builder.Configuration.GetSection(BrandingOptions.SectionName));
@@ -479,7 +499,8 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 // Health checks
-builder.Services.AddHealthChecks();
+builder.Services.AddHealthChecks()
+    .AddCheck<SaaSApp.Api.Services.AuditLog.LogShippingHealthCheck>("audit-log-shipping", tags: ["audit"]);
 
 // CORS (configure for Azure API Management / SPA as needed)
 builder.Services.AddCors(options =>
@@ -638,6 +659,10 @@ if (hangfireEnabled)
         // Hourly: remove the bytes of ended upload sessions (MCP file tools).
         RecurringJob.AddOrUpdate<SaaSApp.Api.Services.Files.UploadSessionCleanupJob>(
             SaaSApp.Api.Services.Files.UploadSessionCleanupJob.JobId, j => j.Execute(), "17 * * * *");
+        // Nightly: Audit & Logs partitions, archive and clean-up (does nothing while AuditLogDatabase:Enabled is off).
+        RecurringJob.AddOrUpdate<SaaSApp.Api.Services.AuditLog.AuditLogNightlyJob>(
+            SaaSApp.Api.Services.AuditLog.AuditLogNightlyJob.JobId, j => j.RunAsync(CancellationToken.None),
+            app.Configuration[SaaSApp.Api.Services.AuditLog.AuditLogArchiveOptions.SectionName + ":NightlyCron"] is { Length: > 0 } auditCron ? auditCron : "0 2 * * *");
     }
     catch (Exception ex)
     {

@@ -3,6 +3,9 @@
 Three-way merge: ``base`` is what was shipped when the tenant got (or last took) it, ``shipped`` is what this release ships, ``yours`` is the
 agent's head. What only EZOFIS changed is taken; what only the tenant changed is kept; what both changed is a conflict, where the tenant's
 value stays unless the person picks EZOFIS's. Applying only ever writes a draft: publishing goes through the normal gate.
+
+Only what the live agent's own history holds counts. An update the tenant took and then rolled back, or a draft they threw away, was not
+received, and a part of ``base`` that no such version ever had was not removed by the tenant: both are offered again.
 """
 from __future__ import annotations
 
@@ -54,6 +57,36 @@ def merge(base: Any, yours: Any, shipped: Any, take: frozenset[str] = frozenset(
         return shipped, [path], []
     conflict = {"path": path, "yours": _preview(yours), "shipped": _preview(shipped)}
     return (shipped if path in take else yours), [], [conflict]
+
+
+def never_had(base: Any, yours: Any, history: list[Any]) -> Any:
+    """``base`` without the fields and named items the tenant's agent has never held, so ``merge`` offers them as new.
+
+    Without this a part recorded as given but never applied reads as removed by the tenant and is never offered again."""
+    if isinstance(base, dict) and isinstance(yours, dict):
+        past = [h for h in history if isinstance(h, dict)]
+        return {k: never_had(v, yours[k], [h[k] for h in past if k in h]) if k in yours else v
+                for k, v in base.items() if k in yours or any(k in h for h in past)}
+    if _named(base) and _named(yours):
+        mine = {x["name"]: x for x in yours}
+        past = [{x["name"]: x for x in h} for h in history if _named(h)]
+        return [never_had(x, mine[x["name"]], [h[x["name"]] for h in past if x["name"] in h]) if x["name"] in mine else x
+                for x in base if x["name"] in mine or any(x["name"] in h for h in past)]
+    return base
+
+
+def _lineage(versions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The versions the live agent comes from, newest first: a rollback continues from the version it restored, so what was
+    published in between is left out. Drafts are not part of it."""
+    by_number = {v["number"]: v for v in versions if v["state"] in ("published", "retired")}
+    number = max(by_number, default=None)
+    out = []
+    while number is not None:
+        version = by_number[number]
+        out.append(version)
+        restored = (version.get("meta") or {}).get("rolled_back_from")
+        number = restored if restored in by_number and restored < number else max((n for n in by_number if n < number), default=None)
+    return out
 
 
 def _canonical(definition: dict[str, Any]) -> dict[str, Any]:
@@ -117,13 +150,19 @@ async def shipped_for(repo: Any, agent: dict[str, Any]) -> dict[str, Any] | None
 
 
 async def _base(repo: Any, agent_id: str, slug: str) -> dict[str, Any] | None:
-    """What the tenant last got from EZOFIS: the newer of the last taken update that has since gone live and the last install."""
+    """What the tenant last got from EZOFIS: the newer of the last taken update that is in the live agent's history and the last
+    install there."""
     versions = await repo.list_versions(agent_id)
-    published = [v["number"] for v in versions if v["state"] in ("published", "retired")]
-    taken = next((e for e in reversed(await _taken(repo, agent_id)) if any(n >= e["version"] for n in published)), None)
+    lineage = _lineage(versions)
+    numbers = {v["number"] for v in lineage}
+    ids = {str(v["id"]) for v in lineage}
+    # entries written before the version id was kept are matched by number
+    taken = next((e for e in reversed(await _taken(repo, agent_id)) if (e["id"] in ids if "id" in e else e["version"] in numbers)), None)
     template, made = _template_install(versions)
     notes = _install_notes(slug) if template is None else frozenset({made["note"]})
-    installed = max((v for v in versions if v.get("note") in notes), key=lambda v: v["number"], default=None)
+    installed = max((v for v in lineage if v.get("note") in notes), key=lambda v: v["number"], default=None)
+    if installed is None and template is not None:
+        installed = made
     if installed is not None and (taken is None or installed["number"] > taken["version"]):
         return (await repo.get_version(str(installed["id"])))["definition"]
     return taken["definition"] if taken else None
@@ -136,14 +175,16 @@ async def compare(repo: Any, agent: dict[str, Any], head_definition: dict[str, A
     base = await _base(repo, str(agent["id"]), agent["slug"]) if shipped is not None else None
     if shipped is None or base is None:
         return None, view
-    merged, changes, conflicts = merge(_canonical(base), _canonical(head_definition), shipped, take)
+    yours = _canonical(head_definition)
+    history = [v["definition"] for v in _lineage(await repo.list_versions(str(agent["id"])))]
+    merged, changes, conflicts = merge(never_had(_canonical(base), yours, history), yours, shipped, take)
     view.update(available=bool(changes or conflicts), changes=changes, conflicts=conflicts)
     return merged, view
 
 
-async def record_taken(repo: Any, agent_id: str, version_number: int, *, actor: str, actor_role: str, shipped: dict[str, Any]) -> None:
+async def record_taken(repo: Any, agent_id: str, version: dict[str, Any], *, actor: str, actor_role: str, shipped: dict[str, Any]) -> None:
     from app.agent_builder.store.draft_repo import DraftRepository
 
-    entries = [e for e in await _taken(repo, agent_id) if e["version"] != version_number][-4:]
-    await DraftRepository(repo).set_setting(agent_id, SETTING_PREFIX + agent_id, entries + [{"version": version_number, "definition": shipped}],
-                                            actor=actor, actor_role=actor_role)
+    entries = [e for e in await _taken(repo, agent_id) if e["version"] != version["number"]][-4:]
+    entry = {"id": str(version["id"]), "version": version["number"], "definition": shipped}
+    await DraftRepository(repo).set_setting(agent_id, SETTING_PREFIX + agent_id, entries + [entry], actor=actor, actor_role=actor_role)

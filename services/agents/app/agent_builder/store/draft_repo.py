@@ -168,7 +168,7 @@ class DraftRepository:
                     rec = await conn.fetchrow(
                         "UPDATE agents.agent_version SET state = 'published', published_at = now(), meta = meta || $2::jsonb WHERE id = $1::uuid RETURNING *",
                         rec["id"], _j({"published_by": actor, "published_by_role": actor_role, "publish_evidence": {"gate": "save_live"}}))
-                    await conn.execute("UPDATE agents.agent SET current_version_id = $1::uuid, status = 'active', updated_at = now(), updated_by = $3 WHERE id = $2::uuid",
+                    await conn.execute("UPDATE agents.agent SET current_version_id = $1::uuid, status = 'active', updated_at = now(), updated_by = $3, kind = COALESCE((SELECT definition->>'kind' FROM agents.agent_version WHERE id = $1::uuid), kind) WHERE id = $2::uuid",
                                        rec["id"], agent_id, actor)
                 row = _row(rec)
                 assert row is not None
@@ -222,7 +222,7 @@ class DraftRepository:
                     "INSERT INTO agents.agent_version (agent_id, number, state, definition, content_hash, note, meta, created_by, published_at) "
                     "VALUES ($1::uuid,$2,'published',$3::jsonb,$4,$5,$6::jsonb,$7,now()) RETURNING *",
                     agent_id, number, _j(definition), src["content_hash"], note or f"Rolled back to version {version_number}", _j(meta), actor)
-                await conn.execute("UPDATE agents.agent SET current_version_id = $1::uuid, status = 'active', updated_at = now(), updated_by = $3 WHERE id = $2::uuid",
+                await conn.execute("UPDATE agents.agent SET current_version_id = $1::uuid, status = 'active', updated_at = now(), updated_by = $3, kind = COALESCE((SELECT definition->>'kind' FROM agents.agent_version WHERE id = $1::uuid), kind) WHERE id = $2::uuid",
                                    rec["id"], agent_id, actor)
                 row = _row(rec)
                 assert row is not None

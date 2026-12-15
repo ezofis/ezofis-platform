@@ -1079,12 +1079,9 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
     {
         var path = NormalizeMonitorPath(monitorPath);
         if (path == null)
-            throw new ArgumentException("path must be a monitor file path, for example monitor/{repositoryId}/{timestamp}/{fileName}, or an email intake file path (email-intake/...).");
+            throw new ArgumentException("path must be a monitor or email-intake file path, for example monitor/{repositoryId}/{timestamp}/{fileName}.");
 
-        // Email intake files (a mail-started ticket's attachments) always sit in the tenant's EZOFIS storage.
-        var storage = IsEmailIntakePath(path)
-            ? StorageRef.Ezofis
-            : await ResolveMonitorPathStorageAsync(path, tenantId, cancellationToken);
+        var storage = await ResolveMonitorPathStorageAsync(path, tenantId, cancellationToken);
         var stream = await _fileStorage.OpenReadAsync(tenantId, path, storage, cancellationToken);
         var fileName = Path.GetFileName(path.TrimEnd('/'));
         if (string.IsNullOrWhiteSpace(fileName))
@@ -1103,6 +1100,9 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
     /// </summary>
     private async Task<StorageRef> ResolveMonitorPathStorageAsync(string path, Guid tenantId, CancellationToken cancellationToken)
     {
+        if (path.StartsWith(EmailIntakeRoot, StringComparison.OrdinalIgnoreCase))
+            return StorageRef.Ezofis;
+
         var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (segments.Length < 2 || !Guid.TryParse(segments[1], out var repositoryId))
             return StorageRef.Ezofis;
@@ -1123,7 +1123,9 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
         return provider == null ? StorageRef.Ezofis : StorageRef.From(provider.Code, provider.Id);
     }
 
-    private static string? NormalizeMonitorPath(string? raw)
+    private const string EmailIntakeRoot = "email-intake/";
+
+    internal static string? NormalizeMonitorPath(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
             return null;
@@ -1135,18 +1137,15 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
         if (path.Contains("..", StringComparison.Ordinal))
             return null;
 
+        // monitor/… (upload and email-monitor drafts) or email-intake/… (files a workflow's email intake saved in the
+        // tenant's container, which an FTP step uploads). Both are read from this tenant's storage only.
         var root = RepositoryFilePathHelper.MonitorRoot + "/";
-        if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase) && !IsEmailIntakePath(path))
+        if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase)
+            && !path.StartsWith(EmailIntakeRoot, StringComparison.OrdinalIgnoreCase))
             return null;
 
         return path;
     }
-
-    /// <summary>A file the mail intake saved (<c>email-intake/{workflowId}/…</c>), e.g. a ticket's attachment.</summary>
-    private static bool IsEmailIntakePath(string path) =>
-        path.StartsWith(EmailIntakeRoot, StringComparison.OrdinalIgnoreCase);
-
-    private const string EmailIntakeRoot = "email-intake/";
 
     private static IReadOnlyList<UploadIndexFieldDto> BuildListFields(
         RepositoryDetailDto repo,

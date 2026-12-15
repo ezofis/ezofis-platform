@@ -51,8 +51,10 @@ async def test_seed_writes_luna_as_responses_low_and_others_as_chat():
     by_slug = {m["slug"]: m for m in await store.list_models()}
     assert by_slug["gpt-6-luna"]["api_style"] == "responses"
     assert by_slug["gpt-6-luna"]["reasoning_effort"] == "low"
+    assert by_slug["gpt-6-sol"]["api_style"] == "responses"
+    assert by_slug["gpt-6-sol"]["reasoning_effort"] == "medium"
     for slug, row in by_slug.items():
-        if slug != "gpt-6-luna":
+        if slug not in ("gpt-6-luna", "gpt-6-sol"):
             assert row["api_style"] == "chat" and row["reasoning_effort"] is None
 
 

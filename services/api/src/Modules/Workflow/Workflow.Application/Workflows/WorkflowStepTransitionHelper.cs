@@ -91,13 +91,24 @@ public static class WorkflowStepTransitionHelper
             si.Complete(userId);
     }
 
-    public static void StartStepInstance(WorkflowInstance instance, Guid workflowStepId)
+    /// <summary>
+    /// Makes the step the ticket's current step and starts it. A step the ticket already went through (finished, failed or skipped)
+    /// is reopened first, so a request sent back to it runs it again instead of staying on the step it came from.
+    /// Returns true when the step was reopened (a repeat visit), so callers can give that visit its own agent run.
+    /// </summary>
+    public static bool StartStepInstance(WorkflowInstance instance, Guid workflowStepId)
     {
         var si = FindStepInstance(instance, workflowStepId);
-        if (si != null && si.Status == StepInstanceStatus.Pending)
+        if (si == null)
+            return false;
+        var revisit = si.Status is StepInstanceStatus.Completed or StepInstanceStatus.Failed or StepInstanceStatus.Skipped;
+        if (revisit)
+            si.Reopen();
+        if (si.Status == StepInstanceStatus.Pending)
         {
             si.Start();
             instance.SetCurrentStep(si.Id);
         }
+        return revisit;
     }
 }

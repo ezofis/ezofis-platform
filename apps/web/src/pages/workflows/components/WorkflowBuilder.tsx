@@ -456,11 +456,50 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
     if (isPanelOpen || isSettingsOpen) useBuildWithCodeStore.getState().close()
   }, [isPanelOpen, isSettingsOpen])
 
+  // The step whose settings are open (a step just added included) is moved
+  // into view: the panel narrows the canvas and can leave it off-screen.
+  const canvasRef = useRef<HTMLDivElement>(null)
+  const { getInternalNode, getViewport, setCenter } = useReactFlow()
+  const openNodeId = isPanelOpen ? selectedNode?.id : undefined
+  useEffect(() => {
+    if (!openNodeId) return
+    // After the panel has taken its width and the new step has its place.
+    const timer = window.setTimeout(() => {
+      const canvas = canvasRef.current
+      const node = getInternalNode(openNodeId)
+      if (!canvas || !node) return
+      const { x: vx, y: vy, zoom } = getViewport()
+      const { x, y } = node.internals.positionAbsolute
+      const w = node.measured.width ?? 0
+      const h = node.measured.height ?? 0
+      const MARGIN = 40
+      // The Ask AI bar covers the bottom of the canvas.
+      const askBar =
+        canvas.parentElement?.querySelector<HTMLElement>('[data-ask-ai-bar]')
+      const canvasTop = canvas.getBoundingClientRect().top
+      const bottom = askBar
+        ? askBar.getBoundingClientRect().top - canvasTop
+        : canvas.clientHeight
+      const left = x * zoom + vx
+      const top = y * zoom + vy
+      const inView =
+        left >= MARGIN &&
+        top >= MARGIN &&
+        left + w * zoom <= canvas.clientWidth - MARGIN &&
+        top + h * zoom <= bottom - MARGIN
+      if (inView) return
+      // Centred in the part of the canvas the Ask AI bar leaves free.
+      const shift = (canvas.clientHeight - bottom) / 2 / zoom
+      setCenter(x + w / 2, y + h / 2 + shift, { duration: 400, zoom })
+    }, 350)
+    return () => window.clearTimeout(timer)
+  }, [openNodeId, getInternalNode, getViewport, setCenter])
+
   return (
     <div className='flex h-screen w-full flex-col overflow-hidden bg-wf-canvas'>
       <BuilderHeader />
       <div className='flex flex-1 overflow-hidden'>
-        <div className='relative h-full min-w-0 flex-1'>
+        <div className='relative h-full min-w-0 flex-1' ref={canvasRef}>
           {!isPanelOpen && <CanvasHint />}
           <ReactFlow
             className='bg-transparent'

@@ -363,6 +363,10 @@ class Settings(BaseSettings):
     # ApSkillRunner.run.
     ap_dedupe_window_seconds: int = 300
 
+    # Audit & Logs: write agent runs, steps and events to the tenant DB's activitylog."AuditOutbox", which the API copies
+    # to the customer's log database. Switch on together with the API's AuditLogDatabase:Enabled (AUDIT_LOG_ENABLED=true).
+    audit_log_enabled: bool = False
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

@@ -24,6 +24,8 @@
     <EmbeddedResource Include="..\..\scripts\postgres\CreateRequestApiTables.sql" Link="CreateRequestApiTables.sql" LogicalName="CreateRequestApiTables.sql" />
     <EmbeddedResource Include="..\..\scripts\postgres\CreateUploadSessions.sql" Link="CreateUploadSessions.sql" LogicalName="CreateUploadSessions.sql" />
     <EmbeddedResource Include="..\..\scripts\postgres\CreatePortals.sql" Link="CreatePortals.sql" LogicalName="CreatePortals.sql" />
+    <!-- Audit & Logs: schema of each customer's log database (LogDatabaseCreator). -->
+    <EmbeddedResource Include="..\..\scripts\postgres\CreateAuditLogDatabase.sql" Link="CreateAuditLogDatabase.sql" LogicalName="CreateAuditLogDatabase.sql" />
     <EmbeddedResource Include="Assets\ezofis-logo.png" LogicalName="ezofis-logo.png" />
     <EmbeddedResource Include="Assets\Fonts\*.ttf" LogicalName="fonts.%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="SaaSApp.Api.Tests" />
@@ -44,6 +46,7 @@
     <PackageReference Include="Azure.Storage.Blobs" Version="12.30.1" />
     <PackageReference Include="Hangfire.AspNetCore" Version="1.8.25" />
     <PackageReference Include="Microsoft.Identity.Web" Version="3.16.0" />
+    <PackageReference Include="Parquet.Net" Version="6.1.0" />
     <PackageReference Include="Stripe.net" Version="53.2.0" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
     <PackageReference Include="Otp.NET" Version="1.4.1" />

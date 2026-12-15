@@ -184,6 +184,19 @@ public sealed class AgentStepServiceTests
     }
 
     [Fact]
+    public async Task A_repeat_visit_gets_its_own_key_and_its_retry_keeps_it()
+    {
+        // The ticket came back to the step: the first visit's stored run must not be handed back.
+        var abandoned = Envelope("ftl-qualify.failed") with { Error = "abandoned: the agents service restarted" };
+        var rig = Build("act_qualify", null, abandoned, Envelope("ftl-qualify.qualify"));
+        await rig.Service.ExecuteAsync(Args("act_qualify") with { RunMarker = "visit2abc" }, "job-1");
+        Assert.Equal(
+            new[] { $"{Inst:D}:act_qualify:1:r-visit2abc", $"{Inst:D}:act_qualify:2:r-visit2abc" },
+            rig.Runs.Starts.Select(s => s.IdempotencyKey).ToArray());
+        Assert.Equal("Qualify", Assert.Single(rig.Env.Moves).Review);
+    }
+
+    [Fact]
     public async Task Abandoned_twice_does_not_loop_it_falls_to_the_failure_policy()
     {
         var abandoned = Envelope("ftl-qualify.failed") with { Error = "abandoned: x" };

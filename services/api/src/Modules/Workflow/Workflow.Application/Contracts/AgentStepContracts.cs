@@ -16,7 +16,12 @@ public sealed record AgentJobArgs(
     string? FormId = null,
     string? RepositoryId = null,
     /// <summary>First attempt number of this job (1 for a normal arrival).</summary>
-    int Attempt = 1);
+    int Attempt = 1,
+    /// <summary>
+    /// Set when the ticket came back to a step it already went through: a unique marker added to the run's idempotency key, so this visit
+    /// gets a new run instead of the first visit's stored answer. Null on a first visit (key unchanged). Hangfire retries of the job keep it.
+    /// </summary>
+    string? RunMarker = null);
 
 public interface IAgentJobClient
 {

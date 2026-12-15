@@ -32819,3 +32819,44 @@ msgstr "The document could not be published."
 #: src/pages/workflows/components/settings/common/AgentDocumentsCard.tsx:258
 msgid "The document could not be removed."
 msgstr "The document could not be removed."
+
+#: src/pages/workflows/components/settings/manual-user/RouteReviewCard.tsx:124
+msgid "Choose the buttons the reviewer sees in each case."
+msgstr "Choose the buttons the reviewer sees in each case."
+
+#: src/pages/workflows/components/settings/manual-user/RouteReviewCard.tsx:168
+msgid "Keep at least one button for this case."
+msgstr "Keep at least one button for this case."
+
+#: src/pages/workflows/components/settings/manual-user/RouteReviewCard.tsx:126
+msgid "Review by how the request arrived"
+msgstr "Review by how the request arrived"
+
+#: src/pages/workflows/components/settings/manual-user/RouteReviewCard.tsx:154
+msgid "Show"
+msgstr "Show"
+
+#: src/pages/workflows/components/settings/manual-user/RouteReviewCard.tsx:130
+msgid "Show all"
+msgstr "Show all"
+
+#: src/pages/workflows/components/settings/manual-user/RouteReviewCard.tsx:114
+msgid "When {who} cannot finish"
+msgstr "When {who} cannot finish"
+
+#: src/pages/workflows/components/settings/manual-user/RouteReviewCard.tsx:85
+msgid "When {who} clicks {what}"
+msgstr "When {who} clicks {what}"
+
+#: src/pages/workflows/components/settings/manual-user/RouteReviewCard.tsx:89
+#: src/pages/workflows/components/settings/manual-user/RouteReviewCard.tsx:116
+msgid "When {who} ends with {what}"
+msgstr "When {who} ends with {what}"
+
+#: src/pages/workflows/components/settings/manual-user/RouteReviewCard.tsx:109
+msgid "When {who} finds {found}"
+msgstr "When {who} finds {found}"
+
+#: src/pages/workflows/components/settings/manual-user/RouteReviewCard.tsx:102
+msgid "When {who} finds {found}, or cannot finish"
+msgstr "When {who} finds {found}, or cannot finish"

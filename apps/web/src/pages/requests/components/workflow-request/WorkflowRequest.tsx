@@ -1,6 +1,7 @@
 import { useLingui } from '@lingui/react/macro'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import workflowsApiV6 from '@/api/v6/workflows'
+import { getStartButtons } from '@/pages/workflows/utils/routeButtons'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import ScrollArea from '@/components/base/scroll-area/ScrollArea'
@@ -26,6 +27,7 @@ import { getSharedObjectUrl } from '@/pages/requests/utils/sharedObjectUrl'
 import {
   computeWorkflowStages,
   extractBlocks,
+  extractWorkflowGraph,
   getStageTrail,
   getStartStageHiddenFieldIds,
   getStartStageReadOnlyFieldIds,
@@ -716,7 +718,15 @@ const WorkflowRequest = ({
     t,
   ])
 
-  const handleSubmit = async () => {
+  // A first step with two or more buttons shows them in place of Submit.
+  const startButtons = useMemo(() => {
+    const { blocks, rules } = extractWorkflowGraph(workflow)
+    return getStartButtons(blocks, rules)
+  }, [workflow])
+  const [pickedAction, setPickedAction] = useState<string | undefined>()
+
+  const handleSubmit = async (startAction?: string) => {
+    setPickedAction(startAction)
     if (isUploadingAttachment) {
       showToast({
         message: t`A file is still uploading. Please wait for it to finish.`,
@@ -766,6 +776,7 @@ const WorkflowRequest = ({
             skipFormChecks: !connectedForms.firstFormFilled,
           }
         : undefined,
+      startAction,
     )
     if (!result.success) {
       if (connectedForms.enabled) setActiveFormId(connectedForms.firstFormId)
@@ -1071,6 +1082,8 @@ const WorkflowRequest = ({
               budget={headerBudget}
               commentCount={comments.length}
               extraActions={subWorkflowActions}
+              pickedAction={pickedAction}
+              submitActions={startButtons}
               isSubmitting={isSubmitting}
               stageTrail={isUploadStep ? [] : stageTrail}
               title={title ?? t`New request`}
@@ -1390,7 +1403,9 @@ const WorkflowRequest = ({
                               hasAttemptedSubmit={hasAttemptedSubmit}
                               hiddenFieldIds={stageHiddenFieldIds}
                               layout={formLayout}
-                              missingMandatoryFieldIds={missingMandatoryFieldIds}
+                              missingMandatoryFieldIds={
+                                missingMandatoryFieldIds
+                              }
                               panels={panels}
                               readOnlyFieldIds={stageReadOnlyFieldIds}
                               repoFieldHints={repoFieldHints}

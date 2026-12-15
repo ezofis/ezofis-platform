@@ -41,6 +41,13 @@ public sealed record ListEventLogsQuery(
 public interface IEventLogWriter
 {
     void Enqueue(EventLogEntry entry, string connectionString);
+
+    /// <summary>
+    /// Queues an Event Log row that is built in the background (name lookups run there, not on the request).
+    /// <paramref name="build"/> returns null to skip. With <paramref name="alsoToAuditOutbox"/> the row is also
+    /// written to the Audit &amp; Logs outbox, in the same transaction.
+    /// </summary>
+    void Enqueue(string connectionString, Func<CancellationToken, Task<EventLogEntry?>> build, bool alsoToAuditOutbox);
 }
 
 public interface IEventLogQueryService

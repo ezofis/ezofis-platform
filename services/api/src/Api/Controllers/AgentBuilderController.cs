@@ -327,8 +327,8 @@ public sealed partial class AgentBuilderController : ControllerBase
     // this controller checks the flag, tenant and action, builds the body from what the browser sent, adds "used_by" to the editor view and
     // passes the answers through unchanged (snake_case, like publish and rollback).
 
-    private static readonly string[] DraftReadSections = { "instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records", "data_tables", "limits", "starter_update", "chat" };
-    private static readonly string[] DraftWriteSections = { "instructions", "skills", "rules", "checks", "formula_tools", "output", "data_tables", "limits", "starter_update", "chat" };
+    private static readonly string[] DraftReadSections = { "instructions", "skills", "rules", "knowledge", "tables", "checks", "tools", "formula_tools", "output", "records", "data_tables", "limits", "starter_update", "chat", "kind" };
+    private static readonly string[] DraftWriteSections = { "instructions", "skills", "rules", "checks", "formula_tools", "output", "data_tables", "limits", "starter_update", "chat", "kind" };
     private const int UsedByMaxItems = 50;
     private const int UsedByMaxWorkflows = 1000;
 
@@ -385,6 +385,15 @@ public sealed partial class AgentBuilderController : ControllerBase
             return StatusCode(422, new { error = "etag_required", detail = "Send the ETag you read (If-Match header or the body field etag)." });
         if (request?.Value is not { } value || value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
             return BadRequest(new { error = "value_required" });
+        // A workflow step and a conversational form each need one type of agent, so a connected agent keeps its type.
+        if (section == "kind")
+        {
+            var usedBy = await UsedByAsync(slug, cancellationToken);
+            if (usedBy == null)
+                return StatusCode(503, new { error = "workflows_unavailable", detail = "Could not check which workflows use this agent. Try again." });
+            if (usedBy["count"]?.GetValue<int>() > 0)
+                return StatusCode(409, new { error = "agent_in_use", detail = "Workflows use this agent. Take it out of them before you change its type." });
+        }
         var body = new JsonObject { ["value"] = JsonNode.Parse(value.GetRawText()), ["etag"] = etag };
         if (!string.IsNullOrWhiteSpace(request.Note))
             body["note"] = request.Note;

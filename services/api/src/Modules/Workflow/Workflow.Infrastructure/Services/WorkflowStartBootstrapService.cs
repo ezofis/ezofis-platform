@@ -101,11 +101,19 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
     /// "Submit for Approval" etc., so use the step's own first ProceedAction
     /// (preferring an exact "Submit") instead of assuming the literal "Submit".
     /// </summary>
-    internal static string ResolveStartProceedReview(WorkflowStep startStep)
+    /// <remarks><paramref name="chosen"/> is the action the requester picked; it must be one of the step's own.</remarks>
+    internal static string ResolveStartProceedReview(WorkflowStep startStep, string? chosen = null)
     {
         var actions = WorkflowStepActionsHelper.ParseActions(startStep.ActionsJson)
             .Where(a => !string.IsNullOrWhiteSpace(a.ProceedAction))
             .ToList();
+        if (!string.IsNullOrWhiteSpace(chosen))
+        {
+            return actions.FirstOrDefault(a => string.Equals(a.ProceedAction!.Trim(), chosen.Trim(), StringComparison.OrdinalIgnoreCase))
+                       ?.ProceedAction!
+                   ?? throw new InvalidOperationException($"'{chosen.Trim()}' is not an action of the workflow's first step.");
+        }
+
         if (actions.Count == 0)
             return WorkflowStepTransitionHelper.StartProceedReview;
 
@@ -139,7 +147,7 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
             startActivityId,
             userId,
             startStep.AssignedToUserId ?? userId,
-            ResolveStartProceedReview(startStep),
+            ResolveStartProceedReview(startStep, request.StartAction),
             mailboxForm: null,
             cancellationToken);
 
@@ -340,7 +348,7 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
 
         // After initiate + move-next: initiator/submitter is sent, next user is inbox.
         await SyncAdvanceMailboxAsync(workflow.Id, reviewSync, cancellationToken);
-        await NotifyStartAsync(workflow, instance, startStep, apAgentStep, reviewSync, userId, cancellationToken);
+        await NotifyStartAsync(workflow, instance, startStep, apAgentStep, reviewSync, userId, request.StartAction, cancellationToken);
 
         _logger.LogInformation(
             "Start bootstrap completed for instance {InstanceId}: transaction {TransactionId}, form entry {FormEntryId}",
@@ -397,7 +405,7 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
             ? startStep.ActivityId
             : startStep.Id.ToString("D");
 
-        var startReview = ResolveStartProceedReview(startStep);
+        var startReview = ResolveStartProceedReview(startStep, request.StartAction);
         var reviewSync = await _legacyTransactionSync.SyncTransactionByActivityIdAsync(
             workflow.Id,
             instance.Id,
@@ -569,7 +577,7 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
 
         // After initiate + move-next: initiator/submitter is sent, next user is inbox.
         await SyncAdvanceMailboxAsync(workflow.Id, reviewSync, cancellationToken);
-        await NotifyStartAsync(workflow, instance, startStep, nextDefinitionStep, reviewSync, userId, cancellationToken);
+        await NotifyStartAsync(workflow, instance, startStep, nextDefinitionStep, reviewSync, userId, request.StartAction, cancellationToken);
 
         _logger.LogInformation(
             "Normal start bootstrap completed for instance {InstanceId}: transaction {TransactionId}, form entry {FormEntryId}, next step {NextStep}",
@@ -599,13 +607,14 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
         WorkflowStep? nextStep,
         WorkflowLegacyTransactionSyncResult reviewSync,
         Guid userId,
+        string? startAction,
         CancellationToken cancellationToken) =>
         _moveNotifications.TryInsertMoveNotificationsAsync(
             new WorkflowMoveNotificationContext(
                 workflow.Id,
                 instance.Id,
                 workflow.Name,
-                ResolveStartProceedReview(startStep),
+                ResolveStartProceedReview(startStep, startAction),
                 startStep.Name,
                 string.IsNullOrWhiteSpace(startStep.StageType) ? "START" : startStep.StageType,
                 reviewSync.WorkflowCompleted ? null : nextStep?.Name,

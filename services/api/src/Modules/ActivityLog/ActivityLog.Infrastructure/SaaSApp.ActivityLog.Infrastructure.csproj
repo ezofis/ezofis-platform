@@ -11,6 +11,7 @@
     <!-- Postgres (new) -->
     <PackageReference Include="Npgsql" Version="10.0.3" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.14" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.14" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.14" />
   </ItemGroup>
@@ -25,6 +26,10 @@
          scripts\CreateActivityLogSchema.sql is left on disk (untouched) but no longer embedded.
          This is a resource swap, not a package removal, so it is fine to do outside Phase 9. -->
     <EmbeddedResource Include="..\..\..\..\scripts\postgres\CreateActivityLogSchema.sql" Link="CreateActivityLogSchema.sql" />
+    <!-- Audit & Logs: the outbox each tenant DB writes to; the log worker copies it to the customer's log DB. -->
+    <EmbeddedResource Include="..\..\..\..\scripts\postgres\CreateAuditOutbox.sql" Link="CreateAuditOutbox.sql" />
+    <!-- Row-change triggers on the admin tables; they write to the outbox. -->
+    <EmbeddedResource Include="..\..\..\..\scripts\postgres\CreateAuditTriggers.sql" Link="CreateAuditTriggers.sql" />
   </ItemGroup>
 
 </Project>

@@ -51,13 +51,14 @@ public sealed class WorkflowDynamicAssigneeService : IWorkflowDynamicAssigneeSer
         Guid workflowId,
         IReadOnlyList<WorkflowStep> orderedSteps,
         IReadOnlyDictionary<string, string>? formDataFields,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? startAction = null)
     {
         var startStep = orderedSteps.FirstOrDefault();
         if (startStep == null)
             return;
 
-        var review = WorkflowStartBootstrapService.ResolveStartProceedReview(startStep);
+        var review = WorkflowStartBootstrapService.ResolveStartProceedReview(startStep, startAction);
         var nextStep = WorkflowStepActionsHelper.ResolveNextStepByReview(startStep, review, orderedSteps)
             ?? orderedSteps.FirstOrDefault(s => s.Order > startStep.Order);
         if (nextStep == null || WorkflowLegacyTransactionSyncService.IsEndStage(nextStep))

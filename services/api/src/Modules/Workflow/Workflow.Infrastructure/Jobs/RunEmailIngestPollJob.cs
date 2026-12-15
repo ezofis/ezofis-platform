@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using SaaSApp.Catalog;
 using SaaSApp.Catalog.Persistence;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Workflow.Application.Contracts;
@@ -208,7 +209,8 @@ public sealed class RunEmailIngestPollJob
         {
             using var scope = _scopeFactory.CreateScope();
             var services = scope.ServiceProvider;
-            services.GetRequiredService<ITenantConnectionProvider>().SetConnectionString(connectionString);
+            services.GetRequiredService<ITenantConnectionProvider>()
+                .SetConnectionString(TenantConnectionPool.WithoutPooling(connectionString));
             var jobContext = services.GetRequiredService<JobExecutionContext>();
             jobContext.Set(tenantId, SystemUserId);
             try

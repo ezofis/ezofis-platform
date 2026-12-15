@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import time
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Optional
 
@@ -40,6 +41,7 @@ from app.ap_skills.types import (
     ApSkillResult,
 )
 from app.control import agent_request_log
+from app.ap_skills import audit_trail
 
 # ApRunInProgressError (raised by ApStore.create_run on a concurrent
 # duplicate) is intentionally not imported/caught here — it propagates
@@ -319,6 +321,10 @@ class ApSkillRunner:
             item_key=item_key,
             requested_skills=skills,
         )
+        # Audit & Logs: this AP run's id is the run id of its log rows (steps and outcome are added below).
+        agent_request_log.audit_run_id(run_id)
+        agent_request_log.annotate(agent_name="ap_agent")
+        agent_request_log.audit_subject("invoice", item_key)
         artifacts = await self._store.load_artifacts(tenant_id=tenant_id, item_key=item_key)
         invoice_json = document_job.get("invoice_json")
         extracted = artifacts.get("extract_invoice") or {}
@@ -420,6 +426,7 @@ class ApSkillRunner:
                 heartbeat = None
                 if skill_id == "extract_invoice" and not has_invoice_json:
                     heartbeat = progress.start_extract_heartbeat()
+                skill_started = time.perf_counter()
                 try:
                     # Each skill is a sub-agent in ai.agent_request_logs (sub_agents, llm_call_details).
                     with agent_request_log.step(skill_id):
@@ -448,6 +455,20 @@ class ApSkillRunner:
                         or (artifact["invoice"].get("invoice_header") or {}).get("Invoice No")
                         or identify
                     )
+                    vendor = artifact["invoice"].get("vendor_name") or artifact["invoice"].get("vendor")
+                    agent_request_log.audit_subject(
+                        "invoice", identify, f"{identify} from {vendor}" if isinstance(vendor, str) and vendor else str(identify)
+                    )
+                audit_step = audit_trail.step_from_artifact(skill_id, artifact)
+                agent_request_log.audit_step(
+                    audit_step["name"],
+                    audit_step["status"],
+                    summary=audit_step["summary"],
+                    evidence=audit_step["evidence"],
+                    duration_ms=int((time.perf_counter() - skill_started) * 1000),
+                    input_tokens=int(skill_usage.get("prompt_tokens") or 0) or None if skill_usage else None,
+                    output_tokens=int(skill_usage.get("completion_tokens") or 0) or None if skill_usage else None,
+                )
                 meta = await push_extract_metadata(
                     ezofis=self._ezofis,
                     tenant_id=tenant_id,
@@ -542,6 +563,9 @@ class ApSkillRunner:
                 credits_charged=credits_charged,
                 data_quality=data_quality,
             )
+            outcome, outcome_reason = audit_trail.run_outcome(finalize, decision, move_failed)
+            agent_request_log.audit_outcome(outcome, outcome_reason)
+            agent_request_log.annotate(credits_charged=credits_charged)
             if move_failed:
                 await progress.failed()
             else:

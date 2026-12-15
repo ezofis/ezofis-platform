@@ -1,5 +1,6 @@
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
+using SaaSApp.Catalog;
 using SaaSApp.Catalog.Persistence;
 using SaaSApp.MultiTenancy;
 
@@ -63,7 +64,11 @@ public sealed class UploadSessionCleanupJob
             try
             {
                 var connection = await _tenants.GetConnectionStringAsync(tenantId, CancellationToken.None);
-                if (string.IsNullOrWhiteSpace(connection) || !await HasUploadTableAsync(connection))
+                if (string.IsNullOrWhiteSpace(connection))
+                    continue;
+                // Every tenant is visited in turn: no pooled connection may stay behind for each.
+                connection = TenantConnectionPool.WithoutPooling(connection);
+                if (!await HasUploadTableAsync(connection))
                     continue;
                 removed += await _uploads.SweepAsync(tenantId, connection, 500, CancellationToken.None);
             }

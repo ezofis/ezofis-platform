@@ -1715,7 +1715,8 @@ public sealed partial class WorkflowsController : ControllerBase
                 parsedForm.LineItemsJson,
                 stagedFiles,
                 ExtraAttachments: uploads.Extra,
-                Forms: ToFormWrites(request?.Forms)),
+                Forms: ToFormWrites(request?.Forms),
+                StartAction: request?.StartAction),
             cancellationToken,
             request?.DraftId);
         if (started is ObjectResult { StatusCode: >= 200 and < 300 })
@@ -1941,6 +1942,10 @@ public sealed partial class WorkflowsController : ControllerBase
             return BadRequest(ex.Message);
         }
         catch (WorkflowMultiFormSelectionException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+        catch (WorkflowStartActionException ex)
         {
             return BadRequest(new { error = ex.Message });
         }
@@ -3387,7 +3392,12 @@ public record StartWorkflowRequest(
     /// Workflows with more than one form: every connected form, with <c>filled</c> and its values. Forms not sent are
     /// stored as not filled. <c>formData</c> above still carries the values of the workflow's first form.
     /// </summary>
-    IReadOnlyList<RequestFormInput>? Forms = null);
+    IReadOnlyList<RequestFormInput>? Forms = null,
+    /// <summary>
+    /// The first step's action to submit with, for a first step with more than one (for example "Approve").
+    /// Left out, the step's "Submit" action is used, or else its first action.
+    /// </summary>
+    string? StartAction = null);
 
 /// <summary>
 /// Raise ticket from a repository archive file. Repository comes from the body — not workflow form config.

@@ -51,7 +51,7 @@ def measure_sum(cat):
 
 
 def test_the_templates():
-    assert [t["id"] for t in TEMPLATES] == ["equals_lookup", "count_equals", "value_in_list", "sum_equals", "required_when", "none_of_category", "at_most", "text_not_empty", "whole_documents_read", "terms_addressed"]
+    assert [t["id"] for t in TEMPLATES] == ["equals_lookup", "count_equals", "value_in_list", "sum_equals", "required_when", "none_of_category", "at_most", "text_not_empty", "whole_documents_read", "named_pages_read", "terms_addressed"]
 
 
 def test_sum_equals_per_row_fails_on_the_second_order_only():

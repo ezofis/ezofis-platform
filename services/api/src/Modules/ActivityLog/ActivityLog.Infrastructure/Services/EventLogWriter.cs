@@ -1,124 +1,274 @@
-using Npgsql;
+using System.Threading.Channels;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Npgsql;
+using NpgsqlTypes;
 using SaaSApp.ActivityLog.Application.Contracts;
 
 namespace SaaSApp.ActivityLog.Infrastructure.Services;
 
+/// <summary>
+/// One queued write for a tenant DB: an Event Log row built in the background (<see cref="Build"/>, optionally also
+/// sent to the Audit &amp; Logs outbox) and/or a ready outbox row (<see cref="Outbox"/>).
+/// </summary>
+public sealed record AuditWorkItem(
+    string ConnectionString,
+    Func<CancellationToken, Task<EventLogEntry?>>? Build,
+    bool BuildAlsoToOutbox,
+    AuditOutboxRow? Outbox);
+
+/// <summary>
+/// In-memory queue between requests and <see cref="AuditWriteService"/>. Bounded at 10,000: when full, the oldest item
+/// is dropped and counted, so a slow database can never use up memory or slow requests down.
+/// </summary>
+public sealed class AuditWriteQueue
+{
+    public const int Capacity = 10_000;
+
+    private readonly Channel<AuditWorkItem> _channel;
+    private long _dropped;
+
+    public AuditWriteQueue()
+    {
+        _channel = Channel.CreateBounded<AuditWorkItem>(
+            new BoundedChannelOptions(Capacity)
+            {
+                FullMode = BoundedChannelFullMode.DropOldest,
+                SingleReader = true,
+                SingleWriter = false
+            },
+            _ => Interlocked.Increment(ref _dropped));
+    }
+
+    /// <summary>Items dropped because the queue was full (since start).</summary>
+    public long Dropped => Interlocked.Read(ref _dropped);
+
+    public int Count => _channel.Reader.Count;
+
+    public ChannelReader<AuditWorkItem> Reader => _channel.Reader;
+
+    public void Enqueue(AuditWorkItem item) => _channel.Writer.TryWrite(item);
+}
+
+/// <summary>Event Log writes: the request only queues them (about 0 ms); <see cref="AuditWriteService"/> saves them.</summary>
 public sealed class EventLogWriter : IEventLogWriter
 {
-    private readonly IServiceScopeFactory _scopeFactory;
-    private readonly ILogger<EventLogWriter> _logger;
+    private readonly AuditWriteQueue _queue;
 
-    public EventLogWriter(IServiceScopeFactory scopeFactory, ILogger<EventLogWriter> logger)
+    public EventLogWriter(AuditWriteQueue queue) => _queue = queue;
+
+    public void Enqueue(EventLogEntry entry, string connectionString) =>
+        _queue.Enqueue(new AuditWorkItem(connectionString, _ => Task.FromResult<EventLogEntry?>(entry), false, null));
+
+    public void Enqueue(string connectionString, Func<CancellationToken, Task<EventLogEntry?>> build, bool alsoToAuditOutbox) =>
+        _queue.Enqueue(new AuditWorkItem(connectionString, build, alsoToAuditOutbox, null));
+}
+
+/// <summary>
+/// Saves queued Event Log and outbox rows: up to 500 at a time, one connection and one transaction per tenant DB.
+/// Replaces the old fire-and-forget <c>Task.Run</c> per event (which also re-ran the table DDL on every insert).
+/// </summary>
+public sealed class AuditWriteService : BackgroundService
+{
+    public const int BatchSize = 500;
+
+    private static readonly TimeSpan BuildTimeout = TimeSpan.FromSeconds(10);
+
+    private readonly AuditWriteQueue _queue;
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly ILogger<AuditWriteService> _logger;
+
+    public AuditWriteService(AuditWriteQueue queue, IServiceScopeFactory scopeFactory, ILogger<AuditWriteService> logger)
     {
+        _queue = queue;
         _scopeFactory = scopeFactory;
         _logger = logger;
     }
 
-    public void Enqueue(EventLogEntry entry, string connectionString)
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _ = Task.Run(async () =>
+        try
         {
+            while (await _queue.Reader.WaitToReadAsync(stoppingToken))
+                await DrainOnceAsync(stoppingToken);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // Shutting down: save what is still queued (best effort, a few seconds at most).
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             try
             {
-                await using var scope = _scopeFactory.CreateAsyncScope();
-                var inserter = scope.ServiceProvider.GetRequiredService<EventLogInsertService>();
-                await inserter.InsertAsync(entry, connectionString, CancellationToken.None);
+                while (_queue.Count > 0 && !cts.IsCancellationRequested)
+                    await DrainOnceAsync(cts.Token);
+            }
+            catch
+            {
+                // ignore on shutdown
+            }
+        }
+    }
+
+    /// <summary>Saves up to <see cref="BatchSize"/> queued items. Returns how many items were taken.</summary>
+    public async Task<int> DrainOnceAsync(CancellationToken cancellationToken)
+    {
+        var batch = new List<AuditWorkItem>(BatchSize);
+        while (batch.Count < BatchSize && _queue.Reader.TryRead(out var item))
+            batch.Add(item);
+
+        foreach (var group in batch.GroupBy(i => i.ConnectionString, StringComparer.Ordinal))
+        {
+            var items = group.ToList();
+            try
+            {
+                await WriteGroupAsync(group.Key, items, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Failed to write event log for {Path}", entry.Path);
+                _logger.LogError(ex, "Failed to write {Count} event log / audit rows", items.Count);
             }
-        });
+        }
+
+        return batch.Count;
+    }
+
+    private async Task WriteGroupAsync(string connectionString, List<AuditWorkItem> items, CancellationToken cancellationToken)
+    {
+        var eventLogs = new List<EventLogEntry>();
+        var outbox = new List<AuditOutboxRow>();
+
+        foreach (var item in items)
+        {
+            if (item.Build is not null)
+            {
+                EventLogEntry? entry = null;
+                try
+                {
+                    using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    cts.CancelAfter(BuildTimeout);
+                    entry = await item.Build(cts.Token);
+                }
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    _logger.LogWarning(ex, "Event log row could not be built");
+                }
+
+                if (entry is not null)
+                {
+                    eventLogs.Add(entry);
+                    if (item.BuildAlsoToOutbox)
+                        outbox.Add(AuditOutbox.FromEventLog(entry));
+                }
+            }
+
+            if (item.Outbox is not null)
+                outbox.Add(item.Outbox);
+        }
+
+        if (eventLogs.Count == 0 && outbox.Count == 0)
+            return;
+
+        try
+        {
+            await SaveAsync(connectionString, eventLogs, outbox, cancellationToken);
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UndefinedTable)
+        {
+            // A tenant DB whose activitylog tables are not made yet: make them once, then retry.
+            await using (var scope = _scopeFactory.CreateAsyncScope())
+            {
+                var schema = scope.ServiceProvider.GetRequiredService<IActivityLogSchemaService>();
+                await schema.ApplyBaseSchemaAsync(connectionString, cancellationToken);
+                if (outbox.Count > 0)
+                    await schema.ApplyAuditOutboxSchemaAsync(connectionString, cancellationToken);
+            }
+
+            await SaveAsync(connectionString, eventLogs, outbox, cancellationToken);
+        }
+    }
+
+    private static async Task SaveAsync(
+        string connectionString,
+        List<EventLogEntry> eventLogs,
+        List<AuditOutboxRow> outbox,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        if (eventLogs.Count > 0)
+            await EventLogInsertService.InsertManyAsync(connection, transaction, eventLogs, cancellationToken);
+        if (outbox.Count > 0)
+            await AuditOutbox.AddManyAsync(connection, transaction, outbox, cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
     }
 }
 
+/// <summary>Inserts rows into <c>activitylog."EventLogs"</c> (the table the current Event Log page reads).</summary>
 public sealed class EventLogInsertService
 {
     public async Task InsertAsync(EventLogEntry entry, string connectionString, CancellationToken cancellationToken)
     {
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
+        await InsertManyAsync(connection, null, [entry], cancellationToken);
+    }
 
-        await EnsureEventLogsTableAsync(connection, cancellationToken);
-
+    /// <summary>One INSERT for all rows. The table is made by the activitylog schema script, not here.</summary>
+    public static async Task InsertManyAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction? transaction,
+        IReadOnlyList<EventLogEntry> entries,
+        CancellationToken cancellationToken)
+    {
         const string sql = """
             INSERT INTO activitylog."EventLogs" (
                 "Id", "TenantId", "UserId", "UserDisplayName", "UserEmail",
                 "EventTitle", "EventType", "Category", "Severity",
                 "IpAddress", "HttpMethod", "Path", "StatusCode", "CorrelationId", "CreatedAtUtc")
-            VALUES (
-                @Id, @TenantId, @UserId, @UserDisplayName, @UserEmail,
-                @EventTitle, @EventType, @Category, @Severity,
-                @IpAddress, @HttpMethod, @Path, @StatusCode, @CorrelationId, @CreatedAtUtc)
+            SELECT * FROM unnest(
+                @ids, @tenantIds, @userIds, @names, @emails,
+                @titles, @types, @categories, @severities,
+                @ips, @methods, @paths, @statuses, @correlations, @times)
+            ON CONFLICT ("Id") DO NOTHING
             """;
 
-        await using var command = new NpgsqlCommand(sql, connection);
-        command.Parameters.AddWithValue("@Id", entry.Id);
-        command.Parameters.AddWithValue("@TenantId", entry.TenantId);
-        command.Parameters.AddWithValue("@UserId", (object?)entry.UserId ?? DBNull.Value);
-        command.Parameters.AddWithValue("@UserDisplayName", (object?)entry.UserDisplayName ?? DBNull.Value);
-        command.Parameters.AddWithValue("@UserEmail", (object?)entry.UserEmail ?? DBNull.Value);
-        command.Parameters.AddWithValue("@EventTitle", entry.EventTitle);
-        command.Parameters.AddWithValue("@EventType", entry.EventType);
-        command.Parameters.AddWithValue("@Category", entry.Category);
-        command.Parameters.AddWithValue("@Severity", entry.Severity);
-        command.Parameters.AddWithValue("@IpAddress", (object?)entry.IpAddress ?? DBNull.Value);
-        command.Parameters.AddWithValue("@HttpMethod", (object?)entry.HttpMethod ?? DBNull.Value);
-        command.Parameters.AddWithValue("@Path", (object?)entry.Path ?? DBNull.Value);
-        command.Parameters.AddWithValue("@StatusCode", (object?)entry.StatusCode ?? DBNull.Value);
-        command.Parameters.AddWithValue("@CorrelationId", (object?)entry.CorrelationId ?? DBNull.Value);
-        command.Parameters.AddWithValue("@CreatedAtUtc", entry.CreatedAtUtc);
+        await using var command = new NpgsqlCommand(sql, connection, transaction);
+        command.Parameters.Add(new NpgsqlParameter<Guid[]>("ids", entries.Select(e => e.Id).ToArray()));
+        command.Parameters.Add(new NpgsqlParameter<Guid[]>("tenantIds", entries.Select(e => e.TenantId).ToArray()));
+        command.Parameters.Add(new NpgsqlParameter<Guid?[]>("userIds", entries.Select(e => e.UserId).ToArray()));
+        AddText(command, "names", entries.Select(e => Cut(e.UserDisplayName, 256)));
+        AddText(command, "emails", entries.Select(e => Cut(e.UserEmail, 256)));
+        AddText(command, "titles", entries.Select(e => Cut(e.EventTitle, 512)));
+        AddText(command, "types", entries.Select(e => Cut(e.EventType, 128)));
+        AddText(command, "categories", entries.Select(e => Cut(e.Category, 64)));
+        AddText(command, "severities", entries.Select(e => Cut(e.Severity, 32)));
+        AddText(command, "ips", entries.Select(e => Cut(e.IpAddress, 64)));
+        AddText(command, "methods", entries.Select(e => Cut(e.HttpMethod, 10)));
+        AddText(command, "paths", entries.Select(e => Cut(e.Path, 512)));
+        command.Parameters.Add(new NpgsqlParameter<int?[]>("statuses", entries.Select(e => e.StatusCode).ToArray()));
+        AddText(command, "correlations", entries.Select(e => Cut(e.CorrelationId, 64)));
+        command.Parameters.Add(new NpgsqlParameter<DateTime[]>(
+            "times", entries.Select(e => DateTime.SpecifyKind(e.CreatedAtUtc, DateTimeKind.Utc)).ToArray())
+        {
+            NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.TimestampTz
+        });
 
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    private static async Task EnsureEventLogsTableAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
-    {
-        const string sql = """
-            CREATE SCHEMA IF NOT EXISTS activitylog;
-
-            CREATE TABLE IF NOT EXISTS activitylog."EventLogs" (
-                "Id"               uuid NOT NULL CONSTRAINT "PK_EventLogs" PRIMARY KEY,
-                "TenantId"         uuid NOT NULL,
-                "UserId"           uuid NULL,
-                "UserDisplayName"  varchar(256) NULL,
-                "UserEmail"        varchar(256) NULL,
-                "EventTitle"       varchar(512) NOT NULL,
-                "EventType"        varchar(128) NOT NULL,
-                "Category"         varchar(64) NOT NULL,
-                "Severity"         varchar(32) NOT NULL,
-                "IpAddress"        varchar(64) NULL,
-                "HttpMethod"       varchar(10) NULL,
-                "Path"             varchar(512) NULL,
-                "StatusCode"       integer NULL,
-                "CorrelationId"    varchar(64) NULL,
-                "CreatedAtUtc"     timestamptz NOT NULL
-            );
-
-            CREATE INDEX IF NOT EXISTS "IX_EventLogs_TenantId_CreatedAtUtc"
-                ON activitylog."EventLogs" ("TenantId", "CreatedAtUtc" DESC);
-
-            CREATE INDEX IF NOT EXISTS "IX_EventLogs_TenantId_Category_CreatedAtUtc"
-                ON activitylog."EventLogs" ("TenantId", "Category", "CreatedAtUtc" DESC);
-
-            CREATE INDEX IF NOT EXISTS "IX_EventLogs_TenantId_Severity"
-                ON activitylog."EventLogs" ("TenantId", "Severity");
-            """;
-
-        try
+    private static void AddText(NpgsqlCommand command, string name, IEnumerable<string?> values) =>
+        command.Parameters.Add(new NpgsqlParameter<string?[]>(name, values.ToArray())
         {
-            await using var command = new NpgsqlCommand(sql, connection) { CommandTimeout = 60 };
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
-        catch (PostgresException ex) when (ex.SqlState is
-            PostgresErrorCodes.DuplicateTable or
-            PostgresErrorCodes.DuplicateObject or
-            PostgresErrorCodes.DuplicateSchema or
-            PostgresErrorCodes.UniqueViolation)
-        {
-            // Idempotent: object/index already exists (concurrent create).
-        }
-    }
+            NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Varchar
+        });
+
+    private static string? Cut(string? value, int max) =>
+        value is null || value.Length <= max ? value : value[..max];
 }

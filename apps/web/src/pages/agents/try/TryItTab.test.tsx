@@ -20,9 +20,25 @@ const mocks = vi.hoisted(() => ({
     uploadFiles: vi.fn(),
     getInputs: vi.fn(),
   },
+  forms: vi.fn(),
   perms: ['view', 'create', 'edit'] as string[],
   search: {} as { case?: string },
+  whereUsed: vi.fn(),
   getCase: vi.fn(),
+}))
+
+vi.mock('@/api/form/queries', () => ({
+  getPublishedFormsByType: () => ({
+    queryFn: mocks.forms,
+    queryKey: ['forms'],
+  }),
+}))
+vi.mock('@/api/form/form', () => ({
+  default: { getFormDataById: vi.fn(async () => ({ data: {} })) },
+}))
+vi.mock('@/api/v6/agentUse', () => ({
+  agentUseApi: { whereUsed: mocks.whereUsed },
+  agentUseKeys: { whereUsed: (slug: string) => ['where-used', slug] },
 }))
 
 vi.mock('@/api/axios', () => ({ axiosV6: {} }))
@@ -418,5 +434,34 @@ describe('TryItTab', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('fills the form of the workflow that already uses a chat agent', async () => {
+    mocks.api.getInputs.mockResolvedValue({
+      acceptsFiles: false,
+      chat: true,
+      fields: [],
+    })
+    mocks.forms.mockResolvedValue([
+      { formId: 'f1', name: 'Leave' },
+      { formId: 'f2', name: 'Purchase request' },
+    ])
+    mocks.whereUsed.mockResolvedValue({
+      steps: [
+        {
+          formId: 'f2',
+          stepId: 'chat-form',
+          workflowLive: true,
+          workflowName: 'Purchases',
+        },
+      ],
+    })
+    renderTab()
+    await waitFor(() =>
+      expect(screen.getByTestId('try-form-hint').textContent).toContain(
+        'Purchases',
+      ),
+    )
+    expect(document.body.textContent).toContain('Purchase request')
   })
 })

@@ -11,6 +11,10 @@ suggestion, status, time, tokens, cost). The row is written in the background af
 finishes; a failed write is logged and never affects the request.
 
 Never stored: prompts, document text, extracted values or error messages (only the type).
+
+Audit & Logs: with ``audit_log_enabled`` on, a finished run is also written to the tenant's
+activitylog."AuditOutbox" (app/audit/outbox.py) as a complete run, its steps and one list event.
+Agents add plain detail with ``audit_subject``, ``audit_outcome`` and ``audit_step``.
 """
 from __future__ import annotations
 
@@ -167,6 +171,19 @@ class AgentRun:
     credits_charged: Optional[int] = None
     sub_agents: list = field(default_factory=list)
     calls: list = field(default_factory=list)
+    # Audit & Logs (app/audit/outbox.py): one run id across the run's rows; agents set the rest.
+    audit_run_id: uuid.UUID = field(default_factory=uuid.uuid4)
+    agent_kind: str = "builtin"
+    subject_type: Optional[str] = None
+    subject_id: Optional[str] = None
+    subject_name: Optional[str] = None
+    outcome: Optional[str] = None
+    outcome_reason: Optional[str] = None
+    trigger_type: Optional[str] = None
+    started_by: Optional[str] = None
+    audit_steps: list = field(default_factory=list)
+    # Set when the work recorded its own run (e.g. a Builder run started inside /chat): write no second one.
+    audit_handled: bool = False
 
     def enter_step(self, name: str) -> None:
         if name and name not in self.sub_agents:
@@ -311,6 +328,138 @@ def record_llm_failure(
         logger.warning("agent_request_log_record_failed", extra={"error_type": type(exc).__name__})
 
 
+# ---------------------------------------------------------------- Audit & Logs
+
+def audit_run_id(value: Any) -> None:
+    """Use the agent's own run id (e.g. the AP run) so its log rows match its other records."""
+    run = _current.get()
+    parsed = _uuid_or_none(value)
+    if run is not None and parsed is not None:
+        run.audit_run_id = parsed
+
+
+def audit_subject(subject_type: Optional[str], subject_id: Any = None, subject_name: Optional[str] = None) -> None:
+    """What the run worked on, e.g. ("invoice", "INV-1", "INV-1 from Acme")."""
+    run = _current.get()
+    if run is None:
+        return
+    run.subject_type = str(subject_type or "").strip()[:64] or run.subject_type
+    run.subject_id = str(subject_id or "").strip()[:128] or run.subject_id
+    run.subject_name = str(subject_name or "").strip()[:512] or run.subject_name
+
+
+def audit_outcome(outcome: str, reason: Optional[str] = None) -> None:
+    """finished | review | failed, with the reason in plain words ("Price 3.3% above PO")."""
+    run = _current.get()
+    if run is None:
+        return
+    if outcome in ("finished", "review", "failed"):
+        run.outcome = outcome
+    if reason:
+        run.outcome_reason = str(reason).strip()[:2000]
+
+
+def audit_trigger(trigger_type: Optional[str] = None, started_by: Optional[str] = None) -> None:
+    """How the run started (mailbox, upload, schedule, workflow, chat, api) and by whom."""
+    run = _current.get()
+    if run is None:
+        return
+    run.trigger_type = str(trigger_type or "").strip()[:32] or run.trigger_type
+    run.started_by = str(started_by or "").strip()[:256] or run.started_by
+
+
+def audit_step(
+    name: str,
+    status: str = "done",
+    *,
+    summary: Optional[str] = None,
+    evidence: Any = None,
+    duration_ms: Optional[int] = None,
+    model: Optional[str] = None,
+    input_tokens: Optional[int] = None,
+    output_tokens: Optional[int] = None,
+) -> None:
+    """One step for the run's page: a plain summary and the evidence behind it (PO lines, tolerance, scores)."""
+    run = _current.get()
+    if run is None or not name:
+        return
+    run.audit_steps.append({
+        "name": str(name)[:256], "status": status, "summary": summary, "evidence": evidence,
+        "duration_ms": duration_ms, "model": model, "input_tokens": input_tokens, "output_tokens": output_tokens,
+    })
+
+
+def _steps_from_calls(run: AgentRun, agent: str) -> list[dict]:
+    """Without audit_step calls: one step per sub-agent, from the LLM calls it made."""
+    steps: list[dict] = []
+    names = run.sub_agents or list(dict.fromkeys(c.get("sub_agent") or agent for c in run.calls))
+    for name in names:
+        calls = [c for c in run.calls if (c.get("sub_agent") or agent) == name]
+        statuses = {str(c.get("status") or "") for c in calls}
+        status = "failed" if statuses & {"Failed", "Timeout"} else "skipped" if statuses == {"Skipped"} else "done"
+        models = [c.get("model") for c in calls if c.get("model")]
+        steps.append({
+            "name": name, "status": status, "summary": None, "evidence": None,
+            "duration_ms": sum(int(c.get("duration_ms") or 0) for c in calls) or None,
+            "model": models[-1] if models else None,
+            "input_tokens": sum(int(c.get("prompt_tokens") or 0) for c in calls) or None,
+            "output_tokens": sum(int(c.get("completion_tokens") or 0) for c in calls) or None,
+        })
+    return steps
+
+
+def audit_rows(
+    run: AgentRun, *, status: str, error_type: Optional[str], finished_at: datetime, duration_ms: int
+) -> list:
+    """The outbox rows for a finished run: the run, its steps, and one event for the Audit & Logs list."""
+    from app.audit import outbox
+
+    if run.audit_handled:
+        return []
+    agent = outbox.agent_display_name(run.agent_name or run.source)
+    failed = status not in ("Success",)
+    outcome = "failed" if failed else (run.outcome or "finished")
+    reason = run.outcome_reason or (f"Stopped with an error ({error_type})" if failed and error_type else None)
+    steps = run.audit_steps or _steps_from_calls(run, agent)
+    started_by = run.started_by or (str(run.user_id) if run.user_id else None)
+    rows = [
+        outbox.step(
+            run_id=run.audit_run_id, agent=agent, seq=i, name=s["name"], status=s.get("status") or "done",
+            started_at=run.started_at, summary=s.get("summary"), evidence=s.get("evidence"),
+            duration_ms=s.get("duration_ms"), model=s.get("model"), input_tokens=s.get("input_tokens"),
+            output_tokens=s.get("output_tokens"),
+            step_id=uuid.uuid5(run.audit_run_id, f"step:{i}"),
+        )
+        for i, s in enumerate(steps, start=1)
+    ]
+    rows.append(outbox.run_end(
+        run_id=run.audit_run_id, agent=agent, started_at=run.started_at, finished_at=finished_at,
+        outcome=outcome, outcome_reason=reason, duration_ms=duration_ms, steps=len(steps),
+        model=run.model_used, input_tokens=run.prompt_tokens or None, output_tokens=run.completion_tokens or None,
+        credits=run.credits_charged, error_code=error_type, agent_kind=run.agent_kind,
+        trigger_type=run.trigger_type, started_by=started_by, subject_type=run.subject_type,
+        subject_id=run.subject_id, subject_name=run.subject_name,
+        context={"correlation_id": run.correlation_id} if run.correlation_id else None,
+    ))
+    subject = run.subject_name or (f"{run.subject_type} {run.subject_id}" if run.subject_type and run.subject_id else None)
+    if outcome == "review":
+        title = f"{agent} sent {subject} for review" if subject else f"{agent} sent the work for review"
+    elif outcome == "failed":
+        title = f"{agent} failed on {subject}" if subject else f"{agent} failed"
+    else:
+        title = f"{agent} finished {subject}" if subject else f"{agent} finished"
+    if reason and outcome != "finished":
+        title = f"{title}: {reason}"
+    rows.append(outbox.event(
+        category="agent", action=f"agent.run_{outcome}", title=title, result=outbox.result_for(outcome),
+        severity="warning" if outcome == "failed" else "info", actor_type="agent", actor_name=agent,
+        target_type=run.subject_type, target_id=run.subject_id, target_name=run.subject_name,
+        agent=agent, agent_kind=run.agent_kind, run_id=run.audit_run_id, correlation_id=run.correlation_id,
+        created_at=finished_at,
+    ))
+    return rows
+
+
 def status_for_exception(exc: BaseException) -> tuple[str, str]:
     """(status, error_type) for an exception leaving an entry point. Type names only."""
     status_code = getattr(exc, "status_code", None)
@@ -382,9 +531,14 @@ class AgentRequestLogWriter:
                 await pool.execute(stmt)
             self._schema_ready.add(key)
 
-    async def write(self, values: tuple) -> None:
+    async def write(self, values: tuple, audit: Optional[list] = None) -> None:
         tenant_id = values[0]
         pool = await self._tenant_pools.acquire(str(tenant_id))
+        if audit:
+            # Best effort and first: a failing request-log insert must not lose the audit rows.
+            from app.audit import outbox
+
+            await outbox.add_many(pool, audit)
         await self._ensure_schema(pool)
         await pool.execute(_INSERT_SQL, *values)
 
@@ -394,9 +548,9 @@ def configure(writer: Optional[AgentRequestLogWriter]) -> None:
     _writer = writer
 
 
-async def _safe_write(writer: AgentRequestLogWriter, values: tuple) -> None:
+async def _safe_write(writer: AgentRequestLogWriter, values: tuple, audit: Optional[list] = None) -> None:
     try:
-        await writer.write(values)
+        await writer.write(values, audit) if audit else await writer.write(values)
     except Exception as exc:
         logger.warning(
             "agent_request_log_write_failed",
@@ -410,13 +564,22 @@ def finish(
     """End the run and write its row in the background. Runs without a tenant are not stored."""
     try:
         run.annotate(**values)
-        row = row_values(run, status=status, error_type=error_type, finished_at=datetime.now(timezone.utc))
+        finished_at = datetime.now(timezone.utc)
+        row = row_values(run, status=status, error_type=error_type, finished_at=finished_at)
     finally:
         _current.reset(token)
     if _writer is None or run.tenant_id is None:
         return None
+    audit = None
     try:
-        task = asyncio.get_running_loop().create_task(_safe_write(_writer, row))
+        from app.audit import outbox
+
+        if outbox.enabled():
+            audit = audit_rows(run, status=row[16], error_type=error_type, finished_at=finished_at, duration_ms=row[20])
+    except Exception as exc:  # the audit trail must never break the request log
+        logger.warning("agent_audit_rows_failed", extra={"error_type": type(exc).__name__})
+    try:
+        task = asyncio.get_running_loop().create_task(_safe_write(_writer, row, audit))
     except RuntimeError:
         return None
     _pending.add(task)

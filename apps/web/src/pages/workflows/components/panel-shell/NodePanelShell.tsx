@@ -18,6 +18,7 @@ import {
 } from '../settings/common/SettingsSection'
 import NewStepCard from './NewStepCard'
 import StepTag from './StepTag'
+import useFocusNewField from './useFocusNewField'
 
 interface Props<TabId extends string> {
   activeTab: TabId
@@ -63,6 +64,8 @@ export default function NodePanelShell<TabId extends string>({
   // Kept here, not in the tab body, so switching tabs doesn't reset them.
   const [aiOpen, setAiOpen] = useState(true)
   const panelRef = useRef<HTMLDivElement>(null)
+  // A field added with an "Add …" button is scrolled to and focused.
+  useFocusNewField(panelRef, t`Add`, activeTab)
   /**
    * "Fix it" opens the issue's tab, then scrolls to the card that needs the
    * change and highlights it for a moment. Without a marked card it goes to
