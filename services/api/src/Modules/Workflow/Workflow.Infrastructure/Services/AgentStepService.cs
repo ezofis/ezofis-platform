@@ -91,7 +91,7 @@ public sealed class AgentStepService : IAgentStepService
         }
 
         await ReportAsync(hangfireJobId, "PROCESSING", $"{AgentLabel} running", 10, cancellationToken);
-        var run = await RunAsync(ctx, args.TenantId, args.WorkflowId, args.InstanceId, args.ActivityId, args.Attempt, hangfireJobId, "workflow", null, null, null, cancellationToken);
+        var run = await RunAsync(ctx, args.TenantId, args.WorkflowId, args.InstanceId, args.ActivityId, args.Attempt, hangfireJobId, "workflow", args.RunMarker, null, null, cancellationToken);
         await ReportAsync(hangfireJobId, "PROCESSING", $"{AgentLabel} finished, routing the ticket", 80, cancellationToken);
 
         var finish = await FinishAsync(ctx, args.TenantId, args.UserId, args.WorkflowId, args.InstanceId, args.ActivityId, run.Envelope, isRerun: false, cancellationToken);

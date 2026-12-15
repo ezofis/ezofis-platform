@@ -71,6 +71,7 @@ public sealed class WorkflowStepInstance : Entity<Guid>
         CompletedAtUtc = null;
         CompletedBy = null;
         Result = null;
+        ErrorMessage = null;
     }
 
     /// <summary>Complete step execution.</summary>
