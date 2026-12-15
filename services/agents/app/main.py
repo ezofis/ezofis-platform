@@ -796,7 +796,8 @@ async def lifespan(app: FastAPI):
                 engine_older_than_s=settings.agent_builder_engine_stale_run_s)))
         agent_builder_reaper_tasks.append(asyncio.create_task(agent_builder_reaper.run_forever(
             tenant_pools, agent_builder_gate, older_than_s=settings.agent_builder_stale_run_s,
-            interval_s=settings.agent_builder_reaper_interval_s, engine_older_than_s=settings.agent_builder_engine_stale_run_s)))
+            interval_s=settings.agent_builder_reaper_interval_s, engine_older_than_s=settings.agent_builder_engine_stale_run_s,
+            prepared_cache_days=settings.agent_builder_prepared_cache_days if settings.agent_builder_prepared_cache else None)))
 
     yield
 

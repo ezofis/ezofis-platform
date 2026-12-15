@@ -89,13 +89,47 @@ async def reap_known(pools: Any, gate: Any, older_than_s: float, engine_older_th
     return total
 
 
+async def prune_pool(pool: Any, tenant_id: str, days: int) -> int:
+    """Deletes the tenant's kept documents (agents.prepared_document) not used for ``days`` days. Never creates schema, never raises."""
+    from app.agent_builder.docprep.shared_cache import PreparedDocumentStore
+
+    try:
+        if not await pool.fetchval("SELECT to_regclass('agents.prepared_document') IS NOT NULL"):
+            return 0
+        deleted = await PreparedDocumentStore(pool, tenant_id).prune(days)
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("agent_prepared_cache_prune_failed", extra={"tenant_id": tenant_id, "error_type": type(exc).__name__, "error": redact(str(exc), 120)})
+        return 0
+    if deleted:
+        logger.info("agent_prepared_cache_pruned", extra={"tenant_id": tenant_id, "deleted": deleted, "days": days})
+    return deleted
+
+
+async def prune_known(pools: Any, gate: Any, days: int) -> int:
+    """Old kept documents of the tenants this process has used."""
+    total = 0
+    for tid in list(gate.ready_tenant_ids()):
+        try:
+            pool = await pools.acquire(tid)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - that tenant is skipped this pass; reap_known logs pool problems
+            continue
+        total += await prune_pool(pool, tid, days)
+    return total
+
+
 async def run_forever(pools: Any, gate: Any, *, older_than_s: float, interval_s: float, sleep: Optional[Callable[[float], Awaitable[None]]] = None,
-                      engine_older_than_s: Optional[float] = None) -> None:
+                      engine_older_than_s: Optional[float] = None, prepared_cache_days: Optional[int] = None) -> None:
     sleep = sleep or asyncio.sleep
     while True:
         await sleep(max(1.0, interval_s))
         try:
             await reap_known(pools, gate, older_than_s, engine_older_than_s)
+            if prepared_cache_days:
+                await prune_known(pools, gate, prepared_cache_days)
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001
