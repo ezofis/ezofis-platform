@@ -21,6 +21,7 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
     private readonly IApAgentPythonJobClient _apAgentPythonJobClient;
     private readonly IFtlAgentJobClient _ftlAgentJobClient;
     private readonly IAgentJobClient? _agentJobClient;
+    private readonly IWorkflowFtpStepJobClient? _ftpStepJobClient;
     private readonly SaaSApp.SharedKernel.Billing.ICreditGate? _creditGate;
     private readonly IApAgentPythonPipelineService _apAgentPythonPipeline;
     private readonly IApAgentJobProgressService _apAgentJobProgress;
@@ -60,8 +61,10 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
         SaaSApp.SharedKernel.Billing.ICreditGate? creditGate = null,
         IWorkflowJsonStorageService? workflowJson = null,
         IWorkflowInstanceFormStore? instanceForms = null,
-        IFormJsonStorageService? formJsons = null)
+        IFormJsonStorageService? formJsons = null,
+        IWorkflowFtpStepJobClient? ftpStepJobClient = null)
     {
+        _ftpStepJobClient = ftpStepJobClient;
         _workflowJson = workflowJson;
         _instanceForms = instanceForms;
         _formJsons = formJsons;
@@ -406,6 +409,43 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, "Agent enqueue failed for first step of instance {InstanceId}.", instance.Id);
+                }
+            }
+
+            // FTP step right after the start (e.g. Gmail → FTP): queue its upload now, as move-next does when a
+            // ticket arrives on one later. MJB_US runs its own pipeline. A failed enqueue never fails the start.
+            if (_ftpStepJobClient != null
+                && apAgentJobId == null
+                && dedicatedApAgent == null
+                && !MjbUsAgent.IsThisWorkflow(instance.WorkflowId, instance.TenantId))
+            {
+                var currentStepId = instance.StepInstances
+                    .FirstOrDefault(s => s.Id == instance.CurrentStepInstanceId)?.WorkflowStepId;
+                if (orderedSteps.FirstOrDefault(s => s.Id == currentStepId) is { } ftpStep
+                    && WorkflowFtpStep.IsFtpStep(ftpStep))
+                {
+                    var activityId = AgentStepDetector.ActivityIdOf(ftpStep);
+                    try
+                    {
+                        var ftpJobId = await _ftpStepJobClient.EnqueueAsync(
+                            new WorkflowFtpStepJobArgs(
+                                tenantId,
+                                userId,
+                                request.WorkflowId,
+                                instance.Id,
+                                activityId,
+                                workflow.FormId),
+                            cancellationToken);
+                        _logger.LogInformation(
+                            "Enqueued FTP step job {JobId} for first step of instance {InstanceId} activity {ActivityId}.",
+                            ftpJobId,
+                            instance.Id,
+                            activityId);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "FTP step enqueue failed for first step of instance {InstanceId}.", instance.Id);
+                    }
                 }
             }
 
