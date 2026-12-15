@@ -249,6 +249,9 @@ public class AuditLogCapturePostgresTests
             Assert.Equal(3L, await ScalarAsync(On(db), """SELECT count(*) FROM activitylog."EventLogs" """));
             Assert.Equal(4L, await ScalarAsync(On(db), """SELECT count(*) FROM activitylog."AuditOutbox" """));
             Assert.Equal(1L, await ScalarAsync(On(db), """SELECT count(*) FROM activitylog."AuditOutbox" WHERE "Payload"->>'source' = 'record' AND "Payload"->>'result' = 'review'"""));
+            // The log worker is told this tenant DB has new rows (once), whatever the connection's other options.
+            Assert.Equal([AuditWriteQueue.DatabaseKey(On(db) + ";Maximum Pool Size=3")], queue.TakeOutboxWritten());
+            Assert.Empty(queue.TakeOutboxWritten());
         }
         finally
         {
@@ -321,6 +324,9 @@ public class AuditLogCapturePostgresTests
             await shipper.ShipAsync(target, CancellationToken.None);
             await AssertLogAsync();
             Assert.Equal("app", await ScalarAsync(On(log), "SELECT DISTINCT environment::text FROM audit.events"));
+            // Not pooled: the writer's connection to the log DB is closed once the copy is done.
+            Assert.Equal(0L, await ScalarAsync(On("postgres"),
+                $"SELECT count(*) FROM pg_stat_activity WHERE datname = '{log}' AND usename = 'ezofis_log_writer'"));
         }
         finally
         {
