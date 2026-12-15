@@ -39,7 +39,9 @@ RUN npm run build
 # Stage 1b: Build the Outlook and Word add-in. It is a separate project (apps/office-addin, passed to the build as the
 # named context "office-addin": the build context of this image is apps/web, which cannot see it). It is served under
 # /office-addin/ by the same nginx; the add-in calls the API through the same origin (/api).
-FROM node:22-alpine AS office-addin
+# The stage must not be named "office-addin": a stage with the same name as the context makes COPY --from=office-addin
+# point at the stage itself ("circular dependency detected on stage: office-addin").
+FROM node:22-alpine AS office-addin-build
 WORKDIR /addin
 COPY --from=office-addin package*.json ./
 RUN npm ci --no-audit --no-fund
@@ -53,7 +55,7 @@ RUN npm run build
 # Stage 2: Serve with NGINX SPA server
 FROM nginx:alpine AS runner
 COPY --from=builder /app/dist /usr/share/nginx/html
-COPY --from=office-addin /addin/dist /usr/share/nginx/html/office-addin
+COPY --from=office-addin-build /addin/dist /usr/share/nginx/html/office-addin
 # nginx fills ${API_UPSTREAM}, ${AGENTS_UPSTREAM} and ${MCP_UPSTREAM} into the template when the container starts, and only
 # names ending in _UPSTREAM (NGINX_ENVSUBST_FILTER), so the other $variables in the file are left alone. Each one needs a default
 # here: a name left unfilled would reach nginx as an unknown variable and stop it from starting.
