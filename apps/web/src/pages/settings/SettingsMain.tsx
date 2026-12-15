@@ -558,7 +558,7 @@ function SettingsLanding({
         href: '/monitoring',
         icon: Activity,
         key: 'monitoring',
-        title: t`Monitoring`,
+        title: t`Live Monitoring`,
       },
     ]
     return items.filter((item) => {

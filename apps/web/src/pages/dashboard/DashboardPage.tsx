@@ -349,7 +349,7 @@ const DashboardPage = () => {
                     <Button
                       color='gray'
                       icon='lucide:activity'
-                      label={t`Monitoring`}
+                      label={t`Live Monitoring`}
                       size='md'
                       variant='outline'
                       onClick={() => void navigate({ to: '/monitoring' })}

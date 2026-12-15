@@ -132,7 +132,7 @@ export function Monitoring({ status }: { status: AuditStatus }) {
   return (
     <main className='flex h-full min-h-0 flex-col overflow-hidden bg-[var(--surface)]'>
       <SettingsPageHeader
-        title={t`Monitoring`}
+        title={t`Live Monitoring`}
         actions={
           <div className='flex items-center gap-2'>
             <Button
@@ -234,7 +234,7 @@ export function Monitoring({ status }: { status: AuditStatus }) {
         ) : snapshot.isLoading ? (
           <div className='py-16 text-center text-13 text-gray-9'>{t`Loading…`}</div>
         ) : snapshot.isError || !data ? (
-          <div className='py-16 text-center text-13 text-red-11'>{t`Monitoring could not be loaded. Try again.`}</div>
+          <div className='py-16 text-center text-13 text-red-11'>{t`Live Monitoring could not be loaded. Try again.`}</div>
         ) : (
           <>
             {section === 'overview' ? (
@@ -287,9 +287,9 @@ export default function MonitoringPage() {
     return (
       <div className='flex justify-center px-4 py-16'>
         <EmptyState
-          description={t`Monitoring reads the customer's log database. It starts once Audit & Logs is on for this account.`}
+          description={t`Live Monitoring reads the customer's log database. It starts once Audit & Logs is on for this account.`}
           icon='lucide:activity'
-          title={t`Monitoring is not on yet`}
+          title={t`Live Monitoring is not on yet`}
         />
       </div>
     )
