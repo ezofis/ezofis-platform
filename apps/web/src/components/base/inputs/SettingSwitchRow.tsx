@@ -1,8 +1,9 @@
+import type { ReactNode } from 'react'
 import cn from '@/utils/cn'
 import InputSwitch from './InputSwitch'
 
 interface Props {
-  title: string
+  title: ReactNode
   /** A setting that was never saved is off. */
   checked?: boolean
   className?: string

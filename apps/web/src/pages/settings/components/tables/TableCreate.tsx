@@ -1,11 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { useState } from 'react'
-import {
-  emptySession,
-  fromTableDraft,
-  type TableDraft,
-  toTableDraft,
-} from './tableChat'
+import { emptySession, type TableDraft, toTableDraft } from './tableChat'
 import TableChatBuilder from './TableChatBuilder'
 import TableWizard from './TableWizard'
 
@@ -20,7 +15,6 @@ export default function TableCreate({
   onSaved: () => void
 }) {
   const { t } = useLingui()
-  // Kept here so the conversation is still there after a look at the wizard.
   const [session, setSession] = useState(emptySession)
   const [manual, setManual] = useState<null | TableDraft>(null)
 
@@ -28,13 +22,6 @@ export default function TableCreate({
     return (
       <TableWizard
         initial={manual}
-        onBackToChat={(draft) => {
-          setSession((current) => ({
-            ...current,
-            table: fromTableDraft(current.table, draft),
-          }))
-          setManual(null)
-        }}
         onBackToSettings={onBackToSettings}
         onCancel={onCancel}
         onSaved={onSaved}

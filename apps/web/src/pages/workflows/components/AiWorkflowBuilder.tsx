@@ -2,16 +2,16 @@ import { useLingui } from '@lingui/react/macro'
 import { Textarea } from '@mantine/core'
 import { motion } from 'motion/react'
 import { useState } from 'react'
-import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
+import HelpHint from '@/components/base/HelpHint'
 import Icon from '@/components/base/icon/Icon'
-import InfoCard from '@/components/base/InfoCard'
 import showToast from '@/components/base/toast/showToast'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import AiDisclaimer from '@/components/common/AiDisclaimer'
 import { WORKFLOW_AI_BUILDER_GUIDE } from '@/constants/pageGuides'
 import ApSetupButton from '@/features/sandbox/ApSetupButton'
 import { useApSetupOffer } from '@/features/sandbox/firstSetupActions'
+import useBuilderBreadcrumbs from '@/pages/settings/hooks/useBuilderBreadcrumbs'
 import {
   generateWorkflowConfigViaQwen,
   shortenDescription,
@@ -105,6 +105,13 @@ export default function AiWorkflowBuilder({
     }
   }
 
+  useBuilderBreadcrumbs(
+    t`Workflows`,
+    t`AI Workflow Builder`,
+    onBack,
+    t`Settings`,
+  )
+
   return (
     <motion.div
       animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -112,54 +119,38 @@ export default function AiWorkflowBuilder({
       initial={{ opacity: 0, scale: 0.98, y: 12 }}
       transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
     >
-      <div className='flex shrink-0 items-center justify-between border-b border-gray-4 bg-surface-primary px-6 py-3.5 shadow-xs'>
-        <div className='flex items-center gap-3'>
-          <IconButton
-            ariaLabel={t`Back`}
-            color='gray'
-            icon='lucide:arrow-left'
-            size='sm'
-            variant='ghost'
-            onClick={onBack}
-          />
-          <h2 className='text-sm font-semibold text-gray-12'>{t`New Workflow`}</h2>
-        </div>
-        <Button
-          color='gray'
-          icon='lucide:pencil'
-          label={t`Build Manually`}
-          size='sm'
-          variant='subtle'
-          onClick={handleManual}
-        />
-      </div>
-
       <div className='flex flex-1 flex-col items-center justify-start gap-6 overflow-y-auto p-6 pt-6 sm:pt-8 md:pt-10'>
-        <div className='w-full max-w-3xl'>
-          <InfoCard
-            description={i18n._(WORKFLOW_AI_BUILDER_GUIDE.description)}
-            title={i18n._(WORKFLOW_AI_BUILDER_GUIDE.title)}
-            showVideo
-            footer={
-              offerAp ? (
-                <div className='flex flex-wrap items-center gap-3'>
-                  <p className='min-w-0 flex-1'>
-                    <span className='font-semibold'>{t`Want to automate your Accounts Payable?`}</span>{' '}
-                    {t`Set up Accounts Payable and the AP Agent reads your invoices and matches them to your purchase orders.`}
-                  </p>
-                  <ApSetupButton color='primary' size='sm' variant='solid' />
-                </div>
-              ) : undefined
-            }
-          />
-        </div>
-        <div className='flex flex-col items-center gap-3 text-center'>
+        <div className='flex w-full max-w-3xl flex-col items-center gap-3 text-center'>
           <div className='flex h-12 w-12 items-center justify-center rounded-2xl bg-purple-2 text-purple-11'>
             <AiBrandIcon className='size-6' variant='outline-purple' />
           </div>
-          <h1 className='text-xl font-semibold text-gray-12 md:text-2xl'>
-            {t`What workflow shall we create?`}
-          </h1>
+          <div className='relative w-full'>
+            <h1 className='text-xl font-semibold text-gray-12 md:text-2xl'>
+              {t`What workflow shall we create?`}
+            </h1>
+            <div className='absolute top-1/2 right-0 -translate-y-1/2'>
+              <HelpHint
+                description={i18n._(WORKFLOW_AI_BUILDER_GUIDE.description)}
+                placement='title'
+                title={i18n._(WORKFLOW_AI_BUILDER_GUIDE.title)}
+                footer={
+                  offerAp ? (
+                    <div className='flex flex-wrap items-center gap-3'>
+                      <p className='min-w-0 flex-1'>
+                        <span className='font-semibold'>{t`Want to automate your Accounts Payable?`}</span>{' '}
+                        {t`Set up Accounts Payable and the AP Agent reads your invoices and matches them to your purchase orders.`}
+                      </p>
+                      <ApSetupButton
+                        color='primary'
+                        size='sm'
+                        variant='solid'
+                      />
+                    </div>
+                  ) : undefined
+                }
+              />
+            </div>
+          </div>
         </div>
 
         <div className='flex w-full max-w-2xl flex-col gap-3'>

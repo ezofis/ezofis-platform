@@ -43,6 +43,7 @@ import {
   DATA_TABLES_KEY,
   emptySource,
   humanize,
+  INFO_HINT_CLASSNAMES,
   isSyncedSource,
   slaTableColumns,
   suggestSourceField,
@@ -67,7 +68,7 @@ const STEPS = [
   {
     description: msg`Choose data source`,
     guide: {
-      description: msg`Choose where the table's rows come from: enter them by hand, or keep them in step with a connection such as OneDrive, Dropbox, QuickBooks or SAP. You can still add and edit rows in a synced table; a sync only refreshes the rows that came from the source.`,
+      description: msg`Choose where the table's rows come from: enter them by hand, or keep them in step with a connection such as QuickBooks, OneDrive or SAP. You can still add and edit rows in a synced table; a sync only refreshes the rows that came from the source.`,
       title: msg`Choose the data source`,
     },
     icon: 'tabler:database',
@@ -122,7 +123,6 @@ type Props = {
   /** A new table: what the chat made so far. */
   initial?: TableDraft
   tableId?: string
-  onBackToChat?: (draft: TableDraft) => void
   onBackToSettings: () => void
   onCancel: () => void
   onSaved: (id: string) => void
@@ -131,7 +131,6 @@ type Props = {
 export default function TableWizard({
   initial,
   tableId,
-  onBackToChat,
   onBackToSettings,
   onCancel,
   onSaved,
@@ -226,7 +225,7 @@ export default function TableWizard({
       if (error) {
         setShowErrors(true)
         setActiveStep(step)
-        showToast({ message: error, variant: 'error' })
+        showToast({ message: error, variant: 'info' })
         return false
       }
     }
@@ -418,12 +417,6 @@ export default function TableWizard({
     label: i18n._(step.title),
   }))
 
-  // The chat can't show another source's columns, so it is only offered while the table is still the chat's.
-  const canGoBackToChat =
-    useUpload === Boolean(initial?.file) &&
-    (!useUpload || uploadFile === initial?.file) &&
-    getSourceKey(source) === getSourceKey(initial?.source ?? emptySource())
-
   return (
     <SettingsWizardLayout
       activeStep={activeStep}
@@ -439,27 +432,6 @@ export default function TableWizard({
       steps={steps}
       unsavedValue={{ access, columns, description, name, source }}
       unsavedValueReady={!isEdit || Boolean(tableQuery.data)}
-      headerAction={
-        onBackToChat && canGoBackToChat ? (
-          <Button
-            color='gray'
-            disabled={isSaving}
-            icon='lucide:message-square'
-            label={t`Back to chat`}
-            variant='ghost'
-            onClick={() =>
-              onBackToChat({
-                access,
-                columns: keptColumns,
-                description,
-                file: uploadFile,
-                name,
-                source,
-              })
-            }
-          />
-        ) : null
-      }
       setupTitle={isEdit ? msg`Edit Table` : msg`New Table`}
       onBack={() => setActiveStep((step) => Math.max(step - 1, 0))}
       onBackToSettings={onBackToSettings}
@@ -513,6 +485,7 @@ export default function TableWizard({
         {activeStep === DETAILS_STEP ? (
           <AnimateFadeIn className='flex flex-col gap-5' key='step-details'>
             <InputText
+              classNames={INFO_HINT_CLASSNAMES}
               error={showErrors && !name.trim() ? t`Enter a table name.` : ''}
               label={t`Table Name`}
               placeholder={t`e.g. PO master, Vendor list`}
@@ -815,6 +788,7 @@ function ColumnsStep({
                   >
                     <div className={`grid min-w-0 items-center gap-3 ${grid}`}>
                       <InputText
+                        classNames={INFO_HINT_CLASSNAMES}
                         disabled={locked}
                         placeholder={t`e.g. PO Number`}
                         value={column.label}

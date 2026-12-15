@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/components/base/icon/Icon', () => ({ default: () => null }))
-vi.mock('@/components/base/InfoCard', () => ({ default: () => null }))
+vi.mock('@/components/base/HelpHint', () => ({ default: () => null }))
 vi.mock('@/components/base/toast/showToast', () => ({ default: mocks.toast }))
 vi.mock('@/api/v6/user', () => ({
   getGroups: async () => ({ data: [] }),
@@ -174,17 +174,13 @@ it('needs a table name, and can try again when the AI does not answer', async ()
   expect(mocks.create).not.toHaveBeenCalled()
 })
 
-it('Build Manually opens the wizard with the chat’s table, and back again', async () => {
+it('Build Manually opens the wizard with the chat’s table, with no way back', async () => {
   start()
   say('Describe your table', 'Vendor list')
   await screen.findByText('Here is your vendor list.')
   fireEvent.click(screen.getByText('Build Manually'))
-  const name = await screen.findByDisplayValue('Vendor list')
-  fireEvent.change(name, { target: { value: 'Suppliers' } })
-  fireEvent.click(screen.getByText('Back to chat'))
-  expect(await screen.findByText('Here is your vendor list.')).toBeTruthy()
-  expect(screen.getByDisplayValue('Suppliers')).toBeTruthy()
-  expect(heading('Email')).toBeTruthy()
+  expect(await screen.findByDisplayValue('Vendor list')).toBeTruthy()
+  expect(screen.queryByText('Back to chat')).toBeNull()
 })
 
 it('sets columns up from cells pasted from Excel', async () => {

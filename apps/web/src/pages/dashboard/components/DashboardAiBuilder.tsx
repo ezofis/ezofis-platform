@@ -10,7 +10,7 @@ import {
 } from 'lucide-react'
 import { motion } from 'motion/react'
 import React, { useEffect, useRef, useState } from 'react'
-import InfoCard from '@/components/base/InfoCard'
+import HelpHint from '@/components/base/HelpHint'
 import {
   Area,
   AreaChart,
@@ -916,14 +916,13 @@ export default function DashboardAiBuilder({
       key={`builder-${repositoryId}`}
       transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
     >
-      <InfoCard
-        className='mb-4'
+      <HelpHint
+        className='mb-2 h-8'
         key={activeStep}
         description={i18n._(
           (DASHBOARD_BUILDER_GUIDES[activeStep] ?? DASHBOARD_BUILDER_GUIDES[1])
             .description,
         )}
-        showVideo
         title={i18n._(
           (DASHBOARD_BUILDER_GUIDES[activeStep] ?? DASHBOARD_BUILDER_GUIDES[1])
             .title,
@@ -1440,8 +1439,8 @@ function renderWidgetComponent(
       </div>
       <div className='flex items-center gap-2'>
         {comp.type === 'insights' && (
-          <span className='border-orange-4 bg-orange-2/50 text-10 text-orange-10 flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-bold tracking-wider uppercase'>
-            <span className='bg-orange-9 size-1.5 animate-pulse rounded-full' />
+          <span className='text-10 flex items-center gap-1.5 rounded-full border border-orange-4 bg-orange-2/50 px-2.5 py-0.5 font-bold tracking-wider text-orange-10 uppercase'>
+            <span className='size-1.5 animate-pulse rounded-full bg-orange-9' />
             LIVE
           </span>
         )}

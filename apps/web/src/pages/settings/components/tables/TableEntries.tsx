@@ -165,6 +165,24 @@ export default function TableEntries({
   }, [model?.source.syncMode])
   const permissions = model?.permissions
   const synced = isSyncedSource(model?.source.type)
+
+  // A table that takes new records as they are added syncs each time it is opened.
+  const syncedOnOpen = useRef<null | string>(null)
+  const syncsOnOpen = synced && model?.source.syncMode === 'NEW'
+  useEffect(() => {
+    if (!syncsOnOpen || syncedOnOpen.current === tableId) return
+    syncedOnOpen.current = tableId
+    setIsSyncing(true)
+    syncDataTable(tableId)
+      .then(() => queryClient.invalidateQueries({ queryKey: DATA_TABLES_KEY }))
+      .catch((error: unknown) =>
+        showToast({
+          message: error instanceof Error ? error.message : t`Sync failed.`,
+          variant: 'error',
+        }),
+      )
+      .finally(() => setIsSyncing(false))
+  }, [syncsOnOpen, tableId, queryClient, t])
   const deletedCount = deletingIds.length
   const lastSynced = model?.lastSyncedAtUtc
     ? formatDatetime(model.lastSyncedAtUtc, 'datetime')

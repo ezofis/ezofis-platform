@@ -1388,3 +1388,25 @@ tbody tr:last-child td {
     transform: translateY(0);
   }
 }
+
+/* The page help icon (HelpHint) drifting up and down. */
+@keyframes help-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+@keyframes help-shadow {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.7);
+  }
+}

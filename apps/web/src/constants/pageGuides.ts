@@ -248,6 +248,11 @@ export const AI_FORM_BUILDER_GUIDE: PageGuide = {
   title: msg`Describe your form`,
 }
 
+export const AI_TABLE_BUILDER_GUIDE: PageGuide = {
+  description: msg`Describe the table in plain words, such as what it tracks and the columns it needs, or pick a sample prompt. You can also attach a file or connect a source. AI drafts the table, which you can edit before saving.`,
+  title: msg`Describe your table`,
+}
+
 export const AI_FOLDER_BUILDER_GUIDES: Record<number, PageGuide> = {
   1: {
     description: msg`Enter a folder name. AI drafts a business description from it, which you can edit before you continue.`,

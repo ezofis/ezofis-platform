@@ -61,7 +61,6 @@ import {
   hasAfterSetUp,
 } from './manual-user/humanTaskIssues'
 import RequestNumberPreview from './manual-user/RequestNumberPreview'
-import RouteReviewCard from './manual-user/RouteReviewCard'
 import SecurityTab from './manual-user/SecurityTab'
 import StartEmailCard from './manual-user/StartEmailCard'
 import StartSourceCard from './manual-user/StartSourceCard'
@@ -904,21 +903,18 @@ export default function ManualUserSettingsPanel({
         )}
 
         {activeTab === 'routes' && (
-          <>
-            <PanelCard
-              description={t`The buttons the person sees on this step, and where each one sends the request.`}
-              fixId='routes'
-              icon='lucide:git-branch'
-              title={t`Action buttons`}
-            >
-              <ConnectionsRouting
-                node={currentNode}
-                parts={{ dataIntegration: false }}
-                bare
-              />
-            </PanelCard>
-            <RouteReviewCard node={currentNode} />
-          </>
+          <PanelCard
+            description={t`The buttons the person sees on this step, and where each one sends the request.`}
+            fixId='routes'
+            icon='lucide:git-branch'
+            title={t`Action buttons`}
+          >
+            <ConnectionsRouting
+              node={currentNode}
+              parts={{ dataIntegration: false }}
+              bare
+            />
+          </PanelCard>
         )}
       </NodePanelShell>
     )

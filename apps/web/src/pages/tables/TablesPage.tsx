@@ -8,7 +8,7 @@ import { isPermissionVisible } from '@/utils/sessionPermissions'
 
 type View =
   | { id: string; kind: 'edit' | 'entries' }
-  | { kind: 'create' }
+  | { kind: 'create'; manual?: boolean }
   | { kind: 'list' }
 
 /**
@@ -38,7 +38,13 @@ export default function TablesPage() {
   if (view.kind === 'create' || view.kind === 'edit') {
     return (
       <div className='flex h-full min-h-0 flex-col overflow-hidden'>
-        {view.kind === 'create' ? (
+        {view.kind === 'create' && view.manual ? (
+          <TableWizard
+            onBackToSettings={toList}
+            onCancel={toList}
+            onSaved={toList}
+          />
+        ) : view.kind === 'create' ? (
           <TableCreate
             onBackToSettings={toList}
             onCancel={toList}
@@ -59,7 +65,9 @@ export default function TablesPage() {
   return (
     <TablesList
       mode='use'
-      onCreate={canCreate ? () => setView({ kind: 'create' }) : undefined}
+      onCreate={
+        canCreate ? (manual) => setView({ kind: 'create', manual }) : undefined
+      }
       onEdit={(id) => setView({ id, kind: 'edit' })}
       onOpen={(id) => setView({ id, kind: 'entries' })}
     />

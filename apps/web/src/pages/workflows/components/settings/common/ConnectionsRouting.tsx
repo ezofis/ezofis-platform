@@ -43,6 +43,7 @@ import cn from '@/utils/cn'
 import useWorkflowStore from '../../../stores/useWorkflowStore'
 import { getStepKind } from '../../../utils/stepIssues'
 import useStepKindLabels from '../../nodes/useStepKindLabels'
+import RouteReviewSwitches from '../manual-user/RouteReviewSwitches'
 import AgentOutcomeRouting from './AgentOutcomeRouting'
 import AgentRequestPageFields from './AgentRequestPageFields'
 import DataIntegrationSection from './DataIntegrationSection'
@@ -189,11 +190,7 @@ function ButtonColorPicker({
   onChange: (color: ConnectionButtonColor) => void
 }) {
   return (
-    <div
-      aria-label='Button style'
-      className='flex flex-wrap items-center gap-2'
-      role='radiogroup'
-    >
+    <div aria-label='Button style' className='flex gap-2' role='radiogroup'>
       {BUTTON_COLOR_OPTIONS.map((option) => {
         const selected = option.id === value
         return (
@@ -203,13 +200,15 @@ function ButtonColorPicker({
             role='radio'
             type='button'
             className={cn(
-              'inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border bg-surface px-3 text-13 text-gray-12 transition-colors hover:bg-gray-1 active:bg-gray-2',
+              'inline-flex h-9 min-w-0 flex-auto cursor-pointer items-center justify-center gap-1.5 rounded-full border bg-surface px-2 text-13 text-gray-12 transition-colors hover:bg-gray-1 active:bg-gray-2',
               selected ? 'border-gray-12 ring-1 ring-gray-12' : 'border-gray-4',
             )}
             onClick={() => onChange(option.id)}
           >
-            <span className={cn('size-3.5 rounded-full', option.swatchClass)} />
-            {option.label}
+            <span
+              className={cn('size-3 shrink-0 rounded-full', option.swatchClass)}
+            />
+            <span className='truncate'>{option.label}</span>
           </button>
         )
       })}
@@ -717,9 +716,10 @@ function ConnectionsRoutingParts({
                           ) : null}
 
                           {editingId === conn.edgeId && (
-                            <>
-                              <div className='animate-in fade-in slide-in-from-top-1 grid grid-cols-2 gap-3 pt-1 duration-300'>
-                                <div className='space-y-1.5'>
+                            // Each group of controls is its own section, split by a line.
+                            <div className='animate-in fade-in slide-in-from-top-1 divide-y divide-gray-3 border-t border-gray-3 duration-300 *:py-4 *:last:pb-1'>
+                              <div className='grid grid-cols-2 gap-4'>
+                                <div className='space-y-2'>
                                   <div className='text-12 font-medium text-gray-12'>
                                     Action Button Label
                                   </div>
@@ -751,7 +751,7 @@ function ConnectionsRoutingParts({
                                   />
                                 </div>
 
-                                <div className='space-y-1.5'>
+                                <div className='space-y-2'>
                                   <div className='text-12 font-medium text-gray-12'>
                                     Target Destination Step
                                   </div>
@@ -780,22 +780,33 @@ function ConnectionsRoutingParts({
                                 </div>
                               </div>
 
-                              <ButtonColorPicker
-                                value={conn.buttonColor || 'primary'}
-                                onChange={(color) =>
-                                  onUpdateColor(conn.edgeId, color)
-                                }
-                              />
-
-                              {isManualUser && (
-                                <FlagTiles
-                                  values={conn}
-                                  onChange={(flag, checked) =>
-                                    onUpdateFlag(conn.edgeId, flag, checked)
+                              <EditorSection title='Button Style'>
+                                <ButtonColorPicker
+                                  value={conn.buttonColor || 'primary'}
+                                  onChange={(color) =>
+                                    onUpdateColor(conn.edgeId, color)
                                   }
                                 />
+                              </EditorSection>
+
+                              {isManualUser && (
+                                <EditorSection title='When Pressed, Ask For'>
+                                  <FlagTiles
+                                    values={conn}
+                                    onChange={(flag, checked) =>
+                                      onUpdateFlag(conn.edgeId, flag, checked)
+                                    }
+                                  />
+                                </EditorSection>
                               )}
-                            </>
+
+                              {isManualUser && (
+                                <RouteReviewSwitches
+                                  buttonId={conn.edgeId}
+                                  node={node}
+                                />
+                              )}
+                            </div>
                           )}
                         </>
                       )}
@@ -1031,6 +1042,22 @@ function ConnectionsRoutingParts({
   )
 }
 
+/** A titled group inside an open action button. */
+function EditorSection({
+  children,
+  title,
+}: {
+  children: ReactNode
+  title: string
+}) {
+  return (
+    <div className='space-y-2'>
+      <div className='text-12 font-medium text-gray-12'>{title}</div>
+      {children}
+    </div>
+  )
+}
+
 /** Checkbox tiles for what a button asks for when pressed. */
 function FlagTiles({
   values,
@@ -1040,7 +1067,7 @@ function FlagTiles({
   onChange: (flag: RouteFlag, checked: boolean) => void
 }) {
   return (
-    <div className='grid grid-cols-2 gap-2'>
+    <div className='flex gap-2'>
       {ROUTE_FLAG_LABELS.map((flag) => {
         const checked = values[flag.id]
         return (
@@ -1050,7 +1077,7 @@ function FlagTiles({
             role='checkbox'
             type='button'
             className={cn(
-              'flex h-10 cursor-pointer items-center gap-2.5 rounded-xl border px-3 text-13 text-gray-12 transition-colors active:scale-[0.99]',
+              'flex h-10 min-w-0 flex-auto cursor-pointer items-center justify-center gap-2 rounded-xl border px-2.5 text-13 text-gray-12 transition-colors active:scale-[0.99]',
               checked
                 ? 'border-primary-5 bg-primary-1'
                 : 'border-gray-4 bg-surface hover:bg-gray-1',
@@ -1069,7 +1096,7 @@ function FlagTiles({
                 <Icon className='size-3 stroke-[3]' name='lucide:check' />
               )}
             </span>
-            {flag.label}
+            <span className='truncate'>{flag.label}</span>
           </button>
         )
       })}

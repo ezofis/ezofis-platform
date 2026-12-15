@@ -15,10 +15,10 @@ import {
   type V6UserListItem,
 } from '@/api/v6/user'
 import Alert from '@/components/base/Alert'
-import InfoCard from '@/components/base/InfoCard'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import Divider from '@/components/base/Divider'
+import HelpHint from '@/components/base/HelpHint'
 import Icon from '@/components/base/icon/Icon'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
@@ -762,7 +762,7 @@ export default function DocumentSecurityRuleWizard({
                         </div>
                         {rules.length > 1 && (
                           <button
-                            className='hover:text-red-9 p-1 text-gray-9 transition'
+                            className='p-1 text-gray-9 transition hover:text-red-9'
                             title={t`Delete Rule`}
                             type='button'
                             onClick={() => deleteRule(rule.id)}
@@ -844,7 +844,7 @@ export default function DocumentSecurityRuleWizard({
 
                           {rule.conditions.length > 1 && (
                             <button
-                              className='hover:text-red-9 shrink-0 p-1 text-gray-9 transition'
+                              className='shrink-0 p-1 text-gray-9 transition hover:text-red-9'
                               type='button'
                               onClick={() => deleteCondition(rule.id, cond.id)}
                             >
@@ -860,7 +860,7 @@ export default function DocumentSecurityRuleWizard({
                         <div className='flex items-center justify-between rounded-md border border-[var(--border-default)] bg-surface-muted px-2.5 py-1.5 text-xs font-medium text-gray-11 transition'>
                           <div className='flex items-center gap-1.5'>
                             <Icon
-                              className='text-yellow-9 size-3.5 shrink-0'
+                              className='size-3.5 shrink-0 text-yellow-9'
                               name='tabler:alert-triangle'
                             />
                             <span>{t`Multiple conditions set on field (${duplicateFields.join(', ')}).`}</span>
@@ -1200,12 +1200,13 @@ export default function DocumentSecurityRuleWizard({
           ref={scrollContainerRef}
         >
           <div className='mx-auto w-full max-w-3xl px-6 py-5 pb-10 md:px-8 lg:px-10'>
-            <InfoCard
-              className='mb-5'
-              description={i18n._(DOCUMENT_SECURITY_RULE_GUIDES[step].description)}
+            <HelpHint
               key={step}
+              placement='step'
               title={i18n._(DOCUMENT_SECURITY_RULE_GUIDES[step].title)}
-              showVideo
+              description={i18n._(
+                DOCUMENT_SECURITY_RULE_GUIDES[step].description,
+              )}
             />
             {renderStepContent()}
 

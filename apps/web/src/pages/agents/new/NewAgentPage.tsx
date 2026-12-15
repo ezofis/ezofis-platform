@@ -4,12 +4,11 @@ import { useMemo } from 'react'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import EmptyState from '@/components/base/EmptyState'
-import InfoCard from '@/components/base/InfoCard'
+import HelpHint from '@/components/base/HelpHint'
 import Skeleton from '@/components/base/Skeleton'
 import { NEW_AGENT_GUIDES } from '@/constants/pageGuides'
 import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import useSettingsTopbar from '@/pages/settings/hooks/useSettingsTopbar'
-import cn from '@/utils/cn'
 import { rememberGuideDismissed } from '../guide/guideModel'
 import useAgentGuide from '../guide/useAgentGuide'
 import useGuideDismissKey from '../guide/useGuideDismissKey'
@@ -18,7 +17,6 @@ import BlankForm from './BlankForm'
 import ImportForm from './ImportForm'
 import StartOptions from './StartOptions'
 import TemplateGallery from './TemplateGallery'
-import { widthOf } from './widthOf'
 
 export type { NewAgentMode } from './widthOf'
 import type { NewAgentMode } from './widthOf'
@@ -145,15 +143,14 @@ const NewAgentPage = ({ mode }: Props) => {
     <div className='flex h-full min-h-0 w-full flex-col overflow-hidden bg-surface-primary text-gray-12'>
       {header}
       <div className='flex flex-1 flex-col items-center gap-6 overflow-y-auto p-6 pt-6 sm:pt-8 md:pt-10'>
-        {canCreate && mode && (
-          <div className={cn('w-full', widthOf(mode))}>
-            <InfoCard
+        {canCreate && mode ? (
+          <div className='-mb-6 w-full max-w-3xl'>
+            <HelpHint
               description={i18n._(pageGuide.description)}
-              key={mode ?? 'start'}
               title={i18n._(pageGuide.title)}
             />
           </div>
-        )}
+        ) : null}
         {content()}
       </div>
     </div>
