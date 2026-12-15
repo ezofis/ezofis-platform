@@ -99,18 +99,60 @@
 
     // ---- organization and Sandbox / Live ----
 
-    const envReady = (window.PlaygroundSession && PlaygroundSession.current().state === 'signed-in')
-        ? PlaygroundSession.apiFetch('/api/sandbox/status').then((r) => (r.ok ? r.data : null)).catch(() => null)
-        : Promise.resolve(null);
+    // Each page is a full page load, so without this every page change waited for these calls again and drew the
+    // page first without them (the org chip popped in, Connect showed its steps before "MCP is not switched on").
+    // The last answer is kept for this tab and organization (a Sandbox/Live switch clears sessionStorage) and shown
+    // at once; the fresh answer replaces it when it comes.
+    function cacheKey(path) {
+        return 'pgCache:' + (PlaygroundSession.current().tenantId || '') + ':' + path;
+    }
+    function readCache(path) {
+        try {
+            const raw = sessionStorage.getItem(cacheKey(path));
+            return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+            return null;
+        }
+    }
+    function writeCache(path, data) {
+        try {
+            if (data == null) sessionStorage.removeItem(cacheKey(path));
+            else sessionStorage.setItem(cacheKey(path), JSON.stringify(data));
+        } catch (e) { /* storage blocked: no cache */ }
+    }
+
+    /**
+     * A GET as the signed-in user: { cached, fresh }. cached is the last answer in this tab (or null), to draw the
+     * page with right away; fresh resolves to the new answer, or null when signed out or the call failed.
+     */
+    function cachedGet(path) {
+        if (!window.PlaygroundSession || PlaygroundSession.current().state !== 'signed-in') {
+            return { cached: null, fresh: Promise.resolve(null) };
+        }
+        const cached = readCache(path);
+        const fresh = PlaygroundSession.apiFetch(path).then((r) => {
+            writeCache(path, r.ok ? r.data : null);
+            return r.ok ? r.data : null;
+        }).catch(() => null);
+        return { cached: cached, fresh: fresh };
+    }
+
+    const envCall = cachedGet('/api/sandbox/status');
+    const envReady = envCall.fresh;
 
     function envBadge(env) {
         return env === 'sandbox' ? '<span class="pill teal">Sandbox</span>' : '<span class="pill dark">Live</span>';
     }
 
     /** The organization chip (as in the design): name, Sandbox or Live, and a menu to switch between them. */
+    let orgShown = '';
     function renderOrg(s) {
         const wrap = $('dvOrgWrap');
         if (!wrap || !s) return;
+        // The fresh status usually matches the cached one: don't redraw (and close an open menu) for nothing.
+        const sig = JSON.stringify(s);
+        if (sig === orgShown) return;
+        orgShown = sig;
         const env = s.environment === 'sandbox' ? 'sandbox' : 'live';
         const paid = s.subscriptionStatus === 'paid';
         const canSwitch = !!(s.canSwitch && s.pairedTenantId);
@@ -173,6 +215,7 @@
             wireMenu('dvUserBtn', 'dvUserMenu');
             const copy = $('dvCopyDocs');
             if (copy) copy.addEventListener('click', () => { copyText(llmsUrl, 'Link copied.'); $('dvDocsMenu').hidden = true; });
+            if (envCall.cached) renderOrg(envCall.cached);
             envReady.then(renderOrg);
         }
         if (n) {
@@ -295,6 +338,7 @@
         mount: mount,
         /** Resolves to the organization's /api/sandbox/status (environment, tenantName, subscriptionStatus…) or null. */
         environment: () => envReady,
+        cachedGet: cachedGet,
         setProgress: setProgress,
         toast: toast,
         copyText: copyText,
