@@ -65,7 +65,32 @@ async def test_builder_run_writes_start_steps_end_and_event(with_outbox, repo):
     assert step["name"] == "Tool: lookup_po" and step["seq"] == 1
     assert end["outcome"] == "review" and end["outcome_reason"] == "Total differs from the PO"
     assert end["started_at"] == start["started_at"]
-    assert event["title"] == "Invoice checker sent the work for review" and event["run_id"] == run["id"]
+    # No workflow_instances table for "W-1": no request number, and never the ticket's id in the title.
+    assert event["title"] == "Invoice checker sent a ticket for review" and event["run_id"] == run["id"]
+    assert "target_name" not in event and event["context"] == {"instance_id": "T-42", "workflow_id": "W-1"}
+
+
+async def test_builder_run_names_the_ticket_by_its_request_number(with_outbox, repo):
+    wf, instance = "ab12cd34-0000-4000-8000-000000000001", "5d0f6a52-1111-4222-8333-444455556666"
+    await with_outbox.execute("CREATE SCHEMA IF NOT EXISTS workflow; DROP TABLE IF EXISTS workflow.workflow_instances_ab12cd34; "
+                              "CREATE TABLE workflow.workflow_instances_ab12cd34 (id uuid PRIMARY KEY, reference_number text)")
+    try:
+        await with_outbox.execute("INSERT INTO workflow.workflow_instances_ab12cd34 VALUES ($1::uuid, 'QT-2026-00318')", instance)
+        version = await repo.import_definition(definition(agent="audit-num", name="FTL Qualify"), created_by="o@example.com",
+                                               publish=False)
+        run, _ = await repo.create_run(version["id"], instance_id=instance, workflow_id=wf, correlation_id="2527")
+        await repo.finish_run(run["id"], status="succeeded", latency_ms=5)
+
+        rows = await _rows(with_outbox)
+        end = next(p for k, p in rows if k == "run_end")
+        event = next(p for k, p in rows if k == "event")
+        assert event["title"] == "FTL Qualify finished ticket QT-2026-00318"
+        assert event["target_name"] == "QT-2026-00318" and event["target_id"] == instance
+        assert event["context"] == {"instance_id": instance, "workflow_id": wf}
+        assert end["subject_name"] == "QT-2026-00318"
+        assert end["context"] == {"correlation_id": "2527", "instance_id": instance, "workflow_id": wf}
+    finally:
+        await with_outbox.execute("DROP TABLE IF EXISTS workflow.workflow_instances_ab12cd34")
 
 
 async def test_builder_run_without_outbox_table_still_works(pool, repo, monkeypatch):

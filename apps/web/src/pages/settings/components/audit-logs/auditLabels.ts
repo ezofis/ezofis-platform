@@ -72,3 +72,33 @@ export function show(value: unknown): string {
     return String(value)
   return JSON.stringify(value)
 }
+
+const ID_LIKE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const ID_IN_TEXT =
+  /\b(ticket )?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi
+
+/** Older entries named a ticket by its id ("finished on ticket 3ca3…"): show "a ticket" instead. */
+export function eventTitle(e: Pick<AuditEventRow, 'targetName' | 'title'>) {
+  return e.title
+    .replace(ID_IN_TEXT, (_, ticket?: string) =>
+      ticket
+        ? readable(e.targetName)
+          ? `ticket ${e.targetName}`
+          : 'a ticket'
+        : '',
+    )
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+}
+
+/** A value a customer can read: internal ids (GUIDs) are left out. */
+export function readable(value: string | null | undefined) {
+  const v = value?.trim()
+  return v && !ID_LIKE.test(v) ? v : undefined
+}
+
+/** What an entry is about: its name (a request number), never an internal id. */
+export function targetLabel(e: Pick<AuditEventRow, 'targetId' | 'targetName'>) {
+  return readable(e.targetName) ?? readable(e.targetId)
+}
