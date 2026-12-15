@@ -137,7 +137,12 @@ public class AuditLogReaderPostgresTests
             Assert.Single((await reader.ListAsync(source, all with { Search = "inv_100%" }, null, CancellationToken.None)).Items);
             Assert.Empty((await reader.ListAsync(source, all with { Search = "inv_1000" }, null, CancellationToken.None)).Items);
             Assert.Equal(3, (await reader.ListAsync(source, all with { Environment = "sandbox" }, null, CancellationToken.None)).Items.Count);
-            Assert.Equal(["AP Agent"], await reader.RecentAgentsAsync(source, "app", CancellationToken.None));
+            Assert.Equal("AP Agent", Assert.Single(await reader.RecentAgentsAsync(source, "app", CancellationToken.None)).Name);
+
+            // Tab numbers: same filters, one pass, the view left out.
+            var counts = await reader.CountsAsync(source, all with { View = "ai" }, CancellationToken.None);
+            Assert.Equal((120L, 1L, 1L, 6L), (counts.All, counts.Ai, counts.Changes, counts.Attention));
+            Assert.Equal(1L, (await reader.CountsAsync(source, all with { Search = "inv_100%" }, CancellationToken.None)).All);
 
             // Popup: changes and context; the run with its steps in order.
             var detail = await reader.GetEventAsync(source, eventId, "app", CancellationToken.None);

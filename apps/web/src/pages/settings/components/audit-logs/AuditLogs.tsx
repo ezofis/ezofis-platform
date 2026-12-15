@@ -1,7 +1,7 @@
 import { Icon } from '@iconify/react'
 import { useLingui } from '@lingui/react/macro'
 import { useDebouncedValue } from '@mantine/hooks'
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import {
   type AuditEnvironment,
@@ -10,6 +10,7 @@ import {
   type AuditStatus,
   type AuditView,
   exportAuditLogs,
+  getAuditCounts,
   getAuditEvents,
 } from '@/api/v6/auditLogs'
 import Button from '@/components/base/button/Button'
@@ -67,32 +68,44 @@ export default function AuditLogs({ status, onBack }: Props) {
   const [retentionOpen, setRetentionOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
 
-  const query = useMemo<AuditEventQuery>(() => {
+  const [refreshKey, setRefreshKey] = useState(0)
+  // Everything but the quick view: switching tabs keeps the same window, so the tab numbers stay put.
+  const baseQuery = useMemo<Omit<AuditEventQuery, 'view'>>(() => {
     const to = new Date()
     const hours = range === 'older' ? 24 : RANGE_HOURS[range]
     const from = new Date(to.getTime() - hours * 3600_000)
     return {
-      actorType: parseFilterValues(filters.actorType)[0],
-      agent: parseFilterValues(filters.agent)[0],
-      category: parseFilterValues(filters.category).join(',') || undefined,
+      actorType: filters.actorType || undefined,
+      agent: filters.agent || undefined,
+      category: filters.category || undefined,
       environment,
       from: from.toISOString(),
-      result: parseFilterValues(filters.result)[0],
+      result: filters.result || undefined,
       search: debouncedSearch,
+      severity: filters.severity || undefined,
       to: to.toISOString(),
-      view,
     }
     // `to` is "now" when the filters change; Refresh moves it on.
-  }, [view, filters, debouncedSearch, range, environment])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters, debouncedSearch, range, environment, refreshKey])
+  const query = useMemo<AuditEventQuery>(
+    () => ({ ...baseQuery, view }),
+    [baseQuery, view],
+  )
 
-  const [refreshKey, setRefreshKey] = useState(0)
   const events = useInfiniteQuery({
     enabled: range !== 'older',
     initialPageParam: null as string | null,
-    queryKey: ['audit-logs', 'events', query, refreshKey],
+    queryKey: ['audit-logs', 'events', query],
     queryFn: ({ pageParam, signal }) =>
       getAuditEvents(query, pageParam, signal),
     getNextPageParam: (last) => last.nextCursor,
+  })
+  const counts = useQuery({
+    enabled: range !== 'older',
+    queryKey: ['audit-logs', 'counts', baseQuery],
+    staleTime: 30_000,
+    queryFn: ({ signal }) => getAuditCounts(baseQuery, signal),
   })
   const rows: AuditEventRow[] = useMemo(
     () => events.data?.pages.flatMap((p) => p.items) ?? [],
@@ -133,6 +146,30 @@ export default function AuditLogs({ status, onBack }: Props) {
     'older': t`Older (archived)`,
   }
 
+  const defaultEnv: AuditEnvironment = status.environment ?? 'app'
+  // CustomFilter has no option groups: built-in agents first, then Agent Builder ones, each marked.
+  const kindLabel = (kind: string | null) =>
+    kind === 'builtin'
+      ? t`Built-in`
+      : kind === 'builder'
+        ? t`Agent Builder`
+        : null
+  const agentOptions = [...status.agents]
+    .sort(
+      (a, b) =>
+        Number(b.kind === 'builtin') - Number(a.kind === 'builtin') ||
+        a.name.localeCompare(b.name),
+    )
+    .map((a) => {
+      const kind = kindLabel(a.kind)
+      return { label: kind ? `${a.name} (${kind})` : a.name, value: a.name }
+    })
+  const anyFilter =
+    Object.values(filters).some(Boolean) ||
+    Boolean(search) ||
+    range !== '7d' ||
+    environment !== defaultEnv
+
   const handleExport = async () => {
     setExporting(true)
     try {
@@ -157,7 +194,6 @@ export default function AuditLogs({ status, onBack }: Props) {
     <main className='flex h-full min-h-0 flex-col overflow-hidden bg-[var(--surface)]'>
       <section className='flex min-h-0 flex-1 flex-col overflow-hidden'>
         <SettingsPageHeader
-          description={t`Every action by people, AI agents and the system: who did what, when, why, and what changed.`}
           title={t`Audit & Logs`}
           actions={
             <div className='flex items-center gap-2'>
@@ -190,6 +226,11 @@ export default function AuditLogs({ status, onBack }: Props) {
               />
             </div>
           }
+          leading={
+            <p className='text-13 text-gray-10'>
+              {t`Every action by people, AI agents and the system: who did what, when, why, and what changed.`}
+            </p>
+          }
           onBack={onBack}
         />
 
@@ -203,15 +244,40 @@ export default function AuditLogs({ status, onBack }: Props) {
               setOpenIndex(null)
             }}
           >
-            {viewTabs.map((v) => (
-              <Tab icon={v.icon} key={v.id} label={v.label} value={v.id} />
-            ))}
+            {viewTabs.map((v) => {
+              const n = counts.data?.[v.id]
+              return (
+                <Tab
+                  icon={v.icon}
+                  key={v.id}
+                  value={v.id}
+                  label={
+                    <span className='inline-flex items-center gap-1.5'>
+                      {v.label}
+                      {n !== undefined && range !== 'older' ? (
+                        <span
+                          className={cn(
+                            'rounded-full px-1.5 text-11 leading-[18px] font-semibold',
+                            view === v.id
+                              ? 'bg-primary-3 text-primary-11'
+                              : 'bg-gray-3 text-gray-11',
+                          )}
+                        >
+                          {n.toLocaleString()}
+                        </span>
+                      ) : null}
+                    </span>
+                  }
+                />
+              )
+            })}
           </Tabs>
 
           <CustomFilter
             activeFilters={{ ...filters, environment, range }}
             searchPlaceholder={t`Search event, person or record`}
             searchQuery={search}
+            showReset={anyFilter}
             actionButtons={[
               {
                 color: 'gray',
@@ -226,20 +292,22 @@ export default function AuditLogs({ status, onBack }: Props) {
             ]}
             filters={[
               {
-                id: 'range',
-                label: t`Time`,
-                options: (Object.keys(rangeLabels) as Range[]).map((r) => ({
-                  label: rangeLabels[r],
-                  value: r,
-                })),
-              },
-              {
                 id: 'category',
                 label: t`Category`,
                 options: CATEGORY_VALUES.map((c) => ({
                   label: categoryLabels[c] ?? c,
                   value: c,
                 })),
+              },
+              {
+                id: 'severity',
+                label: t`Severity`,
+                options: [
+                  { label: t`Info`, value: 'info' },
+                  { label: t`Warning`, value: 'warning' },
+                  { label: t`Error`, value: 'error' },
+                  { label: t`Critical`, value: 'critical' },
+                ],
               },
               {
                 id: 'actorType',
@@ -251,20 +319,21 @@ export default function AuditLogs({ status, onBack }: Props) {
                   { label: t`API keys`, value: 'api_key' },
                 ],
               },
+              {
+                id: 'agent',
+                label: t`Agent`,
+                options: agentOptions,
+              },
             ]}
             moreFilters={[
-              ...(status.agents.length > 0
-                ? [
-                    {
-                      id: 'agent',
-                      label: t`Agent`,
-                      options: status.agents.map((a) => ({
-                        label: a,
-                        value: a,
-                      })),
-                    },
-                  ]
-                : []),
+              {
+                id: 'range',
+                label: t`Time`,
+                options: (Object.keys(rangeLabels) as Range[]).map((r) => ({
+                  label: rangeLabels[r],
+                  value: r,
+                })),
+              },
               {
                 id: 'result',
                 label: t`Result`,
@@ -284,30 +353,30 @@ export default function AuditLogs({ status, onBack }: Props) {
                 ],
               },
             ]}
-            showReset={
-              Object.values(filters).some(Boolean) ||
-              Boolean(search) ||
-              range !== '7d' ||
-              environment !== (status.environment ?? 'app')
-            }
             onFilterChange={(id, value) => {
               setOpenIndex(null)
-              const first = parseFilterValues(value)[0]
+              const first = parseFilterValues(value)[0] ?? ''
               if (id === 'range') setRange((first as Range) || '7d')
               else if (id === 'environment')
-                setEnvironment(
-                  (first as AuditEnvironment) || status.environment || 'app',
-                )
-              else setFilters((prev) => ({ ...prev, [id]: value }))
+                setEnvironment((first as AuditEnvironment) || defaultEnv)
+              else if (id === 'category')
+                setFilters((prev) => ({
+                  ...prev,
+                  category: parseFilterValues(value).join(','),
+                }))
+              else setFilters((prev) => ({ ...prev, [id]: first }))
             }}
             onReset={() => {
               setFilters({})
               setSearch('')
               setRange('7d')
-              setEnvironment(status.environment ?? 'app')
+              setEnvironment(defaultEnv)
               setOpenIndex(null)
             }}
-            onSearchChange={setSearch}
+            onSearchChange={(v) => {
+              setOpenIndex(null)
+              setSearch(v)
+            }}
           />
 
           {range === 'older' ? (

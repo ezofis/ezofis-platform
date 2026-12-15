@@ -45,6 +45,12 @@ public sealed record AuditRun(
     DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, int? DurationMs, int? Steps, string? Model, int? InputTokens,
     int? OutputTokens, decimal? Credits, string? ErrorCode, IReadOnlyList<AuditRunStep> StepList);
 
+/// <summary>How many events each quick view holds for the current filters (the view itself left out).</summary>
+public sealed record AuditViewCounts(long All, long Ai, long Security, long Changes, long Attention);
+
+/// <summary>An agent for the Agent filter: <see cref="Kind"/> is <c>builtin</c> or <c>builder</c> when known.</summary>
+public sealed record AuditAgentOption(string Name, string? Kind);
+
 public sealed record AuditRetentionRule(string Table, string Environment, int LiveMonths, bool Archive, int? ArchiveYears);
 
 /// <summary>
@@ -208,22 +214,42 @@ public sealed class AuditLogReader(IDbContextFactory<CatalogDbContext> catalog, 
         return list;
     }
 
-    /// <summary>Agent names seen in the last 90 days, for the Agent filter.</summary>
-    public async Task<IReadOnlyList<string>> RecentAgentsAsync(AuditLogSource source, string environment, CancellationToken ct)
+    /// <summary>Agents seen in the last 90 days, for the Agent filter (grouped Built-in / Agent Builder on the page).</summary>
+    public async Task<IReadOnlyList<AuditAgentOption>> RecentAgentsAsync(AuditLogSource source, string environment, CancellationToken ct)
     {
         await using var conn = await OpenAsync(source, ct);
         await using var cmd = new NpgsqlCommand(
             """
-            SELECT DISTINCT agent FROM audit.events
+            SELECT agent, max(agent_kind) FROM audit.events
             WHERE environment = @env AND agent IS NOT NULL AND created_at >= now() - interval '90 days'
-            ORDER BY agent LIMIT 100
+            GROUP BY agent ORDER BY agent LIMIT 100
             """, conn);
         cmd.Parameters.AddWithValue("env", environment);
-        var list = new List<string>();
+        var list = new List<AuditAgentOption>();
         await using var r = await cmd.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))
-            list.Add(r.GetString(0));
+            list.Add(new AuditAgentOption(r.GetString(0), Str(r, 1)));
         return list;
+    }
+
+    /// <summary>The numbers on the quick-view tabs: one pass over the same filters, without the view.</summary>
+    public async Task<AuditViewCounts> CountsAsync(AuditLogSource source, AuditEventFilter filter, CancellationToken ct)
+    {
+        await using var conn = await OpenAsync(source, ct);
+        await using var cmd = new NpgsqlCommand { Connection = conn };
+        var where = BuildWhere(cmd, filter with { View = null }, null);
+        cmd.CommandText =
+            $"""
+            SELECT count(*),
+                   count(*) FILTER (WHERE {ViewCondition("ai")}),
+                   count(*) FILTER (WHERE {ViewCondition("security")}),
+                   count(*) FILTER (WHERE {ViewCondition("changes")}),
+                   count(*) FILTER (WHERE {ViewCondition("attention")})
+            FROM audit.events WHERE {where}
+            """;
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        return new AuditViewCounts(r.GetInt64(0), r.GetInt64(1), r.GetInt64(2), r.GetInt64(3), r.GetInt64(4));
     }
 
     // ---------------------------------------------------------------- query building
@@ -231,21 +257,31 @@ public sealed class AuditLogReader(IDbContextFactory<CatalogDbContext> catalog, 
     /// <summary>Quick views of the page: ai, security, changes, attention.</summary>
     internal static NpgsqlCommand BuildEventQuery(NpgsqlConnection? conn, AuditEventFilter f, string? cursor, int limit)
     {
-        var where = new StringBuilder("environment = @env AND created_at >= @from AND created_at < @to");
         var cmd = new NpgsqlCommand { Connection = conn };
+        var where = BuildWhere(cmd, f, cursor);
+        cmd.CommandText = $"SELECT {EventColumns} FROM audit.events WHERE {where} ORDER BY created_at DESC, id DESC LIMIT {limit}";
+        return cmd;
+    }
+
+    /// <summary>SQL condition of a quick view (constants only), or null for "all".</summary>
+    internal static string? ViewCondition(string? view) => view switch
+    {
+        "ai" => "actor_type = 'agent'",
+        "security" => "category IN ('sign_in', 'access', 'security')",
+        "changes" => "changes IS NOT NULL",
+        "attention" => "(result IN ('failed', 'review', 'denied') OR severity IN ('warning', 'error', 'critical'))",
+        _ => null
+    };
+
+    private static string BuildWhere(NpgsqlCommand cmd, AuditEventFilter f, string? cursor)
+    {
+        var where = new StringBuilder("environment = @env AND created_at >= @from AND created_at < @to");
         cmd.Parameters.AddWithValue("env", f.Environment);
         cmd.Parameters.AddWithValue("from", f.From.ToUniversalTime());
         cmd.Parameters.AddWithValue("to", f.To.ToUniversalTime());
 
-        switch (f.View)
-        {
-            case "ai": where.Append(" AND actor_type = 'agent'"); break;
-            case "security": where.Append(" AND category IN ('sign_in', 'access', 'security')"); break;
-            case "changes": where.Append(" AND changes IS NOT NULL"); break;
-            case "attention":
-                where.Append(" AND (result IN ('failed', 'review', 'denied') OR severity IN ('warning', 'error', 'critical'))");
-                break;
-        }
+        if (ViewCondition(f.View) is { } view)
+            where.Append(" AND ").Append(view);
         if (f.Categories is { Count: > 0 })
         {
             where.Append(" AND category = ANY(@cats)");
@@ -266,8 +302,7 @@ public sealed class AuditLogReader(IDbContextFactory<CatalogDbContext> catalog, 
             cmd.Parameters.AddWithValue("cAt", c.At);
             cmd.Parameters.AddWithValue("cId", c.Id);
         }
-        cmd.CommandText = $"SELECT {EventColumns} FROM audit.events WHERE {where} ORDER BY created_at DESC, id DESC LIMIT {limit}";
-        return cmd;
+        return where.ToString();
     }
 
     private static void AddEquals(StringBuilder where, NpgsqlCommand cmd, string column, string? value)

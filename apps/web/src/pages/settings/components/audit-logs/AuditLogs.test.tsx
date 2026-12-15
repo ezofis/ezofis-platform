@@ -133,7 +133,7 @@ vi.mock('@iconify/react', async (importOriginal) => ({
 }))
 
 const status: AuditStatus = {
-  agents: ['AP Agent'],
+  agents: [{ kind: 'builtin', name: 'AP Agent' }],
   enabled: true,
   environment: 'app',
   retention: [

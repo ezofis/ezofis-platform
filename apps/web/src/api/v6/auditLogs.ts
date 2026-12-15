@@ -3,12 +3,18 @@ import { axiosV6 } from '../axios'
 
 /** Settings › Audit & Logs (one log database per customer). API: services/api AuditLogsController. */
 
+/** An agent seen in the last 90 days; `kind` is `builtin` or `builder` when known. */
+export interface AuditAgentOption {
+  kind: string | null
+  name: string
+}
 export interface AuditChange {
   field?: string
   large?: boolean
   new?: unknown
   old?: unknown
 }
+
 export type AuditEnvironment = 'app' | 'sandbox'
 
 export interface AuditEventDetail {
@@ -33,6 +39,7 @@ export interface AuditEventQuery {
   environment?: AuditEnvironment
   result?: string
   search?: string
+  severity?: string
   view?: AuditView
 }
 
@@ -110,13 +117,22 @@ export interface AuditRunStep {
 }
 
 export interface AuditStatus {
-  agents: string[]
+  agents: AuditAgentOption[]
   enabled: boolean
   environment: AuditEnvironment | null
   retention: AuditRetentionRule[]
 }
 
 export type AuditView = 'all' | 'ai' | 'security' | 'changes' | 'attention'
+
+/** How many entries each quick view holds for the current filters. */
+export interface AuditViewCounts {
+  ai: number
+  all: number
+  attention: number
+  changes: number
+  security: number
+}
 
 /** Downloads the CSV of the current filter (at most 100,000 rows). */
 export async function exportAuditLogs(q: AuditEventQuery): Promise<void> {
@@ -137,6 +153,20 @@ export async function exportAuditLogs(q: AuditEventQuery): Promise<void> {
   link.click()
   link.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/** The numbers on the quick-view tabs (same filters as the list, the view left out). */
+export async function getAuditCounts(
+  q: AuditEventQuery,
+  signal?: AbortSignal,
+): Promise<AuditViewCounts> {
+  const { view: _view, ...rest } = q
+  const { data } = await axiosV6.get<AuditViewCounts>('/audit/counts', {
+    headers: tenantHeaders(),
+    params: queryParams(rest),
+    signal,
+  })
+  return data
 }
 
 export async function getAuditEvent(
@@ -200,6 +230,7 @@ function queryParams(q: AuditEventQuery) {
   if (q.agent) params.agent = q.agent
   if (q.actorType) params.actorType = q.actorType
   if (q.result) params.result = q.result
+  if (q.severity) params.severity = q.severity
   if (q.search?.trim()) params.search = q.search.trim()
   return params
 }
