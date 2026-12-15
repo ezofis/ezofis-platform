@@ -73,6 +73,7 @@ public sealed class TenantDeletionException(string message, int status = 400) : 
 public sealed partial class TenantDeletionService(
     IDbContextFactory<CatalogDbContext> dbFactory,
     IEzofisBlobStorageService blobs,
+    AuditLog.IAuditLogArchiveStore logArchive,
     StripeBillingService stripe,
     IOptions<TenantDeletionOptions> options,
     IOptions<PlatformStaffOptions> staffOptions,
@@ -350,6 +351,22 @@ public sealed partial class TenantDeletionService(
             {
                 logger.LogWarning(ex, "Tenant delete: dropping log database {Database} failed.", name);
                 warnings.Add($"Log database \"{name}\" was not dropped: {ex.Message}");
+                continue;
+            }
+
+            // Its archived months (Parquet files in the audit-archive container) go with it.
+            if (!logArchive.IsConfigured)
+                continue;
+            try
+            {
+                var (_, kept) = await logArchive.DeleteFolderAsync(name + "/", ct);
+                if (kept > 0)
+                    warnings.Add($"Log archive of \"{name}\": {kept} file(s) are locked and stay until their lock period ends.");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Tenant delete: deleting the log archive of {Database} failed.", name);
+                warnings.Add($"Log archive of \"{name}\" was not deleted: {ex.Message}");
             }
         }
 
