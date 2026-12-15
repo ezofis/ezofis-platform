@@ -39,6 +39,7 @@ from typing import Any, Iterator, Optional
 
 from app.agent_builder.docprep import formfields, tables
 from app.agent_builder.docprep.ocr import OcrFailed, OcrReader, current_ocr
+from app.agent_builder.docprep.shared_cache import PREP_VERSION, current_shared_cache
 
 TEXT_SUFFIXES = {".txt", ".md", ".csv", ".json", ".log", ".xml"}
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".tif", ".tiff", ".bmp", ".webp", ".heic", ".heif"}
@@ -502,47 +503,89 @@ def read_eml(data: bytes, name: str, *, depth: int = 0, cache: Optional[PrepCach
     return {"email": {**head, "attachments": attachments}, "documents": docs}
 
 
+class _SingleFlight:
+    """One lock per cache key while it is being read: a second run that needs the same file at the same time waits for the first
+    and then takes its result from the cache, instead of reading the file again. Locks are dropped when nobody holds them."""
+
+    def __init__(self) -> None:
+        self._guard = threading.Lock()
+        self._locks: dict[str, list[Any]] = {}  # key -> [lock, number of threads using it]
+
+    @contextmanager
+    def hold(self, key: str) -> Iterator[None]:
+        with self._guard:
+            entry = self._locks.setdefault(key, [threading.Lock(), 0])
+            entry[1] += 1
+        try:
+            with entry[0]:
+                yield
+        finally:
+            with self._guard:
+                entry[1] -= 1
+                if entry[1] == 0:
+                    self._locks.pop(key, None)
+
+
+_READING = _SingleFlight()
+
+
+def _run_tenant() -> str:
+    """The tenant of the run being prepared ("" outside a run: scripts, tests, other agents)."""
+    try:
+        from app.agent_builder.files import current_run_files
+    except ImportError:  # the reader also runs without the web stack (scripts)
+        return ""
+    return str(getattr(current_run_files.get(), "tenant_id", "") or "")
+
+
 def _cached_read(data: bytes, name: str, source: str, ctype: str, cache: Optional[PrepCache], ocr: Optional[OcrReader] = None) -> dict[str, Any]:
     cache = cache if cache is not None else DEFAULT_CACHE
     digest = content_hash(data)
     kind = reader_kind(name, ctype)
     # pdf, docx, html and text read the same whatever the content type says; images (OCR gets the type) and unknown files keep it
     how = kind if kind in ("pdf", "docx", "html", "text") else kind + "|" + os.path.splitext(name)[1].lower() + "|" + ctype
-    key = digest + "|" + how + ("|" + ocr.cache_tag if ocr is not None else "")
+    ocr_tag = ocr.cache_tag if ocr is not None else ""
+    tenant = _run_tenant()
+    # Same parts as the database key (shared_cache): tenant, content, reader, OCR setting, reader version.
+    key = "|".join((tenant, digest, how, ocr_tag, str(PREP_VERSION)))
     start = time.perf_counter()
-    hit = cache.get(key)
-    cached = hit is not None
     timings: dict[str, float] = {}
-    if hit is None:
-        cache.parses += 1
-        token = _timings.set(timings)
-        try:
-            hit = read_bytes(data, name, source, ctype, ocr)
-        finally:
-            _timings.reset(token)
-        hit["content_hash"] = digest
-        if hit.get("reason") != "ocr_failed" and not hit.get("ocr_failed"):  # an OCR outage is retried by the next read, not remembered
-            cache.put(key, hit)
-    _log_prepared(hit, data, name, ctype, ocr, cached=cached, ms=(time.perf_counter() - start) * 1000,
-                  timings=timings)
+    with _READING.hold(key):
+        hit = cache.get(key)
+        found = "hit" if hit is not None else "miss"
+        shared = current_shared_cache.get()
+        if hit is None and shared is not None:  # the tenant database (AGENT_BUILDER_PREPARED_CACHE): read before, maybe elsewhere
+            stored = shared.get(digest, how, ocr_tag)
+            if isinstance(stored, dict) and stored.get("content_hash") == digest and stored.get("status"):
+                hit, found = stored, "shared"
+                cache.put(key, hit)
+            elif stored is not None:  # not what this reader writes: ignore it and read the file
+                logger.warning("agent_prepared_cache_failed", extra={"op": "check", "error_type": "UnexpectedRow"})
+        if hit is None:
+            cache.parses += 1
+            token = _timings.set(timings)
+            try:
+                hit = read_bytes(data, name, source, ctype, ocr)
+            finally:
+                _timings.reset(token)
+            hit["content_hash"] = digest
+            if hit.get("reason") != "ocr_failed" and not hit.get("ocr_failed"):  # an OCR outage is retried by the next read, not remembered
+                cache.put(key, hit)
+                if shared is not None:
+                    shared.put(digest, how, ocr_tag, hit, len(data))
+    _log_prepared(hit, data, name, ctype, ocr, tenant=tenant, found=found, ms=(time.perf_counter() - start) * 1000, timings=timings)
     return {**hit, "name": name, "source": source}  # same bytes under another name keep the content, not the label
 
 
-def _log_prepared(doc: dict[str, Any], data: bytes, name: str, ctype: str, ocr: Optional[OcrReader], *, cached: bool, ms: float,
-                  timings: dict[str, float]) -> None:
+def _log_prepared(doc: dict[str, Any], data: bytes, name: str, ctype: str, ocr: Optional[OcrReader], *, tenant: str, found: str,
+                  ms: float, timings: dict[str, float]) -> None:
     """One line per file read for a run: how big it is, whether the cache had it, and where the time went. No file name and no
     content (customer data): the file is known by the start of its content hash and its extension."""
-    try:
-        from app.agent_builder.files import current_run_files
-
-        tenant_id = getattr(current_run_files.get(), "tenant_id", None)
-    except ImportError:  # the reader also runs without the web stack (scripts): the line then has no tenant
-        tenant_id = None
     extra: dict[str, Any] = {
-        "tenant_id": tenant_id, "content_hash": str(doc.get("content_hash") or "").split(":")[-1][:12],
+        "tenant_id": tenant or None, "content_hash": str(doc.get("content_hash") or "").split(":")[-1][:12],
         "file_ext": os.path.splitext(name)[1].lower() or ctype or "unknown", "bytes": len(data), "kind": doc.get("kind"),
         "status": doc.get("status"), "reason": doc.get("reason"), "pages": len(doc.get("pages") or []),
-        "ocr_pages": len(doc.get("ocr_pages") or []), "ocr": ocr is not None, "cache": "hit" if cached else "miss",
+        "ocr_pages": len(doc.get("ocr_pages") or []), "ocr": ocr is not None, "cache": found,
         "total_ms": round(ms, 1)}
     for step in ("text", "fields", "tables", "ocr"):
         if f"{step}_ms" in timings:
