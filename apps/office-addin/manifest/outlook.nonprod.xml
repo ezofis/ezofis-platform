@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  EZOFIS for Outlook - NON-PROD (dev.ezofis.com) manifest.
+  The task pane is served by the EZOFIS app at https://dev.ezofis.com/office-addin/ (see README, "Going live").
+  A Microsoft 365 admin deploys this file: admin.microsoft.com > Settings > Integrated apps > Upload custom apps.
+  Each environment has its own add-in Id, so the dev, test and live add-ins can be installed side by side.
+-->
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
+           xmlns:mailappor="http://schemas.microsoft.com/office/mailappversionoverrides/1.0"
+           xsi:type="MailApp">
+  <Id>24c27dc3-549c-49a5-af91-0649aac91833</Id>
+  <Version>0.1.0.0</Version>
+  <ProviderName>EZOFIS</ProviderName>
+  <DefaultLocale>en-US</DefaultLocale>
+  <DisplayName DefaultValue="EZOFIS (test)"/>
+  <Description DefaultValue="Save emails to EZOFIS, raise workflow requests and ask EZOFIS AI, right inside Outlook."/>
+  <IconUrl DefaultValue="https://dev.ezofis.com/office-addin/assets/icon-64.png"/>
+  <HighResolutionIconUrl DefaultValue="https://dev.ezofis.com/office-addin/assets/icon-128.png"/>
+  <SupportUrl DefaultValue="https://www.ezofis.com"/>
+  <AppDomains>
+    <AppDomain>https://dev.ezofis.com</AppDomain>
+  </AppDomains>
+  <Hosts>
+    <Host Name="Mailbox"/>
+  </Hosts>
+  <Requirements>
+    <Sets>
+      <Set Name="Mailbox" MinVersion="1.5"/>
+    </Sets>
+  </Requirements>
+  <FormSettings>
+    <Form xsi:type="ItemRead">
+      <DesktopSettings>
+        <SourceLocation DefaultValue="https://dev.ezofis.com/office-addin/index.html"/>
+        <RequestedHeight>250</RequestedHeight>
+      </DesktopSettings>
+    </Form>
+  </FormSettings>
+  <Permissions>ReadItem</Permissions>
+  <Rule xsi:type="RuleCollection" Mode="Or">
+    <Rule xsi:type="ItemIs" ItemType="Message" FormType="Read"/>
+  </Rule>
+  <DisableEntityHighlighting>false</DisableEntityHighlighting>
+
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/mailappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <VersionOverrides xmlns="http://schemas.microsoft.com/office/mailappversionoverrides/1.1" xsi:type="VersionOverridesV1_1">
+      <Requirements>
+        <bt:Sets DefaultMinVersion="1.5">
+          <bt:Set Name="Mailbox"/>
+        </bt:Sets>
+      </Requirements>
+      <Hosts>
+        <Host xsi:type="MailHost">
+          <DesktopFormFactor>
+            <!-- One EZOFIS button. It opens Ask AI, or Save email when an email is selected; Ask AI,
+                 Find and Save email are the panel's tabs. Classic Outlook shows it on an EZOFIS tab; Outlook on the web and new Outlook
+                 under Apps (one click, no menu), or pinned to the toolbar. -->
+            <ExtensionPoint xsi:type="MessageReadCommandSurface">
+              <CustomTab id="ezofis.tab">
+                <Group id="ezofisReadGroup">
+                  <Label resid="Group.Label"/>
+                  <Control xsi:type="Button" id="ezofis.open">
+                    <Label resid="Btn.open.Label"/>
+                    <Supertip>
+                      <Title resid="Btn.open.Label"/>
+                      <Description resid="Btn.open.Tip"/>
+                    </Supertip>
+                    <Icon>
+                      <bt:Image size="16" resid="Icon.16"/>
+                      <bt:Image size="32" resid="Icon.32"/>
+                      <bt:Image size="80" resid="Icon.80"/>
+                    </Icon>
+                    <Action xsi:type="ShowTaskpane">
+                      <SourceLocation resid="Taskpane.Url"/>
+                      <SupportsPinning>true</SupportsPinning>
+                      <!-- A pinned pane stays open with no email selected (Mailbox 1.13: Outlook on the web, new Outlook,
+                           recent classic Outlook on Windows); older clients ignore it. -->
+                      <SupportsNoItemContext>true</SupportsNoItemContext>
+                    </Action>
+                  </Control>
+                </Group>
+                <Label resid="Tab.Label"/>
+              </CustomTab>
+            </ExtensionPoint>
+          </DesktopFormFactor>
+        </Host>
+      </Hosts>
+      <Resources>
+        <bt:Images>
+          <bt:Image id="Icon.16" DefaultValue="https://dev.ezofis.com/office-addin/assets/icon-16.png"/>
+          <bt:Image id="Icon.32" DefaultValue="https://dev.ezofis.com/office-addin/assets/icon-32.png"/>
+          <bt:Image id="Icon.80" DefaultValue="https://dev.ezofis.com/office-addin/assets/icon-80.png"/>
+        </bt:Images>
+        <bt:Urls>
+          <bt:Url id="Taskpane.Url" DefaultValue="https://dev.ezofis.com/office-addin/index.html"/>
+        </bt:Urls>
+        <bt:ShortStrings>
+          <bt:String id="Tab.Label" DefaultValue="EZOFIS"/>
+          <bt:String id="Group.Label" DefaultValue="EZOFIS"/>
+          <bt:String id="Btn.open.Label" DefaultValue="EZOFIS"/>
+        </bt:ShortStrings>
+        <bt:LongStrings>
+          <bt:String id="Btn.open.Tip" DefaultValue="Open EZOFIS: ask AI, find a document, save this email."/>
+        </bt:LongStrings>
+      </Resources>
+    </VersionOverrides>
+  </VersionOverrides>
+</OfficeApp>

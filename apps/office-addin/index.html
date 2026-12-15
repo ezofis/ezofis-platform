@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>EZOFIS</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <style>
+      /* Shown from the first moment, before Office.js and the add-in load; React replaces it. */
+      .boot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; height: 100vh; margin: 0; font-family: Poppins, 'Segoe UI', sans-serif; font-size: 13px; color: #5f6577; }
+      .boot-spin { width: 30px; height: 30px; border: 3px solid #e2dbfd; border-top-color: #6b47ee; border-radius: 50%; animation: boot-sp 1s linear infinite; }
+      @keyframes boot-sp { to { transform: rotate(360deg); } }
+    </style>
+  </head>
+  <body>
+    <div id="root"><div class="boot" role="status"><span class="boot-spin"></span>Opening EZOFIS…</div></div>
+    <!-- Office.js must load from Microsoft's CDN; it is not bundled. After #root, so the loader shows while it downloads. -->
+    <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+    <script type="module" src="/src/app/main.tsx"></script>
+  </body>
+</html>
