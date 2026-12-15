@@ -130,7 +130,8 @@ public sealed class AgentRunClient : IAgentRunClient
 
         using var message = Build(HttpMethod.Post, "agent-runs", request.CorrelationId);
         message.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
-        var (status, text) = await SendAsync(message, cancellationToken);
+        // The agents service reads the run's files before it answers, so the start call gets its own, longer limit.
+        var (status, text) = await SendAsync(message, cancellationToken, _options.StartTimeoutSeconds);
         if (status is < 200 or >= 300)
             throw Failure(status, text);
 
@@ -295,10 +296,10 @@ public sealed class AgentRunClient : IAgentRunClient
         return message;
     }
 
-    private async Task<(int Status, string Body)> SendAsync(HttpRequestMessage message, CancellationToken cancellationToken)
+    private async Task<(int Status, string Body)> SendAsync(HttpRequestMessage message, CancellationToken cancellationToken, int? timeoutSeconds = null)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(_options.HttpTimeoutSeconds, 1, 300)));
+        timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds ?? _options.HttpTimeoutSeconds, 1, 300)));
         try
         {
             using var response = await _http.SendAsync(message, timeout.Token);
