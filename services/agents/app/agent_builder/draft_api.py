@@ -575,6 +575,19 @@ async def draft_put_section(tenant_id: str, slug: str, section: str, request: Re
     return await commit_candidate(repo, agent, candidate, section=section, expected=expected, note=note, actor=actor, tenant_id=tenant_id, slug=slug)
 
 
+def _checks_that_do_not_compile(definition: dict[str, Any]) -> list[str]:
+    """One line per check that cannot run against the definition's own output, such as one naming a field the output does not have."""
+    from app.agent_builder.definition import definition_from_dict
+    from app.agent_builder.validators.adapter import CelValidator
+    from app.agent_builder.validators.runner import ValidatorCompileError
+
+    try:
+        CelValidator(definition_from_dict(definition))
+    except ValidatorCompileError as exc:
+        return [f"{i.validator_id}: {i.issue.message}" for i in exc.issues]
+    return []
+
+
 async def apply_starter_update(repo: Any, agent: dict[str, Any], head: dict[str, Any], value: Any, *, expected: str, actor: Actor,
                                tenant_id: str, slug: str) -> dict[str, Any]:
     """Take EZOFIS's newer starter agent into a DRAFT (never published here). ``value.take`` names the conflicts where EZOFIS's value wins."""
@@ -593,6 +606,10 @@ async def apply_starter_update(repo: Any, agent: dict[str, Any], head: dict[str,
     except DefinitionError as exc:
         raise _refuse(422, "invalid", issues=[_issue(i.path, observability.clip(i.message, 300)) for i in exc.issues][:30]) from None
     candidate.pop("version", None)
+    broken = _checks_that_do_not_compile(candidate)
+    if broken and not _checks_that_do_not_compile(head["definition"]):
+        raise _refuse(422, "invalid", issues=[_issue("starter_update", observability.clip(f"The update would leave a check that cannot run: {m}", 300))
+                                              for m in broken][:30])
     try:
         result = await DraftRepository(repo).save(str(agent["id"]), candidate, expected_etag=expected, actor=actor.id, actor_role=actor.role,
                                                   section="starter_update", note="Starter update", publish=False)
@@ -600,7 +617,7 @@ async def apply_starter_update(repo: Any, agent: dict[str, Any], head: dict[str,
         raise _refuse(409, "stale_etag", current_etag=exc.current, detail="The agent was changed by someone else since you opened it. Reload to see their change.") from None
     version = result["version"]
     if result["outcome"] != "unchanged":
-        await starter_updates.record_taken(repo, str(agent["id"]), version["number"], actor=actor.id, actor_role=actor.role,
+        await starter_updates.record_taken(repo, str(agent["id"]), version, actor=actor.id, actor_role=actor.role,
                                            shipped=await starter_updates.shipped_for(repo, agent))
     logger.info("agent_starter_update_taken", extra={"tenant_id": tenant_id, "agent": slug, "agent_version": version["number"], "actor": actor.id})
     agent = await repo.get_agent(str(agent["id"]))
