@@ -169,7 +169,7 @@ export default function AuditMonitoring({ onBack }: AuditUserProps) {
       <section className='flex min-h-0 flex-1 flex-col overflow-hidden'>
         <SettingsPageHeader
           description={t`Track user activity, configuration changes, and security events across the platform.`}
-          title={t`Audit & Monitoring`}
+          title={t`Audit & Logs`}
           onBack={onBack}
         />
         <div className='flex min-h-0 flex-1 flex-col gap-4 overflow-hidden px-4 py-4'>

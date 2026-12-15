@@ -1,6 +1,8 @@
 import { useLingui } from '@lingui/react/macro'
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import {
+  Activity,
   BadgeDollarSign,
   Bot,
   ChevronRight,
@@ -23,6 +25,7 @@ import {
   Users,
 } from 'lucide-react'
 import React, { useEffect, useMemo, useState } from 'react'
+import { getAuditStatus } from '@/api/v6/auditLogs'
 import { refreshUserSession } from '@/api/v6/auth'
 import { PLAYGROUND_URL } from '@/components/playground/ApiPlayground'
 import SandboxSettings from '@/features/sandbox/SandboxSettings'
@@ -118,6 +121,7 @@ const PLATFORM_SETTINGS_KEYS = [
   'playground',
   'mcp',
   'audit-monitoring',
+  'monitoring',
 ]
 
 /** Its own section: where you test (Sandbox) and what you pay for (License & Subscription). */
@@ -404,6 +408,14 @@ function SettingsLanding({
   const openUpgrade = useSandboxStore((state) => state.openUpgrade)
   const agentsModule = useAgentsModule()
   const showAgentBuilder = agentsModule.visible && agentsModule.can('view')
+  // Monitoring has its own card once Audit & Logs (the customer's log database) is on, as on the Dashboard.
+  const auditStatus = useQuery({
+    enabled: isAdmin,
+    queryFn: getAuditStatus,
+    queryKey: ['audit-logs', 'status'],
+    staleTime: 5 * 60 * 1000,
+  })
+  const showMonitoring = isAdmin && Boolean(auditStatus.data?.enabled)
 
   useEffect(() => {
     void refreshUserSession()
@@ -536,10 +548,17 @@ function SettingsLanding({
         title: t`MCP (coding assistants)`,
       },
       {
-        description: t`View activity logs, security events, and configuration change history.`,
+        description: t`Every action by people, AI agents and the system: who did what, when, and what changed.`,
         icon: ClipboardList,
         key: 'audit-monitoring',
-        title: t`Audit & Monitoring`,
+        title: t`Audit & Logs`,
+      },
+      {
+        description: t`How the platform and AI agents are running: failures, speed, connected systems, sign-ins and alerts.`,
+        href: '/monitoring',
+        icon: Activity,
+        key: 'monitoring',
+        title: t`Monitoring`,
       },
     ]
     return items.filter((item) => {
@@ -551,6 +570,7 @@ function SettingsLanding({
         )
       // Only where the Agents module is on and the person can see agents.
       if (item.key === 'agent-builder' && !showAgentBuilder) return false
+      if (item.key === 'monitoring' && !showMonitoring) return false
       // The Sandbox card is not shown in Plan & Billing (the sandbox is reached from the top bar).
       if (item.key === 'sandbox') return false
       // License & Subscription belongs to the App: hidden inside a sandbox.
@@ -584,6 +604,7 @@ function SettingsLanding({
     sandboxStatus,
     sessionPermissions,
     showAgentBuilder,
+    showMonitoring,
     t,
   ])
 

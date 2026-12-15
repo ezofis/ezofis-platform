@@ -10,7 +10,7 @@ import McpSection from './McpSection'
 import useMcpLabels from './useMcpLabels'
 
 interface Props {
-  /** Opens Audit & Monitoring, where every change is logged. */
+  /** Opens Audit & Logs, where every change is logged. */
   onOpenAudit?: () => void
 }
 
@@ -42,7 +42,7 @@ export default function McpActivity({ onOpenAudit }: Props) {
           {onOpenAudit ? (
             <Button
               color='gray'
-              label={t`Open Audit & Monitoring`}
+              label={t`Open Audit & Logs`}
               size='xs'
               variant='outline'
               onClick={onOpenAudit}
