@@ -4,7 +4,6 @@ import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Option } from '@/types/option'
-import { getV6ApiBaseUrl } from '@/api/axios'
 import connectorApi, { type OAuthProviderCode } from '@/api/connector'
 import {
   type DataTableProvider,
@@ -32,6 +31,7 @@ import {
 import cn from '@/utils/cn'
 import {
   emptySource,
+  INFO_HINT_CLASSNAMES,
   isByHandSource,
   PROVIDER_ICONS,
   SOURCE_META,
@@ -275,7 +275,10 @@ export default function SourcePicker({
       : []),
     // Only sources tables can read today; "Coming soon" types are not listed.
     ...(providersQuery.data || [])
-      .filter((p) => p.available)
+      // Dropbox is hidden until it is switched on; a table already on it still shows it.
+      .filter(
+        (p) => p.available && (p.code !== 'DROPBOX' || source.type === p.code),
+      )
       .map((p) => ({
         available: p.available,
         code: p.code,
@@ -289,6 +292,10 @@ export default function SourcePicker({
         name: p.name,
       })),
   ]
+  // Manual first, then QuickBooks; the rest keep their order.
+  const rank = (code: string) =>
+    code === 'MANUAL' ? 0 : code === 'QUICKBOOKS' ? 1 : 2
+  cards.sort((a, b) => rank(a.code) - rank(b.code))
 
   return (
     <div className='flex flex-col gap-5'>
@@ -399,6 +406,7 @@ export default function SourcePicker({
           {sheetsByLink ? null : (
             <div>
               <InputSelect
+                classNames={INFO_HINT_CLASSNAMES}
                 label={t`Connection`}
                 loading={connectorsQuery.isLoading}
                 options={connectorOptions}
@@ -532,16 +540,11 @@ export default function SourcePicker({
         </div>
       ) : null}
 
-      {showSchedule &&
-      source.type === 'QUICKBOOKS' &&
-      syncOptionId(source) === 'NEW' ? (
-        <WebhookUrl />
-      ) : null}
-
       {source.type === 'GOOGLE_SHEETS' &&
       (sheetsByLink || source.connectorId) &&
       !upload?.selected ? (
         <InputText
+          classNames={INFO_HINT_CLASSNAMES}
           label={t`Google Sheet link`}
           placeholder='https://docs.google.com/spreadsheets/d/…'
           value={source.filePath || ''}
@@ -710,7 +713,7 @@ function FilePicker({
         </div>
       </div>
       {showErrors && !filePath ? (
-        <p className='text-12 text-red-11'>
+        <p className='text-12 text-blue-11'>
           {t`Choose the Excel or CSV file to read from.`}
         </p>
       ) : null}
@@ -724,46 +727,5 @@ function FilePicker({
         />
       ) : null}
     </div>
-  )
-}
-
-/**
- * QuickBooks "When new records are added": the URL to paste into the Intuit app's Webhooks tab, so
- * QuickBooks tells us about new and changed records right away (the 5-minute check stays as a backup).
- */
-function WebhookUrl() {
-  const { t } = useLingui()
-  const url = new URL(
-    `${getV6ApiBaseUrl().replace(/\/$/, '')}/data-tables/webhooks/quickbooks`,
-    window.location.origin,
-  ).href
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url)
-      showToast({ message: t`Webhook URL copied`, variant: 'success' })
-    } catch {
-      showToast({ message: t`Could not copy the URL`, variant: 'error' })
-    }
-  }
-  return (
-    <InputText
-      description={t`Paste it in your Intuit developer app under Webhooks, so new QuickBooks records arrive right away.`}
-      label={t`Webhook URL`}
-      rightSectionPointerEvents='auto'
-      value={url}
-      readOnly
-      rightSection={
-        <IconButton
-          ariaLabel={t`Copy webhook URL`}
-          color='gray'
-          icon='lucide:copy'
-          size='sm'
-          tooltip={t`Copy`}
-          variant='ghost'
-          onClick={() => void copy()}
-        />
-      }
-      onChange={() => {}}
-    />
   )
 }

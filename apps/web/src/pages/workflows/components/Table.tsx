@@ -30,6 +30,7 @@ import Tooltip from '@/components/base/Tooltip'
 import useAskAiActionStore from '@/components/common/ask-ai/stores/useAskAiActionStore'
 import CustomFilter from '@/components/common/CustomFilter'
 import FormStatusBadge from '@/components/common/FormStatusBadge'
+import NewBuilderMenu from '@/components/common/NewBuilderMenu'
 import ApSetupButton from '@/features/sandbox/ApSetupButton'
 import { useApSetupOffer } from '@/features/sandbox/firstSetupActions'
 import PushToAppMenuItem from '@/features/sandbox/PushToAppMenuItem'
@@ -55,9 +56,10 @@ const idKey = (id: unknown) =>
 
 interface TableProps {
   onCreate?: () => void
+  onManualCreate?: () => void
 }
 
-const Table = ({ onCreate }: TableProps) => {
+const Table = ({ onCreate, onManualCreate }: TableProps) => {
   const { t } = useLingui()
   // Trial ended (view only): New Workflow shows, disabled.
   const viewOnly = useIsViewOnly()
@@ -589,7 +591,6 @@ const Table = ({ onCreate }: TableProps) => {
         customSearchComponent={<TableSearch table={table as any} />}
         searchPlaceholder={t`Search workflows...`}
         searchQuery=''
-        trailingActions={offerAp ? <ApSetupButton size='md' /> : undefined}
         actionButtons={[
           {
             color: 'gray',
@@ -602,16 +603,6 @@ const Table = ({ onCreate }: TableProps) => {
             onClick: () => refetch(),
           },
         ]}
-        addButton={
-          onCreate
-            ? {
-                disabled: viewOnly,
-                icon: 'lucide:plus',
-                tooltip: t`New Workflow`,
-                onClick: onCreate,
-              }
-            : undefined
-        }
         filters={[
           {
             id: 'name',
@@ -654,6 +645,39 @@ const Table = ({ onCreate }: TableProps) => {
         showReset={
           Object.keys(activeFilters).some((k) => activeFilters[k]) ||
           !!searchState?.value
+        }
+        trailingActions={
+          <>
+            {offerAp ? <ApSetupButton size='md' /> : null}
+            {onCreate && onManualCreate ? (
+              viewOnly ? (
+                <IconButton
+                  ariaLabel={t`New Workflow`}
+                  color='primary'
+                  icon='lucide:plus'
+                  size='md'
+                  variant='solid'
+                  data-view-only
+                  disabled
+                />
+              ) : (
+                <NewBuilderMenu
+                  target={
+                    <IconButton
+                      ariaLabel={t`New Workflow`}
+                      color='primary'
+                      icon='lucide:plus'
+                      size='md'
+                      tooltip={t`New Workflow`}
+                      variant='solid'
+                    />
+                  }
+                  onAi={onCreate}
+                  onManual={onManualCreate}
+                />
+              )
+            ) : null}
+          </>
         }
         onFilterChange={(id, value) => {
           setActiveFilters((prev) => ({ ...prev, [id]: value }))

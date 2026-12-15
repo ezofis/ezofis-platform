@@ -14,10 +14,10 @@ import {
   type V6UserListItem,
 } from '@/api/v6/user'
 import Alert from '@/components/base/Alert'
-import InfoCard from '@/components/base/InfoCard'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import Divider from '@/components/base/Divider'
+import HelpHint from '@/components/base/HelpHint'
 import Icon from '@/components/base/icon/Icon'
 import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
 import Skeleton from '@/components/base/Skeleton'
@@ -822,11 +822,11 @@ export default function FolderSecurityPolicyWizard({
                       key={group.id}
                     >
                       <button
+                        type='button'
                         className={cn(
                           'flex w-full cursor-pointer items-center justify-between gap-3 bg-surface px-4 py-3 text-left transition-colors duration-200 hover:bg-primary-5',
                           isOpen && 'border-b border-[var(--border-default)]',
                         )}
-                        type='button'
                         onClick={() =>
                           setOpenPermissionGroups((prev) => ({
                             ...prev,
@@ -855,15 +855,15 @@ export default function FolderSecurityPolicyWizard({
                             {enabledCount}/{rows.length}
                           </span>
                           <span
-                            aria-hidden
                             className='flex size-8 items-center justify-center rounded-md text-gray-11 transition duration-200 hover:bg-gray-3 hover:text-gray-12 hover:shadow-sm'
+                            aria-hidden
                           >
                             <Icon
+                              name='tabler:chevron-down'
                               className={cn(
                                 'size-4 transition-transform duration-200',
                                 isOpen ? 'rotate-0' : '-rotate-90',
                               )}
-                              name='tabler:chevron-down'
                             />
                           </span>
                         </div>
@@ -894,7 +894,9 @@ export default function FolderSecurityPolicyWizard({
                                       type='button'
                                       className={cn(
                                         'relative inline-flex h-5 w-9 rounded-full align-middle shadow-2xs transition',
-                                        p.enabled ? 'bg-primary-9' : 'bg-gray-4',
+                                        p.enabled
+                                          ? 'bg-primary-9'
+                                          : 'bg-gray-4',
                                       )}
                                       onClick={() => togglePermission(p.id)}
                                     >
@@ -1077,12 +1079,13 @@ export default function FolderSecurityPolicyWizard({
           ref={scrollContainerRef}
         >
           <div className='mx-auto w-full max-w-3xl px-6 py-5 pb-10 md:px-8 lg:px-10'>
-            <InfoCard
-              className='mb-5'
-              description={i18n._(FOLDER_SECURITY_POLICY_GUIDES[step].description)}
+            <HelpHint
               key={step}
+              placement='step'
               title={i18n._(FOLDER_SECURITY_POLICY_GUIDES[step].title)}
-              showVideo
+              description={i18n._(
+                FOLDER_SECURITY_POLICY_GUIDES[step].description,
+              )}
             />
             {renderStepContent()}
 
@@ -1120,11 +1123,7 @@ export default function FolderSecurityPolicyWizard({
                   size='sm'
                   suffixIcon='tabler:arrow-right'
                   onClick={() => {
-                    if (
-                      step === 0 &&
-                      !ensurePrincipalSelection()
-                    )
-                      return
+                    if (step === 0 && !ensurePrincipalSelection()) return
                     goToStep((step + 1) as Step)
                   }}
                 />

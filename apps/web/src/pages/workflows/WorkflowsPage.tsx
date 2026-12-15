@@ -17,6 +17,14 @@ const WorkflowsPage = () => {
     setShowAiBuilder(true)
   }
 
+  const handleManualCreate = () => {
+    useWorkflowStore.getState().resetWorkflow()
+    void navigate({
+      params: { workflowId: 'new' },
+      to: '/workflow-builder/$workflowId',
+    })
+  }
+
   if (showAiBuilder) {
     return (
       <AiWorkflowBuilder
@@ -42,13 +50,7 @@ const WorkflowsPage = () => {
           })
         }}
         onBack={() => setShowAiBuilder(false)}
-        onManualCreate={() => {
-          useWorkflowStore.getState().resetWorkflow()
-          void navigate({
-            params: { workflowId: 'new' },
-            to: '/workflow-builder/$workflowId',
-          })
-        }}
+        onManualCreate={handleManualCreate}
       />
     )
   }
@@ -57,7 +59,7 @@ const WorkflowsPage = () => {
     <div className='flex h-full min-h-0 flex-col'>
       <div className='flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-muted/50 p-4'>
         <ModuleTemplatesView module='workflows'>
-          <Table onCreate={handleCreate} />
+          <Table onCreate={handleCreate} onManualCreate={handleManualCreate} />
         </ModuleTemplatesView>
       </div>
     </div>

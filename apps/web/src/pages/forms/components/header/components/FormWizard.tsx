@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import Button from '@/components/base/button/Button'
-import InfoCard from '@/components/base/InfoCard'
+import HelpHint from '@/components/base/HelpHint'
 import Modal from '@/components/base/Modal'
 import OverlayContent from '@/components/base/overlay/OverlayContent'
 import OverlayHeader from '@/components/base/overlay/OverlayHeader'
@@ -27,11 +27,12 @@ const FormWizard = () => {
         <OverlayContent hasHeader>
           <div className='mx-auto flex min-h-full max-w-3xl flex-col gap-4 p-10'>
             {FORM_WIZARD_GUIDES[step] ? (
-              <InfoCard
+              <HelpHint
+                className='-mb-4'
                 description={i18n._(FORM_WIZARD_GUIDES[step].description)}
                 key={step}
                 title={i18n._(FORM_WIZARD_GUIDES[step].title)}
-                showVideo
+                inline
               />
             ) : null}
             <div className='flex flex-1 items-center justify-center'>

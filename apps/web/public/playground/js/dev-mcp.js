@@ -8,6 +8,7 @@
     /** The pilot server of dev.ezofis.com (docs/development/MCP.md). */
     const NONPROD_URL = 'https://mcp-nonprod.ezofis.com/mcp';
     const KEY_ENV = 'EZOFIS_MCP_KEY';
+    const SERVER_CACHE_KEY = 'pgMcpServer';
 
     const TOOLS = [
         { id: 'claude-code', name: 'Claude Code', kind: 'Terminal agent', mark: 'CC', oauth: true, where: 'Run this in your project folder, then type /mcp.' },
@@ -42,7 +43,7 @@
         const url = (info && info.mcpServerUrl) || metaUrl || byHost;
         // A developer running the MCP server on this machine (services/mcp, Mcp:PublicUrl = http://localhost:8100/mcp).
         const localServer = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\//i.test(url);
-        return {
+        const result = {
             url: url,
             // Locally without an MCP server the setup points at dev, where sign-in works; a local server takes keys only
             // unless the local API has OAuth on.
@@ -50,6 +51,17 @@
             local: isLocal,
             localServer: localServer
         };
+        try { sessionStorage.setItem(SERVER_CACHE_KEY, JSON.stringify(result)); } catch (e) { /* storage blocked */ }
+        return result;
+    }
+
+    /** The last server() answer in this tab, to draw the setup at once on the next page (or null). */
+    function cachedServer() {
+        try {
+            return JSON.parse(sessionStorage.getItem(SERVER_CACHE_KEY) || 'null');
+        } catch (e) {
+            return null;
+        }
     }
 
     function tool(id) {
@@ -103,5 +115,5 @@
         }
     }
 
-    window.DevMcp = { server: server, isLocal: isLocal, SERVER_URL: SERVER_URL, KEY_ENV: KEY_ENV, TOOLS: TOOLS, tool: tool, snippet: snippet, envSnippet: envSnippet, signInUrl: signInUrl };
+    window.DevMcp = { server: server, cachedServer: cachedServer, isLocal: isLocal, SERVER_URL: SERVER_URL, KEY_ENV: KEY_ENV, TOOLS: TOOLS, tool: tool, snippet: snippet, envSnippet: envSnippet, signInUrl: signInUrl };
 })();

@@ -10,7 +10,6 @@ import {
   type SlaFormUsage,
   slaFormUsageQueryOptions,
 } from '@/api/v6/workflowSla'
-import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import ConfirmDialog from '@/components/base/ConfirmDialog'
 import TableExport from '@/components/base/data-table/actions/TableExport'
@@ -21,9 +20,9 @@ import Icon from '@/components/base/icon/Icon'
 import Menu from '@/components/base/menu/Menu'
 import MenuItem from '@/components/base/menu/MenuItem'
 import showToast from '@/components/base/toast/showToast'
-import AiBrandIcon from '@/components/common/AiBrandIcon'
 import CustomFilter from '@/components/common/CustomFilter'
 import FormStatusBadge from '@/components/common/FormStatusBadge'
+import NewBuilderMenu from '@/components/common/NewBuilderMenu'
 import ModuleTemplatesView from '@/components/common/templates/ModuleTemplatesView'
 import PushToAppMenuItem from '@/features/sandbox/PushToAppMenuItem'
 import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
@@ -651,9 +650,7 @@ const FormsPage = () => {
       />
 
       <div className='flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-muted/50 p-4'>
-        <ModuleTemplatesView
-          module='forms'
-        >
+        <ModuleTemplatesView module='forms'>
           <CustomFilter
             activeFilters={activeFilters}
             customSearchComponent={<TableSearch table={table as any} />}
@@ -717,14 +714,32 @@ const FormsPage = () => {
             trailingActions={
               <div className='flex items-center gap-2'>
                 <TableExport table={table as any} />
-                <Button
-                  color='primary'
-                  data-view-only={viewOnly || undefined}
-                  disabled={viewOnly}
-                  icon='lucide:plus'
-                  label={t`New Form`}
-                  onClick={() => setShowAiBuilder(true)}
-                />
+                {viewOnly ? (
+                  <IconButton
+                    ariaLabel={t`New Form`}
+                    color='primary'
+                    icon='lucide:plus'
+                    size='md'
+                    variant='solid'
+                    data-view-only
+                    disabled
+                  />
+                ) : (
+                  <NewBuilderMenu
+                    target={
+                      <IconButton
+                        ariaLabel={t`New Form`}
+                        color='primary'
+                        icon='lucide:plus'
+                        size='md'
+                        tooltip={t`New Form`}
+                        variant='solid'
+                      />
+                    }
+                    onAi={() => setShowAiBuilder(true)}
+                    onManual={() => openFormBuilder()}
+                  />
+                )}
               </div>
             }
             onFilterChange={(id, value) => {

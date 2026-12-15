@@ -42,6 +42,25 @@ routes:
     include: false
     reason: The Dashboard › Monitoring page in one call (charts, tables, latest failures with names); not offered over MCP
       until reviewed with the Audit & Logs tools
+  # MonitoringAlertsController (Dashboard › Monitoring › Alerts)
+  - route: GET /api/audit/monitoring/alerts
+    include: false
+    reason: The Alerts tab (rules and fired alerts); not offered over MCP until reviewed with the Audit & Logs tools
+  - route: POST /api/audit/monitoring/alerts/{id}/acknowledge
+    include: false
+    reason: An admin taking ownership of an alert is a person's action in the app, not an assistant's
+  - route: POST /api/audit/monitoring/alert-rules
+    include: false
+    reason: Alert rules send email and post to Teams channels from the server; set up by an admin in the app only
+  - route: PUT /api/audit/monitoring/alert-rules/{id}
+    include: false
+    reason: Alert rules send email and post to Teams channels from the server; changed by an admin in the app only
+  - route: DELETE /api/audit/monitoring/alert-rules/{id}
+    include: false
+    reason: Removing an alert rule silences its alerts; an admin's decision in the app only
+  - route: POST /api/audit/monitoring/alert-rules/{id}/test
+    include: false
+    reason: Sends a test email / Teams message to the rule's recipients; app only
   # BillingCreditsController
   - route: POST /api/billing/credits/update
     include: false

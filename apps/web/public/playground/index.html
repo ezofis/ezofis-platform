@@ -8,12 +8,12 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/dev.css?v=20261209">
+    <link rel="stylesheet" href="css/dev.css?v=20261215">
 </head>
 <body>
-<header id="dvHeader"></header>
+<header id="dvHeader" class="dv-header"></header>
 <div class="dv-body">
-    <nav id="dvNav"></nav>
+    <nav id="dvNav" class="dv-nav" aria-label="Main"></nav>
     <main class="dv-main">
         <div class="page-head">
             <div>
@@ -44,11 +44,11 @@
     </main>
 </div>
 
-<script src="js/playground-base.js?v=20261209"></script>
-<script src="js/playground-common.js?v=20261209"></script>
-<script src="js/playground-session.js?v=20261209"></script>
-<script src="js/dev-shell.js?v=20261209"></script>
-<script src="js/dev-mcp.js?v=20261209"></script>
+<script src="js/playground-base.js?v=20261215"></script>
+<script src="js/playground-common.js?v=20261215"></script>
+<script src="js/playground-session.js?v=20261215"></script>
+<script src="js/dev-shell.js?v=20261215"></script>
+<script src="js/dev-mcp.js?v=20261215"></script>
 <script>
 (function () {
     const D = window.DevShell;
@@ -69,6 +69,8 @@
     let oauthOn = false;
     // MCP status of this organization (GET /api/playground/mcp); the server address shows only when ready.
     let mcpStatus = null;
+    // Until the status is known the Connect step says "Checking…" instead of a setup that may turn into "MCP is off".
+    let mcpKnown = false;
     let ran = null;
 
     D.mount('start');
@@ -106,7 +108,9 @@
         const tabs = M.TOOLS.map((t) => '<button type="button" class="tab" role="tab" data-tool="' + t.id + '" aria-selected="' + (t.id === tool) + '">' + esc(t.name) + '</button>').join('');
         const useKey = !oauthOn || !M.tool(tool).oauth;
         const mcpOff = mcpStatus && !mcpStatus.ready;
-        const connectBody = mcpOff
+        const connectBody = !mcpKnown
+            ? '<div class="card card-pad"><p class="small muted" style="margin:0">Checking MCP for this organization…</p></div>'
+            : mcpOff
             ? '<div class="card card-pad"><p class="small" style="margin:0 0 12px">AI tools can connect once MCP is switched on for this '
                 + (mcpStatus.environment === 'sandbox' ? 'Sandbox' : 'Live') + ' organization and your role may use it. The EZOFIS server address shows here then.</p>'
                 + '<div class="row"><a class="btn ghost" href="connect.html">See what is missing</a></div></div>'
@@ -231,17 +235,23 @@
         D.signedOut('signedOut', me.state, 'get started');
     } else {
         tool = connectState().tool || tool;
+        const mcpCall = D.cachedGet('/api/playground/mcp');
+        const knownServer = M.cachedServer();
+        if (knownServer && mcpCall.cached) {
+            mcpStatus = mcpCall.cached;
+            oauthOn = knownServer.signIn;
+            serverUrl = mcpStatus.serverUrl || knownServer.url;
+            mcpKnown = true;
+        }
         $('panel').hidden = false;
         render();
         load().catch((e) => {
             console.error('Playground: loading your progress failed', e);
             $('activity').innerHTML = '<tr><td class="empty">Your activity could not be loaded.</td></tr>';
         });
-        Promise.all([
-            M.server(),
-            PS.current().state === 'signed-in' ? PS.apiFetch('/api/playground/mcp').catch(() => null) : Promise.resolve(null)
-        ]).then(([s, res]) => {
-            mcpStatus = res && res.ok ? res.data : null;
+        Promise.all([M.server(), mcpCall.fresh]).then(([s, status]) => {
+            mcpStatus = status;
+            mcpKnown = true;
             oauthOn = s.signIn;
             serverUrl = (mcpStatus && mcpStatus.serverUrl) || s.url;
             render();

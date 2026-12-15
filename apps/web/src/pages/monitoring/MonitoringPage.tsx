@@ -31,6 +31,7 @@ import {
 import SettingsPageHeader from '@/pages/settings/components/SettingsPageHeader'
 import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
+import { AlertsSection } from './MonitoringAlerts'
 import { AreaLine, BarList, Panel, StackedBars, Tile } from './MonitoringCharts'
 import {
   agentHealth,
@@ -45,7 +46,13 @@ import {
 } from './monitoringFormat'
 
 export type MonitoringSection =
-  'overview' | 'agents' | 'failures' | 'performance' | 'systems' | 'activity'
+  | 'overview'
+  | 'agents'
+  | 'failures'
+  | 'performance'
+  | 'systems'
+  | 'activity'
+  | 'alerts'
 
 const REFRESH_MS = 5 * 60_000
 
@@ -101,6 +108,7 @@ export function Monitoring({ status }: { status: AuditStatus }) {
     { icon: 'lucide:gauge', id: 'performance', label: t`Performance` },
     { icon: 'lucide:plug', id: 'systems', label: t`Connected systems` },
     { icon: 'lucide:log-in', id: 'activity', label: t`Sign-ins & activity` },
+    { icon: 'lucide:bell', id: 'alerts', label: t`Alerts` },
   ]
 
   const agentOptions = useMemo(
@@ -124,7 +132,7 @@ export function Monitoring({ status }: { status: AuditStatus }) {
   return (
     <main className='flex h-full min-h-0 flex-col overflow-hidden bg-[var(--surface)]'>
       <SettingsPageHeader
-        title={t`Monitoring`}
+        title={t`Live Monitoring`}
         actions={
           <div className='flex items-center gap-2'>
             <Button
@@ -218,10 +226,15 @@ export function Monitoring({ status }: { status: AuditStatus }) {
           ))}
         </Tabs>
 
-        {snapshot.isLoading ? (
+        {section === 'alerts' ? (
+          <AlertsSection
+            agents={agentOptions.slice(1).map((o) => o.value)}
+            environment={environment}
+          />
+        ) : snapshot.isLoading ? (
           <div className='py-16 text-center text-13 text-gray-9'>{t`Loading…`}</div>
         ) : snapshot.isError || !data ? (
-          <div className='py-16 text-center text-13 text-red-11'>{t`Monitoring could not be loaded. Try again.`}</div>
+          <div className='py-16 text-center text-13 text-red-11'>{t`Live Monitoring could not be loaded. Try again.`}</div>
         ) : (
           <>
             {section === 'overview' ? (
@@ -229,6 +242,7 @@ export function Monitoring({ status }: { status: AuditStatus }) {
                 data={data}
                 runsAsTable={runsAsTable}
                 onAgent={(name) => setAgent(name)}
+                onAlerts={() => setSection('alerts')}
                 onRunsAsTable={setRunsAsTable}
               />
             ) : null}
@@ -273,9 +287,9 @@ export default function MonitoringPage() {
     return (
       <div className='flex justify-center px-4 py-16'>
         <EmptyState
-          description={t`Monitoring reads the customer's log database. It starts once Audit & Logs is on for this account.`}
+          description={t`Live Monitoring reads the customer's log database. It starts once Audit & Logs is on for this account.`}
           icon='lucide:activity'
-          title={t`Monitoring is not on yet`}
+          title={t`Live Monitoring is not on yet`}
         />
       </div>
     )
@@ -534,11 +548,13 @@ function Overview({
   data,
   runsAsTable,
   onAgent,
+  onAlerts,
   onRunsAsTable,
 }: {
   data: MonitoringSnapshot
   runsAsTable: boolean
   onAgent: (name: string) => void
+  onAlerts: () => void
   onRunsAsTable: (v: boolean) => void
 }) {
   const { t } = useLingui()
@@ -590,13 +606,30 @@ function Overview({
           value={formatCredits(n.credits)}
           riseIsBad
         />
-        <Tile
-          change={change(n.events, p.events)}
-          icon='lucide:list'
-          label={t`Events recorded`}
-          spark={series.map((s) => s.events)}
-          value={n.events.toLocaleString()}
-        />
+        {data.openAlerts != null ? (
+          <button
+            aria-label={t`Open alerts: go to Alerts`}
+            className='rounded-[10px] text-left focus-visible:outline-2 focus-visible:outline-primary-8'
+            type='button'
+            onClick={onAlerts}
+          >
+            <Tile
+              hint={t`See Alerts`}
+              icon='lucide:bell'
+              label={t`Open alerts`}
+              tone={data.openAlerts > 0 ? 'bad' : 'default'}
+              value={data.openAlerts.toLocaleString()}
+            />
+          </button>
+        ) : (
+          <Tile
+            change={change(n.events, p.events)}
+            icon='lucide:list'
+            label={t`Events recorded`}
+            spark={series.map((s) => s.events)}
+            value={n.events.toLocaleString()}
+          />
+        )}
       </div>
 
       <Panel

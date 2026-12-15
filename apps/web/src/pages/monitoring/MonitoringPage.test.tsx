@@ -4,9 +4,20 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AuditStatus } from '@/api/v6/auditLogs'
-import type { MonitoringSnapshot } from '@/api/v6/monitoring'
+import type {
+  AlertRule,
+  MonitoringAlertsView,
+  MonitoringSnapshot,
+} from '@/api/v6/monitoring'
 import { renderWithProviders } from '@/test-utils/renderWithProviders'
-import { agentHealth, change, percent, systemHealth } from './monitoringFormat'
+import { AlertsSection } from './MonitoringAlerts'
+import {
+  agentHealth,
+  change,
+  formatAlertValue,
+  percent,
+  systemHealth,
+} from './monitoringFormat'
 import { Monitoring } from './MonitoringPage'
 
 const RUN_ID = '00000000-0000-4000-8000-0000000000aa'
@@ -63,6 +74,7 @@ const snapshot: MonitoringSnapshot = {
       title: 'AP Agent failed on INV-1: SAP timeout',
     },
   ],
+  openAlerts: null,
   previous: {
     avgMs: null,
     credits: 10,
@@ -114,7 +126,12 @@ const snapshot: MonitoringSnapshot = {
 }
 
 const api = vi.hoisted(() => ({
+  acknowledgeAlert: vi.fn(async () => undefined),
+  deleteAlertRule: vi.fn(async () => undefined),
+  saveAlertRule: vi.fn(async () => ({})),
+  testAlertRule: vi.fn(async () => []),
   getMonitoring: vi.fn(),
+  getMonitoringAlerts: vi.fn(),
 }))
 vi.mock('@/api/v6/monitoring', () => ({ ...api }))
 
@@ -257,7 +274,9 @@ describe('Monitoring', () => {
     api.getMonitoring.mockRejectedValue(new Error('503'))
     renderWithProviders(<Monitoring status={status} />)
     expect(
-      await screen.findByText('Monitoring could not be loaded. Try again.'),
+      await screen.findByText(
+        'Live Monitoring could not be loaded. Try again.',
+      ),
     ).toBeTruthy()
   })
 })
@@ -280,5 +299,145 @@ describe('monitoringFormat', () => {
     expect(percent(1, 0)).toBe('-')
     expect(change(17, 10)).toBe(70)
     expect(change(5, 0)).toBeNull()
+  })
+})
+
+const rule: AlertRule = {
+  agent: 'AP Agent',
+  createdAt: '2026-12-15T09:00:00Z',
+  createdBy: 'admin@acme.com',
+  enabled: true,
+  environment: 'app',
+  hasTeamsWebhook: true,
+  id: 'r1',
+  metric: 'failed_runs',
+  name: 'AP failing',
+  notifyEmails: ['ops@acme.com'],
+  severity: 'critical',
+  threshold: 5,
+  updatedAt: '2026-12-15T09:00:00Z',
+  windowMinutes: 60,
+}
+
+const alertsView: MonitoringAlertsView = {
+  alerts: [
+    {
+      acknowledgedAt: null,
+      acknowledgedBy: null,
+      agent: 'AP Agent',
+      environment: 'app',
+      firedAt: '2026-12-15T10:40:00Z',
+      id: 'a1',
+      metric: 'failed_runs',
+      notified: [
+        { channel: 'email', ok: true, to: 'ops@acme.com' },
+        { channel: 'teams', ok: false, to: 'Teams channel' },
+      ],
+      resolvedAt: null,
+      ruleId: 'r1',
+      ruleName: 'AP failing',
+      severity: 'critical',
+      state: 'open',
+      threshold: 5,
+      value: 7,
+      windowMinutes: 60,
+    },
+  ],
+  environment: 'app',
+  ready: true,
+  rules: [rule],
+}
+
+describe('Monitoring alerts', () => {
+  it('shows open alerts on the overview and acknowledges one', async () => {
+    api.getMonitoring.mockResolvedValue({ ...snapshot, openAlerts: 1 })
+    api.getMonitoringAlerts.mockResolvedValue(alertsView)
+    renderWithProviders(<Monitoring status={status} />)
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Open alerts: go to Alerts' }),
+    )
+    expect(
+      await screen.findByText('Failed runs: 7 in 1 hour (alert at 5)'),
+    ).toBeTruthy()
+    expect(
+      screen.getByText('Told 2 recipients, 1 could not be reached'),
+    ).toBeTruthy()
+    expect(screen.getByText('Failed runs reaches 5 in 1 hour')).toBeTruthy()
+    expect(api.getMonitoringAlerts).toHaveBeenCalledWith(
+      'app',
+      expect.anything(),
+    )
+
+    fireEvent.click(screen.getByText('Acknowledge'))
+    await waitFor(() =>
+      expect(api.acknowledgeAlert).toHaveBeenCalledWith('a1', 'app'),
+    )
+  })
+
+  it('adds a rule and sends its fields', async () => {
+    api.getMonitoringAlerts.mockResolvedValue({
+      ...alertsView,
+      alerts: [],
+      rules: [],
+    })
+    renderWithProviders(
+      <AlertsSection agents={['AP Agent']} environment='sandbox' />,
+    )
+
+    fireEvent.click(await screen.findByText('New rule'))
+    fireEvent.click(await screen.findByText('Add rule'))
+    expect(await screen.findByText('Give the rule a name.')).toBeTruthy()
+    expect(api.saveAlertRule).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText(/^Name/), {
+      target: { value: 'Too many failures' },
+    })
+    fireEvent.change(screen.getByLabelText(/^Email/), {
+      target: { value: 'ops@acme.com, it@acme.com' },
+    })
+    fireEvent.click(screen.getByText('Add rule'))
+    await waitFor(() =>
+      expect(api.saveAlertRule).toHaveBeenCalledWith(null, {
+        agent: null,
+        enabled: true,
+        environment: 'sandbox',
+        metric: 'failed_runs',
+        name: 'Too many failures',
+        notifyEmails: ['ops@acme.com', 'it@acme.com'],
+        severity: 'warning',
+        teamsWebhook: '',
+        threshold: 5,
+        windowMinutes: 60,
+      }),
+    )
+  })
+
+  it('keeps the saved Teams link unless it is replaced or removed', async () => {
+    api.getMonitoringAlerts.mockResolvedValue(alertsView)
+    renderWithProviders(
+      <AlertsSection agents={['AP Agent']} environment='app' />,
+    )
+
+    fireEvent.click(await screen.findByText('Edit'))
+    fireEvent.click(await screen.findByText('Save'))
+    await waitFor(() =>
+      expect(api.saveAlertRule).toHaveBeenLastCalledWith(
+        'r1',
+        expect.objectContaining({ agent: 'AP Agent', teamsWebhook: undefined }),
+      ),
+    )
+  })
+
+  it('says when the alert tables are not there yet', async () => {
+    api.getMonitoringAlerts.mockResolvedValue({ ...alertsView, ready: false })
+    renderWithProviders(<AlertsSection agents={[]} environment='app' />)
+    expect(await screen.findByText('Alerts are not set up yet')).toBeTruthy()
+  })
+
+  it('formats alert values with their unit', () => {
+    expect(formatAlertValue('failure_rate', 12.5)).toBe('12.5%')
+    expect(formatAlertValue('slow_runs', 42)).toBe('42 s')
+    expect(formatAlertValue('failed_runs', 7)).toBe('7')
   })
 })

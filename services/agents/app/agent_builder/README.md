@@ -167,7 +167,14 @@ text layer (that hold an image) are sent to the platform OCR service, a page at 
 an image is reported `needs_ocr` (a PDF with some blank pages lists `pages_needing_ocr`). A broken or unsupported file is `unreadable`,
 each with a reason. The text-layer tools read files in a worker thread, never on the event loop. The overall status is `prepared` / `partial` / `needs_ocr` / `failed`; validators `DP-*` reject
 a result whose statuses, OCR list or specification choice disagree with the documents, so a wrong claim is repaired or ends in review.
-Parsing is cached by content hash (`PrepCache`), so a re-run costs no extra parsing. `textlayer.prepare_files` returns the same
+Parsing is cached by content hash (`PrepCache`), so a re-run costs no extra parsing. The key is tenant + content hash + reader
+(`reader_kind`) + OCR setting + `PREP_VERSION`, and a file being read is locked per key, so two runs that need the same new file at
+once read it once. With `AGENT_BUILDER_PREPARED_CACHE=true` (off by default) a document read for a run is also kept in the tenant
+database (`agents.prepared_document`, migration `0011`, compressed JSON) and found there after a restart or deploy, or from another
+process (`docprep/shared_cache.py`). The run API binds it per request; a lookup or save waits at most
+`AGENT_BUILDER_PREPARED_CACHE_TIMEOUT_S` (5) and any database problem only logs `agent_prepared_cache_failed` and reads the file as
+before. OCR outages are never kept. The reaper deletes rows unused for `AGENT_BUILDER_PREPARED_CACHE_DAYS` (30). Raise
+`PREP_VERSION` whenever the reader changes what it produces for the same bytes. `textlayer.prepare_files` returns the same
 `{"email", "documents"}` shape the runner and `read_document` expect, so it is also the production replacement for the dev-only
 `evaluation/dev_inputs.py`. Tests: `tests/agent_builder/test_docprep_*.py` (synthetic files from `docprep_support.py`).
 
@@ -241,6 +248,11 @@ curl -s -X POST "$AGENTS/internal/agent-builder/tenants/$TENANT/agent-runs" \
 
 Logs (`orchestrator.agent_builder`, JSON): `agent_run_requested`, `agent_run_started`, `agent_run_finished` carry `run_id, tenant_id,
 agent, agent_version, correlation_id`, status, tokens, latency, model_ref, counts. Never inputs, documents, outputs, prompts or keys.
+`agent_run_requested` also has `prepare_ms` (blob download + document preparation before the run exists). File reading adds
+`agent_run_files_fetched` (`tenant_id, files, failed, bytes, ms`) and one `agent_document_prepared` per file read (`tenant_id`,
+first 12 characters of the content hash, `file_ext, bytes, kind, status, pages, ocr_pages, cache` = hit | shared | miss, `total_ms`, and on
+a miss `text_ms, fields_ms, tables_ms, ocr_ms` with their `*_calls`). No file names. The cache key is the content hash plus the
+reader (`reader_kind`), so the PDF inside an email and the same PDF stored beside it are read once.
 Metrics (`GET /metrics`, fixed labels only): `agent_builder_runs_total{outcome}` (outcome = run status: succeeded, review, failed; the label key is reused because `tests/test_metrics_no_identifier_leakage.py` fixes the allowed keys) (review rate = review / all),
 `agent_builder_run_failures_total{kind}`, `agent_builder_run_latency_seconds{outcome}`, `agent_builder_tokens_total{kind}`,
 `agent_builder_validator_failures_total{kind}`, `agent_builder_repairs_total`, `agent_builder_schema_ensure_total{outcome}`,

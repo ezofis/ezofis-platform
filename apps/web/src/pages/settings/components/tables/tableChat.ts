@@ -268,28 +268,6 @@ export const toTableDraft = (
   }
 }
 
-/** The chat's table with what the person changed in the wizard. */
-export const fromTableDraft = (
-  table: ChatTable,
-  draft: TableDraft,
-): ChatTable => ({
-  ...table,
-  access: draft.access,
-  columns: draft.columns
-    .filter((column) => column.label.trim())
-    .map((column) => ({
-      ...column,
-      id: column.id || newId(),
-      sourceField: table.file || table.source ? column.sourceField : null,
-    })),
-  description: draft.description,
-  name: draft.name,
-  source:
-    table.source && draft.source
-      ? { ...table.source, settings: draft.source }
-      : table.source,
-})
-
 const FILLER =
   /^(?:(?:please|kindly|can|could|you|i|we|need|want|would|like|to|create|make|build|add|new|an?|the|my|our|me|us|columns?|fields?|table|for|called|named|in|this|remove|delete|drop|rename|change)\b\s*)+/i
 
@@ -367,7 +345,6 @@ const SOURCE_NAMES: Array<[DataTableSourceType, RegExp]> = [
   ['QUICKBOOKS', /\bquick\s?books?\b|\bqbo\b/i],
   ['GOOGLE_SHEETS', /\bgoogle\s?(?:spread)?sheets?\b|\bgsheets?\b/i],
   ['ONEDRIVE', /\bone\s?drive\b/i],
-  ['DROPBOX', /\bdrop\s?box\b/i],
   ['SAP_XSUAA', /\bsap\b/i],
 ]
 

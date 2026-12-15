@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -49,6 +50,34 @@ public sealed class AuditWriteQueue
     public ChannelReader<AuditWorkItem> Reader => _channel.Reader;
 
     public void Enqueue(AuditWorkItem item) => _channel.Writer.TryWrite(item);
+
+    private readonly ConcurrentDictionary<string, byte> _outboxWritten = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Notes that this tenant DB has new Audit &amp; Logs outbox rows, so the log worker copies it next round.</summary>
+    public void MarkOutboxWritten(string connectionString) => _outboxWritten.TryAdd(DatabaseKey(connectionString), 0);
+
+    /// <summary>The tenant DBs (<see cref="DatabaseKey"/>) with new outbox rows since the last call.</summary>
+    public IReadOnlyCollection<string> TakeOutboxWritten()
+    {
+        var keys = _outboxWritten.Keys.ToList();
+        foreach (var key in keys)
+            _outboxWritten.TryRemove(key, out _);
+        return keys;
+    }
+
+    /// <summary>Host and database of a connection string, whatever its other options.</summary>
+    public static string DatabaseKey(string connectionString)
+    {
+        try
+        {
+            var b = new NpgsqlConnectionStringBuilder(connectionString);
+            return $"{b.Host}|{b.Port}|{b.Database}";
+        }
+        catch (ArgumentException)
+        {
+            return connectionString;
+        }
+    }
 }
 
 /// <summary>Event Log writes: the request only queues them (about 0 ms); <see cref="AuditWriteService"/> saves them.</summary>
@@ -175,6 +204,8 @@ public sealed class AuditWriteService : BackgroundService
         try
         {
             await SaveAsync(connectionString, eventLogs, outbox, cancellationToken);
+            if (outbox.Count > 0)
+                _queue.MarkOutboxWritten(connectionString);
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UndefinedTable)
         {
@@ -188,6 +219,8 @@ public sealed class AuditWriteService : BackgroundService
             }
 
             await SaveAsync(connectionString, eventLogs, outbox, cancellationToken);
+            if (outbox.Count > 0)
+                _queue.MarkOutboxWritten(connectionString);
         }
     }
 

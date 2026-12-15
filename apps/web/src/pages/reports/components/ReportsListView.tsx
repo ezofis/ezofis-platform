@@ -8,6 +8,7 @@ import useDataTable from '@/components/base/data-table/hooks/useDataTable'
 import useDataTableState from '@/components/base/data-table/hooks/useDataTableState'
 import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
+import AiBrandIcon from '@/components/common/AiBrandIcon'
 import CustomFilter from '@/components/common/CustomFilter'
 import ReportSourceBadge from '@/components/common/ReportSourceBadge'
 import ReportStatusBadge from '@/components/common/ReportStatusBadge'
@@ -17,10 +18,9 @@ import {
   useDeleteReportBuilderReportMutation,
   useReportBuilderListQuery,
 } from '@/pages/report-builder/hooks/useReportBuilderApi'
+import useUserGroupOptions from '@/pages/report-builder/hooks/useUserGroupOptions'
 import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
-import AiBrandIcon from '@/components/common/AiBrandIcon'
-import useUserGroupOptions from '@/pages/report-builder/hooks/useUserGroupOptions'
 import ReportShareButton from './ReportShareButton'
 import RowActionsMenu from './RowActionsMenu'
 import Table from './Table'
@@ -352,21 +352,6 @@ const ReportsListView = ({
           <CustomFilter
             searchPlaceholder={t`Search reports...`}
             searchQuery={search}
-            showReset={Boolean(
-              search || domainFilter || ownershipFilter || statusFilter,
-            )}
-            trailingActions={
-              <IconButton
-                ariaLabel={t`Refresh`}
-                color='gray'
-                disabled={isFetching}
-                icon='lucide:refresh-cw'
-                iconClass={cn(isFetching && 'animate-spin')}
-                tooltip={t`Refresh reports`}
-                variant='outline'
-                onClick={() => void refetch()}
-              />
-            }
             activeFilters={{
               ...(domainFilter ? { domain: domainFilter } : {}),
               ...(ownershipFilter ? { ownership: ownershipFilter } : {}),
@@ -375,7 +360,6 @@ const ReportsListView = ({
             addButton={
               shouldShowCreate
                 ? {
-                    label: t`New Report`,
                     tooltip: t`New Report`,
                     onClick: onCreateReport,
                   }
@@ -402,6 +386,21 @@ const ReportsListView = ({
                 options: domainFilterOptions,
               },
             ]}
+            showReset={Boolean(
+              search || domainFilter || ownershipFilter || statusFilter,
+            )}
+            trailingActions={
+              <IconButton
+                ariaLabel={t`Refresh`}
+                color='gray'
+                disabled={isFetching}
+                icon='lucide:refresh-cw'
+                iconClass={cn(isFetching && 'animate-spin')}
+                tooltip={t`Refresh reports`}
+                variant='outline'
+                onClick={() => void refetch()}
+              />
+            }
             onFilterChange={(id, value) => {
               if (id === 'domain') {
                 setDomainFilter(value)

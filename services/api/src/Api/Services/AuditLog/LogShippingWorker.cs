@@ -32,8 +32,9 @@ public sealed class LogShippingStatus
 /// <summary>
 /// Audit &amp; Logs: copies every tenant's outbox to its log database, every
 /// <see cref="AuditLogDatabaseOptions.ShipIntervalSeconds"/> (one worker per API instance; instances never copy the
-/// same row). A tenant with nothing to copy is checked less often (up to every 30 s); one that fails waits longer
-/// each time (up to 5 minutes). Also: deletes shipped rows after 7 days, copies hourly totals to the catalog every
+/// same row). A tenant with nothing to copy is checked less often (up to every 30 s), but one the API has just written
+/// outbox rows for is copied in the next round; one that fails waits longer each time (up to 5 minutes). Connections
+/// are not pooled (see <see cref="LogShipper"/>), so the worker holds only a few at a time, however many tenants. Also: deletes shipped rows after 7 days, copies hourly totals to the catalog every
 /// 5 minutes, and keeps the backlog for the health check. Does nothing while Audit &amp; Logs is off.
 /// </summary>
 public sealed class LogShippingWorker(
@@ -106,6 +107,7 @@ public sealed class LogShippingWorker(
             await LoadTargetsAsync(ct);
 
         ReportDroppedQueueItems();
+        WakeTenantsWithNewRows();
 
         var now = DateTime.UtcNow;
         var due = _targets.Where(t => State(t.TenantId).NextShipUtc <= now).ToList();
@@ -225,6 +227,25 @@ public sealed class LogShippingWorker(
         status.Forget(list.Select(t => t.TenantId));
         foreach (var id in _state.Keys.Where(k => list.All(t => t.TenantId != k)).ToList())
             _state.TryRemove(id, out _);
+    }
+
+    /// <summary>Tenants the API has just written outbox rows for are copied this round, even while backing off.</summary>
+    private void WakeTenantsWithNewRows()
+    {
+        var written = writeQueue.TakeOutboxWritten();
+        if (written.Count == 0)
+            return;
+        var keys = written.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var target in _targets)
+        {
+            if (!keys.Contains(AuditWriteQueue.DatabaseKey(target.TenantConnectionString)))
+                continue;
+            var s = State(target.TenantId);
+            if (s.Failures > 0)
+                continue; // a failing tenant keeps its back-off
+            s.IdleRounds = 0;
+            s.NextShipUtc = DateTime.MinValue;
+        }
     }
 
     private void ReportDroppedQueueItems()

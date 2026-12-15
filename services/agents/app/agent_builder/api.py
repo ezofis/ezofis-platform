@@ -22,6 +22,7 @@ import asyncio
 import base64
 import logging
 import re
+import time
 import uuid
 from datetime import datetime
 from typing import Any, Literal, Optional
@@ -270,13 +271,15 @@ async def create_run(tenant_id: str, request: Request, actor: Actor = Depends(ge
         raise HTTPException(status_code=422, detail="attempt must be between 1 and 1000")
     version = await _resolve_version(repo, body)
     correlation_id = _correlation(request, body)
+    prep_start = time.perf_counter()
     inputs, run_files, overrides, extra_refs = await _prepare_run_inputs(request, tenant_id, body, version, actor)
+    prepare_ms = round((time.perf_counter() - prep_start) * 1000, 1)  # blob download + document preparation, before the run exists
     runner = build_runner(request, repo)
     kwargs = dict(workflow_id=body.workflow_id, instance_id=body.instance_id, activity_id=body.activity_id, attempt=body.attempt,
                   correlation_id=correlation_id, idempotency_key=body.idempotency_key, overrides=overrides, extra_refs=extra_refs)
     logger.info("agent_run_requested", extra={
         "tenant_id": tenant_id, "agent_version_id": str(version["id"]), "mode": body.mode, "actor": actor.id, "actor_role": actor.role,
-        "correlation_id": correlation_id, "input_keys": sorted(body.inputs)[:20], "source_kind": (body.source or {}).get("kind")})
+        "correlation_id": correlation_id, "input_keys": sorted(body.inputs)[:20], "source_kind": (body.source or {}).get("kind"), "prepare_ms": prepare_ms})
 
     if body.mode == "sync":
         token = current_run_files.set(run_files)
@@ -368,7 +371,19 @@ async def _prepare_run_inputs(request: Request, tenant_id: str, body: RunBody, v
     if source is not None:
         if not isinstance(source, dict) or source.get("kind") not in _SOURCE_KINDS or set(source) - {"kind", "node"} or not _ID_RE.match(str(source.get("node", "x"))):
             raise http_422("source must be {kind: workflow|test|rerun, node: <activity id>}")
-    inputs = await prepare_inputs(definition, inputs, run_files)
+    from app.agent_builder.docprep.shared_cache import current_shared_cache, shared_cache_for
+
+    shared = None
+    if getattr(st, "agent_builder_prepared_cache", False):  # documents read before for this tenant, kept in its database
+        try:
+            shared = shared_cache_for(await tenant_pool(request, tenant_id), canon(tenant_id), st)
+        except HTTPException as exc:  # no database now: read the files as usual
+            logger.warning("agent_prepared_cache_failed", extra={"op": "bind", "tenant_id": tenant_id, "error_type": f"HTTP {exc.status_code}"})
+    token = current_shared_cache.set(shared)
+    try:
+        inputs = await prepare_inputs(definition, inputs, run_files)
+    finally:
+        current_shared_cache.reset(token)
     refs: dict[str, Any] = {"actor_role": actor.role, "actor": actor.id}
     if source:
         refs["source"] = source

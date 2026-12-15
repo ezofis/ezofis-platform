@@ -8,6 +8,7 @@ interface Props {
   offset?: BaseProps['offset']
   opened?: boolean
   position?: BaseProps['position']
+  radius?: BaseProps['radius']
   width?: BaseProps['width']
   withArrow?: boolean
   onChange?: (opened: boolean) => void
@@ -23,6 +24,7 @@ const Popover = ({
   offset,
   opened,
   position,
+  radius,
   target,
   width,
   withArrow = false,
@@ -37,6 +39,7 @@ const Popover = ({
       offset={offset}
       opened={opened}
       position={position}
+      radius={radius}
       transitionProps={{ duration: 150 }}
       width={width}
       withArrow={withArrow}

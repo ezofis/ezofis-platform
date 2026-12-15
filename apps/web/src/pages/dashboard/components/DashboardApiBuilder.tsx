@@ -16,7 +16,7 @@ import {
 } from '@/api/v6/dashboard'
 import Button from '@/components/base/button/Button'
 import EmptyState from '@/components/base/EmptyState'
-import InfoCard from '@/components/base/InfoCard'
+import HelpHint from '@/components/base/HelpHint'
 import Skeleton from '@/components/base/Skeleton'
 import showToast from '@/components/base/toast/showToast'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
@@ -626,12 +626,11 @@ export default function DashboardApiBuilder({
       transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
     >
       {DASHBOARD_BUILDER_GUIDES[activeStep] ? (
-        <InfoCard
-          className='mb-4'
+        <HelpHint
+          className='mb-2 h-8'
           description={i18n._(DASHBOARD_BUILDER_GUIDES[activeStep].description)}
           key={activeStep}
           title={i18n._(DASHBOARD_BUILDER_GUIDES[activeStep].title)}
-          showVideo
         />
       ) : null}
       <BuilderTimelineStep

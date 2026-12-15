@@ -139,7 +139,7 @@ const Topbar = () => {
           </>
         ) : (
           // The one-time sandbox tip points at the profile menu, so it sits in the same box.
-          <div className='relative'>
+          <div className='relative' data-topbar-avatar>
             <UserMenu />
             <SandboxTip />
           </div>

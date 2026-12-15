@@ -275,6 +275,12 @@ class Settings(BaseSettings):
     agent_builder_ocr_max_pages: int = 40
     agent_builder_ocr_workers: int = 4
     agent_builder_ocr_timeout_s: float = 60.0
+    # Keep documents read for agent runs in the tenant database (agents.prepared_document), so a file is read once and not again
+    # after a restart or deploy. Off by default. Rows unused for _days are deleted; a lookup or save waits at most _timeout_s and
+    # otherwise the file is read as usual.
+    agent_builder_prepared_cache: bool = False
+    agent_builder_prepared_cache_days: int = 30
+    agent_builder_prepared_cache_timeout_s: float = 5.0
     # Documents uploaded as an agent's knowledge: largest file, and how many scanned pages of one file are read by OCR.
     agent_builder_knowledge_max_file_bytes: int = 50 * 1024 * 1024
     agent_builder_knowledge_ocr_max_pages: int = 200

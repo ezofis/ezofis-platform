@@ -14,8 +14,8 @@ import AccordionItem from '@/components/base/accordion/AccordionItem'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import Divider from '@/components/base/Divider'
+import HelpHint from '@/components/base/HelpHint'
 import Icon from '@/components/base/icon/Icon'
-import InfoCard from '@/components/base/InfoCard'
 import InputNumber from '@/components/base/inputs/InputNumber'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
@@ -838,12 +838,11 @@ export default function FolderRetentionPolicyWizard({
 
         <div className='col-span-1 h-full w-full overflow-y-auto'>
           <div className='mx-auto w-full max-w-3xl px-6 py-5 pb-10 md:px-8 lg:px-10'>
-            <InfoCard
-              className='mb-5'
+            <HelpHint
               description={i18n._(RETENTION_POLICY_GUIDES[step].description)}
               key={step}
+              placement='step'
               title={i18n._(RETENTION_POLICY_GUIDES[step].title)}
-              showVideo
             />
             {renderStepContent()}
 

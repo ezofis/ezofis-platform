@@ -24,12 +24,14 @@ import {
 } from '@/api/v6/dataTables'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
+import HelpHint from '@/components/base/HelpHint'
 import Icon from '@/components/base/icon/Icon'
 import InputCheckbox from '@/components/base/inputs/InputCheckbox'
 import Modal from '@/components/base/Modal'
 import showToast from '@/components/base/toast/showToast'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import AiDisclaimer from '@/components/common/AiDisclaimer'
+import { AI_TABLE_BUILDER_GUIDE } from '@/constants/pageGuides'
 import useLeaveGuardStore, { useLeaveGuard } from '@/stores/useLeaveGuardStore'
 import cn from '@/utils/cn'
 import useSettingsTopbar from '../../hooks/useSettingsTopbar'
@@ -590,9 +592,18 @@ export default function TableChatBuilder({
             <div className='flex size-12 items-center justify-center rounded-2xl bg-purple-2'>
               <AiBrandIcon alt='' className='size-6' variant='outline-purple' />
             </div>
-            <h1 className='text-xl font-semibold text-gray-12 md:text-2xl'>
-              {t`What table shall we create?`}
-            </h1>
+            <div className='relative w-full'>
+              <h1 className='text-xl font-semibold text-gray-12 md:text-2xl'>
+                {t`What table shall we create?`}
+              </h1>
+              <div className='absolute top-1/2 right-0 -translate-y-1/2'>
+                <HelpHint
+                  description={i18n._(AI_TABLE_BUILDER_GUIDE.description)}
+                  placement='title'
+                  title={i18n._(AI_TABLE_BUILDER_GUIDE.title)}
+                />
+              </div>
+            </div>
           </div>
 
           <div
