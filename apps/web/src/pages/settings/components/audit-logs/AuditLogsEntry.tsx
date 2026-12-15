@@ -5,7 +5,7 @@ import AuditMonitoring from '../AuditMonitoring'
 import AuditLogs from './AuditLogs'
 
 /**
- * Settings › Audit & Monitoring entry: the new Audit & Logs page once the customer has a log database
+ * Settings › Audit & Logs entry: the new Audit & Logs page once the customer has a log database
  * (AuditLogDatabase:Enabled on the API), otherwise the old Event Log page.
  */
 export default function AuditLogsEntry({ onBack }: { onBack?: () => void }) {
