@@ -370,6 +370,8 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
         }
 
         WorkflowStep? nextDefinitionStep = null;
+        // True when the ticket goes back to a step it already went through: that visit gets its own agent run.
+        var nextStepRevisited = false;
         var workflowCompleted = legacySync.WorkflowCompleted;
         WorkflowPdfGenerationResult? generatedPdf = null;
 
@@ -463,7 +465,7 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
             WorkflowStepTransitionHelper.CompleteStepInstance(instance, targetDefinitionStep.Id, userId);
             if (nextDefinitionStep != null && !workflowCompleted)
             {
-                WorkflowStepTransitionHelper.StartStepInstance(instance, nextDefinitionStep.Id);
+                nextStepRevisited = WorkflowStepTransitionHelper.StartStepInstance(instance, nextDefinitionStep.Id);
                 if (legacySync.NextActivityUserId is Guid nextAssignee && nextAssignee != Guid.Empty)
                     instance.Reassign(nextAssignee);
             }
@@ -592,7 +594,7 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
             // A step is the generic Agent step (stage type AGENT) or a legacy FTL step, never both: the legacy detectors also match
             // by step NAME ("Qualify Agent"), so an AGENT step with such a name must not start the legacy pipeline as well.
             ftlJobId = AgentStepDetector.IsAgentStep(nextDefinitionStep)
-                ? await TryEnqueueAgentAsync(instance, workflow, nextDefinitionStep, userId, formId, cancellationToken)
+                ? await TryEnqueueAgentAsync(instance, workflow, nextDefinitionStep, userId, formId, nextStepRevisited, cancellationToken)
                 : WorkflowFtpStep.IsFtpStep(nextDefinitionStep)
                     ? await TryEnqueueFtpStepAsync(instance, workflow, nextDefinitionStep, userId, formId, cancellationToken)
                     : await TryEnqueueFtlAgentAsync(instance, workflow, nextDefinitionStep, userId, formId, cancellationToken);
@@ -783,6 +785,7 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
         WorkflowStep nextStep,
         Guid userId,
         string? formId,
+        bool revisit,
         CancellationToken cancellationToken)
     {
         if (_agentJobClient == null || !AgentStepDetector.IsAgentStep(nextStep))
@@ -799,7 +802,8 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
                     instance.Id,
                     activityId,
                     formId ?? workflow.FormId,
-                    workflow.RepositoryId),
+                    workflow.RepositoryId,
+                    RunMarker: revisit ? Guid.NewGuid().ToString("N") : null),
                 cancellationToken);
             _logger.LogInformation(
                 "Enqueued Agent job {JobId} for instance {InstanceId} activity {ActivityId}.",
