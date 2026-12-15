@@ -286,6 +286,30 @@ public class PlaygroundApiKeysSecurityTests
         }
     }
 
+    [Fact]
+    public async Task A_live_app_on_an_open_trial_can_create_keys()
+    {
+        var now = DateTime.UtcNow;
+        var controller = Controller(new FakeKeys(), "me@example.com", PlaygroundPlanGate.Decide("live", "trial", now.AddDays(4), null, now));
+
+        var created = await controller.CreateKey(new PlaygroundCreateKeyRequest("Script", 30, "read"), CancellationToken.None);
+
+        Assert.IsType<OkObjectResult>(created);
+    }
+
+    [Fact]
+    public async Task A_live_app_whose_trial_ended_cannot_create_keys()
+    {
+        var now = DateTime.UtcNow;
+        var controller = Controller(new FakeKeys(), "me@example.com", PlaygroundPlanGate.Decide("live", "trial", now.AddMinutes(-1), null, now));
+
+        var created = await controller.CreateKey(new PlaygroundCreateKeyRequest("Script", 30, "read"), CancellationToken.None);
+
+        var refused = Assert.IsType<ObjectResult>(created);
+        Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
+        Assert.Contains(PlaygroundKeyPlan.BlockedCode, System.Text.Json.JsonSerializer.Serialize(refused.Value));
+    }
+
     private static PlaygroundController Controller(FakeKeys keys, string? email, PlaygroundKeyPlan? plan = null)
     {
         var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();

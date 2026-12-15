@@ -287,7 +287,7 @@
         } else if (status.organizationEnabled && !status.keysAllowed) {
             // The plan banner explains it (Live without a paid plan).
             title = 'Live needs a paid plan';
-            text = 'MCP is on, but a Live App connects AI tools only once it is paid. Use your Sandbox to try it now.';
+            text = 'MCP is on, but a Live App connects AI tools only during its 7-day trial or on a paid plan. Buy a plan to use it.';
             actions = '<a class="btn" href="/upgrade">Buy a plan</a>';
         }
         $('mcpGateTitle').innerHTML = D.esc(title) + ' ' + badge;
@@ -303,7 +303,7 @@
     if (PS.current().state === 'signed-in') {
         PS.apiFetch('/api/playground/keys').then((res) => {
             if (!res.ok || !res.data || res.data.keysAllowed !== false) return;
-            $('planNote').innerHTML = '<span><b>You are in Live, without a paid plan.</b> AI tools can connect to your Sandbox now; Live works once you buy a plan.</span>'
+            $('planNote').innerHTML = '<span><b>You are in Live, without a paid plan.</b> Your trial is over: Live works again once you buy a plan.</span>'
                 + '<a class="btn sm" href="/upgrade" style="margin-left:auto">Buy a plan</a>';
             $('planNote').hidden = false;
             $('keyForm').hidden = true;

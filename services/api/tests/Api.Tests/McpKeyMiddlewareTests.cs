@@ -54,6 +54,34 @@ public class McpKeyMiddlewareTests
     }
 
     [Fact]
+    public async Task An_mcp_call_works_in_a_live_app_while_its_trial_is_open()
+    {
+        var now = DateTime.UtcNow;
+        var t = new Harness { Plan = SaaSApp.Api.Services.Playground.PlaygroundPlanGate.Decide("live", "trial", now.AddDays(6), null, now) };
+        var context = t.Context("GET", "/api/notifications", "api/notifications");
+        context.Request.Headers[McpCallContext.ToolHeader] = "notifications_list";
+
+        await t.Run(context);
+
+        Assert.True(t.Next.Called);
+        Assert.Equal("Bearer owner-token", t.Next.Authorization);
+    }
+
+    [Fact]
+    public async Task An_mcp_call_is_refused_in_a_live_app_once_its_trial_ended()
+    {
+        var now = DateTime.UtcNow;
+        var t = new Harness { Plan = SaaSApp.Api.Services.Playground.PlaygroundPlanGate.Decide("live", "trial", now.AddDays(-1), null, now) };
+        var context = t.Context("GET", "/api/notifications", "api/notifications");
+        context.Request.Headers[McpCallContext.ToolHeader] = "notifications_list";
+
+        await t.Run(context);
+
+        Assert.False(t.Next.Called);
+        Assert.Equal(StatusCodes.Status403Forbidden, context.Response.StatusCode);
+    }
+
+    [Fact]
     public async Task Route_constraints_in_the_endpoint_template_still_match_the_catalogue()
     {
         var t = new Harness();
@@ -441,6 +469,10 @@ public class McpKeyMiddlewareTests
 
         private static readonly McpRouteCatalog Catalog = McpRouteCatalog.LoadEmbedded();
 
+        /// <summary>The organization's Sandbox/Live plan; a Sandbox unless a test says otherwise.</summary>
+        public SaaSApp.Api.Services.Playground.PlaygroundKeyPlan Plan { get; set; } =
+            SaaSApp.Api.Services.Playground.PlaygroundPlanGate.Decide("sandbox", "trial");
+
         public HttpContext Context(string method, string path, string? template, bool attest = true)
         {
             var context = new DefaultHttpContext();
@@ -460,7 +492,7 @@ public class McpKeyMiddlewareTests
             var options = new StaticOptions(Options);
             var services = new ServiceCollection();
             services.AddSingleton(new McpKeyRules(new McpAttestation(options), new FakeAccess(Access), Catalog, Limiter, options));
-            services.AddSingleton<SaaSApp.Api.Services.Playground.IPlaygroundPlanGate>(new SandboxPlan());
+            services.AddSingleton<SaaSApp.Api.Services.Playground.IPlaygroundPlanGate>(new FixedPlan(Plan));
             context.RequestServices = services.BuildServiceProvider();
             return context;
         }
@@ -539,6 +571,13 @@ public class McpKeyMiddlewareTests
             return Task.CompletedTask;
         }
     }
+}
+
+/// <summary>A fixed Sandbox/Live plan for the harness.</summary>
+internal sealed class FixedPlan(SaaSApp.Api.Services.Playground.PlaygroundKeyPlan plan) : SaaSApp.Api.Services.Playground.IPlaygroundPlanGate
+{
+    public Task<SaaSApp.Api.Services.Playground.PlaygroundKeyPlan> GetAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(plan);
 }
 
 /// <summary>A Sandbox: keys always allowed, so the MCP tests see only the MCP rules.</summary>

@@ -25,9 +25,23 @@
         return window.location.origin + (path.charAt(0) === '/' ? path : '/' + path);
     }
 
+    /**
+     * Whether the App's Live keys (API and MCP) work, from /api/sandbox/status (the App's plan and trial, also when
+     * read from its Sandbox). Same rule as the API (PlaygroundPlanGate): 'paid'; 'trial' while the 7-day trial is open
+     * (not locked, end date still ahead); otherwise 'needs-plan' (trial over: Upgrade to use Live).
+     */
+    function liveKeys(status, nowMs) {
+        if (!status) return 'needs-plan';
+        if (status.subscriptionStatus === 'paid') return 'paid';
+        var end = status.trialEndsAtUtc ? Date.parse(status.trialEndsAtUtc) : NaN;
+        var now = typeof nowMs === 'number' ? nowMs : Date.now();
+        return status.subscriptionStatus === 'trial' && !status.locked && end > now ? 'trial' : 'needs-plan';
+    }
+
     window.PlaygroundBase = {
         base: base,
         withBase: withBase,
-        apiUrl: apiUrl
+        apiUrl: apiUrl,
+        liveKeys: liveKeys
     };
 })();

@@ -154,14 +154,16 @@
         if (sig === orgShown) return;
         orgShown = sig;
         const env = s.environment === 'sandbox' ? 'sandbox' : 'live';
-        const paid = s.subscriptionStatus === 'paid';
+        // 'paid', 'trial' (7-day trial still open: Live works) or 'needs-plan' (trial over: Upgrade).
+        const live = PlaygroundBase.liveKeys(s);
+        const days = s.trialDaysLeft;
+        const trialText = 'Real data. Live keys work during your trial' + (days ? ' (' + days + (days === 1 ? ' day' : ' days') + ' left).' : '.');
         const canSwitch = !!(s.canSwitch && s.pairedTenantId);
         const row = (target, label, text, enabled) => '<button type="button" role="menuitemradio" class="dv-menu-item" data-env="' + target + '"'
             + ' aria-checked="' + (env === target) + '"' + (enabled ? '' : ' disabled style="opacity:.55;cursor:not-allowed"') + '>'
             + envBadge(target) + '<span style="flex:1;font-size:13px;color:#3f3f46">' + esc(text) + '</span><span>' + (env === target ? '✓' : '') + '</span></button>';
-        const liveText = env === 'live'
-            ? (paid ? 'Real data. Live keys work.' : 'Real data. Keys need a paid plan.')
-            : (canSwitch ? 'Real data. Keys need a paid plan.' : 'No App yet.');
+        const liveOpenText = live === 'paid' ? 'Real data. Live keys work.' : live === 'trial' ? trialText : 'Real data. Keys need a paid plan.';
+        const liveText = env === 'live' || canSwitch ? liveOpenText : 'No App yet.';
         const sandboxText = env === 'sandbox' || canSwitch ? 'Sample data. Safe to test.' : 'No sandbox yet. Open one in EZOFIS.';
         wrap.innerHTML = '<button type="button" class="dv-org" id="dvOrgBtn" aria-haspopup="menu" aria-expanded="false">'
             + '<span>' + esc(s.tenantName || 'Organization') + '</span>' + envBadge(env)
@@ -172,7 +174,7 @@
             + '<div class="lbl" style="padding:10px 8px 6px;border-top:1px solid var(--line);margin-top:6px">Environment</div>'
             + row('sandbox', 'Sandbox', sandboxText, env === 'sandbox' || canSwitch)
             + row('live', 'Live', liveText, env === 'live' || canSwitch)
-            + (env === 'live' && !paid ? '<a class="dv-menu-item" href="/upgrade" style="color:var(--brand-text);font-weight:500">Buy a plan to use Live keys</a>' : '')
+            + (env === 'live' && live === 'needs-plan' ? '<a class="dv-menu-item" href="/upgrade" style="color:var(--brand-text);font-weight:500">Buy a plan to use Live keys</a>' : '')
             + '<div class="dv-menu-note" id="dvEnvError" hidden style="color:var(--err)"></div>'
             + '</div>';
         wrap.hidden = false;
