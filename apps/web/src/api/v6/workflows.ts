@@ -1187,6 +1187,9 @@ export const getWorkflowsByActivity = async (
       },
       headers: getTenantHeaders(),
       method: 'POST',
+      // The dedupe key ignores the body, so calls for other workflows or
+      // stages would otherwise abort this one.
+      skipCancellation: true,
       url: '/workflows/by-activity',
     })
     if (status !== 200) throw new Error('invalid status code')
@@ -1281,6 +1284,9 @@ export const getWorkflowsByActivityCounts = async (
       },
       headers: getTenantHeaders(),
       method: 'POST',
+      // The dedupe key ignores the body, so calls for other workflows or
+      // stages would otherwise abort this one.
+      skipCancellation: true,
       url: '/Workflows/by-activity/counts',
     })
     if (status !== 200) throw new Error('invalid status code')
