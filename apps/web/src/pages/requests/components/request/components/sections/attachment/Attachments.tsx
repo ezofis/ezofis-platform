@@ -3,7 +3,7 @@ import clsx, { type ClassValue } from 'clsx'
 import { useMemo, useRef, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import type { RepositoryFieldSchema } from '@/pages/requests/utils/repoFolderMetadata'
-import fileApi from '@/api/file/file'
+import fileApi, { storedFilePath } from '@/api/file/file'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
@@ -578,6 +578,15 @@ export default function Attachments({
       return
     }
 
+    // A file in no repository (one a request got by email) opens by its path.
+    const path = storedFilePath(file)
+    if (path) {
+      const response = await fileApi.viewByPathV6(path, 'inline')
+      if (response?.data instanceof Blob)
+        window.open(window.URL.createObjectURL(response.data), '_blank')
+      return
+    }
+
     const repoId = String(file.repositoryId || repositoryId || '').trim()
     const itemId = String(file.itemId || file.id || '').trim()
 
@@ -641,6 +650,22 @@ export default function Attachments({
 
   const handleDownload = async (e: React.MouseEvent, file: FileLike) => {
     e.stopPropagation()
+    // A file in no repository (one a request got by email) downloads by its path.
+    const path = storedFilePath(file)
+    if (path) {
+      const response = await fileApi.viewByPathV6(path, 'attachment')
+      if (response?.data instanceof Blob) {
+        const url = window.URL.createObjectURL(response.data)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = file.name || file.fileName || 'download'
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        window.URL.revokeObjectURL(url)
+      }
+      return
+    }
     const repoId = String(file.repositoryId || repositoryId || '').trim()
     const itemId = String(file.itemId || file.id || '').trim()
 

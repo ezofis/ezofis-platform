@@ -1,6 +1,9 @@
 // @/pages/requests/hooks/useAttachmentPreviewUrl.ts
 import { useEffect, useRef, useState } from 'react'
-import fileApi, { type RequestFileContext } from '@/api/file/file'
+import fileApi, {
+  type RequestFileContext,
+  storedFilePath,
+} from '@/api/file/file'
 import authUserStore from '@/stores/authUserStore'
 import type { AttachmentItem } from './useAttachments'
 
@@ -74,6 +77,16 @@ const fetchV6Binary = async (
     undefined,
     request,
   )
+  if (response?.data instanceof Blob) {
+    const mimeType = response.data.type || 'application/pdf'
+    const url = URL.createObjectURL(response.data)
+    return { isBlob: true, mimeType, url }
+  }
+  return null
+}
+
+const fetchByPath = async (path: string) => {
+  const response = await fileApi.viewByPathV6(path, 'inline')
   if (response?.data instanceof Blob) {
     const mimeType = response.data.type || 'application/pdf'
     const url = URL.createObjectURL(response.data)
@@ -196,23 +209,28 @@ export function useAttachmentPreviewUrl(
   const itemId = kept ? kept.itemId : rawItemId
   const contentType = kept ? kept.contentType : rawContentType
   const legacyFileId = kept ? kept.legacyFileId : rawLegacyFileId
+  // A file in no repository (one a request got by email) opens by its path.
+  const storedPath = kept || localUrl ? '' : storedFilePath(file ?? undefined)
   // The key names the file, not its description. Details such as the content
   // type or a legacy id can arrive after the request opens (when the
   // attachment list loads) and must not trigger a second download of the same
   // file.
   const fetchKey = localUrl
     ? `local:${localUrl}`
-    : isUuid(repoId) && isUuid(itemId)
-      ? `${repoId}|${itemId}`
-      : `${repoId}|${itemId}|${String(legacyFileId ?? '')}`
+    : storedPath
+      ? `path:${storedPath}`
+      : isUuid(repoId) && isUuid(itemId)
+        ? `${repoId}|${itemId}`
+        : `${repoId}|${itemId}|${String(legacyFileId ?? '')}`
   const canLoad = Boolean(
     localUrl ||
+    storedPath ||
     (repoId && itemId && repoId !== 'undefined' && itemId !== 'undefined'),
   )
   const [readyKey, setReadyKey] = useState('')
 
   useEffect(() => {
-    if (!localUrl && !repoId && !itemId) {
+    if (!localUrl && !storedPath && !repoId && !itemId) {
       setPreviewUrl(null)
       setMimeType(null)
       setReadyKey(fetchKey)
@@ -230,6 +248,27 @@ export function useAttachmentPreviewUrl(
         setPreviewUrl(localUrl)
         setMimeType(contentType || guessMimeFromName(localFileName))
         setReadyKey(fetchKey)
+        return
+      }
+
+      if (storedPath) {
+        try {
+          const res = await fetchByPath(storedPath)
+          if (cancelled) {
+            if (res) URL.revokeObjectURL(res.url)
+            return
+          }
+          if (res) activeUrl = res.url
+          setPreviewUrl(res?.url ?? null)
+          setMimeType(res?.mimeType ?? null)
+        } catch (error) {
+          if (cancelled) return
+          console.error('Error fetching attachment preview:', error)
+          setPreviewUrl(null)
+          setMimeType(null)
+        } finally {
+          if (!cancelled) setReadyKey(fetchKey)
+        }
         return
       }
 

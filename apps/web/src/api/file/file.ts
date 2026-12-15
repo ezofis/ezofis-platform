@@ -82,6 +82,51 @@ const viewBinaryV6 = async (
   return response
 }
 
-const fileApi = { viewBinary, viewBinaryV6 }
+/**
+ * The stored path of a request attachment that is not in a repository: a file
+ * a request got by email (`email-intake/…`) or from a monitored folder
+ * (`monitor/…`). Empty when the file has no such path.
+ */
+export const storedFilePath = (file?: {
+  filePath?: null | string
+  itemId?: null | number | string
+  repositoryId?: null | number | string
+}): string => {
+  if (
+    String(file?.repositoryId ?? '').trim() ||
+    String(file?.itemId ?? '').trim()
+  )
+    return ''
+  const path = String(file?.filePath ?? '')
+    .trim()
+    .replace(/^\/+/, '')
+  return /^(email-intake|monitor)\//i.test(path) ? path : ''
+}
+
+/** Opens a file by its stored path (see `storedFilePath`) as a blob. */
+const viewByPathV6 = async (
+  path: string,
+  disposition: string = 'inline',
+): Promise<{ data: Blob | null; error: string }> => {
+  try {
+    const { data, status } = await axiosV6.get<Blob>(
+      `/uploadAndIndex/files/by-path?path=${encodeURIComponent(path)}&disposition=${disposition}`,
+      { responseType: 'blob', skipCancellation: true },
+    )
+    if (status !== 200) throw new Error('invalid status code')
+    return { data, error: '' }
+  } catch (error) {
+    console.error(error)
+    return {
+      data: null,
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Error in fetching file binary',
+    }
+  }
+}
+
+const fileApi = { viewBinary, viewBinaryV6, viewByPathV6 }
 
 export default fileApi
