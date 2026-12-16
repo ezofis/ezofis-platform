@@ -62,6 +62,7 @@ public sealed class AuditLogsController(
             return NotFound();
         if (!TryFilter(source, from, to, environment, view, category, agent, actorType, result, severity, search, out var filter, out var error))
             return BadRequest(new { error });
+        filter = filter with { SearchIds = await names.SearchIdsAsync(source, filter.Search, ct) };
 
         var page = await reader.ListAsync(source, filter, cursor, ct);
         var retention = await reader.RetentionAsync(source, ct);
@@ -82,6 +83,7 @@ public sealed class AuditLogsController(
             return NotFound();
         if (!TryFilter(source, from, to, environment, null, category, agent, actorType, result, severity, search, out var filter, out var error))
             return BadRequest(new { error });
+        filter = filter with { SearchIds = await names.SearchIdsAsync(source, filter.Search, ct) };
         return Ok(await reader.CountsAsync(source, filter, ct));
     }
 
@@ -117,6 +119,7 @@ public sealed class AuditLogsController(
             return NotFound();
         if (!TryFilter(source, from, to, environment, view, category, agent, actorType, result, severity, search, out var filter, out var error))
             return BadRequest(new { error });
+        filter = filter with { SearchIds = await names.SearchIdsAsync(source, filter.Search, ct) };
 
         Response.ContentType = "text/csv; charset=utf-8";
         Response.Headers.ContentDisposition =

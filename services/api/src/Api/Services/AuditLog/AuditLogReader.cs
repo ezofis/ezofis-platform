@@ -26,7 +26,8 @@ public sealed record AuditEventFilter(
     string? ActorType = null,
     string? Result = null,
     string? Severity = null,
-    string? Search = null);
+    string? Search = null,
+    IReadOnlyList<string>? SearchIds = null);
 
 public sealed record AuditEventRow(
     Guid Id, DateTimeOffset CreatedAt, string Category, string Action, string Title, string Severity, string Result,
@@ -335,8 +336,22 @@ public sealed class AuditLogReader(IDbContextFactory<CatalogDbContext> catalog, 
         AddEquals(where, cmd, "severity", f.Severity);
         if (!string.IsNullOrWhiteSpace(f.Search))
         {
-            where.Append(" AND (title ILIKE @q OR target_name ILIKE @q OR target_id ILIKE @q OR actor_name ILIKE @q OR actor_email ILIKE @q OR agent ILIKE @q)");
+            where.Append(" AND (title ILIKE @q OR target_name ILIKE @q OR target_id ILIKE @q OR actor_name ILIKE @q OR actor_email ILIKE @q OR agent ILIKE @q");
             cmd.Parameters.AddWithValue("q", "%" + EscapeLike(f.Search.Trim()) + "%");
+            if (f.SearchIds is { Count: > 0 } ids)
+            {
+                // What the words name in the tenant DB (a ticket by its request number, a person, a workflow, a folder):
+                // every entry done by, about, or inside it, also where only the id was kept.
+                where.Append(" OR target_id = ANY(@sid) OR actor_id = ANY(@sid) OR (jsonb_typeof(context) = 'object' AND (" +
+                    "context ->> 'instance_id' = ANY(@sid) OR context ->> 'UserId' = ANY(@sid) OR context ->> 'GroupId' = ANY(@sid) OR " +
+                    "context ->> 'WorkflowId' = ANY(@sid) OR context ->> 'workflow_id' = ANY(@sid) OR " +
+                    "context ->> 'RepositoryId' = ANY(@sid) OR context ->> 'repository_id' = ANY(@sid))) OR EXISTS (" +
+                    "SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(changes) = 'array' THEN changes ELSE '[]'::jsonb END) c " +
+                    "WHERE c ->> 'field' IN ('UserId', 'GroupId', 'WorkflowId', 'RepositoryId', 'CreatedBy') " +
+                    "AND (c ->> 'new' = ANY(@sid) OR c ->> 'old' = ANY(@sid)))");
+                cmd.Parameters.AddWithValue("sid", ids.ToArray());
+            }
+            where.Append(')');
         }
         if (DecodeCursor(cursor) is { } c)
         {

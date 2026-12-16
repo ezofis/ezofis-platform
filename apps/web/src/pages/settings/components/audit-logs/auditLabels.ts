@@ -1,4 +1,4 @@
-import type { AuditEventRow } from '@/api/v6/auditLogs'
+import type { AuditEventRow, AuditRunStep } from '@/api/v6/auditLogs'
 
 /** Plain words and icons for the log database's codes (scripts/postgres/CreateAuditLogDatabase.sql). */
 
@@ -108,6 +108,9 @@ const PLACE_ICONS: Record<string, string> = {
   workflow: 'lucide:workflow',
 }
 
+/** A step as a customer reads it: plain words, an icon for what it did, retries folded into one. */
+export type CustomerStep = AuditRunStep & { icon: string }
+
 /** The workflow or folder an entry happened in, with the sidebar's icon for it; null when neither. */
 export function auditPlace(e: Pick<AuditEventRow, 'place' | 'placeType'>) {
   const icon = e.placeType ? PLACE_ICONS[e.placeType] : undefined
@@ -124,4 +127,118 @@ export function tokenText(run: {
   if (input + output === 0) return ''
   const n = (v: number) => v.toLocaleString()
   return `${n(input + output)} (${n(input)} in · ${n(output)} out)`
+}
+
+const TOOL_WORDS: Record<string, string> = {
+  detect_headings: 'Found the headings',
+  input_notes: 'Read the notes',
+  list_attachments: 'Checked the attachments',
+  read_attachment: 'Read the attachment',
+  read_document: 'Read the document',
+  read_email: 'Read the email',
+  read_form_fields: 'Read the form fields',
+  submit_output: 'Gave its answer',
+}
+
+const VERBS: Array<[RegExp, string, string]> = [
+  [/^(read|extract|ocr)_/, 'Read the', 'lucide:file-text'],
+  [/^list_/, 'Checked the', 'lucide:list'],
+  [/^(get|lookup|fetch|load)_/, 'Looked up the', 'lucide:search'],
+  [/^(search|find)_/, 'Searched for', 'lucide:search'],
+  [/^(detect|classify)_/, 'Found the', 'lucide:scan-text'],
+  [/^(check|validate|verify|match)_/, 'Checked the', 'lucide:list-checks'],
+  [/^(create|add|insert)_/, 'Added the', 'lucide:plus'],
+  [/^(update|set|edit)_/, 'Updated the', 'lucide:pencil'],
+  [/^(send|notify|email)_/, 'Sent the', 'lucide:send'],
+  [/^(route|move|assign)_/, 'Moved the', 'lucide:arrow-right'],
+]
+
+function stepWords(name: string): { icon: string; words: string } | null {
+  const tool = name.startsWith('Tool: ') ? name.slice(6).trim() : null
+  if (name === 'AI call' || name === 'Tool call') return null
+  if (name === 'Check result')
+    return { icon: 'lucide:list-checks', words: 'Checked the answer' }
+  if (name === 'Fix result')
+    return {
+      icon: 'lucide:refresh-cw',
+      words: 'Fixed the answer automatically',
+    }
+  const code = tool ?? (/^[a-z0-9]+(_[a-z0-9]+)+$/.test(name) ? name : null)
+  if (!code) return { icon: 'lucide:circle-dot', words: name }
+  if (TOOL_WORDS[code])
+    return {
+      icon: code.startsWith('read') ? 'lucide:file-text' : 'lucide:list-checks',
+      words: TOOL_WORDS[code],
+    }
+  for (const [re, verb, icon] of VERBS)
+    if (re.test(code))
+      return {
+        icon,
+        words: `${verb} ${code.replace(re, '').replace(/_/g, ' ')}`,
+      }
+  const plain = code.replace(/_/g, ' ')
+  return {
+    icon: 'lucide:circle-dot',
+    words: plain[0].toUpperCase() + plain.slice(1),
+  }
+}
+
+const ordinal = (n: number) => (n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`)
+
+/**
+ * The run's steps for the customer (the design's "Read the RFQ", "Matched items to price list"):
+ * AI calls are left out (their time and tokens are in the result), tool names become plain words,
+ * and a step tried again in a row is one step ("worked on the 3rd try").
+ */
+export function customerSteps(steps: AuditRunStep[]): CustomerStep[] {
+  const out: Array<CustomerStep & { failedTries: number; tries: number }> = []
+  let aiMs = 0
+  let aiFailed = false
+  for (const s of steps) {
+    const words = stepWords(s.name)
+    if (!words) {
+      aiMs += s.durationMs ?? 0
+      aiFailed = s.status === 'failed'
+      continue
+    }
+    const prev = out[out.length - 1]
+    if (prev && prev.name === words.words) {
+      prev.tries += 1
+      if (prev.status === 'failed') prev.failedTries += 1
+      prev.durationMs = (prev.durationMs ?? 0) + (s.durationMs ?? 0) || null
+      prev.status = s.status
+      prev.summary = s.summary ?? prev.summary
+      prev.evidence = s.evidence ?? prev.evidence
+      prev.errorMessage = s.errorMessage ?? prev.errorMessage
+      continue
+    }
+    out.push({
+      ...s,
+      failedTries: 0,
+      icon: words.icon,
+      name: words.words,
+      tries: 1,
+    })
+  }
+  if (out.length === 0 && steps.length > 0)
+    return [
+      {
+        ...steps[0],
+        durationMs: aiMs || null,
+        icon: 'lucide:sparkles',
+        name: 'AI worked on it',
+        status: aiFailed ? 'failed' : 'done',
+        summary: null,
+      },
+    ]
+  return out.map(({ failedTries, tries, ...s }) => {
+    if (tries === 1) return s
+    const note =
+      s.status === 'failed'
+        ? `Did not work after ${tries} tries`
+        : failedTries > 0
+          ? `Worked on the ${ordinal(failedTries + 1)} try`
+          : `Done ${tries} times`
+    return { ...s, summary: s.summary ? `${s.summary} · ${note}` : note }
+  })
 }

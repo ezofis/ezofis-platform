@@ -877,6 +877,7 @@ class AgentBuilderRepository:
             seq = int(step.get("seq") or 0)
             await outbox.add(self._pool, outbox.step(
                 run_id=run_id, agent=agent, seq=seq, name=str(name)[:256],
+                summary=self._audit_step_summary(kind, response),
                 status="failed" if response.get("error") else "done", started_at=run.get("started_at"),
                 duration_ms=step.get("ms"), input_tokens=step.get("tokens_in") or None,
                 output_tokens=step.get("tokens_out") or None,
@@ -884,6 +885,27 @@ class AgentBuilderRepository:
             ))
         except Exception:  # noqa: BLE001
             return
+
+    @staticmethod
+    def _audit_step_summary(kind: str, response: dict[str, Any]) -> Optional[str]:
+        """One short line a customer can read under a step: what a tool found, or why it failed."""
+        if kind != "tool_call":
+            return None
+        error = response.get("error")
+        if error:
+            text = str(error).strip().splitlines()[0] if str(error).strip() else ""
+            if "timeout" in text.lower() or "timed out" in text.lower():
+                return "Did not answer in time"
+            return text[:160] or "Did not work"
+        for key in ("page_count", "pages"):
+            if isinstance(response.get(key), int):
+                n = response[key]
+                return f"{n} page" + ("" if n == 1 else "s")
+        for key, value in response.items():
+            if isinstance(value, list) and key not in ("issues", "warnings"):
+                words = key.replace("_", " ")
+                return f"{len(value)} {words[:-1] if len(value) == 1 and words.endswith('s') else words}"
+        return None
 
     async def _audit_run_end(self, run: dict[str, Any]) -> None:
         from app.audit import outbox

@@ -290,6 +290,71 @@ public sealed partial class AuditNameResolver(
             return (fields, join);
         });
 
+    /// <summary>
+    /// The ids the search words name in the tenant DB: tickets by request number, people by name, email or
+    /// sign-in name, and workflows / folders by name. Empty when nothing matches or the DB cannot be read.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> SearchIdsAsync(AuditLogSource source, string? search, CancellationToken ct)
+    {
+        var term = search?.Trim();
+        if (string.IsNullOrEmpty(term) || term.Length < 2 || string.IsNullOrEmpty(source.TenantConnectionString))
+            return [];
+        var like = "%" + term.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_") + "%";
+        var ids = new HashSet<string>();
+        try
+        {
+            var b = new NpgsqlConnectionStringBuilder(source.TenantConnectionString) { CommandTimeout = 15 };
+            await using var conn = new NpgsqlConnection(b.ConnectionString);
+            await conn.OpenAsync(ct);
+
+            await using (var cmd = new NpgsqlCommand(
+                """
+                (SELECT "Id"::text FROM users."Users"
+                  WHERE coalesce("DisplayName", '') ILIKE @q OR trim(concat_ws(' ', "FirstName", "LastName")) ILIKE @q
+                     OR coalesce("Email", '') ILIKE @q OR coalesce("LoginName", '') ILIKE @q LIMIT 50)
+                UNION (SELECT "Id"::text FROM workflow."Workflows" WHERE "Name" ILIKE @q LIMIT 20)
+                UNION (SELECT "Id"::text FROM repository."Repositories" WHERE "Name" ILIKE @q LIMIT 20)
+                """, conn))
+            {
+                cmd.Parameters.AddWithValue("q", like);
+                await using var r = await cmd.ExecuteReaderAsync(ct);
+                while (await r.ReadAsync(ct))
+                    if (!r.IsDBNull(0))
+                        ids.Add(r.GetString(0));
+            }
+
+            // Request numbers live in each workflow's own table, workflow_instances_<first 8 of its id>.
+            var tables = new List<string>();
+            await using (var cmd = new NpgsqlCommand(
+                """
+                SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'reference_number' AND NOT a.attisdropped
+                WHERE n.nspname = 'workflow' AND c.relkind IN ('r', 'p') AND c.relname ~ '^workflow_instances_[0-9a-f]{8}$'
+                """, conn))
+            {
+                await using var r = await cmd.ExecuteReaderAsync(ct);
+                while (await r.ReadAsync(ct))
+                    tables.Add(r.GetString(0));
+            }
+            if (tables.Count > 0)
+            {
+                var sql = string.Join(" UNION ALL ", tables.Select(t =>
+                    $"(SELECT id::text FROM workflow.{t} WHERE reference_number::text ILIKE @q LIMIT 50)"));
+                await using var cmd = new NpgsqlCommand(sql, conn);
+                cmd.Parameters.AddWithValue("q", like);
+                await using var r = await cmd.ExecuteReaderAsync(ct);
+                while (await r.ReadAsync(ct))
+                    if (!r.IsDBNull(0))
+                        ids.Add(r.GetString(0));
+            }
+        }
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException)
+        {
+            logger.LogWarning(ex, "Audit & Logs search could not read the tenant database");
+        }
+        return ids.Take(500).ToList();
+    }
+
     /// <summary>Null when the tenant database could not be read.</summary>
     private async Task<Names?> LookupAsync(AuditLogSource source, HashSet<Guid> ids, CancellationToken ct)
     {

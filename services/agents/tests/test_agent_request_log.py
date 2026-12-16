@@ -223,3 +223,14 @@ def test_ticket_beats_file_and_base64_is_not_a_name():
         assert (run.subject_type, run.subject_id) == ("ticket", str(instance))
     finally:
         log._current.reset(token)
+
+
+def test_builder_steps_get_a_plain_summary():
+    from app.agent_builder.store.repo import AgentBuilderRepository as Repo
+
+    summary = Repo._audit_step_summary
+    assert summary("tool_call", {"ok": False, "error": "TimeoutError: tool timed out after 30s"}) == "Did not answer in time"
+    assert summary("tool_call", {"ok": True, "documents": [{}, {}, {}], "status": "ok"}) == "3 documents"
+    assert summary("tool_call", {"ok": True, "attachments": [{}]}) == "1 attachment"
+    assert summary("tool_call", {"ok": True, "page_count": 2}) == "2 pages"
+    assert summary("model_call", {"text": "x"}) is None
