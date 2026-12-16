@@ -16,6 +16,29 @@ from app.tools.invoice_scorer import invoice_parts
 TOOL_ID = "file_preparation"
 DEFAULT_EXTENSION = ".pdf"
 
+# The client's field order. The extraction is read back from a jsonb column, which sorts keys by length,
+# so the file puts them back in this order. Fields not listed keep their place after these.
+HEADER_ORDER = (
+    "Document Type", "FID number", "Company Name", "Company Address",
+    "BuyerName Billto", "BuyerAddress Billto", "BuyerName Shipto", "BuyerAddress Shipto",
+    "invoice No", "invoice Date", "Due Date", "purchase_order_number", "purchase_order_Date",
+    "Delivery Doc No", "Delivery Doc Date", "Currency", "Taxable Amount", "Tax Amount",
+    "discount", "Charge", "Round Off", "Grand Total", "Payment Terms", "Notes_Remarks",
+    "Bank Account Name", "bank Account No", "Bank Name",
+)
+LINE_ORDER = (
+    "lineNo", "Item Number", "Item description", "quantity", "UOM",
+    "Rate", "Rate Per", "Discount Amt", "Discount %", "Line Amount",
+)
+
+
+def _in_order(row: Any, order: tuple[str, ...]) -> dict[str, Any]:
+    """`row` with the keys in `order` first (when present), then any other keys as they were."""
+    source = row if isinstance(row, dict) else {}
+    out = {key: source[key] for key in order if key in source}
+    out.update((key, value) for key, value in source.items() if key not in out)
+    return out
+
 
 def unique_ref(
     *,
@@ -50,8 +73,8 @@ def ftp_json(
     header, items = invoice_parts(ocr_json)
     return {
         "OCRresult": {
-            "invoice_header": dict(header),
-            "line_items": list(items),
+            "invoice_header": _in_order(header, HEADER_ORDER),
+            "line_items": [_in_order(item, LINE_ORDER) if isinstance(item, dict) else item for item in items],
         },
         "unique_ref_no": _remark(remarks, "Request No", "request_no", "requestNo") or ref,
         "Email_from": _remark(remarks, "From", "emailFrom", "Email_from"),

@@ -1039,9 +1039,22 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
             : ResolveFormEntryId(request);
 
         string? formDataJson = null;
+        var hasEntry = !string.IsNullOrWhiteSpace(resolvedFormId)
+            && resolvedEntryId is { } entry && entry != Guid.Empty;
+
+        // A server move (FTP step, agent step) sends only the few fields it changed, and those are already saved
+        // to ezfb above. Build the snapshot from the full saved row, so the ticket screen keeps every field.
+        if (hasEntry
+            && (preferEzfb || string.IsNullOrWhiteSpace(request.SubmittedFormDataJson)))
+        {
+            formDataJson = await _ezfbFormDataLoader.LoadFormDataJsonAsync(
+                resolvedFormId!,
+                resolvedEntryId!.Value,
+                cancellationToken);
+        }
 
         // Inbox/sent keep jsonId keys from the client payload. Ezfb stores Label/column names.
-        if (HasUserFormData(request))
+        if (string.IsNullOrWhiteSpace(formDataJson) && HasUserFormData(request))
         {
             formDataJson = MoveToNextStepFormDataComposer.ForMailbox(request.SubmittedFormDataJson)
                 ?? MoveToNextStepFormDataComposer.FromParsedFields(
