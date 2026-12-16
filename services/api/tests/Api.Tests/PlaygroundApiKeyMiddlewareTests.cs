@@ -282,12 +282,81 @@ public class PlaygroundApiKeyMiddlewareTests
     [InlineData("live", "trial", false)]
     [InlineData("live", "expired", false)]
     [InlineData(null, null, false)]
-    public void Keys_work_in_a_sandbox_and_in_a_paid_live_app_only(string? environment, string? status, bool allowed)
+    public void Without_an_open_trial_keys_work_in_a_sandbox_and_in_a_paid_live_app_only(string? environment, string? status, bool allowed)
     {
         var plan = PlaygroundPlanGate.Decide(environment, status);
 
         Assert.Equal(allowed, plan.KeysAllowed);
         Assert.Equal(allowed, plan.Blocked is null);
+    }
+
+    private static readonly DateTime Now = new(2026, 12, 15, 12, 0, 0, DateTimeKind.Utc);
+
+    [Theory]
+    [InlineData(1, false, true)]       // day 6 of the 7-day trial
+    [InlineData(-1, false, false)]     // trial ended yesterday, not upgraded
+    [InlineData(3, true, false)]       // locked early (e.g. by staff)
+    public void A_live_app_may_use_keys_while_its_trial_is_open(int daysLeft, bool locked, bool allowed)
+    {
+        var plan = PlaygroundPlanGate.Decide("live", "trial", Now.AddDays(daysLeft), locked ? Now.AddHours(-1) : null, Now);
+
+        Assert.Equal(allowed, plan.KeysAllowed);
+        Assert.Equal(allowed ? null : PlaygroundKeyPlan.BlockedMessage, plan.Blocked);
+    }
+
+    [Fact]
+    public void An_expired_live_app_stays_blocked_even_with_a_future_trial_date()
+    {
+        Assert.False(PlaygroundPlanGate.Decide("live", "expired", Now.AddDays(2), null, Now).KeysAllowed);
+    }
+
+    [Theory]
+    [InlineData("trial")]
+    [InlineData("expired")]
+    public void An_older_app_made_before_the_trial_began_counts_as_upgraded(string status)
+    {
+        // E.g. a test tenant from September: unpaid, no trial end date, never on the 7-day trial.
+        var plan = PlaygroundPlanGate.Decide("live", status, null, null, Now, olderApp: true);
+
+        Assert.True(plan.KeysAllowed);
+        Assert.Null(plan.Blocked);
+    }
+
+    [Fact]
+    public void A_trial_without_an_end_date_is_not_counted_as_open()
+    {
+        Assert.False(PlaygroundPlanGate.Decide("live", "trial", null, null, Now).KeysAllowed);
+    }
+
+    [Fact]
+    public async Task A_key_of_a_live_app_on_an_open_trial_works()
+    {
+        // MCP keys on an open trial: McpKeyMiddlewareTests.An_mcp_call_works_in_a_live_app_while_its_trial_is_open.
+        var (gate, next, _) = Setup("GET", "/api/workflows");
+        var plan = PlaygroundPlanGate.Decide("live", "trial", DateTime.UtcNow.AddDays(5), null, DateTime.UtcNow);
+        var context = Context("GET", "/api/workflows", Key, plan);
+
+        await Run(gate, next, context);
+
+        Assert.True(next.Called);
+    }
+
+    [Theory]
+    [InlineData(PlaygroundKeyScope.Read)]
+    [InlineData(PlaygroundKeyScope.Mcp)]
+    public async Task A_key_of_a_live_app_whose_trial_ended_is_refused(string scope)
+    {
+        var (gate, next, _) = Setup("GET", "/api/workflows", scope: scope);
+        var plan = PlaygroundPlanGate.Decide("live", "trial", DateTime.UtcNow.AddDays(-1), null, DateTime.UtcNow);
+        var context = Context("GET", "/api/workflows", Key, plan);
+
+        await Run(gate, next, context);
+
+        Assert.Equal(StatusCodes.Status403Forbidden, context.Response.StatusCode);
+        Assert.False(next.Called);
+        context.Response.Body.Position = 0;
+        using var doc = await JsonDocument.ParseAsync(context.Response.Body);
+        Assert.Equal(PlaygroundKeyPlan.BlockedCode, doc.RootElement.GetProperty("code").GetString());
     }
 
     [Theory]
