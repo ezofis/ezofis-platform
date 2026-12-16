@@ -8,7 +8,6 @@ import {
   type AuditEnvironment,
   type AuditEventRow,
   type AuditRun,
-  type AuditRunStep,
   getAuditEvent,
   getAuditRun,
 } from '@/api/v6/auditLogs'
@@ -20,12 +19,15 @@ import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
 import {
   auditPlace,
+  type CustomerStep,
+  customerSteps,
   eventTitle,
   eventTone,
   formatDuration,
   readable,
   show,
   targetLabel,
+  tokenText,
   type Tone,
 } from './auditLabels'
 import AuditPlace from './AuditPlace'
@@ -86,6 +88,8 @@ export default function AuditEventDialog({
   const tone = eventTone(row)
   const changes = normalizeChanges(detail.data?.changes)
   const r = run.data
+  const steps = r ? customerSteps(r.stepList) : []
+  const hasEvidence = steps.some((s) => s.evidence || s.errorMessage)
   const credits = r?.credits ?? 0
   const target = targetLabel(row)
   const ticket = ticketLink(row, detail.data?.context)
@@ -219,19 +223,21 @@ export default function AuditEventDialog({
                     </div>
                   ) : null}
 
-                  {r && r.stepList.length > 0 ? (
+                  {steps.length > 0 ? (
                     <section>
                       <h4 className='mb-3 text-15 font-semibold text-gray-13'>
                         {t`Steps`}
-                        <span className='ml-2 text-13 font-normal text-gray-9'>
-                          {t`click a step to see the evidence`}
-                        </span>
+                        {hasEvidence ? (
+                          <span className='ml-2 text-13 font-normal text-gray-9'>
+                            {t`click a step to see the evidence`}
+                          </span>
+                        ) : null}
                       </h4>
                       <div className='flex flex-col gap-2'>
-                        {r.stepList.map((s, i) => (
+                        {steps.map((s, i) => (
                           <StepRow
                             key={`${s.seq}-${s.name}`}
-                            last={i === r.stepList.length - 1}
+                            last={i === steps.length - 1}
                             step={s}
                           />
                         ))}
@@ -252,7 +258,7 @@ export default function AuditEventDialog({
                     </div>
                   )}
 
-                  {r && r.stepList.length > 0 && changes.length > 0 ? (
+                  {steps.length > 0 && changes.length > 0 ? (
                     <section>
                       <h4 className='mb-3 text-15 font-semibold text-gray-13'>
                         {t`What changed`}
@@ -269,7 +275,7 @@ export default function AuditEventDialog({
                     <KeyValues
                       rows={[
                         [
-                          t`Ticket`,
+                          row.targetType === 'file' ? t`File` : t`Ticket`,
                           target && ticket ? (
                             <button
                               className='font-semibold text-primary-11 hover:underline'
@@ -295,6 +301,7 @@ export default function AuditEventDialog({
                           t`Time taken`,
                           formatDuration(r.durationMs) || undefined,
                         ],
+                        [t`Tokens`, tokenText(r) || undefined],
                         [
                           t`Credits`,
                           r.credits != null ? String(r.credits) : undefined,
@@ -318,7 +325,14 @@ export default function AuditEventDialog({
                         t`Category`,
                         categoryLabels[row.category] ?? row.category,
                       ],
-                      [row.targetType === 'ticket' ? t`Ticket` : t`On`, target],
+                      [
+                        row.targetType === 'ticket'
+                          ? t`Ticket`
+                          : row.targetType === 'file'
+                            ? t`File`
+                            : t`On`,
+                        target,
+                      ],
                       [
                         placeLabels[row.placeType ?? ''] ?? t`In`,
                         auditPlace(row) ? (
@@ -386,10 +400,11 @@ function exportRun(row: AuditEventRow, run: AuditRun, target?: string) {
     ['Reason', run.outcomeReason ?? ''],
     ['Date', formatDatetime(row.createdAt, 'DD-MMM-YYYY hh:mm A')],
     ['Time taken', formatDuration(run.durationMs)],
+    ['Tokens', tokenText(run)],
     ['Credits', run.credits ?? ''],
     [],
     ['Step', 'Result', 'Details', 'Time taken'],
-    ...run.stepList.map((s) => [
+    ...customerSteps(run.stepList).map((s) => [
       s.name,
       s.status,
       s.summary ?? '',
@@ -539,9 +554,11 @@ const STEP_ICON: Record<string, { cls: string; icon: string }> = {
   skipped: { cls: 'bg-gray-3 text-gray-10', icon: 'lucide:minus' },
 }
 
-function StepRow({ last, step }: { last: boolean; step: AuditRunStep }) {
+function StepRow({ last, step }: { last: boolean; step: CustomerStep }) {
   const [open, setOpen] = useState(false)
-  const look = STEP_ICON[step.status] ?? STEP_ICON.done
+  const status = STEP_ICON[step.status] ?? STEP_ICON.done
+  // What the step did (read, checked, searched...); a failed or flagged step keeps its warning icon.
+  const look = step.status === 'done' ? { ...status, icon: step.icon } : status
   const evidence = step.evidence ? Object.entries(step.evidence) : []
   const canOpen = evidence.length > 0 || Boolean(step.errorMessage)
   const flagged = step.status === 'review' || step.status === 'failed'

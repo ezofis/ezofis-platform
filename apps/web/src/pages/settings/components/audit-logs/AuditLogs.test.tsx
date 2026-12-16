@@ -5,7 +5,12 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AuditEventRow, AuditRun, AuditStatus } from '@/api/v6/auditLogs'
 import { renderWithProviders } from '@/test-utils/renderWithProviders'
-import { eventTone, formatDuration } from './auditLabels'
+import {
+  customerSteps,
+  eventTone,
+  formatDuration,
+  tokenText,
+} from './auditLabels'
 import AuditLogs from './AuditLogs'
 
 const RUN_ID = '00000000-0000-4000-8000-0000000000aa'
@@ -178,6 +183,7 @@ describe('AuditLogs', () => {
       screen.getByText('Partially matched: Price 3.3% above PO'),
     ).toBeTruthy()
     expect(api.getAuditRun).toHaveBeenCalledWith(RUN_ID, 'app')
+    expect(screen.getByText('5,760 (4,850 in · 910 out)')).toBeTruthy()
 
     // Evidence opens on click.
     fireEvent.click(screen.getByText('Match to PO'))
@@ -216,6 +222,51 @@ describe('auditLabels', () => {
     expect(eventTone({ result: 'failed', severity: 'info' })).toBe('bad')
     expect(eventTone({ result: 'success', severity: 'warning' })).toBe('warn')
     expect(eventTone({ result: 'success', severity: 'info' })).toBe('good')
+  })
+
+  it('shows steps in plain words, without AI calls, retries as one step', () => {
+    const step = (name: string, status = 'done', durationMs = 1000) => ({
+      durationMs,
+      errorMessage: null,
+      evidence: null,
+      inputTokens: null,
+      model: null,
+      name,
+      outputTokens: null,
+      seq: 0,
+      startedAt: '2026-12-16T00:00:00Z',
+      status,
+      summary: null,
+    })
+    const steps = customerSteps([
+      step('AI call'),
+      step('Tool: list_attachments', 'failed', 30000),
+      step('AI call'),
+      step('Tool: list_attachments', 'failed', 30000),
+      step('AI call'),
+      step('Tool: list_attachments', 'done', 676),
+      step('AI call'),
+      step('Tool: read_email'),
+      step('Tool: detect_headings'),
+      step('Tool: lookup_price_list'),
+    ])
+    expect(steps.map((s) => [s.name, s.status, s.summary])).toEqual([
+      ['Checked the attachments', 'done', 'Worked on the 3rd try'],
+      ['Read the email', 'done', null],
+      ['Found the headings', 'done', null],
+      ['Looked up the price list', 'done', null],
+    ])
+    expect(steps[0].durationMs).toBe(60676)
+    expect(customerSteps([step('AI call'), step('AI call')])[0].name).toBe(
+      'AI worked on it',
+    )
+  })
+
+  it('shows the tokens a run used', () => {
+    expect(tokenText({ inputTokens: 4850, outputTokens: 910 })).toBe(
+      '5,760 (4,850 in · 910 out)',
+    )
+    expect(tokenText({ inputTokens: null, outputTokens: null })).toBe('')
   })
 
   it('formats durations', () => {

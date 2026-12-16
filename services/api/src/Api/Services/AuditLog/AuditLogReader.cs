@@ -26,7 +26,8 @@ public sealed record AuditEventFilter(
     string? ActorType = null,
     string? Result = null,
     string? Severity = null,
-    string? Search = null);
+    string? Search = null,
+    IReadOnlyList<string>? SearchIds = null);
 
 public sealed record AuditEventRow(
     Guid Id, DateTimeOffset CreatedAt, string Category, string Action, string Title, string Severity, string Result,
@@ -76,11 +77,15 @@ public sealed class AuditLogReader(IDbContextFactory<CatalogDbContext> catalog, 
         // From the changed fields, then the row's link ids the trigger keeps in the context (v2), then an agent's workflow_id.
         "(coalesce((SELECT jsonb_object_agg(c ->> 'field', coalesce(c ->> 'new', c ->> 'old')) FROM jsonb_array_elements(" +
         "CASE WHEN jsonb_typeof(changes) = 'array' THEN changes ELSE '[]'::jsonb END) c " +
-        "WHERE c ->> 'field' IN ('RoleId', 'UserId', 'GroupId', 'WorkflowId', 'RepositoryId', 'MenuId')), '{}'::jsonb) || " +
+        "WHERE c ->> 'field' IN ('RoleId', 'UserId', 'GroupId', 'WorkflowId', 'RepositoryId', 'MenuId', 'CreatedBy')), '{}'::jsonb) || " +
         "CASE WHEN jsonb_typeof(context) = 'object' THEN jsonb_strip_nulls(jsonb_build_object(" +
         "'RoleId', context ->> 'RoleId', 'UserId', context ->> 'UserId', 'GroupId', context ->> 'GroupId', " +
-        "'WorkflowId', coalesce(context ->> 'WorkflowId', context ->> 'workflow_id'), 'RepositoryId', context ->> 'RepositoryId', " +
-        "'MenuId', context ->> 'MenuId')) ELSE '{}'::jsonb END)::text AS refs";
+        "'WorkflowId', coalesce(context ->> 'WorkflowId', context ->> 'workflow_id'), " +
+        "'RepositoryId', coalesce(context ->> 'RepositoryId', context ->> 'repository_id'), " +
+        "'MenuId', context ->> 'MenuId')) ELSE '{}'::jsonb END || " +
+        // Who did it when only their user id was kept (trigger v3 takes it from the row's CreatedBy / ModifiedBy).
+        "CASE WHEN actor_name IS NULL AND actor_id IS NOT NULL THEN jsonb_build_object('ActorId', actor_id) " +
+        "ELSE '{}'::jsonb END)::text AS refs";
 
     /// <summary>Null while Audit &amp; Logs is off or the tenant has no log database yet.</summary>
     public async Task<AuditLogSource?> SourceAsync(Guid tenantId, CancellationToken ct)
@@ -331,8 +336,22 @@ public sealed class AuditLogReader(IDbContextFactory<CatalogDbContext> catalog, 
         AddEquals(where, cmd, "severity", f.Severity);
         if (!string.IsNullOrWhiteSpace(f.Search))
         {
-            where.Append(" AND (title ILIKE @q OR target_name ILIKE @q OR target_id ILIKE @q OR actor_name ILIKE @q OR actor_email ILIKE @q OR agent ILIKE @q)");
+            where.Append(" AND (title ILIKE @q OR target_name ILIKE @q OR target_id ILIKE @q OR actor_name ILIKE @q OR actor_email ILIKE @q OR agent ILIKE @q");
             cmd.Parameters.AddWithValue("q", "%" + EscapeLike(f.Search.Trim()) + "%");
+            if (f.SearchIds is { Count: > 0 } ids)
+            {
+                // What the words name in the tenant DB (a ticket by its request number, a person, a workflow, a folder):
+                // every entry done by, about, or inside it, also where only the id was kept.
+                where.Append(" OR target_id = ANY(@sid) OR actor_id = ANY(@sid) OR (jsonb_typeof(context) = 'object' AND (" +
+                    "context ->> 'instance_id' = ANY(@sid) OR context ->> 'UserId' = ANY(@sid) OR context ->> 'GroupId' = ANY(@sid) OR " +
+                    "context ->> 'WorkflowId' = ANY(@sid) OR context ->> 'workflow_id' = ANY(@sid) OR " +
+                    "context ->> 'RepositoryId' = ANY(@sid) OR context ->> 'repository_id' = ANY(@sid))) OR EXISTS (" +
+                    "SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(changes) = 'array' THEN changes ELSE '[]'::jsonb END) c " +
+                    "WHERE c ->> 'field' IN ('UserId', 'GroupId', 'WorkflowId', 'RepositoryId', 'CreatedBy') " +
+                    "AND (c ->> 'new' = ANY(@sid) OR c ->> 'old' = ANY(@sid)))");
+                cmd.Parameters.AddWithValue("sid", ids.ToArray());
+            }
+            where.Append(')');
         }
         if (DecodeCursor(cursor) is { } c)
         {

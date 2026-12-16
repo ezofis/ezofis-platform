@@ -8,7 +8,9 @@
 --
 -- Who did it comes from session settings the API sets on tenant connections during a write
 -- request: ezofis.user_id, ezofis.user_name, ezofis.user_email, ezofis.correlation_id. Without
--- them (jobs, scripts) the row is recorded as actor_type = system. Bulk copies (sandbox copy,
+-- them, the row's own CreatedBy (insert) or ModifiedBy (update that set it) names the person,
+-- for writers that use their own connection. With neither (jobs, scripts) the row is recorded as
+-- actor_type = system. Bulk copies (sandbox copy,
 -- push to App) set ezofis.audit_off = '1' and record one event instead.
 -- Secret columns (password, token, secret, api key, OTP, security stamp, salt, any hash) are never stored.
 
@@ -21,6 +23,7 @@ DECLARE
     changes  jsonb := '[]'::jsonb;
     k        text;
     actor    text  := nullif(current_setting('ezofis.user_id', true), '');
+    who      text;
     tname    text;
     verb     text  := CASE TG_OP WHEN 'INSERT' THEN 'created' WHEN 'UPDATE' THEN 'updated' ELSE 'deleted' END;
 BEGIN
@@ -52,6 +55,20 @@ BEGIN
     -- An UPDATE that changed only timestamps is not worth a record.
     IF TG_OP = 'UPDATE' AND jsonb_array_length(changes) = 0 THEN
         RETURN NULL;
+    END IF;
+
+    -- Code that writes with its own connection does not set ezofis.user_id: take the row's own
+    -- CreatedBy / ModifiedBy (a user id) instead of recording the change as done by the system.
+    IF actor IS NULL THEN
+        who := CASE
+            WHEN TG_OP = 'INSERT' THEN coalesce(new_row ->> 'CreatedBy', new_row ->> 'ModifiedBy')
+            WHEN TG_OP = 'UPDATE' AND (old_row -> 'ModifiedAtUtc') IS DISTINCT FROM (new_row -> 'ModifiedAtUtc')
+                THEN new_row ->> 'ModifiedBy'
+        END;
+        IF who ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+           AND who <> '00000000-0000-0000-0000-000000000000' THEN
+            actor := who;
+        END IF;
     END IF;
 
     tname := coalesce(row_now ->> 'Name', row_now ->> 'DisplayName', row_now ->> 'Title',

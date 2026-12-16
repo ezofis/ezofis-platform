@@ -2923,6 +2923,12 @@ async def _chat(request: Request, background_tasks: BackgroundTasks) -> ChatResp
             repository_id=doc.repository_id,
             repository_item_id=doc.repository_item_id,
         )
+        # Audit & Logs: what the run was for, when the agent itself does not say (Ocr, Summary...).
+        agent_request_log.audit_default_subject(
+            instance_id=doc.instance_id,
+            item_id=doc.repository_item_id,
+            file_name=doc.file_name or parsed.filename or doc.filepath,
+        )
 
     context_manager: ContextManager = request.app.state.context_manager
     intent_router: IntentRouter = request.app.state.intent_router

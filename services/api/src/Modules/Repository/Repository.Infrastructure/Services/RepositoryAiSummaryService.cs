@@ -64,12 +64,13 @@ public sealed class RepositoryAiSummaryService : IRepositoryAiSummaryService
         string? filePath;
         string? ocrText;
         string? summaryJson;
+        string? itemFileName;
         await using (var connection = new NpgsqlConnection(connectionString))
         {
             await connection.OpenAsync(cancellationToken);
             var visible = await RepositoryItemVisibility.PredicateAsync(connection, repo.ItemsTableName, null, cancellationToken);
             var selectSql = $"""
-                SELECT file_path, ocr_text, summary_json
+                SELECT file_path, ocr_text, summary_json, file_name
                 FROM {table}
                 WHERE id = @ItemId AND repository_id = @RepositoryId AND {visible};
                 """;
@@ -84,6 +85,7 @@ public sealed class RepositoryAiSummaryService : IRepositoryAiSummaryService
             filePath = reader.IsDBNull(0) ? null : reader.GetString(0);
             ocrText = reader.IsDBNull(1) ? null : reader.GetString(1);
             summaryJson = reader.IsDBNull(2) ? null : reader.GetString(2);
+            itemFileName = reader.IsDBNull(3) ? null : reader.GetString(3);
         }
 
         if (!string.IsNullOrWhiteSpace(summaryJson))
@@ -106,7 +108,7 @@ public sealed class RepositoryAiSummaryService : IRepositoryAiSummaryService
             source = "ocr_text";
             (response, responseBody) = await PostChatAsync(
                 apiUrl,
-                BuildChatRequestJson(tenantId, itemId, filePath: null, ocrText: ocrText),
+                BuildChatRequestJson(tenantId, repositoryId, itemId, filePath: null, ocrText: ocrText, fileName: itemFileName),
                 cancellationToken);
         }
         else
@@ -135,7 +137,7 @@ public sealed class RepositoryAiSummaryService : IRepositoryAiSummaryService
                 source = "filepath";
                 (response, responseBody) = await PostChatAsync(
                     apiUrl,
-                    BuildChatRequestJson(tenantId, itemId, filePath, ocrText: null),
+                    BuildChatRequestJson(tenantId, repositoryId, itemId, filePath, ocrText: null, fileName: itemFileName),
                     cancellationToken);
 
                 if (response.StatusCode == HttpStatusCode.NotFound
@@ -150,7 +152,7 @@ public sealed class RepositoryAiSummaryService : IRepositoryAiSummaryService
                     response.Dispose();
                     (response, responseBody) = await PostChatAsync(
                         apiUrl,
-                        BuildChatRequestJson(tenantId, itemId, normalizedFilePath, ocrText: null),
+                        BuildChatRequestJson(tenantId, repositoryId, itemId, normalizedFilePath, ocrText: null, fileName: itemFileName),
                         cancellationToken);
                 }
 
@@ -254,6 +256,7 @@ public sealed class RepositoryAiSummaryService : IRepositoryAiSummaryService
             var base64 = Convert.ToBase64String(buffer.ToArray());
             var requestJson = BuildChatRequestJson(
                 tenantId,
+                repositoryId,
                 itemId,
                 filePath: base64,
                 ocrText: null,
@@ -265,6 +268,7 @@ public sealed class RepositoryAiSummaryService : IRepositoryAiSummaryService
 
     private string BuildChatRequestJson(
         Guid tenantId,
+        Guid repositoryId,
         Guid itemId,
         string? filePath,
         string? ocrText,
@@ -274,8 +278,13 @@ public sealed class RepositoryAiSummaryService : IRepositoryAiSummaryService
         var payload = new Dictionary<string, object?>
         {
             ["tenant_id"] = tenantId.ToString("D"),
-            ["key_facts_count"] = RepositoryAiSummaryDefaults.KeyFactsCount
+            ["key_facts_count"] = RepositoryAiSummaryDefaults.KeyFactsCount,
+            // For Audit & Logs: which file in which folder the summary was for.
+            ["repository_id"] = repositoryId.ToString("D"),
+            ["repository_item_id"] = itemId.ToString("D")
         };
+        if (!string.IsNullOrWhiteSpace(fileName))
+            payload["file_name"] = fileName;
 
         if (!string.IsNullOrWhiteSpace(ocrText))
         {

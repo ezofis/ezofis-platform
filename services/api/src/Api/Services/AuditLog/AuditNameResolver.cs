@@ -51,7 +51,7 @@ public sealed partial class AuditNameResolver(
         var tickets = rows.Where(r => r.TargetType == "ticket" && Guid.TryParse(r.TargetId, out _))
             .Select(r => Guid.Parse(r.TargetId!)).Distinct().ToList();
         await AddTitlesAsync(source, names, tickets, ct);
-        return rows.Select((r, i) => WithSubject(Name(r, refs[i], names))).ToList();
+        return rows.Select((r, i) => WithSubject(WithActor(Name(r, refs[i], names), refs[i], names))).ToList();
     }
 
     public async Task<AuditEventDetail> NameDetailAsync(AuditLogSource source, AuditEventDetail detail, CancellationToken ct)
@@ -72,7 +72,7 @@ public sealed partial class AuditNameResolver(
         foreach (var c in changes.EnumerateArray())
         {
             var field = c.TryGetProperty("field", out var f) ? f.GetString() ?? "" : "";
-            if (HiddenFields.Contains(field))
+            if (HiddenFields.Contains(field) || IsEmptyChange(c) || IsNotDeletedOnCreate(field, c, row))
                 continue;
             var node = JsonNode.Parse(c.GetRawText())!.AsObject();
             var isRef = field.Length > 2 && field.EndsWith("Id", StringComparison.Ordinal);
@@ -85,6 +85,19 @@ public sealed partial class AuditNameResolver(
         }
         return detail with { Event = row, Changes = JsonSerializer.SerializeToElement(list) };
     }
+
+    /// <summary>A field that had no value before and has none now ("Group: - → -") says nothing.</summary>
+    internal static bool IsEmptyChange(JsonElement c) =>
+        !c.TryGetProperty("large", out _) && IsBlank(c, "old") && IsBlank(c, "new");
+
+    private static bool IsBlank(JsonElement c, string key) =>
+        !c.TryGetProperty(key, out var v) || v.ValueKind == JsonValueKind.Null
+        || v.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(v.GetString());
+
+    /// <summary>"Is deleted: false" on something just created is noise.</summary>
+    private static bool IsNotDeletedOnCreate(string field, JsonElement c, AuditEventRow row) =>
+        field == "IsDeleted" && row.Action.EndsWith(".created", StringComparison.Ordinal)
+        && c.TryGetProperty("new", out var v) && v.ValueKind == JsonValueKind.False;
 
     /// <summary>Older agent entries kept only the ticket's id: add its workflow so the popup can open the ticket.</summary>
     private async Task<AuditEventDetail> WithTicketLinkAsync(AuditLogSource source, AuditEventDetail detail, CancellationToken ct)
@@ -140,7 +153,13 @@ public sealed partial class AuditNameResolver(
             case "group_member":
                 return r with { TargetName = Ref("UserId") ?? r.TargetName, Place = Ref("GroupId"), PlaceType = "group" };
             case "workflow_security" or "workflow_user":
-                return r with { TargetName = Ref("UserId") ?? r.TargetName, Place = Ref("WorkflowId"), PlaceType = "workflow" };
+                return r with
+                {
+                    Title = AccessTitle(r), TargetName = Ref("UserId") ?? Ref("GroupId") ?? r.TargetName,
+                    Place = Ref("WorkflowId"), PlaceType = "workflow",
+                };
+            case "file":
+                return r with { Place = Ref("RepositoryId"), PlaceType = Ref("RepositoryId") is null ? null : "folder" };
             case "repository_field":
                 return r with { Place = Ref("RepositoryId"), PlaceType = "folder" };
         }
@@ -148,7 +167,33 @@ public sealed partial class AuditNameResolver(
             r = r with { TargetName = name };
         if (r.Place is null && Ref("WorkflowId") is { } wf)
             r = r with { Place = wf, PlaceType = "workflow" };
+        else if (r.Place is null && Ref("RepositoryId") is { } folder)
+            r = r with { Place = folder, PlaceType = "folder" };
         return r;
+    }
+
+    /// <summary>"Workflow User created" says little: "Workflow access given: RAJA" (the workflow is in its own column).</summary>
+    internal static string AccessTitle(AuditEventRow r) =>
+        r.Action[(r.Action.LastIndexOf('.') + 1)..] switch
+        {
+            "created" => "Workflow access given",
+            "deleted" => "Workflow access removed",
+            _ => "Workflow access changed",
+        };
+
+    /// <summary>
+    /// Changes made by code with its own connection kept only the person's user id (trigger v3), and older
+    /// "created" rows recorded as done by the system still carry it in CreatedBy: name that person.
+    /// </summary>
+    private static AuditEventRow WithActor(AuditEventRow r, Dictionary<string, string?> refs, Names names)
+    {
+        if (!string.IsNullOrWhiteSpace(r.ActorName) || r.ActorType == "agent")
+            return r;
+        var key = refs.ContainsKey("ActorId") ? "ActorId"
+            : r.ActorType == "system" && r.Action.EndsWith(".created", StringComparison.Ordinal) ? "CreatedBy" : null;
+        return key is not null && refs.TryGetValue(key, out var v) && Guid.TryParse(v, out var id) && names.Name(id) is { } who
+            ? r with { ActorType = "user", ActorName = who }
+            : r;
     }
 
     /// <summary>Who or what a change was about goes in its title: "User Role updated: UAT Tester".</summary>
@@ -244,6 +289,71 @@ public sealed partial class AuditNameResolver(
                 && mode.GetString() == "JOIN";
             return (fields, join);
         });
+
+    /// <summary>
+    /// The ids the search words name in the tenant DB: tickets by request number, people by name, email or
+    /// sign-in name, and workflows / folders by name. Empty when nothing matches or the DB cannot be read.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> SearchIdsAsync(AuditLogSource source, string? search, CancellationToken ct)
+    {
+        var term = search?.Trim();
+        if (string.IsNullOrEmpty(term) || term.Length < 2 || string.IsNullOrEmpty(source.TenantConnectionString))
+            return [];
+        var like = "%" + term.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_") + "%";
+        var ids = new HashSet<string>();
+        try
+        {
+            var b = new NpgsqlConnectionStringBuilder(source.TenantConnectionString) { CommandTimeout = 15 };
+            await using var conn = new NpgsqlConnection(b.ConnectionString);
+            await conn.OpenAsync(ct);
+
+            await using (var cmd = new NpgsqlCommand(
+                """
+                (SELECT "Id"::text FROM users."Users"
+                  WHERE coalesce("DisplayName", '') ILIKE @q OR trim(concat_ws(' ', "FirstName", "LastName")) ILIKE @q
+                     OR coalesce("Email", '') ILIKE @q OR coalesce("LoginName", '') ILIKE @q LIMIT 50)
+                UNION (SELECT "Id"::text FROM workflow."Workflows" WHERE "Name" ILIKE @q LIMIT 20)
+                UNION (SELECT "Id"::text FROM repository."Repositories" WHERE "Name" ILIKE @q LIMIT 20)
+                """, conn))
+            {
+                cmd.Parameters.AddWithValue("q", like);
+                await using var r = await cmd.ExecuteReaderAsync(ct);
+                while (await r.ReadAsync(ct))
+                    if (!r.IsDBNull(0))
+                        ids.Add(r.GetString(0));
+            }
+
+            // Request numbers live in each workflow's own table, workflow_instances_<first 8 of its id>.
+            var tables = new List<string>();
+            await using (var cmd = new NpgsqlCommand(
+                """
+                SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'reference_number' AND NOT a.attisdropped
+                WHERE n.nspname = 'workflow' AND c.relkind IN ('r', 'p') AND c.relname ~ '^workflow_instances_[0-9a-f]{8}$'
+                """, conn))
+            {
+                await using var r = await cmd.ExecuteReaderAsync(ct);
+                while (await r.ReadAsync(ct))
+                    tables.Add(r.GetString(0));
+            }
+            if (tables.Count > 0)
+            {
+                var sql = string.Join(" UNION ALL ", tables.Select(t =>
+                    $"(SELECT id::text FROM workflow.{t} WHERE reference_number::text ILIKE @q LIMIT 50)"));
+                await using var cmd = new NpgsqlCommand(sql, conn);
+                cmd.Parameters.AddWithValue("q", like);
+                await using var r = await cmd.ExecuteReaderAsync(ct);
+                while (await r.ReadAsync(ct))
+                    if (!r.IsDBNull(0))
+                        ids.Add(r.GetString(0));
+            }
+        }
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException)
+        {
+            logger.LogWarning(ex, "Audit & Logs search could not read the tenant database");
+        }
+        return ids.Take(500).ToList();
+    }
 
     /// <summary>Null when the tenant database could not be read.</summary>
     private async Task<Names?> LookupAsync(AuditLogSource source, HashSet<Guid> ids, CancellationToken ct)

@@ -338,6 +338,26 @@ def audit_run_id(value: Any) -> None:
         run.audit_run_id = parsed
 
 
+def audit_default_subject(*, instance_id: Any = None, item_id: Any = None, file_name: Optional[str] = None) -> None:
+    """The ticket or file a /chat run was for, unless the agent names its own subject later.
+
+    file_name may be a blob path ("tenant/repo/2026/invoice.pdf"): only its last part is kept. Base64 file
+    content (sent in place of a path) is not a name and is ignored.
+    """
+    run = _current.get()
+    if run is None or run.subject_type:
+        return
+    if _uuid_or_none(instance_id) is not None:
+        run.subject_type, run.subject_id = "ticket", str(instance_id).strip()
+        return
+    name = str(file_name or "").strip().replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+    if not name or len(name) > 255 or "." not in name:
+        return
+    run.subject_type = "file"
+    run.subject_id = str(item_id or "").strip()[:128] or None
+    run.subject_name = name[:512]
+
+
 def audit_subject(subject_type: Optional[str], subject_id: Any = None, subject_name: Optional[str] = None) -> None:
     """What the run worked on, e.g. ("invoice", "INV-1", "INV-1 from Acme")."""
     run = _current.get()
@@ -439,7 +459,7 @@ def audit_rows(
         credits=run.credits_charged, error_code=error_type, agent_kind=run.agent_kind,
         trigger_type=run.trigger_type, started_by=started_by, subject_type=run.subject_type,
         subject_id=run.subject_id, subject_name=run.subject_name,
-        context={"correlation_id": run.correlation_id} if run.correlation_id else None,
+        context=_audit_context(run),
     ))
     subject = run.subject_name or (f"{run.subject_type} {run.subject_id}" if run.subject_type and run.subject_id else None)
     if outcome == "review":
@@ -455,9 +475,22 @@ def audit_rows(
         severity="warning" if outcome == "failed" else "info", actor_type="agent", actor_name=agent,
         target_type=run.subject_type, target_id=run.subject_id, target_name=run.subject_name,
         agent=agent, agent_kind=run.agent_kind, run_id=run.audit_run_id, correlation_id=run.correlation_id,
-        created_at=finished_at,
+        created_at=finished_at, context=_audit_context(run),
     ))
     return rows
+
+
+def _audit_context(run: AgentRun) -> Optional[dict]:
+    """Where the run worked (workflow, ticket, folder, file), so Audit & Logs can name them."""
+    ctx = {
+        "correlation_id": run.correlation_id,
+        "workflow_id": str(run.workflow_id) if run.workflow_id else None,
+        "instance_id": str(run.instance_id) if run.instance_id else None,
+        "repository_id": str(run.repository_id) if run.repository_id else None,
+        "repository_item_id": run.repository_item_id,
+    }
+    ctx = {k: v for k, v in ctx.items() if v}
+    return ctx or None
 
 
 def status_for_exception(exc: BaseException) -> tuple[str, str]:
