@@ -23,8 +23,9 @@ const StepTwo = () => {
   const erpSettings = setupStore((state) => state.erpSettings)
   const setErpSettings = setupStore((state) => state.setErpSettings)
   const session = authUserStore((state) => state.session)
-  // The Sandbox has demo data. In the App the customer may not have the PO master file at setup time: they can skip it
-  // and import it later from the PO master entries page (an invoice upload then points them there).
+  // The customer may not have the PO master file at setup time: they can skip it and import it later from the PO master
+  // entries page (an invoice upload then points them there). The App skips from the footer, the Sandbox from its own
+  // "Skip for now" card next to demo data and upload, and can load the demo data later from New Request.
   const inSandbox = useSandboxStore(
     (state) => state.status?.environment === 'sandbox',
   )
@@ -127,9 +128,7 @@ const StepTwo = () => {
   const missingFields = unmappedFields.join(', ')
 
   const isPoMasterSkipped =
-    !inSandbox &&
-    Boolean(erpSettings.skipPoMaster) &&
-    !erpSettings.templateUploaded
+    Boolean(erpSettings.skipPoMaster) && !erpSettings.templateUploaded
   const canSkipPoMaster =
     !inSandbox &&
     !isOAuthErp &&
@@ -182,6 +181,12 @@ const StepTwo = () => {
       return {
         text: t`Demo data selected. This data will be used for invoice processing.`,
         variant: 'green' as const,
+      }
+    }
+    if (isPoMasterSkipped && inSandbox) {
+      return {
+        text: t`PO master data skipped. The workflow is created without data. Add demo data or your own file later from New Request or the PO master data page.`,
+        variant: 'primary' as const,
       }
     }
     if (isPoMasterSkipped) {

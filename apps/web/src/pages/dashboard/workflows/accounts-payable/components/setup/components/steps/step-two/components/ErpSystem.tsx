@@ -69,6 +69,11 @@ const ErpSystem = () => {
   const inSandbox = useSandboxStore(
     (state) => state.status?.environment === 'sandbox',
   )
+  // Sandbox "Skip for now": the workflow is created without PO data; demo data or a file can be added later.
+  const sandboxSkipped =
+    inSandbox &&
+    Boolean(erpSettings.skipPoMaster) &&
+    !erpSettings.templateUploaded
   useEffect(() => {
     if (inSandbox) return
     const current = setupStore.getState().erpSettings
@@ -97,7 +102,7 @@ const ErpSystem = () => {
     nextName: string,
     apply: () => void,
   ) => {
-    if (erpSettings.system === nextValue) return
+    if (erpSettings.system === nextValue && !sandboxSkipped) return
 
     const isOAuthConnected =
       erpSettings.isConnected &&
@@ -201,7 +206,7 @@ const ErpSystem = () => {
 
   // In the App there is no card to pick first: the upload area shows unless QuickBooks is connected.
   const isFileBasedImportSelected =
-    erpSettings.system === 'FILE_BASED_IMPORT' ||
+    (erpSettings.system === 'FILE_BASED_IMPORT' && !sandboxSkipped) ||
     (!inSandbox &&
       erpSettings.system !== 'PREDEFINED' &&
       !erpSettings.isConnected)
@@ -500,7 +505,7 @@ const ErpSystem = () => {
         {/* Master Data Options: sandbox only (demo data or upload). The App has one way, so its upload area shows
             directly below, without a card to pick first. */}
         {inSandbox && (
-          <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
+          <div className='grid grid-cols-1 gap-3 sm:grid-cols-3'>
             <AnimateSlideUp delay={0.15}>
               <BrandCard
                 checked={erpSettings.system === 'PREDEFINED'}
@@ -522,6 +527,7 @@ const ErpSystem = () => {
                       isConnected: true,
                       isConnecting: false,
                       isParsingTemplate: false,
+                      skipPoMaster: false,
                       system: 'PREDEFINED',
                       wantsFileBasedImport: false,
                     })
@@ -531,11 +537,13 @@ const ErpSystem = () => {
             </AnimateSlideUp>
             <AnimateSlideUp delay={0.2}>
               <BrandCard
-                checked={erpSettings.system === 'FILE_BASED_IMPORT'}
                 description={t`Import your records via CSV or Excel.`}
                 icon='tabler:table-import'
                 name={t`Upload PO master file`}
                 value='FILE_BASED_IMPORT'
+                checked={
+                  erpSettings.system === 'FILE_BASED_IMPORT' && !sandboxSkipped
+                }
                 connected={
                   erpSettings.system === 'FILE_BASED_IMPORT' &&
                   erpSettings.templateUploaded
@@ -554,11 +562,41 @@ const ErpSystem = () => {
                         isConnected: current.templateUploaded || false,
                         isConnecting: false,
                         isParsingTemplate: false,
+                        skipPoMaster: false,
                         system: 'FILE_BASED_IMPORT',
                         wantsFileBasedImport: true,
                       })
                     },
                   )
+                }}
+              />
+            </AnimateSlideUp>
+            <AnimateSlideUp delay={0.25}>
+              <BrandCard
+                checked={sandboxSkipped}
+                connected={sandboxSkipped}
+                description={t`Start without data and add it later.`}
+                icon='tabler:player-skip-forward'
+                name={t`Skip for now`}
+                value='SKIP_PO_MASTER'
+                onClick={() => {
+                  requestSwitch('SKIP_PO_MASTER', t`Skip for now`, () => {
+                    const current = setupStore.getState().erpSettings
+                    setErpSettings({
+                      ...current,
+                      account: '',
+                      connectorId: '',
+                      importMethod: 'upload',
+                      isConnected: false,
+                      isConnecting: false,
+                      isParsingTemplate: false,
+                      skipPoMaster: true,
+                      system: 'FILE_BASED_IMPORT',
+                      templateUploaded: false,
+                      uploadedTemplate: null,
+                      wantsFileBasedImport: true,
+                    })
+                  })
                 }}
               />
             </AnimateSlideUp>

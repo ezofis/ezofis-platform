@@ -3,15 +3,16 @@ import { isAdminRole } from '@/utils/sessionPermissions'
 
 /**
  * First-run setup (users.Configuration): 0 = pending, 1 = done, 2 = put off for later.
- * - Sandbox, and an App without a sandbox (Sandbox not picked at sign-up): the chosen setup (AP or DMS) opens straight
- *   away and the other pages stay locked until it is done.
- * - An App that has a sandbox (Sandbox picked): nothing is locked; admins are asked once, and can put it off.
+ * - An App without a sandbox (Sandbox not picked at sign-up): the chosen setup (AP or DMS) opens straight away and the
+ *   other pages stay locked until it is done.
+ * - The Sandbox, and an App that has a sandbox (Sandbox picked): nothing is locked; admins are asked once with a popup,
+ *   and can put it off.
  */
 export const CONFIGURATION_POSTPONED_MESSAGE = 'configuration:postponed'
 
 const WORKSPACE_ENV_KEY = 'ezofis.workspaceEnv'
 
-/** Whether the setup can be put off here: only in an App that has a sandbox (Sandbox was picked). */
+/** Whether the setup can be put off here: in the Sandbox, and in an App that has a sandbox (Sandbox was picked). */
 export type SetupMode = 'optional' | 'required'
 
 type Configuration = null | number | string | undefined
@@ -23,8 +24,9 @@ export const setupModeOf = (
     | undefined,
 ): SetupMode | undefined => {
   if (!status) return undefined
-  return status.environment === 'live' &&
-    (Boolean(status.pairedTenantId) || status.canSwitch)
+  return status.environment === 'sandbox' ||
+    Boolean(status.pairedTenantId) ||
+    status.canSwitch
     ? 'optional'
     : 'required'
 }
@@ -93,7 +95,7 @@ export const shouldAskFirstSetup = ({
   isAdminRole(role) &&
   !locked
 
-/** "Set up Accounts Payable" entries in the App: admins, while the setup is pending (optional mode) or put off. */
+/** "Set up Accounts Payable" entries (App or Sandbox): admins, while the setup is pending (optional mode) or put off. */
 export const canOfferApSetup = ({
   configuration,
   environment,
@@ -105,7 +107,7 @@ export const canOfferApSetup = ({
   mode: SetupMode | undefined
   role?: null | string
 }) =>
-  environment === 'live' &&
+  Boolean(environment) &&
   isAdminRole(role) &&
   (isSetupPostponed(configuration) ||
     (mode === 'optional' && isSetupPending(configuration)))

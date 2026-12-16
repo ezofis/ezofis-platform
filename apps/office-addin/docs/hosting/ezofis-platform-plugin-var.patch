@@ -1,0 +1,45 @@
+diff --git a/.github/workflows/build-images-nonprod.yml b/.github/workflows/build-images-nonprod.yml
+index 2f16cc4..b991c46 100644
+--- a/.github/workflows/build-images-nonprod.yml
++++ b/.github/workflows/build-images-nonprod.yml
+@@ -103,7 +103,7 @@ jobs:
+             VITE_POSTHOG_ENV=nonprod
+             VITE_GOOGLE_CLIENT_ID=${{ vars.VITE_GOOGLE_CLIENT_ID || '154003149422-r47sovs0tdd345o5d8hj8hceq5og53eg.apps.googleusercontent.com' }}
+             VITE_MSAL_CLIENT_ID_DEFAULT=${{ vars.VITE_MSAL_CLIENT_ID_DEFAULT || '315d2d09-9633-419e-8e85-18b747eb5be5' }}
+-            VITE_MSAL_CLIENT_ID=${{ vars.VITE_MSAL_CLIENT_ID_OFFICE_ADDIN_NONPROD }}
++            VITE_MSAL_CLIENT_ID_PLUGIN=${{ vars.VITE_MSAL_CLIENT_ID_PLUGIN }}
+             VITE_COLLABORA_API_URL=${{ env.NONPROD_VIEWER }}
+             VITE_COLLABORA_WOPI_HOST_URL=${{ env.NONPROD_VIEWER }}
+             VITE_COLLABORA_VIEWER_URL=${{ env.NONPROD_VIEWER }}/browser/dist/cool.html
+diff --git a/.github/workflows/build-images-prod.yml b/.github/workflows/build-images-prod.yml
+index 6e8e480..f3abbb9 100644
+--- a/.github/workflows/build-images-prod.yml
++++ b/.github/workflows/build-images-prod.yml
+@@ -78,7 +78,7 @@ jobs:
+             VITE_POSTHOG_ENV=prod
+             VITE_GOOGLE_CLIENT_ID=${{ vars.VITE_GOOGLE_CLIENT_ID || '154003149422-r47sovs0tdd345o5d8hj8hceq5og53eg.apps.googleusercontent.com' }}
+             VITE_MSAL_CLIENT_ID_DEFAULT=${{ vars.VITE_MSAL_CLIENT_ID_DEFAULT || '315d2d09-9633-419e-8e85-18b747eb5be5' }}
+-            VITE_MSAL_CLIENT_ID=${{ vars.VITE_MSAL_CLIENT_ID_OFFICE_ADDIN_PROD }}
++            VITE_MSAL_CLIENT_ID_PLUGIN=${{ vars.VITE_MSAL_CLIENT_ID_PLUGIN }}
+             VITE_COLLABORA_API_URL=${{ env.PROD_VIEWER }}
+             VITE_COLLABORA_WOPI_HOST_URL=${{ env.PROD_VIEWER }}
+             VITE_COLLABORA_VIEWER_URL=${{ env.PROD_VIEWER }}/browser/dist/cool.html
+diff --git a/apps/web/Dockerfile b/apps/web/Dockerfile
+index 7aff0f3..76c29ad 100644
+--- a/apps/web/Dockerfile
++++ b/apps/web/Dockerfile
+@@ -47,9 +47,12 @@ COPY --from=office-addin package*.json ./
+ RUN npm ci --no-audit --no-fund
+ COPY --from=office-addin . .
+ # The Application (client) ID of the add-in's own Entra app registration (not a secret; it is not the web app's MSAL id).
+-ARG VITE_MSAL_CLIENT_ID
++# One name everywhere: this build argument, the repository variable VITE_MSAL_CLIENT_ID_PLUGIN, and .env.local on a PC.
++ARG VITE_MSAL_CLIENT_ID_PLUGIN
+ ENV VITE_V6_BASE_URL=/api \
+-    VITE_MSAL_CLIENT_ID=$VITE_MSAL_CLIENT_ID
++    VITE_MSAL_CLIENT_ID_PLUGIN=$VITE_MSAL_CLIENT_ID_PLUGIN
++# Stop here, with a clear message, rather than ship an add-in that cannot sign in (the id is fixed into the files at build time).
++RUN test -n "$VITE_MSAL_CLIENT_ID_PLUGIN" || { echo "ERROR: VITE_MSAL_CLIENT_ID_PLUGIN is empty. Set the GitHub repository variable VITE_MSAL_CLIENT_ID_PLUGIN (Settings > Secrets and variables > Actions > Variables > Repository variables) and run the build again." >&2; exit 1; }
+ RUN npm run build
+ 
+ # Stage 2: Serve with NGINX SPA server

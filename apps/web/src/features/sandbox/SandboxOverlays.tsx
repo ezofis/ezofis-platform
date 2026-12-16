@@ -712,7 +712,7 @@ const GettingReadyScreen = () => {
           <>
             <span className='sbx-ready-spin' />
             <h3>{t`Getting your sandbox ready…`}</h3>
-            <p>{t`Your setup starts in the sandbox in a moment. Nothing you do there affects your live App.`}</p>
+            <p>{t`Your sandbox opens in a moment. Nothing you do there affects your live App.`}</p>
           </>
         )}
       </div>
@@ -856,7 +856,7 @@ const SandboxOverlays = () => {
   const apCompleted = useSetupStore((s) => s.isApSetUpCompleted)
   const sessionConfiguration = authUserStore((s) => s.session?.configuration)
   useEffect(() => {
-    if (environment !== 'live' || apWizardOpen || apCompleted) return
+    if (!environment || apWizardOpen || apCompleted) return
     if (isSetupPostponed(sessionConfiguration))
       useSetupStore.getState().setisApSetUpCompleted(true)
   }, [environment, apWizardOpen, apCompleted, sessionConfiguration])
@@ -901,13 +901,15 @@ const SandboxOverlays = () => {
     // Sandbox: the setup chosen before the switch. App without a sandbox: onboarding picked App, which went live and
     // switched here. The setup saved at Activate wins over this browser flag (an old flag from an earlier sign-up
     // must not start Accounts Payable when AI Document Management was picked).
-    // App with a sandbox: the flag is dropped; the first-setup popup asks instead.
+    // App with a sandbox: the flag is dropped; the first-setup popup asks instead. Sandbox: the popup asks too, and
+    // keeps the flag as its AP/DMS choice when the App's saved answer is unknown.
     if (setupMode === 'required') {
       const pending = takePendingSetup()
       const choice = status.chosenSetup ?? pending
       if (pending && choice)
         launchSetup(choice, () => void navigate({ replace: true, to: '/' }))
-    } else if (setupMode === 'optional') takePendingSetup()
+    } else if (setupMode === 'optional' && environment !== 'sandbox')
+      takePendingSetup()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [environment, setupMode, status?.canSwitch, status?.canCreateSandbox])
 

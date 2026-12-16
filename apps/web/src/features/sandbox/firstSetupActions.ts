@@ -49,7 +49,7 @@ export const useApSetupOffer = () => {
   return canOfferApSetup({ configuration, environment, mode, role })
 }
 
-/** "Set up DMS" entry in Folders: App, admin, the DMS setup not done or started. */
+/** "Set up DMS" entry in Folders: App or Sandbox, admin, the DMS setup not done or started. */
 export const useDmsSetupOffer = () => {
   const environment = useSandboxStore((s) => s.status?.environment)
   const session = authUserStore((s) => s.session)
@@ -58,7 +58,7 @@ export const useDmsSetupOffer = () => {
   const dmsStarted = useDmsSetupStore((s) => s.isSetupStarted)
   const dmsCompleted = useDmsSetupStore((s) => s.isSetupCompleted)
   return (
-    environment === 'live' &&
+    Boolean(environment) &&
     isAdminRole(session?.role) &&
     Boolean(session) &&
     guideOwner === `${session?.tenantId}:${session?.id}` &&

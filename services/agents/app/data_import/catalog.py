@@ -326,8 +326,25 @@ def tenant_engine_url_from_app_settings(tenant_id: str) -> str:
     return ensure_azure_ssl(swapped)
 
 
+_LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def _loopback_cs_unreachable(cs: str) -> bool:
+    """Local Docker run: the tenant connection says localhost, but the catalog is reached through another host
+    (e.g. host.docker.internal), so localhost here is this container and the tenant DB is not there."""
+    tenant_host = (postgres_target_diag(cs).get("host") or "").strip().lower()
+    if tenant_host not in _LOOPBACK_HOSTS:
+        return False
+    settings = get_settings()
+    catalog_host = (postgres_target_diag((settings.catalog_database_url or "").strip()).get("host") or "").strip().lower()
+    return bool(catalog_host) and catalog_host not in _LOOPBACK_HOSTS
+
+
 def create_tenant_engine(tenant_id: str, connection_string: Optional[str] = None):
     cs = (connection_string or "").strip()
+    if cs and _loopback_cs_unreachable(cs):
+        # Same server as the catalog, database ezofis_Tenant_<id>: the address that works from this container.
+        cs = ""
     if cs:
         try:
             return create_engine(_tenant_sqlalchemy_url(cs), pool_pre_ping=True)

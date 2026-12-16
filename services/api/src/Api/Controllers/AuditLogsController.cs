@@ -20,6 +20,7 @@ namespace SaaSApp.Api.Controllers;
 public sealed class AuditLogsController(
     ITenantProvider tenantProvider,
     AuditLogReader reader,
+    AuditNameResolver names,
     IAuditRecorder recorder,
     ILogger<AuditLogsController> logger) : ControllerBase
 {
@@ -66,7 +67,7 @@ public sealed class AuditLogsController(
         var retention = await reader.RetentionAsync(source, ct);
         var live = retention.FirstOrDefault(r => r.Table == "events" && r.Environment == filter.Environment)?.LiveMonths ?? 12;
         var liveStart = new DateTimeOffset(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, TimeSpan.Zero).AddMonths(-live);
-        return Ok(new EventsResponse(page.Items, page.NextCursor, filter.From, filter.To, filter.From < liveStart));
+        return Ok(new EventsResponse(await names.NameRowsAsync(source, page.Items, ct), page.NextCursor, filter.From, filter.To, filter.From < liveStart));
     }
 
     /// <summary>The numbers on the quick-view tabs for the same filters as <c>events</c> (the view is left out).</summary>
@@ -91,7 +92,7 @@ public sealed class AuditLogsController(
         if (source is null)
             return NotFound();
         var detail = await reader.GetEventAsync(source, id, Env(source, environment), ct);
-        return detail is null ? NotFound() : Ok(detail);
+        return detail is null ? NotFound() : Ok(await names.NameDetailAsync(source, detail, ct));
     }
 
     [HttpGet("runs/{runId:guid}")]

@@ -29,6 +29,7 @@ import {
   formatDuration,
   targetLabel,
 } from '@/pages/settings/components/audit-logs/auditLabels'
+import AuditPlace from '@/pages/settings/components/audit-logs/AuditPlace'
 import SettingsPageHeader from '@/pages/settings/components/SettingsPageHeader'
 import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
@@ -785,6 +786,7 @@ function Failures({
                 <Th>{t`Time`}</Th>
                 <Th>{t`Agent`}</Th>
                 <Th>{t`Ticket`}</Th>
+                <Th>{t`Workflow / Folder`}</Th>
                 <Th>{t`Cause`}</Th>
               </tr>
             </thead>
@@ -793,7 +795,7 @@ function Failures({
                 <tr>
                   <td
                     className='p-6 text-center text-13 text-gray-9'
-                    colSpan={4}
+                    colSpan={5}
                   >
                     {t`No failures in this period`}
                   </td>
@@ -813,6 +815,9 @@ function Failures({
                       >
                         {targetLabel(e) ?? t`Open`}
                       </button>
+                    </td>
+                    <td className='max-w-[180px]'>
+                      <AuditPlace event={e} />
                     </td>
                     <td>{eventTitle(e)}</td>
                   </tr>

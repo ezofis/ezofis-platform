@@ -83,7 +83,7 @@ How each feature works, which API it calls and where files are stored: **[docs/o
 
 ## Run it locally
 
-1. `cp .env.example .env.local` and set `VITE_MSAL_CLIENT_ID` to the non-prod Entra app's client ID.
+1. `cp .env.example .env.local` and set `VITE_MSAL_CLIENT_ID_PLUGIN` to the non-prod Entra app's client ID.
    Without it, the add-in can't sign in (it says so): sign-in is Microsoft only, there is no password sign-in.
 2. `npm install`
 3. `npm run certs` once: installs a trusted certificate for `https://localhost`. Office only loads HTTPS add-ins.
@@ -159,14 +159,15 @@ Nothing below is needed to develop or test locally. It makes the add-in installa
    COPY --from=office-addin package*.json ./
    RUN npm ci
    COPY --from=office-addin . .
-   ARG VITE_MSAL_CLIENT_ID
-   ENV VITE_V6_BASE_URL=/api VITE_MSAL_CLIENT_ID=$VITE_MSAL_CLIENT_ID
+   ARG VITE_MSAL_CLIENT_ID_PLUGIN
+   ENV VITE_V6_BASE_URL=/api VITE_MSAL_CLIENT_ID_PLUGIN=$VITE_MSAL_CLIENT_ID_PLUGIN
    RUN npm run build
    # in the final nginx stage:
    COPY --from=office-addin /addin/dist /usr/share/nginx/html/office-addin
    ```
 
-   `VITE_MSAL_CLIENT_ID` is the Outlook Entra app of that environment (non-prod or production).
+   `VITE_MSAL_CLIENT_ID_PLUGIN` is the add-in's Entra client id: one name and one value in `.env.local`, the Docker build
+   argument and the GitHub repository variable, for non-prod and production alike.
 2. **Serve it in `apps/web/nginx.conf`**, before the static-file regex block:
 
    ```nginx

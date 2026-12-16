@@ -864,8 +864,10 @@ export const useInboxData = (
           pageSize,
         )
       } catch (error) {
+        // Rethrow: an empty result here would be cached as a success and show
+        // "nothing assigned" for a list that merely failed to load.
         console.error(error)
-        return { data: [], meta: { totalItems: 0 } }
+        throw error
       }
     },
 

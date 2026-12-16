@@ -33,8 +33,8 @@ import {
   eventTitle,
   eventTone,
   initials,
-  targetLabel,
 } from './auditLabels'
+import AuditPlace from './AuditPlace'
 import { ArchiveRequestPanel, RetentionDialog } from './AuditRetention'
 import { useCategoryLabels } from './useAuditLabels'
 
@@ -403,7 +403,7 @@ export default function AuditLogs({ status, onBack }: Props) {
                         t`Event`,
                         t`Done by`,
                         t`Category`,
-                        t`On`,
+                        t`Workflow / Folder`,
                         t`Result`,
                         t`Date`,
                       ].map((h, i) => (
@@ -479,16 +479,7 @@ export default function AuditLogs({ status, onBack }: Props) {
                             </div>
                           </td>
                           <td className='max-w-[220px] max-lg:hidden'>
-                            <span
-                              className={cn(
-                                'block truncate',
-                                e.targetType === 'ticket' && targetLabel(e)
-                                  ? 'font-medium text-primary-11'
-                                  : 'text-gray-12',
-                              )}
-                            >
-                              {targetLabel(e) ?? '-'}
-                            </span>
+                            <AuditPlace event={e} />
                           </td>
                           <td>
                             <ResultChip result={e.result} tone={eventTone(e)} />
