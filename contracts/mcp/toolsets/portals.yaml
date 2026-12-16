@@ -5,7 +5,7 @@ toolset: portals
 title: Portals
 default: false
 status: ready
-summary: Build and publish portals (Tenant Admins).
+summary: Build and publish portals (Admins).
 routes:
   # PortalsController
   - route: GET /api/portals

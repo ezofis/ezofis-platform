@@ -50,7 +50,7 @@ public sealed partial class AgentBuilderController
 
     /// <summary>
     /// The latest runs of one agent, any status: tests and ticket runs. Per row: when, status, outcome, version, whether it was a test, and who
-    /// (<c>mine</c>; the user id only for a Tenant Admin or EZOFIS staff). The run id is the handle that opens the trace; it is never shown.
+    /// (<c>mine</c>; the user id only for an Admin or EZOFIS staff). The run id is the handle that opens the trace; it is never shown.
     /// </summary>
     [HttpGet("agents/{slug}/run-history")]
     public async Task<IActionResult> RunHistory(string slug, [FromQuery] int? limit, CancellationToken cancellationToken)

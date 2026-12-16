@@ -53,7 +53,7 @@
     {
       "name": "portals",
       "title": "Portals",
-      "summary": "Build and publish portals (Tenant Admins).",
+      "summary": "Build and publish portals (Admins).",
       "default": false,
       "status": "ready",
       "tools": 0
@@ -85,7 +85,7 @@
     {
       "name": "admin",
       "title": "Admin",
-      "summary": "Users, roles, groups, menus, logs, credits, licence and sandbox. Tenant Admin only.",
+      "summary": "Users, roles, groups, menus, logs, credits, licence and sandbox. Admin only.",
       "default": false,
       "status": "ready",
       "tools": 44
@@ -573,7 +573,7 @@
     {
       "name": "agent_activity_runs",
       "title": "Agent runs of a workflow",
-      "description": "Recent agent runs of one workflow (request, step, result, time), newest first, including failed ones. Tenant Admin only.",
+      "description": "Recent agent runs of one workflow (request, step, result, time), newest first, including failed ones. Admin only.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -644,7 +644,7 @@
     {
       "name": "agent_activity_workflows",
       "title": "Workflows with agent steps",
-      "description": "Workflows that have agent steps, with counts of recent agent runs and failures. Tenant Admin only.",
+      "description": "Workflows that have agent steps, with counts of recent agent runs and failures. Admin only.",
       "inputSchema": {
         "type": "object",
         "properties": {},
@@ -1312,7 +1312,7 @@
     {
       "name": "agent_copy_promote",
       "title": "Make a copy the shared agent",
-      "description": "The copy becomes a new live version of the shared agent for every workflow that uses it. Tenant Admin only.",
+      "description": "The copy becomes a new live version of the shared agent for every workflow that uses it. Admin only.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1349,7 +1349,7 @@
           "method": "POST",
           "route": "/api/agent-builder/workflow-copies/{copySlug}/promote",
           "route_key": "copies.promote",
-          "action": "edit + Tenant Admin",
+          "action": "edit + Admin",
           "safety": "live",
           "confirm": "always",
           "uses_model_tokens": false,
@@ -16102,7 +16102,7 @@
     {
       "name": "repository_security_documents_set",
       "title": "Set document security",
-      "description": "Replace the rules that show or hide documents by their field values. Tenant Admin only.",
+      "description": "Replace the rules that show or hide documents by their field values. Admin only.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -16294,7 +16294,7 @@
     {
       "name": "repository_security_folder_set",
       "title": "Set folder security",
-      "description": "Replace who can do what in a repository's folders. Tenant Admin only.",
+      "description": "Replace who can do what in a repository's folders. Admin only.",
       "inputSchema": {
         "type": "object",
         "properties": {

@@ -50,7 +50,7 @@ public sealed class UserTenantRegistry : IUserTenantRegistry
 
             if (existing != null)
             {
-                existing.Role = role?.Trim() ?? existing.Role;
+                existing.Role = CatalogRole(role) ?? existing.Role;
                 existing.Email = normalizedEmail;
                 if (userId.HasValue && existing.UserId == null)
                     existing.UserId = userId;
@@ -63,7 +63,7 @@ public sealed class UserTenantRegistry : IUserTenantRegistry
                 Id = Guid.NewGuid(),
                 Email = normalizedEmail,
                 TenantId = tenantId,
-                Role = role?.Trim() ?? "TenantUser",
+                Role = CatalogRole(role) ?? "TenantUser",
                 UserId = userId,
                 CreatedAtUtc = DateTime.UtcNow
             });
@@ -73,6 +73,21 @@ public sealed class UserTenantRegistry : IUserTenantRegistry
         {
             // catalog.UserTenants table not created yet; run migration or scripts/AddUserTenantsPreQuestionsJson.sql
         }
+    }
+
+    /// <summary>
+    /// The role stored in catalog.UserTenants. The old owner role names (TenantAdmin, "Tenant Admin") were merged into the one
+    /// admin role, so they are stored as "Admin" (mirrors User.NormalizeRole, which this project cannot reference).
+    /// </summary>
+    public static string? CatalogRole(string? role)
+    {
+        var name = role?.Trim();
+        if (name is null)
+            return null;
+        return string.Equals(name, "TenantAdmin", StringComparison.OrdinalIgnoreCase)
+               || string.Equals(name, "Tenant Admin", StringComparison.OrdinalIgnoreCase)
+            ? "Admin"
+            : name;
     }
 
     public async Task SetLoginNameAsync(

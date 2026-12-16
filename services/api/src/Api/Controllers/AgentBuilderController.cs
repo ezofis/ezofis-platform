@@ -267,7 +267,7 @@ public sealed partial class AgentBuilderController : ControllerBase
         if (denied != null)
             return denied;
         var reply = await Send(caller!, HttpMethod.Get, $"agent-runs/{gid:D}?detail={mode}", null, cancellationToken);
-        // Decision D11: model, tokens, cost, run id and the raw trace leave the API only for a Tenant Admin or EZOFIS staff. Everyone else
+        // Decision D11: model, tokens, cost, run id and the raw trace leave the API only for an Admin or EZOFIS staff. Everyone else
         // gets the plain-language record. An answer that cannot be filtered is not passed on.
         if (!reply.Ok || AgentRunVisibility.CanSeeInternals(caller!))
             return Reply(reply);
@@ -837,7 +837,7 @@ public sealed partial class AgentBuilderController : ControllerBase
         }
 
         var actions = AgentActions.All.Where(perms.Has).ToList();
-        return (new AgentBuilderCaller(tid.Value, userId.Value.ToString("D"), perms.IsStaff, actions, CorrelationId(), perms.IsTenantAdmin), null);
+        return (new AgentBuilderCaller(tid.Value, userId.Value.ToString("D"), perms.IsStaff, actions, CorrelationId(), perms.IsAdmin), null);
     }
 
     private async Task<IActionResult> Proxy(

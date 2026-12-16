@@ -81,7 +81,7 @@ export const agentCopiesApi = {
     }
   },
 
-  /** Tenant Admin or EZOFIS staff: the copy becomes a new live version of the shared agent for every workflow. */
+  /** Admin or EZOFIS staff: the copy becomes a new live version of the shared agent for every workflow. */
   async promote(copySlug: string, note?: string): Promise<AgentCopy> {
     const { data } = await axiosV6.post(
       `${BASE}/workflow-copies/${encodeURIComponent(copySlug)}/promote`,

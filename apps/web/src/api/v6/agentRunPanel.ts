@@ -75,7 +75,7 @@ export interface TraceLine {
   seq?: null | number
 }
 
-/** One stored step. Everyone gets `sentence`, `kind`, `ms`, `at`; the rest only a Tenant Admin or EZOFIS staff. */
+/** One stored step. Everyone gets `sentence`, `kind`, `ms`, `at`; the rest only an Admin or EZOFIS staff. */
 export interface TraceStep {
   kind: string
   seq: number

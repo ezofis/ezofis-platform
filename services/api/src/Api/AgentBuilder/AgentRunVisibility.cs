@@ -5,7 +5,7 @@ using SaaSApp.Api.Services;
 namespace SaaSApp.Api.AgentBuilder;
 
 /// <summary>
-/// Who sees a run's technical side (Phase 4, P4-7 e; decision D11). A Tenant Admin and EZOFIS staff get every field. Everyone else gets the
+/// Who sees a run's technical side (Phase 4, P4-7 e; decision D11). A Admin and EZOFIS staff get every field. Everyone else gets the
 /// plain-language record only: the model name and reference, token counts, cost, the run id, the correlation id and the raw trace are REMOVED
 /// from the response here (allow-lists, so a field added later stays hidden until someone adds it on purpose). The browser is never trusted
 /// to hide anything. The step sentences (<c>trace.narrative</c>, <c>trace.steps[].sentence</c>) are written by the agents service.
@@ -34,7 +34,7 @@ public static class AgentRunVisibility
         "run_not_started", "run_record_unavailable",
     };
 
-    public static bool CanSeeInternals(AgentBuilderCaller caller) => caller.IsStaff || caller.IsTenantAdmin;
+    public static bool CanSeeInternals(AgentBuilderCaller caller) => caller.IsStaff || caller.IsAdmin;
 
     /// <summary>The run envelope without model, tokens, run id and cost.</summary>
     public static JsonObject EnvelopeForViewer(JsonObject envelope)

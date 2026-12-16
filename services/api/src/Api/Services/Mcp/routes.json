@@ -11,7 +11,7 @@
         "agent_activity_workflows"
       ],
       "title": "Workflows with agent steps",
-      "description": "Workflows that have agent steps, with counts of recent agent runs and failures. Tenant Admin only.",
+      "description": "Workflows that have agent steps, with counts of recent agent runs and failures. Admin only.",
       "public": true
     },
     {
@@ -23,7 +23,7 @@
         "agent_activity_runs"
       ],
       "title": "Agent runs of a workflow",
-      "description": "Recent agent runs of one workflow (request, step, result, time), newest first, including failed ones. Tenant Admin only.",
+      "description": "Recent agent runs of one workflow (request, step, result, time), newest first, including failed ones. Admin only.",
       "public": true
     },
     {
@@ -990,7 +990,7 @@
         "agent_copy_promote"
       ],
       "title": "Make a copy the shared agent",
-      "description": "The copy becomes a new live version of the shared agent for every workflow that uses it. Tenant Admin only."
+      "description": "The copy becomes a new live version of the shared agent for every workflow that uses it. Admin only."
     },
     {
       "method": "POST",
@@ -3450,7 +3450,7 @@
         "repository_security_documents_set"
       ],
       "title": "Set document security",
-      "description": "Replace the rules that show or hide documents by their field values. Tenant Admin only."
+      "description": "Replace the rules that show or hide documents by their field values. Admin only."
     },
     {
       "method": "GET",
@@ -3472,7 +3472,7 @@
         "repository_security_folder_set"
       ],
       "title": "Set folder security",
-      "description": "Replace who can do what in a repository's folders. Tenant Admin only."
+      "description": "Replace who can do what in a repository's folders. Admin only."
     },
     {
       "method": "POST",

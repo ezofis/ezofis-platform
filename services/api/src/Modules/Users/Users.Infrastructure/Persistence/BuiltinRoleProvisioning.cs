@@ -8,7 +8,7 @@ namespace SaaSApp.Users.Infrastructure.Persistence;
 public sealed class BuiltinRoleProvisioning : IBuiltinRoleProvisioning
 {
     /// <summary>
-    /// Categories only TenantAdmin/Admin get by default. The builtin TenantUser role never has them
+    /// Categories only Admin gets by default. The builtin TenantUser role never has them
     /// (removed if present), so e.g. the Settings menu is hidden from ordinary users. Admins can
     /// still grant them to specific users through a custom role.
     /// </summary>
@@ -18,7 +18,7 @@ public sealed class BuiltinRoleProvisioning : IBuiltinRoleProvisioning
     };
 
     /// <summary>
-    /// Categories no builtin role is ever given automatically, not even TenantAdmin: "Use MCP (coding assistants)" is granted
+    /// Categories no builtin role is ever given automatically, not even Admin: "Use MCP (coding assistants)" is granted
     /// only by an admin choosing roles (MCP design 4.4). Unlike <see cref="AdminOnlyCategoryKeys"/> they are never removed
     /// from a role either, so an admin's grant stays.
     /// </summary>
@@ -125,15 +125,15 @@ public sealed class BuiltinRoleProvisioning : IBuiltinRoleProvisioning
     {
         var roles = await EnsureRolesExistAsync(context, tenantId, cancellationToken);
         await UsersSchemaEnsurer.EnsureRoleMenusTablesAsync(context, cancellationToken);
-        await EnsureRoleMenusAsync(context, tenantId, roles.TenantAdmin.Id, cancellationToken);
         await EnsureRoleMenusAsync(context, tenantId, roles.Admin.Id, cancellationToken);
         await EnsureRoleMenusAsync(context, tenantId, roles.TenantUser.Id, cancellationToken);
         await SyncAllMembershipsAsync(context, tenantId, roles, cancellationToken);
     }
 
-    private sealed record BuiltinRoles(Role TenantAdmin, Role Admin, Role TenantUser)
+    /// <summary>The builtin roles. There is one admin role, Admin: the old owner role TenantAdmin is no longer created.</summary>
+    private sealed record BuiltinRoles(Role Admin, Role TenantUser)
     {
-        public IEnumerable<Guid> Ids => [TenantAdmin.Id, Admin.Id, TenantUser.Id];
+        public IEnumerable<Guid> Ids => [Admin.Id, TenantUser.Id];
     }
 
     private static async Task<BuiltinRoles> EnsureRolesExistAsync(
@@ -141,17 +141,11 @@ public sealed class BuiltinRoleProvisioning : IBuiltinRoleProvisioning
         Guid tenantId,
         CancellationToken cancellationToken)
     {
-        var tenantAdminRole = await GetOrCreateBuiltinRoleAsync(
-            context,
-            tenantId,
-            User.RoleTenantAdmin,
-            "Tenant owner. Full access, including TenantAdmin-only repositories.",
-            cancellationToken);
         var adminRole = await GetOrCreateBuiltinRoleAsync(
             context,
             tenantId,
             User.RoleAdmin,
-            "Full system administrator.",
+            "Administrator. Full access to everything in the organization.",
             cancellationToken);
         var tenantUserRole = await GetOrCreateBuiltinRoleAsync(
             context,
@@ -160,7 +154,7 @@ public sealed class BuiltinRoleProvisioning : IBuiltinRoleProvisioning
             "Standard tenant user.",
             cancellationToken,
             excludedKeys: AdminOnlyCategoryKeys);
-        return new BuiltinRoles(tenantAdminRole, adminRole, tenantUserRole);
+        return new BuiltinRoles(adminRole, tenantUserRole);
     }
 
     private static async Task<Role> GetOrCreateBuiltinRoleAsync(
@@ -199,14 +193,14 @@ public sealed class BuiltinRoleProvisioning : IBuiltinRoleProvisioning
 
         if (existing != null)
         {
-            if (string.Equals(roleName, User.RoleTenantAdmin, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(roleName, User.RoleAdmin, StringComparison.OrdinalIgnoreCase))
             {
-                // Tenant owner always has every category.
+                // Admin always has every category (except the never-auto-granted ones such as MCP).
                 EnsureAllCategoryPermissions(existing, categoryKeys);
             }
             else
             {
-                // Admin / TenantUser: grant each category once (when it is new), so a permission an
+                // TenantUser: grant each category once (when it is new), so a permission an
                 // admin removed in Roles is not added back on the next tenant ensure.
                 await GrantNewCategoriesOnceAsync(context, existing, categoryKeys, cancellationToken);
             }
@@ -359,13 +353,14 @@ public sealed class BuiltinRoleProvisioning : IBuiltinRoleProvisioning
         }
     }
 
-    /// <summary>Builtin role a user's Users.Role maps to (TenantAdmin, Admin, TenantUser), or null for custom roles.</summary>
+    /// <summary>
+    /// Builtin role a user's Users.Role maps to (Admin, TenantUser), or null for custom roles. The old owner role name
+    /// TenantAdmin maps to Admin, so a user not migrated yet is linked to Admin and gets what Admin is given (MCP included).
+    /// </summary>
     private static Guid? BuiltinRoleIdFor(string? roleName, BuiltinRoles roles)
     {
         var trimmed = roleName?.Trim();
-        if (string.Equals(trimmed, User.RoleTenantAdmin, StringComparison.OrdinalIgnoreCase))
-            return roles.TenantAdmin.Id;
-        if (string.Equals(trimmed, User.RoleAdmin, StringComparison.OrdinalIgnoreCase))
+        if (User.IsAdminRole(trimmed))
             return roles.Admin.Id;
         if (string.Equals(trimmed, User.RoleTenantUser, StringComparison.OrdinalIgnoreCase))
             return roles.TenantUser.Id;
@@ -385,7 +380,7 @@ public sealed class BuiltinRoleProvisioning : IBuiltinRoleProvisioning
             .ToListAsync(cancellationToken);
 
         // Each user belongs to exactly the builtin role matching Users.Role
-        // (TenantAdmin users -> TenantAdmin role, no longer the Admin role).
+        // (TenantAdmin users, not migrated yet, -> the Admin role).
         var wanted = users
             .Select(u => (RoleId: BuiltinRoleIdFor(u.Role, roles)!.Value, UserId: u.Id))
             .ToHashSet();

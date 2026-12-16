@@ -239,8 +239,9 @@ internal static class TenantSchemaEnsureHelper
             cancellationToken);
 
     /// <summary>
-    /// Seeds TenantAdmin/Admin/TenantUser roles and backfills any missing active permission categories and sidebar menus.
-    /// Skips only when the builtins grant every active category, every TenantAdmin user is in the TenantAdmin role,
+    /// Seeds the Admin and TenantUser roles and backfills any missing active permission categories and sidebar menus.
+    /// Skips only when Admin grants every active category, every admin user (Users.Role Admin, or TenantAdmin not migrated
+    /// yet) is in the Admin role,
     /// and Admin has every seeded menu, including form, folder-create, portal, and report-builder.
     /// </summary>
     public static Task EnsureBuiltinRolesAsync(
@@ -250,17 +251,13 @@ internal static class TenantSchemaEnsureHelper
         CancellationToken cancellationToken) =>
         EnsureOnceAsync(
             tenantId,
-            "users-builtin-roles-v8",
+            "users-builtin-roles-v9",
             connectionString,
             """
             SELECT 1
             WHERE EXISTS (
                 SELECT 1 FROM users."Roles" r
                 WHERE r."Name" = 'Admin' AND r."IsDeleted" = false
-            )
-            AND EXISTS (
-                SELECT 1 FROM users."Roles" r
-                WHERE r."Name" = 'TenantAdmin' AND r."IsDeleted" = false
             )
             AND NOT EXISTS (
                 SELECT 1
@@ -272,7 +269,7 @@ internal static class TenantSchemaEnsureHelper
                       SELECT 1
                       FROM users."Roles" r
                       INNER JOIN users."RolePermissions" rp ON rp."RoleId" = r."Id"
-                      WHERE r."Name" = 'TenantAdmin'
+                      WHERE r."Name" = 'Admin'
                         AND r."IsDeleted" = false
                         AND lower(rp."PermissionKey") = lower(pc."Key")
                   )
@@ -280,21 +277,21 @@ internal static class TenantSchemaEnsureHelper
             AND NOT EXISTS (
                 SELECT 1
                 FROM users."Users" u
-                WHERE u."Role" = 'TenantAdmin'
+                WHERE u."Role" IN ('Admin', 'TenantAdmin') AND u."IsDeleted" = false
                   AND NOT EXISTS (
                       SELECT 1
                       FROM users."UserRoles" ur
                       INNER JOIN users."Roles" r ON r."Id" = ur."RoleId"
-                      WHERE ur."UserId" = u."Id" AND r."Name" = 'TenantAdmin' AND r."IsDeleted" = false
+                      WHERE ur."UserId" = u."Id" AND r."Name" = 'Admin' AND r."IsDeleted" = false
                   )
             )
             AND EXISTS (
                 SELECT 1 FROM users."Roles" r
                 WHERE r."Name" = 'TenantUser' AND r."IsDeleted" = false
             )
-            -- Admin/TenantUser are no longer required to hold every category (admins may remove
-            -- some in Roles); new categories are granted to them once via the grant log, and the
-            -- TenantAdmin check above re-runs provisioning whenever a new category appears.
+            -- TenantUser is not required to hold every category (admins may remove some in Roles); new
+            -- categories are granted to it once via the grant log, and the Admin check above re-runs
+            -- provisioning whenever a new category appears.
             AND to_regclass('users."BuiltinRoleCategoryGrants"') IS NOT NULL
             -- Agent Builder (v8): the action table exists, so the one-time "every role gets all actions" grant ran
             -- (table creation and grant run in the same provisioning pass; the grant log keeps it once-only).

@@ -1961,7 +1961,7 @@
         "tags": [
           "AgentBuilder"
         ],
-        "summary": "The cases of a test set (inputs and expected decisions). Holdout cases are included for a Tenant Admin or EZOFIS staff only.",
+        "summary": "The cases of a test set (inputs and expected decisions). Holdout cases are included for an Admin or EZOFIS staff only.",
         "parameters": [
           {
             "name": "setId",
@@ -3328,7 +3328,7 @@
         "tags": [
           "AgentBuilder"
         ],
-        "summary": "The latest runs of one agent, any status: tests and ticket runs. Per row: when, status, outcome, version, whether it was a test, and who\r\n(`mine`; the user id only for a Tenant Admin or EZOFIS staff). The run id is the handle that opens the trace; it is never shown.",
+        "summary": "The latest runs of one agent, any status: tests and ticket runs. Per row: when, status, outcome, version, whether it was a test, and who\r\n(`mine`; the user id only for an Admin or EZOFIS staff). The run id is the handle that opens the trace; it is never shown.",
         "parameters": [
           {
             "name": "slug",
@@ -3990,7 +3990,7 @@
         "tags": [
           "AgentBuilder"
         ],
-        "summary": "The copy becomes a new live version of the shared agent for every workflow that uses it. Tenant Admin or EZOFIS staff only.",
+        "summary": "The copy becomes a new live version of the shared agent for every workflow that uses it. Admin or EZOFIS staff only.",
         "parameters": [
           {
             "name": "copySlug",

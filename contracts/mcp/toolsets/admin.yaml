@@ -6,7 +6,7 @@ title: Admin
 default: false
 admin_only: true
 status: ready
-summary: Users, roles, groups, menus, logs, credits, licence and sandbox. Tenant Admin only.
+summary: Users, roles, groups, menus, logs, credits, licence and sandbox. Admin only.
 routes:
   # ActivityLogsController
   - route: GET /api/activity-logs

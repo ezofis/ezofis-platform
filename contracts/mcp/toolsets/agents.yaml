@@ -14,14 +14,14 @@ routes:
     tool: agent_activity_workflows
     safety: read
     title: Workflows with agent steps
-    description: Workflows that have agent steps, with counts of recent agent runs and failures. Tenant Admin only.
+    description: Workflows that have agent steps, with counts of recent agent runs and failures. Admin only.
   - route: GET /api/agent-activity/workflows/{workflowId}/runs
     include: true
     tool: agent_activity_runs
     safety: read
     title: Agent runs of a workflow
     description: Recent agent runs of one workflow (request, step, result, time), newest first, including failed ones.
-      Tenant Admin only.
+      Admin only.
   - route: POST /api/agent-activity/workflows/{workflowId}/runs/retry
     include: true
     tool: agent_activity_retry

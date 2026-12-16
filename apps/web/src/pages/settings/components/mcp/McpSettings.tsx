@@ -18,8 +18,8 @@ import McpOrgKeys from './McpOrgKeys'
 import useMcpSignInUrl from './useMcpSignInUrl'
 
 interface Props {
-  /** Tenant Admins also see the organization settings, all keys and activity. */
-  isTenantAdmin: boolean
+  /** Admins also see the organization settings, all keys and activity. */
+  isAdmin: boolean
   onBack: () => void
   onOpenAudit?: () => void
 }
@@ -29,39 +29,35 @@ type View = 'admin' | 'developer'
 
 /**
  * Settings > MCP (coding assistants), design 4.4, in four tabs: Set up (the
- * organization switch and its limits, Tenant Admins only), Connect (browser
+ * organization switch and its limits, Admins only), Connect (browser
  * sign-in steps and "My MCP keys"), Connected apps (yours, and every key in the
- * organization for Tenant Admins) and Activity (Tenant Admins only). Where
+ * organization for Admins) and Activity (Admins only). Where
  * browser sign-in is on, it comes first and keys are folded away.
  *
  * Every tab stays mounted and only the active one is shown, so an unsaved
  * change in Set up and a key that was just made survive a change of tab.
  */
-export default function McpSettings({
-  isTenantAdmin,
-  onBack,
-  onOpenAudit,
-}: Props) {
+export default function McpSettings({ isAdmin, onBack, onOpenAudit }: Props) {
   const { t } = useLingui()
   // undefined while loading, null when browser sign-in is off.
   const signInUrl = useMcpSignInUrl()
-  // Tenant Admins can switch between setting MCP up and connecting their own
+  // Admins can switch between setting MCP up and connecting their own
   // assistant; everyone else only sees the second.
-  const [view, setView] = useState<View>(isTenantAdmin ? 'admin' : 'developer')
-  const [tab, setTab] = useState<TabId>(isTenantAdmin ? 'setup' : 'connect')
+  const [view, setView] = useState<View>(isAdmin ? 'admin' : 'developer')
+  const [tab, setTab] = useState<TabId>(isAdmin ? 'setup' : 'connect')
   const views: { id: View; name: string }[] = [
     { id: 'admin', name: t`I'm an admin` },
     { id: 'developer', name: t`I'm a developer` },
   ]
   // The same query as the set-up step, so it costs no extra call.
   const settings = useQuery({
-    enabled: isTenantAdmin,
+    enabled: isAdmin,
     queryFn: mcpApi.getSettings,
     queryKey: mcpKeys.settings,
     retry: false,
   })
 
-  const showApps = isTenantAdmin || Boolean(signInUrl)
+  const showApps = isAdmin || Boolean(signInUrl)
   const switchView = (next: View) => {
     setView(next)
     setTab(next === 'admin' ? 'setup' : 'connect')
@@ -117,9 +113,9 @@ export default function McpSettings({
             <Tab label={t`Connect`} value='connect' />
           )}
           {showApps ? <Tab label={t`Connected apps`} value='apps' /> : null}
-          {isTenantAdmin ? <Tab label={t`Activity`} value='activity' /> : null}
+          {isAdmin ? <Tab label={t`Activity`} value='activity' /> : null}
         </Tabs>
-        {isTenantAdmin ? (
+        {isAdmin ? (
           <InputSegmentedControl
             className='my-2 w-72 max-w-full'
             options={views}
@@ -140,7 +136,7 @@ export default function McpSettings({
             )}
           >
             <div className='min-w-0'>
-              {isTenantAdmin ? (
+              {isAdmin ? (
                 <div {...panel('setup')} data-testid='mcp-admin'>
                   <McpOrganizationSettings />
                 </div>
@@ -152,10 +148,10 @@ export default function McpSettings({
 
               <div {...panel('apps')} className='space-y-3'>
                 {signInUrl !== undefined ? <ConnectedApps /> : null}
-                {isTenantAdmin ? <McpOrgKeys /> : null}
+                {isAdmin ? <McpOrgKeys /> : null}
               </div>
 
-              {isTenantAdmin ? (
+              {isAdmin ? (
                 <div {...panel('activity')}>
                   <McpActivity onOpenAudit={onOpenAudit} />
                 </div>
@@ -166,7 +162,7 @@ export default function McpSettings({
               // lg:pt-8 = the left column's title row (20px) + its 12px gap, so the
               // first side card starts level with the first step card.
               <aside className='space-y-3 lg:pt-8'>
-                {isTenantAdmin ? <McpGlance /> : null}
+                {isAdmin ? <McpGlance /> : null}
                 <McpGoodToKnow
                   kind={tab === 'setup' ? 'admin' : 'connect'}
                   signIn={Boolean(signInUrl)}

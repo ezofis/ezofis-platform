@@ -231,14 +231,14 @@ public sealed class TenantSignupService : ITenantSignupService
             var adminEmail = request.Email?.Trim();
             if (!string.IsNullOrEmpty(adminEmail))
             {
-                // The signup user is always the tenant owner: RoleTenantAdmin, not plain Admin.
+                // The signup user is an Admin: the organization's one admin role.
                 var adminUserId = await CreateTenantUserAsync(
                     tenantConnectionString,
                     tenantId,
                     adminEmail,
                     displayName,
                     request.Password,
-                    User.RoleTenantAdmin,
+                    User.RoleAdmin,
                     request.LoginType,
                     request.FirstName,
                     request.LastName,
@@ -246,7 +246,7 @@ public sealed class TenantSignupService : ITenantSignupService
                 await _userTenantRegistry.AddOrUpdateAsync(
                     adminEmail,
                     tenantId,
-                    User.RoleTenantAdmin,
+                    User.RoleAdmin,
                     adminUserId,
                     cancellationToken);
             }
@@ -539,11 +539,12 @@ public sealed class TenantSignupService : ITenantSignupService
             .Where(u => wanted.Contains(u.Email.ToLowerInvariant())).ToList();
         var existing = (await to.Users.AsNoTracking().Where(u => !u.IsDeleted).Select(u => u.Email).ToListAsync(cancellationToken))
             .Select(e => e.ToLowerInvariant()).ToHashSet();
-        string[] builtin = [User.RoleTenantAdmin, User.RoleAdmin, User.RoleTenantUser, User.RoleExternalUser];
+        string[] builtin = [User.RoleAdmin, User.RoleTenantUser, User.RoleExternalUser];
         var added = new List<User>();
         foreach (var s in source.Where(u => !existing.Contains(u.Email.ToLowerInvariant())))
         {
-            var role = builtin.Contains(s.Role) ? s.Role : User.RoleTenantUser;
+            var sourceRole = User.NormalizeRole(s.Role);
+            var role = builtin.Contains(sourceRole) ? sourceRole : User.RoleTenantUser;
             var u = User.Create(appTenantId, s.Email, s.DisplayName, role, s.FirstName, s.LastName, s.AuthStrategy ?? User.AuthStrategyEzofis);
             u.SetLoginType(s.LoginType ?? "EZOFIS");
             if (!string.IsNullOrEmpty(s.PasswordHash)) u.SetPasswordHash(s.PasswordHash);

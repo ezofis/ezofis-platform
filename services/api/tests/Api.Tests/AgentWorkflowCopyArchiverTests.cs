@@ -22,7 +22,7 @@ public sealed class AgentWorkflowCopyArchiverTests
     private static AgentWorkflowCopyArchiver Make(IAgentBuilderClient client, AgentBuilderOptions? options = null) =>
         new(
             new HttpContextAccessor { HttpContext = new DefaultHttpContext { User = Principal() } },
-            FakeAuthorizer.AsTenantAdmin("view", "edit"),
+            FakeAuthorizer.AsAdmin("view", "edit"),
             client,
             Microsoft.Extensions.Options.Options.Create(options ?? Opts()),
             NullLogger<AgentWorkflowCopyArchiver>.Instance);
@@ -38,7 +38,7 @@ public sealed class AgentWorkflowCopyArchiverTests
         Assert.Equal("workflow-copies/archive-for-workflow", call.Path);
         Assert.Contains(WorkflowId.ToString("D"), call.Body);
         Assert.Equal(Tenant, call.Caller.TenantId);
-        Assert.True(call.Caller.IsTenantAdmin);
+        Assert.True(call.Caller.IsAdmin);
     }
 
     [Fact]

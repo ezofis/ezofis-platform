@@ -8,7 +8,7 @@ import {
 } from '@/api/v6/folder/security'
 import { getGroupById, getGroups, type V6GroupItem } from '@/api/v6/user'
 import authUserStore from '@/stores/authUserStore'
-import { isTenantAdminRole } from '@/utils/sessionPermissions'
+import { isAdminRole } from '@/utils/sessionPermissions'
 import { decodeRepositoryNodeId } from '../api/folderApi'
 
 const UUID_RE =
@@ -100,7 +100,7 @@ export default function useFolderSecurityPermissions(
   const userId = String(session?.id || '').trim()
   const userEmail = String(session?.email || '').trim()
   // Tenant admins can upload, download, edit, etc. in every folder.
-  const isTenantAdmin = isTenantAdminRole(session?.role)
+  const isAdmin = isAdminRole(session?.role)
   const securityFolderId = useMemo(
     () => extractSecurityFolderId(activeFolder),
     [activeFolder],
@@ -109,16 +109,14 @@ export default function useFolderSecurityPermissions(
   // Start restrictive so denied actions (download, upload, …) do not flash on
   // while policies are still loading.
   const [permissions, setPermissions] = useState<FolderPermissionFlags>(
-    isTenantAdmin ? ADMIN_PERMISSIONS : FOLDER_PERMISSIONS_VIEW_ONLY,
+    isAdmin ? ADMIN_PERMISSIONS : FOLDER_PERMISSIONS_VIEW_ONLY,
   )
   const [isLoading, setIsLoading] = useState(false)
 
   useEffect(() => {
     const repoId = String(repositoryId || '').trim()
     if (!repoId) {
-      setPermissions(
-        isTenantAdmin ? ADMIN_PERMISSIONS : FOLDER_PERMISSIONS_ALLOW_ALL,
-      )
+      setPermissions(isAdmin ? ADMIN_PERMISSIONS : FOLDER_PERMISSIONS_ALLOW_ALL)
       setIsLoading(false)
       return
     }
@@ -126,9 +124,7 @@ export default function useFolderSecurityPermissions(
     let cancelled = false
     setIsLoading(true)
     // Admins keep full access while policies load; only the PII grant is read from them.
-    setPermissions(
-      isTenantAdmin ? ADMIN_PERMISSIONS : FOLDER_PERMISSIONS_VIEW_ONLY,
-    )
+    setPermissions(isAdmin ? ADMIN_PERMISSIONS : FOLDER_PERMISSIONS_VIEW_ONLY)
 
     void (async () => {
       const [res, groupsRes] = await Promise.all([
@@ -140,7 +136,7 @@ export default function useFolderSecurityPermissions(
       if (res.error || !res.data) {
         // Fail closed: do not expose download/upload when security cannot be read.
         setPermissions(
-          isTenantAdmin ? ADMIN_PERMISSIONS : FOLDER_PERMISSIONS_VIEW_ONLY,
+          isAdmin ? ADMIN_PERMISSIONS : FOLDER_PERMISSIONS_VIEW_ONLY,
         )
         setIsLoading(false)
         return
@@ -188,14 +184,14 @@ export default function useFolderSecurityPermissions(
         userId,
       })
 
-      setPermissions(isTenantAdmin ? ADMIN_PERMISSIONS : resolved)
+      setPermissions(isAdmin ? ADMIN_PERMISSIONS : resolved)
       setIsLoading(false)
     })()
 
     return () => {
       cancelled = true
     }
-  }, [isTenantAdmin, repositoryId, securityFolderId, userEmail, userId])
+  }, [isAdmin, repositoryId, securityFolderId, userEmail, userId])
 
   return {
     isLoading,

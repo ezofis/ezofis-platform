@@ -49,7 +49,7 @@ public sealed class AgentWorkflowCopyArchiver : IAgentWorkflowCopyArchiver
             var perms = await _authorizer.GetPermissionsAsync(cancellationToken);
             var caller = new AgentBuilderCaller(
                 tenant.Value, userId.Value.ToString("D"), perms.IsStaff, AgentActions.All.Where(perms.Has).ToList(),
-                _http.HttpContext?.TraceIdentifier, perms.IsTenantAdmin);
+                _http.HttpContext?.TraceIdentifier, perms.IsAdmin);
             var body = new JsonObject { ["workflow_id"] = workflowId.ToString("D") }.ToJsonString();
             var reply = await _client.SendAsync(caller, HttpMethod.Post, "workflow-copies/archive-for-workflow", body, cancellationToken);
             _logger.LogInformation(

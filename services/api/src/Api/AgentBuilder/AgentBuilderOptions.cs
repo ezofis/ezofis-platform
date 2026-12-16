@@ -84,7 +84,7 @@ public static class AgentBuilderRoutes
     public const string DraftsRead = "drafts.read";
     public const string DraftsWrite = "drafts.write";
     public const string DraftsSettings = "drafts.settings";
-    // Edit scope (contracts/agent-builder/workflow-copy-api.md): the workflow's own copy of an agent. Promote also needs a Tenant Admin or staff.
+    // Edit scope (contracts/agent-builder/workflow-copy-api.md): the workflow's own copy of an agent. Promote also needs an Admin or staff.
     public const string CopiesRead = "copies.read";
     public const string CopiesWrite = "copies.write";
     public const string CopiesPromote = "copies.promote";

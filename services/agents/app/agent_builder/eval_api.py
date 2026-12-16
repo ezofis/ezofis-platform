@@ -4,8 +4,8 @@ Test-set and case CRUD and import, the estimate before a run, start (background 
 publish readiness. Same trust model as the other internal Agent Builder routers: the .NET API authenticates the person and calls with
 ``X-Gateway-Key`` and the actor headers; ``get_actor`` enforces the route table.
 
-Who sees what: this service cannot tell a Tenant Admin from an editor (the .NET API sends ``staff`` or ``tenant_user``), so everything technical is
-placed in ONE key, ``admin``, which the .NET controller removes unless the caller is a Tenant Admin or EZOFIS staff. Holdout cases are only read
+Who sees what: this service cannot tell an Admin from an editor (the .NET API sends ``staff`` or ``tenant_user``), so everything technical is
+placed in ONE key, ``admin``, which the .NET controller removes unless the caller is an Admin or EZOFIS staff. Holdout cases are only read
 when the request carries ``include_holdout=true``, which the controller sets for those callers only.
 """
 from __future__ import annotations

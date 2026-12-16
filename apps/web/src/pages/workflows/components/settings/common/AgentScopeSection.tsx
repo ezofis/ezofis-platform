@@ -5,7 +5,7 @@ import InputSegmentedControl from '@/components/base/inputs/InputSegmentedContro
 import showToast from '@/components/base/toast/showToast'
 import useStaffAccess from '@/hooks/useStaffAccess'
 import authUserStore from '@/stores/authUserStore'
-import { isTenantAdminRole } from '@/utils/sessionPermissions'
+import { isAdminRole } from '@/utils/sessionPermissions'
 import useAgentWorkflowCopy from '../../../hooks/useAgentWorkflowCopy'
 import useWorkflowStore from '../../../stores/useWorkflowStore'
 import { savedWorkflowId } from '../../../utils/agentCopyModel'
@@ -33,7 +33,7 @@ export default function AgentScopeSection({
   )
   const role = authUserStore((s) => s.session?.role)
   const { isStaff } = useStaffAccess()
-  const canPromote = isTenantAdminRole(role) || isStaff
+  const canPromote = isAdminRole(role) || isStaff
   const { copy, make, promote, retire, update } =
     useAgentWorkflowCopy(agentSlug)
   const [ask, setAsk] = useState<Ask>(null)

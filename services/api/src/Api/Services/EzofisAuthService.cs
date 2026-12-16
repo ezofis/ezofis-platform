@@ -710,9 +710,8 @@ public sealed class EzofisAuthService : IEzofisAuthService
             throw new InvalidOperationException("User email is missing.");
 
         var safeDisplayName = string.IsNullOrWhiteSpace(user.DisplayName) ? safeEmail : user.DisplayName;
-        var safeRole = string.IsNullOrWhiteSpace(user.Role) ? "User" : user.Role;
-        if (safeRole.Equals("Administrator", StringComparison.OrdinalIgnoreCase))
-            safeRole = "Admin";
+        // Administrator and the old owner role TenantAdmin are both the one admin role, Admin.
+        var safeRole = string.IsNullOrWhiteSpace(user.Role) ? "User" : SaaSApp.Users.Domain.Entities.User.NormalizeRole(user.Role);
 
         return new LoginSuccess(
             user.Id,
@@ -811,20 +810,16 @@ public sealed class EzofisAuthService : IEzofisAuthService
     public static List<Claim> BuildClaims(
         Guid userId, string email, string displayName, string role, Guid tenantId, IReadOnlyList<string>? amr = null)
     {
+        // One admin role: the old owner role name (TenantAdmin) still found on users not migrated yet is issued as "Admin",
+        // so every [Authorize(Policy = Admin)] / IsInRole("Admin") check sees the same role for every admin.
         var claims = new List<Claim>
         {
             new(JwtRegisteredClaimNames.Sub, userId.ToString()),
             new(JwtRegisteredClaimNames.Email, email),
             new("name", displayName),
-            new("role", role),
+            new("role", SaaSApp.Users.Domain.Entities.User.NormalizeRole(role)),
             new("tid", tenantId.ToString())
         };
-
-        // TenantAdmin is a superset of Admin: also carry the "Admin" role claim so every
-        // existing [Authorize(Policy = Admin)] / IsInRole("Admin") check keeps working for
-        // the tenant owner without having to special-case TenantAdmin at each call site.
-        if (string.Equals(role, SaaSApp.Users.Domain.Entities.User.RoleTenantAdmin, StringComparison.OrdinalIgnoreCase))
-            claims.Add(new Claim("role", SaaSApp.Users.Domain.Entities.User.RoleAdmin));
 
         // How the person signed in (RFC 8176). Only password logins by this API carry it; see AuthenticationMethods.
         if (amr is not null)

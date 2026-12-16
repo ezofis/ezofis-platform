@@ -13,11 +13,11 @@ Decision (Seth, 2026-11-23): when a tenant edits an agent's **instructions, skil
 - The shared agent changing later **never reaches the copy by itself**. `updateAvailable` = shared live version > `basedOnVersion`.
 - **Update from shared**: writes the shared agent's live definition onto the copy as a **draft** (never live) for the tenant to review and Save. Edits that exist only in
   the copy are replaced in that draft. Tables of the copy are not touched.
-- **Promote**: the copy's live content becomes a **new live version of the shared agent** (explicit action; Tenant Admin or EZOFIS staff); its active tables, rule
+- **Promote**: the copy's live content becomes a **new live version of the shared agent** (explicit action; Admin or EZOFIS staff); its active tables, rule
   books and documents become new active revisions there. This changes every workflow that uses the shared agent.
 - **Clone**: a copy of a copy for another workflow (a copied or exported workflow gets its own).
 - **Archive**: the copy's agent is archived (never deleted), the link is archived. Used when a workflow is deleted or the step goes back to the shared agent.
-- Who: making, updating, cloning and archiving a copy need `edit`. Promote needs `manage` in the agents service and, in the .NET API, a Tenant Admin or EZOFIS staff on top (the .NET API sends every non-staff caller as `tenant_user` with their actions). Agents installed by EZOFIS staff (starter agents
+- Who: making, updating, cloning and archiving a copy need `edit`. Promote needs `manage` in the agents service and, in the .NET API, an Admin or EZOFIS staff on top (the .NET API sends every non-staff caller as `tenant_user` with their actions). Agents installed by EZOFIS staff (starter agents
   and bundles) can be edited in place by staff only once `AGENT_BUILDER_SHARED_AGENTS_READ_ONLY=true`; customers edit a copy (403
   `shared_agent_edit_in_copy` otherwise). That switch is **off by default**, so nothing changes until the web app offers the copy.
 - Audit (`agents.agent_edit_audit`, who/role/when): `copy_create`, `copy_clone`, `copy_update`, `copy_promote`, `copy_archive`, plus the ordinary `save` rows.
@@ -29,7 +29,7 @@ Decision (Seth, 2026-11-23): when a tenant edits an agent's **instructions, skil
 | `POST /agents/{slug}/workflow-copies` | edit | `{workflow_id}` | `{created, ...copy}` (the existing copy when there is one) |
 | `GET /workflow-copies/{copy_slug}` | edit | - | copy |
 | `POST /workflow-copies/{copy_slug}/update-from-shared` | edit | - | `{outcome: draft, draft_version, ...copy}` |
-| `POST /workflow-copies/{copy_slug}/promote` | manage (.NET: Tenant Admin or staff) | `{note?}` | `{outcome, shared_version, ...copy}` |
+| `POST /workflow-copies/{copy_slug}/promote` | manage (.NET: Admin or staff) | `{note?}` | `{outcome, shared_version, ...copy}` |
 | `POST /workflow-copies/{copy_slug}/clone` | edit | `{workflow_id}` | `{created, ...copy}` |
 | `POST /workflow-copies/{copy_slug}/archive` | edit | `{reason?}` | copy (state archived) |
 | `POST /workflow-copies/archive-for-workflow` | edit | `{workflow_id}` | `{archived: n}` (the workflow was deleted) |
@@ -40,7 +40,7 @@ Editing the copy itself uses the ordinary draft and data routes with the copy's 
 
 ## .NET API (browser), `/api/agent-builder`
 Same routes, camelCase, no internal ids (`created_by`/`created_at` are not passed on). Route keys in `AgentBuilder:RouteActions`: `copies.read` and `copies.write`
-(default `edit`), `copies.promote` (default `edit`, plus Tenant Admin or staff, checked in code).
+(default `edit`), `copies.promote` (default `edit`, plus Admin or staff, checked in code).
 
 | Route | Body | Answer |
 |---|---|---|

@@ -83,7 +83,7 @@ export default function useAgentRunPanel(node: Node) {
     },
   })
   const finished = Boolean(run.data && isTerminalStatus(run.data.status))
-  // The full record carries each step's raw request and response. Only a Tenant Admin or EZOFIS staff get it; for anyone else this is refused or
+  // The full record carries each step's raw request and response. Only an Admin or EZOFIS staff get it; for anyone else this is refused or
   // `restricted`, and the plain sentences are all there is.
   const full = useQuery({
     enabled: finished && run.data?.restricted === false,

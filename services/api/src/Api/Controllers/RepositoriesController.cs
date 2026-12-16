@@ -231,7 +231,7 @@ public sealed class RepositoriesController : ControllerBase
         var userId = GetUserId();
         var list = await _provisioner.ListRepositoriesAsync(tenantId, cancellationToken, userId, deleted: false);
 
-        // TenantAdmin-created repositories are hidden from non-TenantAdmins by the list above, unless
+        // Admin-created repositories are hidden from non-admins by the list above, unless
         // this user was explicitly given access (folder/document security or a share).
         var grantedHidden = new List<RepositorySummaryDto>();
         if (userId is Guid requesterId)
@@ -1950,8 +1950,8 @@ public sealed class RepositoriesController : ControllerBase
 
     /// <summary>
     /// Returns the server-redacted file when the folder has PII redaction on and the caller has no
-    /// explicit PII Redaction grant (Admins and share-link viewers included). Null = serve the
-    /// original as before: redaction off, explicit grant, a Tenant Admin, or the tenant pilot
+    /// explicit PII Redaction grant (share-link viewers included). Null = serve the
+    /// original as before: redaction off, explicit grant, an Admin, or the tenant pilot
     /// service account (AI extraction). Never falls back to the original: a file type that cannot be redacted gets
     /// 403 and a failed redaction gets 503.
     /// </summary>
@@ -1985,8 +1985,8 @@ public sealed class RepositoriesController : ControllerBase
         {
             if (IsTenantPilotServiceUser())
                 return LogPiiOriginal(item.Id, "caller is the tenant pilot service account");
-            if (IsTenantAdminUser())
-                return LogPiiOriginal(item.Id, "caller is a Tenant Admin");
+            if (IsAdminUser())
+                return LogPiiOriginal(item.Id, "caller is an Admin");
             if (await _security.HasExplicitPermissionAsync(
                     repositoryId, tenantId, uid, RepositorySecurityPermissions.PiiRedaction, cancellationToken))
                 return LogPiiOriginal(item.Id, "caller has the PII Redaction grant");
@@ -2055,10 +2055,10 @@ public sealed class RepositoriesController : ControllerBase
         return null;
     }
 
-    /// <summary>The caller holds the Tenant Admin role (not plain Admin): they see PII folders' original files.</summary>
-    private bool IsTenantAdminUser() =>
+    /// <summary>The caller holds the admin role (Admin; TenantAdmin on a token issued before the merge): they see PII folders' original files.</summary>
+    private bool IsAdminUser() =>
         User.Claims.Any(c => (c.Type == "role" || c.Type == ClaimTypes.Role)
-                             && string.Equals(c.Value, "TenantAdmin", StringComparison.OrdinalIgnoreCase));
+                             && SaaSApp.Users.Domain.Entities.User.IsAdminRole(c.Value));
 
     /// <summary>The tenant pilot account the AP / OCR agents sign in with.</summary>
     private bool IsTenantPilotServiceUser()

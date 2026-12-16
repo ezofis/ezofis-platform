@@ -4,7 +4,7 @@ import { axiosV6 } from '../axios'
  * MCP (coding assistants) settings and keys: the browser side of
  * docs/architecture/mcp-server-design.md, sections 4.1, 4.4 and 9.5.
  *
- * - `/mcp/settings`, `/mcp/keys`, `/mcp/activity`: Tenant Admin only. The
+ * - `/mcp/settings`, `/mcp/keys`, `/mcp/activity`: Admin only. The
  *   server refuses them for anyone else and for every API key.
  * - "My MCP keys" use the existing `/playground/keys` routes with the new
  *   scopes `mcp` and `mcp-read` (1 to 90 days).

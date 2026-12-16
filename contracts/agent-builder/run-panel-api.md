@@ -29,7 +29,7 @@ Needs `view`. Newest first, at most 50, any status, tests and ticket runs.
               "isTest": true, "onTicket": false, "mine": true } ] }
 ```
 
-`id` is only the handle that opens the run (`GET runs/{id}`); the panel never shows it. `mine` is true when the caller started the run. `actor` (the user id) is added **only for a Tenant Admin or EZOFIS staff**. Opening a run uses the existing `GET runs/{id}`, whose answer is already reduced to plain language for everyone else (`trace.narrative`, `trace.steps[].sentence`); the raw JSON, model, tokens and cost are only in the full answer for admins and staff (see `run-visibility.md`).
+`id` is only the handle that opens the run (`GET runs/{id}`); the panel never shows it. `mine` is true when the caller started the run. `actor` (the user id) is added **only for an Admin or EZOFIS staff**. Opening a run uses the existing `GET runs/{id}`, whose answer is already reduced to plain language for everyone else (`trace.narrative`, `trace.steps[].sentence`); the raw JSON, model, tokens and cost are only in the full answer for admins and staff (see `run-visibility.md`).
 
 ## GET `agents/{slug}/test-sets`
 

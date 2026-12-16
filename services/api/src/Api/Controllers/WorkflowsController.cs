@@ -432,7 +432,7 @@ public sealed partial class WorkflowsController : ControllerBase
         try
         {
             var runs = await _agentSteps.ListInstanceRunsAsync(workflowId, instanceId, activityId, cancellationToken);
-            // Model, tokens, cost and run id are for a Tenant Admin or EZOFIS staff; the removal happens here, not in the browser.
+            // Model, tokens, cost and run id are for an Admin or EZOFIS staff; the removal happens here, not in the browser.
             if (!await CanSeeRunInternalsAsync(cancellationToken))
                 return Ok(AgentRunVisibility.InstanceRunsForViewer(new { runs }));
             return Ok(new { runs });
@@ -536,7 +536,7 @@ public sealed partial class WorkflowsController : ControllerBase
         }
     }
 
-    /// <summary>True for a Tenant Admin or EZOFIS staff. Without a registered authorizer nobody is trusted with a run's technical side.</summary>
+    /// <summary>True for an Admin or EZOFIS staff. Without a registered authorizer nobody is trusted with a run's technical side.</summary>
     private async Task<bool> CanSeeRunInternalsAsync(CancellationToken cancellationToken) =>
         _agentAuthorizer != null && (await _agentAuthorizer.GetPermissionsAsync(cancellationToken)).CanSeeRunInternals;
 

@@ -65,7 +65,7 @@ export type AgentRunEnvelope = {
     reason?: string
     repairs?: number
   } | null
-  /** Only a Tenant Admin or EZOFIS staff receive the run id, model, usage and correlation id: the API removes them for everyone else. */
+  /** Only an Admin or EZOFIS staff receive the run id, model, usage and correlation id: the API removes them for everyone else. */
   run_id?: string
   status: AgentRunStatus
   summary?: string | null

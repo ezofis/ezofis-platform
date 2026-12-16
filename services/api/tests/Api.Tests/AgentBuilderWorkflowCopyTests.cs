@@ -86,7 +86,7 @@ public sealed class AgentBuilderWorkflowCopyTests
         Assert.Equal(403, StatusOf(await normal.WorkflowCopyPromote("demo--33333333", new AgentBuilderController.PromoteCopyRequest("ok"), default)));
         Assert.Empty(client.Calls);
 
-        var admin = Controller(client, FakeAuthorizer.AsTenantAdmin("edit"));
+        var admin = Controller(client, FakeAuthorizer.AsAdmin("edit"));
         Assert.Equal(200, StatusOf(await admin.WorkflowCopyPromote("demo--33333333", new AgentBuilderController.PromoteCopyRequest("ok"), default)));
         var staff = Controller(client, new FakeAuthorizer(true));
         Assert.Equal(200, StatusOf(await staff.WorkflowCopyPromote("demo--33333333", null, default)));

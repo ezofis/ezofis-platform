@@ -87,7 +87,7 @@ public sealed class AgentBuilderSettingsTests
     {
         var split = new FakeSplit();
         var services = new ServiceCollection().AddSingleton<IAgentBuilderRoleSplit>(split).BuildServiceProvider();
-        var admin = Controller(Answering(), FakeAuthorizer.AsTenantAdmin("view", "manage"), services: services);
+        var admin = Controller(Answering(), FakeAuthorizer.AsAdmin("view", "manage"), services: services);
         Assert.Equal(403, StatusOf(await admin.RoleSplitDryRun(default)));
         Assert.Empty(split.Calls);
 

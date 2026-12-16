@@ -99,15 +99,14 @@ public sealed class AgentBuilderAuthorizer : IAgentBuilderAuthorizer
         var held = await _actions.GetEffectiveAsync(userId.Value, PermissionCategoryActionCatalog.AgentBuilderKey, cancellationToken);
         // Only the seven known actions ever leave this method.
         var known = AgentActions.All.Where(held.Contains).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return _cached = new AgentPermissions(false, known, IsTenantAdmin(user));
+        return _cached = new AgentPermissions(false, known, IsAdmin(user));
     }
 
-    private static readonly string[] AdminRoles = { "Admin", "Administrator", "TenantAdmin" };
-
-    /// <summary>The caller holds the Tenant Admin role (a role claim of the token this API issued). Role names are used only for this
-    /// display decision (what a run record shows), never for who may edit or run an agent.</summary>
-    public static bool IsTenantAdmin(ClaimsPrincipal user) =>
-        user.Claims.Any(c => (c.Type == "role" || c.Type == ClaimTypes.Role) && AdminRoles.Contains(c.Value, StringComparer.OrdinalIgnoreCase));
+    /// <summary>The caller holds the admin role (a role claim of the token this API issued; TenantAdmin on a token issued before the
+    /// merge counts as Admin). Role names are used only for this display decision (what a run record shows), never for who may edit
+    /// or run an agent.</summary>
+    public static bool IsAdmin(ClaimsPrincipal user) =>
+        user.Claims.Any(c => (c.Type == "role" || c.Type == ClaimTypes.Role) && SaaSApp.Users.Domain.Entities.User.IsAdminRole(c.Value));
 
     public async Task<bool> HasAsync(string action, CancellationToken cancellationToken = default) =>
         (await GetPermissionsAsync(cancellationToken)).Has(action);

@@ -3,7 +3,7 @@
 One call runs the agent once on what the person typed (and sample files they uploaded) and answers in plain language: the output, which checks
 passed or failed, the steps taken. The run is a test run: no workflow, no ticket, only the run record is written. ``target`` says which version:
 the open draft (default) or the published one; the server returns ``ran`` with the sentence the screen shows. Token, time, model and run id are in
-one ``admin`` key that the .NET API removes for everyone but a Tenant Admin or staff.
+one ``admin`` key that the .NET API removes for everyone but an Admin or staff.
 
 A turn runs as a background task. A quick one is answered by the call that started it; a slower one is answered with ``status: running`` and
 the screen reads the session until it ends (large documents take minutes, longer than the API waits for a reply).

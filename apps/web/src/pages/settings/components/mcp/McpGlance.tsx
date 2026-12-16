@@ -5,7 +5,7 @@ import Icon from '@/components/base/icon/Icon'
 import Skeleton from '@/components/base/Skeleton'
 
 /**
- * "At a glance" for Tenant Admins: what is saved for the organization right
+ * "At a glance" for Admins: what is saved for the organization right
  * now. It reads the same queries as the set-up and key lists, so it adds no
  * extra calls and never shows unsaved changes.
  */

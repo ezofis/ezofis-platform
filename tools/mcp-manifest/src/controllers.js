@@ -1,5 +1,5 @@
 // Reads the API controllers' attributes (no compiler needed) to find every route with its
-// authorization: anonymous, EZOFIS staff, Tenant Admin or signed in. The OpenAPI document does not
+// authorization: anonymous, EZOFIS staff, Admin or signed in. The OpenAPI document does not
 // carry this, and it leaves out [ApiExplorerSettings(IgnoreApi = true)] routes, so the completeness
 // check uses both.
 import fs from 'node:fs';

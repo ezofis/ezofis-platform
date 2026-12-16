@@ -139,7 +139,7 @@ public class AgentBuilderRunPanelTests
         Assert.DoesNotContain("actor", userJson);
         Assert.DoesNotContain("someone-else", userJson);
 
-        var admin = Assert.IsType<OkObjectResult>(await Controller(client, FakeAuthorizer.AsTenantAdmin("view")).RunHistory("ftl-qualify", null, default));
+        var admin = Assert.IsType<OkObjectResult>(await Controller(client, FakeAuthorizer.AsAdmin("view")).RunHistory("ftl-qualify", null, default));
         Assert.Contains("someone-else", JsonSerializer.Serialize(admin.Value));
         Assert.Equal(404, StatusOf(await Controller(client, new FakeAuthorizer(true)).RunHistory("Bad Slug!", null, default)));
     }
