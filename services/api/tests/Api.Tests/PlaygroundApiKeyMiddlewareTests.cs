@@ -310,6 +310,18 @@ public class PlaygroundApiKeyMiddlewareTests
         Assert.False(PlaygroundPlanGate.Decide("live", "expired", Now.AddDays(2), null, Now).KeysAllowed);
     }
 
+    [Theory]
+    [InlineData("trial")]
+    [InlineData("expired")]
+    public void An_older_app_made_before_the_trial_began_counts_as_upgraded(string status)
+    {
+        // E.g. a test tenant from September: unpaid, no trial end date, never on the 7-day trial.
+        var plan = PlaygroundPlanGate.Decide("live", status, null, null, Now, olderApp: true);
+
+        Assert.True(plan.KeysAllowed);
+        Assert.Null(plan.Blocked);
+    }
+
     [Fact]
     public void A_trial_without_an_end_date_is_not_counted_as_open()
     {

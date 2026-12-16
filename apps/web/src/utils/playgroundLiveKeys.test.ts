@@ -7,7 +7,9 @@ import { describe, expect, it } from 'vitest'
 // PlaygroundBase.liveKeys rule it sets. Same rule as the API's PlaygroundPlanGate: Live keys work when paid or while
 // the 7-day trial is open, and need a plan once it is over.
 type Status = {
+  isTrial?: boolean
   locked?: boolean
+  preLive?: boolean
   subscriptionStatus?: string
   trialEndsAtUtc?: string | null
 }
@@ -103,5 +105,26 @@ describe('Playground Live keys rule', () => {
         now,
       ),
     ).toBe('paid')
+  })
+
+  it('counts an older App, made before the trial began, as paid', () => {
+    expect(
+      liveKeys(
+        { isTrial: false, subscriptionStatus: 'trial', trialEndsAtUtc: null },
+        now,
+      ),
+    ).toBe('paid')
+    expect(
+      liveKeys({ isTrial: false, subscriptionStatus: 'expired' }, now),
+    ).toBe('paid')
+  })
+
+  it('does not open Live for a sign-up sandbox without an App', () => {
+    expect(
+      liveKeys(
+        { isTrial: false, preLive: true, subscriptionStatus: 'trial' },
+        now,
+      ),
+    ).toBe('needs-plan')
   })
 })
