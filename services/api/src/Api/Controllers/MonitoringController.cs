@@ -17,6 +17,7 @@ namespace SaaSApp.Api.Controllers;
 public sealed class MonitoringController(
     ITenantProvider tenantProvider,
     AuditLogReader reader,
+    AuditNameResolver names,
     ILogger<MonitoringController> logger) : ControllerBase
 {
     /// <summary><c>range</c>: 1h, 24h (default), 7d or 30d. <c>agent</c> narrows runs, speed and failures to one agent.</summary>
@@ -31,7 +32,8 @@ public sealed class MonitoringController(
             agent = agent[..128];
         try
         {
-            return Ok(await MonitoringReader.ReadAsync(source, env, MonitoringWindow.For(range, DateTimeOffset.UtcNow), agent, ct));
+            var snapshot = await MonitoringReader.ReadAsync(source, env, MonitoringWindow.For(range, DateTimeOffset.UtcNow), agent, ct);
+            return Ok(snapshot with { LatestFailures = await names.NameRowsAsync(source, snapshot.LatestFailures, ct) });
         }
         catch (Exception ex) when (ex is Npgsql.NpgsqlException or TimeoutException)
         {

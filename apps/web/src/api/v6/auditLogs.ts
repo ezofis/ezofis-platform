@@ -60,6 +60,9 @@ export interface AuditEventRow {
   targetName: string | null
   targetType: string | null
   title: string
+  /** Where the entry lives, by name: the ticket's workflow, a field's folder, a member's role or group. */
+  place?: string | null
+  placeType?: 'workflow' | 'folder' | 'role' | 'group' | 'menu' | string | null
 }
 
 export interface AuditEventsPage {

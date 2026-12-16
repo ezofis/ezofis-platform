@@ -11,7 +11,9 @@ namespace SaaSApp.Api.Services.AuditLog;
 /// <summary>The customer's log database for one tenant, and which environment (app | sandbox) that tenant writes.</summary>
 /// <param name="ConnectionString">Read-only (<c>ezofis_log_reader</c>).</param>
 /// <param name="WriterConnectionString">For the admins' own settings in the log database (alert rules), as <c>ezofis_log_writer</c>.</param>
-public sealed record AuditLogSource(Guid TenantId, string Environment, string ConnectionString, string? WriterConnectionString = null);
+/// <param name="TenantConnectionString">The tenant's own database, to turn ids in the log into names (request numbers, roles, users).</param>
+public sealed record AuditLogSource(Guid TenantId, string Environment, string ConnectionString, string? WriterConnectionString = null,
+    string? TenantConnectionString = null);
 
 /// <summary>Filters of Settings â€º Audit &amp; Logs. <see cref="From"/>/<see cref="To"/> are always set (at most 12 months apart).</summary>
 public sealed record AuditEventFilter(
@@ -29,7 +31,9 @@ public sealed record AuditEventFilter(
 public sealed record AuditEventRow(
     Guid Id, DateTimeOffset CreatedAt, string Category, string Action, string Title, string Severity, string Result,
     string ActorType, string? ActorName, string? ActorEmail, string? TargetType, string? TargetId, string? TargetName,
-    string? Agent, string? AgentKind, Guid? RunId);
+    string? Agent, string? AgentKind, Guid? RunId,
+    [property: System.Text.Json.Serialization.JsonIgnore] string? Refs = null,
+    string? Place = null, string? PlaceType = null);
 
 public sealed record AuditEventPage(IReadOnlyList<AuditEventRow> Items, string? NextCursor);
 
@@ -67,7 +71,16 @@ public sealed class AuditLogReader(IDbContextFactory<CatalogDbContext> catalog, 
 
     internal const string EventColumns =
         "id, created_at, category, action, title, severity, result, actor_type, actor_name, actor_email, " +
-        "target_type, target_id, target_name, agent, agent_kind, run_id";
+        "target_type, target_id, target_name, agent, agent_kind, run_id, " +
+        // The ids an entry points at (role, user, workflow, folder), so the page can name them: see AuditNameResolver.
+        // From the changed fields, then the row's link ids the trigger keeps in the context (v2), then an agent's workflow_id.
+        "(coalesce((SELECT jsonb_object_agg(c ->> 'field', coalesce(c ->> 'new', c ->> 'old')) FROM jsonb_array_elements(" +
+        "CASE WHEN jsonb_typeof(changes) = 'array' THEN changes ELSE '[]'::jsonb END) c " +
+        "WHERE c ->> 'field' IN ('RoleId', 'UserId', 'GroupId', 'WorkflowId', 'RepositoryId', 'MenuId')), '{}'::jsonb) || " +
+        "CASE WHEN jsonb_typeof(context) = 'object' THEN jsonb_strip_nulls(jsonb_build_object(" +
+        "'RoleId', context ->> 'RoleId', 'UserId', context ->> 'UserId', 'GroupId', context ->> 'GroupId', " +
+        "'WorkflowId', coalesce(context ->> 'WorkflowId', context ->> 'workflow_id'), 'RepositoryId', context ->> 'RepositoryId', " +
+        "'MenuId', context ->> 'MenuId')) ELSE '{}'::jsonb END)::text AS refs";
 
     /// <summary>Null while Audit &amp; Logs is off or the tenant has no log database yet.</summary>
     public async Task<AuditLogSource?> SourceAsync(Guid tenantId, CancellationToken ct)
@@ -87,7 +100,7 @@ public sealed class AuditLogReader(IDbContextFactory<CatalogDbContext> catalog, 
                 return null;
             var env = string.Equals(r.IsDBNull(0) ? null : r.GetString(0), "sandbox", StringComparison.OrdinalIgnoreCase) ? "sandbox" : "app";
             return new AuditLogSource(tenantId, env, ReaderConnectionString(r.GetString(2), r.GetString(1)),
-                WriterConnectionString(r.GetString(2), r.GetString(1)));
+                WriterConnectionString(r.GetString(2), r.GetString(1)), r.GetString(1));
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UndefinedColumn)
         {
@@ -182,8 +195,8 @@ public sealed class AuditLogReader(IDbContextFactory<CatalogDbContext> catalog, 
         await using var r = await cmd.ExecuteReaderAsync(ct);
         if (!await r.ReadAsync(ct))
             return null;
-        return new AuditEventDetail(ReadEvent(r), Str(r, 16), r.GetString(17), Str(r, 18), Str(r, 19), Str(r, 20),
-            Int(r, 21), Int(r, 22), Json(r, 23), Json(r, 24));
+        return new AuditEventDetail(ReadEvent(r), Str(r, 17), r.GetString(18), Str(r, 19), Str(r, 20), Str(r, 21),
+            Int(r, 22), Int(r, 23), Json(r, 24), Json(r, 25));
     }
 
     public async Task<AuditRun?> GetRunAsync(AuditLogSource source, Guid runId, string environment, CancellationToken ct)
@@ -372,7 +385,7 @@ public sealed class AuditLogReader(IDbContextFactory<CatalogDbContext> catalog, 
     internal static AuditEventRow ReadEvent(NpgsqlDataReader r) => new(
         r.GetGuid(0), r.GetFieldValue<DateTimeOffset>(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetString(5),
         r.GetString(6), r.GetString(7), Str(r, 8), Str(r, 9), Str(r, 10), Str(r, 11), Str(r, 12), Str(r, 13), Str(r, 14),
-        r.IsDBNull(15) ? null : r.GetGuid(15));
+        r.IsDBNull(15) ? null : r.GetGuid(15), Str(r, 16));
 
     internal static string? Str(NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
     internal static int? Int(NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetInt32(i);

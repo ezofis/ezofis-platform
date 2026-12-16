@@ -19,6 +19,7 @@ import Table from '@/components/base/table/Table'
 import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
 import {
+  auditPlace,
   eventTitle,
   eventTone,
   formatDuration,
@@ -27,6 +28,7 @@ import {
   targetLabel,
   type Tone,
 } from './auditLabels'
+import AuditPlace from './AuditPlace'
 import { useCategoryLabels, useSeverityLabels } from './useAuditLabels'
 
 type Props = {
@@ -92,6 +94,13 @@ export default function AuditEventDialog({
   const total = events.length
   const recordedAt = formatDatetime(row.createdAt, 'DD-MMM-YYYY hh:mm A')
   const doneBy = row.actorName || row.actorEmail || row.agent || t`System`
+  const placeLabels: Record<string, string> = {
+    folder: t`Folder`,
+    group: t`Group`,
+    menu: t`Menu`,
+    role: t`Role`,
+    workflow: t`Workflow`,
+  }
 
   const openTicket = ticket
     ? () => {
@@ -309,7 +318,15 @@ export default function AuditEventDialog({
                         t`Category`,
                         categoryLabels[row.category] ?? row.category,
                       ],
-                      [t`On`, target],
+                      [row.targetType === 'ticket' ? t`Ticket` : t`On`, target],
+                      [
+                        placeLabels[row.placeType ?? ''] ?? t`In`,
+                        auditPlace(row) ? (
+                          <AuditPlace event={row} key='p' />
+                        ) : (
+                          (row.place ?? undefined)
+                        ),
+                      ],
                       [
                         t`Severity`,
                         <Badge
@@ -318,10 +335,17 @@ export default function AuditEventDialog({
                           label={severityLabels[row.severity] ?? row.severity}
                         />,
                       ],
-                      [t`IP address`, detail.data?.ipAddress ?? undefined],
                     ]}
                   />
                 </Card>
+
+                {detail.data?.ipAddress ? (
+                  <Card title={t`Where from`}>
+                    <KeyValues
+                      rows={[[t`IP address`, detail.data.ipAddress]]}
+                    />
+                  </Card>
+                ) : null}
               </div>
             </div>
           )}
@@ -342,10 +366,7 @@ export default function AuditEventDialog({
               />
             ) : null}
             {openTicket ? (
-              <Button
-                label={target ? t`Open ticket ${target}` : t`Open ticket`}
-                onClick={openTicket}
-              />
+              <Button label={t`Open ticket`} onClick={openTicket} />
             ) : null}
           </div>
         </div>
@@ -431,7 +452,7 @@ function Card({
   title?: string
 }) {
   return (
-    <div className='rounded-xl border border-gray-3 bg-white p-5'>
+    <div className='rounded-xl border border-gray-3 bg-surface p-5'>
       {title ? (
         <h4 className='mb-3 text-15 font-semibold text-gray-13'>{title}</h4>
       ) : null}

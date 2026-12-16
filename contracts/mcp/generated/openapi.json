@@ -49586,6 +49586,14 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          },
+          "place": {
+            "type": "string",
+            "nullable": true
+          },
+          "placeType": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
