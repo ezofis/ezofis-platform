@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { Icon } from '@iconify/react'
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
@@ -35,6 +35,7 @@ import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
 import { pickSingleFilterValue } from '@/utils/filterUtils'
 import { AlertsSection } from './MonitoringAlerts'
+import './monitoring.css'
 import {
   ChartLegend,
   Delta,
@@ -60,6 +61,7 @@ import {
   SERIES_COLORS,
   systemHealth,
 } from './monitoringFormat'
+import { LiveContext } from './monitoringMotion'
 
 export type MonitoringSection =
   | 'overview'
@@ -209,236 +211,258 @@ export function Monitoring({ status }: { status: AuditStatus }) {
   const from = data ? formatDatetime(data.from, 'datetime') : ''
 
   return (
-    <main className='flex h-full min-h-0 flex-col overflow-hidden bg-[var(--surface)]'>
-      <SettingsPageHeader
-        title={t`Live Monitoring`}
-        actions={
-          <Button
-            color='gray'
-            icon='lucide:list'
-            label={t`Open Audit & Logs`}
-            size='md'
-            variant='outline'
-            onClick={() => openAuditLogs()}
-          />
-        }
-        leading={
-          <p className='text-13 text-gray-11'>
-            {t`How the platform and every AI agent are running: volume, failures, speed, connected systems and alerts`}
-          </p>
-        }
-      />
-
-      {/* Filters, as on Audit & Logs */}
-      <div className='border-b border-gray-3 bg-surface px-4 py-2'>
-        <CustomFilter
-          activeFilters={{ agent, environment, range }}
-          showReset={anyFilter}
-          hideSearch
-          actionButtons={[
-            {
-              color: 'gray',
-              disabled: snapshot.isFetching,
-              icon: 'tabler:refresh',
-              id: 'refresh',
-              isIconButton: true,
-              tooltip: t`Refresh`,
-              variant: 'outline',
-              onClick: () => void snapshot.refetch(),
-            },
-            {
-              color: 'gray',
-              icon: 'lucide:bell',
-              id: 'alert-rules',
-              label: t`Alert rules`,
-              variant: 'outline',
-              onClick: () => goTo('alerts'),
-            },
-          ]}
-          filters={[
-            { id: 'agent', label: t`Agent`, options: agentFilterOptions },
-          ]}
-          moreFilters={[
-            {
-              id: 'range',
-              label: t`Time`,
-              options: RANGES.map((r) => ({
-                label: rangeText[r].name,
-                value: r,
-              })),
-            },
-            {
-              id: 'environment',
-              label: t`Environment`,
-              options: [
-                { label: t`App`, value: 'app' },
-                { label: t`Sandbox`, value: 'sandbox' },
-              ],
-            },
-          ]}
-          onFilterChange={(id, value) => {
-            const current =
-              id === 'range'
-                ? range
-                : id === 'environment'
-                  ? environment
-                  : agent
-            const first = pickSingleFilterValue(value, current)
-            if (id === 'range') setRange((first as MonitoringRange) || '24h')
-            else if (id === 'environment')
-              setEnvironment((first as AuditEnvironment) || defaultEnv)
-            else if (id === 'agent') setAgent(first)
-          }}
-          onReset={() => {
-            setAgent('')
-            setRange('24h')
-            setEnvironment(defaultEnv)
-          }}
+    <LiveContext.Provider value={live}>
+      <main className='flex h-full min-h-0 flex-col overflow-hidden bg-[var(--surface)]'>
+        <SettingsPageHeader
+          title={t`Live Monitoring`}
+          actions={
+            <Button
+              color='gray'
+              icon='lucide:list'
+              label={t`Open Audit & Logs`}
+              size='md'
+              variant='outline'
+              onClick={() => openAuditLogs()}
+            />
+          }
+          leading={
+            <p className='text-13 text-gray-11'>
+              {t`How the platform and every AI agent are running: volume, failures, speed, connected systems and alerts`}
+            </p>
+          }
         />
-      </div>
 
-      {/* What is being shown */}
-      <div
-        aria-live='polite'
-        className='flex flex-wrap items-center gap-1.5 border-b border-primary-4 bg-primary-2 px-4 py-2 text-[12.5px] text-gray-12'
-      >
-        <Icon className='text-primary-10' icon='lucide:clock' width={15} />
-        <span>
-          {t`Showing`} <b className='text-primary-11'>{words.lower}</b>
-          {from ? ` (${t`${from} to now`})` : ''}
-          {t`, compared with the ${prev}`}
-        </span>
-        <span className='text-gray-8'>·</span>
-        <Icon className='text-primary-10' icon='lucide:cpu' width={15} />
-        <b className='text-primary-11'>{who}</b>
-        {agent ? (
-          <button
-            className='ml-1 rounded-md border border-primary-7 bg-surface px-2 py-px text-12 font-medium text-primary-11'
-            type='button'
-            onClick={() => setAgent('')}
-          >
-            {t`Clear agent`}
-          </button>
-        ) : null}
-        {data ? (
-          <>
-            <span className='text-gray-8'>·</span>
-            <span
-              className={cn(
-                'inline-flex items-center gap-1.5 font-semibold',
-                runningNow > 0 ? 'text-green-11' : 'text-gray-10',
-              )}
+        {/* Filters, as on Audit & Logs */}
+        <div className='border-b border-gray-3 bg-surface px-4 py-2'>
+          <CustomFilter
+            activeFilters={{ agent, environment, range }}
+            showReset={anyFilter}
+            hideSearch
+            actionButtons={[
+              {
+                color: 'gray',
+                disabled: snapshot.isFetching,
+                icon: 'tabler:refresh',
+                id: 'refresh',
+                isIconButton: true,
+                tooltip: t`Refresh`,
+                variant: 'outline',
+                onClick: () => void snapshot.refetch(),
+              },
+              {
+                color: 'gray',
+                icon: 'lucide:bell',
+                id: 'alert-rules',
+                label: t`Alert rules`,
+                variant: 'outline',
+                onClick: () => goTo('alerts'),
+              },
+            ]}
+            filters={[
+              { id: 'agent', label: t`Agent`, options: agentFilterOptions },
+            ]}
+            moreFilters={[
+              {
+                id: 'range',
+                label: t`Time`,
+                options: RANGES.map((r) => ({
+                  label: rangeText[r].name,
+                  value: r,
+                })),
+              },
+              {
+                id: 'environment',
+                label: t`Environment`,
+                options: [
+                  { label: t`App`, value: 'app' },
+                  { label: t`Sandbox`, value: 'sandbox' },
+                ],
+              },
+            ]}
+            onFilterChange={(id, value) => {
+              const current =
+                id === 'range'
+                  ? range
+                  : id === 'environment'
+                    ? environment
+                    : agent
+              const first = pickSingleFilterValue(value, current)
+              if (id === 'range') setRange((first as MonitoringRange) || '24h')
+              else if (id === 'environment')
+                setEnvironment((first as AuditEnvironment) || defaultEnv)
+              else if (id === 'agent') setAgent(first)
+            }}
+            onReset={() => {
+              setAgent('')
+              setRange('24h')
+              setEnvironment(defaultEnv)
+            }}
+          />
+        </div>
+
+        {/* What is being shown */}
+        <div
+          aria-live='polite'
+          className='flex flex-wrap items-center gap-1.5 border-b border-primary-4 bg-primary-2 px-4 py-2 text-[12.5px] text-gray-12'
+        >
+          <Icon className='text-primary-10' icon='lucide:clock' width={15} />
+          <span>
+            {t`Showing`} <b className='text-primary-11'>{words.lower}</b>
+            {from ? ` (${t`${from} to now`})` : ''}
+            {t`, compared with the ${prev}`}
+          </span>
+          <span className='text-gray-8'>·</span>
+          <Icon className='text-primary-10' icon='lucide:cpu' width={15} />
+          <b className='text-primary-11'>{who}</b>
+          {agent ? (
+            <button
+              className='ml-1 rounded-md border border-primary-7 bg-surface px-2 py-px text-12 font-medium text-primary-11'
+              type='button'
+              onClick={() => setAgent('')}
             >
-              <span className='relative flex size-2'>
-                {runningNow > 0 ? (
-                  <span className='absolute inline-flex size-full animate-ping rounded-full bg-green-9 opacity-60 motion-reduce:hidden' />
-                ) : null}
+              {t`Clear agent`}
+            </button>
+          ) : null}
+          {data ? (
+            <>
+              <span className='text-gray-8'>·</span>
+              <span
+                className={cn(
+                  'inline-flex items-center gap-1.5 font-semibold',
+                  runningNow > 0 ? 'text-green-11' : 'text-gray-10',
+                )}
+              >
+                <span className='relative flex size-2'>
+                  {runningNow > 0 ? (
+                    <span className='absolute inline-flex size-full animate-ping rounded-full bg-green-9 opacity-60 motion-reduce:hidden' />
+                  ) : null}
+                  <span
+                    className={cn(
+                      'relative inline-flex size-2 rounded-full',
+                      runningNow > 0 ? 'bg-green-9' : 'bg-gray-6',
+                    )}
+                  />
+                </span>
+                {t`${runningText} running now`}
+              </span>
+            </>
+          ) : null}
+          <span className='ml-auto inline-flex items-center gap-1.5 text-12 text-gray-10'>
+            {live ? (
+              <span className='inline-flex items-center gap-1 rounded-full bg-red-3 px-2 py-px text-11 font-semibold text-red-11'>
+                <span className='size-1.5 animate-pulse rounded-full bg-red-9 motion-reduce:animate-none' />
+                {t`Live`}
+              </span>
+            ) : null}
+            {snapshot.dataUpdatedAt
+              ? live
+                ? t`Updated ${updatedAt} · every 30 s`
+                : t`Updated ${updatedAt} · refreshes every 5 min`
+              : ''}
+            {live && snapshot.dataUpdatedAt ? (
+              // Fills up until the next refresh, then starts again with the new data.
+              <span
+                className='h-1 w-12 overflow-hidden rounded-full bg-gray-3'
+                title={t`Next update`}
+                aria-hidden
+              >
                 <span
-                  className={cn(
-                    'relative inline-flex size-2 rounded-full',
-                    runningNow > 0 ? 'bg-green-9' : 'bg-gray-6',
-                  )}
+                  className='mon-countdown block h-full rounded-full bg-primary-9'
+                  key={snapshot.dataUpdatedAt}
+                  style={
+                    {
+                      '--mon-refresh': `${LIVE_REFRESH_MS}ms`,
+                    } as CSSProperties
+                  }
                 />
               </span>
-              {t`${runningText} running now`}
-            </span>
-          </>
-        ) : null}
-        <span className='ml-auto inline-flex items-center gap-1.5 text-12 text-gray-10'>
-          {live ? (
-            <span className='inline-flex items-center gap-1 rounded-full bg-red-3 px-2 py-px text-11 font-semibold text-red-11'>
-              <span className='size-1.5 animate-pulse rounded-full bg-red-9 motion-reduce:animate-none' />
-              {t`Live`}
-            </span>
-          ) : null}
-          {snapshot.dataUpdatedAt
-            ? live
-              ? t`Updated ${updatedAt} · every 30 s`
-              : t`Updated ${updatedAt} · refreshes every 5 min`
-            : ''}
-        </span>
-      </div>
-
-      {/* Sections: the page's old tab row; a tab jumps to its section and follows the scroll. */}
-      <div className='bg-surface px-4'>
-        <Tabs
-          value={section}
-          onChange={(v) => v && goTo(v as MonitoringSection)}
-        >
-          {sections.map((x) => (
-            <Tab icon={x.icon} key={x.id} label={x.label} value={x.id} />
-          ))}
-        </Tabs>
-      </div>
-
-      <div className='flex min-h-0 flex-1'>
-        <div
-          className='min-w-0 flex-1 overflow-y-auto bg-gray-2 p-4'
-          ref={scroller}
-          onScroll={onScroll}
-        >
-          {snapshot.isLoading ? (
-            <div className='py-16 text-center text-13 text-gray-9'>{t`Loading…`}</div>
-          ) : snapshot.isError || !data ? (
-            <div className='py-16 text-center text-13 text-red-11'>{t`Live Monitoring could not be loaded. Try again.`}</div>
-          ) : (
-            <>
-              <Section
-                id='overview'
-                note={`${periodName}, ${agent || t`all agents`}`}
-                title={t`Overview`}
-              >
-                <Overview
-                  data={data}
-                  environment={environment}
-                  words={words}
-                  onAlerts={() => goTo('alerts')}
-                />
-              </Section>
-              <Section id='agents' title={t`AI agents`}>
-                <Agents data={data} words={words} onOpen={openAuditLogs} />
-              </Section>
-              <Section id='failures' title={t`Failures`}>
-                <Failures data={data} words={words} onOpen={setOpenFailure} />
-              </Section>
-              <Section id='performance' title={t`Performance`}>
-                <Performance data={data} words={words} />
-              </Section>
-              <Section
-                id='systems'
-                note={t`Systems the agents call, ${period}`}
-                title={t`Connected systems`}
-              >
-                <Systems data={data} />
-              </Section>
-              <Section
-                id='activity'
-                title={t`Sign-ins & activity`}
-                note={
-                  agent ? t`${periodName} · not filtered by agent` : words.name
-                }
-              >
-                <Activity data={data} words={words} />
-              </Section>
-            </>
-          )}
-          <Section id='alerts' title={t`Alerts`}>
-            <AlertsSection
-              agents={agentNames.map((a) => a.name)}
-              environment={environment}
-            />
-          </Section>
+            ) : null}
+          </span>
         </div>
-      </div>
 
-      <AuditEventDialog
-        environment={environment}
-        events={data?.latestFailures ?? []}
-        index={openFailure}
-        onClose={() => setOpenFailure(null)}
-        onIndexChange={setOpenFailure}
-      />
-    </main>
+        {/* Sections: the page's old tab row; a tab jumps to its section and follows the scroll. */}
+        <div className='bg-surface px-4'>
+          <Tabs
+            value={section}
+            onChange={(v) => v && goTo(v as MonitoringSection)}
+          >
+            {sections.map((x) => (
+              <Tab icon={x.icon} key={x.id} label={x.label} value={x.id} />
+            ))}
+          </Tabs>
+        </div>
+
+        <div className='flex min-h-0 flex-1'>
+          <div
+            className='min-w-0 flex-1 overflow-y-auto bg-gray-2 p-4'
+            ref={scroller}
+            onScroll={onScroll}
+          >
+            {snapshot.isLoading ? (
+              <div className='py-16 text-center text-13 text-gray-9'>{t`Loading…`}</div>
+            ) : snapshot.isError || !data ? (
+              <div className='py-16 text-center text-13 text-red-11'>{t`Live Monitoring could not be loaded. Try again.`}</div>
+            ) : (
+              <>
+                <Section
+                  id='overview'
+                  note={`${periodName}, ${agent || t`all agents`}`}
+                  title={t`Overview`}
+                >
+                  <Overview
+                    data={data}
+                    environment={environment}
+                    words={words}
+                    onAlerts={() => goTo('alerts')}
+                  />
+                </Section>
+                <Section id='agents' title={t`AI agents`}>
+                  <Agents data={data} words={words} onOpen={openAuditLogs} />
+                </Section>
+                <Section id='failures' title={t`Failures`}>
+                  <Failures data={data} words={words} onOpen={setOpenFailure} />
+                </Section>
+                <Section id='performance' title={t`Performance`}>
+                  <Performance data={data} words={words} />
+                </Section>
+                <Section
+                  id='systems'
+                  note={t`Systems the agents call, ${period}`}
+                  title={t`Connected systems`}
+                >
+                  <Systems data={data} />
+                </Section>
+                <Section
+                  id='activity'
+                  title={t`Sign-ins & activity`}
+                  note={
+                    agent
+                      ? t`${periodName} · not filtered by agent`
+                      : words.name
+                  }
+                >
+                  <Activity data={data} words={words} />
+                </Section>
+              </>
+            )}
+            <Section id='alerts' title={t`Alerts`}>
+              <AlertsSection
+                agents={agentNames.map((a) => a.name)}
+                environment={environment}
+              />
+            </Section>
+          </div>
+        </div>
+
+        <AuditEventDialog
+          environment={environment}
+          events={data?.latestFailures ?? []}
+          index={openFailure}
+          onClose={() => setOpenFailure(null)}
+          onIndexChange={setOpenFailure}
+        />
+      </main>
+    </LiveContext.Provider>
   )
 }
 
