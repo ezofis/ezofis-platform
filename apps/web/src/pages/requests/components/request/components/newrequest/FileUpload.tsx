@@ -769,7 +769,12 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
       showToast({ message: error, variant: 'error' })
       return
     }
-    const master = await checkPoMasterEmpty(rawWorkflow)
+    // The import runs in the background (Hangfire → data import): wait for the first entries, up to ~30 s.
+    let master = await checkPoMasterEmpty(rawWorkflow)
+    for (let i = 0; i < 15 && master?.isEmpty; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 2000))
+      master = await checkPoMasterEmpty(rawWorkflow)
+    }
     setIsLoadingDemoPo(false)
     setEmptyPoMasterFormId(master?.isEmpty ? master.formId : null)
     showToast({
