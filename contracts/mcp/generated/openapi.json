@@ -58404,9 +58404,32 @@
           "credits": {
             "type": "number",
             "format": "double"
+          },
+          "version": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
+      },
+      "MonitoringAgentSeries": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string",
+            "nullable": true
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Runs of one agent per point, in the order of SaaSApp.Api.Services.AuditLog.MonitoringSnapshot.Series."
       },
       "MonitoringAlertsView": {
         "type": "object",
@@ -58499,9 +58522,15 @@
           "events": {
             "type": "integer",
             "format": "int64"
+          },
+          "p95Ms": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "One point over time. P95Ms: the slowest 5% of the runs that ended in this point."
       },
       "MonitoringSignInPoint": {
         "type": "object",
@@ -58607,9 +58636,51 @@
             "type": "integer",
             "format": "int32",
             "nullable": true
+          },
+          "agentSeries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonitoringAgentSeries"
+            },
+            "nullable": true
+          },
+          "stepsAgent": {
+            "type": "string",
+            "nullable": true
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonitoringStep"
+            },
+            "nullable": true
+          },
+          "running": {
+            "type": "integer",
+            "format": "int64"
           }
         },
         "additionalProperties": false
+      },
+      "MonitoringStep": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "runs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "avgMs": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "One step of an agent's runs: how often it ran and its average time."
       },
       "MonitoringSystem": {
         "type": "object",
@@ -58639,6 +58710,13 @@
           "lastFailedAt": {
             "type": "string",
             "format": "date-time",
+            "nullable": true
+          },
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
             "nullable": true
           }
         },

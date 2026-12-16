@@ -1,15 +1,12 @@
 import type { ReactNode } from 'react'
-import { Icon } from '@iconify/react'
-import { useLingui } from '@lingui/react/macro'
 import {
-  Area,
-  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
-  Legend,
+  LabelList,
   Line,
   LineChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -19,205 +16,312 @@ import type { MonitoringRange } from '@/api/v6/monitoring'
 import cn from '@/utils/cn'
 import { COLORS, pointLabel } from './monitoringFormat'
 
+/** Look of the charts in the Monitoring design: light grid, small grey axis text, card-like tooltip. */
 const TOOLTIP_STYLE = {
+  background: 'var(--surface)',
   border: '1px solid var(--gray-4)',
   borderRadius: '8px',
-  boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
+  boxShadow: '0 6px 20px rgba(20,18,30,0.18)',
+  color: 'var(--gray-12)',
   fontSize: '12px',
 }
+const AXIS = {
+  axisLine: false,
+  fontSize: 11,
+  stroke: 'var(--gray-10)',
+  tick: { fill: 'var(--gray-10)' },
+  tickLine: false,
+}
+
+export type LineSeries = { color: string; key: string; label: string }
 
 /** A point over time; other keys are read by name (dataKey). */
 type Point = { at: string }
 
-type TileProps = {
-  /** Change against the previous period in %, null to hide. */
-  change?: number | null
-  hint?: ReactNode
-  icon: string
-  label: string
-  /** true when a rise is bad (failures, time, credits), so it shows red. */
-  riseIsBad?: boolean
-  spark?: number[]
-  tone?: 'default' | 'bad' | 'warn'
-  value: ReactNode
-}
-
-/** One value over time as an area (average run time). */
-export function AreaLine({
-  data,
-  format,
-  label,
-  range,
-  valueKey,
+/** Colour keys above a chart: short lines for line charts, squares for bars. */
+export function ChartLegend({
+  items,
+  shape = 'square',
 }: {
-  data: Point[]
-  label: string
-  range: MonitoringRange
-  valueKey: string
-  format: (v: number) => string
+  items: Array<{ color: string; label: string }>
+  shape?: 'line' | 'square'
 }) {
   return (
-    <div className='h-[200px] w-full'>
-      <ResponsiveContainer height='100%' width='100%'>
-        <AreaChart
-          data={data}
-          margin={{ bottom: 0, left: -8, right: 8, top: 4 }}
-        >
-          <defs>
-            <linearGradient id='monitoringArea' x1='0' x2='0' y1='0' y2='1'>
-              <stop
-                offset='0%'
-                stopColor='var(--primary-9)'
-                stopOpacity={0.25}
-              />
-              <stop
-                offset='100%'
-                stopColor='var(--primary-9)'
-                stopOpacity={0}
-              />
-            </linearGradient>
-          </defs>
-          <CartesianGrid stroke='var(--gray-3)' vertical={false} />
-          <XAxis
-            dataKey='at'
-            fontSize={11}
-            minTickGap={24}
-            stroke='var(--gray-9)'
-            tickFormatter={(v: string) => pointLabel(v, range)}
-            tickLine={false}
+    <div className='mt-0.5 mb-1.5 flex flex-wrap gap-3.5 text-12 text-gray-11'>
+      {items.map((i) => (
+        <span className='inline-flex items-center gap-1.5' key={i.label}>
+          <i
+            style={{ backgroundColor: i.color }}
+            aria-hidden
+            className={cn(
+              'inline-block',
+              shape === 'line'
+                ? 'h-[3px] w-3.5 rounded-sm'
+                : 'size-2.5 rounded-[3px]',
+            )}
           />
-          <YAxis
-            fontSize={11}
-            stroke='var(--gray-9)'
-            tickFormatter={(v: number) => format(v)}
-            tickLine={false}
-            width={56}
-          />
-          <Tooltip
-            contentStyle={TOOLTIP_STYLE}
-            formatter={(v) => [format(Number(v)), label]}
-            labelFormatter={(v) => pointLabel(String(v), range)}
-          />
-          <Area
-            dataKey={valueKey}
-            fill='url(#monitoringArea)'
-            isAnimationActive={false}
-            name={label}
-            stroke={COLORS.primary}
-            strokeWidth={2}
-            type='monotone'
-            connectNulls
-          />
-        </AreaChart>
-      </ResponsiveContainer>
+          {i.label}
+        </span>
+      ))}
     </div>
   )
 }
 
-/** A ranked list with a bar per row (why runs failed, events by category). */
-export function BarList({
+/** "▲ 12%" in green when good, red when bad; "▼" when it went down. */
+export function Delta({
+  bad,
+  children,
+  up,
+}: {
+  bad: boolean
+  children: ReactNode
+  up: boolean
+}) {
+  return (
+    <span
+      className={cn('font-semibold', bad ? 'text-red-11' : 'text-green-11')}
+    >
+      {up ? '▲' : '▼'} {children}
+    </span>
+  )
+}
+
+/** Ranked horizontal bars: name on the left, bar and its value on the right (why runs failed, time per step). */
+export function HBars({
   color = COLORS.primary,
+  format = (v) => v.toLocaleString(),
   items,
 }: {
   color?: string
   items: Array<{ label: string; value: number }>
+  format?: (v: number) => string
 }) {
-  const max = Math.max(1, ...items.map((i) => i.value))
+  const max = Math.max(1e-9, ...items.map((i) => i.value))
   return (
-    <ul className='flex flex-col gap-2'>
+    <ul className='flex flex-col'>
       {items.map((i) => (
-        <li className='flex flex-col gap-1' key={i.label}>
-          <div className='flex items-center justify-between gap-3 text-13'>
-            <span className='truncate text-gray-12' title={i.label}>
-              {i.label}
-            </span>
-            <span className='shrink-0 font-semibold text-gray-13'>
-              {i.value.toLocaleString()}
-            </span>
-          </div>
-          <div className='h-1.5 w-full overflow-hidden rounded-full bg-gray-3'>
-            <div
-              className='h-full rounded-full'
+        <li
+          className='grid h-[30px] grid-cols-[minmax(0,42%)_minmax(0,1fr)] items-center'
+          key={i.label}
+          title={`${i.label}: ${format(i.value)}`}
+        >
+          <span className='truncate pr-3 text-12 text-gray-12'>{i.label}</span>
+          <span className='flex min-w-0 items-center gap-1.5'>
+            <span
+              className='h-4 shrink-0 rounded-r'
               style={{
                 backgroundColor: color,
-                width: `${(i.value / max) * 100}%`,
+                width: `max(3px, calc((100% - 56px) * ${i.value / max}))`,
               }}
             />
-          </div>
+            <span className='text-11 font-semibold whitespace-nowrap text-gray-12'>
+              {format(i.value)}
+            </span>
+          </span>
         </li>
       ))}
     </ul>
   )
 }
 
+/**
+ * Lines over time, one per series, with each series' name at the end of its line (runs by agent, sign-ins).
+ * Exact values on hover.
+ */
+export function LinesChart({
+  data,
+  endLabels = true,
+  height = 230,
+  range,
+  series,
+}: {
+  data: Point[]
+  endLabels?: boolean
+  height?: number
+  range: MonitoringRange
+  series: LineSeries[]
+}) {
+  const last = data.length - 1
+  return (
+    <div className='w-full' style={{ height }}>
+      <ResponsiveContainer height='100%' width='100%'>
+        <LineChart
+          data={data}
+          margin={{ bottom: 0, left: -12, right: endLabels ? 96 : 12, top: 10 }}
+        >
+          <CartesianGrid stroke='var(--gray-3)' vertical={false} />
+          <XAxis
+            {...AXIS}
+            dataKey='at'
+            minTickGap={28}
+            tickFormatter={(v: string) => pointLabel(v, range)}
+          />
+          <YAxis {...AXIS} allowDecimals={false} width={46} />
+          <Tooltip
+            contentStyle={TOOLTIP_STYLE}
+            cursor={{ stroke: 'var(--gray-6)' }}
+            labelFormatter={(v) => pointLabel(String(v), range)}
+          />
+          {series.map((s) => (
+            <Line
+              activeDot={{ r: 4, stroke: 'var(--surface)', strokeWidth: 2 }}
+              dataKey={s.key}
+              dot={false}
+              isAnimationActive={false}
+              key={s.key}
+              name={s.label}
+              stroke={s.color}
+              strokeLinejoin='round'
+              strokeWidth={2}
+              type='linear'
+            >
+              {endLabels ? (
+                <LabelList
+                  dataKey={s.key}
+                  content={(p) =>
+                    p.index === last ? (
+                      <text
+                        className='fill-gray-12 text-11 font-semibold'
+                        x={Number(p.x) + 8}
+                        y={Number(p.y) + 4}
+                      >
+                        {s.label}
+                      </text>
+                    ) : null
+                  }
+                />
+              ) : null}
+            </Line>
+          ))}
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+/** A white card with a title, a grey line under it and optional actions on the right (design: .card). */
 export function Panel({
   actions,
   children,
+  className,
   subtitle,
   title,
 }: {
   actions?: ReactNode
   children: ReactNode
+  className?: string
   subtitle?: ReactNode
-  title: ReactNode
+  title?: ReactNode
 }) {
   return (
-    <section className='flex min-w-0 flex-col gap-3 rounded-[10px] border border-gray-3 bg-surface p-4'>
-      <div className='flex flex-wrap items-start justify-between gap-2'>
-        <div className='min-w-0'>
-          <h3 className='text-14 font-semibold text-gray-13'>{title}</h3>
-          {subtitle ? (
-            <p className='mt-0.5 text-12 text-gray-10'>{subtitle}</p>
+    <div
+      className={cn(
+        'flex min-w-0 flex-col rounded-xl border border-gray-3 bg-surface px-4 py-3.5 shadow-[var(--shadow-sm)]',
+        className,
+      )}
+    >
+      {title || actions ? (
+        <div className='mb-2 flex items-start gap-2'>
+          <div className='min-w-0'>
+            <h3 className='text-14 font-semibold text-gray-13'>{title}</h3>
+            {subtitle ? (
+              <p className='mt-0.5 text-12 text-gray-9'>{subtitle}</p>
+            ) : null}
+          </div>
+          {actions ? (
+            <div className='ml-auto flex items-center gap-1.5'>{actions}</div>
           ) : null}
         </div>
-        {actions}
-      </div>
+      ) : null}
       {children}
-    </section>
+    </div>
   )
 }
 
-/** Stacked bars over time (runs by outcome, sign-ins by result). Exact values on hover. */
+/** Purple small-caps heading of a page section ("OVERVIEW", "AI AGENTS" …) with an optional grey note. */
+export function SectionHeading({
+  children,
+  note,
+}: {
+  children: ReactNode
+  note?: ReactNode
+}) {
+  return (
+    <h2 className='mb-2.5 flex items-center gap-2 text-11 font-semibold tracking-[0.12em] text-primary-9 uppercase'>
+      {children}
+      {note ? (
+        <small className='text-12 font-normal tracking-normal text-gray-9 normal-case'>
+          {note}
+        </small>
+      ) : null}
+    </h2>
+  )
+}
+
+/** Small trend line at the bottom of a tile. */
+export function Sparkline({
+  color = COLORS.primary,
+  values,
+}: {
+  color?: string
+  values: number[]
+}) {
+  if (values.length < 2 || !values.some((v) => v > 0))
+    return <div className='mt-1.5 h-7' aria-hidden />
+  return (
+    <div className='mt-1.5 h-7 w-full' aria-hidden>
+      <ResponsiveContainer height='100%' width='100%'>
+        <LineChart
+          data={values.map((v, i) => ({ i, v }))}
+          margin={{ bottom: 3, left: 2, right: 2, top: 3 }}
+        >
+          <YAxis domain={['dataMin', 'dataMax']} hide />
+          <Line
+            dataKey='v'
+            dot={false}
+            isAnimationActive={false}
+            stroke={color}
+            strokeLinejoin='round'
+            strokeWidth={1.5}
+            type='linear'
+          />
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+/** Stacked bars over time (finished / sent for review / failed). Exact values on hover. */
 export function StackedBars({
   data,
+  height = 230,
   range,
   series,
 }: {
   data: Point[]
+  height?: number
   range: MonitoringRange
-  series: Array<{ color: string; key: string; label: string }>
+  series: LineSeries[]
 }) {
   return (
-    <div className='h-[220px] w-full'>
+    <div className='w-full' style={{ height }}>
       <ResponsiveContainer height='100%' width='100%'>
         <BarChart
           data={data}
-          margin={{ bottom: 0, left: -16, right: 8, top: 4 }}
+          margin={{ bottom: 0, left: -12, right: 8, top: 10 }}
         >
           <CartesianGrid stroke='var(--gray-3)' vertical={false} />
           <XAxis
+            {...AXIS}
             dataKey='at'
-            fontSize={11}
-            minTickGap={24}
-            stroke='var(--gray-9)'
+            minTickGap={28}
             tickFormatter={(v: string) => pointLabel(v, range)}
-            tickLine={false}
           />
-          <YAxis
-            allowDecimals={false}
-            fontSize={11}
-            stroke='var(--gray-9)'
-            tickLine={false}
-          />
+          <YAxis {...AXIS} allowDecimals={false} width={46} />
           <Tooltip
             contentStyle={TOOLTIP_STYLE}
             cursor={{ fill: 'var(--gray-2)' }}
             labelFormatter={(v) => pointLabel(String(v), range)}
-          />
-          <Legend
-            iconSize={8}
-            iconType='circle'
-            wrapperStyle={{ fontSize: 12 }}
           />
           {series.map((s, i) => (
             <Bar
@@ -225,8 +329,9 @@ export function StackedBars({
               fill={s.color}
               isAnimationActive={false}
               key={s.key}
+              maxBarSize={34}
               name={s.label}
-              radius={i === series.length - 1 ? [3, 3, 0, 0] : 0}
+              radius={i === series.length - 1 ? [4, 4, 0, 0] : 0}
               stackId='a'
             />
           ))}
@@ -236,72 +341,107 @@ export function StackedBars({
   )
 }
 
-/** One overview tile: the number, the change against the previous period and a small trend line. */
-export function Tile({
-  change,
-  hint,
-  icon,
+/** One value in seconds over time with a dashed red target line (slowest 5% of runs). */
+export function TargetLine({
+  data,
   label,
-  riseIsBad,
-  spark,
-  tone = 'default',
-  value,
-}: TileProps) {
-  const { t } = useLingui()
-  const up = (change ?? 0) > 0
-  const changeBad = change != null && change !== 0 && up === Boolean(riseIsBad)
+  range,
+  target,
+  targetLabel,
+  valueKey,
+}: {
+  data: Point[]
+  label: string
+  range: MonitoringRange
+  target: number
+  targetLabel: string
+  valueKey: string
+}) {
+  const max = Math.max(
+    target * 1.1,
+    ...data.map((d) => Number((d as Record<string, unknown>)[valueKey]) || 0),
+  )
+  const top = Math.ceil(max / 10) * 10
   return (
-    <div className='flex min-w-0 flex-col gap-1 rounded-[10px] border border-gray-3 bg-surface p-3'>
+    <div className='h-[230px] w-full'>
+      <ResponsiveContainer height='100%' width='100%'>
+        <LineChart
+          data={data}
+          margin={{ bottom: 0, left: -6, right: 12, top: 10 }}
+        >
+          <CartesianGrid stroke='var(--gray-3)' vertical={false} />
+          <XAxis
+            {...AXIS}
+            dataKey='at'
+            minTickGap={28}
+            tickFormatter={(v: string) => pointLabel(v, range)}
+          />
+          <YAxis
+            {...AXIS}
+            domain={[0, top]}
+            tickFormatter={(v: number) => `${v} s`}
+            width={46}
+          />
+          <Tooltip
+            contentStyle={TOOLTIP_STYLE}
+            cursor={{ stroke: 'var(--gray-6)' }}
+            formatter={(v) => [`${Number(v).toFixed(1)} s`, label]}
+            labelFormatter={(v) => pointLabel(String(v), range)}
+          />
+          <ReferenceLine
+            stroke={COLORS.failed}
+            strokeDasharray='5 4'
+            strokeWidth={1.5}
+            y={target}
+            label={{
+              fill: 'var(--gray-10)',
+              fontSize: 11,
+              position: 'insideTopRight',
+              value: targetLabel,
+            }}
+          />
+          <Line
+            activeDot={{ r: 4, stroke: 'var(--surface)', strokeWidth: 2 }}
+            dataKey={valueKey}
+            dot={false}
+            isAnimationActive={false}
+            name={label}
+            stroke={COLORS.primary}
+            strokeLinejoin='round'
+            strokeWidth={2}
+            type='linear'
+            connectNulls
+          />
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+/** One overview tile: label, big number, a coloured line against the previous period, and a small trend line. */
+export function Tile({
+  detail,
+  label,
+  spark,
+  sparkColor,
+  value,
+}: {
+  detail?: ReactNode
+  label: ReactNode
+  spark?: number[]
+  sparkColor?: string
+  value: ReactNode
+}) {
+  return (
+    <div className='flex h-full min-w-0 flex-col rounded-xl border border-gray-3 bg-surface px-3.5 py-3 text-left shadow-[var(--shadow-sm)]'>
       <div className='flex items-center gap-1.5 text-12 text-gray-10'>
-        <Icon icon={icon} width={14} />
-        <span className='truncate'>{label}</span>
+        {label}
       </div>
-      <div
-        className={cn(
-          'text-20 leading-7 font-semibold text-gray-13',
-          tone === 'bad' && 'text-red-11',
-          tone === 'warn' && 'text-orange-11',
-        )}
-      >
+      <div className='mt-0.5 text-[24px] leading-[1.2] font-bold text-gray-13 tabular-nums'>
         {value}
       </div>
-      <div className='flex min-h-[18px] items-center justify-between gap-2 text-11 text-gray-9'>
-        <span className='truncate'>{hint}</span>
-        {change != null ? (
-          <span
-            title={t`Compared with the previous period`}
-            className={cn(
-              'shrink-0 font-medium',
-              changeBad
-                ? 'text-red-11'
-                : change === 0
-                  ? 'text-gray-9'
-                  : 'text-green-11',
-            )}
-          >
-            {up ? '+' : ''}
-            {change}%
-          </span>
-        ) : null}
-      </div>
-      {spark && spark.some((v) => v > 0) ? (
-        <div className='h-[28px] w-full' aria-hidden>
-          <ResponsiveContainer height='100%' width='100%'>
-            <LineChart data={spark.map((v, i) => ({ i, v }))}>
-              <Line
-                dataKey='v'
-                dot={false}
-                isAnimationActive={false}
-                stroke={tone === 'bad' ? COLORS.failed : COLORS.primary}
-                strokeWidth={1.5}
-                type='monotone'
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-      ) : (
-        <div className='h-[28px]' />
-      )}
+      <div className='mt-0.5 text-12 text-gray-9'>{detail}</div>
+      {spark ? <Sparkline color={sparkColor} values={spark} /> : null}
     </div>
   )
 }

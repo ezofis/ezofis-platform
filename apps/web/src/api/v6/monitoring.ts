@@ -82,6 +82,14 @@ export interface MonitoringAgent {
   review: number
   runs: number
   slowestMs: number | null
+  /** Agent Builder version of the newest run, e.g. "v7". */
+  version?: null | string
+}
+
+/** Runs of one agent per point, in the order of MonitoringSnapshot.series. */
+export interface MonitoringAgentSeries {
+  agent: string
+  runs: number[]
 }
 
 // ---------------------------------------------------------------- alerts
@@ -103,6 +111,8 @@ export interface MonitoringPoint {
   finished: number
   review: number
   runs: number
+  /** Slowest 5% of the runs that ended in this point. */
+  p95Ms?: null | number
 }
 
 export type MonitoringRange = '1h' | '24h' | '7d' | '30d'
@@ -125,6 +135,19 @@ export interface MonitoringSnapshot {
   systems: MonitoringSystem[]
   tiles: MonitoringTiles
   to: string
+  /** One line per busiest agent on "Runs by agent". */
+  agentSeries?: MonitoringAgentSeries[] | null
+  /** Agent runs in progress now (started in the last day, not finished). */
+  running?: number
+  /** "Where the time goes": average time of each step of stepsAgent (the chosen agent, or the busiest). */
+  steps?: MonitoringStep[] | null
+  stepsAgent?: null | string
+}
+
+export interface MonitoringStep {
+  avgMs: number | null
+  name: string
+  runs: number
 }
 
 export interface MonitoringSystem {
@@ -134,6 +157,8 @@ export interface MonitoringSystem {
   lastFailedAt: string | null
   p95Ms: number | null
   system: string
+  /** Agents whose calls these were. */
+  agents?: null | string[]
 }
 
 export interface MonitoringTiles {

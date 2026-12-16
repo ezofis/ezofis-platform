@@ -1,42 +1,54 @@
+import type { ReactNode } from 'react'
 import { Icon } from '@iconify/react'
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   type AuditEnvironment,
   type AuditStatus,
   getAuditStatus,
 } from '@/api/v6/auditLogs'
+import { getCreditsMaster } from '@/api/v6/billing'
 import {
   getMonitoring,
+  getMonitoringAlerts,
   type MonitoringAgent,
   type MonitoringRange,
   type MonitoringSnapshot,
 } from '@/api/v6/monitoring'
 import Button from '@/components/base/button/Button'
-import IconButton from '@/components/base/button/IconButton'
 import EmptyState from '@/components/base/EmptyState'
-import InputSelect from '@/components/base/inputs/InputSelect'
 import Table from '@/components/base/table/Table'
 import Tab from '@/components/base/tabs/Tab'
 import Tabs from '@/components/base/tabs/Tabs'
-import AuditEventDialog, {
-  ResultChip,
-} from '@/pages/settings/components/audit-logs/AuditEventDialog'
+import CustomFilter from '@/components/common/CustomFilter'
+import AuditEventDialog from '@/pages/settings/components/audit-logs/AuditEventDialog'
 import {
   eventTitle,
-  eventTone,
   formatDuration,
+  targetLabel,
 } from '@/pages/settings/components/audit-logs/auditLabels'
 import AuditPlace from '@/pages/settings/components/audit-logs/AuditPlace'
 import SettingsPageHeader from '@/pages/settings/components/SettingsPageHeader'
 import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
+import { pickSingleFilterValue } from '@/utils/filterUtils'
 import { AlertsSection } from './MonitoringAlerts'
-import { AreaLine, BarList, Panel, StackedBars, Tile } from './MonitoringCharts'
+import {
+  ChartLegend,
+  Delta,
+  HBars,
+  LinesChart,
+  Panel,
+  SectionHeading,
+  StackedBars,
+  TargetLine,
+  Tile,
+} from './MonitoringCharts'
 import {
   agentHealth,
+  causeLabel,
   change,
   COLORS,
   formatCredits,
@@ -44,6 +56,8 @@ import {
   HEALTH_CLASS,
   P95_TARGET_MS,
   percent,
+  pointLabel,
+  SERIES_COLORS,
   systemHealth,
 } from './monitoringFormat'
 
@@ -57,10 +71,18 @@ export type MonitoringSection =
   | 'alerts'
 
 const REFRESH_MS = 5 * 60_000
+const LIVE_REFRESH_MS = 30_000
+/** Time filter options, in this order. */
+const RANGES: MonitoringRange[] = ['1h', '24h', '7d', '30d']
+const TARGET_S = P95_TARGET_MS / 1000
+
+/** Words for the chosen time range, used across the page ("last 24 hours", "previous 24 hours", "per hour"). */
+type RangeText = { lower: string; name: string; per: string; prev: string }
 
 /**
- * How the platform and every AI agent are running: volume, failures, speed, connected systems and sign-ins, from the
- * customer's log database. Refreshes every 5 minutes. A failed run opens the same popup as Audit & Logs.
+ * How the platform and every AI agent are running: volume, failures, speed, connected systems, sign-ins and alerts,
+ * from the customer's log database, laid out as the Monitoring design (one page of sections with a section menu).
+ * Refreshes every 5 minutes. A failed run opens the same popup as Audit & Logs.
  */
 export function Monitoring({ status }: { status: AuditStatus }) {
   const { t } = useLingui()
@@ -71,14 +93,16 @@ export function Monitoring({ status }: { status: AuditStatus }) {
   const [environment, setEnvironment] = useState<AuditEnvironment>(
     status.environment ?? 'app',
   )
-  const [runsAsTable, setRunsAsTable] = useState(false)
   const [openFailure, setOpenFailure] = useState<number | null>(null)
+  const scroller = useRef<HTMLDivElement>(null)
 
   const query = { agent: agent || undefined, environment, range }
+  // "Last hour" is the live view: it reloads every 30 seconds; longer ranges every 5 minutes.
+  const live = range === '1h'
   const snapshot = useQuery({
     queryKey: ['monitoring', query],
-    refetchInterval: REFRESH_MS,
-    staleTime: 60_000,
+    refetchInterval: live ? LIVE_REFRESH_MS : REFRESH_MS,
+    staleTime: live ? 15_000 : 60_000,
     queryFn: ({ signal }) => getMonitoring(query, signal),
   })
   const data = snapshot.data
@@ -93,12 +117,35 @@ export function Monitoring({ status }: { status: AuditStatus }) {
     })
   }
 
-  const rangeLabels: Record<MonitoringRange, string> = {
-    '1h': t`Last hour`,
-    '7d': t`7 days`,
-    '24h': t`24 hours`,
-    '30d': t`30 days`,
+  const rangeText: Record<MonitoringRange, RangeText> = {
+    '1h': {
+      lower: t`last hour`,
+      name: t`Last hour`,
+      per: t`every 5 minutes`,
+      prev: t`previous hour`,
+    },
+    '7d': {
+      lower: t`last 7 days`,
+      name: t`Last 7 days`,
+      per: t`per hour`,
+      prev: t`previous 7 days`,
+    },
+    '24h': {
+      lower: t`last 24 hours`,
+      name: t`Last 24 hours`,
+      per: t`per hour`,
+      prev: t`previous 24 hours`,
+    },
+    '30d': {
+      lower: t`last 30 days`,
+      name: t`Last 30 days`,
+      per: t`per day`,
+      prev: t`previous 30 days`,
+    },
   }
+  const words = rangeText[range]
+  const { lower: period, name: periodName, prev } = words
+
   const sections: Array<{
     icon: string
     id: MonitoringSection
@@ -113,152 +160,275 @@ export function Monitoring({ status }: { status: AuditStatus }) {
     { icon: 'lucide:bell', id: 'alerts', label: t`Alerts` },
   ]
 
-  const agentOptions = useMemo(
-    () => [
-      { id: '', name: t`All agents`, value: '' },
-      ...[...status.agents]
-        .sort(
-          (a, b) =>
-            Number(b.kind === 'builtin') - Number(a.kind === 'builtin') ||
-            a.name.localeCompare(b.name),
-        )
-        .map((a) => ({ id: a.name, name: a.name, value: a.name })),
-    ],
-    [status.agents, t],
+  const goTo = (id: MonitoringSection) => {
+    setSection(id)
+    scroller.current
+      ?.querySelector(`#monitoring-${id}`)
+      ?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  }
+  /** The section menu follows the scroll: the last section whose heading has reached the top. */
+  const onScroll = () => {
+    const box = scroller.current
+    if (!box) return
+    const top = box.getBoundingClientRect().top + 80
+    let current: MonitoringSection = 'overview'
+    box.querySelectorAll<HTMLElement>('[data-section]').forEach((el) => {
+      if (el.getBoundingClientRect().top <= top)
+        current = el.dataset.section as MonitoringSection
+    })
+    if (box.scrollTop + box.clientHeight >= box.scrollHeight - 4)
+      current = 'alerts'
+    setSection(current)
+  }
+
+  const defaultEnv: AuditEnvironment = status.environment ?? 'app'
+  const agentNames = useMemo(
+    () =>
+      [...status.agents].sort(
+        (a, b) =>
+          Number(b.kind === 'builtin') - Number(a.kind === 'builtin') ||
+          a.name.localeCompare(b.name),
+      ),
+    [status.agents],
   )
-  const envOptions = [
-    { id: 'app', name: t`App`, value: 'app' },
-    { id: 'sandbox', name: t`Sandbox`, value: 'sandbox' },
-  ]
+  // Same filter bar as Audit & Logs: agent first, time and environment as chips.
+  const agentFilterOptions = agentNames.map((a) => {
+    const kind =
+      a.kind === 'builtin'
+        ? t`Built-in`
+        : a.kind === 'builder'
+          ? t`Agent Builder`
+          : null
+    return { label: kind ? `${a.name} (${kind})` : a.name, value: a.name }
+  })
+  const anyFilter =
+    Boolean(agent) || range !== '24h' || environment !== defaultEnv
+  const who = agent || t`All agents`
+  const runningNow = data?.running ?? 0
+  const runningText = runningNow.toLocaleString()
+  const from = data ? formatDatetime(data.from, 'datetime') : ''
 
   return (
     <main className='flex h-full min-h-0 flex-col overflow-hidden bg-[var(--surface)]'>
       <SettingsPageHeader
         title={t`Live Monitoring`}
         actions={
-          <div className='flex items-center gap-2'>
-            <Button
-              color='gray'
-              icon='lucide:scroll-text'
-              label={t`Open Audit & Logs`}
-              size='md'
-              variant='outline'
-              onClick={() => openAuditLogs()}
-            />
-            <IconButton
-              ariaLabel={t`Refresh`}
-              color='gray'
-              disabled={snapshot.isFetching}
-              icon='lucide:refresh-cw'
-              loading={snapshot.isFetching}
-              size='md'
-              tooltip={t`Refresh`}
-              variant='outline'
-              onClick={() => void snapshot.refetch()}
-            />
-          </div>
+          <Button
+            color='gray'
+            icon='lucide:list'
+            label={t`Open Audit & Logs`}
+            size='md'
+            variant='outline'
+            onClick={() => openAuditLogs()}
+          />
         }
         leading={
-          <p className='text-13 text-gray-10'>
-            {t`How the platform and every AI agent are running: volume, failures, speed, connected systems and sign-ins.`}
+          <p className='text-13 text-gray-11'>
+            {t`How the platform and every AI agent are running: volume, failures, speed, connected systems and alerts`}
           </p>
         }
       />
 
-      <div className='flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4'>
-        <div className='flex flex-wrap items-center justify-between gap-3'>
-          <div className='flex flex-wrap items-center gap-2'>
-            <div
-              aria-label={t`Time range`}
-              className='inline-flex rounded-lg border border-gray-4 p-0.5'
-              role='group'
-            >
-              {(Object.keys(rangeLabels) as MonitoringRange[]).map((r) => (
-                <button
-                  aria-pressed={range === r}
-                  key={r}
-                  type='button'
-                  className={cn(
-                    'rounded-md px-3 py-1 text-12 font-medium text-gray-11 hover:bg-gray-2',
-                    range === r &&
-                      'bg-primary-3 text-primary-11 hover:bg-primary-3',
-                  )}
-                  onClick={() => setRange(r)}
-                >
-                  {rangeLabels[r]}
-                </button>
-              ))}
-            </div>
-            <div className='w-[200px]'>
-              <InputSelect
-                options={agentOptions}
-                placeholder={t`All agents`}
-                value={
-                  agentOptions.find((o) => o.value === agent) ?? agentOptions[0]
-                }
-                onChange={(o) => setAgent(String(o?.value ?? ''))}
-              />
-            </div>
-            <div className='w-[130px]'>
-              <InputSelect
-                options={envOptions}
-                value={
-                  envOptions.find((o) => o.value === environment) ??
-                  envOptions[0]
-                }
-                onChange={(o) =>
-                  setEnvironment((o?.value as AuditEnvironment) || 'app')
-                }
-              />
-            </div>
-          </div>
-          <span className='text-12 text-gray-9'>
-            {snapshot.dataUpdatedAt
-              ? t`Updated ${updatedAt} · refreshes every 5 min`
-              : ''}
-          </span>
-        </div>
+      {/* Filters, as on Audit & Logs */}
+      <div className='border-b border-gray-3 bg-surface px-4 py-2'>
+        <CustomFilter
+          activeFilters={{ agent, environment, range }}
+          showReset={anyFilter}
+          hideSearch
+          actionButtons={[
+            {
+              color: 'gray',
+              disabled: snapshot.isFetching,
+              icon: 'tabler:refresh',
+              id: 'refresh',
+              isIconButton: true,
+              tooltip: t`Refresh`,
+              variant: 'outline',
+              onClick: () => void snapshot.refetch(),
+            },
+            {
+              color: 'gray',
+              icon: 'lucide:bell',
+              id: 'alert-rules',
+              label: t`Alert rules`,
+              variant: 'outline',
+              onClick: () => goTo('alerts'),
+            },
+          ]}
+          filters={[
+            { id: 'agent', label: t`Agent`, options: agentFilterOptions },
+          ]}
+          moreFilters={[
+            {
+              id: 'range',
+              label: t`Time`,
+              options: RANGES.map((r) => ({
+                label: rangeText[r].name,
+                value: r,
+              })),
+            },
+            {
+              id: 'environment',
+              label: t`Environment`,
+              options: [
+                { label: t`App`, value: 'app' },
+                { label: t`Sandbox`, value: 'sandbox' },
+              ],
+            },
+          ]}
+          onFilterChange={(id, value) => {
+            const current =
+              id === 'range'
+                ? range
+                : id === 'environment'
+                  ? environment
+                  : agent
+            const first = pickSingleFilterValue(value, current)
+            if (id === 'range') setRange((first as MonitoringRange) || '24h')
+            else if (id === 'environment')
+              setEnvironment((first as AuditEnvironment) || defaultEnv)
+            else if (id === 'agent') setAgent(first)
+          }}
+          onReset={() => {
+            setAgent('')
+            setRange('24h')
+            setEnvironment(defaultEnv)
+          }}
+        />
+      </div>
 
+      {/* What is being shown */}
+      <div
+        aria-live='polite'
+        className='flex flex-wrap items-center gap-1.5 border-b border-primary-4 bg-primary-2 px-4 py-2 text-[12.5px] text-gray-12'
+      >
+        <Icon className='text-primary-10' icon='lucide:clock' width={15} />
+        <span>
+          {t`Showing`} <b className='text-primary-11'>{words.lower}</b>
+          {from ? ` (${t`${from} to now`})` : ''}
+          {t`, compared with the ${prev}`}
+        </span>
+        <span className='text-gray-8'>·</span>
+        <Icon className='text-primary-10' icon='lucide:cpu' width={15} />
+        <b className='text-primary-11'>{who}</b>
+        {agent ? (
+          <button
+            className='ml-1 rounded-md border border-primary-7 bg-surface px-2 py-px text-12 font-medium text-primary-11'
+            type='button'
+            onClick={() => setAgent('')}
+          >
+            {t`Clear agent`}
+          </button>
+        ) : null}
+        {data ? (
+          <>
+            <span className='text-gray-8'>·</span>
+            <span
+              className={cn(
+                'inline-flex items-center gap-1.5 font-semibold',
+                runningNow > 0 ? 'text-green-11' : 'text-gray-10',
+              )}
+            >
+              <span className='relative flex size-2'>
+                {runningNow > 0 ? (
+                  <span className='absolute inline-flex size-full animate-ping rounded-full bg-green-9 opacity-60 motion-reduce:hidden' />
+                ) : null}
+                <span
+                  className={cn(
+                    'relative inline-flex size-2 rounded-full',
+                    runningNow > 0 ? 'bg-green-9' : 'bg-gray-6',
+                  )}
+                />
+              </span>
+              {t`${runningText} running now`}
+            </span>
+          </>
+        ) : null}
+        <span className='ml-auto inline-flex items-center gap-1.5 text-12 text-gray-10'>
+          {live ? (
+            <span className='inline-flex items-center gap-1 rounded-full bg-red-3 px-2 py-px text-11 font-semibold text-red-11'>
+              <span className='size-1.5 animate-pulse rounded-full bg-red-9 motion-reduce:animate-none' />
+              {t`Live`}
+            </span>
+          ) : null}
+          {snapshot.dataUpdatedAt
+            ? live
+              ? t`Updated ${updatedAt} · every 30 s`
+              : t`Updated ${updatedAt} · refreshes every 5 min`
+            : ''}
+        </span>
+      </div>
+
+      {/* Sections: the page's old tab row; a tab jumps to its section and follows the scroll. */}
+      <div className='bg-surface px-4'>
         <Tabs
           value={section}
-          onChange={(v) => v && setSection(v as MonitoringSection)}
+          onChange={(v) => v && goTo(v as MonitoringSection)}
         >
-          {sections.map((s) => (
-            <Tab icon={s.icon} key={s.id} label={s.label} value={s.id} />
+          {sections.map((x) => (
+            <Tab icon={x.icon} key={x.id} label={x.label} value={x.id} />
           ))}
         </Tabs>
+      </div>
 
-        {section === 'alerts' ? (
-          <AlertsSection
-            agents={agentOptions.slice(1).map((o) => o.value)}
-            environment={environment}
-          />
-        ) : snapshot.isLoading ? (
-          <div className='py-16 text-center text-13 text-gray-9'>{t`Loading…`}</div>
-        ) : snapshot.isError || !data ? (
-          <div className='py-16 text-center text-13 text-red-11'>{t`Live Monitoring could not be loaded. Try again.`}</div>
-        ) : (
-          <>
-            {section === 'overview' ? (
-              <Overview
-                data={data}
-                runsAsTable={runsAsTable}
-                onAgent={(name) => setAgent(name)}
-                onAlerts={() => setSection('alerts')}
-                onRunsAsTable={setRunsAsTable}
-              />
-            ) : null}
-            {section === 'agents' ? (
-              <AgentsTable agents={data.agents} onOpen={openAuditLogs} />
-            ) : null}
-            {section === 'failures' ? (
-              <Failures data={data} onOpen={setOpenFailure} />
-            ) : null}
-            {section === 'performance' ? <Performance data={data} /> : null}
-            {section === 'systems' ? <Systems data={data} /> : null}
-            {section === 'activity' ? <Activity data={data} /> : null}
-          </>
-        )}
+      <div className='flex min-h-0 flex-1'>
+        <div
+          className='min-w-0 flex-1 overflow-y-auto bg-gray-2 p-4'
+          ref={scroller}
+          onScroll={onScroll}
+        >
+          {snapshot.isLoading ? (
+            <div className='py-16 text-center text-13 text-gray-9'>{t`Loading…`}</div>
+          ) : snapshot.isError || !data ? (
+            <div className='py-16 text-center text-13 text-red-11'>{t`Live Monitoring could not be loaded. Try again.`}</div>
+          ) : (
+            <>
+              <Section
+                id='overview'
+                note={`${periodName}, ${agent || t`all agents`}`}
+                title={t`Overview`}
+              >
+                <Overview
+                  data={data}
+                  environment={environment}
+                  words={words}
+                  onAlerts={() => goTo('alerts')}
+                />
+              </Section>
+              <Section id='agents' title={t`AI agents`}>
+                <Agents data={data} words={words} onOpen={openAuditLogs} />
+              </Section>
+              <Section id='failures' title={t`Failures`}>
+                <Failures data={data} words={words} onOpen={setOpenFailure} />
+              </Section>
+              <Section id='performance' title={t`Performance`}>
+                <Performance data={data} words={words} />
+              </Section>
+              <Section
+                id='systems'
+                note={t`Systems the agents call, ${period}`}
+                title={t`Connected systems`}
+              >
+                <Systems data={data} />
+              </Section>
+              <Section
+                id='activity'
+                title={t`Sign-ins & activity`}
+                note={
+                  agent ? t`${periodName} · not filtered by agent` : words.name
+                }
+              >
+                <Activity data={data} words={words} />
+              </Section>
+            </>
+          )}
+          <Section id='alerts' title={t`Alerts`}>
+            <AlertsSection
+              agents={agentNames.map((a) => a.name)}
+              environment={environment}
+            />
+          </Section>
+        </div>
       </div>
 
       <AuditEventDialog
@@ -300,52 +470,58 @@ export default function MonitoringPage() {
 
 // ---------------------------------------------------------------- sections
 
-function Activity({ data }: { data: MonitoringSnapshot }) {
+function Activity({
+  data,
+  words,
+}: {
+  data: MonitoringSnapshot
+  words: RangeText
+}) {
   const { t } = useLingui()
+  const { lower: period, per } = words
   const categoryLabels: Record<string, string> = {
     access: t`Roles & access`,
     agent: t`AI agents`,
     billing: t`Credits & billing`,
     connector: t`Integrations`,
     data: t`Data changes`,
-    sign_in: t`Sign-in`,
+    sign_in: t`Sign-in & security`,
     system: t`System`,
     users: t`Users`,
     workflow: t`Workflows & requests`,
     settings: t`Settings`,
   }
-  const ok = data.signIns.reduce((s, p) => s + p.succeeded, 0)
-  const failed = data.signIns.reduce((s, p) => s + p.failed, 0)
-  const okText = ok.toLocaleString()
-  const failedText = failed.toLocaleString()
+  const signSeries = [
+    { color: SERIES_COLORS[0], key: 'succeeded', label: t`Successful` },
+    { color: SERIES_COLORS[1], key: 'failed', label: t`Failed` },
+  ]
+  const any = data.signIns.some((p) => p.succeeded + p.failed > 0)
   return (
-    <div className='grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'>
-      <Panel
-        subtitle={t`${okText} successful, ${failedText} failed.`}
-        title={t`Sign-ins`}
-      >
-        {ok + failed === 0 ? (
-          <p className='py-10 text-center text-13 text-gray-9'>{t`No sign-ins in this period.`}</p>
-        ) : (
-          <StackedBars
+    <div className='grid grid-cols-1 gap-3 xl:grid-cols-2'>
+      <Panel subtitle={t`Successful and failed`} title={t`Sign-ins ${per}`}>
+        <ChartLegend
+          items={signSeries.map((s) => ({ color: s.color, label: s.label }))}
+          shape='line'
+        />
+        {any ? (
+          <LinesChart
             data={data.signIns}
+            height={200}
             range={data.range}
-            series={[
-              {
-                color: COLORS.finished,
-                key: 'succeeded',
-                label: t`Successful`,
-              },
-              { color: COLORS.failed, key: 'failed', label: t`Failed` },
-            ]}
+            series={signSeries}
           />
+        ) : (
+          <Empty>{t`No sign-ins in this period.`}</Empty>
         )}
       </Panel>
-      <Panel title={t`Audit events by category`}>
+      <Panel
+        subtitle={t`Everything recorded in the Audit log, ${period}`}
+        title={t`Audit events by category`}
+      >
         {data.categories.length === 0 ? (
-          <p className='py-6 text-center text-13 text-gray-9'>{t`No events in this period.`}</p>
+          <Empty>{t`No events in this period.`}</Empty>
         ) : (
-          <BarList
+          <HBars
             items={data.categories.map((c) => ({
               label: categoryLabels[c.category] ?? c.category,
               value: c.events,
@@ -357,188 +533,189 @@ function Activity({ data }: { data: MonitoringSnapshot }) {
   )
 }
 
-/** "120 runs · 3% failed · 4.2 s avg" under an agent's name. */
-function AgentLine({ agent }: { agent: MonitoringAgent }) {
-  const { t } = useLingui()
-  const runs = agent.runs.toLocaleString()
-  const failed = percent(agent.failed, agent.runs)
-  const avg = formatDuration(agent.avgMs) || '-'
-  return <>{t`${runs} runs · ${failed} failed · ${avg} avg`}</>
-}
-
-function AgentsGrid({
-  agents,
-  onOpen,
-}: {
-  agents: MonitoringAgent[]
-  onOpen: (name: string) => void
-}) {
-  const { t } = useLingui()
-  if (agents.length === 0)
-    return (
-      <p className='py-6 text-center text-13 text-gray-9'>{t`No agent runs in this period.`}</p>
-    )
-  return (
-    <div className='grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3'>
-      {agents.map((a) => (
-        <button
-          className='flex items-center justify-between gap-3 rounded-lg border border-gray-3 px-3 py-2 text-left hover:bg-gray-2'
-          key={a.agent}
-          type='button'
-          onClick={() => onOpen(a.agent)}
-        >
-          <div className='min-w-0'>
-            <div className='truncate text-13 font-semibold text-gray-13'>
-              {a.agent}
-            </div>
-            <div className='text-12 text-gray-10'>
-              <AgentLine agent={a} />
-            </div>
-          </div>
-          <HealthChip health={agentHealth(a)} />
-        </button>
-      ))}
-    </div>
-  )
-}
-
-function AgentsTable({
-  agents,
-  onOpen,
-}: {
-  agents: MonitoringAgent[]
-  onOpen: (name: string) => void
-}) {
-  const { t } = useLingui()
-  return (
-    <Panel
-      subtitle={t`Click an agent to see its runs in Audit & Logs.`}
-      title={t`AI agents`}
-    >
-      {agents.length === 0 ? (
-        <p className='py-6 text-center text-13 text-gray-9'>{t`No agent runs in this period.`}</p>
-      ) : (
-        <div className='overflow-auto rounded-[10px] border border-gray-3'>
-          <Table>
-            <thead>
-              <tr>
-                {[
-                  t`Agent`,
-                  t`Type`,
-                  t`Runs`,
-                  t`Finished`,
-                  t`For review`,
-                  t`Failed`,
-                  t`Avg time`,
-                  t`Credits`,
-                  t`Status`,
-                ].map((h) => (
-                  <Th key={h}>{h}</Th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {agents.map((a) => (
-                <tr
-                  className={cn(ROW, 'cursor-pointer')}
-                  key={a.agent}
-                  onClick={() => onOpen(a.agent)}
-                >
-                  <td className='font-semibold text-gray-13'>{a.agent}</td>
-                  <td className='text-gray-10'>
-                    {a.kind === 'builtin'
-                      ? t`Built-in`
-                      : a.kind === 'builder'
-                        ? t`Agent Builder`
-                        : '-'}
-                  </td>
-                  <td>{a.runs.toLocaleString()}</td>
-                  <td>{a.finished.toLocaleString()}</td>
-                  <td>{a.review.toLocaleString()}</td>
-                  <td className={cn(a.failed > 0 && 'text-red-11')}>
-                    {a.failed.toLocaleString()}
-                  </td>
-                  <td>{formatDuration(a.avgMs) || '-'}</td>
-                  <td>{formatCredits(a.credits)}</td>
-                  <td>
-                    <HealthChip health={agentHealth(a)} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        </div>
-      )}
-    </Panel>
-  )
-}
-
-function Failures({
+function Agents({
   data,
+  words,
   onOpen,
 }: {
   data: MonitoringSnapshot
-  onOpen: (index: number) => void
+  words: RangeText
+  onOpen: (name: string) => void
 }) {
   const { t } = useLingui()
+  const { lower: period, per } = words
+  const [asTable, setAsTable] = useState(false)
+  const one = data.agent
+
+  // One line per agent; older APIs without agentSeries get one line of all runs.
+  const lines = data.agentSeries?.length
+    ? data.agentSeries.map((a, i) => ({
+        color: SERIES_COLORS[i % SERIES_COLORS.length],
+        key: `a${i}`,
+        label: a.agent,
+        values: a.runs,
+      }))
+    : [
+        {
+          color: SERIES_COLORS[0],
+          key: 'a0',
+          label: one ?? t`All agents`,
+          values: data.series.map((s) => s.runs),
+        },
+      ]
+  const rows = data.series.map((s, i) => ({
+    at: s.at,
+    ...Object.fromEntries(lines.map((l) => [l.key, l.values[i] ?? 0])),
+  }))
+  const kind = data.agents[0]?.kind
+
   return (
-    <div className='grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]'>
-      <Panel
-        subtitle={t`Error code or reason of each failed run.`}
-        title={t`Why runs failed`}
-      >
-        {data.failureCauses.length === 0 ? (
-          <p className='py-6 text-center text-13 text-gray-9'>{t`No failed runs in this period.`}</p>
-        ) : (
-          <BarList
-            color={COLORS.failed}
-            items={data.failureCauses.map((c) => ({
-              label: c.cause,
-              value: c.runs,
-            }))}
+    <>
+      <div className='grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]'>
+        <Panel
+          title={one ? t`Runs ${per}: ${one}` : t`Runs ${per} by agent`}
+          actions={
+            <button
+              aria-pressed={asTable}
+              type='button'
+              className={cn(
+                'rounded-md border border-gray-4 bg-surface px-2 py-0.5 text-12 text-gray-11',
+                asTable && 'border-primary-9 bg-primary-3 text-primary-11',
+              )}
+              onClick={() => setAsTable((v) => !v)}
+            >
+              {asTable ? t`Chart` : t`Table`}
+            </button>
+          }
+          subtitle={
+            one
+              ? kind === 'builtin'
+                ? t`Built-in agent, ${period}`
+                : t`Agent Builder agent, ${period}`
+              : t`Every run of every agent, built-in and Agent Builder, ${period}`
+          }
+        >
+          {data.tiles.runs === 0 ? (
+            <Empty>{t`No agent runs in this period.`}</Empty>
+          ) : asTable ? (
+            <div className='max-h-[260px] overflow-auto'>
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>{t`Time`}</Th>
+                    {lines.map((l) => (
+                      <Th key={l.key} right>
+                        {l.label}
+                      </Th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.series.map((s, i) => (
+                    <tr className={ROW} key={s.at}>
+                      <td className='tabular-nums'>
+                        {pointLabel(s.at, data.range)}
+                      </td>
+                      {lines.map((l) => (
+                        <td className={NUM} key={l.key}>
+                          {(l.values[i] ?? 0).toLocaleString()}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            </div>
+          ) : (
+            <>
+              <ChartLegend
+                items={lines.map((l) => ({ color: l.color, label: l.label }))}
+                shape='line'
+              />
+              <LinesChart data={rows} range={data.range} series={lines} />
+            </>
+          )}
+        </Panel>
+        <Panel
+          title={t`Result of runs, ${period}`}
+          subtitle={
+            one
+              ? t`Finished, sent to a person, or failed, ${per} · ${one}`
+              : t`Finished, sent to a person, or failed, ${per}`
+          }
+        >
+          <ChartLegend
+            items={[
+              { color: COLORS.finished, label: t`Finished` },
+              { color: COLORS.review, label: t`Sent for review` },
+              { color: COLORS.failed, label: t`Failed` },
+            ]}
           />
-        )}
-      </Panel>
+          {data.tiles.runs === 0 ? (
+            <Empty>{t`No agent runs in this period.`}</Empty>
+          ) : (
+            <StackedBars
+              data={data.series}
+              range={data.range}
+              series={[
+                { color: COLORS.finished, key: 'finished', label: t`Finished` },
+                {
+                  color: COLORS.review,
+                  key: 'review',
+                  label: t`Sent for review`,
+                },
+                { color: COLORS.failed, key: 'failed', label: t`Failed` },
+              ]}
+            />
+          )}
+        </Panel>
+      </div>
       <Panel
-        subtitle={t`Click one to see what the agent did, step by step.`}
-        title={t`Latest failures`}
+        className='mt-3'
+        subtitle={t`Click an agent to see its runs in the Audit log`}
+        title={t`Agents at a glance`}
       >
-        {data.latestFailures.length === 0 ? (
-          <p className='py-6 text-center text-13 text-gray-9'>{t`No failed runs in this period.`}</p>
+        {data.agents.length === 0 ? (
+          <Empty>{t`No agent runs in this period.`}</Empty>
         ) : (
-          <div className='overflow-auto rounded-[10px] border border-gray-3'>
+          <div className='overflow-auto'>
             <Table>
               <thead>
                 <tr>
-                  {[
-                    t`Time`,
-                    t`Agent`,
-                    t`Workflow / Folder`,
-                    t`What happened`,
-                  ].map((h) => (
-                    <Th key={h}>{h}</Th>
-                  ))}
+                  <Th>{t`Agent`}</Th>
+                  <Th>{t`Type`}</Th>
+                  <Th right>{t`Runs`}</Th>
+                  <Th right>{t`Finished`}</Th>
+                  <Th right>{t`For review`}</Th>
+                  <Th right>{t`Failed`}</Th>
+                  <Th right>{t`Avg time`}</Th>
+                  <Th right>{t`Credits`}</Th>
+                  <Th>{t`Status`}</Th>
                 </tr>
               </thead>
               <tbody>
-                {data.latestFailures.map((e, i) => (
-                  <tr
-                    className={cn(ROW, 'cursor-pointer')}
-                    key={e.id}
-                    onClick={() => onOpen(i)}
-                  >
-                    <td className='text-12 whitespace-nowrap text-gray-10'>
-                      {formatDatetime(e.createdAt, 'datetime')}
+                {data.agents.map((a) => (
+                  <tr className={ROW} key={a.agent}>
+                    <td>
+                      <button
+                        className='font-semibold text-primary-11 hover:underline'
+                        type='button'
+                        onClick={() => onOpen(a.agent)}
+                      >
+                        {a.agent}
+                      </button>
                     </td>
-                    <td className='whitespace-nowrap'>{e.agent ?? '-'}</td>
-                    <td className='max-w-[180px]'>
-                      <AuditPlace event={e} />
+                    <td>
+                      <AgentType agent={a} />
                     </td>
-                    <td className='max-w-[360px]'>
-                      <div className='flex items-center gap-2'>
-                        <ResultChip result={e.result} tone={eventTone(e)} />
-                        <span className='truncate'>{eventTitle(e)}</span>
-                      </div>
+                    <td className={NUM}>{a.runs.toLocaleString()}</td>
+                    <td className={NUM}>{percent(a.finished, a.runs)}</td>
+                    <td className={NUM}>{percent(a.review, a.runs)}</td>
+                    <td className={NUM}>{a.failed.toLocaleString()}</td>
+                    <td className={NUM}>{formatDuration(a.avgMs) || '-'}</td>
+                    <td className={NUM}>{formatCredits(a.credits)}</td>
+                    <td>
+                      <HealthChip health={agentHealth(a)} />
                     </td>
                   </tr>
                 ))}
@@ -546,6 +723,109 @@ function Failures({
             </Table>
           </div>
         )}
+      </Panel>
+    </>
+  )
+}
+
+function AgentType({ agent }: { agent: MonitoringAgent }) {
+  const { t } = useLingui()
+  const version = agent.version
+  if (agent.kind === 'builtin') return <>{t`Built-in`}</>
+  if (agent.kind === 'builder')
+    return (
+      <>{agent.version ? t`Agent Builder · ${version}` : t`Agent Builder`}</>
+    )
+  return <>-</>
+}
+
+function Failures({
+  data,
+  words,
+  onOpen,
+}: {
+  data: MonitoringSnapshot
+  words: RangeText
+  onOpen: (index: number) => void
+}) {
+  const { t } = useLingui()
+  const { lower: period } = words
+  const failed = data.tiles.failed.toLocaleString()
+  const shown = data.latestFailures.length
+  const one = data.agent
+  return (
+    <div className='grid grid-cols-1 gap-3 xl:grid-cols-2'>
+      <Panel
+        title={t`Why runs failed`}
+        subtitle={
+          one
+            ? t`${failed} failed runs, ${period}, grouped by cause · ${one}`
+            : t`${failed} failed runs, ${period}, grouped by cause`
+        }
+      >
+        {data.failureCauses.length === 0 ? (
+          <Empty>{t`No failed runs in this period`}</Empty>
+        ) : (
+          <HBars
+            color={COLORS.failed}
+            items={data.failureCauses.map((c) => ({
+              label: causeLabel(c.cause),
+              value: c.runs,
+            }))}
+          />
+        )}
+      </Panel>
+      <Panel
+        subtitle={t`${shown} shown, ${period}. Open one to see every step in the Audit log`}
+        title={t`Latest failures`}
+      >
+        <div className='max-h-[250px] overflow-auto'>
+          <Table>
+            <thead>
+              <tr>
+                <Th>{t`Time`}</Th>
+                <Th>{t`Agent`}</Th>
+                <Th>{t`Ticket`}</Th>
+                <Th>{t`Workflow / Folder`}</Th>
+                <Th>{t`Cause`}</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown === 0 ? (
+                <tr>
+                  <td
+                    className='p-6 text-center text-13 text-gray-9'
+                    colSpan={5}
+                  >
+                    {t`No failures in this period`}
+                  </td>
+                </tr>
+              ) : (
+                data.latestFailures.map((e, i) => (
+                  <tr className={ROW} key={e.id}>
+                    <td className='whitespace-nowrap tabular-nums'>
+                      <When at={e.createdAt} />
+                    </td>
+                    <td className='whitespace-nowrap'>{e.agent ?? '-'}</td>
+                    <td>
+                      <button
+                        className='text-left font-semibold text-primary-11 hover:underline'
+                        type='button'
+                        onClick={() => onOpen(i)}
+                      >
+                        {targetLabel(e) ?? t`Open`}
+                      </button>
+                    </td>
+                    <td className='max-w-[180px]'>
+                      <AuditPlace event={e} />
+                    </td>
+                    <td>{eventTitle(e)}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </Table>
+        </div>
       </Panel>
     </div>
   )
@@ -553,270 +833,272 @@ function Failures({
 
 function Overview({
   data,
-  runsAsTable,
-  onAgent,
+  environment,
+  words,
   onAlerts,
-  onRunsAsTable,
 }: {
   data: MonitoringSnapshot
-  runsAsTable: boolean
-  onAgent: (name: string) => void
+  environment: AuditEnvironment
+  words: RangeText
   onAlerts: () => void
-  onRunsAsTable: (v: boolean) => void
 }) {
   const { t } = useLingui()
+  const { prev } = words
   const { previous: p, series, tiles: n } = data
-  const p95Bad = (n.p95Ms ?? 0) > P95_TARGET_MS
+
+  // Credits of this month against the month's allowance (Settings › Credits).
+  const now = new Date()
+  const month = now.getMonth() + 1
+  const year = now.getFullYear()
+  const credits = useQuery({
+    queryKey: ['monitoring', 'credits-master', month, year],
+    staleTime: REFRESH_MS,
+    queryFn: async () =>
+      (await getCreditsMaster({ allocationMonth: month, allocationYear: year }))
+        .data,
+  })
+  // Critical / warning split of the open alerts.
+  const alerts = useQuery({
+    enabled: data.openAlerts != null,
+    queryKey: ['monitoring-alerts', environment],
+    refetchInterval: REFRESH_MS,
+    staleTime: 30_000,
+    queryFn: ({ signal }) => getMonitoringAlerts(environment, signal),
+  })
+  const open = (alerts.data?.alerts ?? []).filter((a) => a.state === 'open')
+  const critical = open.filter((a) => a.severity === 'critical').length
+
+  const vs = t`vs ${prev}`
+  const runsChange = change(n.runs, p.runs)
+  const finPct = n.runs ? (n.finished / n.runs) * 100 : null
+  const prevFinPct = p.runs ? (p.finished / p.runs) * 100 : null
+  const finPts =
+    finPct != null && prevFinPct != null
+      ? Math.round(finPct - prevFinPct)
+      : null
+  const failDiff = n.failed - p.failed
   const finishedText = n.finished.toLocaleString()
   const runsText = n.runs.toLocaleString()
-  const failedShare = percent(n.failed, n.runs)
-  const target = formatDuration(P95_TARGET_MS)
+  const ptsText = Math.abs(finPts ?? 0)
+  const monthUsed = formatCredits(credits.data?.overallConsumedCredit ?? 0)
+  const monthAllowance = formatCredits(credits.data?.initialCredit ?? 0)
+  const openCount = data.openAlerts ?? 0
+  const topCause = data.failureCauses[0]
+    ? causeLabel(data.failureCauses[0].cause)
+    : ''
+  const p95Above = (n.p95Ms ?? 0) > P95_TARGET_MS
+  const target = `${TARGET_S} s`
+
   return (
-    <div className='flex flex-col gap-3'>
-      <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6'>
-        <Tile
-          change={change(n.runs, p.runs)}
-          icon='lucide:sparkles'
-          label={t`Agent runs`}
-          spark={series.map((s) => s.runs)}
-          value={n.runs.toLocaleString()}
-        />
-        <Tile
-          hint={t`${finishedText} of ${runsText} runs`}
-          icon='lucide:circle-check'
-          label={t`Finished without help`}
-          spark={series.map((s) => s.finished)}
-          value={percent(n.finished, n.runs)}
-        />
-        <Tile
-          change={change(n.failed, p.failed)}
-          hint={n.runs ? t`${failedShare} of runs` : undefined}
-          icon='lucide:circle-x'
-          label={t`Failed runs`}
-          spark={series.map((s) => s.failed)}
-          tone={n.failed > 0 ? 'bad' : 'default'}
-          value={n.failed.toLocaleString()}
-          riseIsBad
-        />
-        <Tile
-          hint={t`Target ${target}`}
-          icon='lucide:timer'
-          label={t`Slowest 5% of runs`}
-          tone={p95Bad ? 'warn' : 'default'}
-          value={n.p95Ms != null ? formatDuration(n.p95Ms) : '-'}
-        />
-        <Tile
-          change={change(n.credits, p.credits)}
-          icon='lucide:coins'
-          label={t`Credits used`}
-          spark={series.map((s) => s.credits)}
-          value={formatCredits(n.credits)}
-          riseIsBad
-        />
-        {data.openAlerts != null ? (
-          <button
-            aria-label={t`Open alerts: go to Alerts`}
-            className='rounded-[10px] text-left focus-visible:outline-2 focus-visible:outline-primary-8'
-            type='button'
-            onClick={onAlerts}
-          >
-            <Tile
-              hint={t`See Alerts`}
-              icon='lucide:bell'
-              label={t`Open alerts`}
-              tone={data.openAlerts > 0 ? 'bad' : 'default'}
-              value={data.openAlerts.toLocaleString()}
-            />
-          </button>
-        ) : (
-          <Tile
-            change={change(n.events, p.events)}
-            icon='lucide:list'
-            label={t`Events recorded`}
-            spark={series.map((s) => s.events)}
-            value={n.events.toLocaleString()}
-          />
-        )}
-      </div>
-
-      <Panel
-        subtitle={t`Finished, sent for review and failed runs over time.`}
-        title={t`Agent runs`}
-        actions={
-          <div
-            className='inline-flex rounded-lg border border-gray-4 p-0.5'
-            role='group'
-          >
-            {[
-              { id: false, label: t`Chart` },
-              { id: true, label: t`Table` },
-            ].map((o) => (
-              <button
-                aria-pressed={runsAsTable === o.id}
-                key={String(o.id)}
-                type='button'
-                className={cn(
-                  'rounded-md px-2.5 py-0.5 text-12 text-gray-11',
-                  runsAsTable === o.id && 'bg-gray-3 font-medium text-gray-13',
-                )}
-                onClick={() => onRunsAsTable(o.id)}
-              >
-                {o.label}
-              </button>
-            ))}
-          </div>
+    <div className='grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6'>
+      <Tile
+        label={t`Agent runs`}
+        spark={series.map((s) => s.runs)}
+        value={n.runs.toLocaleString()}
+        detail={
+          runsChange != null ? (
+            <>
+              <Delta bad={runsChange < 0} up={runsChange >= 0}>
+                {Math.abs(runsChange)}%
+              </Delta>{' '}
+              {vs}
+            </>
+          ) : (
+            t`No runs in the ${prev}`
+          )
         }
-      >
-        {n.runs === 0 ? (
-          <p className='py-10 text-center text-13 text-gray-9'>{t`No agent runs in this period.`}</p>
-        ) : runsAsTable ? (
-          <RunsTable data={data} />
-        ) : (
-          <StackedBars
-            data={series}
-            range={data.range}
-            series={[
-              { color: COLORS.finished, key: 'finished', label: t`Finished` },
-              {
-                color: COLORS.review,
-                key: 'review',
-                label: t`Sent for review`,
-              },
-              { color: COLORS.failed, key: 'failed', label: t`Failed` },
-            ]}
+      />
+      <Tile
+        label={t`Finished without help`}
+        spark={series.map((s) => (s.runs ? s.finished / s.runs : 0))}
+        value={percent(n.finished, n.runs)}
+        detail={
+          finPts != null ? (
+            <>
+              <Delta bad={finPts < 0} up={finPts >= 0}>
+                {t`${ptsText} pts`}
+              </Delta>{' '}
+              {vs}
+            </>
+          ) : (
+            t`${finishedText} of ${runsText} runs`
+          )
+        }
+      />
+      <Tile
+        spark={series.map((s) => s.failed)}
+        sparkColor={COLORS.failed}
+        value={n.failed.toLocaleString()}
+        detail={
+          <>
+            {failDiff !== 0 ? (
+              <Delta bad={failDiff > 0} up={failDiff > 0}>
+                {Math.abs(failDiff).toLocaleString()}
+              </Delta>
+            ) : (
+              t`Same as the ${prev}`
+            )}
+            {n.failed > 0 && topCause ? ` ${t`mostly ${topCause}`}` : ''}
+          </>
+        }
+        label={
+          <>
+            <Pill tone='crit'>{null}</Pill>
+            {t`Failed runs`}
+          </>
+        }
+      />
+      <Tile
+        label={t`Slowest 5% of runs`}
+        spark={series.map((s) => s.p95Ms ?? 0)}
+        sparkColor={p95Above ? COLORS.failed : COLORS.primary}
+        value={n.p95Ms != null ? formatDuration(n.p95Ms) : '-'}
+        detail={
+          p95Above ? (
+            <span className='font-semibold text-red-11'>{t`above the ${target} target`}</span>
+          ) : (
+            t`target under ${target}`
+          )
+        }
+      />
+      <Tile
+        label={t`Credits used`}
+        spark={series.map((s) => s.credits)}
+        value={formatCredits(n.credits)}
+        detail={
+          credits.data ? t`month: ${monthUsed} of ${monthAllowance}` : null
+        }
+      />
+      {data.openAlerts != null ? (
+        <button
+          aria-label={t`Open alerts: go to Alerts`}
+          className='rounded-xl text-left focus-visible:outline-2 focus-visible:outline-primary-8'
+          type='button'
+          onClick={onAlerts}
+        >
+          <Tile
+            label={t`Open alerts`}
+            value={data.openAlerts.toLocaleString()}
+            detail={
+              critical > 0 ? (
+                <Pill tone='crit'>{t`${critical} critical`}</Pill>
+              ) : data.openAlerts > 0 ? (
+                <Pill tone='warn'>{t`${openCount} warning`}</Pill>
+              ) : (
+                <Pill tone='good'>{t`None open`}</Pill>
+              )
+            }
           />
-        )}
-      </Panel>
-
-      <Panel
-        subtitle={t`Click an agent to see only its numbers.`}
-        title={t`Agents at a glance`}
-      >
-        <AgentsGrid agents={data.agents} onOpen={onAgent} />
-      </Panel>
+        </button>
+      ) : (
+        <Tile
+          label={t`Events recorded`}
+          spark={series.map((s) => s.events)}
+          value={n.events.toLocaleString()}
+        />
+      )}
     </div>
   )
 }
 
-function Performance({ data }: { data: MonitoringSnapshot }) {
+function Performance({
+  data,
+  words,
+}: {
+  data: MonitoringSnapshot
+  words: RangeText
+}) {
   const { t } = useLingui()
-  const target = formatDuration(P95_TARGET_MS)
+  const { per } = words
+  const who = data.agent ?? t`All agents`
+  const stepsAgent = data.stepsAgent ?? data.agent ?? data.agents[0]?.agent
+  const steps = data.steps ?? []
+  const points = data.series.map((s) => ({
+    at: s.at,
+    p95: s.p95Ms != null ? Math.round(s.p95Ms / 100) / 10 : null,
+  }))
+  const target = `${TARGET_S} s`
   return (
-    <div className='flex flex-col gap-3'>
+    <div className='grid grid-cols-1 gap-3 xl:grid-cols-2'>
       <Panel
-        subtitle={t`Average time of a run, from start to finish.`}
-        title={t`Run time`}
+        subtitle={t`Seconds, ${per}. Dashed line is the ${target} target.`}
+        title={t`${who}: slowest 5% of runs`}
       >
         {data.tiles.runs === 0 ? (
-          <p className='py-10 text-center text-13 text-gray-9'>{t`No agent runs in this period.`}</p>
+          <Empty>{t`No agent runs in this period.`}</Empty>
         ) : (
-          <AreaLine
-            data={data.series}
-            format={(v) => formatDuration(Math.round(v))}
-            label={t`Average time`}
+          <TargetLine
+            data={points}
+            label={t`Slowest 5%`}
             range={data.range}
-            valueKey='avgMs'
+            target={TARGET_S}
+            targetLabel={t`Target ${target}`}
+            valueKey='p95'
           />
         )}
       </Panel>
       <Panel
-        subtitle={t`Target for the slowest 5%: ${target}.`}
-        title={t`Speed by agent`}
+        subtitle={
+          data.agent
+            ? t`Average seconds per step`
+            : t`Average seconds per step (busiest agent; pick an agent above to see its steps)`
+        }
+        title={
+          stepsAgent
+            ? t`Where the time goes: ${stepsAgent}`
+            : t`Where the time goes`
+        }
       >
-        {data.agents.length === 0 ? (
-          <p className='py-6 text-center text-13 text-gray-9'>{t`No agent runs in this period.`}</p>
+        {steps.length === 0 ? (
+          <Empty>{t`No step times recorded in this period.`}</Empty>
         ) : (
-          <div className='overflow-auto rounded-[10px] border border-gray-3'>
-            <Table>
-              <thead>
-                <tr>
-                  {[
-                    t`Agent`,
-                    t`Runs`,
-                    t`Avg time`,
-                    t`Slowest 5%`,
-                    t`Slowest run`,
-                  ].map((h) => (
-                    <Th key={h}>{h}</Th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {data.agents.map((a) => (
-                  <tr className={ROW} key={a.agent}>
-                    <td className='font-semibold text-gray-13'>{a.agent}</td>
-                    <td>{a.runs.toLocaleString()}</td>
-                    <td>{formatDuration(a.avgMs) || '-'}</td>
-                    <td
-                      className={cn(
-                        (a.p95Ms ?? 0) > P95_TARGET_MS &&
-                          'font-semibold text-orange-11',
-                      )}
-                    >
-                      {formatDuration(a.p95Ms) || '-'}
-                    </td>
-                    <td>{formatDuration(a.slowestMs) || '-'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          </div>
+          <HBars
+            format={(v) => `${v.toFixed(1)} s`}
+            items={steps.map((s) => ({
+              label: s.name,
+              value: (s.avgMs ?? 0) / 1000,
+            }))}
+          />
         )}
       </Panel>
     </div>
   )
 }
 
-function RunsTable({ data }: { data: MonitoringSnapshot }) {
-  const { t } = useLingui()
-  const rows = data.series.filter((s) => s.runs > 0).reverse()
+function Section({
+  children,
+  id,
+  note,
+  title,
+}: {
+  children: ReactNode
+  id: MonitoringSection
+  note?: ReactNode
+  title: string
+}) {
   return (
-    <div className='max-h-[260px] overflow-auto rounded-[10px] border border-gray-3'>
-      <Table>
-        <thead>
-          <tr>
-            {[
-              t`Time`,
-              t`Runs`,
-              t`Finished`,
-              t`For review`,
-              t`Failed`,
-              t`Avg time`,
-            ].map((h) => (
-              <Th key={h}>{h}</Th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((s) => (
-            <tr className={ROW} key={s.at}>
-              <td className='whitespace-nowrap'>
-                {formatDatetime(s.at, 'datetime')}
-              </td>
-              <td>{s.runs.toLocaleString()}</td>
-              <td>{s.finished.toLocaleString()}</td>
-              <td>{s.review.toLocaleString()}</td>
-              <td className={cn(s.failed > 0 && 'text-red-11')}>
-                {s.failed.toLocaleString()}
-              </td>
-              <td>{formatDuration(s.avgMs) || '-'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </Table>
-    </div>
+    <section
+      className='mb-6 scroll-mt-4'
+      data-section={id}
+      id={`monitoring-${id}`}
+    >
+      <SectionHeading note={note}>{title}</SectionHeading>
+      {children}
+    </section>
   )
 }
-
-// ---------------------------------------------------------------- bits
 
 function Systems({ data }: { data: MonitoringSnapshot }) {
   const { t } = useLingui()
+  const allAgents = data.agents.map((a) => a.agent)
+  const usedBy = (agents: string[]) =>
+    agents.length === 0
+      ? '-'
+      : allAgents.length > 1 && allAgents.every((a) => agents.includes(a))
+        ? t`All agents`
+        : agents.join(', ')
   return (
-    <Panel
-      subtitle={t`Calls to integrations such as ERP, accounting and email, from the Integrations events.`}
-      title={t`Connected systems`}
-    >
+    <Panel className='overflow-auto'>
       {data.systems.length === 0 ? (
         <EmptyState
           description={t`Calls to connected systems show here once integrations record them.`}
@@ -824,52 +1106,57 @@ function Systems({ data }: { data: MonitoringSnapshot }) {
           title={t`No calls to connected systems in this period`}
         />
       ) : (
-        <div className='overflow-auto rounded-[10px] border border-gray-3'>
-          <Table>
-            <thead>
-              <tr>
-                {[
-                  t`System`,
-                  t`Calls`,
-                  t`Avg time`,
-                  t`Slowest 5%`,
-                  t`Failed calls`,
-                  t`Status`,
-                ].map((h) => (
-                  <Th key={h}>{h}</Th>
-                ))}
+        <Table>
+          <thead>
+            <tr>
+              <Th>{t`System`}</Th>
+              <Th>{t`Used by`}</Th>
+              <Th right>{t`Calls`}</Th>
+              <Th right>{t`Avg time`}</Th>
+              <Th right>{t`Slowest 5%`}</Th>
+              <Th>{t`Failed calls`}</Th>
+              <Th>{t`Status`}</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.systems.map((s) => (
+              <tr className={ROW} key={s.system}>
+                <td>{s.system}</td>
+                <td>{usedBy(s.agents ?? [])}</td>
+                <td className={NUM}>{s.calls.toLocaleString()}</td>
+                <td className={NUM}>{formatDuration(s.avgMs) || '-'}</td>
+                <td className={NUM}>{formatDuration(s.p95Ms) || '-'}</td>
+                <td>
+                  <div className='flex items-center gap-2'>
+                    <span
+                      className='h-2 rounded bg-red-9'
+                      style={{
+                        width: `${Math.max(2, Math.min(70, s.failed * 2))}px`,
+                      }}
+                    />
+                    <span className='tabular-nums'>
+                      {s.failed.toLocaleString()}
+                      {s.failed > 0 ? ` (${percent(s.failed, s.calls)})` : ''}
+                    </span>
+                  </div>
+                </td>
+                <td>
+                  <HealthChip health={systemHealth(s)} />
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {data.systems.map((s) => (
-                <tr className={ROW} key={s.system}>
-                  <td className='font-semibold text-gray-13'>{s.system}</td>
-                  <td>{s.calls.toLocaleString()}</td>
-                  <td>{formatDuration(s.avgMs) || '-'}</td>
-                  <td>{formatDuration(s.p95Ms) || '-'}</td>
-                  <td className={cn(s.failed > 0 && 'text-red-11')}>
-                    {s.failed.toLocaleString()}
-                    {s.failed > 0 ? (
-                      <span className='ml-1 text-gray-9'>
-                        ({percent(s.failed, s.calls)})
-                      </span>
-                    ) : null}
-                  </td>
-                  <td>
-                    <HealthChip health={systemHealth(s)} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        </div>
+            ))}
+          </tbody>
+        </Table>
       )}
     </Panel>
   )
 }
 
+// ---------------------------------------------------------------- bits
+
 const ROW =
-  '[&>td]:border-b [&>td]:border-gray-3 [&>td]:px-3 [&>td]:py-2 [&>td]:text-13 hover:[&>td]:bg-gray-2'
+  '[&>td]:border-b [&>td]:border-gray-3 [&>td]:px-2.5 [&>td]:py-2 [&>td]:text-[12.5px] [&>td]:text-gray-12 hover:[&>td]:bg-gray-2'
+const NUM = 'text-right tabular-nums'
 
 export function HealthChip({ health }: { health: Health }) {
   const { t } = useLingui()
@@ -879,29 +1166,73 @@ export function HealthChip({ health }: { health: Health }) {
     idle: t`No runs`,
     watch: t`Needs a look`,
   }
-  const icon: Record<Health, string> = {
-    failing: 'lucide:circle-x',
-    healthy: 'lucide:circle-check',
+  const tone = {
+    failing: 'crit',
+    healthy: 'good',
+    idle: 'idle',
+    watch: 'warn',
+  } as const
+  return <Pill tone={tone[health]}>{label[health]}</Pill>
+}
+
+function Empty({ children }: { children: ReactNode }) {
+  return <p className='p-6 text-center text-13 text-gray-9'>{children}</p>
+}
+
+/** Soft status pill of the design (Healthy, SAP slow, 1 critical …). */
+function Pill({
+  children,
+  tone,
+}: {
+  children: ReactNode
+  tone: 'crit' | 'good' | 'idle' | 'warn'
+}) {
+  const cls = {
+    crit: HEALTH_CLASS.failing,
+    good: HEALTH_CLASS.healthy,
+    idle: HEALTH_CLASS.idle,
+    warn: HEALTH_CLASS.watch,
+  }[tone]
+  const icon = {
+    crit: 'lucide:circle-alert',
+    good: 'lucide:check',
     idle: 'lucide:circle-dashed',
-    watch: 'lucide:triangle-alert',
-  }
+    warn: 'lucide:triangle-alert',
+  }[tone]
   return (
     <span
       className={cn(
-        'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-11 font-medium whitespace-nowrap',
-        HEALTH_CLASS[health],
+        'inline-flex items-center gap-1 rounded-full text-12 font-semibold whitespace-nowrap',
+        children == null ? 'px-[5px] py-px' : 'px-2 py-px',
+        cls,
       )}
     >
-      <Icon icon={icon[health]} width={12} />
-      {label[health]}
+      <Icon icon={icon} width={12} />
+      {children}
     </span>
   )
 }
 
-function Th({ children }: { children: string }) {
+function Th({ children, right }: { children: ReactNode; right?: boolean }) {
   return (
-    <th className='sticky top-0 z-[1] border-b border-gray-3 bg-gray-2 px-3 py-2 text-left text-12 font-semibold whitespace-nowrap text-gray-10'>
+    <th
+      className={cn(
+        'sticky top-0 z-[1] border-b border-gray-3 bg-gray-2 px-2.5 py-2 text-12 font-semibold whitespace-nowrap text-gray-10',
+        right ? 'text-right' : 'text-left',
+      )}
+    >
       {children}
     </th>
   )
+}
+
+/** "Today 11:14", otherwise date and time. */
+function When({ at }: { at: string }) {
+  const { t } = useLingui()
+  const d = new Date(at)
+  if (d.toDateString() === new Date().toDateString()) {
+    const time = formatDatetime(at, 'HH:mm')
+    return <>{t`Today ${time}`}</>
+  }
+  return <>{formatDatetime(at, 'DD-MMM HH:mm')}</>
 }

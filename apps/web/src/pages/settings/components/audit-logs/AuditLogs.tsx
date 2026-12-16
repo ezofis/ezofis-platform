@@ -24,7 +24,7 @@ import AiBrandIcon from '@/components/common/AiBrandIcon'
 import CustomFilter from '@/components/common/CustomFilter'
 import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
-import { parseFilterValues } from '@/utils/filterUtils'
+import { parseFilterValues, pickSingleFilterValue } from '@/utils/filterUtils'
 import SettingsPageHeader from '../SettingsPageHeader'
 import AuditEventDialog, { ResultChip } from './AuditEventDialog'
 import {
@@ -58,6 +58,9 @@ const RANGE_HOURS: Record<Exclude<Range, 'older'>, number> = {
  * Newest first, 50 at a time ("Show more"), filters on top, a popup per entry. Months past the live period are in the
  * archive: "Request archived logs" asks Ezofis support for them.
  */
+/** Time filter options, shortest first. */
+const RANGE_ORDER: Range[] = ['24h', '7d', '30d', '90d', '12m', 'older']
+
 export default function AuditLogs({ status, onBack }: Props) {
   const { t } = useLingui()
   const navigate = useNavigate()
@@ -329,7 +332,7 @@ export default function AuditLogs({ status, onBack }: Props) {
               {
                 id: 'range',
                 label: t`Time`,
-                options: (Object.keys(rangeLabels) as Range[]).map((r) => ({
+                options: RANGE_ORDER.map((r) => ({
                   label: rangeLabels[r],
                   value: r,
                 })),
@@ -355,7 +358,13 @@ export default function AuditLogs({ status, onBack }: Props) {
             ]}
             onFilterChange={(id, value) => {
               setOpenIndex(null)
-              const first = parseFilterValues(value)[0] ?? ''
+              const current =
+                id === 'range'
+                  ? range
+                  : id === 'environment'
+                    ? environment
+                    : (filters[id] ?? '')
+              const first = pickSingleFilterValue(value, current)
               if (id === 'range') setRange((first as Range) || '7d')
               else if (id === 'environment')
                 setEnvironment((first as AuditEnvironment) || defaultEnv)

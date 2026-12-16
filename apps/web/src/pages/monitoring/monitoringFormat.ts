@@ -4,14 +4,24 @@ import type {
   MonitoringSystem,
 } from '@/api/v6/monitoring'
 
-/** Chart colours (theme variables, so dark mode follows). */
+/** Chart colours (theme variables, so dark mode follows). Design: Finished green, Sent for review purple, Failed red. */
 export const COLORS = {
   failed: 'var(--red-9)',
   finished: 'var(--green-9)',
   muted: 'var(--gray-8)',
   primary: 'var(--primary-9)',
-  review: 'var(--orange-9)',
+  review: 'var(--primary-9)',
 }
+
+/** One colour per line (agents, sign-ins), in the design's order. */
+export const SERIES_COLORS = [
+  'var(--primary-9)',
+  'var(--cyan-9)',
+  'var(--orange-9)',
+  'var(--pink-9)',
+  'var(--green-9)',
+  'var(--yellow-9)',
+]
 
 /** Target for the slowest 5% of runs (design: Monitoring › Overview). */
 export const P95_TARGET_MS = 30_000
@@ -40,11 +50,30 @@ export function systemHealth(
   return 'healthy'
 }
 
+/** Status pills as in the design: soft background, no border. */
 export const HEALTH_CLASS: Record<Health, string> = {
-  failing: 'border-red-5 bg-red-2 text-red-11',
-  healthy: 'border-green-5 bg-green-2 text-green-11',
-  idle: 'border-gray-4 bg-gray-2 text-gray-11',
-  watch: 'border-orange-5 bg-orange-2 text-orange-11',
+  failing: 'bg-red-3 text-red-11',
+  healthy: 'bg-green-3 text-green-11',
+  idle: 'bg-gray-3 text-gray-11',
+  watch: 'bg-yellow-3 text-yellow-11',
+}
+
+/**
+ * A failure cause as people read it: error codes such as "SAP_TIMEOUT" become "SAP timeout" (a short first word
+ * stays in capitals); plain-language reasons are kept as they are.
+ */
+export function causeLabel(cause: string) {
+  if (!/^[A-Z0-9_]+$/.test(cause)) return cause
+  const words = cause.split('_').filter(Boolean)
+  return words
+    .map((w, i) =>
+      i === 0
+        ? w.length <= 4
+          ? w
+          : w[0] + w.slice(1).toLowerCase()
+        : w.toLowerCase(),
+    )
+    .join(' ')
 }
 
 /** Change against the previous period, e.g. +12% / -3%; null when there is nothing to compare. */
