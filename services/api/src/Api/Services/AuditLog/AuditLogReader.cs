@@ -76,11 +76,15 @@ public sealed class AuditLogReader(IDbContextFactory<CatalogDbContext> catalog, 
         // From the changed fields, then the row's link ids the trigger keeps in the context (v2), then an agent's workflow_id.
         "(coalesce((SELECT jsonb_object_agg(c ->> 'field', coalesce(c ->> 'new', c ->> 'old')) FROM jsonb_array_elements(" +
         "CASE WHEN jsonb_typeof(changes) = 'array' THEN changes ELSE '[]'::jsonb END) c " +
-        "WHERE c ->> 'field' IN ('RoleId', 'UserId', 'GroupId', 'WorkflowId', 'RepositoryId', 'MenuId')), '{}'::jsonb) || " +
+        "WHERE c ->> 'field' IN ('RoleId', 'UserId', 'GroupId', 'WorkflowId', 'RepositoryId', 'MenuId', 'CreatedBy')), '{}'::jsonb) || " +
         "CASE WHEN jsonb_typeof(context) = 'object' THEN jsonb_strip_nulls(jsonb_build_object(" +
         "'RoleId', context ->> 'RoleId', 'UserId', context ->> 'UserId', 'GroupId', context ->> 'GroupId', " +
-        "'WorkflowId', coalesce(context ->> 'WorkflowId', context ->> 'workflow_id'), 'RepositoryId', context ->> 'RepositoryId', " +
-        "'MenuId', context ->> 'MenuId')) ELSE '{}'::jsonb END)::text AS refs";
+        "'WorkflowId', coalesce(context ->> 'WorkflowId', context ->> 'workflow_id'), " +
+        "'RepositoryId', coalesce(context ->> 'RepositoryId', context ->> 'repository_id'), " +
+        "'MenuId', context ->> 'MenuId')) ELSE '{}'::jsonb END || " +
+        // Who did it when only their user id was kept (trigger v3 takes it from the row's CreatedBy / ModifiedBy).
+        "CASE WHEN actor_name IS NULL AND actor_id IS NOT NULL THEN jsonb_build_object('ActorId', actor_id) " +
+        "ELSE '{}'::jsonb END)::text AS refs";
 
     /// <summary>Null while Audit &amp; Logs is off or the tenant has no log database yet.</summary>
     public async Task<AuditLogSource?> SourceAsync(Guid tenantId, CancellationToken ct)

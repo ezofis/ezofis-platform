@@ -72,6 +72,7 @@ public sealed class OcrExtractionService : IOcrExtractionService
             resolvedOcrType,
             resolvedValidateType,
             filename,
+            repositoryId,
             cancellationToken);
 
         // Legacy parity: retry once with tesseract when advanced returns no text.
@@ -88,6 +89,7 @@ public sealed class OcrExtractionService : IOcrExtractionService
                 "tesseract",
                 resolvedValidateType,
                 filename,
+                repositoryId,
                 cancellationToken);
             usage = AiTokenUsage.Add(usage, retryUsage);
         }
@@ -106,9 +108,13 @@ public sealed class OcrExtractionService : IOcrExtractionService
         string ocrType,
         string validateType,
         string? filename,
+        Guid? repositoryId,
         CancellationToken cancellationToken)
     {
         using var form = new MultipartFormDataContent();
+        // For Audit & Logs: the folder the file is read for (the file name goes with the file).
+        if (repositoryId is { } folder && folder != Guid.Empty)
+            form.Add(new StringContent(folder.ToString("D")), "repository_id");
 
         form.Add(new StringContent($"ocr-{Guid.NewGuid():N}"), "session_id");
         form.Add(new StringContent("ocr"), "intent");

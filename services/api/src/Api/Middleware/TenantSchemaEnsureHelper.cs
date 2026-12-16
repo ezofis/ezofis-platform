@@ -113,6 +113,8 @@ internal static class TenantSchemaEnsureHelper
         WHERE to_regprocedure('activitylog.audit_row_change()') IS NOT NULL
           -- v2 keeps the row's link ids (RoleId, UserId...) in the context: replace an older function.
           AND position('''RepositoryId''' in pg_get_functiondef(to_regprocedure('activitylog.audit_row_change()'))) > 0
+          -- v3 names the person from the row's CreatedBy / ModifiedBy when the session does not.
+          AND position('''CreatedBy''' in pg_get_functiondef(to_regprocedure('activitylog.audit_row_change()'))) > 0
           AND NOT EXISTS (
               SELECT 1 FROM (VALUES ('users."Users"'), ('workflow."Workflows"'), ('repository."Repositories"')) AS t(name)
               WHERE to_regclass(t.name) IS NOT NULL
@@ -127,7 +129,7 @@ internal static class TenantSchemaEnsureHelper
         CancellationToken cancellationToken) =>
         EnsureOnceAsync(
             tenantId,
-            "activitylog-audittriggers-v2",
+            "activitylog-audittriggers-v3",
             connectionString,
             AuditTriggersMarkerSql,
             applySchema,

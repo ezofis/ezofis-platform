@@ -113,3 +113,15 @@ export function auditPlace(e: Pick<AuditEventRow, 'place' | 'placeType'>) {
   const icon = e.placeType ? PLACE_ICONS[e.placeType] : undefined
   return icon && e.place ? { icon, name: e.place } : null
 }
+
+/** "5,760 (4,850 in · 910 out)": the AI tokens the run used, or '' when none were recorded. */
+export function tokenText(run: {
+  inputTokens: null | number
+  outputTokens: null | number
+}) {
+  const input = run.inputTokens ?? 0
+  const output = run.outputTokens ?? 0
+  if (input + output === 0) return ''
+  const n = (v: number) => v.toLocaleString()
+  return `${n(input + output)} (${n(input)} in · ${n(output)} out)`
+}

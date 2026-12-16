@@ -26,6 +26,7 @@ import {
   readable,
   show,
   targetLabel,
+  tokenText,
   type Tone,
 } from './auditLabels'
 import AuditPlace from './AuditPlace'
@@ -269,7 +270,7 @@ export default function AuditEventDialog({
                     <KeyValues
                       rows={[
                         [
-                          t`Ticket`,
+                          row.targetType === 'file' ? t`File` : t`Ticket`,
                           target && ticket ? (
                             <button
                               className='font-semibold text-primary-11 hover:underline'
@@ -295,6 +296,7 @@ export default function AuditEventDialog({
                           t`Time taken`,
                           formatDuration(r.durationMs) || undefined,
                         ],
+                        [t`Tokens`, tokenText(r) || undefined],
                         [
                           t`Credits`,
                           r.credits != null ? String(r.credits) : undefined,
@@ -318,7 +320,14 @@ export default function AuditEventDialog({
                         t`Category`,
                         categoryLabels[row.category] ?? row.category,
                       ],
-                      [row.targetType === 'ticket' ? t`Ticket` : t`On`, target],
+                      [
+                        row.targetType === 'ticket'
+                          ? t`Ticket`
+                          : row.targetType === 'file'
+                            ? t`File`
+                            : t`On`,
+                        target,
+                      ],
                       [
                         placeLabels[row.placeType ?? ''] ?? t`In`,
                         auditPlace(row) ? (
@@ -386,6 +395,7 @@ function exportRun(row: AuditEventRow, run: AuditRun, target?: string) {
     ['Reason', run.outcomeReason ?? ''],
     ['Date', formatDatetime(row.createdAt, 'DD-MMM-YYYY hh:mm A')],
     ['Time taken', formatDuration(run.durationMs)],
+    ['Tokens', tokenText(run)],
     ['Credits', run.credits ?? ''],
     [],
     ['Step', 'Result', 'Details', 'Time taken'],

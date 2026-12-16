@@ -51,7 +51,7 @@ public sealed partial class AuditNameResolver(
         var tickets = rows.Where(r => r.TargetType == "ticket" && Guid.TryParse(r.TargetId, out _))
             .Select(r => Guid.Parse(r.TargetId!)).Distinct().ToList();
         await AddTitlesAsync(source, names, tickets, ct);
-        return rows.Select((r, i) => WithSubject(Name(r, refs[i], names))).ToList();
+        return rows.Select((r, i) => WithSubject(WithActor(Name(r, refs[i], names), refs[i], names))).ToList();
     }
 
     public async Task<AuditEventDetail> NameDetailAsync(AuditLogSource source, AuditEventDetail detail, CancellationToken ct)
@@ -72,7 +72,7 @@ public sealed partial class AuditNameResolver(
         foreach (var c in changes.EnumerateArray())
         {
             var field = c.TryGetProperty("field", out var f) ? f.GetString() ?? "" : "";
-            if (HiddenFields.Contains(field))
+            if (HiddenFields.Contains(field) || IsEmptyChange(c) || IsNotDeletedOnCreate(field, c, row))
                 continue;
             var node = JsonNode.Parse(c.GetRawText())!.AsObject();
             var isRef = field.Length > 2 && field.EndsWith("Id", StringComparison.Ordinal);
@@ -85,6 +85,19 @@ public sealed partial class AuditNameResolver(
         }
         return detail with { Event = row, Changes = JsonSerializer.SerializeToElement(list) };
     }
+
+    /// <summary>A field that had no value before and has none now ("Group: - → -") says nothing.</summary>
+    internal static bool IsEmptyChange(JsonElement c) =>
+        !c.TryGetProperty("large", out _) && IsBlank(c, "old") && IsBlank(c, "new");
+
+    private static bool IsBlank(JsonElement c, string key) =>
+        !c.TryGetProperty(key, out var v) || v.ValueKind == JsonValueKind.Null
+        || v.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(v.GetString());
+
+    /// <summary>"Is deleted: false" on something just created is noise.</summary>
+    private static bool IsNotDeletedOnCreate(string field, JsonElement c, AuditEventRow row) =>
+        field == "IsDeleted" && row.Action.EndsWith(".created", StringComparison.Ordinal)
+        && c.TryGetProperty("new", out var v) && v.ValueKind == JsonValueKind.False;
 
     /// <summary>Older agent entries kept only the ticket's id: add its workflow so the popup can open the ticket.</summary>
     private async Task<AuditEventDetail> WithTicketLinkAsync(AuditLogSource source, AuditEventDetail detail, CancellationToken ct)
@@ -140,7 +153,13 @@ public sealed partial class AuditNameResolver(
             case "group_member":
                 return r with { TargetName = Ref("UserId") ?? r.TargetName, Place = Ref("GroupId"), PlaceType = "group" };
             case "workflow_security" or "workflow_user":
-                return r with { TargetName = Ref("UserId") ?? r.TargetName, Place = Ref("WorkflowId"), PlaceType = "workflow" };
+                return r with
+                {
+                    Title = AccessTitle(r), TargetName = Ref("UserId") ?? Ref("GroupId") ?? r.TargetName,
+                    Place = Ref("WorkflowId"), PlaceType = "workflow",
+                };
+            case "file":
+                return r with { Place = Ref("RepositoryId"), PlaceType = Ref("RepositoryId") is null ? null : "folder" };
             case "repository_field":
                 return r with { Place = Ref("RepositoryId"), PlaceType = "folder" };
         }
@@ -148,7 +167,33 @@ public sealed partial class AuditNameResolver(
             r = r with { TargetName = name };
         if (r.Place is null && Ref("WorkflowId") is { } wf)
             r = r with { Place = wf, PlaceType = "workflow" };
+        else if (r.Place is null && Ref("RepositoryId") is { } folder)
+            r = r with { Place = folder, PlaceType = "folder" };
         return r;
+    }
+
+    /// <summary>"Workflow User created" says little: "Workflow access given: RAJA" (the workflow is in its own column).</summary>
+    internal static string AccessTitle(AuditEventRow r) =>
+        r.Action[(r.Action.LastIndexOf('.') + 1)..] switch
+        {
+            "created" => "Workflow access given",
+            "deleted" => "Workflow access removed",
+            _ => "Workflow access changed",
+        };
+
+    /// <summary>
+    /// Changes made by code with its own connection kept only the person's user id (trigger v3), and older
+    /// "created" rows recorded as done by the system still carry it in CreatedBy: name that person.
+    /// </summary>
+    private static AuditEventRow WithActor(AuditEventRow r, Dictionary<string, string?> refs, Names names)
+    {
+        if (!string.IsNullOrWhiteSpace(r.ActorName) || r.ActorType == "agent")
+            return r;
+        var key = refs.ContainsKey("ActorId") ? "ActorId"
+            : r.ActorType == "system" && r.Action.EndsWith(".created", StringComparison.Ordinal) ? "CreatedBy" : null;
+        return key is not null && refs.TryGetValue(key, out var v) && Guid.TryParse(v, out var id) && names.Name(id) is { } who
+            ? r with { ActorType = "user", ActorName = who }
+            : r;
     }
 
     /// <summary>Who or what a change was about goes in its title: "User Role updated: UAT Tester".</summary>

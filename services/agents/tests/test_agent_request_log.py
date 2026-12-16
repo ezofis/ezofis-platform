@@ -195,3 +195,31 @@ async def test_calls_without_a_step_belong_to_the_runs_agent(writer):
 def test_existing_tables_get_the_new_columns():
     assert any("ADD COLUMN IF NOT EXISTS llm_call_details" in s for s in log.SCHEMA_SQL)
     assert any("ADD COLUMN IF NOT EXISTS sub_agents" in s for s in log.SCHEMA_SQL)
+
+
+def test_ocr_run_names_its_file_and_folder():
+    folder, item = uuid.uuid4(), uuid.uuid4()
+    run, token = log.start("chat", agent_name="ocr", repository_id=folder, repository_item_id=str(item))
+    try:
+        log.audit_default_subject(item_id=str(item), file_name="tenant/repo/20261216/Invoice 42.pdf")
+        log.audit_subject("invoice", "INV-1")  # an agent naming its own subject wins
+        assert run.subject_type == "invoice"
+        run.subject_type = run.subject_id = run.subject_name = None
+        log.audit_default_subject(item_id=str(item), file_name="tenant/repo/20261216/Invoice 42.pdf")
+        assert (run.subject_type, run.subject_id, run.subject_name) == ("file", str(item), "Invoice 42.pdf")
+        ctx = log._audit_context(run)
+        assert ctx == {"repository_id": str(folder), "repository_item_id": str(item)}
+    finally:
+        log._current.reset(token)
+
+
+def test_ticket_beats_file_and_base64_is_not_a_name():
+    instance = uuid.uuid4()
+    run, token = log.start("chat")
+    try:
+        log.audit_default_subject(file_name="JVBERi0xLjQKJcfsj6IKNSAwIG9iago8PC9MZW5ndGggNiAwIFI" * 10)
+        assert run.subject_type is None
+        log.audit_default_subject(instance_id=str(instance), file_name="a.pdf")
+        assert (run.subject_type, run.subject_id) == ("ticket", str(instance))
+    finally:
+        log._current.reset(token)
