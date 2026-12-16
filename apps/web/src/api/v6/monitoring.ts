@@ -137,6 +137,8 @@ export interface MonitoringSnapshot {
   to: string
   /** One line per busiest agent on "Runs by agent". */
   agentSeries?: MonitoringAgentSeries[] | null
+  /** Agent runs in progress now (started in the last day, not finished). */
+  running?: number
   /** "Where the time goes": average time of each step of stepsAgent (the chosen agent, or the busiest). */
   steps?: MonitoringStep[] | null
   stepsAgent?: null | string

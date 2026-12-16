@@ -172,6 +172,8 @@ public class MonitoringPostgresTests
             Assert.Equal(12, hour.Series.Count);
             Assert.Equal((21L, 2L, 1L), (hour.Tiles.Runs, hour.Tiles.Failed, hour.Tiles.Review));
             Assert.Equal(7L, hour.Tiles.Events);
+            Assert.Equal(1L, hour.Running); // the AP run started 3 minutes ago
+            Assert.Equal(0L, lead.Running);
 
             // Sandbox has its own numbers.
             var sandbox = await MonitoringReader.ReadAsync(source, "sandbox", MonitoringWindow.For("24h", now), null, CancellationToken.None);

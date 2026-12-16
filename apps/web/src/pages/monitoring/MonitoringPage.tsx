@@ -19,10 +19,10 @@ import {
 } from '@/api/v6/monitoring'
 import Button from '@/components/base/button/Button'
 import EmptyState from '@/components/base/EmptyState'
-import InputSelect from '@/components/base/inputs/InputSelect'
 import Table from '@/components/base/table/Table'
 import Tab from '@/components/base/tabs/Tab'
 import Tabs from '@/components/base/tabs/Tabs'
+import CustomFilter from '@/components/common/CustomFilter'
 import AuditEventDialog from '@/pages/settings/components/audit-logs/AuditEventDialog'
 import {
   eventTitle,
@@ -32,6 +32,7 @@ import {
 import SettingsPageHeader from '@/pages/settings/components/SettingsPageHeader'
 import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
+import { parseFilterValues } from '@/utils/filterUtils'
 import { AlertsSection } from './MonitoringAlerts'
 import {
   ChartLegend,
@@ -69,6 +70,9 @@ export type MonitoringSection =
   | 'alerts'
 
 const REFRESH_MS = 5 * 60_000
+const LIVE_REFRESH_MS = 30_000
+/** Time filter options, in this order. */
+const RANGES: MonitoringRange[] = ['1h', '24h', '7d', '30d']
 const TARGET_S = P95_TARGET_MS / 1000
 
 /** Words for the chosen time range, used across the page ("last 24 hours", "previous 24 hours", "per hour"). */
@@ -92,10 +96,12 @@ export function Monitoring({ status }: { status: AuditStatus }) {
   const scroller = useRef<HTMLDivElement>(null)
 
   const query = { agent: agent || undefined, environment, range }
+  // "Last hour" is the live view: it reloads every 30 seconds; longer ranges every 5 minutes.
+  const live = range === '1h'
   const snapshot = useQuery({
     queryKey: ['monitoring', query],
-    refetchInterval: REFRESH_MS,
-    staleTime: 60_000,
+    refetchInterval: live ? LIVE_REFRESH_MS : REFRESH_MS,
+    staleTime: live ? 15_000 : 60_000,
     queryFn: ({ signal }) => getMonitoring(query, signal),
   })
   const data = snapshot.data
@@ -110,12 +116,6 @@ export function Monitoring({ status }: { status: AuditStatus }) {
     })
   }
 
-  const rangeButtons: Record<MonitoringRange, string> = {
-    '1h': t`Last hour`,
-    '7d': t`7 days`,
-    '24h': t`24 hours`,
-    '30d': t`30 days`,
-  }
   const rangeText: Record<MonitoringRange, RangeText> = {
     '1h': {
       lower: t`last hour`,
@@ -180,24 +180,31 @@ export function Monitoring({ status }: { status: AuditStatus }) {
     setSection(current)
   }
 
-  const agentOptions = useMemo(
-    () => [
-      { id: '', name: t`All agents`, value: '' },
-      ...[...status.agents]
-        .sort(
-          (a, b) =>
-            Number(b.kind === 'builtin') - Number(a.kind === 'builtin') ||
-            a.name.localeCompare(b.name),
-        )
-        .map((a) => ({ id: a.name, name: a.name, value: a.name })),
-    ],
-    [status.agents, t],
+  const defaultEnv: AuditEnvironment = status.environment ?? 'app'
+  const agentNames = useMemo(
+    () =>
+      [...status.agents].sort(
+        (a, b) =>
+          Number(b.kind === 'builtin') - Number(a.kind === 'builtin') ||
+          a.name.localeCompare(b.name),
+      ),
+    [status.agents],
   )
-  const envOptions = [
-    { id: 'app', name: t`App`, value: 'app' },
-    { id: 'sandbox', name: t`Sandbox`, value: 'sandbox' },
-  ]
+  // Same filter bar as Audit & Logs: agent first, time and environment as chips.
+  const agentFilterOptions = agentNames.map((a) => {
+    const kind =
+      a.kind === 'builtin'
+        ? t`Built-in`
+        : a.kind === 'builder'
+          ? t`Agent Builder`
+          : null
+    return { label: kind ? `${a.name} (${kind})` : a.name, value: a.name }
+  })
+  const anyFilter =
+    Boolean(agent) || range !== '24h' || environment !== defaultEnv
   const who = agent || t`All agents`
+  const runningNow = data?.running ?? 0
+  const runningText = runningNow.toLocaleString()
   const from = data ? formatDatetime(data.from, 'datetime') : ''
 
   return (
@@ -221,82 +228,74 @@ export function Monitoring({ status }: { status: AuditStatus }) {
         }
       />
 
-      {/* Command bar */}
-      <div className='flex flex-wrap items-center gap-1.5 border-b border-gray-3 bg-surface px-4 py-2'>
-        <button
-          className='inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-13 font-medium text-gray-12 hover:bg-gray-2 disabled:opacity-60'
-          disabled={snapshot.isFetching}
-          type='button'
-          onClick={() => void snapshot.refetch()}
-        >
-          <Icon
-            icon='lucide:refresh-cw'
-            width={15}
-            className={cn(
-              'text-primary-10',
-              snapshot.isFetching && 'animate-spin',
-            )}
-          />
-          {t`Refresh`}
-        </button>
-        <span className='mx-1 h-5 w-px bg-gray-3' />
-        <Icon className='text-gray-9' icon='lucide:clock' width={15} />
-        <div
-          aria-label={t`Time range`}
-          className='inline-flex overflow-hidden rounded-lg border border-gray-4'
-          role='group'
-        >
-          {(Object.keys(rangeButtons) as MonitoringRange[]).map((r) => (
-            <button
-              aria-pressed={range === r}
-              key={r}
-              type='button'
-              className={cn(
-                'border-r border-gray-4 bg-surface px-2.5 py-[5px] text-12 font-medium text-gray-11 last:border-r-0 hover:bg-gray-2',
-                range === r &&
-                  'bg-primary-3 font-semibold text-primary-11 hover:bg-primary-3',
-              )}
-              onClick={() => setRange(r)}
-            >
-              {rangeButtons[r]}
-            </button>
-          ))}
-        </div>
-        <div className='w-[190px]'>
-          <InputSelect
-            options={agentOptions}
-            placeholder={t`All agents`}
-            value={
-              agentOptions.find((o) => o.value === agent) ?? agentOptions[0]
-            }
-            onChange={(o) => setAgent(String(o?.value ?? ''))}
-          />
-        </div>
-        <div className='w-[120px]'>
-          <InputSelect
-            options={envOptions}
-            value={
-              envOptions.find((o) => o.value === environment) ?? envOptions[0]
-            }
-            onChange={(o) =>
-              setEnvironment((o?.value as AuditEnvironment) || 'app')
-            }
-          />
-        </div>
-        <span className='mx-1 h-5 w-px bg-gray-3' />
-        <button
-          className='inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-13 font-medium text-gray-12 hover:bg-gray-2'
-          type='button'
-          onClick={() => goTo('alerts')}
-        >
-          <Icon className='text-primary-10' icon='lucide:bell' width={15} />
-          {t`Alert rules`}
-        </button>
-        <span className='ml-auto text-12 text-gray-9'>
-          {snapshot.dataUpdatedAt
-            ? t`Updated ${updatedAt} · refreshes every 5 min`
-            : ''}
-        </span>
+      {/* Filters, as on Audit & Logs */}
+      <div className='border-b border-gray-3 bg-surface px-4 py-2'>
+        <CustomFilter
+          activeFilters={{ agent, environment, range }}
+          showReset={anyFilter}
+          hideSearch
+          actionButtons={[
+            {
+              color: 'gray',
+              disabled: snapshot.isFetching,
+              icon: 'tabler:refresh',
+              id: 'refresh',
+              isIconButton: true,
+              tooltip: t`Refresh`,
+              variant: 'outline',
+              onClick: () => void snapshot.refetch(),
+            },
+            {
+              color: 'gray',
+              icon: 'lucide:bell',
+              id: 'alert-rules',
+              label: t`Alert rules`,
+              variant: 'outline',
+              onClick: () => goTo('alerts'),
+            },
+          ]}
+          filters={[
+            { id: 'agent', label: t`Agent`, options: agentFilterOptions },
+          ]}
+          moreFilters={[
+            {
+              id: 'range',
+              label: t`Time`,
+              options: RANGES.map((r) => ({
+                label: rangeText[r].name,
+                value: r,
+              })),
+            },
+            {
+              id: 'environment',
+              label: t`Environment`,
+              options: [
+                { label: t`App`, value: 'app' },
+                { label: t`Sandbox`, value: 'sandbox' },
+              ],
+            },
+          ]}
+          onFilterChange={(id, value) => {
+            // One value per filter: the list can hold the old and the new tick, so the new one wins.
+            const values = parseFilterValues(value)
+            const current =
+              id === 'range'
+                ? range
+                : id === 'environment'
+                  ? environment
+                  : agent
+            const first = values.find((v) => v !== current) ?? values[0] ?? ''
+            if (id === 'range') setRange((first as MonitoringRange) || '24h')
+            else if (id === 'environment')
+              setEnvironment((first as AuditEnvironment) || defaultEnv)
+            else if (id === 'agent') setAgent(first)
+          }}
+          onReset={() => {
+            setAgent('')
+            setRange('24h')
+            setEnvironment(defaultEnv)
+          }}
+        />
       </div>
 
       {/* What is being shown */}
@@ -322,6 +321,43 @@ export function Monitoring({ status }: { status: AuditStatus }) {
             {t`Clear agent`}
           </button>
         ) : null}
+        {data ? (
+          <>
+            <span className='text-gray-8'>·</span>
+            <span
+              className={cn(
+                'inline-flex items-center gap-1.5 font-semibold',
+                runningNow > 0 ? 'text-green-11' : 'text-gray-10',
+              )}
+            >
+              <span className='relative flex size-2'>
+                {runningNow > 0 ? (
+                  <span className='absolute inline-flex size-full animate-ping rounded-full bg-green-9 opacity-60 motion-reduce:hidden' />
+                ) : null}
+                <span
+                  className={cn(
+                    'relative inline-flex size-2 rounded-full',
+                    runningNow > 0 ? 'bg-green-9' : 'bg-gray-6',
+                  )}
+                />
+              </span>
+              {t`${runningText} running now`}
+            </span>
+          </>
+        ) : null}
+        <span className='ml-auto inline-flex items-center gap-1.5 text-12 text-gray-10'>
+          {live ? (
+            <span className='inline-flex items-center gap-1 rounded-full bg-red-3 px-2 py-px text-11 font-semibold text-red-11'>
+              <span className='size-1.5 animate-pulse rounded-full bg-red-9 motion-reduce:animate-none' />
+              {t`Live`}
+            </span>
+          ) : null}
+          {snapshot.dataUpdatedAt
+            ? live
+              ? t`Updated ${updatedAt} · every 30 s`
+              : t`Updated ${updatedAt} · refreshes every 5 min`
+            : ''}
+        </span>
       </div>
 
       {/* Sections: the page's old tab row; a tab jumps to its section and follows the scroll. */}
@@ -389,7 +425,7 @@ export function Monitoring({ status }: { status: AuditStatus }) {
           )}
           <Section id='alerts' title={t`Alerts`}>
             <AlertsSection
-              agents={agentOptions.slice(1).map((o) => o.value)}
+              agents={agentNames.map((a) => a.name)}
               environment={environment}
             />
           </Section>

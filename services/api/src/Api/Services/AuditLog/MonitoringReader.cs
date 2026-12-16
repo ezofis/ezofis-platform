@@ -68,7 +68,7 @@ public sealed record MonitoringSnapshot(
     IReadOnlyList<MonitoringSystem> Systems, IReadOnlyList<MonitoringSignInPoint> SignIns,
     IReadOnlyList<MonitoringCategory> Categories, int? OpenAlerts = null,
     IReadOnlyList<MonitoringAgentSeries>? AgentSeries = null, string? StepsAgent = null,
-    IReadOnlyList<MonitoringStep>? Steps = null);
+    IReadOnlyList<MonitoringStep>? Steps = null, long Running = 0);
 
 /// <summary>
 /// Dashboard › Monitoring for one customer, read-only from its log database. Run counts, time and credits come from
@@ -112,7 +112,24 @@ public static class MonitoringReader
             await CategoriesAsync(conn, environment, w, ct),
             // Null while scripts/2026-12-15_audit_log_alerts.sql has not run on this log database.
             await AlertStore.CountOpenAsync(conn, environment, ct),
-            agentSeries, stepsAgent, steps);
+            agentSeries, stepsAgent, steps,
+            await RunningAsync(conn, environment, agent, ct));
+    }
+
+    /// <summary>Runs in progress now: started in the last day and not finished yet (older ones are treated as stuck).</summary>
+    private static async Task<long> RunningAsync(NpgsqlConnection conn, string env, string? agent, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand(
+            $"""
+            SELECT count(*) FROM audit.agent_runs
+            WHERE environment = @env AND outcome = 'running' AND finished_at IS NULL
+                  AND started_at >= now() - interval '1 day' {(agent is null ? "" : "AND agent = @agent")}
+            """, conn);
+        cmd.CommandTimeout = 60;
+        cmd.Parameters.AddWithValue("env", env);
+        if (agent is not null)
+            cmd.Parameters.AddWithValue("agent", agent);
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync(ct));
     }
 
     /// <summary>Adds the slowest 5% of each point, read from the runs that ended in it.</summary>

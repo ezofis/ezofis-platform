@@ -257,13 +257,18 @@ describe('Monitoring', () => {
       expect.anything(),
     )
 
-    fireEvent.click(screen.getByText('7 days'))
-    await waitFor(() =>
-      expect(api.getMonitoring).toHaveBeenLastCalledWith(
-        expect.objectContaining({ range: '7d' }),
-        expect.anything(),
-      ),
-    )
+    // The filter bar of Audit & Logs, with the agent filter.
+    expect(screen.getByRole('button', { name: /^Agent/ })).toBeTruthy()
+  })
+
+  it('shows the runs in progress and the time and environment chips', async () => {
+    api.getMonitoring.mockResolvedValue({ ...snapshot, running: 3 })
+    renderWithProviders(<Monitoring status={status} />)
+
+    expect(await screen.findByText('3 running now')).toBeTruthy()
+    expect(screen.getByText(/refreshes every 5 min/)).toBeTruthy()
+    expect(screen.getAllByText(/Last 24 hours/).length).toBeGreaterThan(0) // Time chip
+    expect(screen.getAllByText(/App/).length).toBeGreaterThan(0) // Environment chip
   })
 
   it('shows every section on one page, as in the design', async () => {
