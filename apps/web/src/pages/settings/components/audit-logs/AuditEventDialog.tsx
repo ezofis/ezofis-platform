@@ -86,7 +86,9 @@ export default function AuditEventDialog({
 
   if (!row) return null
   const tone = eventTone(row)
-  const changes = normalizeChanges(detail.data?.changes)
+  // Before / after is for an update: something created or deleted has no "before" or no "after".
+  const createdOrDeleted = /\.(created|deleted)$/.test(row.action)
+  const changes = createdOrDeleted ? [] : normalizeChanges(detail.data?.changes)
   const r = run.data
   const steps = r ? customerSteps(r.stepList) : []
   const hasEvidence = steps.some((s) => s.evidence || s.errorMessage)
@@ -98,6 +100,43 @@ export default function AuditEventDialog({
   const total = events.length
   const recordedAt = formatDatetime(row.createdAt, 'DD-MMM-YYYY hh:mm A')
   const doneBy = row.actorName || row.actorEmail || row.agent || t`System`
+  // Created or deleted has no before / after: one sentence says what, by whom and when.
+  const removed = row.action.endsWith('.deleted')
+  const thing = target ?? row.targetName ?? ''
+  const where = row.place ?? ''
+  const nouns: Record<string, string> = {
+    group: t`Group`,
+    menu: t`Menu`,
+    repository: t`Folder`,
+    repository_field: t`Folder field`,
+    role: t`Role`,
+    user: t`User`,
+    workflow: t`Workflow`,
+  }
+  const noun =
+    nouns[row.targetType ?? ''] ??
+    (row.targetType ?? t`Item`)
+      .replace(/_/g, ' ')
+      .replace(/^./, (c) => c.toUpperCase())
+  const what =
+    where &&
+    (row.targetType === 'workflow_user' ||
+      row.targetType === 'workflow_security')
+      ? removed
+        ? t`${thing} was removed from the workflow ${where}`
+        : t`${thing} was given access to the workflow ${where}`
+      : where && row.targetType === 'user_role'
+        ? removed
+          ? t`${thing} was removed from the role ${where}`
+          : t`${thing} was given the role ${where}`
+        : where && row.targetType === 'group_member'
+          ? removed
+            ? t`${thing} was removed from the group ${where}`
+            : t`${thing} was added to the group ${where}`
+          : removed
+            ? t`${noun} “${thing}” was deleted`
+            : t`${noun} “${thing}” was created`
+  const createdOrDeletedSentence = t`${what} by ${doneBy} on ${recordedAt}.`
   const placeLabels: Record<string, string> = {
     folder: t`Folder`,
     group: t`Group`,
@@ -250,6 +289,10 @@ export default function AuditEventDialog({
                       </h4>
                       <Changes changes={changes} />
                     </section>
+                  ) : createdOrDeleted && !row.runId ? (
+                    <p className='text-15 leading-relaxed text-gray-13'>
+                      {createdOrDeletedSentence}
+                    </p>
                   ) : (
                     <div className='text-13 text-gray-9'>
                       {row.runId
