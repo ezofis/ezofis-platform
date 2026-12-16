@@ -1,7 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.Caching.Memory;
 using Npgsql;
+using SaaSApp.Workflow.Application.Contracts;
+using SaaSApp.Workflow.Infrastructure.Services;
 
 namespace SaaSApp.Api.Services.AuditLog;
 
@@ -11,7 +14,12 @@ namespace SaaSApp.Api.Services.AuditLog;
 /// change "Admin → User", a folder field its folder. Done on read, so older entries read the same way. Anything that is
 /// gone (a deleted role) reads "(removed)"; if the tenant database cannot be read the entries are shown as they are.
 /// </summary>
-public sealed partial class AuditNameResolver(ILogger<AuditNameResolver> logger)
+public sealed partial class AuditNameResolver(
+    ILogger<AuditNameResolver> logger,
+    IMemoryCache cache,
+    IWorkflowJsonStorageService workflowJson,
+    IWorkflowLegacyMailboxSyncService mailbox,
+    IWorkflowEzfbFormDataLoader formData)
 {
     /// <summary>Fields that say nothing to the customer: the row's own id, the tenant, and when/who (shown as "Done by").</summary>
     private static readonly HashSet<string> HiddenFields = new(StringComparer.OrdinalIgnoreCase)
@@ -40,7 +48,10 @@ public sealed partial class AuditNameResolver(ILogger<AuditNameResolver> logger)
         var names = await LookupAsync(source, ids, ct);
         if (names is null)
             return rows;
-        return rows.Select((r, i) => Name(r, refs[i], names)).ToList();
+        var tickets = rows.Where(r => r.TargetType == "ticket" && Guid.TryParse(r.TargetId, out _))
+            .Select(r => Guid.Parse(r.TargetId!)).Distinct().ToList();
+        await AddTitlesAsync(source, names, tickets, ct);
+        return rows.Select((r, i) => WithSubject(Name(r, refs[i], names))).ToList();
     }
 
     public async Task<AuditEventDetail> NameDetailAsync(AuditLogSource source, AuditEventDetail detail, CancellationToken ct)
@@ -113,7 +124,15 @@ public sealed partial class AuditNameResolver(ILogger<AuditNameResolver> logger)
         switch (r.TargetType)
         {
             case "ticket" when Guid.TryParse(r.TargetId, out var instance) && names.Tickets.TryGetValue(instance, out var t):
-                return r with { TargetName = Readable(r.TargetName) ?? t.Number, Place = t.Workflow, PlaceType = "workflow" };
+            {
+                // A ticket is known by its title (the workflow's Request Title field, e.g. the project), else its number.
+                var label = t.Title ?? t.Number ?? Readable(r.TargetName);
+                return r with
+                {
+                    Title = label is null ? r.Title : TicketInTitle().Replace(r.Title, label, 1),
+                    TargetName = label, Place = t.Workflow, PlaceType = "workflow",
+                };
+            }
             case "role_permission" or "role_action" or "role_menu":
                 return r with { TargetName = Ref("RoleId") ?? r.TargetName, Place = Ref("MenuId"), PlaceType = Ref("MenuId") is null ? null : "menu" };
             case "user_role":
@@ -131,6 +150,17 @@ public sealed partial class AuditNameResolver(ILogger<AuditNameResolver> logger)
             r = r with { Place = wf, PlaceType = "workflow" };
         return r;
     }
+
+    /// <summary>Who or what a change was about goes in its title: "User Role updated: UAT Tester".</summary>
+    private static AuditEventRow WithSubject(AuditEventRow r) =>
+        r.TargetType is null or "ticket" || Readable(r.TargetName) is not { } name
+        || r.Title.Contains(name, StringComparison.OrdinalIgnoreCase)
+            ? r
+            : r with { Title = $"{r.Title}: {name}" };
+
+    /// <summary>How agents name a ticket in a title: "ticket 3ca3…", "ticket QT-2026-00318" or "a ticket".</summary>
+    [GeneratedRegex(@"\b(?:a ticket|ticket (?=\S*\d)\S+)", RegexOptions.IgnoreCase)]
+    private static partial Regex TicketInTitle();
 
     private static string? Readable(string? v) =>
         string.IsNullOrWhiteSpace(v) || Guid.TryParse(v, out _) ? null : v.Trim();
@@ -152,9 +182,68 @@ public sealed partial class AuditNameResolver(ILogger<AuditNameResolver> logger)
     private sealed class Names
     {
         public Dictionary<Guid, string> ById { get; } = [];
-        public Dictionary<Guid, (string? Number, string Workflow, Guid WorkflowId)> Tickets { get; } = [];
-        public string? Name(Guid id) => Tickets.TryGetValue(id, out var t) ? t.Number ?? t.Workflow : ById.GetValueOrDefault(id);
+        public Dictionary<Guid, (string? Number, string Workflow, Guid WorkflowId, string? Title)> Tickets { get; } = [];
+        public string? Name(Guid id) => Tickets.TryGetValue(id, out var t) ? t.Title ?? t.Number ?? t.Workflow : ById.GetValueOrDefault(id);
     }
+
+    /// <summary>
+    /// Each ticket's title, as the Requests page shows it: the value of the workflow's Request Title field(s)
+    /// (settings.general.requestTitleFields / requestTitleField, first value or joined). Cached a few minutes.
+    /// </summary>
+    private async Task AddTitlesAsync(AuditLogSource source, Names names, IReadOnlyList<Guid> instances, CancellationToken ct)
+    {
+        foreach (var instance in instances)
+        {
+            if (!names.Tickets.TryGetValue(instance, out var t))
+                continue;
+            var title = await cache.GetOrCreateAsync($"audit-ticket-title:{source.TenantId:N}:{instance:N}", async e =>
+            {
+                e.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5);
+                try
+                {
+                    var (fields, join) = await TitleFieldsAsync(source, t.WorkflowId, ct);
+                    if (fields.Count == 0
+                        || await mailbox.TryGetProcessFormIdentityAsync(t.WorkflowId, instance, ct) is not { } identity
+                        || string.IsNullOrWhiteSpace(identity.FormId) || identity.FormEntryId is not { } entry || entry == Guid.Empty)
+                        return null;
+                    var values = await WorkflowFormFieldValues.ResolveAsync(formData, identity.FormId!, entry, null, null, null, ct);
+                    var filled = fields.Select(f => values.TryGetValue(f, out var v) ? v?.Trim() : null)
+                        .Where(v => !string.IsNullOrEmpty(v)).ToList();
+                    return filled.Count == 0 ? null : join ? string.Join(" - ", filled) : filled[0];
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogDebug(ex, "Audit & Logs: no title for ticket {InstanceId}; the request number is shown.", instance);
+                    return null;
+                }
+            });
+            if (!string.IsNullOrWhiteSpace(title))
+                names.Tickets[instance] = t with { Title = title.Length > 120 ? title[..120] + "…" : title };
+        }
+    }
+
+    private async Task<(List<string> Fields, bool Join)> TitleFieldsAsync(AuditLogSource source, Guid workflowId, CancellationToken ct) =>
+        await cache.GetOrCreateAsync($"audit-title-fields:{source.TenantId:N}:{workflowId:N}", async e =>
+        {
+            e.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10);
+            var raw = await workflowJson.GetWorkflowJsonAsync(workflowId, ct);
+            if (string.IsNullOrWhiteSpace(raw))
+                return ([], false);
+            using var doc = JsonDocument.Parse(raw);
+            if (!doc.RootElement.TryGetProperty("settings", out var settings) || settings.ValueKind != JsonValueKind.Object
+                || !settings.TryGetProperty("general", out var general) || general.ValueKind != JsonValueKind.Object)
+                return ([], false);
+            var fields = new List<string>();
+            if (general.TryGetProperty("requestTitleFields", out var list) && list.ValueKind == JsonValueKind.Array)
+                fields.AddRange(list.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.String)
+                    .Select(v => v.GetString()!.Trim()).Where(v => v.Length > 0).Distinct());
+            if (fields.Count == 0 && general.TryGetProperty("requestTitleField", out var one) && one.ValueKind == JsonValueKind.String
+                && one.GetString()?.Trim() is { Length: > 0 } single)
+                fields.Add(single);
+            var join = general.TryGetProperty("requestTitleMode", out var mode) && mode.ValueKind == JsonValueKind.String
+                && mode.GetString() == "JOIN";
+            return (fields, join);
+        });
 
     /// <summary>Null when the tenant database could not be read.</summary>
     private async Task<Names?> LookupAsync(AuditLogSource source, HashSet<Guid> ids, CancellationToken ct)
@@ -220,7 +309,7 @@ public sealed partial class AuditNameResolver(ILogger<AuditNameResolver> logger)
                     }
                 }
                 foreach (var t in group)
-                    names.Tickets[t.Instance] = (numbers.GetValueOrDefault(t.Instance), t.Name, t.Workflow);
+                    names.Tickets[t.Instance] = (numbers.GetValueOrDefault(t.Instance), t.Name, t.Workflow, null);
             }
             return names;
         }

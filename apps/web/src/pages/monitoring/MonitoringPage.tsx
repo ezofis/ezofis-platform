@@ -28,8 +28,8 @@ import {
   eventTitle,
   eventTone,
   formatDuration,
-  targetLabel,
 } from '@/pages/settings/components/audit-logs/auditLabels'
+import AuditPlace from '@/pages/settings/components/audit-logs/AuditPlace'
 import SettingsPageHeader from '@/pages/settings/components/SettingsPageHeader'
 import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
@@ -510,7 +510,12 @@ function Failures({
             <Table>
               <thead>
                 <tr>
-                  {[t`Time`, t`Agent`, t`On`, t`What happened`].map((h) => (
+                  {[
+                    t`Time`,
+                    t`Agent`,
+                    t`Workflow / Folder`,
+                    t`What happened`,
+                  ].map((h) => (
                     <Th key={h}>{h}</Th>
                   ))}
                 </tr>
@@ -527,14 +532,7 @@ function Failures({
                     </td>
                     <td className='whitespace-nowrap'>{e.agent ?? '-'}</td>
                     <td className='max-w-[180px]'>
-                      <span className='block truncate'>
-                        {targetLabel(e) ?? '-'}
-                      </span>
-                      {e.place ? (
-                        <span className='block truncate text-12 text-gray-9'>
-                          {e.place}
-                        </span>
-                      ) : null}
+                      <AuditPlace event={e} />
                     </td>
                     <td className='max-w-[360px]'>
                       <div className='flex items-center gap-2'>

@@ -102,3 +102,14 @@ export function readable(value: string | null | undefined) {
 export function targetLabel(e: Pick<AuditEventRow, 'targetId' | 'targetName'>) {
   return readable(e.targetName) ?? readable(e.targetId)
 }
+
+const PLACE_ICONS: Record<string, string> = {
+  folder: 'lucide:folder',
+  workflow: 'lucide:workflow',
+}
+
+/** The workflow or folder an entry happened in, with the sidebar's icon for it; null when neither. */
+export function auditPlace(e: Pick<AuditEventRow, 'place' | 'placeType'>) {
+  const icon = e.placeType ? PLACE_ICONS[e.placeType] : undefined
+  return icon && e.place ? { icon, name: e.place } : null
+}

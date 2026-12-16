@@ -19,6 +19,7 @@ import Table from '@/components/base/table/Table'
 import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
 import {
+  auditPlace,
   eventTitle,
   eventTone,
   formatDuration,
@@ -27,6 +28,7 @@ import {
   targetLabel,
   type Tone,
 } from './auditLabels'
+import AuditPlace from './AuditPlace'
 import { useCategoryLabels, useSeverityLabels } from './useAuditLabels'
 
 type Props = {
@@ -316,10 +318,14 @@ export default function AuditEventDialog({
                         t`Category`,
                         categoryLabels[row.category] ?? row.category,
                       ],
-                      [t`On`, target],
+                      [row.targetType === 'ticket' ? t`Ticket` : t`On`, target],
                       [
                         placeLabels[row.placeType ?? ''] ?? t`In`,
-                        row.place ?? undefined,
+                        auditPlace(row) ? (
+                          <AuditPlace event={row} key='p' />
+                        ) : (
+                          (row.place ?? undefined)
+                        ),
                       ],
                       [
                         t`Severity`,
@@ -360,10 +366,7 @@ export default function AuditEventDialog({
               />
             ) : null}
             {openTicket ? (
-              <Button
-                label={target ? t`Open ticket ${target}` : t`Open ticket`}
-                onClick={openTicket}
-              />
+              <Button label={t`Open ticket`} onClick={openTicket} />
             ) : null}
           </div>
         </div>
