@@ -120,12 +120,20 @@ public sealed class EventLogCopier(
         return allDone;
     }
 
+    /// <summary>
+    /// Not pooled: a pass visits every tenant database, and a pool would keep one connection open per tenant for minutes,
+    /// which fills a small server (53300).
+    /// </summary>
+    internal static string TenantCopyConnection(string tenantConnectionString) =>
+        new NpgsqlConnectionStringBuilder(SaaSApp.Catalog.TenantConnectionPool.WithoutPooling(tenantConnectionString))
+            { Enlist = false }.ConnectionString;
+
     /// <summary>Copies up to <paramref name="maxRows"/> rows of one tenant. Safe to run again (resumes).</summary>
     public async Task<EventLogCopyResult> CopyTenantAsync(Guid tenantId, string environment, string tenantConnectionString,
         string logConnectionString, CancellationToken ct, int maxRows = EventLogCopyService.RowsPerPass)
     {
         var env = string.Equals(environment, "sandbox", StringComparison.OrdinalIgnoreCase) ? "sandbox" : "app";
-        var tenantCs = new NpgsqlConnectionStringBuilder(tenantConnectionString) { Enlist = false }.ConnectionString;
+        var tenantCs = TenantCopyConnection(tenantConnectionString);
 
         await using var conn = new NpgsqlConnection(tenantCs);
         await conn.OpenAsync(ct);
@@ -138,7 +146,7 @@ public sealed class EventLogCopier(
             if (await done.ExecuteScalarAsync(ct) is true)
                 return new EventLogCopyResult(tenantId, 0, true);
 
-        await schema.ApplyAuditOutboxSchemaAsync(tenantConnectionString, ct);
+        await schema.ApplyAuditOutboxSchemaAsync(tenantCs, ct);
 
         // Start: the live period from the log database, and the older partitions it needs. The copy stops where live
         // copying began: the Event Log writer saves a row and its outbox row in one transaction, so every Event Log row
