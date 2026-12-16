@@ -206,13 +206,13 @@ describe('AuditLogs', () => {
       title: 'Repository deleted: Testing template folder',
     }
     api.getAuditEvent.mockResolvedValueOnce({
-      changes: [{ field: 'Name', new: null, old: 'Testing template folder' }],
+      changes: [{ field: 'Name', new: '', old: 'Testing template folder' }],
       context: null,
-      correlationId: null,
+      correlationId: 'corr-2',
       durationMs: null,
       event: {},
       httpMethod: null,
-      ipAddress: null,
+      ipAddress: '10.0.0.1',
       path: null,
       source: 'trigger',
       statusCode: null,
