@@ -23,6 +23,7 @@ import showToast from '@/components/base/toast/showToast'
 import CustomFilter from '@/components/common/CustomFilter'
 import FormStatusBadge from '@/components/common/FormStatusBadge'
 import NewBuilderMenu from '@/components/common/NewBuilderMenu'
+import ModuleTemplatesView from '@/components/common/templates/ModuleTemplatesView'
 import PushToAppMenuItem from '@/features/sandbox/PushToAppMenuItem'
 import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import {
@@ -649,122 +650,124 @@ const FormsPage = () => {
       />
 
       <div className='flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-muted/50 p-4'>
-        <CustomFilter
-          activeFilters={activeFilters}
-          customSearchComponent={<TableSearch table={table as any} />}
-          searchPlaceholder={t`Search forms...`}
-          searchQuery=''
-          actionButtons={[
-            {
-              color: 'gray',
-              disabled: isFetching,
-              icon: 'tabler:refresh',
-              id: 'refresh',
-              isIconButton: true,
-              tooltip: t`Refresh`,
-              variant: 'outline',
-              onClick: () => refetch(),
-            },
-          ]}
-          filters={[
-            {
-              id: 'name',
-              label: t`Name`,
-              options: nameOptions,
-              searchable: true,
-              searchPlaceholder: t`Search name...`,
-            },
-            {
-              id: 'status',
-              label: t`Status`,
-              options: [
-                { label: t`Published`, value: 'PUBLISHED' },
-                { label: t`Draft`, value: 'DRAFT' },
-              ],
-            },
-          ]}
-          moreFilters={[
-            {
-              id: 'createdBy',
-              label: t`Created By`,
-              options: createdByOptions,
-            },
-            {
-              id: 'modifiedBy',
-              label: t`Modified By`,
-              options: modifiedByOptions,
-            },
-            {
-              dataType: 'date',
-              id: 'createdAt',
-              label: t`Created Date`,
-            },
-            {
-              dataType: 'date',
-              id: 'modifiedAt',
-              label: t`Modified Date`,
-            },
-          ]}
-          showReset={
-            Object.keys(activeFilters).some((k) => activeFilters[k]) ||
-            !!searchState?.value
-          }
-          trailingActions={
-            <div className='flex items-center gap-2'>
-              <TableExport table={table as any} />
-              {viewOnly ? (
-                <IconButton
-                  ariaLabel={t`New Form`}
-                  color='primary'
-                  icon='lucide:plus'
-                  size='md'
-                  variant='solid'
-                  data-view-only
-                  disabled
-                />
-              ) : (
-                <NewBuilderMenu
-                  target={
-                    <IconButton
-                      ariaLabel={t`New Form`}
-                      color='primary'
-                      icon='lucide:plus'
-                      size='md'
-                      tooltip={t`New Form`}
-                      variant='solid'
-                    />
-                  }
-                  onAi={() => setShowAiBuilder(true)}
-                  onManual={() => openFormBuilder()}
-                />
-              )}
-            </div>
-          }
-          onFilterChange={(id, value) => {
-            setActiveFilters((prev) => ({ ...prev, [id]: value }))
-            setPage(1)
-          }}
-          onReset={() => {
-            setActiveFilters({})
-            setSearchState({ id: '', value: '' })
-            setPage(1)
-          }}
-          onSearchChange={() => {}}
-        />
-        <div className='mt-2 min-h-0 flex-1 overflow-hidden'>
-          <Table
-            isLoading={isPending}
-            isRefetching={isFetching || isRefetching}
-            page={page}
-            pageSize={pageSize}
-            table={table}
-            totalItems={totalItems}
-            onCreate={() => openFormBuilder()}
-            onPageChange={setPage}
-            onPageSizeChange={setPageSize}
-            onReload={refetch}
+        <ModuleTemplatesView module='forms'>
+          <CustomFilter
+            activeFilters={activeFilters}
+            customSearchComponent={<TableSearch table={table as any} />}
+            searchPlaceholder={t`Search forms...`}
+            searchQuery=''
+            actionButtons={[
+              {
+                color: 'gray',
+                disabled: isFetching,
+                icon: 'tabler:refresh',
+                id: 'refresh',
+                isIconButton: true,
+                tooltip: t`Refresh`,
+                variant: 'outline',
+                onClick: () => refetch(),
+              },
+            ]}
+            filters={[
+              {
+                id: 'name',
+                label: t`Name`,
+                options: nameOptions,
+                searchable: true,
+                searchPlaceholder: t`Search name...`,
+              },
+              {
+                id: 'status',
+                label: t`Status`,
+                options: [
+                  { label: t`Published`, value: 'PUBLISHED' },
+                  { label: t`Draft`, value: 'DRAFT' },
+                ],
+              },
+            ]}
+            moreFilters={[
+              {
+                id: 'createdBy',
+                label: t`Created By`,
+                options: createdByOptions,
+              },
+              {
+                id: 'modifiedBy',
+                label: t`Modified By`,
+                options: modifiedByOptions,
+              },
+              {
+                dataType: 'date',
+                id: 'createdAt',
+                label: t`Created Date`,
+              },
+              {
+                dataType: 'date',
+                id: 'modifiedAt',
+                label: t`Modified Date`,
+              },
+            ]}
+            showReset={
+              Object.keys(activeFilters).some((k) => activeFilters[k]) ||
+              !!searchState?.value
+            }
+            trailingActions={
+              <div className='flex items-center gap-2'>
+                <TableExport table={table as any} />
+                {viewOnly ? (
+                  <IconButton
+                    ariaLabel={t`New Form`}
+                    color='primary'
+                    icon='lucide:plus'
+                    size='md'
+                    variant='solid'
+                    data-view-only
+                    disabled
+                  />
+                ) : (
+                  <NewBuilderMenu
+                    target={
+                      <IconButton
+                        ariaLabel={t`New Form`}
+                        color='primary'
+                        icon='lucide:plus'
+                        size='md'
+                        tooltip={t`New Form`}
+                        variant='solid'
+                      />
+                    }
+                    onAi={() => setShowAiBuilder(true)}
+                    onManual={() => openFormBuilder()}
+                  />
+                )}
+              </div>
+            }
+            onFilterChange={(id, value) => {
+              setActiveFilters((prev) => ({ ...prev, [id]: value }))
+              setPage(1)
+            }}
+            onReset={() => {
+              setActiveFilters({})
+              setSearchState({ id: '', value: '' })
+              setPage(1)
+            }}
+            onSearchChange={() => {}}
           />
-        </div>
+          <div className='mt-2 min-h-0 flex-1 overflow-hidden'>
+            <Table
+              isLoading={isPending}
+              isRefetching={isFetching || isRefetching}
+              page={page}
+              pageSize={pageSize}
+              table={table}
+              totalItems={totalItems}
+              onCreate={() => openFormBuilder()}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+              onReload={refetch}
+            />
+          </div>
+        </ModuleTemplatesView>
       </div>
 
       <SlaUsageDialog

@@ -24,6 +24,7 @@ public sealed class StaffController : ControllerBase
         new StaffSection("license", "License Center", "Customers, entities and deployments; generate signed license keys; approvals and key history"),
         new StaffSection("agent-releases", "Agent releases", "Release an agent built and tested in the EZOFIS tenant to every client; preview, results per client, status and roll-back"),
         new StaffSection("delete-tenants", "Delete tenants", "Delete the tenants an owner email owns, with their paired App or Sandbox, databases and files"),
+        new StaffSection("templates", "Templates", "Make and edit the system templates every tenant sees in Workflows, Agents, Folders, Forms and Tables"),
     };
 
     [HttpGet("me")]

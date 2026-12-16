@@ -504,3 +504,41 @@ routes:
   - route: GET /api/chat-forms/conversations/{conversationId}
     include: false
     reason: A person chatting to fill a request form in the web app; assistants start requests with request_start
+  # Templates/TemplatesController
+  - route: GET /api/templates/{module}
+    include: false
+    reason: The system template gallery of the web app; assistants create workflows, forms, tables and folders with their own tools
+  - route: POST /api/templates/{module}/{id}/use
+    include: false
+    reason: Makes a copy of a system template from the web app's template gallery; assistants create items with their own tools
+  # Admin/StaffTemplatesController
+  - route: GET /api/admin/templates
+    include: false
+    reason: EZOFIS staff console only; customers' assistants never edit the system templates
+  - route: PUT /api/admin/templates/{module}/{key}
+    include: false
+    reason: EZOFIS staff console only; customers' assistants never edit the system templates
+  - route: POST /api/admin/templates/{module}/{key}/capture
+    include: false
+    reason: EZOFIS staff console only; customers' assistants never edit the system templates
+  - route: DELETE /api/admin/templates/{module}/{key}
+    include: false
+    reason: EZOFIS staff console only; customers' assistants never edit the system templates
+  - route: PUT /api/admin/templates/{module}/{key}/definition
+    include: false
+    reason: EZOFIS staff console only; customers' assistants never edit the system templates
+  - route: DELETE /api/admin/templates/{module}/{key}/definition
+    include: false
+    reason: EZOFIS staff console only; customers' assistants never edit the system templates
+  - route: GET /api/admin/templates/{module}/{key}/definition
+    include: false
+    reason: EZOFIS staff console only; customers' assistants never edit the system templates
+  - route: GET /api/admin/templates/{module}/item-json/{itemId}
+    include: false
+    reason: EZOFIS staff console only; customers' assistants never edit the system templates
+  - route: GET /api/templates/workflows/{id}/agents
+    include: false
+    reason: Used by the web app when a customer copies a workflow template; not an assistant action
+  - route: GET /api/templates/agents/{id}/definition
+    include: false
+    reason: Used by the web app when a customer copies an agent template; not an assistant action

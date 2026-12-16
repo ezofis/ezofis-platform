@@ -1,6 +1,7 @@
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { AnimatePresence } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Option } from '@/types/option'
@@ -31,6 +32,9 @@ import SortableItem from '@/components/base/sortable/SortableItem'
 import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn } from '@/components/common/animations'
 import FileUpload from '@/components/common/file-upload/FIleUpload'
+import useTemplateStudioStore, {
+  editorLocation,
+} from '@/pages/staff/templates/useTemplateStudioStore'
 import cn from '@/utils/cn'
 import type { TableDraft } from './tableChat'
 import SettingsWizardLayout, {
@@ -247,6 +251,10 @@ export default function TableWizard({
     }
   }
 
+  const navigate = useNavigate()
+  const templateDraft = useTemplateStudioStore((state) => state.draft)
+  const makingTemplate = !tableId && templateDraft?.module === 'tables'
+
   const handleSave = async () => {
     if (!checkSteps(DETAILS_STEP, COLUMNS_STEP)) return
     setShowErrors(false)
@@ -262,6 +270,15 @@ export default function TableWizard({
         name: name.trim(),
         // A table filled from an uploaded file keeps its rows by hand (no sync).
         source: useUpload ? emptySource() : source,
+      }
+      // Making a template (Staff console): nothing is created, the columns go back to the template page.
+      if (makingTemplate && templateDraft) {
+        useTemplateStudioStore.getState().setPending({
+          json: { columns: body.columns },
+          sourceId: 'table-builder',
+        })
+        void navigate(editorLocation(templateDraft) as never)
+        return
       }
       const saved = tableId
         ? await updateDataTable(tableId, body)
@@ -427,11 +444,17 @@ export default function TableWizard({
       isNewItem={!isEdit}
       isSaving={isSaving}
       moduleTitle={msg`Tables`}
-      saveLabel={isEdit ? t`Save changes` : t`Create table`}
       startsUnsaved={Boolean(initial?.name || initial?.columns.length)}
       steps={steps}
       unsavedValue={{ access, columns, description, name, source }}
       unsavedValueReady={!isEdit || Boolean(tableQuery.data)}
+      saveLabel={
+        makingTemplate
+          ? t`Save template`
+          : isEdit
+            ? t`Save changes`
+            : t`Create table`
+      }
       setupTitle={isEdit ? msg`Edit Table` : msg`New Table`}
       onBack={() => setActiveStep((step) => Math.max(step - 1, 0))}
       onBackToSettings={onBackToSettings}

@@ -359,11 +359,12 @@ export const deleteAgent = async (slug: string): Promise<void> => {
 /** The newest version's definition as YAML for download (`GET agents/{slug}/definition`, action `export`). */
 export const exportAgentDefinition = async (
   slug: string,
+  format: 'json' | 'yaml' = 'yaml',
 ): Promise<{ content: string; filename: string }> => {
   const { data } = await axiosV6({
     headers: tenantHeaders(),
     method: 'GET',
-    params: { format: 'yaml' },
+    params: { format },
     url: `${BASE}/agents/${encodeURIComponent(slug)}/definition`,
   })
   const d = (data ?? {}) as Raw

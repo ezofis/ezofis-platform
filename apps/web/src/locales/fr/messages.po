@@ -32862,3 +32862,555 @@ msgstr ""
 #: src/constants/pageGuides.ts
 msgid "Describe the table in plain words, such as what it tracks and the columns it needs, or pick a sample prompt. You can also attach a file or connect a source. AI drafts the table, which you can edit before saving."
 msgstr ""
+
+#: src/components/common/templates
+msgid "Adding extraction fields"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Adding starter rows"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Adding test cases"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Adding the columns"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Adding the fields"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Adding the steps"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Applying retention rules"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Applying validation rules"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Building"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Configuring auto-indexing"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Create copy"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Creating the agent"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Creating the folder hierarchy"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Creating the form"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Creating the table"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Creating the workflow"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Go to My Agents"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Go to My Folders"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Go to My Forms"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Go to My Tables"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Go to My Workflows"
+msgstr ""
+
+#: src/components/common/templates
+msgid "How it works"
+msgstr ""
+
+#: src/components/common/templates
+msgid "If you already have an item with the same name, it is linked instead of copied again."
+msgstr ""
+
+#: src/components/common/templates
+msgid "Includes"
+msgstr ""
+
+#: src/components/common/templates
+msgid "It is ready to use. Your copy is saved as a draft you can change."
+msgstr ""
+
+#: src/components/common/templates
+msgid "Linking agents and tables"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Linking the submissions table"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Name of your copy"
+msgstr ""
+
+#: src/components/common/templates
+msgid "New or linked"
+msgstr ""
+
+#: src/components/common/templates
+msgid "No templates match"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Open it"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Reading the template…"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Saving as draft"
+msgstr ""
+
+#: src/components/common/templates
+msgid "See what this sets up"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Setting guardrails"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Setting permissions"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Setting the key column"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Setting up approvals"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Settings applied for you"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Templates"
+msgstr ""
+
+#: src/components/common/templates
+msgid "This makes an editable copy of your own. The template stays as it is."
+msgstr ""
+
+#: src/components/common/templates
+msgid "Try a different search or category."
+msgstr ""
+
+#: src/components/common/templates
+msgid "Use this template?"
+msgstr ""
+
+#: src/components/common/templates
+msgid "We could not create your copy. Nothing was changed."
+msgstr ""
+
+#: src/components/common/templates
+msgid "What gets created"
+msgstr ""
+
+#: src/components/common/templates
+msgid "What you finish after creating it"
+msgstr ""
+
+#: src/components/common/templates
+msgid "You get your own copy to change. The template stays as it is, and you can delete the copy at any time."
+msgstr ""
+
+#: src/components/common/templates
+msgid "Your agent is ready"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Your copy is ready."
+msgstr ""
+
+#: src/components/common/templates
+msgid "Your folder is ready"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Your form is ready"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Your table is ready"
+msgstr ""
+
+#: src/components/common/templates
+msgid "Your workflow is ready"
+msgstr ""
+
+#: src/components/common/templates
+msgid "items created"
+msgstr ""
+
+#: src/components/common/templates
+msgid "settings applied"
+msgstr ""
+
+#: src/components/common/templates
+msgid "steps done in"
+msgstr ""
+
+#: src/components/common/templates
+msgid "steps to finish"
+msgstr ""
+
+#: src/components/common/templates
+msgid "tap a step to see its details"
+msgstr ""
+
+#: src/components/common/templates
+msgid "template"
+msgstr ""
+
+msgid "Could not delete the template"
+msgstr ""
+
+msgid "Could not save the template"
+msgstr ""
+
+msgid "Template card saved."
+msgstr ""
+
+msgid "The templates every customer sees in the Templates tab of each module."
+msgstr ""
+
+msgid "Module"
+msgstr ""
+
+msgid "Create template"
+msgstr ""
+
+msgid "New {module} template"
+msgstr ""
+
+msgid "Edit {draftTitle}"
+msgstr ""
+
+msgid "Title"
+msgstr ""
+
+msgid "Icon"
+msgstr ""
+
+msgid "Steps or structure shown on the card"
+msgstr ""
+
+msgid "Tags (comma separated)"
+msgstr ""
+
+msgid "Badge"
+msgstr ""
+
+msgid "Show to customers"
+msgstr ""
+
+msgid "Save card and open builder"
+msgstr ""
+
+msgid "Save card only"
+msgstr ""
+
+msgid "The design for this module cannot be saved here yet; customers get an empty copy."
+msgstr ""
+
+msgid "No templates yet."
+msgstr ""
+
+msgid "Design saved"
+msgstr ""
+
+msgid "Card only"
+msgstr ""
+
+msgid "Delete this template for every customer?"
+msgstr ""
+
+msgid "Template saved."
+msgstr ""
+
+msgid "The template was not saved. Save it in the builder and try again."
+msgstr ""
+
+msgid "Making template: {title}"
+msgstr ""
+
+msgid "Built and saved? Save it as the template."
+msgstr ""
+
+msgid "Build it, save it in the builder, then save it as the template."
+msgstr ""
+
+msgid "Save as template"
+msgstr ""
+
+msgid "Save template"
+msgstr ""
+
+msgid "The template was not saved. Try again."
+msgstr ""
+
+msgid "Type and press Enter"
+msgstr ""
+
+msgid "Remove {chip}"
+msgstr ""
+
+msgid "Edit template"
+msgstr ""
+
+msgid "Customers see this card in the Templates tab."
+msgstr ""
+
+msgid "Card"
+msgstr ""
+
+msgid "Used internally. Letters, numbers and dashes. It cannot be changed later."
+msgstr ""
+
+msgid "Finance"
+msgstr ""
+
+msgid "Shown on the card"
+msgstr ""
+
+msgid "Add step"
+msgstr ""
+
+msgid "Shown on the card one after another, in this order."
+msgstr ""
+
+msgid "Folder structure"
+msgstr ""
+
+msgid "Flow steps"
+msgstr ""
+
+msgid "What the template includes, for example an agent, a form or a table."
+msgstr ""
+
+msgid "12 test cases"
+msgstr ""
+
+msgid "9 fields"
+msgstr ""
+
+msgid "Save and open builder"
+msgstr ""
+
+msgid "Search templates"
+msgstr ""
+
+msgid "Create the first one with the button above."
+msgstr ""
+
+msgid "On the card"
+msgstr ""
+
+msgid "Design"
+msgstr ""
+
+msgid "Visible"
+msgstr ""
+
+msgid "This removes the template for every customer. Copies customers already made are not affected."
+msgstr ""
+
+msgid "Delete this template?"
+msgstr ""
+
+msgid "Title, description and category"
+msgstr ""
+
+msgid "Template details"
+msgstr ""
+
+msgid "What customers see on the card"
+msgstr ""
+
+msgid "Who can see it and how to design it"
+msgstr ""
+
+msgid "Back to templates"
+msgstr ""
+
+msgid "Purchase Request"
+msgstr ""
+
+msgid "Used internally. It cannot be changed later."
+msgstr ""
+
+msgid "What the template does, in one or two sentences"
+msgstr ""
+
+msgid "Hidden templates stay here but are not in the customers' gallery."
+msgstr ""
+
+msgid "Save and open builder saves the card, then opens the workflow builder. Build the workflow, then click Save template in its header: its design becomes what customers get when they use this template."
+msgstr ""
+
+msgid "Saved design removed."
+msgstr ""
+
+msgid "Build one in the module first, then choose it here. The template keeps its own copy of the design, so you can delete that item afterwards. Without a design, customers get an empty copy."
+msgstr ""
+
+msgid "Take the design from"
+msgstr ""
+
+msgid "Choose one (optional)"
+msgstr ""
+
+msgid "A design is already saved. Choosing an item replaces it."
+msgstr ""
+
+msgid "Remove design"
+msgstr ""
+
+msgid "What do you want to make?"
+msgstr ""
+
+msgid "Could not load the list."
+msgstr ""
+
+msgid "Build new in a new tab"
+msgstr ""
+
+msgid "Choose one you already built, or build a new one: it opens in a new tab. Come back here and it appears in the list. The template keeps its own copy of the design, so you can delete that item afterwards. Without a design, customers get an empty copy."
+msgstr ""
+
+msgid "Build new"
+msgstr ""
+
+msgid "Making template: {0}"
+msgstr ""
+
+msgid "Save what you built first, then click Save template."
+msgstr ""
+
+msgid "Could not save the template. Try again."
+msgstr ""
+
+msgid "Choose one you already built, or click Build new to open the builder. Build and save it there, then click Save template in the top bar: its design becomes the template's design and the item you built is removed. Without a design, customers get an empty copy."
+msgstr ""
+
+msgid "Design JSON"
+msgstr ""
+
+msgid "Stored with the template when you click Save."
+msgstr ""
+
+msgid "Could not read the design."
+msgstr ""
+
+msgid "Could not read the design. Try again."
+msgstr ""
+
+msgid "Click Save and open builder, build the workflow, then click Save template in its header. The design comes back here, is shown below, and is stored when you click Save."
+msgstr ""
+
+msgid "Choose one you already built, or click Save and open builder, build it there and click Save template. The design is shown below; it is stored when you click Save. Without a design, customers get an empty copy."
+msgstr ""
+
+msgid "Add at least one field to your form first."
+msgstr ""
+
+msgid "What customers get when they use this template. Without a design they get an empty copy."
+msgstr ""
+
+msgid "Design ready"
+msgstr ""
+
+msgid "It is stored with the template when you click Save."
+msgstr ""
+
+msgid "Hide JSON"
+msgstr ""
+
+msgid "View JSON"
+msgstr ""
+
+msgid "Rebuild"
+msgstr ""
+
+msgid "Build a new one"
+msgstr ""
+
+msgid "Opens the builder. Build it, then click Save template there: the design comes back here."
+msgstr ""
+
+msgid "Open builder"
+msgstr ""
+
+msgid "Use one you already built"
+msgstr ""
+
+msgid "Pick an existing item. Its design is copied; the item is not changed."
+msgstr ""
+
+msgid "A design is already saved for this template."
+msgstr ""
+
+msgid "Remove saved design"
+msgstr ""
+
+msgid "Could not open the saved design. Opening a blank builder."
+msgstr ""
+
+msgid "Add at least one step before saving the template."
+msgstr ""
+
+msgid "The design could not be read. Try again."
+msgstr ""
+
+#: src/components/common/templates/BuildingDialog.tsx
+msgid "It is ready to use. Your copy is yours to change."
+msgstr ""
+
+#: src/pages/staff/templates/TemplateEditorPage.tsx
+msgid "Exactly what is stored with the template."
+msgstr ""
+
+#: src/pages/staff/templates/TemplateEditorPage.tsx
+msgid "Show"
+msgstr ""
+
+#: src/pages/staff/templates/TemplateEditorPage.tsx
+msgid "JSON copied"
+msgstr ""

@@ -16,6 +16,7 @@ import workflowsApiV6, {
 import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
 import PageEmptyState from '@/components/common/PageEmptyState'
+import ModuleTemplatesView from '@/components/common/templates/ModuleTemplatesView'
 import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
 import { queryClient } from '@/lib/tanstack-query/queryClient'
@@ -2225,19 +2226,24 @@ const RequestsPage = () => {
                 selectedItem ? 'hidden' : 'flex min-h-0 flex-1 flex-col'
               }
             >
-              <AllWorkflowsInbox
-                redirectWhenEmpty={!allWorkflowsChosen}
-                switcherWorkflows={allWorkflow || []}
-                workflows={(allWorkflow || []).filter(
-                  (opt) => String(opt.id).toLowerCase() !== 'procurement',
-                )}
-                onNewRequest={(opt) => {
-                  setPendingNewWorkflowId(String(opt.id))
-                  selectWorkflowFromSwitcher(opt)
-                }}
-                onOpenRequest={openFromAllWorkflows}
-                onOpenWorkflow={(opt) => selectWorkflowFromSwitcher(opt)}
-              />
+              <ModuleTemplatesView
+                disabled={Boolean(selectedItem)}
+                module='workflows'
+              >
+                <AllWorkflowsInbox
+                  redirectWhenEmpty={!allWorkflowsChosen}
+                  switcherWorkflows={allWorkflow || []}
+                  workflows={(allWorkflow || []).filter(
+                    (opt) => String(opt.id).toLowerCase() !== 'procurement',
+                  )}
+                  onNewRequest={(opt) => {
+                    setPendingNewWorkflowId(String(opt.id))
+                    selectWorkflowFromSwitcher(opt)
+                  }}
+                  onOpenRequest={openFromAllWorkflows}
+                  onOpenWorkflow={(opt) => selectWorkflowFromSwitcher(opt)}
+                />
+              </ModuleTemplatesView>
             </div>
           ) : null}
           {!selectedItem && !showAllWorkflows && (
