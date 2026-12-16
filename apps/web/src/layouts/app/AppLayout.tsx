@@ -90,8 +90,8 @@ const AppLayout = ({ children }: Props) => {
     // Mount-only (browser refresh). Sign-in already calls userSession before entering the app.
   }, [])
 
-  // Sandbox, and an App without a sandbox: a pending first-run setup starts the Accounts Payable wizard and keeps the
-  // user on '/'. The DMS choice is started by SandboxOverlays. An App with a sandbox asks with a popup instead.
+  // An App without a sandbox: a pending first-run setup starts the Accounts Payable wizard and keeps the user on '/'.
+  // The DMS choice is started by SandboxOverlays. The Sandbox and an App with a sandbox ask with a popup instead.
   // Once per workspace load, so leaving the wizard keeps working as before.
   const setupMode = useSandboxStore((s) => setupModeOf(s.status))
   const chosenSetup = useSandboxStore((s) => s.status?.chosenSetup)
