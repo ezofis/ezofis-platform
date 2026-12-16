@@ -21,6 +21,8 @@ import Button from '@/components/base/button/Button'
 import EmptyState from '@/components/base/EmptyState'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import Table from '@/components/base/table/Table'
+import Tab from '@/components/base/tabs/Tab'
+import Tabs from '@/components/base/tabs/Tabs'
 import AuditEventDialog from '@/pages/settings/components/audit-logs/AuditEventDialog'
 import {
   eventTitle,
@@ -143,31 +145,18 @@ export function Monitoring({ status }: { status: AuditStatus }) {
   const words = rangeText[range]
   const { lower: period, name: periodName, prev } = words
 
-  const menu: Array<{
-    group: string
-    items: Array<{ icon: string; id: MonitoringSection; label: string }>
+  const sections: Array<{
+    icon: string
+    id: MonitoringSection
+    label: string
   }> = [
-    {
-      group: t`Monitoring`,
-      items: [
-        { icon: 'lucide:house', id: 'overview', label: t`Overview` },
-        { icon: 'lucide:cpu', id: 'agents', label: t`AI agents` },
-        { icon: 'lucide:circle-x', id: 'failures', label: t`Failures` },
-        { icon: 'lucide:gauge', id: 'performance', label: t`Performance` },
-        { icon: 'lucide:plug', id: 'systems', label: t`Connected systems` },
-      ],
-    },
-    {
-      group: t`Security`,
-      items: [
-        {
-          icon: 'lucide:shield',
-          id: 'activity',
-          label: t`Sign-ins & activity`,
-        },
-        { icon: 'lucide:bell', id: 'alerts', label: t`Alerts` },
-      ],
-    },
+    { icon: 'lucide:layout-dashboard', id: 'overview', label: t`Overview` },
+    { icon: 'lucide:sparkles', id: 'agents', label: t`AI agents` },
+    { icon: 'lucide:circle-x', id: 'failures', label: t`Failures` },
+    { icon: 'lucide:gauge', id: 'performance', label: t`Performance` },
+    { icon: 'lucide:plug', id: 'systems', label: t`Connected systems` },
+    { icon: 'lucide:log-in', id: 'activity', label: t`Sign-ins & activity` },
+    { icon: 'lucide:bell', id: 'alerts', label: t`Alerts` },
   ]
 
   const goTo = (id: MonitoringSection) => {
@@ -335,48 +324,19 @@ export function Monitoring({ status }: { status: AuditStatus }) {
         ) : null}
       </div>
 
-      <div className='flex min-h-0 flex-1'>
-        {/* Section menu */}
-        <nav
-          aria-label={t`Sections`}
-          className='hidden w-52 shrink-0 overflow-y-auto border-r border-gray-3 bg-surface px-2 py-3 lg:block'
+      {/* Sections: the page's old tab row; a tab jumps to its section and follows the scroll. */}
+      <div className='bg-surface px-4'>
+        <Tabs
+          value={section}
+          onChange={(v) => v && goTo(v as MonitoringSection)}
         >
-          {menu.map((g) => (
-            <div key={g.group}>
-              <div className='mx-2 mt-2.5 mb-1.5 text-11 font-semibold tracking-[0.12em] text-primary-9 uppercase'>
-                {g.group}
-              </div>
-              {g.items.map((i) => (
-                <button
-                  aria-current={section === i.id ? 'true' : undefined}
-                  key={i.id}
-                  type='button'
-                  className={cn(
-                    'flex w-full items-center gap-2 rounded-lg px-2 py-[7px] text-left text-13 font-medium text-gray-12 hover:bg-gray-2',
-                    section === i.id &&
-                      'bg-primary-3 text-primary-11 hover:bg-primary-3',
-                  )}
-                  onClick={() => goTo(i.id)}
-                >
-                  <Icon
-                    icon={i.icon}
-                    width={15}
-                    className={
-                      section === i.id ? 'text-primary-11' : 'text-gray-9'
-                    }
-                  />
-                  {i.label}
-                  {i.id === 'alerts' && (data?.openAlerts ?? 0) > 0 ? (
-                    <span className='ml-auto rounded-full bg-red-3 px-[7px] text-11 font-semibold text-red-11'>
-                      {data?.openAlerts}
-                    </span>
-                  ) : null}
-                </button>
-              ))}
-            </div>
+          {sections.map((x) => (
+            <Tab icon={x.icon} key={x.id} label={x.label} value={x.id} />
           ))}
-        </nav>
+        </Tabs>
+      </div>
 
+      <div className='flex min-h-0 flex-1'>
         <div
           className='min-w-0 flex-1 overflow-y-auto bg-gray-2 p-4'
           ref={scroller}
