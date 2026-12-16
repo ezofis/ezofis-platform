@@ -526,8 +526,15 @@ function Failures({
                       {formatDatetime(e.createdAt, 'datetime')}
                     </td>
                     <td className='whitespace-nowrap'>{e.agent ?? '-'}</td>
-                    <td className='max-w-[180px] truncate'>
-                      {targetLabel(e) ?? '-'}
+                    <td className='max-w-[180px]'>
+                      <span className='block truncate'>
+                        {targetLabel(e) ?? '-'}
+                      </span>
+                      {e.place ? (
+                        <span className='block truncate text-12 text-gray-9'>
+                          {e.place}
+                        </span>
+                      ) : null}
                     </td>
                     <td className='max-w-[360px]'>
                       <div className='flex items-center gap-2'>

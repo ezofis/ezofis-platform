@@ -92,6 +92,13 @@ export default function AuditEventDialog({
   const total = events.length
   const recordedAt = formatDatetime(row.createdAt, 'DD-MMM-YYYY hh:mm A')
   const doneBy = row.actorName || row.actorEmail || row.agent || t`System`
+  const placeLabels: Record<string, string> = {
+    folder: t`Folder`,
+    group: t`Group`,
+    menu: t`Menu`,
+    role: t`Role`,
+    workflow: t`Workflow`,
+  }
 
   const openTicket = ticket
     ? () => {
@@ -311,6 +318,10 @@ export default function AuditEventDialog({
                       ],
                       [t`On`, target],
                       [
+                        placeLabels[row.placeType ?? ''] ?? t`In`,
+                        row.place ?? undefined,
+                      ],
+                      [
                         t`Severity`,
                         <Badge
                           color={SEVERITY_BADGE[row.severity] ?? 'gray'}
@@ -318,10 +329,17 @@ export default function AuditEventDialog({
                           label={severityLabels[row.severity] ?? row.severity}
                         />,
                       ],
-                      [t`IP address`, detail.data?.ipAddress ?? undefined],
                     ]}
                   />
                 </Card>
+
+                {detail.data?.ipAddress ? (
+                  <Card title={t`Where from`}>
+                    <KeyValues
+                      rows={[[t`IP address`, detail.data.ipAddress]]}
+                    />
+                  </Card>
+                ) : null}
               </div>
             </div>
           )}
@@ -431,7 +449,7 @@ function Card({
   title?: string
 }) {
   return (
-    <div className='rounded-xl border border-gray-3 bg-white p-5'>
+    <div className='rounded-xl border border-gray-3 bg-surface p-5'>
       {title ? (
         <h4 className='mb-3 text-15 font-semibold text-gray-13'>{title}</h4>
       ) : null}

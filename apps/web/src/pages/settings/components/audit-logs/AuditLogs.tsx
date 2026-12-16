@@ -480,6 +480,11 @@ export default function AuditLogs({ status, onBack }: Props) {
                             >
                               {targetLabel(e) ?? '-'}
                             </span>
+                            {e.place ? (
+                              <span className='block truncate text-12 text-gray-9'>
+                                {e.place}
+                              </span>
+                            ) : null}
                           </td>
                           <td>
                             <ResultChip result={e.result} tone={eventTone(e)} />

@@ -74,7 +74,16 @@ BEGIN
         'target_id',      coalesce(row_now ->> 'Id', row_now ->> 'id'),
         'target_name',    tname,
         'table',          TG_TABLE_SCHEMA || '.' || TG_TABLE_NAME,
-        'changes',        changes));
+        'changes',        changes,
+        -- Who/what the row links to, even when that did not change (a role change keeps the user's id),
+        -- so Audit & Logs can name them: "UAT Tester: TenantUser -> FTL User".
+        'context',        nullif(jsonb_strip_nulls(jsonb_build_object(
+                              'RoleId',       row_now ->> 'RoleId',
+                              'UserId',       row_now ->> 'UserId',
+                              'GroupId',      row_now ->> 'GroupId',
+                              'WorkflowId',   row_now ->> 'WorkflowId',
+                              'RepositoryId', row_now ->> 'RepositoryId',
+                              'MenuId',       row_now ->> 'MenuId')), '{}'::jsonb)));
     RETURN NULL;
 END $$;
 

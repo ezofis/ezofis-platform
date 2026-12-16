@@ -140,6 +140,7 @@ builder.Services.AddSingleton<SaaSApp.Api.Services.AuditLog.IAuditLogArchiveStor
 builder.Services.AddScoped<SaaSApp.Api.Services.AuditLog.AuditLogNightlyJob>();
 // Settings › Audit & Logs reads the log database as ezofis_log_reader.
 builder.Services.AddScoped<SaaSApp.Api.Services.AuditLog.AuditLogReader>();
+builder.Services.AddScoped<SaaSApp.Api.Services.AuditLog.AuditNameResolver>();
 // Once: the old Event Log of the live period goes to the log database too (AuditLogDatabase:CopyOldEventLogs).
 builder.Services.AddScoped<SaaSApp.Api.Services.AuditLog.EventLogCopier>();
 builder.Services.AddHostedService<SaaSApp.Api.Services.AuditLog.EventLogCopyService>();
