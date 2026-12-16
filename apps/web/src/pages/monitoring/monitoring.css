@@ -1,0 +1,40 @@
+/* Live Monitoring motion (live view). Turned off when the system asks for less motion. */
+@keyframes mon-countdown {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.mon-countdown {
+  transform-origin: left;
+  animation: mon-countdown var(--mon-refresh, 30s) linear forwards;
+}
+
+@keyframes mon-value-in {
+  from {
+    opacity: 0.35;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.mon-value-in {
+  display: inline-block;
+  animation: mon-value-in 0.5s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mon-countdown,
+  .mon-value-in {
+    animation: none;
+  }
+  .mon-countdown {
+    transform: scaleX(1);
+  }
+}

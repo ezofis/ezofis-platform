@@ -15,6 +15,7 @@ import {
 import type { MonitoringRange } from '@/api/v6/monitoring'
 import cn from '@/utils/cn'
 import { COLORS, pointLabel } from './monitoringFormat'
+import { GLIDE, useChartMotion } from './monitoringMotion'
 
 /** Look of the charts in the Monitoring design: light grid, small grey axis text, card-like tooltip. */
 const TOOLTIP_STYLE = {
@@ -108,7 +109,7 @@ export function HBars({
           <span className='truncate pr-3 text-12 text-gray-12'>{i.label}</span>
           <span className='flex min-w-0 items-center gap-1.5'>
             <span
-              className='h-4 shrink-0 rounded-r'
+              className='h-4 shrink-0 rounded-r transition-[width] duration-700 ease-out motion-reduce:transition-none'
               style={{
                 backgroundColor: color,
                 width: `max(3px, calc((100% - 56px) * ${i.value / max}))`,
@@ -142,6 +143,7 @@ export function LinesChart({
   series: LineSeries[]
 }) {
   const last = data.length - 1
+  const motion = useChartMotion()
   return (
     <div className='w-full' style={{ height }}>
       <ResponsiveContainer height='100%' width='100%'>
@@ -164,10 +166,11 @@ export function LinesChart({
           />
           {series.map((s) => (
             <Line
+              {...GLIDE}
               activeDot={{ r: 4, stroke: 'var(--surface)', strokeWidth: 2 }}
               dataKey={s.key}
-              dot={false}
-              isAnimationActive={false}
+              dot={motion.pulse ? lastPointDot(last, s.color) : false}
+              isAnimationActive={motion.animate}
               key={s.key}
               name={s.label}
               stroke={s.color}
@@ -266,6 +269,7 @@ export function Sparkline({
   color?: string
   values: number[]
 }) {
+  const motion = useChartMotion()
   if (values.length < 2 || !values.some((v) => v > 0))
     return <div className='mt-1.5 h-7' aria-hidden />
   return (
@@ -273,17 +277,20 @@ export function Sparkline({
       <ResponsiveContainer height='100%' width='100%'>
         <LineChart
           data={values.map((v, i) => ({ i, v }))}
-          margin={{ bottom: 3, left: 2, right: 2, top: 3 }}
+          margin={{ bottom: 3, left: 2, right: 6, top: 3 }}
         >
           <YAxis domain={['dataMin', 'dataMax']} hide />
           <Line
+            {...GLIDE}
             dataKey='v'
-            dot={false}
-            isAnimationActive={false}
+            isAnimationActive={motion.animate}
             stroke={color}
             strokeLinejoin='round'
             strokeWidth={1.5}
             type='linear'
+            dot={
+              motion.pulse ? lastPointDot(values.length - 1, color, 2.5) : false
+            }
           />
         </LineChart>
       </ResponsiveContainer>
@@ -303,6 +310,7 @@ export function StackedBars({
   range: MonitoringRange
   series: LineSeries[]
 }) {
+  const motion = useChartMotion()
   return (
     <div className='w-full' style={{ height }}>
       <ResponsiveContainer height='100%' width='100%'>
@@ -325,9 +333,10 @@ export function StackedBars({
           />
           {series.map((s, i) => (
             <Bar
+              {...GLIDE}
               dataKey={s.key}
               fill={s.color}
-              isAnimationActive={false}
+              isAnimationActive={motion.animate}
               key={s.key}
               maxBarSize={34}
               name={s.label}
@@ -362,6 +371,7 @@ export function TargetLine({
     ...data.map((d) => Number((d as Record<string, unknown>)[valueKey]) || 0),
   )
   const top = Math.ceil(max / 10) * 10
+  const motion = useChartMotion()
   return (
     <div className='h-[230px] w-full'>
       <ResponsiveContainer height='100%' width='100%'>
@@ -401,16 +411,21 @@ export function TargetLine({
             }}
           />
           <Line
+            {...GLIDE}
             activeDot={{ r: 4, stroke: 'var(--surface)', strokeWidth: 2 }}
             dataKey={valueKey}
-            dot={false}
-            isAnimationActive={false}
+            isAnimationActive={motion.animate}
             name={label}
             stroke={COLORS.primary}
             strokeLinejoin='round'
             strokeWidth={2}
             type='linear'
             connectNulls
+            dot={
+              motion.pulse
+                ? lastPointDot(data.length - 1, COLORS.primary)
+                : false
+            }
           />
         </LineChart>
       </ResponsiveContainer>
@@ -438,10 +453,87 @@ export function Tile({
         {label}
       </div>
       <div className='mt-0.5 text-[24px] leading-[1.2] font-bold text-gray-13 tabular-nums'>
-        {value}
+        {/* A new number slides in when it changes on refresh. */}
+        <span
+          className='mon-value-in'
+          key={
+            typeof value === 'string' || typeof value === 'number'
+              ? String(value)
+              : undefined
+          }
+        >
+          {value}
+        </span>
       </div>
       <div className='mt-0.5 text-12 text-gray-9'>{detail}</div>
       {spark ? <Sparkline color={sparkColor} values={spark} /> : null}
     </div>
+  )
+}
+
+/** Recharts dot renderer: the live dot on the last point only. */
+function lastPointDot(last: number, color: string, size?: number) {
+  return (p: { cx?: number; cy?: number; index?: number }) =>
+    p.index === last ? (
+      <LiveDot
+        color={color}
+        cx={p.cx}
+        cy={p.cy}
+        key={`live-${last}`}
+        size={size}
+      />
+    ) : (
+      <g key={`dot-${p.index}`} />
+    )
+}
+
+/** The newest point on the live view: a dot with a ring that keeps spreading out, like a live tracker. */
+function LiveDot({
+  color,
+  cx,
+  cy,
+  size = 4,
+}: {
+  color: string
+  cx?: number
+  cy?: number
+  size?: number
+}) {
+  if (cx == null || cy == null || Number.isNaN(cx) || Number.isNaN(cy))
+    return <g />
+  return (
+    <g>
+      <circle
+        cx={cx}
+        cy={cy}
+        fill='none'
+        r={size}
+        stroke={color}
+        strokeWidth={2}
+      >
+        <animate
+          attributeName='r'
+          dur='1.6s'
+          from={size}
+          repeatCount='indefinite'
+          to={size * 3}
+        />
+        <animate
+          attributeName='opacity'
+          dur='1.6s'
+          from='0.7'
+          repeatCount='indefinite'
+          to='0'
+        />
+      </circle>
+      <circle
+        cx={cx}
+        cy={cy}
+        fill={color}
+        r={size}
+        stroke='var(--surface)'
+        strokeWidth={1.5}
+      />
+    </g>
   )
 }
