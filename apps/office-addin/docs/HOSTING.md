@@ -25,7 +25,7 @@ npm ci
 Create `.env.production.local` (never committed) with the values of the target:
 
 ```
-VITE_MSAL_CLIENT_ID=<Application (client) ID of the non-prod Entra app>
+VITE_MSAL_CLIENT_ID_PLUGIN=<Application (client) ID of the add-in's Entra app>
 VITE_V6_BASE_URL=https://dev.ezofis.com/api     # way B; for way A the platform build uses /api
 ```
 
@@ -37,6 +37,27 @@ The output is the `dist/` folder. It is built for the path `/office-addin/`, so 
 (`https://<host>/office-addin/index.html`), not at the site root.
 
 ## A. dev.ezofis.com (final)
+
+The first platform change (hosting, CI job, `CLAUDE.md` row) is merged in `ezofis-platform` (PR 1152). Since then the
+client-id setting has **one name everywhere**: `VITE_MSAL_CLIENT_ID_PLUGIN`, the same key (and the same value) in
+`.env.local`, the Docker build argument and **one** GitHub repository variable used by both the non-prod and the
+production image builds. The follow-up patch `docs/hosting/ezofis-platform-plugin-var.patch` (against `ezofis-platform`
+`main`) changes `apps/web/Dockerfile` and `build-images-nonprod.yml` / `build-images-prod.yml` to read it, and makes the
+image build **fail with a clear message** if the value is empty (so an add-in that cannot sign in is never deployed).
+
+To apply it, in the `ezofis-platform` clone, on a new branch from `main` (on Windows use `--ignore-whitespace`; if a
+file still fails, apply the rest with `--exclude=<file>` and make that edit by hand):
+
+```bash
+git checkout main
+git pull
+git checkout -b fix/office-addin-plugin-variable
+git apply --ignore-whitespace <path to>/ezofis-platform-plugin-var.patch
+```
+
+Then copy the add-in source again into `apps/office-addin` (the whole repository's tracked files). Before the build, create
+the repository variable **`VITE_MSAL_CLIENT_ID_PLUGIN`** (Settings > Secrets and variables > Actions > Variables >
+**Repository variables**, not an Environment variable or a Secret) with the add-in's Entra client id.
 
 The steps are the README's "Going live" section, done in the `ezofis-platform` repository by whoever owns the app image:
 1. Add the add-in as a second build context and copy its `dist` into the nginx image at `/usr/share/nginx/html/office-addin`.

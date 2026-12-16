@@ -21,6 +21,8 @@ npm run build        # dist/, served under /office-addin/
 
 ## Rules (always)
 - No secrets or real data in commits. `.env.local` (client id, API URL) is never committed; test data uses `@example.com`.
+- The add-in's Entra client id has one name everywhere: `VITE_MSAL_CLIENT_ID_PLUGIN` (`.env.local`, Docker build argument,
+  GitHub repository variable). Never invent another name per environment.
 - Never call write endpoints on `cloud.ezofis.com`. Test against `dev.ezofis.com` (a dev build refuses production).
 - Every API call carries the bearer token and `X-Tenant-Id` (`src/app/api/client.ts`); never mix organisations.
 - No Approvals in the add-ins (removed as not required): requests are approved in the EZOFIS web app.

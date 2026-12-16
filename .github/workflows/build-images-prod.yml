@@ -78,7 +78,7 @@ jobs:
             VITE_POSTHOG_ENV=prod
             VITE_GOOGLE_CLIENT_ID=${{ vars.VITE_GOOGLE_CLIENT_ID || '154003149422-r47sovs0tdd345o5d8hj8hceq5og53eg.apps.googleusercontent.com' }}
             VITE_MSAL_CLIENT_ID_DEFAULT=${{ vars.VITE_MSAL_CLIENT_ID_DEFAULT || '315d2d09-9633-419e-8e85-18b747eb5be5' }}
-            VITE_MSAL_CLIENT_ID=${{ vars.VITE_MSAL_CLIENT_ID_OFFICE_ADDIN_PROD }}
+            VITE_MSAL_CLIENT_ID_PLUGIN=${{ vars.VITE_MSAL_CLIENT_ID_PLUGIN }}
             VITE_COLLABORA_API_URL=${{ env.PROD_VIEWER }}
             VITE_COLLABORA_WOPI_HOST_URL=${{ env.PROD_VIEWER }}
             VITE_COLLABORA_VIEWER_URL=${{ env.PROD_VIEWER }}/browser/dist/cool.html

@@ -24,9 +24,22 @@ export const config = {
   webBaseUrl,
   /** Host name shown as the workspace on the sign-in and account screens, e.g. dev.ezofis.com. */
   workspace: webBaseUrl.replace(/^https?:\/\//i, ''),
-  /** Application (client) ID of the Outlook add-in's Entra app registration. Empty: Microsoft sign-in is off. */
-  msalClientId: (import.meta.env.VITE_MSAL_CLIENT_ID as string | undefined)?.trim() ?? '',
+  /** Application (client) ID of the add-in's Entra app registration. Empty: Microsoft sign-in is off. */
+  msalClientId: (import.meta.env.VITE_MSAL_CLIENT_ID_PLUGIN as string | undefined)?.trim() ?? '',
 } as const
+
+/**
+ * The one name of the client-id setting everywhere: `.env.local` on a developer's PC, the GitHub repository variable
+ * the non-prod and production image builds read, and the Docker build argument. Keep it the same in all of them.
+ */
+export const MSAL_CLIENT_ID_SETTING = 'VITE_MSAL_CLIENT_ID_PLUGIN'
+
+/** What to log when the build has no client id: how to fix it where this build runs (a PC, or a hosted build). */
+export function missingClientIdAdvice(): string {
+  return import.meta.env.DEV
+    ? `Set ${MSAL_CLIENT_ID_SETTING} in .env.local and restart npm run dev.`
+    : `This hosted build was made without ${MSAL_CLIENT_ID_SETTING}. The EZOFIS administrator must set the repository variable ${MSAL_CLIENT_ID_SETTING} and rebuild and redeploy the web image.`
+}
 
 export function microsoftSignInConfigured(): boolean {
   return /^[0-9a-f-]{36}$/i.test(config.msalClientId) && !/^0{8}-/.test(config.msalClientId)

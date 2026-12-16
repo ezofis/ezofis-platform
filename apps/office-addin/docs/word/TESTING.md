@@ -9,7 +9,7 @@ _(Phase n)_ are not built yet: skip them.
 ## Before you start
 
 - [ ] `npm install`, `npm test` (all tests pass), `npm run certs` once, `npm run dev`
-- [ ] `.env.local` has `VITE_MSAL_CLIENT_ID` = the non-prod Entra app (the same one Outlook uses)
+- [ ] `.env.local` has `VITE_MSAL_CLIENT_ID_PLUGIN` = the non-prod Entra app (the same one Outlook uses)
 - [ ] Word with `manifest/word.dev.xml` sideloaded:
       Word on the web: open a document → **Home → Add-ins → More add-ins → My add-ins → Upload My Add-in**;
       Word for Windows: `npx office-addin-debugging start manifest/word.dev.xml desktop`
