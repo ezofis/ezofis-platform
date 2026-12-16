@@ -86,10 +86,19 @@ export default function AuditEventDialog({
 
   if (!row) return null
   const tone = eventTone(row)
-  const changes = normalizeChanges(detail.data?.changes)
+  // Before / after is for an update: something created or deleted has no "before" or no "after".
+  const createdOrDeleted = /\.(created|deleted)$/.test(row.action)
+  const changes = createdOrDeleted ? [] : normalizeChanges(detail.data?.changes)
   const r = run.data
   const steps = r ? customerSteps(r.stepList) : []
   const hasEvidence = steps.some((s) => s.evidence || s.errorMessage)
+  // A plain created / deleted entry has nothing for the left card: the Event card says it all.
+  const showMain =
+    Boolean(row.runId) ||
+    Boolean(r?.outcomeReason) ||
+    steps.length > 0 ||
+    changes.length > 0 ||
+    !createdOrDeleted
   const credits = r?.credits ?? 0
   const target = targetLabel(row)
   const ticket = ticketLink(row, detail.data?.context)
@@ -202,72 +211,79 @@ export default function AuditEventDialog({
               {t`This entry could not be loaded.`}
             </div>
           ) : (
-            <div className='grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]'>
-              <Card>
-                <div className='flex flex-col gap-5'>
-                  {r?.outcomeReason ? (
-                    <div
-                      className={cn(
-                        'rounded-lg border-l-4 px-4 py-3 text-14',
-                        r.outcome === 'failed'
-                          ? 'border-red-9 bg-red-2 text-gray-13'
-                          : 'border-orange-9 bg-orange-2 text-gray-13',
-                      )}
-                    >
-                      <div className='font-semibold'>
-                        {r.outcome === 'failed'
-                          ? t`Why it stopped`
-                          : t`Why it was sent for review`}
+            <div
+              className={cn(
+                'grid gap-5',
+                showMain && 'lg:grid-cols-[minmax(0,1fr)_360px]',
+              )}
+            >
+              {showMain ? (
+                <Card>
+                  <div className='flex flex-col gap-5'>
+                    {r?.outcomeReason ? (
+                      <div
+                        className={cn(
+                          'rounded-lg border-l-4 px-4 py-3 text-14',
+                          r.outcome === 'failed'
+                            ? 'border-red-9 bg-red-2 text-gray-13'
+                            : 'border-orange-9 bg-orange-2 text-gray-13',
+                        )}
+                      >
+                        <div className='font-semibold'>
+                          {r.outcome === 'failed'
+                            ? t`Why it stopped`
+                            : t`Why it was sent for review`}
+                        </div>
+                        <div>{r.outcomeReason}</div>
                       </div>
-                      <div>{r.outcomeReason}</div>
-                    </div>
-                  ) : null}
+                    ) : null}
 
-                  {steps.length > 0 ? (
-                    <section>
-                      <h4 className='mb-3 text-15 font-semibold text-gray-13'>
-                        {t`Steps`}
-                        {hasEvidence ? (
-                          <span className='ml-2 text-13 font-normal text-gray-9'>
-                            {t`click a step to see the evidence`}
-                          </span>
-                        ) : null}
-                      </h4>
-                      <div className='flex flex-col gap-2'>
-                        {steps.map((s, i) => (
-                          <StepRow
-                            key={`${s.seq}-${s.name}`}
-                            last={i === steps.length - 1}
-                            step={s}
-                          />
-                        ))}
+                    {steps.length > 0 ? (
+                      <section>
+                        <h4 className='mb-3 text-15 font-semibold text-gray-13'>
+                          {t`Steps`}
+                          {hasEvidence ? (
+                            <span className='ml-2 text-13 font-normal text-gray-9'>
+                              {t`click a step to see the evidence`}
+                            </span>
+                          ) : null}
+                        </h4>
+                        <div className='flex flex-col gap-2'>
+                          {steps.map((s, i) => (
+                            <StepRow
+                              key={`${s.seq}-${s.name}`}
+                              last={i === steps.length - 1}
+                              step={s}
+                            />
+                          ))}
+                        </div>
+                      </section>
+                    ) : changes.length > 0 ? (
+                      <section>
+                        <h4 className='mb-3 text-15 font-semibold text-gray-13'>
+                          {t`What changed`}
+                        </h4>
+                        <Changes changes={changes} />
+                      </section>
+                    ) : (
+                      <div className='text-13 text-gray-9'>
+                        {row.runId
+                          ? t`The steps of this run were not recorded, or are older than the live period.`
+                          : t`No more details were recorded for this entry.`}
                       </div>
-                    </section>
-                  ) : changes.length > 0 ? (
-                    <section>
-                      <h4 className='mb-3 text-15 font-semibold text-gray-13'>
-                        {t`What changed`}
-                      </h4>
-                      <Changes changes={changes} />
-                    </section>
-                  ) : (
-                    <div className='text-13 text-gray-9'>
-                      {row.runId
-                        ? t`The steps of this run were not recorded, or are older than the live period.`
-                        : t`No more details were recorded for this entry.`}
-                    </div>
-                  )}
+                    )}
 
-                  {steps.length > 0 && changes.length > 0 ? (
-                    <section>
-                      <h4 className='mb-3 text-15 font-semibold text-gray-13'>
-                        {t`What changed`}
-                      </h4>
-                      <Changes changes={changes} />
-                    </section>
-                  ) : null}
-                </div>
-              </Card>
+                    {steps.length > 0 && changes.length > 0 ? (
+                      <section>
+                        <h4 className='mb-3 text-15 font-semibold text-gray-13'>
+                          {t`What changed`}
+                        </h4>
+                        <Changes changes={changes} />
+                      </section>
+                    ) : null}
+                  </div>
+                </Card>
+              ) : null}
 
               <div className='flex flex-col gap-5'>
                 {r ? (

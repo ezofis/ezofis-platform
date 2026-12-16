@@ -195,6 +195,45 @@ describe('AuditLogs', () => {
     expect(screen.getByText('Admin')).toBeTruthy()
   })
 
+  it('shows no before / after for something deleted', async () => {
+    const deleted: AuditEventRow = {
+      ...rows[1],
+      action: 'repository.deleted',
+      category: 'data',
+      id: '00000000-0000-4000-8000-000000000003',
+      targetName: 'Testing template folder',
+      targetType: 'repository',
+      title: 'Repository deleted: Testing template folder',
+    }
+    api.getAuditEvent.mockResolvedValueOnce({
+      changes: [{ field: 'Name', new: null, old: 'Testing template folder' }],
+      context: null,
+      correlationId: null,
+      durationMs: null,
+      event: {},
+      httpMethod: null,
+      ipAddress: null,
+      path: null,
+      source: 'trigger',
+      statusCode: null,
+    })
+    api.getAuditEvents.mockResolvedValue({
+      beforeLivePeriod: false,
+      from: '',
+      items: [deleted],
+      nextCursor: null,
+      to: '',
+    })
+    renderWithProviders(<AuditLogs status={status} />)
+    fireEvent.click(await screen.findByText(deleted.title))
+    expect(await screen.findByText('Event')).toBeTruthy()
+    await waitFor(() => expect(api.getAuditEvent).toHaveBeenCalled())
+    expect(screen.queryByText('What changed')).toBeNull()
+    expect(
+      screen.queryByText('No more details were recorded for this entry.'),
+    ).toBeNull()
+  })
+
   it('switches quick views and shows the empty state', async () => {
     api.getAuditEvents.mockResolvedValue({
       beforeLivePeriod: false,
