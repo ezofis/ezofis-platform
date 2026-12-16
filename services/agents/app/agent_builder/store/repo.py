@@ -815,6 +815,28 @@ class AgentBuilderRepository:
             return "ticket", str(run["instance_id"])
         return None, None
 
+    async def _audit_ticket(self, run: dict[str, Any]) -> tuple[Optional[str], Optional[dict[str, str]]]:
+        """The ticket's request number (what people see, not its id) and where to open it, for Audit & Logs."""
+        instance_id, workflow_id = run.get("instance_id"), run.get("workflow_id")
+        if not instance_id:
+            return None, None
+        link = {"instance_id": str(instance_id)} | ({"workflow_id": str(workflow_id)} if workflow_id else {})
+        suffix = str(workflow_id or "").replace("-", "").lower()[:8]
+        if len(suffix) != 8 or any(c not in "0123456789abcdef" for c in suffix):
+            return None, link
+        try:
+            table = await self._pool.fetchval("SELECT to_regclass($1)::text", f"workflow.workflow_instances_{suffix}")
+            if not table:
+                return None, link
+            number = await self._pool.fetchval(
+                f"SELECT reference_number FROM workflow.workflow_instances_{suffix} WHERE CAST(id AS text) = $1",
+                str(instance_id),
+            )
+        except Exception:  # noqa: BLE001 - no number: the log says "a ticket"
+            return None, link
+        number = str(number).strip() if number is not None else ""
+        return (number[:128] or None), link
+
     async def _audit_run_start(self, run: dict[str, Any]) -> None:
         from app.audit import outbox
         from app.control import agent_request_log
@@ -875,6 +897,7 @@ class AgentBuilderRepository:
             error = str(run.get("error") or "").strip() or None
             reason = run.get("outcome") if outcome == "review" else (error.split(":", 1)[0] if error and outcome == "failed" else None)
             subject_type, subject_id = self._audit_subject(run)
+            ticket_no, ticket_link = await self._audit_ticket(run)
             rows = [outbox.run_end(
                 run_id=run["id"], agent=agent, agent_kind="builder", agent_version=version,
                 started_at=run.get("started_at"), finished_at=run.get("finished_at"), outcome=outcome,
@@ -883,14 +906,21 @@ class AgentBuilderRepository:
                 output_tokens=run.get("tokens_out") or None,
                 error_code=(error.split(":", 1)[0][:64] if error and outcome == "failed" else None),
                 trigger_type="workflow" if run.get("workflow_id") else "api",
-                subject_type=subject_type, subject_id=subject_id,
+                subject_type=subject_type, subject_id=subject_id, subject_name=ticket_no,
+                context=({"correlation_id": run["correlation_id"]} if run.get("correlation_id") else {}) | (ticket_link or {}) or None,
             )]
-            verb = {"finished": "finished", "review": "sent the work for review", "failed": "failed"}[outcome]
-            title = f"{agent} {verb}" + (f" on ticket {subject_id}" if subject_id and outcome != "review" else "")
+            ticket = f"ticket {ticket_no}" if ticket_no else "a ticket"
+            if outcome == "review":
+                title = f"{agent} sent {ticket} for review" if subject_id else f"{agent} sent the work for review"
+            elif outcome == "failed":
+                title = f"{agent} failed on {ticket}" if subject_id else f"{agent} failed"
+            else:
+                title = f"{agent} finished {ticket}" if subject_id else f"{agent} finished"
             rows.append(outbox.event(
                 category="agent", action=f"agent.run_{outcome}", title=title, result=outbox.result_for(outcome),
                 severity="warning" if outcome == "failed" else "info", actor_name=agent, agent=agent,
                 agent_kind="builder", run_id=run["id"], target_type=subject_type, target_id=subject_id,
+                target_name=ticket_no, context=ticket_link,
                 correlation_id=run.get("correlation_id"), created_at=run.get("finished_at"),
             ))
             await outbox.add_many(self._pool, rows)

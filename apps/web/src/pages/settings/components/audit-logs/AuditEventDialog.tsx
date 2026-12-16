@@ -1,11 +1,13 @@
 import { Icon } from '@iconify/react'
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import {
   type AuditChange,
   type AuditEnvironment,
   type AuditEventRow,
+  type AuditRun,
   type AuditRunStep,
   getAuditEvent,
   getAuditRun,
@@ -14,11 +16,18 @@ import Badge, { type BadgeColor } from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
 import Modal from '@/components/base/Modal'
 import Table from '@/components/base/table/Table'
-import Tab from '@/components/base/tabs/Tab'
-import Tabs from '@/components/base/tabs/Tabs'
 import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
-import { eventTone, formatDuration, show, type Tone } from './auditLabels'
+import {
+  eventTitle,
+  eventTone,
+  formatDuration,
+  readable,
+  show,
+  targetLabel,
+  type Tone,
+} from './auditLabels'
+import { useCategoryLabels, useSeverityLabels } from './useAuditLabels'
 
 type Props = {
   environment?: AuditEnvironment
@@ -30,8 +39,8 @@ type Props = {
 }
 
 /**
- * The popup of Settings › Audit & Logs: what happened, what changed, and for an agent the run with its steps
- * ("What happened"), plus technical details. ‹ › and the arrow keys move through the list; Esc closes.
+ * The popup of Audit & Logs, in words a customer reads: why (for an agent run), the steps or what changed on the
+ * left; the result and the entry on the right; a link to the ticket. ‹ › and the arrow keys move through the list.
  */
 export default function AuditEventDialog({
   environment,
@@ -41,8 +50,10 @@ export default function AuditEventDialog({
   onIndexChange,
 }: Props) {
   const { t } = useLingui()
+  const navigate = useNavigate()
+  const categoryLabels = useCategoryLabels()
+  const severityLabels = useSeverityLabels()
   const row = index != null ? events[index] : undefined
-  const [tab, setTab] = useState<'what' | 'technical'>('what')
 
   const detail = useQuery({
     enabled: Boolean(row),
@@ -55,8 +66,6 @@ export default function AuditEventDialog({
     retry: false,
     queryFn: () => getAuditRun(row!.runId!, environment),
   })
-
-  useEffect(() => setTab('what'), [row?.id])
 
   useEffect(() => {
     if (index == null) return
@@ -74,30 +83,52 @@ export default function AuditEventDialog({
   if (!row) return null
   const tone = eventTone(row)
   const changes = normalizeChanges(detail.data?.changes)
-  const context = detail.data?.context
   const r = run.data
   const credits = r?.credits ?? 0
-  const tokensIn = r?.inputTokens ?? 0
-  const tokensOut = r?.outputTokens ?? 0
+  const target = targetLabel(row)
+  const ticket = ticketLink(row, detail.data?.context)
+  const isAgent = row.actorType === 'agent' || Boolean(row.agent)
+  const position = index! + 1
+  const total = events.length
+  const recordedAt = formatDatetime(row.createdAt, 'DD-MMM-YYYY hh:mm A')
+  const doneBy = row.actorName || row.actorEmail || row.agent || t`System`
+
+  const openTicket = ticket
+    ? () => {
+        onClose()
+        void navigate({
+          search: {
+            processId: ticket.instanceId,
+            workflowId: ticket.workflowId,
+          },
+          to: '/requests',
+        })
+      }
+    : undefined
 
   return (
-    <Modal opened={index != null} width={720} onClose={onClose}>
-      <div className='flex max-h-[85vh] flex-col'>
+    <Modal opened={index != null} width={1100} onClose={onClose}>
+      <div className='flex max-h-[88vh] flex-col'>
         {/* header */}
-        <div className='flex items-start gap-3 border-b border-gray-3 px-5 py-4'>
+        <div className='flex items-start gap-3 border-b border-gray-3 px-6 py-4'>
           <div className='min-w-0 flex-1'>
-            <h3 className='text-15 font-semibold text-gray-13'>{row.title}</h3>
-            <div className='mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-12 text-gray-10'>
-              <ResultChip result={row.result} tone={tone} />
-              {row.agent ? (
-                <span className='rounded-full bg-primary-3 px-2 py-0.5 text-primary-11'>
+            <h3 className='text-17 font-semibold text-gray-13'>
+              {eventTitle(row)}
+            </h3>
+            <div className='mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-13 text-gray-10'>
+              {isAgent ? (
+                <span className='rounded-full bg-primary-3 px-2 py-0.5 text-12 font-medium text-primary-11'>
                   {t`AI agent`}
                 </span>
               ) : null}
-              <span>{row.actorName || row.actorEmail || t`System`}</span>
+              <span>
+                {[row.agent || doneBy, r?.agentVersion]
+                  .filter(Boolean)
+                  .join(' ')}
+              </span>
               <span>&middot;</span>
               <span>
-                {formatDatetime(row.createdAt, 'DD-MMM-YYYY hh:mm:ss A')}
+                {formatDatetime(row.createdAt, 'DD-MMM-YYYY hh:mm A')}
               </span>
               {r?.durationMs != null ? (
                 <>
@@ -117,22 +148,23 @@ export default function AuditEventDialog({
               ) : null}
             </div>
           </div>
-          <div className='flex shrink-0 items-center gap-1'>
+          <div className='flex shrink-0 items-center gap-2'>
             <Button
               aria-label={t`Previous`}
               color='gray'
               disabled={index === 0}
               icon='lucide:chevron-left'
-              size='sm'
               variant='outline'
               onClick={() => onIndexChange(index! - 1)}
             />
+            <span className='px-1 text-13 text-gray-10 tabular-nums'>
+              {t`${position} of ${total}`}
+            </span>
             <Button
               aria-label={t`Next`}
               color='gray'
               disabled={index === events.length - 1}
               icon='lucide:chevron-right'
-              size='sm'
               variant='outline'
               onClick={() => onIndexChange(index! + 1)}
             />
@@ -140,25 +172,14 @@ export default function AuditEventDialog({
               aria-label={t`Close`}
               color='gray'
               icon='lucide:x'
-              size='sm'
-              variant='ghost'
+              variant='outline'
               onClick={onClose}
             />
           </div>
         </div>
 
-        {/* tabs */}
-        <div className='px-5 pt-2'>
-          <Tabs
-            value={tab}
-            onChange={(v) => v && setTab(v as 'what' | 'technical')}
-          >
-            <Tab label={t`What happened`} value='what' />
-            <Tab label={t`Technical`} value='technical' />
-          </Tabs>
-        </div>
-
-        <div className='min-h-0 flex-1 overflow-y-auto px-5 py-4'>
+        {/* body */}
+        <div className='min-h-0 flex-1 overflow-y-auto bg-gray-1 px-6 py-5'>
           {detail.isLoading ? (
             <div className='py-10 text-center text-13 text-gray-9'>
               {t`Loading…`}
@@ -167,149 +188,222 @@ export default function AuditEventDialog({
             <div className='py-10 text-center text-13 text-red-11'>
               {t`This entry could not be loaded.`}
             </div>
-          ) : tab === 'what' ? (
-            <div className='flex flex-col gap-5'>
-              {r?.outcomeReason ? (
-                <div
-                  className={cn(
-                    'rounded-lg border px-3 py-2.5 text-13',
-                    r.outcome === 'failed'
-                      ? 'border-red-5 bg-red-2 text-red-11'
-                      : 'border-primary-4 bg-primary-2 text-gray-13',
-                  )}
-                >
-                  <b>
-                    {r.outcome === 'failed'
-                      ? t`Why it stopped`
-                      : t`Why it was sent for review`}
-                  </b>
-                  <div>{r.outcomeReason}</div>
-                </div>
-              ) : null}
-
-              <Section title={t`Details`}>
-                <KeyValues
-                  rows={[
-                    [t`Done by`, row.actorName || row.actorEmail || t`System`],
-                    [t`Email`, row.actorEmail],
-                    [t`On`, row.targetName || row.targetId],
-                    [t`Type`, row.targetType],
-                    [t`Agent`, row.agent],
-                    [t`Started by`, r?.startedBy || r?.triggerType],
-                    [t`Subject`, r ? r.subjectName || r.subjectId : undefined],
-                  ]}
-                />
-              </Section>
-
-              {changes.length > 0 ? (
-                <Section title={t`What changed`}>
-                  <Table>
-                    <thead>
-                      <tr className='text-left text-12 text-gray-10'>
-                        <th className='py-1 pr-3 font-medium'>{t`Field`}</th>
-                        <th className='py-1 pr-3 font-medium'>{t`Before`}</th>
-                        <th className='py-1 font-medium'>{t`After`}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {changes.map((c, i) => (
-                        <tr className='border-t border-gray-3' key={i}>
-                          <td className='py-1.5 pr-3 font-medium text-gray-13'>
-                            {c.field || '-'}
-                          </td>
-                          {c.large ? (
-                            <td
-                              className='py-1.5 text-gray-10'
-                              colSpan={2}
-                            >{t`Too large to keep, changed`}</td>
-                          ) : (
-                            <>
-                              <td className='py-1.5 pr-3 text-gray-10 line-through'>
-                                {show(c.old)}
-                              </td>
-                              <td className='py-1.5 text-green-11'>
-                                {show(c.new)}
-                              </td>
-                            </>
-                          )}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </Table>
-                </Section>
-              ) : null}
-
-              {r && r.stepList.length > 0 ? (
-                <Section
-                  hint={t`click a step to see the evidence`}
-                  title={t`Steps`}
-                >
-                  <div className='flex flex-col gap-1.5'>
-                    {r.stepList.map((s) => (
-                      <StepRow key={`${s.seq}-${s.name}`} step={s} />
-                    ))}
-                  </div>
-                </Section>
-              ) : row.runId && run.isError ? (
-                <div className='text-12 text-gray-9'>
-                  {t`The run's steps are no longer kept (older than the live period) or were not recorded.`}
-                </div>
-              ) : null}
-            </div>
           ) : (
-            <div className='flex flex-col gap-5'>
-              <Section title={t`Technical`}>
-                <KeyValues
-                  rows={[
-                    [t`Action`, row.action],
-                    [t`Category`, row.category],
-                    [t`Severity`, row.severity],
-                    [t`Source`, detail.data?.source],
-                    [t`IP address`, detail.data?.ipAddress],
-                    [
-                      t`Request`,
-                      detail.data?.httpMethod
-                        ? `${detail.data.httpMethod} ${detail.data.path ?? ''}`
-                        : undefined,
-                    ],
-                    [
-                      t`Status code`,
-                      detail.data?.statusCode != null
-                        ? String(detail.data.statusCode)
-                        : undefined,
-                    ],
-                    [
-                      t`Time taken`,
-                      formatDuration(detail.data?.durationMs) || undefined,
-                    ],
-                    [t`Model`, r?.model],
-                    [
-                      t`Tokens`,
-                      r?.inputTokens != null || r?.outputTokens != null
-                        ? t`${tokensIn} in, ${tokensOut} out`
-                        : undefined,
-                    ],
-                    [t`Agent version`, r?.agentVersion],
-                    [t`Error code`, r?.errorCode],
-                    [t`Run id`, row.runId],
-                    [t`Correlation id`, detail.data?.correlationId],
-                    [t`Entry id`, row.id],
-                  ]}
-                />
-              </Section>
-              {context && Object.keys(context).length > 0 ? (
-                <Section title={t`More`}>
-                  <pre className='overflow-x-auto rounded-lg bg-gray-2 p-3 text-12 text-gray-12'>
-                    {JSON.stringify(context, null, 2)}
-                  </pre>
-                </Section>
-              ) : null}
+            <div className='grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]'>
+              <Card>
+                <div className='flex flex-col gap-5'>
+                  {r?.outcomeReason ? (
+                    <div
+                      className={cn(
+                        'rounded-lg border-l-4 px-4 py-3 text-14',
+                        r.outcome === 'failed'
+                          ? 'border-red-9 bg-red-2 text-gray-13'
+                          : 'border-orange-9 bg-orange-2 text-gray-13',
+                      )}
+                    >
+                      <div className='font-semibold'>
+                        {r.outcome === 'failed'
+                          ? t`Why it stopped`
+                          : t`Why it was sent for review`}
+                      </div>
+                      <div>{r.outcomeReason}</div>
+                    </div>
+                  ) : null}
+
+                  {r && r.stepList.length > 0 ? (
+                    <section>
+                      <h4 className='mb-3 text-15 font-semibold text-gray-13'>
+                        {t`Steps`}
+                        <span className='ml-2 text-13 font-normal text-gray-9'>
+                          {t`click a step to see the evidence`}
+                        </span>
+                      </h4>
+                      <div className='flex flex-col gap-2'>
+                        {r.stepList.map((s, i) => (
+                          <StepRow
+                            key={`${s.seq}-${s.name}`}
+                            last={i === r.stepList.length - 1}
+                            step={s}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  ) : changes.length > 0 ? (
+                    <section>
+                      <h4 className='mb-3 text-15 font-semibold text-gray-13'>
+                        {t`What changed`}
+                      </h4>
+                      <Changes changes={changes} />
+                    </section>
+                  ) : (
+                    <div className='text-13 text-gray-9'>
+                      {row.runId
+                        ? t`The steps of this run were not recorded, or are older than the live period.`
+                        : t`No more details were recorded for this entry.`}
+                    </div>
+                  )}
+
+                  {r && r.stepList.length > 0 && changes.length > 0 ? (
+                    <section>
+                      <h4 className='mb-3 text-15 font-semibold text-gray-13'>
+                        {t`What changed`}
+                      </h4>
+                      <Changes changes={changes} />
+                    </section>
+                  ) : null}
+                </div>
+              </Card>
+
+              <div className='flex flex-col gap-5'>
+                {r ? (
+                  <Card title={t`Result`}>
+                    <KeyValues
+                      rows={[
+                        [
+                          t`Ticket`,
+                          target && ticket ? (
+                            <button
+                              className='font-semibold text-primary-11 hover:underline'
+                              type='button'
+                              onClick={openTicket}
+                            >
+                              {target}
+                            </button>
+                          ) : (
+                            target
+                          ),
+                        ],
+                        [
+                          t`Decision`,
+                          <ResultChip
+                            key='d'
+                            result={row.result}
+                            tone={tone}
+                          />,
+                        ],
+                        [t`Started by`, readable(r.startedBy)],
+                        [
+                          t`Time taken`,
+                          formatDuration(r.durationMs) || undefined,
+                        ],
+                        [
+                          t`Credits`,
+                          r.credits != null ? String(r.credits) : undefined,
+                        ],
+                      ]}
+                    />
+                  </Card>
+                ) : null}
+
+                <Card title={t`Event`}>
+                  <KeyValues
+                    rows={[
+                      [t`Done by`, isAgent ? t`AI agent: ${doneBy}` : doneBy],
+                      [
+                        t`Email`,
+                        row.actorEmail && row.actorEmail !== doneBy
+                          ? row.actorEmail
+                          : undefined,
+                      ],
+                      [
+                        t`Category`,
+                        categoryLabels[row.category] ?? row.category,
+                      ],
+                      [t`On`, target],
+                      [
+                        t`Severity`,
+                        <Badge
+                          color={SEVERITY_BADGE[row.severity] ?? 'gray'}
+                          key='s'
+                          label={severityLabels[row.severity] ?? row.severity}
+                        />,
+                      ],
+                      [t`IP address`, detail.data?.ipAddress ?? undefined],
+                    ]}
+                  />
+                </Card>
+              </div>
             </div>
           )}
+        </div>
+
+        {/* footer */}
+        <div className='flex items-center gap-3 border-t border-gray-3 px-6 py-3'>
+          <span className='text-13 text-gray-9'>
+            {t`Recorded ${recordedAt} · cannot be edited`}
+          </span>
+          <div className='ml-auto flex items-center gap-2'>
+            {r ? (
+              <Button
+                color='gray'
+                label={t`Export this run`}
+                variant='outline'
+                onClick={() => exportRun(row, r, target)}
+              />
+            ) : null}
+            {openTicket ? (
+              <Button
+                label={target ? t`Open ticket ${target}` : t`Open ticket`}
+                onClick={openTicket}
+              />
+            ) : null}
+          </div>
         </div>
       </div>
     </Modal>
   )
+}
+
+/** Downloads the run as a small CSV: what happened and each step. */
+function exportRun(row: AuditEventRow, run: AuditRun, target?: string) {
+  const cell = (v: unknown) => `"${show(v).replace(/"/g, '""')}"`
+  const lines = [
+    ['Event', eventTitle(row)],
+    ['Ticket', target ?? ''],
+    ['Agent', [run.agent, run.agentVersion].filter(Boolean).join(' ')],
+    ['Result', row.result],
+    ['Reason', run.outcomeReason ?? ''],
+    ['Date', formatDatetime(row.createdAt, 'DD-MMM-YYYY hh:mm A')],
+    ['Time taken', formatDuration(run.durationMs)],
+    ['Credits', run.credits ?? ''],
+    [],
+    ['Step', 'Result', 'Details', 'Time taken'],
+    ...run.stepList.map((s) => [
+      s.name,
+      s.status,
+      s.summary ?? '',
+      formatDuration(s.durationMs),
+    ]),
+  ].map((l) => l.map(cell).join(','))
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/csv' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `agent-run-${(target || run.agent).replace(/[^\w.-]+/g, '-')}.csv`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/** The ticket an entry is about, when it says where to open it (agents write workflow_id and instance_id). */
+function ticketLink(
+  row: AuditEventRow,
+  context: Record<string, unknown> | null | undefined,
+): { instanceId: string; workflowId: string } | undefined {
+  const workflowId = context?.workflow_id
+  const instanceId = context?.instance_id ?? row.targetId
+  if (row.targetType !== 'ticket') return undefined
+  if (typeof workflowId !== 'string' || typeof instanceId !== 'string')
+    return undefined
+  return { instanceId, workflowId }
+}
+
+const SEVERITY_BADGE: Record<string, BadgeColor> = {
+  critical: 'red',
+  error: 'red',
+  info: 'blue',
+  warning: 'orange',
 }
 
 export function ResultChip({ result, tone }: { result: string; tone: Tone }) {
@@ -327,6 +421,59 @@ export function ResultChip({ result, tone }: { result: string; tone: Tone }) {
               ? t`Error`
               : t`Done`
   return <Badge color={TONE_BADGE[tone]} label={label} />
+}
+
+function Card({
+  children,
+  title,
+}: {
+  children: React.ReactNode
+  title?: string
+}) {
+  return (
+    <div className='rounded-xl border border-gray-3 bg-white p-5'>
+      {title ? (
+        <h4 className='mb-3 text-15 font-semibold text-gray-13'>{title}</h4>
+      ) : null}
+      {children}
+    </div>
+  )
+}
+
+function Changes({ changes }: { changes: AuditChange[] }) {
+  const { t } = useLingui()
+  return (
+    <Table>
+      <thead>
+        <tr className='text-left text-12 text-gray-10'>
+          <th className='py-1 pr-3 font-medium'>{t`Field`}</th>
+          <th className='py-1 pr-3 font-medium'>{t`Before`}</th>
+          <th className='py-1 font-medium'>{t`After`}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {changes.map((c, i) => (
+          <tr className='border-t border-gray-3' key={i}>
+            <td className='py-1.5 pr-3 font-medium text-gray-13'>
+              {c.field || '-'}
+            </td>
+            {c.large ? (
+              <td className='py-1.5 text-gray-10' colSpan={2}>
+                {t`Too large to keep, changed`}
+              </td>
+            ) : (
+              <>
+                <td className='py-1.5 pr-3 text-gray-10 line-through'>
+                  {show(c.old)}
+                </td>
+                <td className='py-1.5 text-green-11'>{show(c.new)}</td>
+              </>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </Table>
+  )
 }
 
 function normalizeChanges(
@@ -349,15 +496,11 @@ const TONE_BADGE: Record<Tone, BadgeColor> = {
   warn: 'orange',
 }
 
-function KeyValues({
-  rows,
-}: {
-  rows: Array<[string, string | null | undefined]>
-}) {
+function KeyValues({ rows }: { rows: Array<[string, React.ReactNode]> }) {
   const shown = rows.filter(([, v]) => v != null && v !== '')
   if (shown.length === 0) return <div className='text-13 text-gray-9'>-</div>
   return (
-    <dl className='grid grid-cols-[150px_1fr] gap-x-4 gap-y-1.5 text-13'>
+    <dl className='grid grid-cols-[130px_1fr] gap-x-4 gap-y-3 text-14'>
       {shown.map(([k, v]) => (
         <div className='contents' key={k}>
           <dt className='text-gray-10'>{k}</dt>
@@ -368,30 +511,6 @@ function KeyValues({
   )
 }
 
-function Section({
-  children,
-  hint,
-  title,
-}: {
-  children: React.ReactNode
-  hint?: string
-  title: string
-}) {
-  return (
-    <section>
-      <h4 className='mb-2 text-12 font-semibold tracking-wide text-gray-10 uppercase'>
-        {title}
-        {hint ? (
-          <span className='ml-2 font-normal tracking-normal text-gray-9 normal-case'>
-            {hint}
-          </span>
-        ) : null}
-      </h4>
-      {children}
-    </section>
-  )
-}
-
 const STEP_ICON: Record<string, { cls: string; icon: string }> = {
   done: { cls: 'bg-green-3 text-green-11', icon: 'lucide:check' },
   failed: { cls: 'bg-red-3 text-red-11', icon: 'lucide:x' },
@@ -399,41 +518,47 @@ const STEP_ICON: Record<string, { cls: string; icon: string }> = {
   skipped: { cls: 'bg-gray-3 text-gray-10', icon: 'lucide:minus' },
 }
 
-function StepRow({ step }: { step: AuditRunStep }) {
+function StepRow({ last, step }: { last: boolean; step: AuditRunStep }) {
   const [open, setOpen] = useState(false)
   const look = STEP_ICON[step.status] ?? STEP_ICON.done
   const evidence = step.evidence ? Object.entries(step.evidence) : []
   const canOpen = evidence.length > 0 || Boolean(step.errorMessage)
+  const flagged = step.status === 'review' || step.status === 'failed'
   return (
-    <div className='flex gap-2.5'>
+    <div className='relative flex gap-3'>
+      {last ? null : (
+        <span className='absolute top-8 bottom-[-8px] left-[13px] border-l border-dashed border-gray-5' />
+      )}
       <span
         className={cn(
-          'mt-1 grid h-5 w-5 shrink-0 place-items-center rounded-full',
+          'mt-2 grid h-7 w-7 shrink-0 place-items-center rounded-full',
           look.cls,
         )}
       >
-        <Icon icon={look.icon} width={12} />
+        <Icon icon={look.icon} width={14} />
       </span>
       <div
         role={canOpen ? 'button' : undefined}
         className={cn(
-          'min-w-0 flex-1 rounded-lg border border-gray-3 px-3 py-2',
+          'min-w-0 flex-1 rounded-lg border px-3 py-2.5',
+          flagged
+            ? step.status === 'failed'
+              ? 'border-red-5 bg-red-1'
+              : 'border-orange-5 bg-orange-1'
+            : 'border-transparent bg-gray-2',
           canOpen && 'cursor-pointer hover:border-gray-5',
-          step.status === 'review' && 'border-orange-5 bg-orange-1',
         )}
         onClick={() => canOpen && setOpen((v) => !v)}
       >
         <div className='flex items-baseline gap-2'>
           <span className='font-medium text-gray-13'>{step.name}</span>
-          {step.summary ? (
-            <span className='truncate text-12 text-gray-10'>
-              {step.summary}
-            </span>
-          ) : null}
           <span className='ml-auto shrink-0 text-12 text-gray-9 tabular-nums'>
             {formatDuration(step.durationMs)}
           </span>
         </div>
+        {step.summary ? (
+          <div className='text-13 text-gray-10'>{step.summary}</div>
+        ) : null}
         {open ? (
           <div className='mt-2 border-t border-gray-3 pt-2 text-12'>
             {step.errorMessage ? (

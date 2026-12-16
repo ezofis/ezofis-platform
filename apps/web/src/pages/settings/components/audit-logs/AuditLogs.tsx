@@ -30,10 +30,13 @@ import AuditEventDialog, { ResultChip } from './AuditEventDialog'
 import {
   CATEGORY_ICONS,
   CATEGORY_VALUES,
+  eventTitle,
   eventTone,
   initials,
+  targetLabel,
 } from './auditLabels'
 import { ArchiveRequestPanel, RetentionDialog } from './AuditRetention'
+import { useCategoryLabels } from './useAuditLabels'
 
 type Props = {
   status: AuditStatus
@@ -133,18 +136,7 @@ export default function AuditLogs({ status, onBack }: Props) {
     },
   ]
 
-  const categoryLabels: Record<string, string> = {
-    access: t`Roles & access`,
-    agent: t`AI agents`,
-    billing: t`Credits & billing`,
-    connector: t`Integrations`,
-    data: t`Data changes`,
-    sign_in: t`Sign-in`,
-    system: t`System`,
-    users: t`Users`,
-    workflow: t`Workflows & requests`,
-    settings: t`Settings`,
-  }
+  const categoryLabels = useCategoryLabels()
 
   const rangeLabels: Record<Range, string> = {
     '7d': t`Last 7 days`,
@@ -459,10 +451,7 @@ export default function AuditLogs({ status, onBack }: Props) {
                         >
                           <td className='max-w-[420px]'>
                             <div className='truncate font-semibold text-gray-13'>
-                              {e.title}
-                            </div>
-                            <div className='truncate text-12 text-gray-9'>
-                              {e.action}
+                              {eventTitle(e)}
                             </div>
                           </td>
                           <td>
@@ -481,8 +470,15 @@ export default function AuditLogs({ status, onBack }: Props) {
                             </div>
                           </td>
                           <td className='max-w-[220px] max-lg:hidden'>
-                            <span className='block truncate text-gray-12'>
-                              {e.targetName || e.targetId || '-'}
+                            <span
+                              className={cn(
+                                'block truncate',
+                                e.targetType === 'ticket' && targetLabel(e)
+                                  ? 'font-medium text-primary-11'
+                                  : 'text-gray-12',
+                              )}
+                            >
+                              {targetLabel(e) ?? '-'}
                             </span>
                           </td>
                           <td>

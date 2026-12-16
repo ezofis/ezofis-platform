@@ -25,8 +25,10 @@ import AuditEventDialog, {
   ResultChip,
 } from '@/pages/settings/components/audit-logs/AuditEventDialog'
 import {
+  eventTitle,
   eventTone,
   formatDuration,
+  targetLabel,
 } from '@/pages/settings/components/audit-logs/auditLabels'
 import SettingsPageHeader from '@/pages/settings/components/SettingsPageHeader'
 import cn from '@/utils/cn'
@@ -525,12 +527,12 @@ function Failures({
                     </td>
                     <td className='whitespace-nowrap'>{e.agent ?? '-'}</td>
                     <td className='max-w-[180px] truncate'>
-                      {e.targetName || e.targetId || '-'}
+                      {targetLabel(e) ?? '-'}
                     </td>
                     <td className='max-w-[360px]'>
                       <div className='flex items-center gap-2'>
                         <ResultChip result={e.result} tone={eventTone(e)} />
-                        <span className='truncate'>{e.title}</span>
+                        <span className='truncate'>{eventTitle(e)}</span>
                       </div>
                     </td>
                   </tr>
