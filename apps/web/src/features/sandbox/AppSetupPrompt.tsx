@@ -15,11 +15,13 @@ import {
   postponeFirstSetup,
   startFirstSetup,
 } from './firstSetupActions'
+import { flag, PENDING_SETUP_KEY, takePendingSetup } from './startInSandbox'
 import useSandboxStore from './useSandboxStore'
 
 /**
- * App with a sandbox only (Sandbox picked at sign-up), shown once to an admin: "Set up Accounts Payable in your App?". Nothing is locked; either answer saves
- * configuration 2, so it never comes back. Esc or closing counts as Do it later.
+ * Sandbox, and an App with a sandbox (Sandbox picked at sign-up), shown once to an admin: "Set up Accounts Payable in
+ * your App / Sandbox?". Nothing is locked; either answer saves configuration 2, so it never comes back. Esc or closing
+ * counts as Do it later.
  */
 const AppSetupPrompt = () => {
   const { t } = useLingui()
@@ -43,11 +45,16 @@ const AppSetupPrompt = () => {
     pathname !== '/upgrade' &&
     !apStarted &&
     !dmsStarted
-  const choice = status?.chosenSetup === 'dms' ? 'dms' : 'ap'
+  const inSandbox = status?.environment === 'sandbox'
+  // The App's saved answer; in the Sandbox the choice carried over from sign-up when that is unknown.
+  const chosen =
+    status?.chosenSetup ?? (inSandbox ? flag.get(PENDING_SETUP_KEY) : null)
+  const choice = chosen === 'dms' ? 'dms' : 'ap'
 
   const later = async () => {
     if (busy) return
     setBusy('later')
+    takePendingSetup()
     const error = await postponeFirstSetup()
     setBusy(null)
     if (error) {
@@ -67,6 +74,7 @@ const AppSetupPrompt = () => {
   const now = async () => {
     if (busy) return
     setBusy('now')
+    takePendingSetup()
     await startFirstSetup(choice, navigate)
     setBusy(null)
   }
@@ -83,14 +91,22 @@ const AppSetupPrompt = () => {
           />
         </div>
         <h3>
-          {choice === 'dms'
-            ? t`Set up document management in your App?`
-            : t`Set up Accounts Payable in your App?`}
+          {inSandbox
+            ? choice === 'dms'
+              ? t`Set up document management in your Sandbox?`
+              : t`Set up Accounts Payable in your Sandbox?`
+            : choice === 'dms'
+              ? t`Set up document management in your App?`
+              : t`Set up Accounts Payable in your App?`}
         </h3>
         <p>
-          {choice === 'dms'
-            ? t`Start using EZOFIS right away, or set up your first folder now.`
-            : t`Start using EZOFIS right away, or set up Accounts Payable now with your own invoices and PO data.`}
+          {inSandbox
+            ? choice === 'dms'
+              ? t`Explore the Sandbox right away, or set up your first folder now.`
+              : t`Explore the Sandbox right away, or set up Accounts Payable now with demo data or your own PO data.`
+            : choice === 'dms'
+              ? t`Start using EZOFIS right away, or set up your first folder now.`
+              : t`Start using EZOFIS right away, or set up Accounts Payable now with your own invoices and PO data.`}
         </p>
         <div className='sbx-confirm-acts'>
           <Button

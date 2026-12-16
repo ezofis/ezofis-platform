@@ -150,10 +150,10 @@ const ReviewLaunchStep = () => {
       }
 
       // Save onboarding configuration status via API endpoint for DMS setup completion
-      // In the App, an Accounts Payable setup put off for later (2) stays put off, so its "Set up" entries remain.
+      // An Accounts Payable setup put off for later (2) stays put off, so its "Set up" entries remain.
       const userId = authUserStore.getState().session?.id || ''
       const keepApPostponed =
-        useSandboxStore.getState().status?.environment === 'live' &&
+        Boolean(useSandboxStore.getState().status?.environment) &&
         isSetupPostponed(authUserStore.getState().session?.configuration)
       if (userId && !keepApPostponed) {
         const configRes = await apiRouter.saveUserConfiguration(userId, {
