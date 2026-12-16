@@ -69,6 +69,10 @@ const ICONS: Record<string, string> = {
   view_column: 'tabler:columns-3',
 }
 
+/** The icon keys a template card can use, for the staff console's icon picker.
+ */
+export const TEMPLATE_ICON_KEYS = Object.keys(ICONS)
+
 export const templateIcon = (name: string) => ICONS[name] ?? 'tabler:template'
 
 export const templatesQueryKey = (module: TemplateModule) => [

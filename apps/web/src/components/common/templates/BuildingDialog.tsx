@@ -51,7 +51,7 @@ const BuildingDialog = ({
       t`Adding the fields`,
       t`Applying validation rules`,
       t`Linking the submissions table`,
-      t`Saving as draft`,
+      t`Publishing`,
     ],
     tables: [
       t`Creating the table`,
@@ -65,7 +65,7 @@ const BuildingDialog = ({
       t`Adding the steps`,
       t`Linking agents and tables`,
       t`Setting up approvals`,
-      t`Saving as draft`,
+      t`Publishing`,
     ],
   }
   const steps = labels[template.module]
@@ -289,7 +289,7 @@ const BuildingDialog = ({
               {readyLabel[template.module]}
             </p>
             <p className='text-13 text-gray-10'>
-              {t`It is ready to use. Your copy is saved as a draft you can change.`}
+              {t`It is ready to use. Your copy is yours to change.`}
             </p>
           </motion.div>
         ) : null}

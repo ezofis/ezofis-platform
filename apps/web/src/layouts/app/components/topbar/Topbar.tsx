@@ -9,6 +9,7 @@ import { SandboxRight } from '@/features/sandbox/SandboxTopbar'
 import SetupGuide from '@/features/setup-guide/SetupGuide'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
 import useSettingsTopbarStore from '@/pages/settings/stores/useSettingsTopbarStore'
+import TemplateDraftBar from '@/pages/staff/templates/TemplateDraftBar'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
 import cn from '@/utils/cn'
 import SidebarToggle from '../sidebar/SidebarToggle'
@@ -60,6 +61,7 @@ const Topbar = () => {
         )}
         {!isAskAIMaximized && <PageTitle />}
         {!isAskAIMaximized && <TopbarModuleTabs />}
+        <TemplateDraftBar />
       </div>
 
       <div className='flex items-center max-lg:shrink-0'>

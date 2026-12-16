@@ -4,6 +4,7 @@ import TableCreate from '@/pages/settings/components/tables/TableCreate'
 import TableEntries from '@/pages/settings/components/tables/TableEntries'
 import { TablesList } from '@/pages/settings/components/tables/TablesSettings'
 import TableWizard from '@/pages/settings/components/tables/TableWizard'
+import useTemplateStudioStore from '@/pages/staff/templates/useTemplateStudioStore'
 import authUserStore from '@/stores/authUserStore'
 import { isPermissionVisible } from '@/utils/sessionPermissions'
 
@@ -23,7 +24,20 @@ export default function TablesPage() {
     session?.permissionKeys,
     session?.role,
   )
-  const [view, setView] = useState<View>({ kind: 'list' })
+  // Making a template (Staff console): open the table builder straight away.
+  const makingTemplate = useTemplateStudioStore(
+    (state) => state.draft?.module === 'tables' && !state.draft.pending,
+  )
+  // Editing a template that already has a design: the builder opens with it.
+  const templateColumns = useTemplateStudioStore((state) => {
+    const d = state.draft
+    const json = d?.module === 'tables' ? d.pending?.json : undefined
+    const cols = (json as { columns?: unknown } | undefined)?.columns
+    return Array.isArray(cols) ? cols : undefined
+  })
+  const [view, setView] = useState<View>(
+    makingTemplate ? { kind: 'create', manual: true } : { kind: 'list' },
+  )
   const toList = () => setView({ kind: 'list' })
 
   if (view.kind === 'entries') {
@@ -41,6 +55,18 @@ export default function TablesPage() {
       <div className='flex h-full min-h-0 flex-col overflow-hidden'>
         {view.kind === 'create' && view.manual ? (
           <TableWizard
+            initial={
+              templateColumns
+                ? ({
+                    access: [],
+                    columns: templateColumns,
+                    description: '',
+                    file: null,
+                    name: '',
+                    source: null,
+                  } as never)
+                : undefined
+            }
             onBackToSettings={toList}
             onCancel={toList}
             onSaved={toList}

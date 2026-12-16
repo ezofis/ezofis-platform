@@ -90,6 +90,7 @@ builder.Services.AddScoped<SaaSApp.Api.Services.Requests.RequestViaRecorder>();
 builder.Services.AddFilesServices(builder.Configuration);
 builder.Services.AddScoped<ITenantSignupService, TenantSignupService>();
 builder.Services.AddScoped<SaaSApp.Api.Services.Templates.ITemplateCreateAccess, SaaSApp.Api.Services.Templates.TemplateCreateAccess>();
+builder.Services.AddScoped<SaaSApp.Api.Services.Templates.ISystemTemplateStore, SaaSApp.Api.Services.Templates.SystemTemplateStore>();
 builder.Services.Configure<SaaSApp.Api.Services.Brevo.BrevoOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.Brevo.BrevoOptions.SectionName));
 builder.Services.AddHttpClient<SaaSApp.Api.Services.Brevo.BrevoClient>(c => c.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddScoped<SaaSApp.Api.Services.Brevo.BrevoSyncJobs>();

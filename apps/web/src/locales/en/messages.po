@@ -33104,3 +33104,319 @@ msgstr "tap a step to see its details"
 #: src/components/common/templates
 msgid "template"
 msgstr "template"
+
+msgid "Could not delete the template"
+msgstr "Could not delete the template"
+
+msgid "Could not save the template"
+msgstr "Could not save the template"
+
+msgid "Template card saved."
+msgstr "Template card saved."
+
+msgid "The templates every customer sees in the Templates tab of each module."
+msgstr "The templates every customer sees in the Templates tab of each module."
+
+msgid "Module"
+msgstr "Module"
+
+msgid "Create template"
+msgstr "Create template"
+
+msgid "New {module} template"
+msgstr "New {module} template"
+
+msgid "Edit {draftTitle}"
+msgstr "Edit {draftTitle}"
+
+msgid "Title"
+msgstr "Title"
+
+msgid "Icon"
+msgstr "Icon"
+
+msgid "Steps or structure shown on the card"
+msgstr "Steps or structure shown on the card"
+
+msgid "Tags (comma separated)"
+msgstr "Tags (comma separated)"
+
+msgid "Badge"
+msgstr "Badge"
+
+msgid "Show to customers"
+msgstr "Show to customers"
+
+msgid "Save card and open builder"
+msgstr "Save card and open builder"
+
+msgid "Save card only"
+msgstr "Save card only"
+
+msgid "The design for this module cannot be saved here yet; customers get an empty copy."
+msgstr "The design for this module cannot be saved here yet; customers get an empty copy."
+
+msgid "No templates yet."
+msgstr "No templates yet."
+
+msgid "Design saved"
+msgstr "Design saved"
+
+msgid "Card only"
+msgstr "Card only"
+
+msgid "Delete this template for every customer?"
+msgstr "Delete this template for every customer?"
+
+msgid "Template saved."
+msgstr "Template saved."
+
+msgid "The template was not saved. Save it in the builder and try again."
+msgstr "The template was not saved. Save it in the builder and try again."
+
+msgid "Making template: {title}"
+msgstr "Making template: {title}"
+
+msgid "Built and saved? Save it as the template."
+msgstr "Built and saved? Save it as the template."
+
+msgid "Build it, save it in the builder, then save it as the template."
+msgstr "Build it, save it in the builder, then save it as the template."
+
+msgid "Save as template"
+msgstr "Save as template"
+
+msgid "Save template"
+msgstr "Save template"
+
+msgid "The template was not saved. Try again."
+msgstr "The template was not saved. Try again."
+
+msgid "Type and press Enter"
+msgstr "Type and press Enter"
+
+msgid "Remove {chip}"
+msgstr "Remove {chip}"
+
+msgid "Edit template"
+msgstr "Edit template"
+
+msgid "Customers see this card in the Templates tab."
+msgstr "Customers see this card in the Templates tab."
+
+msgid "Card"
+msgstr "Card"
+
+msgid "Used internally. Letters, numbers and dashes. It cannot be changed later."
+msgstr "Used internally. Letters, numbers and dashes. It cannot be changed later."
+
+msgid "Finance"
+msgstr "Finance"
+
+msgid "Shown on the card"
+msgstr "Shown on the card"
+
+msgid "Add step"
+msgstr "Add step"
+
+msgid "Shown on the card one after another, in this order."
+msgstr "Shown on the card one after another, in this order."
+
+msgid "Folder structure"
+msgstr "Folder structure"
+
+msgid "Flow steps"
+msgstr "Flow steps"
+
+msgid "What the template includes, for example an agent, a form or a table."
+msgstr "What the template includes, for example an agent, a form or a table."
+
+msgid "12 test cases"
+msgstr "12 test cases"
+
+msgid "9 fields"
+msgstr "9 fields"
+
+msgid "Save and open builder"
+msgstr "Save and open builder"
+
+msgid "Search templates"
+msgstr "Search templates"
+
+msgid "Create the first one with the button above."
+msgstr "Create the first one with the button above."
+
+msgid "On the card"
+msgstr "On the card"
+
+msgid "Design"
+msgstr "Design"
+
+msgid "Visible"
+msgstr "Visible"
+
+msgid "This removes the template for every customer. Copies customers already made are not affected."
+msgstr "This removes the template for every customer. Copies customers already made are not affected."
+
+msgid "Delete this template?"
+msgstr "Delete this template?"
+
+msgid "Title, description and category"
+msgstr "Title, description and category"
+
+msgid "Template details"
+msgstr "Template details"
+
+msgid "What customers see on the card"
+msgstr "What customers see on the card"
+
+msgid "Who can see it and how to design it"
+msgstr "Who can see it and how to design it"
+
+msgid "Back to templates"
+msgstr "Back to templates"
+
+msgid "Purchase Request"
+msgstr "Purchase Request"
+
+msgid "Used internally. It cannot be changed later."
+msgstr "Used internally. It cannot be changed later."
+
+msgid "What the template does, in one or two sentences"
+msgstr "What the template does, in one or two sentences"
+
+msgid "Hidden templates stay here but are not in the customers' gallery."
+msgstr "Hidden templates stay here but are not in the customers' gallery."
+
+msgid "Save and open builder saves the card, then opens the workflow builder. Build the workflow, then click Save template in its header: its design becomes what customers get when they use this template."
+msgstr "Save and open builder saves the card, then opens the workflow builder. Build the workflow, then click Save template in its header: its design becomes what customers get when they use this template."
+
+msgid "Saved design removed."
+msgstr "Saved design removed."
+
+msgid "Build one in the module first, then choose it here. The template keeps its own copy of the design, so you can delete that item afterwards. Without a design, customers get an empty copy."
+msgstr "Build one in the module first, then choose it here. The template keeps its own copy of the design, so you can delete that item afterwards. Without a design, customers get an empty copy."
+
+msgid "Take the design from"
+msgstr "Take the design from"
+
+msgid "Choose one (optional)"
+msgstr "Choose one (optional)"
+
+msgid "A design is already saved. Choosing an item replaces it."
+msgstr "A design is already saved. Choosing an item replaces it."
+
+msgid "Remove design"
+msgstr "Remove design"
+
+msgid "What do you want to make?"
+msgstr "What do you want to make?"
+
+msgid "Could not load the list."
+msgstr "Could not load the list."
+
+msgid "Build new in a new tab"
+msgstr "Build new in a new tab"
+
+msgid "Choose one you already built, or build a new one: it opens in a new tab. Come back here and it appears in the list. The template keeps its own copy of the design, so you can delete that item afterwards. Without a design, customers get an empty copy."
+msgstr "Choose one you already built, or build a new one: it opens in a new tab. Come back here and it appears in the list. The template keeps its own copy of the design, so you can delete that item afterwards. Without a design, customers get an empty copy."
+
+msgid "Build new"
+msgstr "Build new"
+
+msgid "Making template: {0}"
+msgstr "Making template: {0}"
+
+msgid "Save what you built first, then click Save template."
+msgstr "Save what you built first, then click Save template."
+
+msgid "Could not save the template. Try again."
+msgstr "Could not save the template. Try again."
+
+msgid "Choose one you already built, or click Build new to open the builder. Build and save it there, then click Save template in the top bar: its design becomes the template's design and the item you built is removed. Without a design, customers get an empty copy."
+msgstr "Choose one you already built, or click Build new to open the builder. Build and save it there, then click Save template in the top bar: its design becomes the template's design and the item you built is removed. Without a design, customers get an empty copy."
+
+msgid "Design JSON"
+msgstr "Design JSON"
+
+msgid "Stored with the template when you click Save."
+msgstr "Stored with the template when you click Save."
+
+msgid "Could not read the design."
+msgstr "Could not read the design."
+
+msgid "Could not read the design. Try again."
+msgstr "Could not read the design. Try again."
+
+msgid "Click Save and open builder, build the workflow, then click Save template in its header. The design comes back here, is shown below, and is stored when you click Save."
+msgstr "Click Save and open builder, build the workflow, then click Save template in its header. The design comes back here, is shown below, and is stored when you click Save."
+
+msgid "Choose one you already built, or click Save and open builder, build it there and click Save template. The design is shown below; it is stored when you click Save. Without a design, customers get an empty copy."
+msgstr "Choose one you already built, or click Save and open builder, build it there and click Save template. The design is shown below; it is stored when you click Save. Without a design, customers get an empty copy."
+
+msgid "Add at least one field to your form first."
+msgstr "Add at least one field to your form first."
+
+msgid "What customers get when they use this template. Without a design they get an empty copy."
+msgstr "What customers get when they use this template. Without a design they get an empty copy."
+
+msgid "Design ready"
+msgstr "Design ready"
+
+msgid "It is stored with the template when you click Save."
+msgstr "It is stored with the template when you click Save."
+
+msgid "Hide JSON"
+msgstr "Hide JSON"
+
+msgid "View JSON"
+msgstr "View JSON"
+
+msgid "Rebuild"
+msgstr "Rebuild"
+
+msgid "Build a new one"
+msgstr "Build a new one"
+
+msgid "Opens the builder. Build it, then click Save template there: the design comes back here."
+msgstr "Opens the builder. Build it, then click Save template there: the design comes back here."
+
+msgid "Open builder"
+msgstr "Open builder"
+
+msgid "Use one you already built"
+msgstr "Use one you already built"
+
+msgid "Pick an existing item. Its design is copied; the item is not changed."
+msgstr "Pick an existing item. Its design is copied; the item is not changed."
+
+msgid "A design is already saved for this template."
+msgstr "A design is already saved for this template."
+
+msgid "Remove saved design"
+msgstr "Remove saved design"
+
+msgid "Could not open the saved design. Opening a blank builder."
+msgstr "Could not open the saved design. Opening a blank builder."
+
+msgid "Add at least one step before saving the template."
+msgstr "Add at least one step before saving the template."
+
+msgid "The design could not be read. Try again."
+msgstr "The design could not be read. Try again."
+
+#: src/components/common/templates/BuildingDialog.tsx
+msgid "It is ready to use. Your copy is yours to change."
+msgstr "It is ready to use. Your copy is yours to change."
+
+#: src/pages/staff/templates/TemplateEditorPage.tsx
+msgid "Exactly what is stored with the template."
+msgstr "Exactly what is stored with the template."
+
+#: src/pages/staff/templates/TemplateEditorPage.tsx
+msgid "Show"
+msgstr "Show"
+
+#: src/pages/staff/templates/TemplateEditorPage.tsx
+msgid "JSON copied"
+msgstr "JSON copied"
