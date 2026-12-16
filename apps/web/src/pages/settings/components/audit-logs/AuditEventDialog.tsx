@@ -92,13 +92,6 @@ export default function AuditEventDialog({
   const r = run.data
   const steps = r ? customerSteps(r.stepList) : []
   const hasEvidence = steps.some((s) => s.evidence || s.errorMessage)
-  // A plain created / deleted entry has nothing for the left card: the Event card says it all.
-  const showMain =
-    Boolean(row.runId) ||
-    Boolean(r?.outcomeReason) ||
-    steps.length > 0 ||
-    changes.length > 0 ||
-    !createdOrDeleted
   const credits = r?.credits ?? 0
   const target = targetLabel(row)
   const ticket = ticketLink(row, detail.data?.context)
@@ -107,6 +100,43 @@ export default function AuditEventDialog({
   const total = events.length
   const recordedAt = formatDatetime(row.createdAt, 'DD-MMM-YYYY hh:mm A')
   const doneBy = row.actorName || row.actorEmail || row.agent || t`System`
+  // Created or deleted has no before / after: one sentence says what, by whom and when.
+  const removed = row.action.endsWith('.deleted')
+  const thing = target ?? row.targetName ?? ''
+  const where = row.place ?? ''
+  const nouns: Record<string, string> = {
+    group: t`Group`,
+    menu: t`Menu`,
+    repository: t`Folder`,
+    repository_field: t`Folder field`,
+    role: t`Role`,
+    user: t`User`,
+    workflow: t`Workflow`,
+  }
+  const noun =
+    nouns[row.targetType ?? ''] ??
+    (row.targetType ?? t`Item`)
+      .replace(/_/g, ' ')
+      .replace(/^./, (c) => c.toUpperCase())
+  const what =
+    where &&
+    (row.targetType === 'workflow_user' ||
+      row.targetType === 'workflow_security')
+      ? removed
+        ? t`${thing} was removed from the workflow ${where}`
+        : t`${thing} was given access to the workflow ${where}`
+      : where && row.targetType === 'user_role'
+        ? removed
+          ? t`${thing} was removed from the role ${where}`
+          : t`${thing} was given the role ${where}`
+        : where && row.targetType === 'group_member'
+          ? removed
+            ? t`${thing} was removed from the group ${where}`
+            : t`${thing} was added to the group ${where}`
+          : removed
+            ? t`${noun} “${thing}” was deleted`
+            : t`${noun} “${thing}” was created`
+  const createdOrDeletedSentence = t`${what} by ${doneBy} on ${recordedAt}.`
   const placeLabels: Record<string, string> = {
     folder: t`Folder`,
     group: t`Group`,
@@ -211,79 +241,76 @@ export default function AuditEventDialog({
               {t`This entry could not be loaded.`}
             </div>
           ) : (
-            <div
-              className={cn(
-                'grid gap-5',
-                showMain && 'lg:grid-cols-[minmax(0,1fr)_360px]',
-              )}
-            >
-              {showMain ? (
-                <Card>
-                  <div className='flex flex-col gap-5'>
-                    {r?.outcomeReason ? (
-                      <div
-                        className={cn(
-                          'rounded-lg border-l-4 px-4 py-3 text-14',
-                          r.outcome === 'failed'
-                            ? 'border-red-9 bg-red-2 text-gray-13'
-                            : 'border-orange-9 bg-orange-2 text-gray-13',
-                        )}
-                      >
-                        <div className='font-semibold'>
-                          {r.outcome === 'failed'
-                            ? t`Why it stopped`
-                            : t`Why it was sent for review`}
-                        </div>
-                        <div>{r.outcomeReason}</div>
+            <div className='grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]'>
+              <Card>
+                <div className='flex flex-col gap-5'>
+                  {r?.outcomeReason ? (
+                    <div
+                      className={cn(
+                        'rounded-lg border-l-4 px-4 py-3 text-14',
+                        r.outcome === 'failed'
+                          ? 'border-red-9 bg-red-2 text-gray-13'
+                          : 'border-orange-9 bg-orange-2 text-gray-13',
+                      )}
+                    >
+                      <div className='font-semibold'>
+                        {r.outcome === 'failed'
+                          ? t`Why it stopped`
+                          : t`Why it was sent for review`}
                       </div>
-                    ) : null}
+                      <div>{r.outcomeReason}</div>
+                    </div>
+                  ) : null}
 
-                    {steps.length > 0 ? (
-                      <section>
-                        <h4 className='mb-3 text-15 font-semibold text-gray-13'>
-                          {t`Steps`}
-                          {hasEvidence ? (
-                            <span className='ml-2 text-13 font-normal text-gray-9'>
-                              {t`click a step to see the evidence`}
-                            </span>
-                          ) : null}
-                        </h4>
-                        <div className='flex flex-col gap-2'>
-                          {steps.map((s, i) => (
-                            <StepRow
-                              key={`${s.seq}-${s.name}`}
-                              last={i === steps.length - 1}
-                              step={s}
-                            />
-                          ))}
-                        </div>
-                      </section>
-                    ) : changes.length > 0 ? (
-                      <section>
-                        <h4 className='mb-3 text-15 font-semibold text-gray-13'>
-                          {t`What changed`}
-                        </h4>
-                        <Changes changes={changes} />
-                      </section>
-                    ) : (
-                      <div className='text-13 text-gray-9'>
-                        {row.runId
-                          ? t`The steps of this run were not recorded, or are older than the live period.`
-                          : t`No more details were recorded for this entry.`}
+                  {steps.length > 0 ? (
+                    <section>
+                      <h4 className='mb-3 text-15 font-semibold text-gray-13'>
+                        {t`Steps`}
+                        {hasEvidence ? (
+                          <span className='ml-2 text-13 font-normal text-gray-9'>
+                            {t`click a step to see the evidence`}
+                          </span>
+                        ) : null}
+                      </h4>
+                      <div className='flex flex-col gap-2'>
+                        {steps.map((s, i) => (
+                          <StepRow
+                            key={`${s.seq}-${s.name}`}
+                            last={i === steps.length - 1}
+                            step={s}
+                          />
+                        ))}
                       </div>
-                    )}
+                    </section>
+                  ) : changes.length > 0 ? (
+                    <section>
+                      <h4 className='mb-3 text-15 font-semibold text-gray-13'>
+                        {t`What changed`}
+                      </h4>
+                      <Changes changes={changes} />
+                    </section>
+                  ) : createdOrDeleted && !row.runId ? (
+                    <p className='text-15 leading-relaxed text-gray-13'>
+                      {createdOrDeletedSentence}
+                    </p>
+                  ) : (
+                    <div className='text-13 text-gray-9'>
+                      {row.runId
+                        ? t`The steps of this run were not recorded, or are older than the live period.`
+                        : t`No more details were recorded for this entry.`}
+                    </div>
+                  )}
 
-                    {steps.length > 0 && changes.length > 0 ? (
-                      <section>
-                        <h4 className='mb-3 text-15 font-semibold text-gray-13'>
-                          {t`What changed`}
-                        </h4>
-                        <Changes changes={changes} />
-                      </section>
-                    ) : null}
-                  </div>
-                </Card>
-              ) : null}
+                  {steps.length > 0 && changes.length > 0 ? (
+                    <section>
+                      <h4 className='mb-3 text-15 font-semibold text-gray-13'>
+                        {t`What changed`}
+                      </h4>
+                      <Changes changes={changes} />
+                    </section>
+                  ) : null}
+                </div>
+              </Card>
 
               <div className='flex flex-col gap-5'>
                 {r ? (

@@ -195,7 +195,7 @@ describe('AuditLogs', () => {
     expect(screen.getByText('Admin')).toBeTruthy()
   })
 
-  it('shows no before / after for something deleted', async () => {
+  it('says what was deleted, by whom and when, without before / after', async () => {
     const deleted: AuditEventRow = {
       ...rows[1],
       action: 'repository.deleted',
@@ -232,6 +232,11 @@ describe('AuditLogs', () => {
     expect(
       screen.queryByText('No more details were recorded for this entry.'),
     ).toBeNull()
+    expect(
+      screen.getByText(
+        /^Folder “Testing template folder” was deleted by Priya Raman on .+\.$/,
+      ),
+    ).toBeTruthy()
   })
 
   it('switches quick views and shows the empty state', async () => {
