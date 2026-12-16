@@ -32,7 +32,7 @@ import {
 import SettingsPageHeader from '@/pages/settings/components/SettingsPageHeader'
 import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
-import { parseFilterValues } from '@/utils/filterUtils'
+import { pickSingleFilterValue } from '@/utils/filterUtils'
 import { AlertsSection } from './MonitoringAlerts'
 import {
   ChartLegend,
@@ -276,15 +276,13 @@ export function Monitoring({ status }: { status: AuditStatus }) {
             },
           ]}
           onFilterChange={(id, value) => {
-            // One value per filter: the list can hold the old and the new tick, so the new one wins.
-            const values = parseFilterValues(value)
             const current =
               id === 'range'
                 ? range
                 : id === 'environment'
                   ? environment
                   : agent
-            const first = values.find((v) => v !== current) ?? values[0] ?? ''
+            const first = pickSingleFilterValue(value, current)
             if (id === 'range') setRange((first as MonitoringRange) || '24h')
             else if (id === 'environment')
               setEnvironment((first as AuditEnvironment) || defaultEnv)

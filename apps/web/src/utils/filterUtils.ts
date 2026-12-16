@@ -253,6 +253,18 @@ export function parseFilterValues(
   return [raw]
 }
 
+/**
+ * The value of a single-choice filter after a change. CustomFilter lists use ticks, so the list can hold the old
+ * value and the newly ticked one: the new one wins. An empty list means the filter was cleared.
+ */
+export function pickSingleFilterValue(
+  value: string | string[] | null | undefined,
+  current: string,
+): string {
+  const values = parseFilterValues(value)
+  return values.find((v) => v !== current) ?? values[0] ?? ''
+}
+
 export function serializeFilterValues(values: string[]): string {
   return values.filter(Boolean).join(FILTER_MULTI_SEP)
 }
