@@ -1248,7 +1248,7 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
                 </p>
                 <p className='text-12/4 text-gray-11'>
                   {inSandbox
-                    ? t`Invoices are checked against purchase orders. Add the demo PO data to try the sample invoices, or import your own PO master file.`
+                    ? t`Add demo PO data to try the sample invoices, or import your own PO file.`
                     : t`Invoices are checked against your purchase orders. Import your PO master file or add entries, then upload the invoice again.`}
                 </p>
               </div>
