@@ -22,6 +22,9 @@ GHCR_USER="${GHCR_USER:-}"; GHCR_PAT="${GHCR_PAT:-}"
 #                   written as the value of Mcp__ServerSecret (the reference, never the secret itself)
 #   MCP_SIDECAR     true adds the MCP container (passed on to sitecontainers.sh); refused while Mcp__ServerSecret is missing
 MCP_SECRET_REF="${MCP_SECRET_REF:-}"; MCP_SIDECAR="${MCP_SIDECAR:-false}"; export MCP_SIDECAR
+#   TAILSCALE_SIDECAR  true adds the Tailscale container (passed on to sitecontainers.sh); refused while TS_AUTHKEY or
+#                   TS_GPU_ROUTES is missing. This script never sets or prints TS_AUTHKEY (README, "Tailscale sidecar").
+TAILSCALE_SIDECAR="${TAILSCALE_SIDECAR:-false}"; export TAILSCALE_SIDECAR
 if [ -n "$MCP_SECRET_REF" ] && [[ "$MCP_SECRET_REF" != @Microsoft.KeyVault\(* ]]; then
   echo "MCP_SECRET_REF must be a Key Vault reference (@Microsoft.KeyVault(...)), never the secret itself." >&2; exit 1
 fi
@@ -132,6 +135,13 @@ if [ "$MCP_SIDECAR" = "true" ]; then
   # Checks only that the setting EXISTS (its name); the value is never read out or printed.
   n="$(az webapp config appsettings list -g $RG -n $APP --subscription $SUB --query "length([?name=='Mcp__ServerSecret'])" -o tsv)"
   [ "$n" = "1" ] || { echo "MCP_SIDECAR=true, but the app has no Mcp__ServerSecret setting: the MCP server would not start. Set it first (README, 'MCP server sidecar')." >&2; exit 1; }
+fi
+if [ "$TAILSCALE_SIDECAR" = "true" ]; then
+  # Checks only that the settings EXIST (their names); the values are never read out or printed.
+  for name in TS_AUTHKEY TS_GPU_ROUTES; do
+    n="$(az webapp config appsettings list -g $RG -n $APP --subscription $SUB --query "length([?name=='$name'])" -o tsv)"
+    [ "$n" = "1" ] || { echo "TAILSCALE_SIDECAR=true, but the app has no $name setting. Set it first (README, 'Tailscale sidecar')." >&2; exit 1; }
+  done
 fi
 echo "== Applying the containers (sidecar mode), tag $TAG"
 bash "$HERE/sitecontainers.sh" "$TAG"

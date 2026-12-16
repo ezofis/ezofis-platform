@@ -112,3 +112,24 @@ The EZOFIS MCP server (`services/mcp`, design `docs/architecture/mcp-server-desi
 6. **Check:** `SMOKE_MCP=1 SMOKE_MCP_HOST=https://mcp-nonprod.ezofis.com bash infra/azure/nonprod/smoke.sh https://ezofis-nonprod-app.azurewebsites.net`, then the plan's memory working set in the portal. Then run S11 (end to end with Claude Code).
 
 **Turning it off:** `gh variable set NONPROD_MCP_SIDECAR --body false`, then redeploy (or run `sitecontainers.sh <tag>` without `MCP_SIDECAR`). To refuse MCP calls without redeploying, set `Mcp__Enabled=false`: the API refuses every MCP key, and the server answers 503.
+
+## Tailscale sidecar (GPU boxes)
+
+An optional container, `tailscale` (`infra/tailscale-sidecar`, see its README), joins the EZOFIS tailnet and gives the agents a local port per GPU box (`127.0.0.1:9001` = gpu-box, `127.0.0.1:9002` = gpu-box-3060). The agents then call our own Qwen boxes directly instead of through the public `ezinferencebox-app` door. It uses the same Tailscale setup as the GPUbox_tailscale app, which already runs this way on App Service.
+
+| Container | Role | Ports | Reached by the others at |
+|---|---|---|---|
+| `tailscale` | sidecar | 9001-9099 (one per box), 1056 (Tailscale's own proxy, inside the container) | `127.0.0.1:9001`, `127.0.0.1:9002`, ... |
+
+- `sitecontainers.sh` writes the `tailscale` container **only when `TAILSCALE_SIDECAR=true`**. Otherwise it leaves it out and deletes one left by an earlier run. `deploy-nonprod.yml` sets it from the repository variable `NONPROD_TAILSCALE_SIDECAR`. A rollback to a tag that has no Tailscale image deploys without the container.
+- If the tailnet login fails, the container keeps running and the ports answer 502, so the agents fall back to their next model and the site still starts.
+
+**Turning it on (the platform owner, once):**
+1. **Tailscale (admin console):** create a **reusable, ephemeral** auth key tagged `tag:ezofis-nonprod`, and allow that tag in the access rules to reach only the GPU boxes on their API port (443). The key lasts at most 90 days: note when to renew it.
+2. **App Settings** (portal: the web app > Settings > Environment variables, so the key never appears in a shell history): `TS_AUTHKEY` (the key), `TS_HOSTNAME=ezofis-nonprod-app`, `TS_TAGS=tag:ezofis-nonprod`, `TS_GPU_ROUTES=9001=gpu-box.tail115a9a.ts.net@100.101.100.51,9002=gpu-box-3060.tail115a9a.ts.net@100.73.100.106`, `TS_GPU_INSECURE_HOSTS=gpu-box.tail115a9a.ts.net` (gpu-box has a self-signed certificate).
+3. **Memory:** the container needs roughly 40 to 80 MB (Tailscale and Caddy; an estimate, measure it). B1 already runs near 81% memory, so check the plan's memory after turning it on.
+4. **Containers:** `TAILSCALE_SIDECAR=true TAG=nonprod-<sha> ./infra/azure/nonprod/apply.sh` with a tag built after this change (it refuses while `TS_AUTHKEY` or `TS_GPU_ROUTES` is missing), and `gh variable set NONPROD_TAILSCALE_SIDECAR --repo ezofis/ezofis-platform --body true` so the next merge keeps it.
+5. **Check:** the log shows `ts-sidecar: joined the tailnet as ezofis-nonprod-app`, and the node appears in the Tailscale admin.
+6. **Use it:** in the AI Orchestrator console (Catalog > Available models) set the GPU box model's URL to `http://127.0.0.1:9001/v1` with the box's own key, then send a chat and check in the log that no fallback happened.
+
+**Turning it off:** put the model URL back to `https://ezinferencebox-app.azurewebsites.net/v1` (seconds), then `gh variable set NONPROD_TAILSCALE_SIDECAR --body false` and redeploy (or run `sitecontainers.sh <tag>` without `TAILSCALE_SIDECAR`). Delete the auth key in the Tailscale admin if it is no longer needed.

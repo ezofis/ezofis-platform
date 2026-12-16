@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Sets the containers of the nonprod web app in sidecar mode: the app (nginx, the main container that receives traffic) and the
-# API, the agents and Redis as sidecars, plus the MCP server when MCP_SIDECAR=true (see below). Replaces the Docker Compose file, which Azure retires on 31 March 2027.
+# API, the agents and Redis as sidecars, plus the MCP server when MCP_SIDECAR=true and the Tailscale sidecar when
+# TAILSCALE_SIDECAR=true (see below). Replaces the Docker Compose file, which Azure retires on 31 March 2027.
 #   infra/azure/nonprod/sitecontainers.sh nonprod-abc1234
 # Safe to repeat: each container is written with PUT. Used by apply.sh and by the deploy-nonprod workflow.
-# All containers share one network, so they reach each other on 127.0.0.1 (ports must be different: 80, 5000, 8000, 6379, 8100).
+# All containers share one network, so they reach each other on 127.0.0.1 (ports must be different: 80, 5000, 8000, 6379, 8100;
+# the Tailscale sidecar uses 1056 and 9001-9099).
 # NO per-container environment here: in sidecar mode a per-container value is read as the NAME of an App Setting, so a literal value
 # arrives EMPTY (and overrides the real App Setting of the same name). Everything the containers need is an App Setting (apply.sh).
 # All App Settings reach every container. The registry password stays an App Setting (DOCKER_REGISTRY_SERVER_PASSWORD), which each
@@ -22,6 +24,10 @@ VER="2023-12-01"
 # MCP server refuses to start without the Mcp__ServerSecret App Setting, and a sidecar that keeps failing can keep the whole
 # site from starting. Turn it on only after that setting exists (README, "MCP server sidecar").
 MCP_SIDECAR="${MCP_SIDECAR:-false}"
+# TAILSCALE_SIDECAR=true adds the Tailscale container (infra/tailscale-sidecar): it joins the tailnet and gives the agents
+# 127.0.0.1:9001.. ports to the GPU boxes. Anything else leaves it out and removes a "tailscale" container an earlier run wrote.
+# Off by default: it needs the TS_AUTHKEY and TS_GPU_ROUTES App Settings (README, "Tailscale sidecar").
+TAILSCALE_SIDECAR="${TAILSCALE_SIDECAR:-false}"
 
 REGUSER=$(az webapp config appsettings list -g "$RG" -n "$APP" --subscription "$SUB" ${SLOTARG[@]+"${SLOTARG[@]}"} --query "[?name=='DOCKER_REGISTRY_SERVER_USERNAME'].value | [0]" -o tsv)
 [ -n "$REGUSER" ] || { echo "The app has no DOCKER_REGISTRY_SERVER_USERNAME setting. Run apply.sh with GHCR_USER and GHCR_PAT first." >&2; exit 1; }
@@ -49,6 +55,14 @@ else
   if az rest --method GET --url "$API?api-version=$VER" --query "value[].name" -o tsv | grep -qE "(^|/)mcp$"; then
     az rest --method DELETE --url "$API/mcp?api-version=$VER" -o none
     echo "  mcp -> removed (MCP_SIDECAR is not true)"
+  fi
+fi
+if [ "$TAILSCALE_SIDECAR" = "true" ]; then
+  put tailscale "$IMG/tailscale:$TAG" false 9001 ghcr
+else
+  if az rest --method GET --url "$API?api-version=$VER" --query "value[].name" -o tsv | grep -qE "(^|/)tailscale$"; then
+    az rest --method DELETE --url "$API/tailscale?api-version=$VER" -o none
+    echo "  tailscale -> removed (TAILSCALE_SIDECAR is not true)"
   fi
 fi
 
