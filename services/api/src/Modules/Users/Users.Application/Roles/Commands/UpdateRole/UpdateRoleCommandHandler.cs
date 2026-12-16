@@ -8,7 +8,7 @@ namespace SaaSApp.Users.Application.Roles.Commands.UpdateRole;
 
 public sealed class UpdateRoleCommandHandler : IRequestHandler<UpdateRoleCommand, UpdateRoleCommandResult>
 {
-    private const string SettingsCategoryKey = "settings";
+    private const string McpCategoryKey = "mcp";
 
     private readonly IRoleRepository _roleRepository;
     private readonly IUserRepository _userRepository;
@@ -133,21 +133,18 @@ public sealed class UpdateRoleCommandHandler : IRequestHandler<UpdateRoleCommand
 
             // Save exactly what the Roles screen sent (built-in roles included; previously built-ins
             // were merged with the full catalog, so unchecking e.g. Settings on TenantUser did nothing).
-            // Lock-out guards: TenantAdmin (tenant owner) always keeps every category, and Admin
-            // always keeps Settings so admins can still reach Roles to fix permissions.
-            if (string.Equals(role.Name, User.RoleTenantAdmin, StringComparison.OrdinalIgnoreCase))
+            // Lock-out guard: Admin (the one admin role; the signup user is in it) always keeps every category, so no
+            // admin can lock the organization out. "Use MCP" is the exception: it stays exactly as sent, since it is
+            // chosen per role (Settings > MCP) and never granted automatically.
+            if (string.Equals(role.Name, User.RoleAdmin, StringComparison.OrdinalIgnoreCase))
             {
                 var allActive = await _categoryRepository.ListActiveAsync(cancellationToken);
                 categoryKeys = allActive
                     .Select(c => c.Key)
+                    .Where(k => !string.Equals(k, McpCategoryKey, StringComparison.OrdinalIgnoreCase))
                     .Concat(categoryKeys)
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
-            }
-            else if (string.Equals(role.Name, User.RoleAdmin, StringComparison.OrdinalIgnoreCase)
-                     && !categoryKeys.Contains(SettingsCategoryKey, StringComparer.OrdinalIgnoreCase))
-            {
-                categoryKeys = categoryKeys.Append(SettingsCategoryKey).ToList();
             }
 
             // Actions sent together with the categories: validate against the categories being saved.

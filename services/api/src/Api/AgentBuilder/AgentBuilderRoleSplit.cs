@@ -69,7 +69,7 @@ public static class AgentBuilderRoleSplitPlanner
     public static readonly IReadOnlyList<string> AdminOnlyActions = new[] { "manage", "delete" };
 
     public static string KindOf(string name) =>
-        name.Equals(User.RoleAdmin, StringComparison.OrdinalIgnoreCase) || name.Equals(User.RoleTenantAdmin, StringComparison.OrdinalIgnoreCase) ? "admin"
+        User.IsAdminRole(name) ? "admin"
         : name.Equals(User.RoleTenantUser, StringComparison.OrdinalIgnoreCase) ? "editor"
         : "custom";
 

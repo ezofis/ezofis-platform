@@ -155,14 +155,14 @@ describe('AgentScopeSection', () => {
     )
   })
 
-  it('promote is offered to a Tenant Admin, not to another user', async () => {
+  it('promote is offered to an Admin, not to another user', async () => {
     api.get.mockResolvedValue(copy())
     mountCopy()
     await screen.findByTestId('agent-copy-badge')
     expect(screen.queryByText('Use my changes in all workflows')).toBeNull()
     cleanup()
 
-    session.role = 'Tenant Admin'
+    session.role = 'Admin'
     api.promote.mockResolvedValue(copy())
     mountCopy()
     fireEvent.click(await screen.findByText('Use my changes in all workflows'))

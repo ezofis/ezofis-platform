@@ -9,7 +9,7 @@ using SaaSApp.Security;
 namespace SaaSApp.Api.Controllers;
 
 /// <summary>
-/// Portals (design 9.3). Building is Tenant Admin only. The tenant and the person always come from the sign-in. The one
+/// Portals (design 9.3). Building is Admin only. The tenant and the person always come from the sign-in. The one
 /// anonymous route, <c>GET /api/portals/public</c>, returns a single published portal for the public page. Every change
 /// needs the ETag that was read (<c>If-Match</c>).
 /// </summary>

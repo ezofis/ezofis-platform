@@ -81,7 +81,7 @@ public sealed class AgentRunVisibilityTests
     [InlineData("staff")]
     public async Task AnAdmin_StillSeesEverything(string who)
     {
-        var auth = who == "staff" ? new FakeAuthorizer(true) : FakeAuthorizer.AsTenantAdmin("view");
+        var auth = who == "staff" ? new FakeAuthorizer(true) : FakeAuthorizer.AsAdmin("view");
         var body = await GetRunBody(auth);
         foreach (var field in Internals.Where(x => x != "RAWPROMPT" && x != "usage"))
             Assert.Contains(field, body);
@@ -160,22 +160,23 @@ public sealed class AgentRunVisibilityTests
     }
 
     [Fact]
-    public void OnlyTenantAdminAndStaffCanSeeRunInternals()
+    public void OnlyAdminAndStaffCanSeeRunInternals()
     {
         var none = new HashSet<string>();
         Assert.False(new AgentPermissions(false, new HashSet<string> { "view", "manage" }).CanSeeRunInternals);
-        Assert.True(new AgentPermissions(false, none, IsTenantAdmin: true).CanSeeRunInternals);
+        Assert.True(new AgentPermissions(false, none, IsAdmin: true).CanSeeRunInternals);
         Assert.True(new AgentPermissions(true, none).CanSeeRunInternals);
     }
 
     [Theory]
     [InlineData("TenantAdmin", true)]
+    [InlineData("Tenant Admin", true)]
     [InlineData("Admin", true)]
     [InlineData("TenantUser", false)]
     [InlineData("ExternalUser", false)]
-    public void TheTenantAdminRoleIsReadFromTheTokensRoleClaim(string role, bool expected)
+    public void TheAdminRoleIsReadFromTheTokensRoleClaim(string role, bool expected)
     {
         var user = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("role", role) }, "test"));
-        Assert.Equal(expected, AgentBuilderAuthorizer.IsTenantAdmin(user));
+        Assert.Equal(expected, AgentBuilderAuthorizer.IsAdmin(user));
     }
 }

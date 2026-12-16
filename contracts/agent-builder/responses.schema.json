@@ -28,7 +28,7 @@
       "properties": {"run": {"$ref": "run-envelope.schema.json"}, "record": {"type": "object", "required": ["status", "outcome", "started_at", "finished_at", "workflow_id", "instance_id", "activity_id", "attempt", "model_ref", "tokens_in", "tokens_out", "latency_ms", "correlation_id", "resource_revisions", "agent_version_id"]},
         "trace": {"type": "object", "required": ["detail", "steps", "model_calls", "tool_calls", "validator_results", "repairs"]}}},
     "runRecordRestricted": {"type": "object", "additionalProperties": false, "required": ["run", "record", "trace", "restricted"],
-      "$comment": "What GET agent-builder/runs/{id} returns to a caller who is not a Tenant Admin or EZOFIS staff (decision D11). Additive: admins still get runRecord, now with `trace.narrative` and a `sentence` on every step.",
+      "$comment": "What GET agent-builder/runs/{id} returns to a caller who is not an Admin or EZOFIS staff (decision D11). Additive: admins still get runRecord, now with `trace.narrative` and a `sentence` on every step.",
       "properties": {"run": {"$ref": "run-envelope.restricted.schema.json"},
         "record": {"type": "object", "additionalProperties": false, "properties": {"status": {}, "outcome": {}, "started_at": {}, "finished_at": {}, "attempt": {}}},
         "trace": {"type": "object", "additionalProperties": false, "required": ["steps"], "properties": {

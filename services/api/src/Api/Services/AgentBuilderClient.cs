@@ -11,7 +11,7 @@ namespace SaaSApp.Api.Services;
 /// Who is calling, as computed by the API from the verified token and role data. The only source of the actor headers: nothing the
 /// browser sent is ever copied into a request to the agents service.
 /// </summary>
-public sealed record AgentBuilderCaller(Guid TenantId, string UserId, bool IsStaff, IReadOnlyCollection<string> Actions, string? CorrelationId, bool IsTenantAdmin = false, bool AsEngine = false);
+public sealed record AgentBuilderCaller(Guid TenantId, string UserId, bool IsStaff, IReadOnlyCollection<string> Actions, string? CorrelationId, bool IsAdmin = false, bool AsEngine = false);
 
 /// <summary>What the agents service answered, already mapped for the browser. <c>ErrorCode</c> is set when the call did not reach a usable answer.</summary>
 public sealed record AgentBuilderReply(int Status, string Body, string? ErrorCode = null)
@@ -103,7 +103,7 @@ public sealed class AgentBuilderClient : IAgentBuilderClient
         request.Headers.Add("X-Actor-Role", RoleHeader(caller));
         request.Headers.Add("X-Actor-Perms", PermsHeader(caller));
         // Lets the agents service accept a table link from an administrator of this tenant. It is not a role: no route opens because of it.
-        if (caller.IsTenantAdmin && !caller.IsStaff && !caller.AsEngine)
+        if (caller.IsAdmin && !caller.IsStaff && !caller.AsEngine)
             request.Headers.Add("X-Actor-Tenant-Admin", "true");
         if (!string.IsNullOrWhiteSpace(caller.CorrelationId))
             request.Headers.Add("X-Correlation-ID", caller.CorrelationId);

@@ -12,7 +12,7 @@ export const settingsOff = {
   platform_enabled: true,
   read_only_keys: false,
   roles: [
-    { allowed: false, id: 'r-admin', name: 'Tenant Admin' },
+    { allowed: false, id: 'r-admin', name: 'Admin' },
     { allowed: false, id: 'r-dev', name: 'Developers' },
     { allowed: false, id: 'r-ops', name: 'Operations' },
   ],
@@ -27,7 +27,7 @@ export const settingsOn = {
   platform_enabled: true,
   read_only_keys: true,
   roles: [
-    { allowed: false, id: 'r-admin', name: 'Tenant Admin' },
+    { allowed: false, id: 'r-admin', name: 'Admin' },
     { allowed: true, id: 'r-dev', name: 'Developers' },
     { allowed: false, id: 'r-ops', name: 'Operations' },
   ],

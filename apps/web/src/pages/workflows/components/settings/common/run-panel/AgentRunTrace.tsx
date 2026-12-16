@@ -22,7 +22,7 @@ type Props = {
 
 /**
  * What the agent did, one plain sentence per step, collapsed behind a one-line summary. A step opens only when the API sent more than the
- * sentence (raw request and response, for a Tenant Admin or EZOFIS staff); for everyone else a step is just its sentence. Nothing here decides
+ * sentence (raw request and response, for an Admin or EZOFIS staff); for everyone else a step is just its sentence. Nothing here decides
  * who is an admin.
  */
 export default function AgentRunTrace({ items, running }: Props) {

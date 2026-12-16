@@ -14,7 +14,7 @@ interface Props {
   onOpenAudit?: () => void
 }
 
-/** The last 100 MCP calls in the organization (design 4.4). Tenant Admins only. */
+/** The last 100 MCP calls in the organization (design 4.4). Admins only. */
 export default function McpActivity({ onOpenAudit }: Props) {
   const { t } = useLingui()
   const labels = useMcpLabels()

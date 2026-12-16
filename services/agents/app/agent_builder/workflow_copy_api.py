@@ -7,7 +7,7 @@ Routes under ``/internal/agent-builder/tenants/{tenant}`` (same trust model, aut
     POST /agents/{slug}/workflow-copies                make (or return) the workflow's own copy                        body {workflow_id}
     GET  /workflow-copies/{copy_slug}                  one copy
     POST /workflow-copies/{copy_slug}/update-from-shared   write the shared agent's live version onto the copy as a DRAFT to review
-    POST /workflow-copies/{copy_slug}/promote          the copy becomes a new live version of the shared agent (needs `manage`; the .NET API also requires a Tenant Admin or staff)  body {note?}
+    POST /workflow-copies/{copy_slug}/promote          the copy becomes a new live version of the shared agent (needs `manage`; the .NET API also requires an Admin or staff)  body {note?}
     POST /workflow-copies/{copy_slug}/clone            a copy of the copy for another workflow (workflow copy / export)  body {workflow_id}
     POST /workflow-copies/{copy_slug}/archive          retire the copy (workflow deleted, or the step goes back to the shared agent)  body {reason?}
     POST /workflow-copies/archive-for-workflow         retire every live copy of a workflow (the workflow was deleted)  body {workflow_id}

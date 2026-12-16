@@ -10,7 +10,7 @@ namespace SaaSApp.Api.Services.Mcp;
 /// <summary>A refusal that is safe to show: status, error code and a plain message.</summary>
 public sealed record McpProblem(int Status, string Error, string Message);
 
-/// <summary>What a Tenant Admin changes on Settings > MCP. Null fields are left as they are.</summary>
+/// <summary>What an Admin changes on Settings > MCP. Null fields are left as they are.</summary>
 public sealed record McpSettingsChange(
     bool? Enabled,
     bool AcknowledgeNotice,

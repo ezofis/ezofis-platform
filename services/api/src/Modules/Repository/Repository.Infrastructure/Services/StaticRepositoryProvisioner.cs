@@ -300,10 +300,10 @@ public sealed class StaticRepositoryProvisioner : IStaticRepositoryProvisioner
         await connection.OpenAsync(cancellationToken);
         await RepositoryPiiRedaction.EnsureColumnsAsync(connection, cancellationToken);
 
-        // TenantAdmin-created repositories are hidden from plain Admins/users -- only another
-        // TenantAdmin can see them. requestingUserId is null for internal/system callers, which
-        // always get the unfiltered list.
-        var excludeTenantAdminCreated = false;
+        // Admin-created repositories are hidden from non-admins -- only an Admin can see them (TenantAdmin
+        // is the old name of the admin role, kept until every tenant is migrated). requestingUserId is
+        // null for internal/system callers, which always get the unfiltered list.
+        var excludeAdminCreated = false;
         if (requestingUserId is { } reqId && reqId != Guid.Empty)
         {
             await using var roleCmd = new NpgsqlCommand(
@@ -312,7 +312,7 @@ public sealed class StaticRepositoryProvisioner : IStaticRepositoryProvisioner
             roleCmd.Parameters.AddWithValue("@UserId", reqId);
             roleCmd.Parameters.AddWithValue("@TenantId", tenantId);
             var requestingRole = (await roleCmd.ExecuteScalarAsync(cancellationToken)) as string;
-            excludeTenantAdminCreated = !string.Equals(requestingRole, "TenantAdmin", StringComparison.OrdinalIgnoreCase);
+            excludeAdminCreated = !SaaSApp.Users.Domain.Entities.User.IsAdminRole(requestingRole);
         }
 
         const string sql = """
@@ -340,7 +340,7 @@ public sealed class StaticRepositoryProvisioner : IStaticRepositoryProvisioner
             LEFT JOIN users."Users" cb ON cb."Id" = r."CreatedBy" AND cb."IsDeleted" = false
             LEFT JOIN users."Users" mb ON mb."Id" = r."ModifiedBy" AND mb."IsDeleted" = false
             WHERE r."TenantId" = @TenantId
-              AND (@ExcludeTenantAdminCreated = false OR cb."Role" IS DISTINCT FROM 'TenantAdmin')
+              AND (@ExcludeAdminCreated = false OR cb."Role" IS NULL OR cb."Role" NOT IN ('Admin', 'TenantAdmin', 'Administrator'))
               AND (@Deleted::boolean IS NULL OR r."IsDeleted" = @Deleted::boolean)
             ORDER BY r."IsDeleted", r."Name";
             """;
@@ -368,7 +368,7 @@ public sealed class StaticRepositoryProvisioner : IStaticRepositoryProvisioner
         await using (var cmd = new NpgsqlCommand(sql, connection))
         {
             cmd.Parameters.AddWithValue("@TenantId", tenantId);
-            cmd.Parameters.AddWithValue("@ExcludeTenantAdminCreated", excludeTenantAdminCreated);
+            cmd.Parameters.AddWithValue("@ExcludeAdminCreated", excludeAdminCreated);
             cmd.Parameters.Add(new NpgsqlParameter("@Deleted", NpgsqlTypes.NpgsqlDbType.Boolean) { Value = (object?)deleted ?? DBNull.Value });
             await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))

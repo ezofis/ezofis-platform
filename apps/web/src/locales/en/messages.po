@@ -15541,8 +15541,8 @@ msgid "MCP is not available on this EZOFIS environment yet. You can prepare the 
 msgstr "MCP is not available on this EZOFIS environment yet. You can prepare the settings; keys work once EZOFIS switches it on."
 
 #: src/pages/settings/components/mcp/useMcpLabels.ts:44
-msgid "MCP is switched off for your organization. Ask a Tenant Admin to switch it on."
-msgstr "MCP is switched off for your organization. Ask a Tenant Admin to switch it on."
+msgid "MCP is switched off for your organization. Ask an Admin to switch it on."
+msgstr "MCP is switched off for your organization. Ask an Admin to switch it on."
 
 #: src/pages/settings/components/mcp/McpOrganizationSettings.tsx:65
 msgid "MCP settings saved."
@@ -32311,8 +32311,8 @@ msgid "Your request moves to the next step once it is started."
 msgstr "Your request moves to the next step once it is started."
 
 #: src/pages/settings/components/mcp/useMcpLabels.ts:46
-msgid "Your role may not use MCP. Ask a Tenant Admin to add it under Settings > MCP."
-msgstr "Your role may not use MCP. Ask a Tenant Admin to add it under Settings > MCP."
+msgid "Your role may not use MCP. Ask an Admin to add it under Settings > MCP."
+msgstr "Your role may not use MCP. Ask an Admin to add it under Settings > MCP."
 
 #: src/pages/agents/detail/DraftStatus.tsx:68
 msgid "Your rules: {myRules}"

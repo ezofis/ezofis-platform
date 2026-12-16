@@ -6,7 +6,7 @@ import { axiosV6 } from '../axios'
  * the plain "why" of a case, and the meters of publish readiness. The server
  * owns every rule (thresholds, the minimum number of cases, right/different,
  * whether the gate passes); this file only calls the routes and reshapes the
- * snake_case answers. `admin` blocks arrive only for a Tenant Admin or staff.
+ * snake_case answers. `admin` blocks arrive only for an Admin or staff.
  */
 
 const BASE = '/agent-builder'

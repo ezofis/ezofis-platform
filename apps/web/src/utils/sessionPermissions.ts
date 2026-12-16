@@ -63,13 +63,14 @@ const normalizeRole = (role?: string | null) =>
     .toLowerCase()
     .replace(/[\s_-]+/g, '')
 
-/** Tenant admins get every option and folder action, whatever their keys. */
-export const isTenantAdminRole = (role?: string | null) =>
-  normalizeRole(role) === 'tenantadmin'
-
-/** Admin or tenant admin: sees every Settings option. */
-export const isAdminRole = (role?: string | null) =>
-  normalizeRole(role) === 'admin' || isTenantAdminRole(role)
+/**
+ * The one admin role, Admin: every option and folder action, whatever their keys. "TenantAdmin" is the old name of the
+ * same role (sessions signed in before it was merged into Admin), so it counts as Admin too.
+ */
+export const isAdminRole = (role?: string | null) => {
+  const name = normalizeRole(role)
+  return name === 'admin' || name === 'tenantadmin' || name === 'administrator'
+}
 
 export const isPermissionVisible = (
   permissionKey?: string,

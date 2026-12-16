@@ -15,7 +15,7 @@ using SaaSApp.Workflow.Application.Contracts;
 namespace SaaSApp.Api.Controllers;
 
 /// <summary>
-/// MCP (coding assistants): the organization's settings, MCP keys and activity for Tenant Admins (browser only: keys can
+/// MCP (coding assistants): the organization's settings, MCP keys and activity for Admins (browser only: keys can
 /// never reach <c>/api/mcp/settings</c>, <c>/api/mcp/keys</c> or <c>/api/mcp/activity</c>), and the session and toolset
 /// routes the EZOFIS MCP server calls with an MCP key. Design: <c>docs/architecture/mcp-server-design.md</c> 4.4, 4.5, 9.5.
 /// </summary>

@@ -12,7 +12,7 @@ namespace SaaSApp.Api.Controllers;
 // call on, audits every write, and removes the technical side for people who may not see it.
 //
 // Who sees what: the agents service puts everything technical (token figures, cost basis, run ids, the model) under ONE key, "admin". It is removed here
-// unless the caller is a Tenant Admin or EZOFIS staff (the same rule as AgentRunVisibility). Holdout cases are only requested for those callers.
+// unless the caller is an Admin or EZOFIS staff (the same rule as AgentRunVisibility). Holdout cases are only requested for those callers.
 public sealed partial class AgentBuilderController
 {
     private const int EvaluationListMax = 50;
@@ -39,7 +39,7 @@ public sealed partial class AgentBuilderController
         !Guid.TryParse(setId, out var id) ? NotFound()
             : await EvaluationProxy(AgentBuilderRoutes.DraftsWrite, HttpMethod.Delete, $"test-sets/{id:D}", null, "test-sets.delete", id.ToString("D"), cancellationToken);
 
-    /// <summary>The cases of a test set (inputs and expected decisions). Holdout cases are included for a Tenant Admin or EZOFIS staff only.</summary>
+    /// <summary>The cases of a test set (inputs and expected decisions). Holdout cases are included for an Admin or EZOFIS staff only.</summary>
     [HttpGet("test-sets/{setId}/cases")]
     public async Task<IActionResult> TestSetCases(string setId, CancellationToken cancellationToken)
     {

@@ -63,10 +63,10 @@ import {
 import { canSave, fromSettings, setupSnippet, toUpdate } from './mcpModel'
 import McpSettings from './McpSettings'
 
-const renderPage = (isTenantAdmin: boolean, onOpenAudit?: () => void) =>
+const renderPage = (isAdmin: boolean, onOpenAudit?: () => void) =>
   renderWithProviders(
     <McpSettings
-      isTenantAdmin={isTenantAdmin}
+      isAdmin={isAdmin}
       onBack={() => undefined}
       onOpenAudit={onOpenAudit}
     />,
@@ -159,7 +159,7 @@ describe('McpSettings', () => {
     )
   })
 
-  it('shows only "My MCP keys" to people who are not Tenant Admins', async () => {
+  it('shows only "My MCP keys" to people who are not Admins', async () => {
     renderPage(false)
     expect(await screen.findByTestId('mcp-my-keys')).toBeTruthy()
     expect(screen.queryByTestId('mcp-admin')).toBeNull()
@@ -242,7 +242,7 @@ describe('McpSettings', () => {
     const queryClient = new QueryClient()
     renderWithProviders(
       <QueryClientProvider client={queryClient}>
-        <McpSettings isTenantAdmin={false} onBack={() => undefined} />
+        <McpSettings isAdmin={false} onBack={() => undefined} />
       </QueryClientProvider>,
     )
     fireEvent.click(await screen.findByTestId('mcp-create-show'))
@@ -310,7 +310,7 @@ describe('McpSettings', () => {
     )
   })
 
-  it('shows Set up first to a Tenant Admin and switches to the developer view', async () => {
+  it('shows Set up first to an Admin and switches to the developer view', async () => {
     renderPage(true)
     expect(await screen.findByTestId('mcp-notice')).toBeTruthy()
     const tabs = () => screen.getAllByRole('tab').map((x) => x.textContent)
@@ -328,7 +328,7 @@ describe('McpSettings', () => {
     expect(panelHidden('setup')).toBe(true)
   })
 
-  it('gives a person who is not a Tenant Admin only the developer view', async () => {
+  it('gives a person who is not an Admin only the developer view', async () => {
     renderPage(false)
     expect(await screen.findByTestId('mcp-my-keys')).toBeTruthy()
     expect(screen.queryByText("I'm an admin")).toBeNull()

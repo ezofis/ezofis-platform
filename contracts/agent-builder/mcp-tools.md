@@ -28,7 +28,7 @@ MCP-ready tools) and 5 (permissions). Every route below was checked against `ori
    model: sample files come through the MCP server's upload sessions (`file_upload_start` / `file_upload_finish` with target
    `agent_test_file`; design `docs/architecture/mcp-server-design.md` section 8).
 3. **Plain language by default.** Answers are passed through as the API gives them. The API already removes model names, tokens, cost
-   and run ids for callers who are neither a Tenant Admin nor EZOFIS staff (`AgentRunVisibility`, the `admin` blocks of the evaluation
+   and run ids for callers who are neither an Admin nor EZOFIS staff (`AgentRunVisibility`, the `admin` blocks of the evaluation
    API). The MCP server must not add them back from anywhere else.
 4. **Drafts are safe, live changes are explicit.** Tools that change what live runs, workflows or other users get are marked and need a
    person's confirmation (section 5).
@@ -61,7 +61,7 @@ MCP-ready tools) and 5 (permissions). Every route below was checked against `ori
   tenant parameter on any tool and never takes a tenant id from model output. One MCP connection = one organization; a person working in
   two organizations configures two connections with two keys.
 * The key acts **as its owner**: the same role actions (`view`, `create`, `edit`, `delete`, `approve`, `export`, `manage`), the same
-  admin-only visibility (a Tenant Admin's key sees `admin` blocks; anyone else's does not), and the owner's name in every audit row
+  admin-only visibility (an Admin's key sees `admin` blocks; anyone else's does not), and the owner's name in every audit row
   (gap G-15 adds "via MCP key <hint>"). Revoking the key or changing the owner's role takes effect within a minute
   (`Playground:KeyCacheSeconds`).
 * A remote MCP server hosted by EZOFIS may later use OAuth 2.1 as in the MCP authorization spec instead of keys (gap G-26). The rule stays
@@ -341,7 +341,7 @@ refuses to publish when `version_id` differs from `agent_publish_readiness.versi
 | `agent_copy_update_from_shared` | `POST workflow-copies/{copySlug}/update-from-shared` | edit | draft | `copySlug` | the copy | 404 |
 | `agent_copy_clone` | `POST workflow-copies/{copySlug}/clone` | edit | draft | `copySlug`, `workflowId` | the copy | 404 |
 | `agent_copy_archive` | `POST workflow-copies/{copySlug}/archive` | edit | draft | `copySlug` | the copy | 404 |
-| `agent_copy_promote` | `POST workflow-copies/{copySlug}/promote` | edit + Tenant Admin | live | `copySlug`, `note?`, `confirm` | the copy | 403 `forbidden` |
+| `agent_copy_promote` | `POST workflow-copies/{copySlug}/promote` | edit + Admin | live | `copySlug`, `note?`, `confirm` | the copy | 403 `forbidden` |
 | `agent_mapping_suggest` | `POST mapping/suggest` | edit | read | `formId`, `agentSlug`, `versionId?` | `{mapping, unmappedOutputPaths, unmappedControls}` | 400 `form_and_agent_required` |
 | `agent_mapping_validate` | `POST mapping/validate` | edit | read | `agentNode` | `{issues}` | 400 `agent_node_required` |
 

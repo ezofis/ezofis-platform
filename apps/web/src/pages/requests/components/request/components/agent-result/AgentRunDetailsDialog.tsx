@@ -29,7 +29,7 @@ const toneIcon = {
 
 /**
  * What the agent did, step by step, as short plain sentences. Everyone sees those. The technical side (model, tokens, run id and the raw
- * record) is shown only when the API sent it, and the API sends it only to a Tenant Admin or EZOFIS staff, so nothing here decides who is
+ * record) is shown only when the API sent it, and the API sends it only to an Admin or EZOFIS staff, so nothing here decides who is
  * an admin: a field that is not in the answer is simply not shown.
  */
 const AgentRunDetailsDialog = ({

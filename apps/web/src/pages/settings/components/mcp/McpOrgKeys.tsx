@@ -12,7 +12,7 @@ import McpRevokeButton from './McpRevokeButton'
 import McpSection from './McpSection'
 import useMcpLabels from './useMcpLabels'
 
-/** Every MCP key and connected app in the organization, with revoke and "Revoke all" (design 4.4). Tenant Admins only. */
+/** Every MCP key and connected app in the organization, with revoke and "Revoke all" (design 4.4). Admins only. */
 export default function McpOrgKeys() {
   const { t } = useLingui()
   const labels = useMcpLabels()

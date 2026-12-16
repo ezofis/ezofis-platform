@@ -7,7 +7,7 @@ import { describeRunLimits } from './agentRunLimits'
  * session, save a turn as a test case. A try is a test run: no workflow, no
  * ticket. The server decides every sentence shown (`ran.label`, `summary`,
  * check texts, steps); this file only reshapes the answers. The `admin` block
- * (tokens, time, run id) is sent only to a Tenant Admin or EZOFIS staff.
+ * (tokens, time, run id) is sent only to an Admin or EZOFIS staff.
  */
 
 const BASE = '/agent-builder'
@@ -96,7 +96,7 @@ export interface TryAnswer {
   steps: string[]
   summary: string
   turn: number
-  /** Present only for a Tenant Admin or EZOFIS staff. */
+  /** Present only for an Admin or EZOFIS staff. */
   admin?: TryAdmin
   /** Chat agents only. */
   chat?: ChatView

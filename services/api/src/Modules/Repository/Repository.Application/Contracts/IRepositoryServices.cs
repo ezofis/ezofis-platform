@@ -32,8 +32,8 @@ public interface IStaticRepositoryProvisioner
     Task<RepositoryDetailDto?> GetRepositoryAsync(Guid repositoryId, Guid tenantId, CancellationToken cancellationToken = default);
     /// <summary>
     /// Lists repositories for the tenant. When <paramref name="requestingUserId"/> is given and
-    /// that user is not a TenantAdmin, repositories created by a TenantAdmin are excluded --
-    /// TenantAdmin-created repositories are visible only to other TenantAdmins. Omit (or pass a
+    /// that user is not an Admin, repositories created by an Admin are excluded --
+    /// Admin-created repositories are visible only to other Admins. Omit (or pass a
     /// user that can't be resolved) for internal/system callers that need the unfiltered list.
     /// <paramref name="deleted"/>: null = all, false = only folders not in Trash, true = only folders in Trash.
     /// </summary>

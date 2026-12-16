@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ezofis.example/contracts/agent-builder/run-envelope.restricted.schema.json",
-  "title": "Agent run envelope for a caller who is not a Tenant Admin or EZOFIS staff (decision D11)",
-  "description": "What the API returns instead of run-envelope.schema.json to everyone but a Tenant Admin and EZOFIS staff: run_id, usage (tokens, latency, tool calls), correlation_id, model_ref and model_params are REMOVED by the API, and a failed run's `error` keeps its kind but shows a generic sentence for model-related kinds. Same field meaning as the full envelope; nothing is renamed.",
+  "title": "Agent run envelope for a caller who is not an Admin or EZOFIS staff (decision D11)",
+  "description": "What the API returns instead of run-envelope.schema.json to everyone but an Admin and EZOFIS staff: run_id, usage (tokens, latency, tool calls), correlation_id, model_ref and model_params are REMOVED by the API, and a failed run's `error` keeps its kind but shows a generic sentence for model-related kinds. Same field meaning as the full envelope; nothing is renamed.",
   "type": "object",
   "additionalProperties": false,
   "required": [

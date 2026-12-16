@@ -156,7 +156,7 @@ public class RoleActionsPostgresTests
         Assert.Equal(PermissionCategoryDefaults.AgentBuilderId, category.Id);
         Assert.Equal("Agent Builder", category.Name);
 
-        foreach (var name in new[] { User.RoleTenantAdmin, User.RoleAdmin, User.RoleTenantUser })
+        foreach (var name in new[] { User.RoleAdmin, User.RoleTenantUser })
         {
             var id = await f.RoleIdAsync(name);
             Assert.True(await f.HoldsCategoryAsync(id), name);

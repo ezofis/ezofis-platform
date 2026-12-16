@@ -31,7 +31,7 @@ import useMcpLabels from './useMcpLabels'
 /**
  * The organization part of Settings > MCP (design 4.4), as four steps: the switch
  * with the AI-provider notice, the roles that may use MCP, the toolsets allowed
- * with read-only mode, and Save. Tenant Admins only; the server checks it as well.
+ * with read-only mode, and Save. Admins only; the server checks it as well.
  */
 export default function McpOrganizationSettings() {
   const { t } = useLingui()
@@ -110,7 +110,7 @@ export default function McpOrganizationSettings() {
       <p className='text-14 leading-5! font-semibold text-gray-12'>
         {t`Turn on MCP for your organization`}
         <span className='ml-2 text-12 font-normal text-gray-10'>
-          {t`· 4 steps · for Tenant Admins`}
+          {t`· 4 steps · for Admins`}
         </span>
       </p>
 

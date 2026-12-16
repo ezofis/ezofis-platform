@@ -5333,7 +5333,7 @@
     {
       "name": "agent_copy_promote",
       "title": "Make a copy the shared agent",
-      "description": "The copy becomes a new live version of the shared agent for every workflow that uses it. Tenant Admin only.",
+      "description": "The copy becomes a new live version of the shared agent for every workflow that uses it. Admin only.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5370,7 +5370,7 @@
           "method": "POST",
           "route": "/api/agent-builder/workflow-copies/{copySlug}/promote",
           "route_key": "copies.promote",
-          "action": "edit + Tenant Admin",
+          "action": "edit + Admin",
           "safety": "live",
           "confirm": "always",
           "uses_model_tokens": false,

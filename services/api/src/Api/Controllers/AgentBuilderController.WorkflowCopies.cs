@@ -7,7 +7,7 @@ namespace SaaSApp.Api.Controllers;
 
 // Edit scope of an agent step (contracts/agent-builder/workflow-copy-api.md): "this workflow only" is an own copy of the agent. The agents service owns
 // the copy, its versions and its audit; these routes only gate (flag, tenant, action) and pass through. Promote changes the shared agent for every
-// workflow, so it needs a Tenant Admin or EZOFIS staff on top of the edit action. Editing the copy itself uses the ordinary draft and data routes with
+// workflow, so it needs an Admin or EZOFIS staff on top of the edit action. Editing the copy itself uses the ordinary draft and data routes with
 // the copy's slug.
 public sealed partial class AgentBuilderController
 {
@@ -73,7 +73,7 @@ public sealed partial class AgentBuilderController
         !IsSlug(copySlug) ? NotFound()
             : await Proxy(AgentBuilderRoutes.CopiesWrite, HttpMethod.Post, $"workflow-copies/{copySlug}/archive", "{}", "copies.archive", copySlug, MapCopy, cancellationToken);
 
-    /// <summary>The copy becomes a new live version of the shared agent for every workflow that uses it. Tenant Admin or EZOFIS staff only.</summary>
+    /// <summary>The copy becomes a new live version of the shared agent for every workflow that uses it. Admin or EZOFIS staff only.</summary>
     [HttpPost("workflow-copies/{copySlug}/promote")]
     public async Task<IActionResult> WorkflowCopyPromote(string copySlug, [FromBody] PromoteCopyRequest? request, CancellationToken cancellationToken)
     {
@@ -82,8 +82,8 @@ public sealed partial class AgentBuilderController
         var (caller, denied) = await Gate(AgentBuilderRoutes.CopiesPromote, cancellationToken);
         if (denied != null)
             return denied;
-        if (!caller!.IsStaff && !caller.IsTenantAdmin)
-            return StatusCode(403, new { error = "forbidden", detail = "Only a Tenant Admin can change the shared agent for every workflow." });
+        if (!caller!.IsStaff && !caller.IsAdmin)
+            return StatusCode(403, new { error = "forbidden", detail = "Only an Admin can change the shared agent for every workflow." });
         var note = request?.Note is { } n && n.Trim().Length > 0 ? n.Trim() : null;
         if (note is { Length: > 300 })
             return BadRequest(new { error = "note_too_long" });

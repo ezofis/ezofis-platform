@@ -76,7 +76,7 @@ export const TrySteps = ({ steps }: { steps: string[] }) => {
   )
 }
 
-/** Only when the server sent the admin block (Tenant Admin, EZOFIS staff). */
+/** Only when the server sent the admin block (Admin, EZOFIS staff). */
 export const TryAdminFacts = ({ answer }: { answer: TryAnswer }) => {
   const { t } = useLingui()
   const a = answer.admin

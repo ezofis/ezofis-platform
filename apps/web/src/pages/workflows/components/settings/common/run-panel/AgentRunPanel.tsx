@@ -29,7 +29,7 @@ import AgentSaveTestCase from './AgentSaveTestCase'
 /**
  * The Run tab of the Agent node panel: try the agent on a typed message, files or a real ticket, watch what it does, see the answer, save it as
  * a test case. A run made here is a test run: it never writes to a ticket. Collapsed trace, plain words; technical details only when the API
- * sends them (Tenant Admin, EZOFIS staff).
+ * sends them (Admin, EZOFIS staff).
  */
 export default function AgentRunPanel({ node }: { node: Node }) {
   const { t } = useLingui()

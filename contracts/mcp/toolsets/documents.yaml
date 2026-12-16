@@ -124,7 +124,7 @@ routes:
     tool: repository_security_folder_set
     safety: live
     title: Set folder security
-    description: Replace who can do what in a repository's folders. Tenant Admin only.
+    description: Replace who can do what in a repository's folders. Admin only.
     confirm_summary: Replace the folder security of repository {repository.name}. People gain or lose access at once.
     confirm_facts:
       - {as: repository, route: "GET /api/repositories/{id}"}
@@ -141,7 +141,7 @@ routes:
     tool: repository_security_documents_set
     safety: live
     title: Set document security
-    description: Replace the rules that show or hide documents by their field values. Tenant Admin only.
+    description: Replace the rules that show or hide documents by their field values. Admin only.
     confirm_summary: Replace the document security rules of repository {repository.name}. People gain or lose access to
       documents at once.
     confirm_facts:

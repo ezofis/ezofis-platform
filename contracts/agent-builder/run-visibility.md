@@ -1,6 +1,6 @@
 # Who sees a run's technical side (P4-7 e, decision D11)
 
-A **Tenant Admin** (role claim `TenantAdmin` / `Admin` / `Administrator` on the token the API issued) and **EZOFIS staff** see everything: `run_id`, `usage`
+An **Admin** (role claim `TenantAdmin` / `Admin` / `Administrator` on the token the API issued) and **EZOFIS staff** see everything: `run_id`, `usage`
 (tokens, cached tokens, latency, tool calls), `correlation_id`, `model_ref`, `model_params`, the record's `model_ref` / `tokens_*` / `latency_ms` / ids, and
 the raw trace (`model_calls`, `tool_calls`, `validator_results`, `repairs`, and `detail=full` request/response). Their responses are unchanged
 (`run-envelope.schema.json`, `responses.schema.json#/$defs/runRecord`), plus the additive fields below.

@@ -31,7 +31,7 @@ public class AgentBuilderClientTests
     {
         var handler = new StubHandler();
         await RealClient(handler).SendAsync(
-            new AgentBuilderCaller(Tenant, UserId.ToString("D"), false, new[] { "view" }, "corr-1", IsTenantAdmin: true), HttpMethod.Get, "agents", null, default);
+            new AgentBuilderCaller(Tenant, UserId.ToString("D"), false, new[] { "view" }, "corr-1", IsAdmin: true), HttpMethod.Get, "agents", null, default);
         var h = handler.Request!.Headers;
         Assert.Equal("tenant_user", h.GetValues("X-Actor-Role").Single());
         Assert.Equal("true", h.GetValues("X-Actor-Tenant-Admin").Single());

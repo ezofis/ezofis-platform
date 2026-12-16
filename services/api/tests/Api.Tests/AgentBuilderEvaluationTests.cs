@@ -102,7 +102,7 @@ public class AgentBuilderEvaluationTests
         Assert.Contains("about a minute", editor);
         Assert.Contains("\"name\":\"a\"", editor);
 
-        var tenantAdmin = Body(await Controller(client, FakeAuthorizer.AsTenantAdmin("view", "edit", "manage")).EstimateEvaluation("ftl-qualify", Obj(), default));
+        var tenantAdmin = Body(await Controller(client, FakeAuthorizer.AsAdmin("view", "edit", "manage")).EstimateEvaluation("ftl-qualify", Obj(), default));
         Assert.Contains("\"admin\":{\"tokens_total\"", tenantAdmin);
         Assert.Contains("\"tokens_used\":5", tenantAdmin);
 
@@ -120,7 +120,7 @@ public class AgentBuilderEvaluationTests
     {
         var client = new RecordingClient { Respond = _ => new AgentBuilderReply(200, "{\"cases\":[]}") };
         await Controller(client, new FakeAuthorizer(false, "view", "edit")).TestSetCases(SetId, default);
-        await Controller(client, FakeAuthorizer.AsTenantAdmin("view", "edit", "manage")).TestSetCases(SetId, default);
+        await Controller(client, FakeAuthorizer.AsAdmin("view", "edit", "manage")).TestSetCases(SetId, default);
         await Controller(client, new FakeAuthorizer(true)).TestSetCases(SetId, default);
         Assert.Equal($"test-sets/{SetId}/cases", client.Calls[0].Path);
         Assert.Equal($"test-sets/{SetId}/cases?include_holdout=true", client.Calls[1].Path);
@@ -176,7 +176,7 @@ public class AgentBuilderEvaluationTests
         var plain = Body(await Controller(client, new FakeAuthorizer(false, "view", "create")).TryStart("ftl-qualify", Obj("{\"message\":\"hi\"}"), default));
         Assert.DoesNotContain("admin", plain);
         Assert.DoesNotContain("tokens", plain);
-        var admin = Body(await Controller(client, FakeAuthorizer.AsTenantAdmin("view", "create")).TryStart("ftl-qualify", Obj("{\"message\":\"hi\"}"), default));
+        var admin = Body(await Controller(client, FakeAuthorizer.AsAdmin("view", "create")).TryStart("ftl-qualify", Obj("{\"message\":\"hi\"}"), default));
         Assert.Contains("\"tokens_in\":5", admin);
     }
 

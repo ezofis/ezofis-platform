@@ -34,11 +34,7 @@ import useAgentsModule from '@/pages/agents/useAgentsModule'
 import ColorPreference from '@/pages/my-account/components/color-preference/ColorPreference'
 import ReportBuilderSettingsPage from '@/pages/report-builder/components/ReportBuilderSettingsPage'
 import authUserStore from '@/stores/authUserStore'
-import {
-  isAdminRole,
-  isAnyPermissionVisible,
-  isTenantAdminRole,
-} from '@/utils/sessionPermissions'
+import { isAdminRole, isAnyPermissionVisible } from '@/utils/sessionPermissions'
 import AgentBuilderSettings from './components/AgentBuilderSettings'
 import AuditLogsEntry from './components/audit-logs/AuditLogsEntry'
 import Credits from './components/credits/Credits'
@@ -144,10 +140,9 @@ const pickSettingsItems = (items: SettingsItem[], keys: string[]) =>
 export default function SettingsMain() {
   const session = authUserStore((state) => state.session)
   const isAdmin = isAdminRole(session?.role)
-  const isTenantAdmin = isTenantAdminRole(session?.role)
   const sessionPermissions = session?.permissionKeys
   const canOpenSettingsPage = (page: string) =>
-    isTenantAdmin ||
+    isAdmin ||
     isAnyPermissionVisible(
       SETTINGS_PAGE_PERMISSIONS[page] || [],
       sessionPermissions,
@@ -356,16 +351,13 @@ export default function SettingsMain() {
     )
   }
   if (activePage === 'mcp') {
-    if (
-      !isTenantAdmin &&
-      !isAnyPermissionVisible(['mcp'], sessionPermissions)
-    ) {
+    if (!isAdmin && !isAnyPermissionVisible(['mcp'], sessionPermissions)) {
       return <SettingsLanding onOpenPage={setActivePage} />
     }
     return (
       <SettingsDetailShell>
         <McpSettings
-          isTenantAdmin={isTenantAdmin}
+          isAdmin={isAdmin}
           onBack={() => setActivePage('settings')}
           onOpenAudit={() => setActivePage('audit-monitoring')}
         />
@@ -400,7 +392,6 @@ function SettingsLanding({
   const navigate = useNavigate()
   const role = authUserStore((state) => state.session?.role)
   const isAdmin = isAdminRole(role)
-  const isTenantAdmin = isTenantAdminRole(role)
   const sessionPermissions = authUserStore(
     (state) => state.session?.permissionKeys,
   )
@@ -563,11 +554,9 @@ function SettingsLanding({
     ]
     return items.filter((item) => {
       if (!isAdmin && item.key === 'branding') return false
-      // MCP: Tenant Admins, and people whose role has "Use MCP" (their own keys).
+      // MCP: Admins, and people whose role has "Use MCP" (their own keys).
       if (item.key === 'mcp')
-        return (
-          isTenantAdmin || isAnyPermissionVisible(['mcp'], sessionPermissions)
-        )
+        return isAdmin || isAnyPermissionVisible(['mcp'], sessionPermissions)
       // Only where the Agents module is on and the person can see agents.
       if (item.key === 'agent-builder' && !showAgentBuilder) return false
       if (item.key === 'monitoring' && !showMonitoring) return false
@@ -594,13 +583,12 @@ function SettingsLanding({
         return false
       }
       // Tenant admins see every option, whatever their permission keys.
-      if (isTenantAdmin || !item.permissionKeys?.length) return true
+      if (isAdmin || !item.permissionKeys?.length) return true
       return isAnyPermissionVisible(item.permissionKeys, sessionPermissions)
     })
   }, [
     i18n.locale,
     isAdmin,
-    isTenantAdmin,
     sandboxStatus,
     sessionPermissions,
     showAgentBuilder,

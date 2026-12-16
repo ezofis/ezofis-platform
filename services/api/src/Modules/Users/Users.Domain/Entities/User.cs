@@ -7,14 +7,31 @@ namespace SaaSApp.Users.Domain.Entities;
 /// <summary>User entity for a tenant. Supports Ezofis, Google, Office365 auth strategies and 2FA.</summary>
 public sealed class User : Entity<Guid>, ITenantEntity
 {
-    /// <summary>Tenant owner: full access to everything in the tenant, including resources
-    /// created by other Admins. Resources this role creates are hidden from plain Admins
-    /// (see Repository visibility). The original signup user is always this role.</summary>
-    public const string RoleTenantAdmin = "TenantAdmin";
+    /// <summary>The one admin role. The signup user is an Admin, and every Admin can do everything in the organization.</summary>
     public const string RoleAdmin = "Admin";
+
+    /// <summary>
+    /// Old name of the owner role, merged into <see cref="RoleAdmin"/> (scripts/postgres/MergeTenantAdminIntoAdmin.sql).
+    /// Never created or assigned any more; read only so rows and tokens that were not migrated yet still count as Admin.
+    /// </summary>
+    public const string RoleTenantAdmin = "TenantAdmin";
     public const string RoleTenantUser = "TenantUser";
     /// <summary>Share or sign recipient. File and repository only; not a tenant user.</summary>
     public const string RoleExternalUser = "ExternalUser";
+
+    /// <summary>True for <see cref="RoleAdmin"/> and the old names merged into it (TenantAdmin, "Tenant Admin", Administrator).</summary>
+    public static bool IsAdminRole(string? role)
+    {
+        var name = role?.Trim();
+        return !string.IsNullOrEmpty(name)
+               && (string.Equals(name, RoleAdmin, StringComparison.OrdinalIgnoreCase)
+                   || string.Equals(name, RoleTenantAdmin, StringComparison.OrdinalIgnoreCase)
+                   || string.Equals(name, "Tenant Admin", StringComparison.OrdinalIgnoreCase)
+                   || string.Equals(name, "Administrator", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>The role to store or put in a token: any admin name becomes <see cref="RoleAdmin"/>; others are kept as they are.</summary>
+    public static string NormalizeRole(string role) => IsAdminRole(role) ? RoleAdmin : role;
     public const string AuthStrategyEzofis = "Ezofis";
     public const string AuthStrategyGoogle = "Google";
     public const string AuthStrategyOffice365 = "Office365";
@@ -127,7 +144,7 @@ public sealed class User : Entity<Guid>, ITenantEntity
         TenantId = tenantId;
         Email = email.Trim();
         DisplayName = displayName.Trim();
-        Role = role;
+        Role = NormalizeRole(role);
         FirstName = firstName?.Trim();
         LastName = lastName?.Trim();
         AuthStrategy = authStrategy;
@@ -264,7 +281,7 @@ public sealed class User : Entity<Guid>, ITenantEntity
         Guid? modifiedBy = null)
     {
         if (displayName != null) DisplayName = displayName.Trim();
-        if (role != null) Role = role.Trim();
+        if (role != null) Role = NormalizeRole(role.Trim());
         if (firstName != null) FirstName = firstName.Trim();
         if (lastName != null) LastName = lastName.Trim();
         if (phoneNo != null) PhoneNo = phoneNo.Trim();

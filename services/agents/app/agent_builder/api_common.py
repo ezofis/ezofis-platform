@@ -40,7 +40,7 @@ DEFAULT_ROUTE_ACTIONS: dict[str, list[str]] = {
     "draft_settings_write": ["manage"],  # PUT /agents/{slug}/draft/settings (the tenant's evaluation gate for Save)
     "copy_read": ["edit"],             # GET /agents/{slug}/workflow-copies, /workflow-copies/{slug}
     "copy_write": ["edit"],            # POST /agents/{slug}/workflow-copies, /workflow-copies/{slug}/update-from-shared|clone|archive
-    "copy_promote": ["manage"],        # POST /workflow-copies/{slug}/promote (changes the shared agent for every workflow; the .NET API also requires a Tenant Admin or staff)
+    "copy_promote": ["manage"],        # POST /workflow-copies/{slug}/promote (changes the shared agent for every workflow; the .NET API also requires an Admin or staff)
 }
 ENGINE_ROUTES = frozenset({"run_create", "run_get", "run_list", "chat_fill"})  # the only routes of the workflow_engine role, whatever the table says
 
