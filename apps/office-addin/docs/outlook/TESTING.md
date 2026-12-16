@@ -6,7 +6,7 @@ saving and starting requests create or change real records.
 ## Before you start
 
 - [ ] `npm install`, `npm test` (all tests pass), `npm run certs` once, `npm run dev`
-- [ ] `.env.local` has `VITE_MSAL_CLIENT_ID` = the non-prod Outlook Entra app
+- [ ] `.env.local` has `VITE_MSAL_CLIENT_ID_PLUGIN` = the non-prod Outlook Entra app
 - [ ] Test mailbox in Outlook on the web (outlook.office.com), with `manifest/outlook.dev.xml` sideloaded
 - [ ] The same email is a user on `dev.ezofis.com` with login type Microsoft
 - [ ] In that organisation: a repository with documents, a published workflow with a simple start form (text,

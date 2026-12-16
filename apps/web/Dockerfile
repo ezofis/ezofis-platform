@@ -47,9 +47,12 @@ COPY --from=office-addin package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY --from=office-addin . .
 # The Application (client) ID of the add-in's own Entra app registration (not a secret; it is not the web app's MSAL id).
-ARG VITE_MSAL_CLIENT_ID
+# One name everywhere: this build argument, the repository variable VITE_MSAL_CLIENT_ID_PLUGIN, and .env.local on a PC.
+ARG VITE_MSAL_CLIENT_ID_PLUGIN
 ENV VITE_V6_BASE_URL=/api \
-    VITE_MSAL_CLIENT_ID=$VITE_MSAL_CLIENT_ID
+    VITE_MSAL_CLIENT_ID_PLUGIN=$VITE_MSAL_CLIENT_ID_PLUGIN
+# Stop here, with a clear message, rather than ship an add-in that cannot sign in (the id is fixed into the files at build time).
+RUN test -n "$VITE_MSAL_CLIENT_ID_PLUGIN" || { echo "ERROR: VITE_MSAL_CLIENT_ID_PLUGIN is empty. Set the GitHub repository variable VITE_MSAL_CLIENT_ID_PLUGIN (Settings > Secrets and variables > Actions > Variables > Repository variables) and run the build again." >&2; exit 1; }
 RUN npm run build
 
 # Stage 2: Serve with NGINX SPA server

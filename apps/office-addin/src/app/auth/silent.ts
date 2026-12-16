@@ -1,6 +1,6 @@
 import { authApi, type Tenant } from '../api/auth'
 import { ApiError } from '../api/client'
-import { config, microsoftSignInConfigured } from '../config'
+import { config, microsoftSignInConfigured, missingClientIdAdvice } from '../config'
 import { getHost, storageKey } from '../host'
 import { logIssue, logStep } from '../log'
 import { nestedAuthSupported, signInWithMicrosoft } from './microsoft'
@@ -56,7 +56,7 @@ export async function signInSilently(interactive: boolean, deps: Partial<SilentD
   logStep('Sign-in', `Starting automatic sign-in${interactive ? ' (Microsoft may ask for permission)' : ''}`)
   if (!d.canUseMicrosoft()) {
     if (!config.msalClientId) {
-      logIssue('Sign-in', 'Stopped: no Microsoft app ID. Set VITE_MSAL_CLIENT_ID in .env.local and restart npm run dev.')
+      logIssue('Sign-in', `Stopped: no Microsoft app ID. ${missingClientIdAdvice()}`)
       throw new SilentSignInError('Automatic sign-in to EZOFIS is not set up for this add-in yet. Ask your EZOFIS administrator.')
     }
     logIssue('Sign-in', `Stopped: this ${appName()} has no Nested App Authentication (NestedAppAuth 1.1)`)

@@ -5,6 +5,13 @@ What changed in each version of the Office add-ins (Word lines start with **Word
 
 ## Unreleased
 
+- The Entra client-id setting is now `VITE_MSAL_CLIENT_ID_PLUGIN` everywhere (`.env.local`, the Docker build, one GitHub
+  repository variable for non-prod and production). **Rename it in your `.env.local`.** The hosted image build now fails
+  with a clear message when it is empty.
+- Console messages for a hosted (non-prod / production) build no longer tell the administrator to edit `.env.local` or
+  restart `npm run dev`; they name the repository variable and the rebuild.
+- Docs: the `ezofis-platform` CI patch (add-in job + `CLAUDE.md` row) next to the hosting patch.
+- Docs: `docs/HOSTING.md`, how to build and host the add-in for team testing (dev.ezofis.com, or any HTTPS host).
 - Ask AI: the "This email / All my EZOFIS files" switch is gone; Ask AI opens on the open email (or document) and shows
   its name. A question sent from Find ("Ask AI about it") still searches every file.
 - The "Extracting fields…" loading ring is a true circle (it was squashed into an oval).
