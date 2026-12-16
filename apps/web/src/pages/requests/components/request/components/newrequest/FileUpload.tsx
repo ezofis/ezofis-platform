@@ -58,6 +58,7 @@ import {
   AnimateSlideUp,
   AnimateStagger,
 } from '../../../../../../components/common/animations'
+import { loadDemoPoMaster } from './loadDemoPoMaster'
 import { refreshSampleInvoiceDates } from './refreshSampleInvoiceDates'
 import {
   checkPoMasterEmpty,
@@ -757,6 +758,27 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
     null,
   )
   const [isOpeningPoMaster, setIsOpeningPoMaster] = useState(false)
+  // Sandbox setup with "Skip for now": the demo PO data can be added here, then invoices and Quick Try work.
+  const [isLoadingDemoPo, setIsLoadingDemoPo] = useState(false)
+  const addDemoPoData = async () => {
+    if (!emptyPoMasterFormId || isLoadingDemoPo) return
+    setIsLoadingDemoPo(true)
+    const error = await loadDemoPoMaster(emptyPoMasterFormId)
+    if (error) {
+      setIsLoadingDemoPo(false)
+      showToast({ message: error, variant: 'error' })
+      return
+    }
+    const master = await checkPoMasterEmpty(rawWorkflow)
+    setIsLoadingDemoPo(false)
+    setEmptyPoMasterFormId(master?.isEmpty ? master.formId : null)
+    showToast({
+      message: master?.isEmpty
+        ? t`Demo PO data is being added. Try again in a moment.`
+        : t`Demo PO data added. You can now try the sample invoices.`,
+      variant: master?.isEmpty ? 'warning' : 'success',
+    })
+  }
   const goToPoMaster = async () => {
     if (!emptyPoMasterFormId || isOpeningPoMaster) return
     setIsOpeningPoMaster(true)
@@ -1220,13 +1242,27 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
                   {t`PO master data needs to be set up first`}
                 </p>
                 <p className='text-12/4 text-gray-11'>
-                  {t`Invoices are checked against your purchase orders. Import your PO master file or add entries, then upload the invoice again.`}
+                  {inSandbox
+                    ? t`Invoices are checked against purchase orders. Add the demo PO data to try the sample invoices, or import your own PO master file.`
+                    : t`Invoices are checked against your purchase orders. Import your PO master file or add entries, then upload the invoice again.`}
                 </p>
               </div>
+              {inSandbox && (
+                <Button
+                  disabled={isOpeningPoMaster}
+                  icon='tabler:database-search'
+                  label={t`Use demo data`}
+                  loading={isLoadingDemoPo}
+                  onClick={() => void addDemoPoData()}
+                />
+              )}
               <Button
+                color={inSandbox ? 'gray' : undefined}
+                disabled={isLoadingDemoPo}
                 label={t`Go to PO master data`}
                 loading={isOpeningPoMaster}
                 suffixIcon='lucide:arrow-right'
+                variant={inSandbox ? 'outline' : undefined}
                 onClick={() => void goToPoMaster()}
               />
             </div>
@@ -1338,7 +1374,9 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
                   <span className='font-bold uppercase'>{t`Quick Try`}</span>
                   <span className='mx-1.5 text-[var(--gray-6)]'>·</span>
                   <span className='font-medium text-[var(--gray-10)]'>
-                    {t`Click any preview to process`}
+                    {emptyPoMasterFormId
+                      ? t`Sample invoices match the demo PO data. Add it above to try them.`
+                      : t`Click any preview to process`}
                   </span>
                 </p>
                 <div className='flex-1 border-t border-dashed border-[var(--gray-5)]' />
