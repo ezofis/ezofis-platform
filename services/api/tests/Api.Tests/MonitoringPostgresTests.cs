@@ -85,14 +85,21 @@ public class MonitoringPostgresTests
                        CASE WHEN g = 2 THEN 'Vendor not found' END, CASE WHEN g = 1 THEN 'SAP_TIMEOUT' END,
                        now() - make_interval(mins => g) + interval '1 second', g * 100, 1
                 FROM generate_series(1, 20) g;
-                INSERT INTO audit.agent_runs (run_id, environment, started_at, tenant_id, agent, agent_kind, outcome, finished_at, duration_ms)
-                VALUES (gen_random_uuid(), 'app', now() - interval '5 minutes', '{{tenant}}', 'Lead Qualifier', 'builder', 'review', now() - interval '4 minutes', 60000),
-                       (gen_random_uuid(), 'app', now() - interval '3 minutes', '{{tenant}}', 'AP Agent', 'builtin', 'running', NULL, NULL);
+                INSERT INTO audit.agent_runs (run_id, environment, started_at, tenant_id, agent, agent_kind, agent_version, outcome, finished_at, duration_ms)
+                VALUES (gen_random_uuid(), 'app', now() - interval '5 minutes', '{{tenant}}', 'Lead Qualifier', 'builder', 'v3', 'review', now() - interval '4 minutes', 60000),
+                       (gen_random_uuid(), 'app', now() - interval '3 minutes', '{{tenant}}', 'AP Agent', 'builtin', NULL, 'running', NULL, NULL);
+
+                -- Steps of two AP runs: "Read invoice" first (avg 3 s), "Look up PO" second (avg 1 s).
+                INSERT INTO audit.agent_run_steps (step_id, environment, started_at, run_id, tenant_id, agent, seq, name, status, duration_ms)
+                VALUES (gen_random_uuid(), 'app', now() - interval '10 minutes', gen_random_uuid(), '{{tenant}}', 'AP Agent', 2, 'Look up PO', 'done', 1000),
+                       (gen_random_uuid(), 'app', now() - interval '10 minutes', gen_random_uuid(), '{{tenant}}', 'AP Agent', 1, 'Read invoice', 'done', 2000),
+                       (gen_random_uuid(), 'app', now() - interval '9 minutes', gen_random_uuid(), '{{tenant}}', 'AP Agent', 1, 'Read invoice', 'done', 4000),
+                       (gen_random_uuid(), 'app', now() - interval '9 minutes', gen_random_uuid(), '{{tenant}}', 'Lead Qualifier', 1, 'Score lead', 'done', 500);
 
                 INSERT INTO audit.events (id, environment, created_at, tenant_id, category, action, title, result, severity, actor_type, actor_name, agent, target_name, duration_ms, source)
                 VALUES (gen_random_uuid(), 'app', now() - interval '1 minute', '{{tenant}}', 'agent', 'agent.run_failed', 'AP Agent failed on INV-1: SAP timeout', 'failed', 'warning', 'agent', 'AP Agent', 'AP Agent', 'INV-1', NULL, 'agent'),
                        (gen_random_uuid(), 'app', now() - interval '2 minutes', '{{tenant}}', 'agent', 'agent.run_failed', 'AP Agent failed on INV-2', 'failed', 'warning', 'agent', 'AP Agent', 'AP Agent', 'INV-2', NULL, 'agent'),
-                       (gen_random_uuid(), 'app', now() - interval '3 minutes', '{{tenant}}', 'connector', 'connector.call', 'Called SAP', 'success', 'info', 'system', NULL, NULL, 'SAP', 400, 'api'),
+                       (gen_random_uuid(), 'app', now() - interval '3 minutes', '{{tenant}}', 'connector', 'connector.call', 'Called SAP', 'success', 'info', 'system', NULL, 'AP Agent', 'SAP', 400, 'api'),
                        (gen_random_uuid(), 'app', now() - interval '4 minutes', '{{tenant}}', 'connector', 'connector.call', 'Called SAP', 'failed', 'error', 'system', NULL, NULL, 'SAP', 30000, 'api'),
                        (gen_random_uuid(), 'app', now() - interval '4 minutes', '{{tenant}}', 'connector', 'connector.call', 'Called QuickBooks', 'success', 'info', 'system', NULL, NULL, 'QuickBooks', 200, 'api'),
                        (gen_random_uuid(), 'app', now() - interval '6 minutes', '{{tenant}}', 'sign_in', 'user.signed_in', 'Signed in', 'success', 'info', 'user', 'Priya', NULL, NULL, NULL, 'api'),
@@ -119,7 +126,8 @@ public class MonitoringPostgresTests
             Assert.Equal(("builtin", 20L, 2L), (ap.Kind, ap.Runs, ap.Failed));
             Assert.Equal(2000, ap.SlowestMs);
             Assert.Equal(1900, ap.P95Ms);
-            Assert.Equal("builder", Assert.Single(day.Agents, a => a.Agent == "Lead Qualifier").Kind);
+            var lq = Assert.Single(day.Agents, a => a.Agent == "Lead Qualifier");
+            Assert.Equal(("builder", "v3"), (lq.Kind, lq.Version));
             Assert.Equal(60000, day.Tiles.SlowestMs);
 
             // Failures: causes (error code first, then the reason) and the newest failed runs as list entries.
@@ -130,6 +138,19 @@ public class MonitoringPostgresTests
             var sap = Assert.Single(day.Systems, s => s.System == "SAP");
             Assert.Equal((2L, 1L), (sap.Calls, sap.Failed));
             Assert.NotNull(sap.LastFailedAt);
+            Assert.Equal(["AP Agent"], sap.Agents!);
+            Assert.Empty(Assert.Single(day.Systems, s => s.System == "QuickBooks").Agents!);
+
+            // Runs by agent (one line each, same points as the series), the slowest 5% per point, and the busiest
+            // agent's steps in the order they run.
+            Assert.NotNull(day.AgentSeries);
+            Assert.All(day.AgentSeries!, a => Assert.Equal(24, a.Runs.Count));
+            Assert.Equal(20L, day.AgentSeries!.Single(a => a.Agent == "AP Agent").Runs.Sum());
+            Assert.Equal(1L, day.AgentSeries!.Single(a => a.Agent == "Lead Qualifier").Runs.Sum());
+            Assert.Contains(day.Series, p => p.P95Ms is not null);
+            Assert.Equal("AP Agent", day.StepsAgent);
+            Assert.Equal([("Read invoice", 2L, 3000), ("Look up PO", 1L, 1000)],
+                day.Steps!.Select(s => (s.Name, s.Runs, s.AvgMs ?? 0)));
             Assert.Equal((1L, 1L), (day.SignIns.Sum(p => p.Succeeded), day.SignIns.Sum(p => p.Failed)));
             Assert.Contains(day.Categories, c => c is { Category: "connector", Events: 3 });
 
@@ -138,6 +159,8 @@ public class MonitoringPostgresTests
             Assert.Equal((3L, 1L, 0L), (lead.Tiles.Runs, lead.Tiles.Review, lead.Tiles.Failed));
             Assert.Empty(lead.LatestFailures);
             Assert.Single(lead.Agents);
+            Assert.Equal("Lead Qualifier", lead.StepsAgent);
+            Assert.Equal("Score lead", Assert.Single(lead.Steps!).Name);
 
             // 7 days reaches the 6-day-old hour.
             var week = await MonitoringReader.ReadAsync(source, "app", MonitoringWindow.For("7d", now), null, CancellationToken.None);

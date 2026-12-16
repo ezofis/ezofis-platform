@@ -36,16 +36,26 @@ public sealed record MonitoringWindow(string Range, DateTimeOffset From, DateTim
 public sealed record MonitoringTiles(
     long Runs, long Finished, long Review, long Failed, int? AvgMs, int? P95Ms, int? SlowestMs, decimal Credits, long Events);
 
+/// <summary>One point over time. P95Ms: the slowest 5% of the runs that ended in this point.</summary>
 public sealed record MonitoringPoint(
-    DateTimeOffset At, long Runs, long Finished, long Review, long Failed, int? AvgMs, decimal Credits, long Events);
+    DateTimeOffset At, long Runs, long Finished, long Review, long Failed, int? AvgMs, decimal Credits, long Events,
+    int? P95Ms = null);
 
 public sealed record MonitoringAgent(
     string Agent, string? Kind, long Runs, long Finished, long Review, long Failed, int? AvgMs, int? P95Ms, int? SlowestMs,
-    decimal Credits);
+    decimal Credits, string? Version = null);
+
+/// <summary>Runs of one agent per point, in the order of <see cref="MonitoringSnapshot.Series"/>.</summary>
+public sealed record MonitoringAgentSeries(string Agent, IReadOnlyList<long> Runs);
+
+/// <summary>One step of an agent's runs: how often it ran and its average time.</summary>
+public sealed record MonitoringStep(string Name, long Runs, int? AvgMs);
 
 public sealed record MonitoringCause(string Cause, long Runs);
 
-public sealed record MonitoringSystem(string System, long Calls, long Failed, int? AvgMs, int? P95Ms, DateTimeOffset? LastFailedAt);
+public sealed record MonitoringSystem(
+    string System, long Calls, long Failed, int? AvgMs, int? P95Ms, DateTimeOffset? LastFailedAt,
+    IReadOnlyList<string>? Agents = null);
 
 public sealed record MonitoringSignInPoint(DateTimeOffset At, long Succeeded, long Failed);
 
@@ -56,7 +66,9 @@ public sealed record MonitoringSnapshot(
     MonitoringTiles Tiles, MonitoringTiles Previous, IReadOnlyList<MonitoringPoint> Series, IReadOnlyList<MonitoringAgent> Agents,
     IReadOnlyList<MonitoringCause> FailureCauses, IReadOnlyList<AuditEventRow> LatestFailures,
     IReadOnlyList<MonitoringSystem> Systems, IReadOnlyList<MonitoringSignInPoint> SignIns,
-    IReadOnlyList<MonitoringCategory> Categories, int? OpenAlerts = null);
+    IReadOnlyList<MonitoringCategory> Categories, int? OpenAlerts = null,
+    IReadOnlyList<MonitoringAgentSeries>? AgentSeries = null, string? StepsAgent = null,
+    IReadOnlyList<MonitoringStep>? Steps = null);
 
 /// <summary>
 /// Dashboard › Monitoring for one customer, read-only from its log database. Run counts, time and credits come from
@@ -68,6 +80,8 @@ public static class MonitoringReader
 {
     public const int LatestFailureCount = 10;
     public const int CauseCount = 8;
+    public const int AgentSeriesCount = 6;
+    public const int StepCount = 12;
 
     public static async Task<MonitoringSnapshot> ReadAsync(
         AuditLogSource source, string environment, MonitoringWindow w, string? agent, CancellationToken ct)
@@ -83,6 +97,11 @@ public static class MonitoringReader
             : await TotalsSumAsync(conn, environment, previousWindow, agent, ct);
         var agents = await AgentsAsync(conn, environment, w, agent, ct);
         var tiles = Sum(series, Max(agents.Select(a => a.SlowestMs)), await P95Async(conn, environment, w, agent, ct));
+        series = await WithP95Async(conn, environment, w, agent, series, ct);
+        var agentSeries = await AgentSeriesAsync(conn, environment, w, agent, series, agents, ct);
+        // "Where the time goes": the chosen agent, or the busiest one.
+        var stepsAgent = agent ?? agents.FirstOrDefault()?.Agent;
+        var steps = stepsAgent is null ? [] : await StepsAsync(conn, environment, w, stepsAgent, ct);
 
         return new MonitoringSnapshot(
             w.Range, w.From, w.To, w.Step, environment, agent, tiles, previous, series, agents,
@@ -92,7 +111,71 @@ public static class MonitoringReader
             await SignInsAsync(conn, environment, w, ct),
             await CategoriesAsync(conn, environment, w, ct),
             // Null while scripts/2026-12-15_audit_log_alerts.sql has not run on this log database.
-            await AlertStore.CountOpenAsync(conn, environment, ct));
+            await AlertStore.CountOpenAsync(conn, environment, ct),
+            agentSeries, stepsAgent, steps);
+    }
+
+    /// <summary>Adds the slowest 5% of each point, read from the runs that ended in it.</summary>
+    private static async Task<List<MonitoringPoint>> WithP95Async(
+        NpgsqlConnection conn, string env, MonitoringWindow w, string? agent, List<MonitoringPoint> series, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand(
+            $"""
+            SELECT date_bin(@step::interval, coalesce(finished_at, started_at), @from),
+                   percentile_disc(0.95) WITHIN GROUP (ORDER BY duration_ms)
+            FROM audit.agent_runs WHERE {RunWindow} AND duration_ms IS NOT NULL {(agent is null ? "" : "AND agent = @agent")}
+            GROUP BY 1
+            """, conn);
+        Window(cmd, env, w, agent);
+        var byPoint = new Dictionary<DateTimeOffset, int>();
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+            while (await r.ReadAsync(ct))
+                byPoint[r.GetFieldValue<DateTimeOffset>(0)] = Convert.ToInt32(r.GetValue(1));
+        return series.Select(p => byPoint.TryGetValue(p.At, out var ms) ? p with { P95Ms = ms } : p).ToList();
+    }
+
+    /// <summary>Runs per point of the busiest agents (one line each on "Runs by agent").</summary>
+    private static async Task<List<MonitoringAgentSeries>> AgentSeriesAsync(
+        NpgsqlConnection conn, string env, MonitoringWindow w, string? agent, List<MonitoringPoint> series,
+        List<MonitoringAgent> agents, CancellationToken ct)
+    {
+        var names = agents.Take(AgentSeriesCount).Select(a => a.Agent).ToList();
+        if (names.Count == 0)
+            return [];
+        await using var cmd = new NpgsqlCommand(
+            $"""
+            SELECT agent, date_bin(@step::interval, coalesce(finished_at, started_at), @from), count(*)
+            FROM audit.agent_runs WHERE {RunWindow} AND agent = ANY(@agents)
+            GROUP BY 1, 2
+            """, conn);
+        Window(cmd, env, w, null);
+        cmd.Parameters.AddWithValue("agents", names.ToArray());
+        var index = series.Select((p, i) => (p.At, i)).ToDictionary(x => x.At, x => x.i);
+        var runs = names.ToDictionary(n => n, _ => new long[series.Count]);
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+            while (await r.ReadAsync(ct))
+                if (runs.TryGetValue(r.GetString(0), out var line) && index.TryGetValue(r.GetFieldValue<DateTimeOffset>(1), out var i))
+                    line[i] = r.GetInt64(2);
+        return names.Select(n => new MonitoringAgentSeries(n, runs[n])).ToList();
+    }
+
+    /// <summary>Average time of each step of one agent's runs, in the order the steps run.</summary>
+    private static async Task<List<MonitoringStep>> StepsAsync(
+        NpgsqlConnection conn, string env, MonitoringWindow w, string agent, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand(
+            $"""
+            SELECT name, count(*), avg(duration_ms)::int
+            FROM audit.agent_run_steps
+            WHERE environment = @env AND agent = @agent AND started_at >= @from AND started_at < @to
+            GROUP BY name ORDER BY min(seq), name LIMIT {StepCount}
+            """, conn);
+        Window(cmd, env, w, agent);
+        var list = new List<MonitoringStep>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct))
+            list.Add(new MonitoringStep(r.GetString(0), r.GetInt64(1), AuditLogReader.Int(r, 2)));
+        return list;
     }
 
     // ---------------------------------------------------------------- runs over time
@@ -235,7 +318,8 @@ public static class MonitoringReader
             SELECT agent, max(agent_kind), count(*),
                    count(*) FILTER (WHERE outcome = 'finished'), count(*) FILTER (WHERE outcome = 'review'),
                    count(*) FILTER (WHERE outcome = 'failed'), avg(duration_ms)::int,
-                   percentile_disc(0.95) WITHIN GROUP (ORDER BY duration_ms), max(duration_ms), coalesce(sum(credits), 0)
+                   percentile_disc(0.95) WITHIN GROUP (ORDER BY duration_ms), max(duration_ms), coalesce(sum(credits), 0),
+                   max(agent_version)
             FROM audit.agent_runs WHERE {RunWindow} {(agent is null ? "" : "AND agent = @agent")}
             GROUP BY agent ORDER BY count(*) DESC, agent LIMIT 100
             """, conn);
@@ -244,7 +328,8 @@ public static class MonitoringReader
         await using var r = await cmd.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))
             list.Add(new MonitoringAgent(r.GetString(0), AuditLogReader.Str(r, 1), r.GetInt64(2), r.GetInt64(3), r.GetInt64(4),
-                r.GetInt64(5), AuditLogReader.Int(r, 6), AuditLogReader.Int(r, 7), AuditLogReader.Int(r, 8), r.GetDecimal(9)));
+                r.GetInt64(5), AuditLogReader.Int(r, 6), AuditLogReader.Int(r, 7), AuditLogReader.Int(r, 8), r.GetDecimal(9),
+                AuditLogReader.Str(r, 10)));
         return list;
     }
 
@@ -296,7 +381,8 @@ public static class MonitoringReader
             SELECT coalesce(nullif(target_name, ''), nullif(target_type, ''), 'Other') AS system, count(*),
                    count(*) FILTER (WHERE result IN ('failed', 'denied')), avg(duration_ms)::int,
                    percentile_disc(0.95) WITHIN GROUP (ORDER BY duration_ms),
-                   max(created_at) FILTER (WHERE result IN ('failed', 'denied'))
+                   max(created_at) FILTER (WHERE result IN ('failed', 'denied')),
+                   array_remove(array_agg(DISTINCT agent), NULL)
             FROM audit.events
             WHERE environment = @env AND created_at >= @from AND created_at < @to AND category = 'connector'
             GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 50
@@ -306,7 +392,8 @@ public static class MonitoringReader
         await using var r = await cmd.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))
             list.Add(new MonitoringSystem(r.GetString(0), r.GetInt64(1), r.GetInt64(2), AuditLogReader.Int(r, 3),
-                AuditLogReader.Int(r, 4), r.IsDBNull(5) ? null : r.GetFieldValue<DateTimeOffset>(5)));
+                AuditLogReader.Int(r, 4), r.IsDBNull(5) ? null : r.GetFieldValue<DateTimeOffset>(5),
+                r.IsDBNull(6) ? [] : r.GetFieldValue<string[]>(6)));
         return list;
     }
 
