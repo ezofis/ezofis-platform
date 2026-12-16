@@ -19,6 +19,9 @@ logger = logging.getLogger("orchestrator.ap_store")
 
 _HEX8 = re.compile(r"^[0-9a-fA-F]{8}$")
 DEFAULT_TENANT_DB_PREFIX = "ezofis_Tenant_"
+# Every tenant has its own database on one small server, so idle connections are released quickly
+# (asyncpg keeps them 300 s by default). Same as the API's tenant pools.
+TENANT_IDLE_SECONDS = 20
 
 # Same DDL as db/migrations/0004_create_ap_tables.sql — applied on first
 # connect so tenant DBs (and cloud volumes that skipped init scripts) work.
@@ -197,6 +200,7 @@ class ApTenantDbPools:
                     url,
                     min_size=self._min_size,
                     max_size=self._max_size,
+                    max_inactive_connection_lifetime=TENANT_IDLE_SECONDS,
                     **ssl_kwargs,
                 )
                 await self._ensure_schema(pool, db_name)
@@ -233,6 +237,7 @@ class ApTenantDbPools:
                     url,
                     min_size=self._min_size,
                     max_size=self._max_size,
+                    max_inactive_connection_lifetime=TENANT_IDLE_SECONDS,
                     **ssl_kwargs,
                 )
             except Exception as exc:

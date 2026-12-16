@@ -100,6 +100,7 @@ def test_uuid_tenant_opens_rewritten_database_url():
     # asyncpg gets ssl= via kwargs; sslmode query is stripped
     assert "sslmode" not in seen[0].lower()
     assert seen_kwargs[0].get("ssl") is True
+    assert seen_kwargs[0].get("max_inactive_connection_lifetime") == 20
 
 
 def test_asyncpg_url_from_ado_net_connection_string():

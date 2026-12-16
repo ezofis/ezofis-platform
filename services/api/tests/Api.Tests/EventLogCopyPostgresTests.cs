@@ -122,6 +122,17 @@ public class EventLogCopyPostgresTests
     }
 
     [Fact]
+    public void Tenant_connection_is_not_pooled()
+    {
+        var copy = new NpgsqlConnectionStringBuilder(EventLogCopier.TenantCopyConnection(
+            "Host=db.example.com;Database=ezofis_Tenant_00000000;Username=someone;Password=not-a-real-secret"));
+
+        Assert.False(copy.Pooling);
+        Assert.False(copy.Enlist);
+        Assert.Equal("ezofis_Tenant_00000000", copy.Database);
+    }
+
+    [Fact]
     public async Task Tenant_without_event_log_is_done_at_once()
     {
         if (Admin is null) return;
