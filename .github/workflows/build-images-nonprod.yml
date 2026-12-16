@@ -1,6 +1,6 @@
 name: Build images (nonprod)
 
-# Builds the platform images (app, api, agents, mcp) for the NONPROD environment and pushes them to GHCR tagged nonprod-<short sha>.
+# Builds the platform images (app, api, agents, mcp, tailscale) for the NONPROD environment and pushes them to GHCR tagged nonprod-<short sha>.
 # It builds only. It never talks to Azure and never touches production: nothing here can deploy, and it does not push
 # :latest. Applying an image to the nonprod web app is done separately (infra/azure/nonprod/apply.sh).
 # Only people listed in DEPLOY_APPROVERS can run it.
@@ -19,6 +19,9 @@ on:
       mcp:
         type: boolean
         default: true
+      tailscale:
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       app:
@@ -35,6 +38,10 @@ on:
         default: true
       mcp:
         description: Build the MCP server image (services/mcp)
+        type: boolean
+        default: true
+      tailscale:
+        description: Build the Tailscale sidecar image (infra/tailscale-sidecar)
         type: boolean
         default: true
 
@@ -197,3 +204,33 @@ jobs:
           cache-from: type=registry,ref=${{ env.IMAGE_BASE }}/mcp:buildcache
           cache-to: type=registry,ref=${{ env.IMAGE_BASE }}/mcp:buildcache,mode=max
       - run: echo "Built ${IMAGE_BASE}/mcp:${{ steps.tag.outputs.value }}" >> "$GITHUB_STEP_SUMMARY"
+
+  tailscale:
+    name: Tailscale sidecar image
+    needs: approval
+    if: ${{ !cancelled() && !failure() && inputs.tailscale }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: tag
+        run: echo "value=nonprod-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      # Tailscale plus a Caddy forwarder: local ports to the GPU boxes on the tailnet (infra/tailscale-sidecar/README.md). The
+      # container runs only when the repository variable NONPROD_TAILSCALE_SIDECAR is true (deploy-nonprod.yml).
+      - uses: docker/build-push-action@v5
+        with:
+          context: ./infra/tailscale-sidecar
+          file: ./infra/tailscale-sidecar/Dockerfile
+          push: true
+          tags: ${{ env.IMAGE_BASE }}/tailscale:${{ steps.tag.outputs.value }}
+          cache-from: type=registry,ref=${{ env.IMAGE_BASE }}/tailscale:buildcache
+          cache-to: type=registry,ref=${{ env.IMAGE_BASE }}/tailscale:buildcache,mode=max
+      - run: echo "Built ${IMAGE_BASE}/tailscale:${{ steps.tag.outputs.value }}" >> "$GITHUB_STEP_SUMMARY"

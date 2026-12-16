@@ -17,6 +17,9 @@ name: Deploy to nonprod (staging)
 #   repository variables AZURE_NONPROD_CLIENT_ID, AZURE_TENANT_ID, AZURE_NONPROD_SUBSCRIPTION_ID  = the deploy identity
 #   repository variable NONPROD_MCP_SIDECAR = true  adds the fifth container, the MCP server (services/mcp). Off by default:
 #     set it only after the Mcp__ServerSecret App Setting exists (infra/azure/nonprod/README.md, "MCP server sidecar").
+#   repository variable NONPROD_TAILSCALE_SIDECAR = true  adds the Tailscale container (infra/tailscale-sidecar): local ports
+#     to the GPU boxes on the tailnet. Off by default: set it only after the TS_AUTHKEY and TS_GPU_ROUTES App Settings exist
+#     (infra/azure/nonprod/README.md, "Tailscale sidecar").
 # App Settings and secrets are NOT changed here. They stay as set by infra/azure/nonprod/apply.sh.
 on:
   push:
@@ -28,6 +31,7 @@ on:
       - 'services/agents/**'
       - 'services/mcp/**'
       - 'infra/azure/nonprod/**'
+      - 'infra/tailscale-sidecar/**'
       - '.github/workflows/deploy-nonprod.yml'
       - '.github/workflows/build-images-nonprod.yml'
   workflow_dispatch:
@@ -90,7 +94,7 @@ jobs:
           #    same as "on.push.paths" above). The run for that newer change does the deploy. A failed call stops the job.
           CHANGED=$(gh api "repos/$REPO/compare/$SHA...main" --jq '.files[] | .filename, (.previous_filename // empty)') \
             || { echo "::error::Could not compare $SHA with main. Nothing deployed."; echo "go=false" >> "$GITHUB_OUTPUT"; exit 1; }
-          NEWER=$(printf '%s\n' "$CHANGED" | grep -E '^(apps/web/|services/(api|agents|mcp)/|infra/azure/nonprod/|\.github/workflows/(deploy-nonprod|build-images-nonprod)\.yml$)' | head -5)
+          NEWER=$(printf '%s\n' "$CHANGED" | grep -E '^(apps/web/|services/(api|agents|mcp)/|infra/(azure/nonprod|tailscale-sidecar)/|\.github/workflows/(deploy-nonprod|build-images-nonprod)\.yml$)' | head -5)
           if [ -n "$NEWER" ]; then
             echo "::warning::This run is for ${SHA::7}, but main has newer changes that deploy. Nothing deployed."
             printf 'Newer on main, for example:\n%s\n' "$NEWER"
@@ -177,6 +181,24 @@ jobs:
           fi
           echo "on=$ON" >> "$GITHUB_OUTPUT"
           echo "MCP server sidecar: $ON"
+      - name: Decide whether the Tailscale sidecar runs
+        id: tailscale
+        env:
+          WANT: ${{ vars.NONPROD_TAILSCALE_SIDECAR }}
+          TAG: ${{ steps.tag.outputs.value }}
+        run: |
+          # On only when the repository variable says so AND a Tailscale image exists for this tag (a rollback to an older tag
+          # deploys without the container instead of failing).
+          ON=false
+          if [ "$WANT" = "true" ]; then
+            if docker manifest inspect "$IMAGE_BASE/tailscale:$TAG" >/dev/null 2>&1; then
+              ON=true
+            else
+              echo "::warning::NONPROD_TAILSCALE_SIDECAR is true but $IMAGE_BASE/tailscale:$TAG does not exist. Deploying without the Tailscale container."
+            fi
+          fi
+          echo "on=$ON" >> "$GITHUB_OUTPUT"
+          echo "Tailscale sidecar: $ON"
       - name: Note the version that is running now (for a rollback)
         id: before
         run: |
@@ -189,6 +211,7 @@ jobs:
           TAG: ${{ steps.tag.outputs.value }}
           SUB: ${{ vars.AZURE_NONPROD_SUBSCRIPTION_ID }}
           MCP_SIDECAR: ${{ steps.mcp.outputs.on }}
+          TAILSCALE_SIDECAR: ${{ steps.tailscale.outputs.on }}
         run: |
           # The app runs in sidecar mode (Docker Compose is retired by Azure on 31 March 2027). Writing the containers makes Azure
           # start the new ones; the version check below fails the deploy if the new version never answers.
@@ -197,8 +220,11 @@ jobs:
         env:
           TAG: ${{ steps.tag.outputs.value }}
           MCP_ON: ${{ steps.mcp.outputs.on }}
+          TAILSCALE_ON: ${{ steps.tailscale.outputs.on }}
         run: |
-          WANT=3; [ "$MCP_ON" = "true" ] && WANT=4   # app, api, agents (+ mcp); redis is a public image with its own tag
+          WANT=3   # app, api, agents (+ mcp, + tailscale); redis is a public image with its own tag
+          [ "$MCP_ON" = "true" ] && WANT=$((WANT + 1))
+          [ "$TAILSCALE_ON" = "true" ] && WANT=$((WANT + 1))
           N=$(az rest --method GET --url "https://management.azure.com/subscriptions/$AZURE_SUB/resourceGroups/$NONPROD_RG/providers/Microsoft.Web/sites/$NONPROD_APP/sitecontainers?api-version=2023-12-01" \
             --query "value[].properties.image" -o tsv | grep -c "$TAG" || true)
           echo "Images set to $TAG: $N of $WANT"
