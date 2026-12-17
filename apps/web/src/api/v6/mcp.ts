@@ -102,7 +102,41 @@ export interface McpSettingsUpdate {
   toolsets_allowed?: McpToolset[]
 }
 
+/** GET /playground/mcp: whether AI tools can connect to this organization now, for any signed-in user. */
+export interface McpStatus {
+  /** The caller's role has "Use MCP" (and MCP is on for the organization). */
+  canUse: boolean
+  environment: 'live' | 'sandbox'
+  /** False on a Live App whose trial ended or is locked: keys (and so MCP) need a plan there. */
+  keysAllowed: boolean
+  organizationEnabled: boolean
+  platformEnabled: boolean
+  readOnlyKeys: boolean
+  /** An AI tool can connect now. */
+  ready: boolean
+  /** Only sent when ready. */
+  serverUrl: null | string
+  /** Browser sign-in (OAuth) is on, so tools can connect without a key. */
+  signIn: boolean
+}
+
 export type McpToolset = (typeof MCP_TOOLSETS)[number]
+
+export const normalizeMcpStatus = (raw: unknown): McpStatus => {
+  const r = rec(raw)
+  return {
+    canUse: r.canUse === true,
+    environment:
+      str(r.environment).toLowerCase() === 'sandbox' ? 'sandbox' : 'live',
+    keysAllowed: r.keysAllowed !== false,
+    organizationEnabled: r.organizationEnabled === true,
+    platformEnabled: r.platformEnabled === true,
+    readOnlyKeys: r.readOnlyKeys === true,
+    ready: r.ready === true,
+    serverUrl: strOrNull(r.serverUrl),
+    signIn: r.signIn === true,
+  }
+}
 
 export class McpError extends Error {
   constructor(
@@ -289,6 +323,12 @@ export const mcpApi = {
     call(async () => {
       await axiosV6.delete(`/mcp/keys/${encodeURIComponent(id)}`)
     }),
+  /** For every signed-in user: is MCP on, and may this person use it? */
+  status: () =>
+    call(async () => {
+      const { data } = await axiosV6.get('/playground/mcp')
+      return normalizeMcpStatus(data)
+    }),
   updateSettings: (body: McpSettingsUpdate) =>
     call(async () => {
       const { data } = await axiosV6.put('/mcp/settings', body)
@@ -305,6 +345,7 @@ export const mcpKeys = {
   activity: ['mcp', 'activity'] as const,
   myKeys: ['mcp', 'my-keys'] as const,
   orgKeys: ['mcp', 'org-keys'] as const,
+  status: ['mcp', 'status'] as const,
   settings: ['mcp', 'settings'] as const,
 }
 

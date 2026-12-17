@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { mcpApi, mcpKeys } from '@/api/v6/mcp'
 import Badge from '@/components/base/Badge'
 import IconButton from '@/components/base/button/IconButton'
@@ -8,6 +8,11 @@ import InputSegmentedControl from '@/components/base/inputs/InputSegmentedContro
 import Tab from '@/components/base/tabs/Tab'
 import Tabs from '@/components/base/tabs/Tabs'
 import ConnectedApps from '@/pages/oauth/ConnectedApps'
+import {
+  type McpSettingsTab,
+  OPEN_MCP_TAB_EVENT,
+  takeRequestedMcpTab,
+} from '@/pages/settings/helpers/openMcpSettings'
 import cn from '@/utils/cn'
 import SettingsPageHeader from '../SettingsPageHeader'
 import McpActivity from './McpActivity'
@@ -37,14 +42,41 @@ type View = 'admin' | 'developer'
  * Every tab stays mounted and only the active one is shown, so an unsaved
  * change in Set up and a key that was just made survive a change of tab.
  */
+const requestedTab = (): McpSettingsTab | null => {
+  const fromPopup = takeRequestedMcpTab()
+  if (fromPopup) return fromPopup
+  const q = new URLSearchParams(window.location.search).get('tab')
+  return q === 'apps' || q === 'connect' || q === 'setup' ? q : null
+}
+
+/** "Connect" is the developer view; only Admins have "Set up". */
+const viewFor = (isAdmin: boolean, tab: McpSettingsTab | null): View =>
+  isAdmin && tab !== 'connect' ? 'admin' : 'developer'
+
+const tabFor = (isAdmin: boolean, tab: McpSettingsTab | null): TabId =>
+  tab === 'apps' ? 'apps' : isAdmin && tab !== 'connect' ? 'setup' : 'connect'
+
 export default function McpSettings({ isAdmin, onBack, onOpenAudit }: Props) {
   const { t } = useLingui()
   // undefined while loading, null when browser sign-in is off.
   const signInUrl = useMcpSignInUrl()
   // Admins can switch between setting MCP up and connecting their own
   // assistant; everyone else only sees the second.
-  const [view, setView] = useState<View>(isAdmin ? 'admin' : 'developer')
-  const [tab, setTab] = useState<TabId>(isAdmin ? 'setup' : 'connect')
+  // A tab asked for by the top-bar pop-up, or by ?tab= in the address.
+  const [requested] = useState(() => requestedTab())
+  const [view, setView] = useState<View>(() => viewFor(isAdmin, requested))
+  const [tab, setTab] = useState<TabId>(() => tabFor(isAdmin, requested))
+  // Settings already open: the pop-up announces the tab instead.
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      const next = (e as CustomEvent<McpSettingsTab>).detail
+      takeRequestedMcpTab()
+      setView(viewFor(isAdmin, next))
+      setTab(tabFor(isAdmin, next))
+    }
+    window.addEventListener(OPEN_MCP_TAB_EVENT, onOpen)
+    return () => window.removeEventListener(OPEN_MCP_TAB_EVENT, onOpen)
+  }, [isAdmin])
   const views: { id: View; name: string }[] = [
     { id: 'admin', name: t`I'm an admin` },
     { id: 'developer', name: t`I'm a developer` },
