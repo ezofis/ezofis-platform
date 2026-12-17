@@ -46,9 +46,10 @@ public sealed class UserRepository : IUserRepository
 
     public async Task<User?> GetByEmailAsync(string email, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(email)) return null;
+        // Pasted text may carry invisible characters (word joiner, zero-width space); drop them so the typed and pasted address match.
+        var normalized = SaaSApp.SharedKernel.Text.EmailText.Clean(email).ToLower();
+        if (normalized.Length == 0) return null;
         // Email addresses are not case sensitive: Microsoft returns "Raja@example.com" for an account stored as "raja@example.com".
-        var normalized = email.Trim().ToLower();
         return await Context.Users
             .AsNoTracking()
             .FirstOrDefaultAsync(u => u.Email.ToLower() == normalized, cancellationToken);
@@ -56,8 +57,8 @@ public sealed class UserRepository : IUserRepository
 
     public async Task<User?> GetByLoginNameAsync(string loginName, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(loginName)) return null;
-        var normalized = loginName.Trim().ToLower();
+        var normalized = SaaSApp.SharedKernel.Text.EmailText.Clean(loginName).ToLower();
+        if (normalized.Length == 0) return null;
         var matches = await Context.Users
             .AsNoTracking()
             .Where(u => u.LoginName != null && u.LoginName.ToLower() == normalized)
@@ -68,8 +69,8 @@ public sealed class UserRepository : IUserRepository
 
     public async Task<bool> LoginNameInUseAsync(string loginName, Guid? exceptUserId, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(loginName)) return false;
-        var normalized = loginName.Trim().ToLower();
+        var normalized = SaaSApp.SharedKernel.Text.EmailText.Clean(loginName).ToLower();
+        if (normalized.Length == 0) return false;
         return await Context.Users
             .AsNoTracking()
             .AnyAsync(

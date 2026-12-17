@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using SaaSApp.Catalog.Persistence;
+using SaaSApp.SharedKernel.Text;
 
 namespace SaaSApp.Catalog;
 
@@ -14,7 +15,7 @@ public static class UserTenantLoginNames
 {
     /// <summary>Trimmed username, or null when empty.</summary>
     public static string? Normalize(string? loginName) =>
-        string.IsNullOrWhiteSpace(loginName) ? null : loginName.Trim();
+        string.IsNullOrWhiteSpace(loginName) ? null : EmailText.Clean(loginName) is { Length: > 0 } clean ? clean : null;
 
     /// <summary>Ids of the <c>UserTenants</c> rows whose username is <paramref name="loginName"/> (case ignored).</summary>
     public static async Task<List<Guid>> FindMembershipIdsAsync(
@@ -51,7 +52,7 @@ public static class UserTenantLoginNames
         CancellationToken cancellationToken)
     {
         var value = Normalize(loginName);
-        var emailLower = string.IsNullOrWhiteSpace(email) ? "" : email.Trim().ToLowerInvariant();
+        var emailLower = string.IsNullOrWhiteSpace(email) ? "" : EmailText.Clean(email).ToLowerInvariant();
         try
         {
             await context.Database.ExecuteSqlInterpolatedAsync(

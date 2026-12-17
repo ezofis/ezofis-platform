@@ -1,5 +1,6 @@
 using SaaSApp.SharedKernel.Domain;
 using SaaSApp.SharedKernel.Domain.Interfaces;
+using SaaSApp.SharedKernel.Text;
 using SaaSApp.Users.Domain.Events;
 
 namespace SaaSApp.Users.Domain.Entities;
@@ -142,7 +143,7 @@ public sealed class User : Entity<Guid>, ITenantEntity
     {
         Id = id;
         TenantId = tenantId;
-        Email = email.Trim();
+        Email = EmailText.Clean(email);
         DisplayName = displayName.Trim();
         Role = NormalizeRole(role);
         FirstName = firstName?.Trim();
@@ -291,9 +292,9 @@ public sealed class User : Entity<Guid>, ITenantEntity
         if (countryCode != null) CountryCode = countryCode.Trim();
         if (avatarPath != null) AvatarPath = avatarPath.Trim();
         if (uiPreference != null) UiPreference = uiPreference.Trim();
-        if (email != null) Email = email.Trim();
+        if (email != null) Email = EmailText.Clean(email);
         if (authStrategy != null) AuthStrategy = authStrategy.Trim();
-        if (loginName != null) LoginName = string.IsNullOrWhiteSpace(loginName) ? null : loginName.Trim();
+        if (loginName != null) LoginName = string.IsNullOrWhiteSpace(loginName) ? null : EmailText.Clean(loginName);
         if (loginType != null) LoginType = string.IsNullOrWhiteSpace(loginType) ? null : loginType.Trim();
         if (passwordExpiryDays != null) PasswordExpiryDays = passwordExpiryDays.Value;
         if (accountExpiryDate != null) AccountExpiryDate = accountExpiryDate;
