@@ -221,6 +221,12 @@ class Settings(BaseSettings):
     decide_timeout_s: float = 20.0
     # Longest text sent per state field; longer text is cut (the answer says ``truncated``). The server's context is small.
     decide_max_field_chars: int = 6000
+    # Classification (POST /chat intent=classification, e.g. the MJB US pipeline) asks Decide "is this an invoice?" instead of
+    # the LLM for these tenants: comma-separated tenant UUIDs (the tenantId the caller sends), or "*" for all. Empty = nobody (default).
+    # Needs DECIDE_ENABLED. If Decide fails, the LLM classifies as before.
+    decide_classification_tenants: str = ""
+    # Score from which Decide's answer counts as an invoice.
+    decide_invoice_threshold: float = 0.556
     # --- Agent Builder: tenant BYO model keys (app/agent_builder/byo) ---
     # Master keys that seal tenant provider API keys at rest (AES-256-GCM). Format "kid:base64key[,kid:base64key...]"
     # where each key is 32 random bytes (generate: python -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())").

@@ -26,6 +26,9 @@ NO_INPUT_ERROR = "Provide OCR text, a file upload, or a file path."
 
 Adapter = Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]]
 StepHook = Callable[[str], Awaitable[None]]
+# Optional step before the LLM: (ocr_text, job) -> {"content": <what the LLM would have answered>, "decided_by": ..., ...} to skip
+# the LLM, or None to call it as usual. It must not raise; a raise is logged and the LLM is used.
+PreReasoner = Callable[[str, dict[str, Any]], Awaitable[Optional[dict[str, Any]]]]
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,7 @@ class AgentProfile:
     progress_steps: Mapping[str, tuple[str, int]] = field(default_factory=dict)
     progress_done: str = "Completed"
     response_error: Optional[Callable[[dict[str, Any]], Optional[str]]] = None
+    pre_reasoner: Optional[PreReasoner] = None
 
 
 _PROFILES: dict[str, AgentProfile] = {}
@@ -131,13 +135,15 @@ async def run_document_pipeline(
     llm_overrides: Optional[dict[str, Any]] = None,
     fallback_overrides: Sequence[dict[str, Any]] = (),
     on_step: Optional[StepHook] = None,
+    pre_reasoner: Optional[PreReasoner] = None,
 ) -> dict[str, Any]:
     """Run the tools the input needs and return every step's output.
 
     `job` keys used: ocr_text, file_bytes, filename, content_type, filepath,
     pageno, tenant_id, instruction, login_email, login_password. Never raises; `failed_step` + `error` say
     where it stopped. `fallback_overrides` are tried in order if the LLM call fails.
-    `on_step(name)` is awaited just before each tool that actually runs.
+    `on_step(name)` is awaited just before each tool that actually runs. `pre_reasoner` (see `PreReasoner`) may answer
+    instead of the LLM; its answer is recorded as `steps["pre_reasoner"]` and as `reasoning`, with zero token usage.
     """
     result = _new_result(intent)
     steps = result["steps"]
@@ -193,6 +199,20 @@ async def run_document_pipeline(
             return _fail(result, "ocr", ocr["error"])
         ocr_text = ocr["text"]
     result["ocr_text"] = ocr_text
+
+    if pre_reasoner is not None:
+        await starting("pre_reasoner")
+        try:
+            decided = await pre_reasoner(ocr_text, job)
+        except Exception as exc:  # noqa: BLE001 - an optional shortcut never fails the job; the LLM answers instead
+            logger.warning("pipeline_pre_reasoner_failed", extra={"intent": intent, "error_type": type(exc).__name__})
+            decided = None
+        if decided and isinstance(decided.get("content"), str):
+            steps["pre_reasoner"] = {k: v for k, v in decided.items() if k != "content"}
+            result["reasoning"] = {"status": "SUCCEEDED", "content": decided["content"], "decided_by": decided.get("decided_by")}
+            result["usage"] = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+            result["status"] = "SUCCEEDED"
+            return result
 
     page_label = result["page_label"]
     await starting("prompt_builder")
@@ -261,6 +281,7 @@ async def run_agent_pipeline(
         llm_overrides=llm_overrides,
         fallback_overrides=fallback_overrides,
         on_step=on_step if progress.enabled else None,
+        pre_reasoner=profile.pre_reasoner,
     )
     try:
         response = profile.adapter(result, job)
