@@ -40,6 +40,7 @@ export default function McpTopbarButton() {
   const close = useMcpTopbarStore((s) => s.close)
   const key = seenKey(session?.tenantId, session?.id)
   const [seen, setSeen] = useState(() => readSeen(key))
+  const anchorRef = useRef<HTMLDivElement>(null)
 
   const data = status.data
   if (!data?.platformEnabled) return null
@@ -70,7 +71,7 @@ export default function McpTopbarButton() {
       : t`Connect AI`
 
   const target = (
-    <div className='relative'>
+    <div className='relative' ref={anchorRef}>
       <button
         aria-expanded={opened}
         aria-haspopup='dialog'
@@ -108,11 +109,7 @@ export default function McpTopbarButton() {
         )}
       </button>
       {!seen && !opened ? (
-        <div
-          className='animate-in fade-in slide-in-from-top-1 absolute top-full right-0 z-50 mt-2 w-64 rounded-lg border border-primary-5 bg-surface-raised p-3 shadow-md'
-          data-testid='mcp-topbar-tip'
-          role='note'
-        >
+        <McpTip anchor={anchorRef}>
           <p className='text-13 font-semibold text-gray-12'>
             {t`Use EZOFIS from your AI tool`}
           </p>
@@ -135,7 +132,7 @@ export default function McpTopbarButton() {
               {t`Show me`}
             </button>
           </div>
-        </div>
+        </McpTip>
       ) : null}
     </div>
   )
@@ -218,5 +215,51 @@ function McpLogo() {
       <path d='M15.688 2.343a2.588 2.588 0 00-3.61 0l-9.626 9.44a.863.863 0 01-1.203 0 .823.823 0 010-1.18l9.626-9.44a4.313 4.313 0 016.016 0 4.116 4.116 0 011.204 3.54 4.3 4.3 0 013.609 1.18l.05.05a4.115 4.115 0 010 5.9l-8.706 8.537a.274.274 0 000 .393l1.788 1.754a.823.823 0 010 1.18.863.863 0 01-1.203 0l-1.788-1.753a1.92 1.92 0 010-2.754l8.706-8.538a2.47 2.47 0 000-3.54l-.05-.049a2.588 2.588 0 00-3.607-.003l-7.172 7.034-.002.002-.098.097a.863.863 0 01-1.204 0 .823.823 0 010-1.18l7.273-7.133a2.47 2.47 0 00-.003-3.537z' />
       <path d='M14.485 4.703a.823.823 0 000-1.18.863.863 0 00-1.204 0l-7.119 6.982a4.115 4.115 0 000 5.9 4.314 4.314 0 006.016 0l7.12-6.982a.823.823 0 000-1.18.863.863 0 00-1.204 0l-7.119 6.982a2.588 2.588 0 01-3.61 0 2.47 2.47 0 010-3.54l7.12-6.982z' />
     </svg>
+  )
+}
+
+/**
+ * The one-time tip under the button. It renders on the page itself (a portal), placed from the button's
+ * position, so the page content below the top bar (the filter toolbar, tables) can never cover it.
+ */
+function McpTip({
+  anchor,
+  children,
+}: {
+  anchor: React.RefObject<HTMLDivElement | null>
+  children: React.ReactNode
+}) {
+  const [pos, setPos] = useState<{ right: number; top: number } | null>(null)
+
+  useEffect(() => {
+    const place = () => {
+      const rect = anchor.current?.getBoundingClientRect()
+      if (!rect) return
+      setPos({
+        right: Math.max(8, Math.round(window.innerWidth - rect.right)),
+        top: Math.round(rect.bottom + 8),
+      })
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [anchor])
+
+  if (!pos) return null
+
+  return createPortal(
+    <div
+      className='animate-in fade-in slide-in-from-top-1 fixed z-[300] w-64 max-w-[calc(100vw-16px)] rounded-lg border border-primary-5 bg-surface-raised p-3 shadow-md'
+      data-testid='mcp-topbar-tip'
+      role='note'
+      style={{ right: pos.right, top: pos.top }}
+    >
+      {children}
+    </div>,
+    document.body,
   )
 }
