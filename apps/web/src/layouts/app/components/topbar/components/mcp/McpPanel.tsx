@@ -252,7 +252,7 @@ export default function McpPanel({
     >
       {header}
       {tabs}
-      <div className='ez-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-3'>
+      <div className='ez-scrollbar min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto py-3 pr-px pl-4'>
         {body}
       </div>
       {developers}
@@ -374,7 +374,9 @@ function Connected({
         text={t`Connect one and it shows here, with when it last used EZOFIS.`}
         title={t`No AI tools connected yet`}
       >
-        <Button label={t`Connect a tool`} size='sm' onClick={onConnect} />
+        <div className='flex justify-center'>
+          <Button label={t`Connect a tool`} size='sm' onClick={onConnect} />
+        </div>
       </Blocked>
     )
   return (
