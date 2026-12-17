@@ -273,6 +273,9 @@ routes:
   - route: PUT /api/branding
     include: false
     reason: "Organization branding (logos and images) is changed by an administrator in the app"
+  - route: DELETE /api/branding
+    include: false
+    reason: "Organization branding (logos and images) is removed by an administrator in the app, and it switches off the branded sign-in link"
   # FolderCreationDraftController
   - route: PUT /api/folder-creation/drafts
     include: false
