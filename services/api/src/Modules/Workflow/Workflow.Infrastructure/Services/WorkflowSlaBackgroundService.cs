@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using SaaSApp.Catalog.Persistence;
 using SaaSApp.MultiTenancy;
+using SaaSApp.Workflow.Application.Workflows;
 using SaaSApp.Workflow.Infrastructure.Options;
 
 namespace SaaSApp.Workflow.Infrastructure.Services;
@@ -82,6 +83,10 @@ public sealed class WorkflowSlaBackgroundService : BackgroundService
         {
             cancellationToken.ThrowIfCancellationRequested();
 
+            // No SLA at all last time: not visited again for a while (a workflow save or publish wakes it).
+            if (WorkflowSlaTenantGate.IsQuiet(tenantId, DateTimeOffset.UtcNow))
+                continue;
+
             // Tenant services (including the connection resolver) are scoped: one scope per tenant.
             using var scope = _scopeFactory.CreateScope();
             var services = scope.ServiceProvider;
@@ -95,7 +100,13 @@ public sealed class WorkflowSlaBackgroundService : BackgroundService
             jobContext.Set(tenantId, SystemUserId);
             try
             {
-                var fired = await services.GetRequiredService<WorkflowSlaTimerService>().RunAsync(cancellationToken);
+                var timers = services.GetRequiredService<WorkflowSlaTimerService>();
+                var fired = await timers.RunAsync(cancellationToken);
+                if (timers.NothingToDo)
+                {
+                    WorkflowSlaTenantGate.MarkQuiet(tenantId, DateTimeOffset.UtcNow);
+                    continue;
+                }
                 var sent = await services.GetRequiredService<WorkflowSlaOutboxSender>().RunAsync(cancellationToken);
                 if (fired > 0 || sent > 0)
                     _logger.LogInformation("Workflow SLA {TenantName}: fired {Fired} rule(s), sent {Sent} message(s).", tenantName, fired, sent);
@@ -120,12 +131,23 @@ public sealed class WorkflowSlaBackgroundService : BackgroundService
         lockCheck.WithoutLockedAsync(tenants, t => t.Id, logger, "Workflow SLA", cancellationToken);
 
     /// <summary>
-    /// The tenant's connection string without pooling, for the SLA work only. A pass visits every active
-    /// tenant database in turn; with pooling, each one kept its connection open for 20–30 s afterwards, so
-    /// one pass held up to one connection per tenant at the same time and filled the small nonprod server
-    /// (Postgres 53300, 13 Nov). Unpooled, each connection closes when the SLA work disposes it, so a pass
-    /// holds about one at a time. User requests keep their pooled connections.
+    /// The tenant's connection string for the SLA work only: a pool of its own that closes connections after
+    /// <see cref="PoolIdleSeconds"/> idle seconds. A pass visits every active tenant database in turn. With the usual
+    /// pool settings each one kept its connection open for 20–30 s afterwards and one pass filled the small nonprod
+    /// server (Postgres 53300, 13 Nov). Unpooled, every step of every tenant opened a brand-new connection every
+    /// minute (TLS, login, a new server process), which used up a B1ms server's CPU credits. This way the steps of
+    /// one tenant reuse a connection, and it closes soon after the pass moves on. User requests keep their own pool.
     /// </summary>
     internal static string ForSlaPass(string tenantConnectionString) =>
-        new NpgsqlConnectionStringBuilder(tenantConnectionString) { Pooling = false }.ConnectionString;
+        new NpgsqlConnectionStringBuilder(tenantConnectionString)
+        {
+            Pooling = true,
+            MinPoolSize = 0,
+            // An upper bound, not a reservation: firing a timer can open a few connections while the timer's own is in use.
+            MaxPoolSize = 10,
+            ConnectionIdleLifetime = PoolIdleSeconds,
+            ConnectionPruningInterval = 5
+        }.ConnectionString;
+
+    internal const int PoolIdleSeconds = 10;
 }
