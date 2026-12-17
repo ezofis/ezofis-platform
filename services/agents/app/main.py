@@ -844,6 +844,9 @@ app.include_router(gateway_admin_router)
 from app.llm.gateway_tenants import router as gateway_tenants_router  # noqa: E402
 
 app.include_router(gateway_tenants_router)
+from app.decide_api import router as decide_router  # noqa: E402  (EZOFIS Decide, internal only)
+
+app.include_router(decide_router)
 from app.agent_builder.byo.api import router as byo_models_router  # noqa: E402
 
 app.include_router(byo_models_router)

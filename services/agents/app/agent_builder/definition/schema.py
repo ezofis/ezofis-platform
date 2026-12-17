@@ -31,6 +31,7 @@ BUILTIN_TOOLS = frozenset(
         "find_rows",
         "change_rows",
         "search_tickets",
+        "ez_decide",
         "search_rules",
         "get_rule",
         "load_skill",
