@@ -8,10 +8,11 @@ namespace SaaSApp.Workflow.Application.Workflows.Queries.GetMyInboxAllWorkflows;
 public sealed class GetMyInboxAllWorkflowsQueryHandler
     : IRequestHandler<GetMyInboxAllWorkflowsQuery, GetMyInboxAllWorkflowsResult>
 {
-    // Workflows loaded at the same time. Each load opens about two tenant connections, and the
-    // dev server allows 50 in all, so keep this small: it is enough to stop admins (who see every
-    // workflow) from waiting for each workflow's inbox one after another.
-    private const int MaxParallelWorkflows = 4;
+    // Workflows loaded at the same time. One load can hold two tenant connections at once (the list
+    // and a form-data or insight lookup), and a request shares the tenant's pool of 5 (TenantConnectionPool)
+    // with the page's other requests: two at a time stays within it, and is enough to stop admins
+    // (who see every workflow) from waiting for each workflow's inbox one after another.
+    private const int MaxParallelWorkflows = 2;
 
     private readonly IWorkflowRepository _repository;
     private readonly IWorkflowSecurityService _security;
