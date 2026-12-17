@@ -81,6 +81,21 @@ How the boxes are called: the Qwen3.5 servers think by default and cut short ans
 
 To add or move a box: register it in Burgr (`burgr_probe.py`, through a relay that sends thinking off if the server thinks by default), then add one entry to `private_models.json`. The key of the entry is the one Burgr shows (`private/<slug>`).
 
+## EZOFIS Decide (typed decisions on our GPU box)
+
+One shared client (`app/integrations/decide.py`) for every feature that asks short classification questions ("is this an invoice?",
+"which email type is this?"). Used by Python code in this service, the Agent Builder tool `ez_decide` and `POST /internal/decide`
+(for the API; needs `X-Gateway-Key`, see below). Off by default; every caller falls back to its normal path when it is off or fails.
+
+| Setting | Meaning |
+|---|---|
+| `DECIDE_ENABLED` | `true` to use it. Default `false` |
+| `DECIDE_BASE_URL` | Default `http://127.0.0.1:9003`: the Tailscale sidecar's route to the Decide box (`TS_GPU_ROUTES`, `infra/tailscale-sidecar`). Plain http on loopback; the sidecar does the TLS |
+| `DECIDE_API_KEY` | **Secret.** The Bearer key of the Decide server. Set only in App Settings |
+| `DECIDE_MODEL` | Default `typed-decisions` |
+| `DECIDE_TIMEOUT_S` | Default `20` |
+| `DECIDE_MAX_FIELD_CHARS` | Longest text sent per field (default `6000`); longer text is cut and reported as `truncated` |
+
 ## Staff console: AI gateway controls (agents side)
 
 | Setting | Meaning |

@@ -375,6 +375,22 @@ tickets:
 - Same rules and limits as `find_record`: only SELECTs, bound values, 20 tickets per call, 12,000 characters, 20 s. Code: `tools/tickets.py`,
   `store/tickets_repo.py`. Tests: `test_search_tickets.py`.
 
+## `ez_decide` (EZOFIS Decide: score a short classification question)
+
+```yaml
+tools: [submit_output, ez_decide]
+instructions: |
+  Call ez_decide with state {subject, sender, body, attachment_text} and the question
+  {"invoice": {"type": "noul", "instructions": "Is this an invoice?"}}. It is an invoice when noul >= 0.556.
+  If ez_decide is not available, decide from the text yourself.
+```
+
+- Sends the text and questions to EZOFIS Decide, our typed-decisions server on the GPU box (`app/integrations/decide.py`), and returns
+  `{answers: {<question>: {<answer>: score}}, ms, truncated}`. Cheaper than another model turn for yes/no and pick-one decisions.
+- Off unless the service has `DECIDE_ENABLED=true` and a key; then, and when Decide is slow or failing, the model gets a tool error that
+  says to decide from the text itself, and the run goes on. Long text is cut per field (`DECIDE_MAX_FIELD_CHARS`); `truncated` names the fields.
+- Nothing is written, and the text goes only to our own GPU box. Code: `tools/decide.py`. Tests: `test_ez_decide_tool.py`.
+
 ## `derive_variant` (table-driven alternatives of a quote)
 
 Generic: the model supplies base lines (`code`, `category`, `qty`, `unit_price`) and boolean `facts`; a rules table (kind `table`) decides, a price table gives codes and prices (integer cents). Arguments `price_field`, `status_field`, `category_field`, `blocked_status` name the price table's columns. Rules table columns (all text): `key`, `variant`, `order`, `title`, `rule_ids`, `action` (`replace` | `add`, else the rule is reported as not derivable), `requires_categories`, `forbids_categories`, `requires_facts`, `forbids_facts`, `source_category`, `source_code_regex` (named groups become `{placeholders}`), `target_codes` (`|` separated templates), `target_category`, `remove_category`, `skip_target_regex`, `skip_reason`, `qty_multiplier`, `place` (`after_source` | `append`), `line_note`, `no_option_reason`. Full semantics: the docstring of `tools/variants.py`; an insurance example is in `tests/agent_builder/test_required_tools_and_generic.py`. Engine code must not name a customer or product: a test scans for that (customer-specific data lives in `builtin/`).

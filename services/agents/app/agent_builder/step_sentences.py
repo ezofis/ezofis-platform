@@ -205,6 +205,13 @@ def _submit_output(f: StepFacts) -> str:
     return "Submitted the answer"
 
 
+def _ez_decide(f: StepFacts) -> str:
+    questions = f.args.get("questions")
+    names = ", ".join(sorted(questions))[:60] if isinstance(questions, dict) and questions else ""
+    base = f"Asked EZOFIS Decide: {names}" if names else "Asked EZOFIS Decide"
+    return base
+
+
 def _generic(f: StepFacts) -> str:
     return "Used " + (_clip((f.name or "a tool").replace("_", " ")) or "a tool")
 
@@ -214,6 +221,7 @@ for _name, _fn in {
     "search_table": _search_table, "search_rules": _search_rules, "get_rule": _get_rule, "load_rule": _load_rule,
     "load_skill": _load_skill, "search_memory": _search_memory, "calculate": _calculate, "derive_variant": _derive_variant,
     "submit_output": _submit_output, "find_record": _find_record, "find_rows": _find_rows, "search_tickets": _search_tickets,
+    "ez_decide": _ez_decide,
     "read_email": lambda f: "Read the email", "list_attachments": lambda f: "Listed the attachments",
     "detect_headings": lambda f: "Found the sections of the document", "read_form_fields": lambda f: "Read the form fields",
 }.items():

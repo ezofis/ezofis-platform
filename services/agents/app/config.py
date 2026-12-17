@@ -209,6 +209,18 @@ class Settings(BaseSettings):
     # Key the API sends (X-Gateway-Key) to read decisions and change gateway settings. Unset or shorter than 24
     # characters means the internal admin endpoints answer 404, so they cannot end up open by mistake.
     gateway_admin_key: Optional[str] = None
+    # --- EZOFIS Decide (app/integrations/decide.py) ---
+    # A typed-decisions server on our own GPU box: send the facts (state) and short questions, get a score per answer back
+    # ("is this an invoice?" -> 0.93). Cheaper than an LLM call for yes/no and pick-one decisions. Off by default; every user
+    # falls back to its normal path when it is off or fails. On App Service the Tailscale sidecar forwards 127.0.0.1:9003
+    # to the box (infra/tailscale-sidecar), so the base URL is plain http on loopback and the sidecar does the TLS.
+    decide_enabled: bool = False
+    decide_base_url: str = "http://127.0.0.1:9003"
+    decide_api_key: Optional[str] = None
+    decide_model: str = "typed-decisions"
+    decide_timeout_s: float = 20.0
+    # Longest text sent per state field; longer text is cut (the answer says ``truncated``). The server's context is small.
+    decide_max_field_chars: int = 6000
     # --- Agent Builder: tenant BYO model keys (app/agent_builder/byo) ---
     # Master keys that seal tenant provider API keys at rest (AES-256-GCM). Format "kid:base64key[,kid:base64key...]"
     # where each key is 32 random bytes (generate: python -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())").

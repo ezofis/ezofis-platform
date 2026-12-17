@@ -390,6 +390,9 @@ ALL_TOOLS.extend(DATA_TABLE_TOOLS)
 from app.agent_builder.tools.tickets import TICKET_TOOLS  # noqa: E402  (search_tickets: earlier tickets of a workflow, read only)
 
 ALL_TOOLS.extend(TICKET_TOOLS)
+from app.agent_builder.tools.decide import DECIDE_TOOLS  # noqa: E402  (ez_decide: EZOFIS Decide on our GPU box)
+
+ALL_TOOLS.extend(DECIDE_TOOLS)
 IMPLEMENTED = {t.name for t in ALL_TOOLS}
 
 
