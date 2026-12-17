@@ -139,7 +139,7 @@ export default function McpPanel({
   // Always in view below the scrolling part: the API Playground site, in a new tab.
   const developers = (
     <div className='shrink-0 border-t border-gray-3 px-4 pt-2.5 pb-3'>
-      <p className='mb-1.5 text-11 font-semibold tracking-wide text-gray-10 uppercase'>
+      <p className='mb-1.5 text-12 font-semibold text-gray-11'>
         {t`For developers`}
       </p>
       <a
