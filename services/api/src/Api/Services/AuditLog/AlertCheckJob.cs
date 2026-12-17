@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +15,8 @@ public sealed record AlertCheckResult(string LogDatabase)
     public List<string> Fired { get; } = [];
     public List<string> Resolved { get; } = [];
     public bool Skipped { get; set; }
+    /// <summary>Alerts still open or acknowledged after the check.</summary>
+    public int OpenAfter { get; set; }
 }
 
 /// <summary>
@@ -21,6 +24,9 @@ public sealed record AlertCheckResult(string LogDatabase)
 /// enabled rule's value over its window. A rule at or over its threshold opens one alert and notifies its emails and Teams
 /// channel; it does not fire again while that alert is open or acknowledged. Once the value is back under the threshold
 /// (or the rule is turned off or deleted) the alert is resolved. A failure on one customer never stops the others.
+/// A log database with nothing new is not opened: no events or agent runs copied in since its last check (going by
+/// <c>catalog."TenantLogHourlyTotals"</c>) and no alert left open means no rule can fire or resolve. It is still checked
+/// every <see cref="FullCheckEvery"/>, so a rule added or changed on a quiet customer is picked up.
 /// </summary>
 public sealed class AlertCheckJob(
     IDbContextFactory<CatalogDbContext> catalog,
@@ -30,6 +36,12 @@ public sealed class AlertCheckJob(
 {
     public const string JobId = "audit-monitoring-alerts";
     private const long LockKey = 0x4155_4449_5432; // "AUDIT2": one check per log database at a time
+    public static readonly TimeSpan FullCheckEvery = TimeSpan.FromMinutes(30);
+
+    private sealed record LastCheck(DateTimeOffset StartedAt, int OpenAfter);
+
+    // Per log database, in this API instance. Another instance (or a restart) has none, so it simply checks.
+    private static readonly ConcurrentDictionary<string, LastCheck> LastChecks = new(StringComparer.Ordinal);
 
     [DisableConcurrentExecution(timeoutInSeconds: 600)]
     [AutomaticRetry(Attempts = 0)]
@@ -39,17 +51,27 @@ public sealed class AlertCheckJob(
             return;
 
         var targets = await LogDatabaseTargets.ReadAsync(catalog, logger, ct);
+        var lastActivity = await LastActivityAsync(ct);
         int fired = 0, failed = 0;
         foreach (var target in targets)
         {
             ct.ThrowIfCancellationRequested();
+            var now = DateTimeOffset.UtcNow;
+            if (CanSkip(target.Name, lastActivity, now))
+                continue;
             try
             {
-                fired += (await CheckAsync(target, DateTimeOffset.UtcNow, ct)).Fired.Count;
+                var result = await CheckAsync(target, now, ct);
+                fired += result.Fired.Count;
+                if (result.Skipped)
+                    LastChecks.TryRemove(target.Name, out _);
+                else
+                    LastChecks[target.Name] = new LastCheck(now, result.OpenAfter);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 failed++;
+                LastChecks.TryRemove(target.Name, out _);
                 logger.LogWarning(ex, "Monitoring alert check failed on {LogDatabase}.", target.Name);
             }
         }
@@ -115,12 +137,60 @@ public sealed class AlertCheckJob(
                     result.Resolved.Add(rule.Rule.Name);
                 }
             }
+
+            await using (var open = new NpgsqlCommand("SELECT count(*)::int FROM audit.alerts WHERE state IN ('open', 'acknowledged')", conn))
+                result.OpenAfter = (int)(await open.ExecuteScalarAsync(ct))!;
         }
         finally
         {
             await ExecAsync(conn, $"SELECT pg_advisory_unlock({LockKey})", CancellationToken.None);
         }
         return result;
+    }
+
+    /// <summary>
+    /// True when the last full check of <paramref name="logDatabase"/> left no alert open, was less than
+    /// <see cref="FullCheckEvery"/> ago, and nothing has been copied into it since (its customers' hourly totals in the
+    /// catalog have not changed). Then no rule can fire or resolve, so the log database is not opened.
+    /// </summary>
+    internal static bool CanSkip(string logDatabase, IReadOnlyDictionary<string, DateTimeOffset> lastActivity, DateTimeOffset now)
+    {
+        if (!LastChecks.TryGetValue(logDatabase, out var last))
+            return false;
+        if (last.OpenAfter > 0 || now - last.StartedAt >= FullCheckEvery)
+            return false;
+        return !lastActivity.TryGetValue(logDatabase, out var activity) || activity < last.StartedAt;
+    }
+
+    /// <summary>Last change to each log database's hourly totals in the catalog (one query, no log database opened).</summary>
+    private async Task<IReadOnlyDictionary<string, DateTimeOffset>> LastActivityAsync(CancellationToken ct)
+    {
+        var map = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
+        try
+        {
+            await using var db = await catalog.CreateDbContextAsync(ct);
+            await using var conn = new NpgsqlConnection(db.Database.GetConnectionString());
+            await conn.OpenAsync(ct);
+            await using var cmd = new NpgsqlCommand(
+                """
+                SELECT t."LogDatabaseName", max(h."UpdatedAtUtc")
+                FROM catalog."Tenants" t
+                JOIN catalog."TenantLogHourlyTotals" h ON h."TenantId" = t."Id"
+                WHERE t."LogDatabaseName" IS NOT NULL
+                GROUP BY t."LogDatabaseName"
+                """, conn);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+                if (!r.IsDBNull(1))
+                    map[r.GetString(0)] = r.GetFieldValue<DateTimeOffset>(1);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Without the totals nothing is skipped: every log database is checked as before.
+            logger.LogDebug(ex, "Monitoring alerts: could not read catalog log totals; checking every log database.");
+            LastChecks.Clear();
+        }
+        return map;
     }
 
     /// <summary>
