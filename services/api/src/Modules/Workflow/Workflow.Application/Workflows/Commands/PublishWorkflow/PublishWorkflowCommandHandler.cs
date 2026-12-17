@@ -31,6 +31,9 @@ public sealed class PublishWorkflowCommandHandler : IRequestHandler<PublishWorkf
         _repository.Update(workflow);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
+        // A published workflow may have SLA: the SLA pass checks this tenant again on its next run.
+        WorkflowSlaTenantGate.Wake(_tenantContext.TenantId);
+
         // Create dynamic tables for this workflow (Comments_X, Attachments_X, etc.)
         var connectionString = _tenantContext.ConnectionString;
         if (!string.IsNullOrEmpty(connectionString))

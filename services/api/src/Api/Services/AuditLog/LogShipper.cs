@@ -659,23 +659,33 @@ public sealed class LogShipper(AuditLogDatabaseOptions options, ILogger logger)
 
     // ---------------------------------------------------------------- connections
 
-    // No pooling here: the worker visits every tenant DB and log DB in turn. Pooled, each one keeps its connection
-    // open afterwards, and with a visit every few seconds they never close: one connection per tenant DB plus one per
-    // log DB, which fills a small server (50 slots, 53300). Unpooled, the worker holds about two per tenant it is
-    // copying right now (at most 4 at once).
+    // A small pool of its own, closed soon after use. Not pooled at all (#1211), every check opened a brand-new
+    // connection (TLS, login, a new server process): ~5 a second all day, which drained a B1ms server's CPU
+    // credits. With the default pool settings each tenant DB and log DB it visits kept a connection open for
+    // good and filled a small server (50 slots, 53300). This pool keeps at most two per database and closes
+    // them after a few idle seconds: a tenant being copied reuses its connections, an idle one holds none.
+    private const int PoolSize = 2;
+    private const int PoolIdleSeconds = 10;
 
-    /// <summary>The tenant DB, opened for this one step and closed again.</summary>
-    internal static string TenantConnection(LogShipTarget target) =>
-        new NpgsqlConnectionStringBuilder(target.TenantConnectionString) { Pooling = false, Timeout = 15 }.ConnectionString;
-
-    /// <summary>The writer login when configured, otherwise the tenant connection's own login. Not pooled.</summary>
-    public string WriterConnectionString(LogShipTarget target)
-    {
-        var b = new NpgsqlConnectionStringBuilder(target.LogConnectionString)
+    private static NpgsqlConnectionStringBuilder Pooled(string connectionString) =>
+        new(connectionString)
         {
-            Pooling = false,
+            Pooling = true,
+            MinPoolSize = 0,
+            MaxPoolSize = PoolSize,
+            ConnectionIdleLifetime = PoolIdleSeconds,
+            ConnectionPruningInterval = 5,
             Timeout = 15
         };
+
+    /// <summary>The tenant DB, from the shipper's small pool.</summary>
+    internal static string TenantConnection(LogShipTarget target) =>
+        Pooled(target.TenantConnectionString).ConnectionString;
+
+    /// <summary>The writer login when configured, otherwise the tenant connection's own login. Small pool.</summary>
+    public string WriterConnectionString(LogShipTarget target)
+    {
+        var b = Pooled(target.LogConnectionString);
         if (!string.IsNullOrWhiteSpace(options.WriterUsername))
         {
             b.Username = options.WriterUsername;
@@ -693,13 +703,9 @@ public sealed class LogShipper(AuditLogDatabaseOptions options, ILogger logger)
     private static string OwnerConnectionString(LogShipTarget target)
     {
         var tenant = new NpgsqlConnectionStringBuilder(target.TenantConnectionString);
-        var b = new NpgsqlConnectionStringBuilder(target.LogConnectionString)
-        {
-            Username = tenant.Username,
-            Password = tenant.Password,
-            Pooling = false,
-            Timeout = 15
-        };
+        var b = Pooled(target.LogConnectionString);
+        b.Username = tenant.Username;
+        b.Password = tenant.Password;
         return b.ConnectionString;
     }
 }

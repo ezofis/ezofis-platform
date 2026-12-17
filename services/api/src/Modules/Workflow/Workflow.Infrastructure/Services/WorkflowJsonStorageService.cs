@@ -2,6 +2,7 @@ using Azure.Storage.Blobs;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Configuration;
 using SaaSApp.Workflow.Application.Contracts;
+using SaaSApp.Workflow.Application.Workflows;
 using System.IO;
 
 namespace SaaSApp.Workflow.Infrastructure.Services;
@@ -22,6 +23,9 @@ public sealed class WorkflowJsonStorageService : IWorkflowJsonStorageService
 
     public async Task SaveWorkflowJsonAsync(Guid workflowId, string json, CancellationToken cancellationToken = default)
     {
+        // The workflow may have SLA now: the SLA pass checks this tenant again on its next run.
+        WorkflowSlaTenantGate.Wake(_tenantContext.TenantId);
+
         var filePath = GetLocalFilePath(workflowId);
 
         if (await TrySaveToBlobAsync(workflowId, json, cancellationToken))

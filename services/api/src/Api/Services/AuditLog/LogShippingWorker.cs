@@ -32,10 +32,12 @@ public sealed class LogShippingStatus
 /// <summary>
 /// Audit &amp; Logs: copies every tenant's outbox to its log database, every
 /// <see cref="AuditLogDatabaseOptions.ShipIntervalSeconds"/> (one worker per API instance; instances never copy the
-/// same row). A tenant with nothing to copy is checked less often (up to every 30 s), but one the API has just written
-/// outbox rows for is copied in the next round; one that fails waits longer each time (up to 5 minutes). Connections
-/// are not pooled (see <see cref="LogShipper"/>), so the worker holds only a few at a time, however many tenants. Also: deletes shipped rows after 7 days, copies hourly totals to the catalog every
-/// 5 minutes, and keeps the backlog for the health check. Does nothing while Audit &amp; Logs is off.
+/// same row). A tenant with nothing to copy is checked less often (up to every 5 minutes, which still catches rows the
+/// agents write), but one the API has just written outbox rows for is copied in the next round; one that fails waits
+/// longer each time (up to 5 minutes). Connections come from a small pool that closes them after a few idle seconds
+/// (see <see cref="LogShipper"/>), so an idle tenant holds none and a busy one reuses its own. Also: deletes shipped
+/// rows after 7 days, copies hourly totals to the catalog every 5 minutes, and refreshes the backlog for the health
+/// check every 5 minutes. Does nothing while Audit &amp; Logs is off.
 /// </summary>
 public sealed class LogShippingWorker(
     IServiceScopeFactory scopeFactory,
@@ -45,10 +47,10 @@ public sealed class LogShippingWorker(
     ILogger<LogShippingWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan TenantListRefresh = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan MaxIdleWait = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan MaxIdleWait = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan MaxFailureWait = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan CatalogTotalsEvery = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan HousekeepingEvery = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan HousekeepingEvery = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan CleanupEvery = TimeSpan.FromHours(1);
 
     private sealed class TenantState
@@ -136,7 +138,7 @@ public sealed class LogShippingWorker(
             s.IdleRounds = result.Taken == 0 && batches == 1 ? s.IdleRounds + 1 : 0;
             var wait = s.IdleRounds == 0
                 ? interval
-                : TimeSpan.FromTicks(Math.Min(MaxIdleWait.Ticks, interval.Ticks * (1L << Math.Min(s.IdleRounds, 5))));
+                : TimeSpan.FromTicks(Math.Min(MaxIdleWait.Ticks, interval.Ticks * (1L << Math.Min(s.IdleRounds, 8))));
             s.NextShipUtc = DateTime.UtcNow + wait;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -262,10 +264,12 @@ public sealed class LogShippingWorker(
     private TenantState State(Guid tenantId) => _state.GetOrAdd(tenantId, _ => new TenantState());
 }
 
-/// <summary>Degraded when a tenant's oldest unshipped audit row is older than 5 minutes.</summary>
+/// <summary>Degraded when a tenant's oldest unshipped audit row is older than 10 minutes.</summary>
 public sealed class LogShippingHealthCheck(LogShippingStatus status, IOptions<AuditLogDatabaseOptions> options) : IHealthCheck
 {
-    public static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(5);
+    // An idle tenant is checked every 5 minutes and its backlog refreshed every 5, so rows the agents write can
+    // honestly wait up to ~10 minutes before they count as late.
+    public static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(10);
 
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {

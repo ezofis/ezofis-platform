@@ -90,9 +90,16 @@ public sealed partial class WorkflowSlaTimerService
         long Id, Guid WorkflowId, Guid InstanceId, string Scope, int TransactionId, string? ActivityId,
         string RuleId, DateTime DueAtUtc, int Attempts, string? SnapshotJson);
 
+    /// <summary>
+    /// Set by <see cref="RunAsync"/>: the tenant has no workflow with SLA, no SLA timer waiting and no SLA message to
+    /// send, so there is nothing for the SLA pass to do (see <see cref="WorkflowSlaTenantGate"/>).
+    /// </summary>
+    public bool NothingToDo { get; private set; }
+
     /// <summary>Returns the number of timers fired.</summary>
     public async Task<int> RunAsync(CancellationToken cancellationToken = default)
     {
+        NothingToDo = false;
         var connectionString = _tenantContext.ConnectionString;
         if (string.IsNullOrWhiteSpace(connectionString))
             return 0;
@@ -101,8 +108,19 @@ public sealed partial class WorkflowSlaTimerService
         await connection.OpenAsync(cancellationToken);
 
         var workflows = await LoadSlaWorkflowsAsync(connection, cancellationToken);
-        if (workflows.Count == 0 && !await WorkflowSlaStore.TablesExistAsync(connection, cancellationToken))
-            return 0;
+        if (workflows.Count == 0)
+        {
+            if (!await WorkflowSlaStore.TablesExistAsync(connection, cancellationToken))
+            {
+                NothingToDo = true;
+                return 0;
+            }
+            if (!await HasPendingWorkAsync(connection, cancellationToken))
+            {
+                NothingToDo = true;
+                return 0;
+            }
+        }
 
         await WorkflowSlaStore.EnsureTablesAsync(connection, cancellationToken);
 
@@ -119,6 +137,17 @@ public sealed partial class WorkflowSlaTimerService
         }
 
         return await FireDueAsync(connection, workflows, cancellationToken);
+    }
+
+    /// <summary>Any SLA timer still waiting (standard, advanced or custom) or SLA message not sent yet.</summary>
+    private static async Task<bool> HasPendingWorkAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    {
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT EXISTS (SELECT 1 FROM workflow.sla_timers WHERE status IN (0, 4, 5))
+                OR EXISTS (SELECT 1 FROM workflow.sla_notification_outbox WHERE status = 0);
+            """, connection);
+        return await cmd.ExecuteScalarAsync(cancellationToken) is true;
     }
 
     // ---- Materialize ------------------------------------------------------------------------------
