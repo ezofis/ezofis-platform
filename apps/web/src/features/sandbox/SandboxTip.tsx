@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
+import useMcpTopbarStore from '@/stores/useMcpTopbarStore'
 import { flag, START_IN_SANDBOX_KEY } from './startInSandbox'
 import useSandboxStore from './useSandboxStore'
 import './sandbox.css'
@@ -36,6 +37,9 @@ const SandboxTip = () => {
   const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLSpanElement>(null)
   const [rect, setRect] = useState<DOMRect | null>(null)
+  // The "Connect AI" pop-up covers the same corner: this tip steps aside while it is open, and the "Connect AI" tip waits for this one.
+  const mcpOpened = useMcpTopbarStore((s) => s.opened)
+  const setSandboxTipPending = useMcpTopbarStore((s) => s.setSandboxTipPending)
 
   // Any App without a sandbox (trial or paid), unless onboarding already chose to start in the Sandbox.
   const eligible =
@@ -46,6 +50,13 @@ const SandboxTip = () => {
     !status.locked &&
     status.canCreateSandbox &&
     flag.get(START_IN_SANDBOX_KEY) !== '1'
+  const pending = eligible && !!status && !open && !wasSeen(status.tenantId)
+  const showing = eligible && open
+
+  useEffect(() => {
+    setSandboxTipPending(pending || showing)
+    return () => setSandboxTipPending(false)
+  }, [pending, showing, setSandboxTipPending])
 
   useEffect(() => {
     if (!eligible || !status) return
@@ -66,7 +77,7 @@ const SandboxTip = () => {
   }, [open])
 
   if (!eligible || !status) return null
-  if (!open) return <span ref={anchor} hidden />
+  if (!open || mcpOpened) return <span ref={anchor} hidden />
 
   const dismiss = () => {
     try {
