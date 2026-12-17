@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 using Npgsql;
@@ -45,7 +46,8 @@ public sealed class WorkflowLegacyMailboxSyncService : IWorkflowLegacyMailboxSyn
     private readonly IWorkflowJsonStorageService? _workflowJsonStorage;
 
     // Superusers per workflow (with when each was made superuser), read once per scope from the workflow JSON.
-    private readonly Dictionary<Guid, IReadOnlyList<(Guid UserId, DateTimeOffset? AssignedAt)>> _superusersByWorkflow = new();
+    // Concurrent: the all-workflows inbox loads several workflows at once in one scope.
+    private readonly ConcurrentDictionary<Guid, IReadOnlyList<(Guid UserId, DateTimeOffset? AssignedAt)>> _superusersByWorkflow = new();
 
     public WorkflowLegacyMailboxSyncService(
         ITenantContext tenantContext,
