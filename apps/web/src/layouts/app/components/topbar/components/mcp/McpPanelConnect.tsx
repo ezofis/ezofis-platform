@@ -118,7 +118,7 @@ export default function McpPanelConnect({
   ]
 
   return (
-    <div className='space-y-4'>
+    <div className='space-y-3'>
       {admin}
       <p className='text-12 text-gray-11'>
         {t`Let Claude, ChatGPT, Cursor, Codex and other AI tools work in EZOFIS for you, with your own access.`}
@@ -204,8 +204,10 @@ export default function McpPanelConnect({
               text={mcpToolSnippet(tool.id, url, useKey)}
             />
             <div className='flex items-center gap-2 rounded-md border border-gray-3 bg-gray-1 py-1 pr-1 pl-3 font-mono text-12'>
-              <span className='font-sans text-11 text-gray-10'>{t`Server`}</span>
-              <span className='min-w-0 flex-1 truncate'>{url}</span>
+              <span className='flex min-w-0 flex-1 items-baseline gap-2'>
+                <span className='font-sans text-11 text-gray-10'>{t`Server`}</span>
+                <span className='min-w-0 flex-1 truncate'>{url}</span>
+              </span>
               <Button
                 color='gray'
                 label={t`Copy`}
@@ -445,11 +447,15 @@ function ToolTile({
         <span className='text-11 leading-4 text-gray-10'>{t`Needs sign-in`}</span>
       ) : (
         <button
-          className='self-start rounded text-11 leading-4 font-medium text-primary-11 transition-colors hover:underline active:scale-[0.97]'
+          className='group inline-flex items-center gap-1 self-start rounded text-11 leading-4 font-medium text-primary-11 transition-colors hover:underline active:scale-[0.97]'
           type='button'
           onClick={onSetUp}
         >
-          {t`Ready · Set up →`}
+          {t`Ready · Set up`}
+          <Icon
+            className='size-3 transition-transform group-hover:translate-x-0.5'
+            name='lucide:arrow-right'
+          />
         </button>
       )}
     </div>

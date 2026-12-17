@@ -38,6 +38,8 @@ export default function McpTopbarButton() {
   const opened = useMcpTopbarStore((s) => s.opened)
   const open = useMcpTopbarStore((s) => s.open)
   const close = useMcpTopbarStore((s) => s.close)
+  // The Sandbox tip is drawn in the same corner: this tip waits until it has been answered.
+  const sandboxTipPending = useMcpTopbarStore((s) => s.sandboxTipPending)
   const key = seenKey(session?.tenantId, session?.id)
   const [seen, setSeen] = useState(() => readSeen(key))
   const anchorRef = useRef<HTMLDivElement>(null)
@@ -100,7 +102,7 @@ export default function McpTopbarButton() {
           <>
             <span className='max-md:hidden'>{t`Connect AI`}</span>
             {!seen ? (
-              <span className='rounded-full bg-primary-9 px-1.5 text-[10.5px] leading-4 font-semibold text-white max-md:hidden'>
+              <span className='rounded-full bg-primary-9 px-1.5 text-11 leading-4 font-semibold text-white max-md:hidden'>
                 {t`New`}
               </span>
             ) : null}
@@ -108,7 +110,7 @@ export default function McpTopbarButton() {
           </>
         )}
       </button>
-      {!seen && !opened ? (
+      {!seen && !opened && !sandboxTipPending ? (
         <McpTip anchor={anchorRef}>
           <p className='text-13 font-semibold text-gray-12'>
             {t`Use EZOFIS from your AI tool`}
@@ -153,7 +155,7 @@ export default function McpTopbarButton() {
  * The pop-up sits against the right edge of the screen, just under the top bar (like a side panel),
  * so it has room whatever the screen size: up to 540px wide, full width less a small margin on phones,
  * and as tall as the space under the top bar allows. Closes on Escape or a click outside it; clicks on
- * anything marked data-mcp-toggle (the button, the Playground icon) toggle it themselves.
+ * anything marked data-mcp-toggle (the button) toggle it themselves.
  */
 function McpFloatingPanel({
   children,
@@ -164,11 +166,17 @@ function McpFloatingPanel({
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [top, setTop] = useState(64)
+  // Middle of the "AI tools" button: the pointer on the pop-up's top edge aims at it.
+  const [pointerX, setPointerX] = useState<null | number>(null)
 
   useEffect(() => {
     const place = () => {
       const bar = document.querySelector('.sbx-topbar')
       setTop(Math.round((bar?.getBoundingClientRect().bottom ?? 56) + 8))
+      const button = document
+        .querySelector('[data-testid=mcp-topbar-button]')
+        ?.getBoundingClientRect()
+      setPointerX(button ? Math.round(button.left + button.width / 2) : null)
     }
     place()
     const onDown = (e: MouseEvent) => {
@@ -191,13 +199,29 @@ function McpFloatingPanel({
   }, [onClose])
 
   return createPortal(
-    <div
-      className='animate-in fade-in slide-in-from-top-1 fixed top-[var(--mcp-top)] right-3 z-[300] w-[min(540px,calc(100vw-24px))] overflow-hidden rounded-lg border border-gray-3 bg-surface-raised shadow-lg duration-150 max-sm:right-2 max-sm:w-[calc(100vw-16px)] [&_[data-testid=mcp-topbar-panel]]:max-h-[min(calc(100dvh-var(--mcp-top)-12px),840px)]'
-      ref={ref}
-      style={{ '--mcp-top': `${top}px` } as React.CSSProperties}
-    >
-      {children}
-    </div>,
+    <>
+      {/* A light dim behind the pop-up. It lets clicks through: the button and the page still answer. */}
+      <div
+        className='animate-in fade-in pointer-events-none fixed inset-0 z-[299] bg-[var(--overlay-backdrop)] opacity-60 duration-150'
+        data-testid='mcp-topbar-backdrop'
+        aria-hidden
+      />
+      {pointerX !== null ? (
+        <div
+          className='fixed z-[301] size-4 rotate-45 border-t border-l border-primary-7 bg-surface-raised'
+          data-testid='mcp-topbar-pointer'
+          style={{ left: pointerX - 8, top: top - 8 }}
+          aria-hidden
+        />
+      ) : null}
+      <div
+        className='animate-in fade-in slide-in-from-top-1 fixed top-[var(--mcp-top)] right-3 z-[300] w-[min(540px,calc(100vw-24px))] overflow-hidden rounded-lg border border-gray-3 bg-surface-raised shadow-lg duration-150 max-sm:right-2 max-sm:w-[calc(100vw-16px)] [&_[data-testid=mcp-topbar-panel]]:max-h-[min(calc(100dvh-var(--mcp-top)-12px),840px)]'
+        ref={ref}
+        style={{ '--mcp-top': `${top}px` } as React.CSSProperties}
+      >
+        {children}
+      </div>
+    </>,
     document.body,
   )
 }

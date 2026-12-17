@@ -138,8 +138,8 @@ export default function McpPanel({
 
   // Always in view below the scrolling part: the API Playground site, in a new tab.
   const developers = (
-    <div className='shrink-0 border-t border-gray-3 px-4 pt-2.5 pb-3'>
-      <p className='mb-1.5 text-11 font-semibold tracking-wide text-gray-10 uppercase'>
+    <div className='shrink-0 border-t border-gray-3 px-4 pt-2 pb-2.5'>
+      <p className='mb-1 text-12 font-semibold text-gray-11'>
         {t`For developers`}
       </p>
       <a
@@ -153,8 +153,8 @@ export default function McpPanel({
           <Icon className='size-4' name='lucide:code' />
         </span>
         <span className='min-w-0 flex-1'>
-          <span className='block text-13 font-semibold text-gray-12'>{t`API Playground`}</span>
-          <span className='block text-12 text-gray-11'>
+          <span className='block text-13 leading-4 font-semibold text-gray-12'>{t`API Playground`}</span>
+          <span className='mt-0.5 block text-12 leading-4 text-gray-11'>
             {t`Try EZOFIS REST requests live with a key, then use the matching MCP tool.`}
           </span>
         </span>
@@ -234,8 +234,12 @@ export default function McpPanel({
   }
 
   const tabs = status.ready ? (
-    <div className='mt-2 border-b border-gray-3 px-4'>
-      <Tabs value={tab} onChange={(v) => v && setTab(v as McpPanelTab)}>
+    <div className='mt-1 border-b border-gray-3 px-4'>
+      <Tabs
+        tabClassName='h-10'
+        value={tab}
+        onChange={(v) => v && setTab(v as McpPanelTab)}
+      >
         <Tab label={t`Connect`} value='connect' />
         <Tab label={t`Connected (${usedCount})`} value='connected' />
         <Tab label={t`What it can do`} value='can' />
@@ -252,7 +256,7 @@ export default function McpPanel({
     >
       {header}
       {tabs}
-      <div className='ez-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-3'>
+      <div className='ez-scrollbar min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto py-2.5 pr-px pl-4'>
         {body}
       </div>
       {developers}
@@ -341,13 +345,17 @@ function CanDo() {
       </p>
       <ul className='divide-y divide-gray-2'>
         {rows.map((r) => (
-          <li className='flex items-start gap-3 py-2' key={r.title}>
+          <li className='flex items-center gap-3 py-1.5' key={r.title}>
             <span className='flex size-7 shrink-0 items-center justify-center rounded-md bg-primary-3 text-primary-11'>
               <Icon className='size-4' name={r.icon} />
             </span>
             <div className='min-w-0'>
-              <p className='text-13 font-medium text-gray-12'>{r.title}</p>
-              <p className={cn('text-12 text-gray-11')}>{r.text}</p>
+              <p className='text-13 leading-4 font-medium text-gray-12'>
+                {r.title}
+              </p>
+              <p className={cn('mt-0.5 text-12 leading-4 text-gray-11')}>
+                {r.text}
+              </p>
             </div>
           </li>
         ))}
@@ -374,7 +382,9 @@ function Connected({
         text={t`Connect one and it shows here, with when it last used EZOFIS.`}
         title={t`No AI tools connected yet`}
       >
-        <Button label={t`Connect a tool`} size='sm' onClick={onConnect} />
+        <div className='flex justify-center'>
+          <Button label={t`Connect a tool`} size='sm' onClick={onConnect} />
+        </div>
       </Blocked>
     )
   return (

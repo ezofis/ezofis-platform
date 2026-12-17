@@ -8,7 +8,6 @@ import { SandboxRight } from '@/features/sandbox/SandboxTopbar'
 import SetupGuide from '@/features/setup-guide/SetupGuide'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
 import useSettingsTopbarStore from '@/pages/settings/stores/useSettingsTopbarStore'
-import useMcpTopbarStore from '@/stores/useMcpTopbarStore'
 import cn from '@/utils/cn'
 import SidebarToggle from '../sidebar/SidebarToggle'
 import ExportActivity from './components/ExportActivity'
@@ -25,12 +24,8 @@ import UserMenu from './components/user-menu/UserMenu'
 const Topbar = () => {
   const { t } = useLingui()
   const { pathname } = useLocation()
-  const openAskAI = useAskAIStore((state) => state.open)
   const isAskAIOpen = useAskAIStore((state) => state.isOpen)
   const isAskAIMaximized = useAskAIStore((state) => state.isMaximized)
-  const isMcpOpen = useMcpTopbarStore((state) => state.opened)
-  const openMcp = useMcpTopbarStore((state) => state.open)
-  const closeMcp = useMcpTopbarStore((state) => state.close)
   const topbarAction = useSettingsTopbarStore((state) => state.action)
   // Shared-link sessions show only the page title and the user menu.
   const isGuestShare = useIsGuestShare()
@@ -99,21 +94,6 @@ const Topbar = () => {
                     'noopener',
                   )
                 }
-              />
-              <IconButton
-                ariaLabel={t`API Playground`}
-                color='gray'
-                icon='tabler:plug-connected'
-                tooltip={t`API Playground`}
-                variant='ghost'
-                data-mcp-toggle
-                className={
-                  isMcpOpen
-                    ? 'text-primary-11 hover:text-primary-12'
-                    : 'text-gray-11 hover:text-gray-13'
-                }
-                // Opens the AI tools (MCP) pop-up; its pinned "For developers" card opens the Playground.
-                onClick={() => (isMcpOpen ? closeMcp() : openMcp('connect'))}
               />
             </div>
             <TopbarMoreMenu />

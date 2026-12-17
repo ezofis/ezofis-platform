@@ -12,12 +12,10 @@ import {
   AnimateSlideRight,
   AnimateSlideUp,
 } from '@/components/common/animations'
-import { setupModeOf } from '@/features/sandbox/firstSetup'
 import {
   laterLandingPath,
   postponeFirstSetup,
 } from '@/features/sandbox/firstSetupActions'
-import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import setupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import { LINE_ITEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/lineItemSchema'
 import { SYSTEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/templateSchema'
@@ -185,8 +183,6 @@ const Steps = () => {
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const { t } = useLingui()
   const navigate = useNavigate()
-  // App with a sandbox only: the setup can be put off; elsewhere the wizard stays until it is done.
-  const inApp = useSandboxStore((s) => setupModeOf(s.status)) === 'optional'
   const [postponing, setPostponing] = useState(false)
   const doItLater = async () => {
     setPostponing(true)
@@ -261,15 +257,14 @@ const Steps = () => {
           </div>
 
           <div className='flex items-center gap-4'>
-            {inApp && (
-              <Button
-                color='gray'
-                label={t`Do it later`}
-                loading={postponing}
-                variant='outline'
-                onClick={doItLater}
-              />
-            )}
+            {/* Every workspace can put the setup off, an App without a sandbox included. */}
+            <Button
+              color='gray'
+              label={t`Do it later`}
+              loading={postponing}
+              variant='outline'
+              onClick={doItLater}
+            />
             <div className='flex flex-col items-end gap-1'>
               <span
                 className={cn(
