@@ -71,6 +71,8 @@ public sealed class OAuthConsentController : ControllerBase
             redirect_host = uri.Authority,
             redirect_is_local = uri.IsLoopback,
             organization = organization.Name,
+            // "live" or "sandbox": a Sandbox and its App can share one name, so the page names the environment too.
+            environment = organization.Environment,
             email = person.Email,
             scopes,
             toolsets = settings.ToolsetsAllowed,

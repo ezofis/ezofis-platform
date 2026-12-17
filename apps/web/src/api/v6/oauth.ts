@@ -18,6 +18,8 @@ export interface OAuthConsentDetails {
   blocked: null | { message: string }
   clientName: string
   email: string
+  /** `live` or `sandbox`: the organization's environment (a Sandbox and its App can share a name). */
+  environment: string
   organization: string
   redirectHost: string
   redirectIsLocal: boolean
@@ -74,6 +76,7 @@ export const oauthApi = {
       blocked: data.blocked ?? null,
       clientName: data.client_name,
       email: data.email,
+      environment: data.environment ?? '',
       organization: data.organization,
       redirectHost: data.redirect_host,
       redirectIsLocal: data.redirect_is_local === true,

@@ -36,6 +36,30 @@ afterEach(() => {
 })
 
 describe('OAuth consent', () => {
+  it.each([
+    ['sandbox', 'Example Org (Sandbox)'],
+    ['live', 'Example Org (Live)'],
+  ])(
+    'names the %s environment next to the organization',
+    async (environment, shown) => {
+      post.mockResolvedValue({ data: { ...details, environment } })
+      show()
+
+      await screen.findByTestId('oauth-approve')
+      expect(screen.getByTestId('oauth-consent').textContent).toContain(shown)
+    },
+  )
+
+  it('shows the organization alone when the environment is not known', async () => {
+    post.mockResolvedValue({ data: details })
+    show()
+
+    await screen.findByTestId('oauth-approve')
+    expect(screen.getByTestId('oauth-consent').textContent).toContain(
+      'in Example Org,',
+    )
+  })
+
   it('sends only the authorization request parameters', () => {
     expect(authorizeParams('?client_id=c1&decision=approve&x=1')).toEqual({
       client_id: 'c1',

@@ -72,7 +72,16 @@ export default function ConsentPage({
   ].filter((s) => data?.scopes.includes(s.id))
   const scope = scopes.find((s) => s.id === scopeId) ?? scopes[0]
   const appName = data?.clientName ?? ''
-  const organization = data?.organization ?? ''
+  // A Sandbox and its App can share one name, so the organization is shown with its environment.
+  const environmentLabel =
+    data?.environment === 'sandbox'
+      ? t`Sandbox`
+      : data?.environment === 'live'
+        ? t`Live`
+        : ''
+  const organization = environmentLabel
+    ? `${data?.organization ?? ''} (${environmentLabel})`
+    : (data?.organization ?? '')
   const email = data?.email ?? ''
   const host = data?.redirectHost ?? ''
   const toolsets = data?.toolsets.join(', ') ?? ''
