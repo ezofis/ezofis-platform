@@ -51,6 +51,9 @@ public sealed class LogShippingWorker(
     private static readonly TimeSpan MaxFailureWait = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan CatalogTotalsEvery = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan HousekeepingEvery = TimeSpan.FromMinutes(5);
+    // A tenant with nothing copied since the last refresh still gets its backlog and catalog totals refreshed this
+    // often (rows that keep failing, totals the nightly job changed); otherwise only after rows were copied.
+    private static readonly TimeSpan QuietRefreshEvery = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan CleanupEvery = TimeSpan.FromHours(1);
 
     private sealed class TenantState
@@ -63,6 +66,10 @@ public sealed class LogShippingWorker(
         public DateTime NextTotalsUtc;
         public DateTime TotalsSinceUtc = DateTime.UtcNow.AddHours(-2);
         public string? LastError;
+        public bool CopiedSinceBacklog = true;
+        public bool CopiedSinceTotals = true;
+        public DateTime NextQuietBacklogUtc;
+        public DateTime NextQuietTotalsUtc;
     }
 
     private readonly ConcurrentDictionary<Guid, TenantState> _state = new();
@@ -136,6 +143,11 @@ public sealed class LogShippingWorker(
             s.Failures = 0;
             s.LastError = null;
             s.IdleRounds = result.Taken == 0 && batches == 1 ? s.IdleRounds + 1 : 0;
+            if (result.Taken > 0 || batches > 1)
+            {
+                s.CopiedSinceBacklog = true;
+                s.CopiedSinceTotals = true;
+            }
             var wait = s.IdleRounds == 0
                 ? interval
                 : TimeSpan.FromTicks(Math.Min(MaxIdleWait.Ticks, interval.Ticks * (1L << Math.Min(s.IdleRounds, 8))));
@@ -152,6 +164,10 @@ public sealed class LogShippingWorker(
         }
 
         await HousekeepingAsync(shipper, target, s, ct);
+
+        // Close this tenant's connections now that its turn is over. Left to the idle timeout, a round over many
+        // idle tenants held one per tenant for a few seconds at the same time and filled the B1ms server (53300).
+        shipper.ReleaseConnections(target);
     }
 
     private async Task HousekeepingAsync(LogShipper shipper, LogShipTarget target, TenantState s, CancellationToken ct)
@@ -159,9 +175,14 @@ public sealed class LogShippingWorker(
         var now = DateTime.UtcNow;
         try
         {
-            if (now >= s.NextHousekeepingUtc)
+            // Backlog for the health check: only when something was copied (or failed) since last time, or every
+            // QuietRefreshEvery. A quiet tenant's backlog cannot have grown without the copier taking rows.
+            if (now >= s.NextHousekeepingUtc
+                && (s.CopiedSinceBacklog || s.Failures > 0 || now >= s.NextQuietBacklogUtc))
             {
                 s.NextHousekeepingUtc = now + HousekeepingEvery;
+                s.NextQuietBacklogUtc = now + QuietRefreshEvery;
+                s.CopiedSinceBacklog = false;
                 var (waiting, oldest) = await LogShipper.BacklogAsync(target, ct);
                 status.Set(target.TenantId, new LogShippingStatus.Tenant(waiting, oldest, s.LastError, now));
             }
@@ -172,8 +193,12 @@ public sealed class LogShippingWorker(
                 await shipper.DeleteShippedAsync(target, ct);
             }
 
-            if (now >= s.NextTotalsUtc && s.Failures == 0 && _catalogConnectionString is { } catalog)
+            // Catalog totals: only when rows were copied since the last sync, or every QuietRefreshEvery.
+            if (now >= s.NextTotalsUtc && s.Failures == 0 && _catalogConnectionString is { } catalog
+                && (s.CopiedSinceTotals || now >= s.NextQuietTotalsUtc))
             {
+                s.NextQuietTotalsUtc = now + QuietRefreshEvery;
+                s.CopiedSinceTotals = false;
                 s.NextTotalsUtc = now + CatalogTotalsEvery;
                 var since = s.TotalsSinceUtc;
                 await shipper.SyncCatalogTotalsAsync(target, catalog, since.AddMinutes(-1), ct);

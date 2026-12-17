@@ -118,6 +118,10 @@ public sealed class WorkflowSlaBackgroundService : BackgroundService
             finally
             {
                 jobContext.Clear();
+                // Close this tenant's SLA connections now that its turn is over. Left to the idle timeout, a pass over
+                // many tenants held one per tenant for a few seconds at the same time and filled the B1ms server (53300).
+                using (var pooled = new NpgsqlConnection(ForSlaPass(connectionString)))
+                    NpgsqlConnection.ClearPool(pooled);
             }
         }
     }

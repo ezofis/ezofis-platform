@@ -678,6 +678,26 @@ public sealed class LogShipper(AuditLogDatabaseOptions options, ILogger logger)
             Timeout = 15
         };
 
+    /// <summary>
+    /// Closes the idle connections of this tenant's pools (tenant DB, writer and owner on the log DB). Called when the
+    /// tenant's turn is over, so a round over many tenants holds only the ones being copied right now.
+    /// </summary>
+    public void ReleaseConnections(LogShipTarget target)
+    {
+        foreach (var cs in new[] { TenantConnection(target), WriterConnectionString(target), OwnerConnectionString(target) })
+        {
+            try
+            {
+                using var conn = new NpgsqlConnection(cs);
+                NpgsqlConnection.ClearPool(conn);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                // A pool that was never opened, or a bad stored string: nothing to close.
+            }
+        }
+    }
+
     /// <summary>The tenant DB, from the shipper's small pool.</summary>
     internal static string TenantConnection(LogShipTarget target) =>
         Pooled(target.TenantConnectionString).ConnectionString;
