@@ -152,6 +152,10 @@ public sealed class LogShippingWorker(
         }
 
         await HousekeepingAsync(shipper, target, s, ct);
+
+        // Close this tenant's connections now that its turn is over. Left to the idle timeout, a round over many
+        // idle tenants held one per tenant for a few seconds at the same time and filled the B1ms server (53300).
+        shipper.ReleaseConnections(target);
     }
 
     private async Task HousekeepingAsync(LogShipper shipper, LogShipTarget target, TenantState s, CancellationToken ct)
