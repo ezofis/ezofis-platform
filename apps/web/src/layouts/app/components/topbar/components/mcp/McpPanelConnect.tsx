@@ -445,11 +445,15 @@ function ToolTile({
         <span className='text-11 leading-4 text-gray-10'>{t`Needs sign-in`}</span>
       ) : (
         <button
-          className='self-start rounded text-11 leading-4 font-medium text-primary-11 transition-colors hover:underline active:scale-[0.97]'
+          className='group inline-flex items-center gap-1 self-start rounded text-11 leading-4 font-medium text-primary-11 transition-colors hover:underline active:scale-[0.97]'
           type='button'
           onClick={onSetUp}
         >
-          {t`Ready · Set up →`}
+          {t`Ready · Set up`}
+          <Icon
+            className='size-3 transition-transform group-hover:translate-x-0.5'
+            name='lucide:arrow-right'
+          />
         </button>
       )}
     </div>
