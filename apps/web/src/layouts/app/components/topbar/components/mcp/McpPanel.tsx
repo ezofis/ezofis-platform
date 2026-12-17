@@ -235,7 +235,11 @@ export default function McpPanel({
 
   const tabs = status.ready ? (
     <div className='mt-1 border-b border-gray-3 px-4'>
-      <Tabs value={tab} onChange={(v) => v && setTab(v as McpPanelTab)}>
+      <Tabs
+        tabClassName='h-10'
+        value={tab}
+        onChange={(v) => v && setTab(v as McpPanelTab)}
+      >
         <Tab label={t`Connect`} value='connect' />
         <Tab label={t`Connected (${usedCount})`} value='connected' />
         <Tab label={t`What it can do`} value='can' />
