@@ -102,7 +102,7 @@ export default function McpTopbarButton() {
           <>
             <span className='max-md:hidden'>{t`Connect AI`}</span>
             {!seen ? (
-              <span className='rounded-full bg-primary-9 px-1.5 text-[10.5px] leading-4 font-semibold text-white max-md:hidden'>
+              <span className='rounded-full bg-primary-9 px-1.5 text-11 leading-4 font-semibold text-white max-md:hidden'>
                 {t`New`}
               </span>
             ) : null}
