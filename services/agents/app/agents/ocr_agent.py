@@ -199,6 +199,7 @@ class OcrAgent:
                 page_label=pages.label(),
                 max_recommended_fields=settings.ocr_max_recommended_fields,
                 llm_overrides=overrides,
+                tenant_id=job.get("tenant_id"),
             )
         except Exception as exc:
             logger.warning(
@@ -305,6 +306,7 @@ class OcrAgent:
                     page_label=page_label,
                     max_recommended_fields=max_recommended_fields,
                     llm_overrides=overrides,
+                    tenant_id=(job or {}).get("tenant_id"),
                 )
             except Exception as exc:
                 last_exc = exc
@@ -326,6 +328,7 @@ class OcrAgent:
                 page_label=page_label,
                 max_recommended_fields=max_recommended_fields,
                 llm_overrides=env_overrides,
+                tenant_id=(job or {}).get("tenant_id"),
             )
 
         raise last_exc
