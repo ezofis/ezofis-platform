@@ -838,6 +838,12 @@ const QuestionSettings = ({
     { id: 'NONE', name: 'Empty' },
   ]
 
+  const autoFillOptions = [
+    { id: 'USER_EMAIL', name: "Logged in user's email" },
+    { id: 'USER_NAME', name: "Logged in user's full name" },
+    { id: 'LOGIN_NAME', name: 'Login Username' },
+  ]
+
   const fillValueOptions = [
     { id: 'CUSTOM', name: 'A fixed value' },
     { id: 'AUTO_GENERATE', name: 'Generated automatically' },
@@ -3129,12 +3135,64 @@ const QuestionSettings = ({
                               activeQuestion.settings.specific.defaultValueType,
                           ) || selectDefaultValueOptions[2]
                         }
-                        onChange={(val) =>
-                          val &&
-                          updateNested('specific', { defaultValueType: val.id })
-                        }
+                        onChange={(val) => {
+                          if (!val) return
+                          updateNested('specific', {
+                            // The automatic fill lives in defaultValueInSelectField: pick one when
+                            // switching it on, and drop it when switching it off.
+                            defaultValueInSelectField:
+                              val.id === 'DYNAMIC'
+                                ? [
+                                    'USER_EMAIL',
+                                    'USER_NAME',
+                                    'LOGIN_NAME',
+                                  ].includes(
+                                    String(
+                                      activeQuestion.settings.specific
+                                        .defaultValueInSelectField,
+                                    ),
+                                  )
+                                  ? activeQuestion.settings.specific
+                                      .defaultValueInSelectField
+                                  : 'USER_EMAIL'
+                                : 'NONE',
+                            defaultValueType: val.id,
+                          })
+                        }}
                       />
                     </SettingRow>
+
+                    {activeQuestion.settings.specific.defaultValueType ===
+                      'DYNAMIC' && (
+                      <SettingRow
+                        help='What the field is filled with when the form opens.'
+                        label='Fill with'
+                      >
+                        <InputSelect
+                          placeholder='Select what to fill in'
+                          options={
+                            activeQuestion.settings.specific.optionsType ===
+                            'USER_LIST'
+                              ? autoFillOptions.slice(0, 1)
+                              : autoFillOptions
+                          }
+                          value={
+                            autoFillOptions.find(
+                              (o) =>
+                                o.id ===
+                                activeQuestion.settings.specific
+                                  .defaultValueInSelectField,
+                            ) || autoFillOptions[0]
+                          }
+                          onChange={(val) =>
+                            val &&
+                            updateNested('specific', {
+                              defaultValueInSelectField: val.id,
+                            })
+                          }
+                        />
+                      </SettingRow>
+                    )}
 
                     {activeQuestion.settings.specific.defaultValueType ===
                       'STATIC' && (

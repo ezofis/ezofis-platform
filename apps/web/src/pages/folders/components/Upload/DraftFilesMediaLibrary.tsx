@@ -35,6 +35,8 @@ type DraftFilesMediaLibraryProps = {
   /** Files from the current upload, shown in their own first section. */
   primaryIds?: string[]
   repositoryFields?: DraftRepositoryField[]
+  /** The folder, for numbering Auto Generated fields. */
+  repositoryId?: string
   selectedIds: string[]
   someSelected: boolean
   /** Field keys set up as master form sync fields for this folder. */
@@ -238,6 +240,7 @@ export default function DraftFilesMediaLibrary({
   otherDraftsTotal = 0,
   primaryIds = [],
   repositoryFields = [],
+  repositoryId,
   selectedIds,
   someSelected,
   syncFieldKeys,
@@ -1109,6 +1112,7 @@ export default function DraftFilesMediaLibrary({
                 masterSyncedValues={focused.masterSyncedValues}
                 ocrExtractedValues={focused.ocrExtractedValues}
                 rawOcrJson={focused.rawOcrJson}
+                repositoryId={repositoryId}
                 syncFieldKeys={syncFieldKeys}
                 syncingField={focused.syncingField}
                 exportDisabled={

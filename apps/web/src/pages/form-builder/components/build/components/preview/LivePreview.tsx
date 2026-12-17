@@ -25,6 +25,7 @@ import InputTime from '@/components/base/inputs/InputTime'
 import RichTextView from '@/components/base/inputs/RichTextView'
 import BarcodeScannerPanel from '@/components/common/barcode-scanner/BarcodeScannerPanel'
 import ChoiceCards from '@/components/common/ChoiceCards'
+import SignaturePadField from '@/components/common/signature/SignaturePadField'
 import { hasChoiceCards } from '@/helpers/choiceDetails'
 import CalculatedFieldInput from '@/pages/form-builder/components/common/CalculatedFieldInput'
 import {
@@ -1679,6 +1680,14 @@ const renderPreviewInput = (
         </div>
       )
     }
+    case 'SIGNATURE':
+      return (
+        <SignaturePadField
+          disabled={disabled}
+          value={typeof fieldValue === 'string' ? fieldValue : ''}
+          onChange={(val) => onChange(field.id, val)}
+        />
+      )
     case 'TIME':
       return (
         <LivePreviewSearchableInput

@@ -83,6 +83,10 @@ import SectionHeader from '@/pages/dashboard/workflows/accounts-payable/componen
 import { OrDivider } from '@/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/components/StepLayout'
 import { DynamicIcon } from '@/pages/folders/components/icons'
 import {
+  parseAutoGenerateConfig,
+  serializeAutoGenerateConfig,
+} from '@/pages/folders/utils/autoGenerate'
+import {
   emptyFolderPiiSettings,
   type FolderPiiSettings,
   folderPiiSettingsToApiPayload,
@@ -130,6 +134,7 @@ import SettingsSortableDataTable from '../SettingsSortableDataTable'
 import SettingsWizardLayout from '../SettingsWizardLayout'
 import useSettingsTableToolbar from '../useSettingsTableToolbar'
 import AiFolderBuilder from './AiFolderBuilder'
+import AutoGenerateFormatEditor from './AutoGenerateFormatEditor'
 import DmsColumnMapping from './DmsColumnMapping'
 import FolderFieldSettingsPanel from './FolderFieldSettingsPanel'
 import FolderSecurity from './FolderSecurity'
@@ -3069,10 +3074,12 @@ function FieldNameWithIconInput({
 
 function FieldOptionsConfiguration({
   columnsLength,
+  fieldNames,
   row,
   updateField,
 }: {
   columnsLength: number
+  fieldNames: string[]
   row: FieldRow
   updateField: (id: string, updates: Partial<FieldRow>) => void
 }) {
@@ -3105,6 +3112,14 @@ function FieldOptionsConfiguration({
               }}
             />
           </div>
+        ) : row.dataType === 'AUTO_GENERATED' ? (
+          <AutoGenerateFormatEditor
+            fieldNames={fieldNames}
+            optionsJson={row.optionsJson}
+            onChangeOptionsJson={(nextJson) =>
+              updateField(row.id, { optionsJson: nextJson })
+            }
+          />
         ) : (
           <OptionsConfigurationContent
             fieldName={row.fieldName}
@@ -3508,6 +3523,7 @@ function FieldsTable({
         if (editingRowId !== row.id) return null
 
         const hasOptions = [
+          'AUTO_GENERATED',
           'SINGLE_SELECT',
           'MULTI_SELECT',
           'BOOLEAN',
@@ -3524,6 +3540,9 @@ function FieldsTable({
             columnsLength={columns.length}
             row={row}
             updateField={updateField}
+            fieldNames={fields
+              .filter((f) => f.id !== row.id)
+              .map((f) => f.fieldName)}
           />
         )
       }}
@@ -5447,6 +5466,11 @@ function WizardContent({
       ['TABLE', 'LINK', 'URL', 'OMR', 'BARCODE'].includes(newFieldType)
     ) {
       optionsJsonToSave = newFieldOptionsJson || '{}'
+    } else if (newFieldType === 'AUTO_GENERATED') {
+      // Keep the format the person built; a fresh field starts with the default format.
+      optionsJsonToSave = serializeAutoGenerateConfig(
+        parseAutoGenerateConfig(newFieldOptionsJson),
+      )
     }
 
     setFields((prev) =>
@@ -5578,6 +5602,17 @@ function WizardContent({
                       />
                     </div>
                   )}
+
+                  {newFieldType === 'AUTO_GENERATE' ||
+                  newFieldType === 'AUTO_GENERATED' ? (
+                    <div className='rounded-lg border border-gray-3 bg-gray-1/30 p-4'>
+                      <AutoGenerateFormatEditor
+                        fieldNames={fields.map((f) => f.fieldName)}
+                        optionsJson={newFieldOptionsJson}
+                        onChangeOptionsJson={setNewFieldOptionsJson}
+                      />
+                    </div>
+                  ) : null}
 
                   {['TABLE', 'LINK', 'URL', 'OMR', 'BARCODE'].includes(
                     newFieldType,

@@ -1,4 +1,7 @@
 import { useLingui } from '@lingui/react/macro'
+import { useMemo, useState } from 'react'
+import Icon from '@/components/base/icon/Icon'
+import InputText from '@/components/base/inputs/InputText'
 import cn from '@/utils/cn'
 import type { TreeNode } from '../types/folderTypes'
 import { DynamicIcon } from './icons'
@@ -18,29 +21,79 @@ export function TreeSidebar({
   onSelect: (id: string) => void
   onToggle: (id: string) => void
 }) {
+  const { t } = useLingui()
+  const [query, setQuery] = useState('')
+  const needle = query.trim().toLowerCase()
+  // Searching keeps matching folders and the parents leading to them (loaded folders only).
+  const visibleTree = useMemo(
+    () => (needle ? filterTree(tree, needle) : tree),
+    [tree, needle],
+  )
+  const openIds = useMemo(
+    () => (needle ? collectIds(visibleTree) : expandedIds),
+    [visibleTree, needle, expandedIds],
+  )
+
   return (
     <aside
       className={cn(
-        'ez-scrollbar w-[240px] shrink-0 overflow-y-auto border-r border-gray-3 bg-surface px-3 py-4 xl:w-[270px] 2xl:w-[304px]',
+        'flex w-[240px] shrink-0 flex-col border-r border-gray-3 bg-surface xl:w-[270px] 2xl:w-[304px]',
         className,
       )}
     >
-      <div className='space-y-1'>
-        {tree.map((node) => (
-          <TreeItem
-            activeId={activeId}
-            expandedIds={expandedIds}
-            key={node.id}
-            level={0}
-            node={node}
-            onSelect={onSelect}
-            onToggle={onToggle}
-          />
-        ))}
+      <div className='shrink-0 px-3 pt-4 pb-2'>
+        <InputText
+          placeholder={t`Search folders`}
+          value={query}
+          clearable
+          leftSection={
+            <Icon
+              className='text-gray-10'
+              height={16}
+              name='lucide:search'
+              width={16}
+            />
+          }
+          onChange={(value: string) => setQuery(value)}
+        />
+      </div>
+      <div className='ez-scrollbar min-h-0 flex-1 overflow-y-auto px-3 pb-4'>
+        <div className='space-y-1'>
+          {visibleTree.map((node) => (
+            <TreeItem
+              activeId={activeId}
+              expandedIds={openIds}
+              key={node.id}
+              level={0}
+              node={node}
+              onSelect={onSelect}
+              onToggle={onToggle}
+            />
+          ))}
+          {needle && !visibleTree.length ? (
+            <p className='px-2 py-4 text-center text-13 text-gray-10'>
+              {t`No folders found`}
+            </p>
+          ) : null}
+        </div>
       </div>
     </aside>
   )
 }
+
+const filterTree = (nodes: TreeNode[], needle: string): TreeNode[] =>
+  nodes.flatMap((node) => {
+    const children = filterTree(node.children || [], needle)
+    const matches = String(node.title ?? '')
+      .toLowerCase()
+      .includes(needle)
+    if (!matches && !children.length) return []
+    // A matching folder keeps its own subfolders; otherwise only the matching branch is shown.
+    return [{ ...node, children: matches ? node.children : children }]
+  })
+
+const collectIds = (nodes: TreeNode[]): string[] =>
+  nodes.flatMap((node) => [node.id, ...collectIds(node.children || [])])
 
 function TreeItem({
   activeId,

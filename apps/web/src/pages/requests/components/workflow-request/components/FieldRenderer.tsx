@@ -21,6 +21,7 @@ import RichTextView from '@/components/base/inputs/RichTextView'
 import showToast from '@/components/base/toast/showToast'
 import BarcodeScannerPanel from '@/components/common/barcode-scanner/BarcodeScannerPanel'
 import ChoiceCards from '@/components/common/ChoiceCards'
+import SignaturePadField from '@/components/common/signature/SignaturePadField'
 import { hasChoiceCards } from '@/helpers/choiceDetails'
 import CalculatedFieldInput from '@/pages/form-builder/components/common/CalculatedFieldInput'
 import {
@@ -52,6 +53,7 @@ import {
   fetchMasterFormColumnOptions,
   type FieldOption,
   findFieldOption,
+  getAutoFillMode,
   getConfiguredFieldOptions,
   getDateTimeLimits,
   getDropdownFacetSource,
@@ -1167,10 +1169,13 @@ const FieldRendererBase = ({
       },
     })
 
+  // The current user stays listed when the field fills itself in with them.
+  const keepCurrentUser =
+    getAutoFillMode(field.settings?.specific) === 'USER_EMAIL'
   const { data: userFieldOptions = [], isFetching: isUserOptionsLoading } =
     useQuery({
       enabled: optionsType === 'USER_LIST',
-      queryKey: ['userListForDropdown'],
+      queryKey: ['userListForDropdown', keepCurrentUser],
       queryFn: async () => {
         const res = await getUsers()
         const session = getCurrentFormUser()
@@ -1180,8 +1185,18 @@ const FieldRendererBase = ({
         return res.data
           .filter((user) => {
             const userEmail = user.email?.trim().toLowerCase()
-            if (currentUserEmail && userEmail === currentUserEmail) return false
-            if (currentUserId && user.id && String(user.id) === currentUserId)
+            if (
+              !keepCurrentUser &&
+              currentUserEmail &&
+              userEmail === currentUserEmail
+            )
+              return false
+            if (
+              !keepCurrentUser &&
+              currentUserId &&
+              user.id &&
+              String(user.id) === currentUserId
+            )
               return false
             return true
           })
@@ -1907,6 +1922,25 @@ const FieldRendererBase = ({
         </div>
       )
 
+    case 'SIGNATURE':
+      return (
+        <div>
+          {!general.hideLabel && (
+            <label className='mb-1.5 block text-13 font-medium text-gray-12'>
+              {effectiveLabel}
+              {required && <span className='text-red-9'> *</span>}
+            </label>
+          )}
+          <SignaturePadField
+            disabled={readOnly}
+            value={typeof value === 'string' ? value : ''}
+            onChange={onChange}
+          />
+          {error && (
+            <p className='mt-1 text-12 font-medium text-red-9'>{error}</p>
+          )}
+        </div>
+      )
     case 'RATING':
       return (
         <div>
