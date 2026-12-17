@@ -204,8 +204,10 @@ export default function McpPanelConnect({
               text={mcpToolSnippet(tool.id, url, useKey)}
             />
             <div className='flex items-center gap-2 rounded-md border border-gray-3 bg-gray-1 py-1 pr-1 pl-3 font-mono text-12'>
-              <span className='font-sans text-11 text-gray-10'>{t`Server`}</span>
-              <span className='min-w-0 flex-1 truncate'>{url}</span>
+              <span className='flex min-w-0 flex-1 items-baseline gap-2'>
+                <span className='font-sans text-11 text-gray-10'>{t`Server`}</span>
+                <span className='min-w-0 flex-1 truncate'>{url}</span>
+              </span>
               <Button
                 color='gray'
                 label={t`Copy`}
