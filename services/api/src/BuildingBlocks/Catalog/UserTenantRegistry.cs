@@ -3,6 +3,7 @@ using Npgsql;
 using Microsoft.EntityFrameworkCore;
 using SaaSApp.Catalog.Entities;
 using SaaSApp.Catalog.Persistence;
+using SaaSApp.SharedKernel.Text;
 
 namespace SaaSApp.Catalog;
 
@@ -30,7 +31,8 @@ public sealed class UserTenantRegistry : IUserTenantRegistry
         Guid? userId = null,
         CancellationToken cancellationToken = default)
     {
-        var normalizedEmail = email?.Trim() ?? throw new ArgumentNullException(nameof(email));
+        if (email is null) throw new ArgumentNullException(nameof(email));
+        var normalizedEmail = EmailText.Clean(email);
         if (string.IsNullOrEmpty(normalizedEmail))
             throw new ArgumentException("Email cannot be empty.", nameof(email));
 
@@ -172,7 +174,8 @@ public sealed class UserTenantRegistry : IUserTenantRegistry
         IReadOnlyList<PreQuestionAnswerDto> questions,
         CancellationToken cancellationToken = default)
     {
-        var normalizedEmail = email?.Trim() ?? throw new ArgumentNullException(nameof(email));
+        if (email is null) throw new ArgumentNullException(nameof(email));
+        var normalizedEmail = EmailText.Clean(email);
         if (string.IsNullOrEmpty(normalizedEmail))
             throw new ArgumentException("Email cannot be empty.", nameof(email));
 

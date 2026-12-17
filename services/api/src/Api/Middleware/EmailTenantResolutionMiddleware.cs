@@ -38,7 +38,7 @@ public sealed class EmailTenantResolutionMiddleware
             return;
         }
 
-        header = header.Trim();
+        header = SaaSApp.SharedKernel.Text.EmailText.Clean(header);
         if (Guid.TryParse(header, out _))
         {
             await _next(context);

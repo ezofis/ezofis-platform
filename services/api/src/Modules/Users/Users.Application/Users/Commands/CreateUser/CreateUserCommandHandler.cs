@@ -88,7 +88,7 @@ public sealed class CreateUserCommandHandler : IRequestHandler<CreateUserCommand
             managerId = manager.Id;
         }
 
-        var email = request.Email.Trim();
+        var email = SaaSApp.SharedKernel.Text.EmailText.Clean(request.Email);
         if (await _userRepository.GetByEmailAsync(email, cancellationToken) != null)
             return Fail("A user with this email already exists.");
 

@@ -5,6 +5,7 @@ using Npgsql;
 using SaaSApp.Catalog;
 using SaaSApp.Catalog.Entities;
 using SaaSApp.Catalog.Persistence;
+using SaaSApp.SharedKernel.Text;
 
 namespace SaaSApp.Api.Controllers.Auth;
 
@@ -36,7 +37,10 @@ public sealed class AuthLookupController : ControllerBase
         if (email.Contains('\0'))
             return BadRequest(new { error = "Email is invalid." });
 
-        var normalizedEmail = email.Trim().ToLowerInvariant();
+        // Text copied from Word, PDFs or chat apps can carry invisible characters; drop them so a pasted and a typed address match.
+        var normalizedEmail = EmailText.Clean(email).ToLowerInvariant();
+        if (normalizedEmail.Length == 0)
+            return BadRequest(new { error = "Email is required." });
 
         try
         {

@@ -2323,7 +2323,6 @@ function LoginDetails({
       <AnimateFadeIn delay={0.15}>
         <div className='grid grid-cols-1 gap-5 md:grid-cols-2'>
           <EzTextField
-            disabled={isEditing}
             label={t`Email Address`}
             placeholder='user@company.com'
             type='email'
@@ -2347,7 +2346,6 @@ function LoginDetails({
           />
 
           <EzTextField
-            disabled={isEditing}
             label={t`Username`}
             placeholder={t`Enter username`}
             value={user.username}

@@ -76,7 +76,7 @@ public sealed class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand
         var emailChanged = false;
         if (request.Email != null)
         {
-            email = request.Email.Trim();
+            email = SaaSApp.SharedKernel.Text.EmailText.Clean(request.Email);
             if (string.IsNullOrWhiteSpace(email))
                 return Fail("email cannot be empty.");
 

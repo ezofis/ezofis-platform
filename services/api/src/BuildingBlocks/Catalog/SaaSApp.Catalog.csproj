@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MultiTenancy\SaaSApp.MultiTenancy.csproj" />
+    <ProjectReference Include="..\SharedKernel\SaaSApp.SharedKernel.csproj" />
   </ItemGroup>
 
   <ItemGroup>
