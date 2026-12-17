@@ -138,8 +138,8 @@ export default function McpPanel({
 
   // Always in view below the scrolling part: the API Playground site, in a new tab.
   const developers = (
-    <div className='shrink-0 border-t border-gray-3 px-4 pt-2.5 pb-3'>
-      <p className='mb-1.5 text-12 font-semibold text-gray-11'>
+    <div className='shrink-0 border-t border-gray-3 px-4 pt-2 pb-2.5'>
+      <p className='mb-1 text-12 font-semibold text-gray-11'>
         {t`For developers`}
       </p>
       <a
@@ -234,7 +234,7 @@ export default function McpPanel({
   }
 
   const tabs = status.ready ? (
-    <div className='mt-2 border-b border-gray-3 px-4'>
+    <div className='mt-1 border-b border-gray-3 px-4'>
       <Tabs value={tab} onChange={(v) => v && setTab(v as McpPanelTab)}>
         <Tab label={t`Connect`} value='connect' />
         <Tab label={t`Connected (${usedCount})`} value='connected' />
@@ -252,7 +252,7 @@ export default function McpPanel({
     >
       {header}
       {tabs}
-      <div className='ez-scrollbar min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto py-3 pr-px pl-4'>
+      <div className='ez-scrollbar min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto py-2.5 pr-px pl-4'>
         {body}
       </div>
       {developers}
@@ -341,13 +341,17 @@ function CanDo() {
       </p>
       <ul className='divide-y divide-gray-2'>
         {rows.map((r) => (
-          <li className='flex items-start gap-3 py-2' key={r.title}>
+          <li className='flex items-center gap-3 py-1.5' key={r.title}>
             <span className='flex size-7 shrink-0 items-center justify-center rounded-md bg-primary-3 text-primary-11'>
               <Icon className='size-4' name={r.icon} />
             </span>
             <div className='min-w-0'>
-              <p className='text-13 font-medium text-gray-12'>{r.title}</p>
-              <p className={cn('text-12 text-gray-11')}>{r.text}</p>
+              <p className='text-13 leading-4 font-medium text-gray-12'>
+                {r.title}
+              </p>
+              <p className={cn('mt-0.5 text-12 leading-4 text-gray-11')}>
+                {r.text}
+              </p>
             </div>
           </li>
         ))}

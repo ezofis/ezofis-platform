@@ -118,7 +118,7 @@ export default function McpPanelConnect({
   ]
 
   return (
-    <div className='space-y-4'>
+    <div className='space-y-3'>
       {admin}
       <p className='text-12 text-gray-11'>
         {t`Let Claude, ChatGPT, Cursor, Codex and other AI tools work in EZOFIS for you, with your own access.`}
