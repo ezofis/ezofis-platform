@@ -58081,6 +58081,16 @@
             "type": "string",
             "description": "Client-supplied login channel, e.g. \"WEB\" or \"MOBILE\". Recorded against the login history row; defaults to WEB if omitted.",
             "nullable": true
+          },
+          "shareToken": {
+            "type": "string",
+            "description": "Token of a share link sent to this email. An external user (share or sign-request guest) can sign in here only with it (or with SignInviteToken).",
+            "nullable": true
+          },
+          "signInviteToken": {
+            "type": "string",
+            "description": "Token of a sign-request invite sent to this email, used the same way.",
+            "nullable": true
           }
         },
         "additionalProperties": false,
