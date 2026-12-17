@@ -211,6 +211,33 @@ export const saveBranding = async (payload: SaveBrandingPayload) => {
   return response
 }
 
+/** Deletes the signed-in organization's branding. Its branded sign-in link then reports "Branding not found". */
+export const deleteBranding = async () => {
+  const response: { error: string } = { error: '' }
+
+  try {
+    const tenantId = resolveTenantId()
+    const { status } = await axiosV6({
+      headers: tenantHeaders(tenantId),
+      method: 'DELETE',
+      url: '/branding',
+    })
+
+    if (status !== 200 && status !== 204) {
+      throw new Error('invalid status code')
+    }
+  } catch (e: unknown) {
+    const err = e as { response?: { data?: unknown } }
+    console.error(e)
+    response.error = getV6ApiErrorMessage(
+      err?.response?.data,
+      'Failed to remove branding',
+    )
+  }
+
+  return response
+}
+
 export const encryptBrandingName = async (brandingName: string) => {
   const response: { data: SaveBrandingResponse | null; error: string } = {
     data: null,

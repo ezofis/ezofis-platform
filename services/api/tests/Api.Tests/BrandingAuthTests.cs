@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using SaaSApp.Api.Controllers;
 using SaaSApp.Api.Services;
 using SaaSApp.MultiTenancy;
+using SaaSApp.Security;
 using SaaSApp.Users.Application.Users;
 using Xunit;
 
@@ -49,6 +50,39 @@ public sealed class BrandingAuthTests
         Assert.Equal("me@example.com", service.Saved.UserEmail);
     }
 
+    [Fact]
+    public void Removing_branding_is_for_administrators_and_not_open_to_everyone()
+    {
+        var delete = typeof(BrandingController).GetMethod(nameof(BrandingController.Delete))!;
+        var authorize = (AuthorizeAttribute)Attribute.GetCustomAttribute(delete, typeof(AuthorizeAttribute))!;
+        Assert.Equal(AuthorizationPolicies.Admin, authorize.Policy);
+        Assert.False(Has<AllowAnonymousAttribute>(delete));
+    }
+
+    [Fact]
+    public async Task Branding_remove_only_touches_the_callers_organization()
+    {
+        var service = new FakeBranding();
+        var c = new BrandingController(new NoCrypto(), service, new StaticTenantProvider(Tenant)) { ControllerContext = Context(Me) };
+
+        var result = await c.Delete(CancellationToken.None);
+
+        Assert.IsType<NoContentResult>(result);
+        Assert.Equal(Tenant, service.DeletedTenant);
+    }
+
+    [Fact]
+    public async Task Branding_remove_without_an_organization_is_unauthorized()
+    {
+        var service = new FakeBranding();
+        var c = new BrandingController(new NoCrypto(), service, new StaticTenantProvider(Guid.Empty)) { ControllerContext = Context(Me) };
+
+        var result = await c.Delete(CancellationToken.None);
+
+        Assert.IsType<UnauthorizedObjectResult>(result);
+        Assert.Null(service.DeletedTenant);
+    }
+
     private static ControllerContext Context(Guid userId, string? role = null)
     {
         var claims = new List<Claim> { new("sub", userId.ToString()), new("email", "me@example.com") };
@@ -66,6 +100,14 @@ public sealed class BrandingAuthTests
             Saved = request;
             return Task.FromResult(new BrandingDto(Guid.NewGuid(), request.TenantId, request.UserId, request.UserEmail, request.BrandingName,
                 request.BrandingJson, DateTime.UtcNow, null));
+        }
+
+        public Guid? DeletedTenant { get; private set; }
+
+        public Task<int> DeleteForTenantAsync(Guid tenantId, CancellationToken cancellationToken = default)
+        {
+            DeletedTenant = tenantId;
+            return Task.FromResult(1);
         }
 
         public Task<BrandingDto?> GetByBrandingNameAsync(string brandingName, CancellationToken cancellationToken = default) =>

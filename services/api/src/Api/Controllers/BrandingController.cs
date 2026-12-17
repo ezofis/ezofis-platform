@@ -117,6 +117,26 @@ public sealed class BrandingController : ControllerBase
             return BadRequest(new { error = ex.Message });
         }
     }
+
+    /// <summary>
+    /// Remove the signed-in organization's branding (logo, favicon, name, colors). Its branded sign-in link then stops
+    /// working. The organization comes from the sign-in, never from the request. Administrators only.
+    /// </summary>
+    [HttpDelete]
+    [Authorize(Policy = AuthorizationPolicies.Admin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> Delete(CancellationToken cancellationToken)
+    {
+        var tenantId = _tenant.GetTenantId();
+        if (tenantId is null || tenantId == Guid.Empty)
+            return Unauthorized(new { error = "Sign in to remove branding." });
+
+        // Nothing to remove is still a success: the organization ends up with no branding either way.
+        await _branding.DeleteForTenantAsync(tenantId.Value, cancellationToken);
+        return NoContent();
+    }
 }
 
 public sealed record EncryptBrandingRequest(string BrandingName);
