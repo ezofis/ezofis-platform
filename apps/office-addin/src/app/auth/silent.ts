@@ -51,7 +51,12 @@ const defaults: SilentDeps = {
 
 const appName = () => (getHost() === 'word' ? 'Word' : 'Outlook')
 
-export async function signInSilently(interactive: boolean, deps: Partial<SilentDeps> = {}): Promise<Session> {
+export interface SignInOptions {
+  /** Sign in to this organisation only (the organisation switcher). No other organisation is tried. */
+  tenantId?: string
+}
+
+export async function signInSilently(interactive: boolean, deps: Partial<SilentDeps> = {}, options: SignInOptions = {}): Promise<Session> {
   const d = { ...defaults, ...deps }
   logStep('Sign-in', `Starting automatic sign-in${interactive ? ' (Microsoft may ask for permission)' : ''}`)
   if (!d.canUseMicrosoft()) {
@@ -91,8 +96,14 @@ export async function signInSilently(interactive: boolean, deps: Partial<SilentD
     throw new SilentSignInError(`Your account ${proof.email} isn't part of an EZOFIS organisation yet. Ask your EZOFIS administrator to invite you.`)
   }
   // The organisation used last on this computer first, then the others in EZOFIS's order.
-  const ordered = orderTenants(tenants, last)
-  logStep('Sign-in', `Step 2 of 3: ${ordered.length} organisation(s): ${ordered.map((t) => t.name).join(', ')}`)
+  const all = orderTenants(tenants, last)
+  logStep('Sign-in', `Step 2 of 3: ${all.length} organisation(s): ${all.map((t) => t.name).join(', ')}`)
+  // The switcher asks for one organisation: only that one is tried.
+  const ordered = options.tenantId ? all.filter((t) => t.tenantId === options.tenantId) : all
+  if (!ordered.length) {
+    logIssue('Sign-in', 'The organisation asked for is not in the account\'s list', { tenantId: options.tenantId })
+    throw new SilentSignInError("Your account isn't part of that organisation any more. Choose another organisation.")
+  }
 
   // Step 3: the first organisation that accepts the Microsoft account. One where the account signs in with a password
   // (or another provider), or has no user, is skipped; a problem that is not about the organisation stops here.
@@ -128,6 +139,13 @@ export async function signInSilently(interactive: boolean, deps: Partial<SilentD
     }
     // One reason for every organisation (e.g. the account is locked): that reason says the most.
     const [only] = refusals
+    if (options.tenantId) {
+      throw new SilentSignInError(
+        refusals.size === 1 && only !== 'refused'
+          ? only!
+          : `${ordered[0]!.name} doesn't accept Microsoft sign-in for ${proof.email}. Ask your EZOFIS administrator to set your login type to MS Entra ID there.`,
+      )
+    }
     throw new SilentSignInError(
       refusals.size === 1 && only !== 'refused'
         ? only!
@@ -151,5 +169,6 @@ export async function signInSilently(interactive: boolean, deps: Partial<SilentD
     tenantName: tenant.name,
     email: proof.email,
     userId: outcome.userId,
+    tenants: all.map((t) => ({ tenantId: t.tenantId, name: t.name })),
   }
 }

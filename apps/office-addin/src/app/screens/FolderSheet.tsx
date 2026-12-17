@@ -52,7 +52,7 @@ export function FolderSheet({ repos, current, onSelect, onClose, onToast }: Prop
           <button className="btn full" onClick={onClose}>
             Cancel
           </button>
-          <button className="btn pri full" onClick={choose}>
+          <button className="btn pri full" onClick={choose} disabled={repos.length === 0}>
             Select
           </button>
         </>
@@ -81,7 +81,7 @@ export function FolderSheet({ repos, current, onSelect, onClose, onToast }: Prop
       {paged.pager}
       {shown.length === 0 && (
         <p className="empty" style={{ padding: 16 }}>
-          No repository matches.
+          {repos.length === 0 ? 'No repositories are available for your account in this organisation. Ask your EZOFIS administrator.' : 'No repository matches.'}
         </p>
       )}
     </Sheet>

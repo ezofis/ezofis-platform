@@ -11,6 +11,7 @@ import {
   type RepositorySummary,
 } from '../api/repositories'
 import { formFields, freeFileName, linkRelated, missingRequired, readFieldsFromFile, uploadToRepository, type FormField, type SavedRecord } from '../api/save'
+import { noRepositoriesMessage } from '../auth/organisations'
 import type { Session } from '../auth/session'
 import { config } from '../config'
 import { storageKey } from '../host'
@@ -327,7 +328,7 @@ export function SaveScreen<T extends SaveTarget>({ source, active, session, onTo
         if (ticket !== run.current) return
         setRepos(list)
         if (!list.length) {
-          setNote("You don't have access to any repositories yet.")
+          setNote(noRepositoriesMessage(session))
           setPhase('fields')
           return
         }
@@ -526,6 +527,8 @@ export function SaveScreen<T extends SaveTarget>({ source, active, session, onTo
 
   const asVersion = saveAs === 'version' && !!linked && repoId === linked.repositoryId
   const missing = missingRequired(fields, values)
+  /** The organisation has no repository for this person: nothing can be uploaded. */
+  const noRepos = phase !== 'loading' && phase !== 'none' && repos.length === 0
   // Many attachments: 5 at a time instead of a scrolling box.
   const pagedEntries = usePaged(entries, 5)
   const selected = entries.filter((e) => e.on && !e.unavailable)
@@ -776,7 +779,7 @@ export function SaveScreen<T extends SaveTarget>({ source, active, session, onTo
               {ready} of {fields.length} fields ready · {selected.length} item{selected.length === 1 ? '' : 's'}
             </div>
           </div>
-          <button className="btn pri" onClick={() => void save()} disabled={saving}>
+          <button className="btn pri" onClick={() => void save()} disabled={saving || noRepos} title={noRepos ? 'No repository is available to upload to' : undefined}>
             <Icon name="upload" size={16} />
             Upload
           </button>
@@ -793,9 +796,9 @@ export function SaveScreen<T extends SaveTarget>({ source, active, session, onTo
             <Notice alert={showErr}>
               {!selected.length && !missing.length ? 'Select at least one item to save.' : `${missing.length} required field${missing.length > 1 ? 's need' : ' needs'} to be filled.`}
             </Notice>
-          ) : (
+          ) : repoId ? (
             <ReadyBanner>All required fields are filled. Ready to save.</ReadyBanner>
-          )}
+          ) : null}
 
           <div className="fld">
             <div className="lbl lrow">
@@ -914,7 +917,7 @@ export function SaveScreen<T extends SaveTarget>({ source, active, session, onTo
         <button className="btn full" onClick={leave} disabled={saving}>
           Cancel
         </button>
-        <button className="btn pri full" onClick={() => void save()} disabled={saving}>
+        <button className="btn pri full" onClick={() => void save()} disabled={saving || noRepos} title={noRepos ? 'No repository is available to upload to' : undefined}>
           <Icon name="upload" size={16} />
           {saveLabel}
         </button>

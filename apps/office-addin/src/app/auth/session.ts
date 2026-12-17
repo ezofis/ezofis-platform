@@ -9,6 +9,21 @@ export interface Session {
   tenantName: string
   email: string
   userId: string
+  /**
+   * The organisations this Microsoft account belongs to (EZOFIS's own list, a Sandbox left out by the API). More than one:
+   * the panel shows the organisation switcher. Absent in a session saved by an older version (looked up again on open).
+   */
+  tenants?: SessionTenant[]
+}
+
+export interface SessionTenant {
+  tenantId: string
+  name: string
+}
+
+/** True when the account belongs to more than one organisation: the organisation switcher is shown. */
+export function hasSeveralOrganisations(session: Session): boolean {
+  return (session.tenants?.length ?? 0) > 1
 }
 
 /** `ezofis.outlook.session` or `ezofis.word.session`: each add-in keeps its own sign-in. */

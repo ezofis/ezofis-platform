@@ -13,6 +13,7 @@ import {
   type FoundItem,
 } from '../api/items'
 import { listRepositories, type RepositorySummary } from '../api/repositories'
+import { noRepositoriesMessage } from '../auth/organisations'
 import type { Session } from '../auth/session'
 import { config } from '../config'
 import { storageKey } from '../host'
@@ -287,7 +288,7 @@ export function Find({ session, onToast, onAsk, searchRequest, onWorkflow, offic
   if (repos && repos.length === 0) {
     return (
       <div className="pbody">
-        <div className="empty">You don't have access to any repositories yet.</div>
+        <div className="empty">{noRepositoriesMessage(session)}</div>
       </div>
     )
   }

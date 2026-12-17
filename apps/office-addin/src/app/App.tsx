@@ -13,5 +13,5 @@ export interface HostConfig extends ShellConfig {
 }
 
 export function App({ config }: { config: HostConfig }) {
-  return <SilentGate officeEmail={config.officeEmail ?? (() => '')}>{(session) => <Shell config={config} session={session} />}</SilentGate>
+  return <SilentGate officeEmail={config.officeEmail ?? (() => '')}>{(session, organisation) => <Shell config={config} session={session} organisation={organisation} />}</SilentGate>
 }

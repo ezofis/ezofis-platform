@@ -5,6 +5,12 @@ What changed in each version of the Office add-ins (Word lines start with **Word
 
 ## Unreleased
 
+- **The organisation is shown under the title**, and an account that belongs to more than one organisation (EZOFIS testers) can
+  switch with a tap: a list of its organisations (a Sandbox is left out, as EZOFIS's own list does), the same Microsoft
+  account, no password. With one organisation (live users) the name is plain text and there is no switcher.
+- **No repository in the organisation:** the message names the organisation (and points to the switcher). Archive no longer
+  shows the green "ready" banner or an active Upload, and Choose a folder says "No repositories are available…" instead of
+  "No repository matches".
 - The Entra client-id setting is now `VITE_MSAL_CLIENT_ID_PLUGIN` everywhere (`.env.local`, the Docker build, one GitHub
   repository variable for non-prod and production). **Rename it in your `.env.local`.** The hosted image build now fails
   with a clear message when it is empty.
