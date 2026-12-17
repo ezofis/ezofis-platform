@@ -18,7 +18,7 @@ import {
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js';
 import { ApiClient, type Caller, type FetchLike } from './api.js';
-import { challenge, isAccessToken, METADATA_PATHS, resourceMetadata } from './auth/oauth.js';
+import { challenge, isAccessToken, METADATA_PATHS, refusedCredentialMessage, resourceMetadata, signInRequired } from './auth/oauth.js';
 import type { Catalog } from './catalog.js';
 import type { Config } from './config.js';
 import { GUIDE, PROMPTS, serverInstructions } from './content.js';
@@ -405,6 +405,10 @@ export function createApp(deps: AppDeps) {
 
   function unauthorized(res: Response, invalidToken = false): void {
     res.setHeader('WWW-Authenticate', challenge(oauth, invalidToken));
+    if (oauth) {
+      const { message, data } = signInRequired(oauth, invalidToken);
+      return rpcError(res, 401, -32000, message, data);
+    }
     rpcError(res, 401, -32000, 'Send an EZOFIS MCP key: Authorization: Bearer ezm_…');
   }
 
@@ -435,7 +439,11 @@ export function createApp(deps: AppDeps) {
       const e = sessionError(got.error);
       logger.warn('connect_refused', { key_hint: keyHint(key), client: base.clientName, outcome: `error:${got.error.error}`, http_status: got.error.status });
       if (e.status === 401) res.setHeader('WWW-Authenticate', challenge(oauth, true));
-      return rpcError(res, e.status, -32000, e.message, { error: got.error.error });
+      const message = e.status === 401 ? refusedCredentialMessage(oauth, key, e.message) : e.message;
+      return rpcError(res, e.status, -32000, message, {
+        ...(e.status === 401 && oauth ? signInRequired(oauth, true).data : {}),
+        error: got.error.error,
+      });
     }
 
     if (isAccessToken(key)) base.connectionId = got.session.connection_id ?? null;

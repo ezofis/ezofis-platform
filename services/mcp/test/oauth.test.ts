@@ -41,6 +41,7 @@ describe('OAuth off (the default)', () => {
     const res = await fetch(`${h.url}/mcp`, { method: 'POST', headers: headers(FIRST), body: '{}' });
     expect(res.status).toBe(401);
     expect(res.headers.get('www-authenticate')).toBe('Bearer realm="ezofis-mcp"');
+    expect(((await res.json()) as { error: { message: string } }).error.message).toBe('Send an EZOFIS MCP key: Authorization: Bearer ezm_…');
     expect(h.api.requests).toHaveLength(0);
   });
 
@@ -55,6 +56,43 @@ describe('OAuth off (the default)', () => {
 });
 
 describe('OAuth on', () => {
+  it('tells an agent that has no credentials to sign in with the browser first, in the body as well as the header', async () => {
+    h = await startHarness(ENV);
+    const res = await fetch(`${h.url}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    expect(res.status).toBe(401);
+    const { error } = (await res.json()) as { error: { message: string; data: Record<string, string> } };
+    // The sign-in comes first; the key is named only as the second way.
+    expect(error.message.indexOf('Sign in')).toBeLessThan(error.message.indexOf('ezm_'));
+    expect(error.message).toContain(ENV.Mcp__OAuth__Resource);
+    expect(error.data).toMatchObject({
+      error: 'authorization_required',
+      sign_in: 'oauth',
+      server: ENV.Mcp__OAuth__Resource,
+      protected_resource_metadata: 'https://mcp.example.com/.well-known/oauth-protected-resource/mcp',
+      authorization_server: ENV.Mcp__OAuth__Issuer,
+    });
+  });
+
+  it('answers a refused key with the sign-in as the way out, and a refused sign-in with "sign in again"', async () => {
+    h = await startHarness(ENV);
+    h.api.on('GET /api/mcp/session', () => ({ status: 401, body: { error: 'key_invalid' } }));
+    const post = (token: string) =>
+      fetch(`${h.url}/mcp`, {
+        method: 'POST',
+        headers: headers(token),
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'Claude Code', version: '1' } } }),
+      });
+
+    const key = (await (await post(KEY)).json()) as { error: { message: string; data: Record<string, string> } };
+    expect(key.error.message).toContain('A key is not needed');
+    expect(key.error.message).toContain(ENV.Mcp__OAuth__Resource);
+    expect(key.error.data).toMatchObject({ error: 'key_invalid', sign_in: 'oauth' });
+
+    const token = (await (await post(STRANGER)).json()) as { error: { message: string } };
+    expect(token.error.message).toContain('Sign in again');
+    expect(token.error.message).not.toContain('new key');
+  });
+
   it('names the authorization server and points a 401 at the metadata', async () => {
     h = await startHarness(ENV);
     for (const p of ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp']) {

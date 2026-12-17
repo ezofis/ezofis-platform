@@ -1,6 +1,6 @@
 # EZOFIS MCP server: connecting coding assistants, end-to-end run and pilot runbook
 
-The EZOFIS MCP server lets a coding assistant (Claude Code, Codex, GitHub Copilot) use EZOFIS through the API, **as the person who owns the MCP key**, with that person's permissions. Design: [`docs/architecture/mcp-server-design.md`](../architecture/mcp-server-design.md). Server code: [`services/mcp`](../../services/mcp/README.md). End-to-end run: [`services/mcp/e2e`](../../services/mcp/e2e).
+The EZOFIS MCP server lets a coding assistant (Claude Code, Codex, GitHub Copilot) use EZOFIS through the API, **as the person who signs in (or who owns the MCP key)**, with that person's permissions. Design: [`docs/architecture/mcp-server-design.md`](../architecture/mcp-server-design.md). Server code: [`services/mcp`](../../services/mcp/README.md). End-to-end run: [`services/mcp/e2e`](../../services/mcp/e2e).
 
 | Environment | MCP address | App | State |
 |---|---|---|---|
@@ -13,7 +13,25 @@ The EZOFIS MCP server lets a coding assistant (Claude Code, Codex, GitHub Copilo
 2. Same page, "Who can use it": tick the roles that may use MCP ("Use MCP" permission). Nothing is granted by default, admin roles included.
 3. Optional: turn toolsets off for the organization, or allow read-only keys only.
 
-## 2. Make your key (each person, in the app)
+## 2. Sign in with your browser (recommended, nothing to copy)
+
+Add the server by its address and sign in once in the browser. There is no key to make, store or paste. The client discovers the sign-in itself (the 401 answer names it), and the person approves in the browser as themselves.
+
+**Claude Code:**
+
+```bash
+claude mcp add --transport http ezofis https://mcp-nonprod.ezofis.com/mcp
+```
+
+then, inside Claude Code, run `/mcp`, choose **ezofis** and **Authenticate**.
+
+**Cursor, VS Code (GitHub Copilot) and other clients with MCP sign-in:** add the address with no `headers` and no key (for Cursor `{ "mcpServers": { "ezofis": { "url": "https://mcp-nonprod.ezofis.com/mcp" } } }`, for VS Code `{ "servers": { "ezofis": { "type": "http", "url": "https://mcp-nonprod.ezofis.com/mcp" } } }`), then use the client's sign-in or Authenticate prompt. **Chat apps (Claude, ChatGPT):** add the address as a custom connector and sign in when asked.
+
+Signed-in apps are listed, and can be disconnected, on Settings > MCP > Connected apps. This needs browser sign-in switched on for the environment (`Mcp__OAuth__Enabled`; it is on in nonprod). If your client cannot sign in, use a key (next two sections).
+
+A coding agent that is refused is told the same thing in the answer itself: sign in first, the key is only the second way.
+
+## 2b. Or make a key (only if your client cannot sign in; each person, in the app)
 
 Settings > MCP > **My MCP keys** > New key: a name, scope **`mcp`** (read and write) or **`mcp-read`** (read only), 7, 30 or 90 days. The key (`ezm_…`) is shown **once**.
 
@@ -27,7 +45,7 @@ Key rules:
 export EZOFIS_MCP_KEY="<key>"
 ```
 
-## 3. Connect your assistant
+## 3. Connect your assistant with a key
 
 All three read the key from `EZOFIS_MCP_KEY`. Replace the address with the production one only after the pilot.
 

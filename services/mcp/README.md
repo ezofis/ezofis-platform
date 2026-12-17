@@ -16,7 +16,13 @@ npm run build && Mcp__ServerSecret=<32+ chars> EZOFIS_API_INTERNAL=http://localh
 docker build -t ezofis-mcp .
 ```
 
-Connect a client (the key stays in an environment variable):
+Connect a client. With browser sign-in on (`Mcp__OAuth__*`), no key is needed: add the address, then sign in (in Claude Code run `/mcp` and choose Authenticate):
+
+```bash
+claude mcp add --transport http ezofis http://localhost:8100/mcp
+```
+
+Or with a key (it stays in an environment variable):
 
 ```bash
 claude mcp add --transport http ezofis http://localhost:8100/mcp --header "Authorization: Bearer ${EZOFIS_MCP_KEY}"
