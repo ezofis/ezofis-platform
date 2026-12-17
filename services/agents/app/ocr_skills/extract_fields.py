@@ -28,6 +28,7 @@ async def run(
     model: Optional[str] = None,
     max_recommended_fields: int = 15,
     llm_overrides: Optional[dict[str, Any]] = None,
+    tenant_id: Optional[str] = None,
 ) -> dict[str, Any]:
     """Returns ocrResult, tableResult, usage, skill_id.
 
@@ -61,8 +62,14 @@ async def run(
         [
             {
                 "role": "system",
+                # Only the rules this job needs (no receipt rules for an invoice), plus the
+                # tenant's own OCR rules from the Console.
                 "content": await rules.async_system_prompt(
-                    max_recommended_fields=max_recommended_fields
+                    max_recommended_fields=max_recommended_fields,
+                    tenant_id=tenant_id,
+                    field_names=[name for name, _ in parsed_params],
+                    has_tables=bool(tableparameters),
+                    ocr_text=ocr_text,
                 ),
             },
             {
