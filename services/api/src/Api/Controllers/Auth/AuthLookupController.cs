@@ -65,6 +65,9 @@ public sealed class AuthLookupController : ControllerBase
             var ids = rows.Select(r => r.Id).ToHashSet();
             var items = rows
                 .Where(r => r.Environment != TenantEnvironment.Sandbox || r.PairedTenantId is not { } app || !ids.Contains(app))
+                // One entry per tenant: several membership rows for the same email in one tenant must not list it repeatedly.
+                .GroupBy(r => r.Id)
+                .Select(g => g.OrderBy(r => string.Equals(r.Role, "Admin", StringComparison.OrdinalIgnoreCase) ? 0 : 1).First())
                 .Select(r => new TenantLookupItem(r.Id, r.Name, r.Role))
                 .ToList();
 

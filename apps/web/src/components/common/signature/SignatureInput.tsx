@@ -13,19 +13,19 @@ export interface SignatureInputHandle {
 
 type Tab = 'draw' | 'type' | 'upload'
 
-const TYPED_FONTS = [
+export const TYPED_FONTS = [
   '"Brush Script MT", "Segoe Script", cursive',
   '"Lucida Handwriting", cursive',
   '"Apple Chancery", cursive',
   '"Segoe Print", cursive',
 ]
 
-const MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 const OUT_WIDTH = 600
 const OUT_HEIGHT = 200
 const INK = '#1a1a1a'
 
-const typedToPng = (name: string, fontFamily: string) => {
+export const typedToPng = (name: string, fontFamily: string) => {
   const canvas = document.createElement('canvas')
   canvas.width = OUT_WIDTH
   canvas.height = OUT_HEIGHT
@@ -45,7 +45,7 @@ const typedToPng = (name: string, fontFamily: string) => {
 }
 
 // Any PNG/JPEG → PNG that fits 600×200, so the API's size limit is never hit.
-const imageToPng = (src: string) =>
+export const imageToPng = (src: string) =>
   new Promise<string>((resolve) => {
     const img = new Image()
     img.onload = () => {

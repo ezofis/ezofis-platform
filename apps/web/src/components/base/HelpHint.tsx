@@ -161,24 +161,13 @@ export default function HelpHint({
         }
         target={
           <div className='relative' onMouseEnter={show} onMouseLeave={hideSoon}>
-            {/* Soft shadow on the "ground" below the floating icon. */}
-            <span
-              aria-hidden
-              className={cn(
-                'pointer-events-none absolute top-full left-1/2 mt-2 h-1.5 w-6 -translate-x-1/2 rounded-full bg-primary-9/25 blur-[3px]',
-                !opened &&
-                  'animate-[help-shadow_1.8s_ease-in-out_infinite] motion-reduce:animate-none',
-              )}
-            />
             <button
               aria-expanded={opened}
               aria-label={t`Show help`}
               type='button'
               className={cn(
                 cn(placement === 'title' ? 'size-7' : 'size-8'),
-                'relative inline-flex cursor-pointer items-center justify-center rounded-full border border-primary-5 bg-surface text-primary-11 shadow-[0_2px_8px_-1px] shadow-primary-9/20 transition-colors outline-none hover:bg-primary-3 focus-visible:ring-2 focus-visible:ring-primary-7 active:bg-primary-4',
-                !opened &&
-                  'animate-[help-float_1.8s_ease-in-out_infinite] motion-reduce:animate-none',
+                'relative inline-flex cursor-pointer items-center justify-center text-gray-10 outline-none hover:text-gray-12 focus-visible:ring-2 focus-visible:ring-primary-7 active:text-gray-12',
               )}
               onClick={() => (pinned ? close() : setPinned(true))}
               onFocus={show}
@@ -202,16 +191,13 @@ export default function HelpHint({
             // Using the card (playing the video) keeps it open.
             onPointerDown={() => setPinned(true)}
           >
-            <div className='flex items-center gap-3 bg-primary-3 px-5 py-3.5'>
-              <span className='inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface text-primary-11 shadow-xs'>
-                <Icon className='size-4.5' name='lucide:circle-help' />
-              </span>
+            <div className='flex items-center gap-3 bg-primary-3 px-4 py-1.5'>
               <p className='min-w-0 flex-1 text-14 leading-snug font-semibold text-gray-13'>
                 {title}
               </p>
               <button
                 aria-label={t`Play information video`}
-                className='inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-primary-6 bg-surface text-primary-11 shadow-xs transition-colors hover:bg-primary-2 active:bg-primary-4'
+                className='inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-primary-6 bg-surface text-primary-11 transition-colors hover:bg-primary-2 active:bg-primary-4'
                 type='button'
                 onClick={playFullScreen}
               >

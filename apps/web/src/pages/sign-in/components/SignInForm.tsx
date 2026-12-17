@@ -1677,7 +1677,7 @@ const SignInForm = ({
           {showForgotRow && (
             <div
               className={cn(
-                '-mt-2 flex items-center gap-4',
+                'mt-1 flex items-center gap-4',
                 (showForgotPassword ?? checkForgot)
                   ? 'justify-between'
                   : 'justify-end',
@@ -1709,7 +1709,7 @@ const SignInForm = ({
             size='lg'
             className={cn(
               'w-full justify-center',
-              showForgotRow ? '-mt-2' : branding ? 'mt-6' : 'mt-4',
+              showForgotRow ? 'mt-3' : branding ? 'mt-6' : 'mt-4',
             )}
             onClick={validate}
           />

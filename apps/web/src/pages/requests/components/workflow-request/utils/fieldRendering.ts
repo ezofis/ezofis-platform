@@ -211,6 +211,16 @@ export const normalizeScannedValue = (
 // QuestionSettings.tsx's "Default Value Mode") when a new request form is
 // first opened. Every other field type/mode is left unseeded, matching prior
 // behavior (formModel started as {}).
+/**
+ * What a select / text field fills itself in with when the form opens. "Filled in automatically" saved
+ * without a choice (older forms) means the signed-in user's email.
+ */
+export const getAutoFillMode = (specific: any): string | undefined => {
+  const mode = specific?.defaultValueInSelectField
+  if (mode && mode !== 'NONE') return mode
+  return specific?.defaultValueType === 'DYNAMIC' ? 'USER_EMAIL' : mode
+}
+
 export const buildInitialFormModel = (panels: any[]): Record<string, any> => {
   const model: Record<string, any> = {}
 
@@ -272,7 +282,12 @@ export const buildInitialFormModel = (panels: any[]): Record<string, any> => {
         fieldType === 'SINGLE_CHOICE' ||
         fieldType === 'MULTIPLE_CHOICE'
       ) {
-        const defaultMode = specific.defaultValueInSelectField
+        // Filled in once, when the form opens, and only into a field the person can edit: a hidden
+        // or read-only field is left empty. Clearing it later does not fill it again.
+        const defaultMode =
+          isFieldHidden(field) || isFieldReadOnly(field)
+            ? undefined
+            : getAutoFillMode(specific)
         if (defaultMode === 'USER_EMAIL') {
           const email = getCurrentFormUser().email
           if (email) {
@@ -317,7 +332,7 @@ export const buildInitialFormModel = (panels: any[]): Record<string, any> => {
           }
         }
       } else if (fieldType === 'SHORT_TEXT' || fieldType === 'FULL_NAME') {
-        const defaultMode = specific.defaultValueInSelectField
+        const defaultMode = getAutoFillMode(specific)
         if (defaultMode === 'USER_EMAIL') {
           const email = getCurrentFormUser().email
           if (email) {
