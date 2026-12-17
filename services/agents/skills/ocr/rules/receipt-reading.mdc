@@ -3,21 +3,7 @@ description: Receipt reading (only for receipts)
 alwaysApply: true
 ---
 
-**Apply this rule only when the document is a receipt** (a sales receipt, restaurant or bar bill, card payment slip or similar). For any other document, such as an invoice, purchase order, statement or contract, ignore this rule completely and read it with the other OCR rules.
-
-# Receipt reading
-
-When the document is a receipt, sales slip, credit card swipe slip or bill, read it with the receipt rules,
-in addition to the other OCR rules. Where a receipt rule and an OCR rule differ, the receipt rule wins.
-
-Important exception to "never invent / null if missing": on a receipt these requested fields are NOT inventing
-and must be filled whenever they are requested:
-- Category and Expense For: inferred from the merchant, items and context, using the allowed list (or "Unknown"). Never null.
-- HST: the printed value, or calculated by the tax rule when none is printed. Never null, except for the Presto exception.
-- Total: calculated as Total_Amount - Tips.
-- Currency Type: CAD unless the receipt shows another currency.
-
-- Read values from the visible structure and labels of the receipt. Join a value that runs over several lines.
-- Return only actual values (for example "12.45") or null. Never put explanations, formulas or placeholder text in a value.
-- Keep the same JSON shape as the OCR skill: `documentType` ("Receipt"), `ocrResult`, `tableResult`. JSON only.
-- Use the field names exactly as they are listed under Parameters.
+Receipts, sales slips, card slips and bills follow the receipt rules on top of the other OCR rules; where they differ, the receipt rule wins.
+Filling these requested fields is NOT inventing: Category and Expense For (from the allowed list, or "Unknown"; never null), HST (printed or calculated; never null except Presto), Total (Total_Amount - Tips), Currency Type (CAD unless shown otherwise).
+- Read values from the receipt's labels and layout; join a value split over lines.
+- Return only values ("12.45") or null, never explanations or formulas. JSON only, same shape: `documentType` ("Receipt"), `ocrResult`, `tableResult`, with field names exactly as listed under Parameters.

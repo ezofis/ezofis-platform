@@ -3,20 +3,7 @@ description: Receipt HST (sales tax)
 alwaysApply: true
 ---
 
-**Apply this rule only when the document is a receipt** (a sales receipt, restaurant or bar bill, card payment slip or similar). For any other document, such as an invoice, purchase order, statement or contract, ignore this rule completely and read it with the other OCR rules.
-
-# Receipt tax (HST)
-
-Only when HST is one of the requested fields:
-
-- Printed HST means an amount on a line labelled HST, GST/HST, GST, PST or Tax (for example "HST: 4.01").
-- These are NOT tax amounts: the TIP line, the AMOUNT or TOTAL lines, an HST registration number ("HST # 712951110RP0001"),
-  and a line labelled "HTS" (that is a date/time stamp, not tax). Never copy the Tips value into HST.
-- When the receipt prints HST, use that printed value.
-- When the receipt prints no HST: the amount paid already includes HST, so HST = Total × 13 / 113 (Total is the amount
-  without tips), rounded to 2 decimal places. Never 13% of the Total.
-  Work it out exactly: HST = Total - (Total / 1.13), rounded to 2 decimals, and check that (Total - HST) × 1.13 ≈ Total.
-  Examples: Total 34.88 → HST 4.01. Total 48.03 → HST 5.53. Total 244.00 → HST 28.07. Total 113.00 → HST 13.00.
-  Never 13% of the Total (244.00 → 31.72 is wrong).
-- Always round HST to 2 decimal places.
-- Exception: when Expense For is "Presto" and Category is "Travel", do not calculate or return HST: set HST to null and return only the Total.
+Only when HST is requested.
+- Printed HST: an amount on a line labelled HST, GST/HST, GST, PST or Tax ("HST: 4.01"); use it. Not tax: TIP, AMOUNT or TOTAL lines, an HST registration number ("HST # 712951110RP0001"), an "HTS" line (a date/time stamp). Never copy Tips into HST.
+- No HST printed: the Total (without tips) already includes it, so HST = Total × 13 / 113 = Total - Total / 1.13, rounded to 2 decimals. Never 13% of the Total. Examples: 34.88 → 4.01, 48.03 → 5.53, 244.00 → 28.07 (not 31.72).
+- Category Travel with Expense For Presto: HST is null; return only the Total.
