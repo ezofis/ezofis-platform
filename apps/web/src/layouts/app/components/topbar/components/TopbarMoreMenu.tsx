@@ -3,7 +3,7 @@ import IconButton from '@/components/base/button/IconButton'
 import Menu from '@/components/base/menu/Menu'
 import MenuItem from '@/components/base/menu/MenuItem'
 import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
-import usePlaygroundStore from '@/stores/usePlaygroundStore'
+import useMcpTopbarStore from '@/stores/useMcpTopbarStore'
 
 /** Phone and tablet: Ask AI, Quick Help and API Playground, which do not fit in the top bar. */
 const TopbarMoreMenu = () => {
@@ -38,7 +38,7 @@ const TopbarMoreMenu = () => {
         <MenuItem
           icon='tabler:plug-connected'
           label={t`API Playground`}
-          onClick={() => usePlaygroundStore.getState().open()}
+          onClick={() => useMcpTopbarStore.getState().open('connect')}
         />
       </Menu>
     </div>
