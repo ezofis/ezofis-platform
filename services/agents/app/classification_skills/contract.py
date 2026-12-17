@@ -88,6 +88,8 @@ def build_contract(
 ) -> dict[str, Any]:
     document_type, confidence, error = _outcome(classification_result, error)
     ocr_text = (classification_result or {}).get("ocr_text") or ""
+    # Who classified: the requested model, unless EZOFIS Decide answered instead (classification_skills/decide_invoice.py).
+    model = (classification_result or {}).get("classified_by") or model
     return {
         "agent": AGENT_NAME,
         "Classification Status": "SUCCEEDED" if error is None else "FAILED",

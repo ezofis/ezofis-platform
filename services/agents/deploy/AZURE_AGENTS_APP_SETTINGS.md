@@ -95,6 +95,8 @@ One shared client (`app/integrations/decide.py`) for every feature that asks sho
 | `DECIDE_MODEL` | Default `typed-decisions` |
 | `DECIDE_TIMEOUT_S` | Default `20` |
 | `DECIDE_MAX_FIELD_CHARS` | Longest text sent per field (default `6000`); longer text is cut and reported as `truncated` |
+| `DECIDE_CLASSIFICATION_TENANTS` | Tenants whose document classification (`POST /chat` intent `classification`, e.g. the MJB US pipeline) asks Decide "is this an invoice?" instead of the LLM: comma-separated tenant UUIDs (the `tenantId` the caller sends), or `*` for all. Empty (default) = nobody. If Decide fails, the LLM classifies as before. The answer is INVOICE or OTHER; the contract is unchanged, and `classification.model` is `EZOFIS Decide` |
+| `DECIDE_INVOICE_THRESHOLD` | Score from which Decide's answer counts as an invoice. Default `0.556` |
 
 ## Staff console: AI gateway controls (agents side)
 

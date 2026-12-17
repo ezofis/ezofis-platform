@@ -6,6 +6,7 @@ from typing import Any, Optional
 
 from app.agents.ocr_helpers import InvalidOcrPageError, resolve_pageno
 from app.agents.reference_extraction import extract_reference
+from app.classification_skills import decide_invoice
 from app.classification_skills.classify_document import run as classify_document_skill
 from app.classification_skills.lock import locked_classification_payload, parse_classification_json_content
 from app.classification_skills.rules import USER_PROMPT_PREFIX
@@ -36,6 +37,8 @@ def adapt_pipeline_result(result: dict[str, Any], job: dict[str, Any]) -> dict[s
     if step:
         raise RuntimeError(result.get("error") or f"{step} failed.")
     payload = parse_classification_json_content(result["reasoning"]["content"], ocr_text=result["ocr_text"])
+    if result["reasoning"].get("decided_by"):
+        payload["classified_by"] = decide_invoice.MODEL_NAME
     usage = result.get("usage") or {}
     return _document_job_result(
         payload,
@@ -60,6 +63,8 @@ register_profile(
             "llm_reasoner": ("Classifying the document", 80),
         },
         progress_done="Document classified",
+        # EZOFIS Decide answers "is this an invoice?" for the tenants switched on (DECIDE_CLASSIFICATION_TENANTS); else the LLM.
+        pre_reasoner=decide_invoice.classify,
     )
 )
 
