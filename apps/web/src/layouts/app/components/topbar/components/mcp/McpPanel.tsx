@@ -153,8 +153,8 @@ export default function McpPanel({
           <Icon className='size-4' name='lucide:code' />
         </span>
         <span className='min-w-0 flex-1'>
-          <span className='block text-13 font-semibold text-gray-12'>{t`API Playground`}</span>
-          <span className='block text-12 text-gray-11'>
+          <span className='block text-13 leading-4 font-semibold text-gray-12'>{t`API Playground`}</span>
+          <span className='mt-0.5 block text-12 leading-4 text-gray-11'>
             {t`Try EZOFIS REST requests live with a key, then use the matching MCP tool.`}
           </span>
         </span>
