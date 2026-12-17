@@ -155,7 +155,7 @@ export default function McpTopbarButton() {
  * The pop-up sits against the right edge of the screen, just under the top bar (like a side panel),
  * so it has room whatever the screen size: up to 540px wide, full width less a small margin on phones,
  * and as tall as the space under the top bar allows. Closes on Escape or a click outside it; clicks on
- * anything marked data-mcp-toggle (the button, the Playground icon) toggle it themselves.
+ * anything marked data-mcp-toggle (the button) toggle it themselves.
  */
 function McpFloatingPanel({
   children,
