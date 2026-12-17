@@ -9,12 +9,7 @@ import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/u
 import useDmsSetupStore from '@/pages/dashboard/workflows/document-repository/stores/useDmsSetupStore'
 import authUserStore from '@/stores/authUserStore'
 import { isStaffPath } from '@/utils/staffRoutes'
-import {
-  isSetupPromptAnswered,
-  markSetupPromptAnswered,
-  setupModeOf,
-  shouldAskFirstSetup,
-} from './firstSetup'
+import { setupModeOf, shouldAskFirstSetup } from './firstSetup'
 import {
   laterLandingPath,
   postponeFirstSetup,
@@ -24,10 +19,9 @@ import { flag, PENDING_SETUP_KEY, takePendingSetup } from './startInSandbox'
 import useSandboxStore from './useSandboxStore'
 
 /**
- * Sandbox, and an App with a sandbox (Sandbox picked at sign-up), shown to an admin: "Set up Accounts Payable in
- * your App / Sandbox?". Nothing is locked; either answer saves configuration 2. While the setup stays put off it asks
- * again on the next sign-in (once per sign-in), instead of opening the setup by itself. Esc or closing counts as Do it
- * later.
+ * Sandbox, and an App with a sandbox (Sandbox picked at sign-up), shown once to an admin: "Set up Accounts Payable in
+ * your App / Sandbox?". Nothing is locked; either answer saves configuration 2, so it never comes back (Do it later
+ * does not ask again at the next sign-in). Esc or closing counts as Do it later.
  */
 const AppSetupPrompt = () => {
   const { t } = useLingui()
@@ -41,19 +35,9 @@ const AppSetupPrompt = () => {
   const apStarted = useSetupStore((s) => s.isSetupStarted)
   const dmsStarted = useDmsSetupStore((s) => s.isSetupStarted)
   const [busy, setBusy] = useState<'later' | 'now' | null>(null)
-  const tenantId = status?.tenantId
-  const [answeredFor, setAnsweredFor] = useState<null | string>(null)
-  const answeredThisSignIn =
-    (Boolean(tenantId) && answeredFor === tenantId) ||
-    isSetupPromptAnswered(tenantId)
-  const markAnswered = () => {
-    markSetupPromptAnswered(tenantId)
-    setAnsweredFor(tenantId ?? null)
-  }
 
   const visible =
     shouldAskFirstSetup({
-      answeredThisSignIn,
       configuration,
       locked: status?.locked,
       mode: setupModeOf(status),
@@ -80,7 +64,6 @@ const AppSetupPrompt = () => {
       showToast({ message: error, variant: 'error' })
       return
     }
-    markAnswered()
     showToast({
       message:
         choice === 'dms'
@@ -95,7 +78,6 @@ const AppSetupPrompt = () => {
     if (busy) return
     setBusy('now')
     takePendingSetup()
-    markAnswered()
     await startFirstSetup(choice, navigate)
     setBusy(null)
   }
