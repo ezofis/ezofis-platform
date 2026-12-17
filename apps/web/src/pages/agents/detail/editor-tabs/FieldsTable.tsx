@@ -37,6 +37,9 @@ const CELL = `${GRID_CELL} px-1.5 py-1.5 align-middle`
 const INPUT =
   'block w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-12 text-gray-12 outline-none hover:border-gray-4 focus:border-primary-8 focus:bg-surface disabled:hover:border-transparent'
 
+const CHIP =
+  'inline-flex items-center gap-1 rounded-full border border-gray-4 bg-gray-2 px-2 py-0.5 text-11 font-medium text-gray-11'
+
 /** Quiet time after the last change before it is saved. */
 export const SAVE_AFTER_MS = 800
 
@@ -154,14 +157,28 @@ export function FieldSheet({
     .filter((r) => !(r.from && state.locks.get(r.from)))
     .map((r) => r.id)
   const ticked = free.filter((id) => selected.has(id))
+  // For the summary and the "cannot remove" note: what is locked (grouped by the reason) and what has no guidance yet.
+  const lockedByReason = new Map<string, string[]>()
+  for (const r of rows ?? []) {
+    const why = r.from ? state.locks.get(r.from) : null
+    if (why)
+      lockedByReason.set(why, [...(lockedByReason.get(why) ?? []), r.name])
+  }
+  const lockedCount = [...lockedByReason.values()].reduce(
+    (n, names) => n + names.length,
+    0,
+  )
+  const unguided = (rows ?? []).filter(
+    (r) => r.name && !r.description.trim(),
+  ).length
 
   if (state.failed)
     return <Alert text={t`The fields could not be loaded.`} variant='red' />
   if (!rows) return <Skeleton className='h-32' />
   return (
     <div className='space-y-2'>
-      <div className='flex flex-wrap items-center justify-between gap-2'>
-        <p className='text-11 text-gray-10'>
+      <div className='flex flex-wrap items-center justify-between gap-2 px-2.5'>
+        <p className='text-12 text-gray-10'>
           {t`The details this agent gives back. "Agent guidance" tells the agent what to look for.`}
         </p>
         <div className='flex items-center gap-2'>
@@ -169,22 +186,89 @@ export function FieldSheet({
             {status}
           </span>
           {group !== undefined ? (
-            <Button
-              color='red'
-              data-testid='fields-remove-table'
-              disabled={disabled || Boolean(inUse)}
-              label={t`Remove table`}
-              size='xs'
-              variant='ghost'
-              onClick={() => setConfirm(true)}
-            />
+            inUse ? (
+              <Tooltip
+                content={t`This table cannot be removed: its fields are in use. See the note below.`}
+              >
+                <span
+                  aria-label={t`This table cannot be removed: its fields are in use.`}
+                  className='flex size-6 items-center justify-center rounded-full bg-gray-3 text-gray-11 transition-colors hover:bg-gray-4'
+                  data-testid='fields-table-locked'
+                  role='img'
+                  tabIndex={0}
+                >
+                  <Icon className='size-3.5' name='lucide:lock' />
+                </span>
+              </Tooltip>
+            ) : (
+              <Button
+                color='red'
+                data-testid='fields-remove-table'
+                disabled={disabled}
+                label={t`Remove table`}
+                size='xs'
+                variant='ghost'
+                onClick={() => setConfirm(true)}
+              />
+            )
           ) : null}
         </div>
       </div>
+      {rows && rows.length > 0 ? (
+        <div
+          className='flex flex-wrap items-center gap-1.5 px-2.5'
+          data-testid='fields-summary'
+        >
+          <span className={CHIP}>
+            {rows.length === 1 ? t`1 field` : t`${rows.length} fields`}
+          </span>
+          {lockedCount > 0 ? (
+            <span className={CHIP}>
+              <Icon className='size-3' name='lucide:lock' />
+              {t`${lockedCount} in use`}
+            </span>
+          ) : null}
+          {unguided > 0 ? (
+            <span
+              className={`${CHIP} border-orange-4 bg-orange-2 text-orange-11`}
+            >
+              {t`${unguided} without guidance`}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {group !== undefined && inUse?.from ? (
-        <p className='text-11 text-gray-9'>
-          {t`This table cannot be removed: ${inUse.name} is in use (${state.locks.get(inUse.from)}).`}
-        </p>
+        <div
+          className='animate-in fade-in mx-2.5 space-y-1.5 rounded-lg border border-gray-3 bg-gray-2 px-3 py-2 text-12 text-gray-11'
+          data-testid='fields-remove-note'
+        >
+          <p className='flex items-center gap-2 font-medium text-gray-12'>
+            <Icon
+              className='size-3.5 shrink-0 text-gray-10'
+              name='lucide:lock'
+            />
+            {t`This table cannot be removed while its fields are in use.`}
+          </p>
+          <div className='min-w-0 pl-5.5'>
+            <dl className='grid grid-cols-[max-content_minmax(0,1fr)] items-start gap-x-4 gap-y-1.5 pt-0.5'>
+              {[...lockedByReason].map(([why, names]) => (
+                <div className='contents' key={why}>
+                  <dt className='py-0.5 text-gray-10'>{why}</dt>
+                  <dd className='flex flex-wrap gap-1'>
+                    {names.map((n) => (
+                      <span
+                        className='rounded-md border border-gray-4 bg-surface px-1.5 py-0.5 font-mono text-11 text-gray-12'
+                        key={n}
+                      >
+                        {n}
+                      </span>
+                    ))}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
       ) : null}
       {problem && (
         <div className='flex items-center gap-2'>
@@ -287,8 +371,8 @@ export function FieldSheet({
                       onClick={() => add(row.group, row.id)}
                     />
                   </td>
-                  <td className={`${CELL} w-56`}>
-                    <div className='flex items-center'>
+                  <td className={`${CELL} w-60`}>
+                    <div className='flex items-center gap-1'>
                       <NameInput
                         disabled={disabled}
                         label={t`Name of ${label}`}
@@ -299,17 +383,19 @@ export function FieldSheet({
                         <Tooltip content={t`In use: ${locked}`}>
                           <span
                             aria-label={t`In use: ${locked}`}
-                            className='shrink-0 text-gray-9'
+                            className='flex size-5 shrink-0 items-center justify-center rounded-full bg-gray-3 text-gray-11 transition-colors hover:bg-gray-4'
                             data-testid='field-in-use'
                             role='img'
                           >
-                            <Icon className='size-3.5' name='lucide:lock' />
+                            <Icon className='size-3' name='lucide:lock' />
                           </span>
                         </Tooltip>
-                      ) : null}
+                      ) : (
+                        <span className='size-5 shrink-0' aria-hidden />
+                      )}
                     </div>
                   </td>
-                  <td className={`${CELL} w-32`}>
+                  <td className={`${CELL} w-44`}>
                     <select
                       aria-label={t`Type of ${label}`}
                       className={INPUT}
@@ -573,10 +659,15 @@ export function useFieldRows(slug: string, disabled = false) {
     a.localeCompare(b),
   )
 
+  /** How many fields each table holds, by group. */
+  const counts: Record<string, number> = {}
+  for (const r of rows ?? []) counts[r.group] = (counts[r.group] ?? 0) + 1
+
   return {
     add,
     addTable,
     change,
+    counts,
     dirty,
     disabled,
     failed: loaded.isError,

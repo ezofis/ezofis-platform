@@ -76,6 +76,7 @@ export default function TablesTab({ slug }: AgentTabProps) {
           ),
       }}
       fields={{
+        counts: fields.counts,
         groups: fields.groups,
         taken: fields.taken,
         sheet: (group) => <FieldSheet group={group} state={fields} />,

@@ -63,7 +63,7 @@ export default function TurnIntoDynamic({
   }
 
   return (
-    <div className='space-y-1'>
+    <div className='space-y-1 border-t border-gray-3 pt-2'>
       <Button
         color='gray'
         data-testid='turn-into-dynamic'
@@ -71,8 +71,8 @@ export default function TurnIntoDynamic({
         icon='lucide:refresh-cw'
         label={t`Turn into a Dynamic table`}
         loading={busy}
-        size='xs'
-        variant='outline'
+        size='sm'
+        variant='ghost'
         onClick={() => setConfirm(true)}
       />
       {problem ? (

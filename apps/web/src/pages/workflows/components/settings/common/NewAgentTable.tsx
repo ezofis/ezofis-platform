@@ -565,7 +565,7 @@ export default function NewAgentTable({
 
                 <div className='flex flex-wrap items-center justify-end gap-2'>
                   <label className='flex items-center gap-1 text-12 text-gray-11'>
-                    {t`Find rows by`}
+                    {t`Key column`}
                     <select
                       className='rounded-md border border-gray-4 px-1 py-1 text-12'
                       data-testid='new-table-key'

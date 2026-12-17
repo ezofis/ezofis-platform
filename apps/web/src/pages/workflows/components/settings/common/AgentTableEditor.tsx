@@ -1,5 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   agentDataApi,
   AgentDataIssues,
@@ -7,8 +8,13 @@ import {
   type TableModel,
 } from '@/api/v6/agentData'
 import { AgentConflictError } from '@/api/v6/agentDraft'
+import { lookupCsv } from '@/api/v6/lookupToDynamic'
 import Button from '@/components/base/button/Button'
+import IconButton from '@/components/base/button/IconButton'
 import ConfirmDialog from '@/components/base/ConfirmDialog'
+import Icon from '@/components/base/icon/Icon'
+import InputSelect from '@/components/base/inputs/InputSelect'
+import InputText from '@/components/base/inputs/InputText'
 import {
   checkRows,
   columnNameProblem,
@@ -21,11 +27,14 @@ import AgentDataGrid from './AgentDataGrid'
 import AgentDataHistory from './AgentDataHistory'
 import AgentDataPasteDialog from './AgentDataPasteDialog'
 import AgentDataSaveBar, { type DataSaveState } from './AgentDataSaveBar'
+import { AgentLoading } from './AgentStates'
 import AgentVariantRules from './AgentVariantRules'
 
 interface Props {
   name: string
   slug: string
+  /** A spot in the table's header row: the Remove button goes there when given (else in the toolbar). */
+  actionsSlot?: HTMLElement | null
   disabled?: boolean
   gated?: boolean
   /** Names of the agent's other tables (price tables for the rule test). */
@@ -33,10 +42,13 @@ interface Props {
   /** The table or its rows changed on the server (list refresh). */
   onChanged: () => void
   onClose: () => void
+  /** The rows could not be loaded (or loaded again): what depends on the rows should not be offered. */
+  onLoadFailed?: (failed: boolean) => void
 }
 
 /** One table: columns, key, rows in a grid, paste from a sheet, history. A template table (option rules) shows the rule form instead. */
 export default function AgentTableEditor({
+  actionsSlot,
   disabled,
   gated,
   name,
@@ -44,6 +56,7 @@ export default function AgentTableEditor({
   slug,
   onChanged,
   onClose,
+  onLoadFailed,
 }: Props) {
   const { t } = useLingui()
   const [model, setModel] = useState<TableModel | null>(null)
@@ -53,6 +66,9 @@ export default function AgentTableEditor({
   const [note, setNote] = useState('')
   const [state, setState] = useState<DataSaveState>({ kind: 'idle' })
   const [loadError, setLoadError] = useState(false)
+  const [search, setSearch] = useState('')
+  // The search shows as an icon; it opens into a box when pressed.
+  const [searchOpen, setSearchOpen] = useState(false)
   const [paste, setPaste] = useState(false)
   const [history, setHistory] = useState(false)
   const [remove, setRemove] = useState(false)
@@ -64,18 +80,27 @@ export default function AgentTableEditor({
     setRows(toTextRows(m.rows, m.columns))
   }, [])
 
+  // Only the newest load may set the state. An identical request cancels the one before it (and in development
+  // the screen asks twice), and that cancelled one must not show "could not be loaded".
+  const latest = useRef(0)
   const load = useCallback(async () => {
+    const mine = ++latest.current
     try {
-      adopt(await agentDataApi.getTable(slug, name))
+      const loaded = await agentDataApi.getTable(slug, name)
+      if (mine !== latest.current) return
+      adopt(loaded)
       setLoadError(false)
     } catch {
-      setLoadError(true)
+      if (mine === latest.current) setLoadError(true)
     }
   }, [adopt, slug, name])
 
   useEffect(() => {
     void load()
   }, [load])
+  useEffect(() => {
+    onLoadFailed?.(loadError)
+  }, [loadError, onLoadFailed])
 
   const original = useMemo(
     () => (model ? toTextRows(model.rows, model.columns) : []),
@@ -141,11 +166,26 @@ export default function AgentTableEditor({
 
   if (loadError)
     return (
-      <p className='text-12 text-red-10' role='alert'>
-        {t`This table could not be loaded.`}
-      </p>
+      <div className='flex flex-wrap items-center gap-2' role='alert'>
+        <Icon
+          className='size-4 shrink-0 text-red-10'
+          name='lucide:circle-alert'
+        />
+        <p className='text-12 text-red-10'>
+          {t`This table could not be loaded.`}{' '}
+          <span className='text-gray-10'>{t`Check your connection, then try again.`}</span>
+        </p>
+        <Button
+          data-testid='table-retry'
+          icon='lucide:refresh-cw'
+          label={t`Try again`}
+          size='xs'
+          variant='outline'
+          onClick={() => void load()}
+        />
+      </div>
     )
-  if (!model) return <p className='text-11 text-gray-9'>{t`Loading…`}</p>
+  if (!model) return <AgentLoading label={t`Loading the table…`} />
 
   const renameColumn = (i: number, next: string) => {
     const old = columns[i].name
@@ -182,41 +222,47 @@ export default function AgentTableEditor({
     )
   }
 
+  // The table as it is on screen (including edits not saved yet), as a CSV file that opens in Excel.
+  const download = () => {
+    const blob = new Blob(['\uFEFF' + lookupCsv({ columns, rows })], {
+      type: 'text/csv;charset=utf-8',
+    })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${name}.csv`
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
   const template = model.template
+  const pinned = model.uses.pinned_revision
+  const removeButton = (
+    <IconButton
+      ariaLabel={t`Remove table`}
+      className='hover:bg-red-3 hover:text-red-11 focus-visible:text-red-11'
+      color='gray'
+      data-testid='data-remove'
+      disabled={disabled}
+      icon='lucide:trash-2'
+      size='md'
+      tooltip={t`Remove table`}
+      variant='ghost'
+      onClick={() => setRemove(true)}
+    />
+  )
   return (
     <div className='space-y-2.5' data-testid={`agent-table-editor-${name}`}>
-      <div className='flex items-center justify-between gap-2'>
-        <div className='min-w-0'>
-          <div className='truncate text-13 font-medium text-gray-12'>
-            {name}
-          </div>
-          <div className='text-11 text-gray-9'>
-            {t`Revision ${model.revision}`}
-            {model.has_draft ? ` · ${t`a draft is waiting`}` : ''}
-            {model.uses.pinned_revision
-              ? ` · ${t`the agent uses revision ${model.uses.pinned_revision} only`}`
-              : ''}
-          </div>
+      {actionsSlot ? createPortal(removeButton, actionsSlot) : null}
+      {/* The name, revision and draft are on the table's own row above, so only what is not there is said here. */}
+      {pinned || template === 'variant_rules' ? (
+        <div className='flex items-center justify-between gap-2'>
+          <p className='min-w-0 text-11 text-gray-9'>
+            {pinned ? t`The agent uses revision ${pinned} only.` : ''}
+          </p>
+          {template === 'variant_rules' && !actionsSlot ? removeButton : null}
         </div>
-        <div className='flex shrink-0 gap-1'>
-          <Button
-            color='gray'
-            label={t`Back`}
-            size='xs'
-            variant='ghost'
-            onClick={onClose}
-          />
-          <Button
-            color='red'
-            data-testid='data-remove'
-            disabled={disabled}
-            label={t`Remove`}
-            size='xs'
-            variant='ghost'
-            onClick={() => setRemove(true)}
-          />
-        </div>
-      </div>
+      ) : null}
 
       {template === 'variant_rules' ? (
         <AgentVariantRules
@@ -230,35 +276,81 @@ export default function AgentTableEditor({
         />
       ) : (
         <>
-          <div className='flex flex-wrap gap-2'>
-            <Button
-              color='gray'
-              data-testid='data-paste'
-              disabled={disabled}
-              icon='lucide:clipboard-paste'
-              label={t`Paste from a sheet`}
-              size='xs'
-              variant='outline'
-              onClick={() => setPaste(true)}
-            />
+          <div className='flex flex-wrap items-center gap-2 px-2.5 [&_input]:!h-8 [&_input]:!min-h-8 [&_input]:!text-12'>
             {keys.length ? (
-              <label className='ml-auto flex items-center gap-1 text-12 text-gray-11'>
-                {t`Find rows by`}
-                <select
-                  className='rounded-md border border-gray-4 px-1 py-1 text-12'
-                  data-testid='data-key'
+              <div
+                className='flex items-center gap-2 text-12 text-gray-11'
+                title={t`The column that is different on every row, like a code. The agent finds each row by it.`}
+              >
+                <span>{t`Key column`}</span>
+                <InputSelect
+                  className='w-40'
                   disabled={disabled}
-                  value={keys[0]}
-                  onChange={(e) => setKeys([e.target.value])}
-                >
-                  {columns.map((c, i) => (
-                    <option key={i} value={c.name}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  options={columns.map((c) => ({ id: c.name, name: c.name }))}
+                  value={{ id: keys[0], name: keys[0] }}
+                  searchable
+                  onChange={(option) => {
+                    if (option) setKeys([String(option.id)])
+                  }}
+                />
+              </div>
             ) : null}
+            <div className='ml-auto flex items-center gap-2'>
+              {rows.length > 8 ? (
+                searchOpen || search ? (
+                  <InputText
+                    aria-label={t`Search rows`}
+                    className='w-64'
+                    data-testid='grid-search'
+                    placeholder={t`Search rows`}
+                    value={search}
+                    autoFocus
+                    clearable
+                    leftSection={
+                      <Icon
+                        className='size-3.5 text-gray-9'
+                        name='lucide:search'
+                      />
+                    }
+                    onBlur={() => setSearchOpen(false)}
+                    onChange={setSearch}
+                  />
+                ) : (
+                  <IconButton
+                    ariaLabel={t`Search rows`}
+                    color='gray'
+                    data-testid='grid-search-open'
+                    icon='lucide:search'
+                    size='md'
+                    tooltip={t`Search rows`}
+                    variant='outline'
+                    onClick={() => setSearchOpen(true)}
+                  />
+                )
+              ) : null}
+              <IconButton
+                ariaLabel={t`Download as CSV`}
+                color='gray'
+                data-testid='data-download'
+                disabled={!rows.length}
+                icon='lucide:download'
+                size='md'
+                tooltip={t`Download as CSV`}
+                variant='outline'
+                onClick={download}
+              />
+              <Button
+                color='gray'
+                data-testid='data-paste'
+                disabled={disabled}
+                icon='lucide:clipboard-paste'
+                label={t`Paste from a sheet`}
+                size='md'
+                variant='outline'
+                onClick={() => setPaste(true)}
+              />
+              {actionsSlot ? null : removeButton}
+            </div>
           </div>
           {columns.map((c, i) => {
             const problem = columnNameProblem(
@@ -277,6 +369,7 @@ export default function AgentTableEditor({
             issues={issues}
             keys={keys}
             rows={rows}
+            search={rows.length > 8 ? search : undefined}
             columnTools={{
               onInsert: insertColumn,
               onRemove: removeColumn,

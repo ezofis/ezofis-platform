@@ -18,6 +18,7 @@ import AgentDataGrid, { type GridColumn } from './AgentDataGrid'
 import AgentDataHistory from './AgentDataHistory'
 import AgentDataPasteDialog from './AgentDataPasteDialog'
 import AgentDataSaveBar, { type DataSaveState } from './AgentDataSaveBar'
+import { AgentLoading } from './AgentStates'
 
 interface Props {
   name: string
@@ -184,7 +185,7 @@ export default function AgentRulesEditor({
         role='alert'
       >{t`This rule set could not be loaded.`}</p>
     )
-  if (!model) return <p className='text-11 text-gray-9'>{t`Loading…`}</p>
+  if (!model) return <AgentLoading label={t`Loading the rules…`} />
   const pasteColumns: DataColumn[] = RULE_FIELDS.map((n) => ({
     name: n,
     type: 'text',

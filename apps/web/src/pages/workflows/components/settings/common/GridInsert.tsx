@@ -14,7 +14,7 @@ export const GRID_CELL =
   'relative border-r border-b border-gray-3 first:border-l'
 
 /** The tick column, with the box in the middle of it. */
-export const GRID_TICK = `${GRID_CELL} w-10 px-1 text-center align-middle`
+export const GRID_TICK = `${GRID_CELL} w-11 min-w-11 px-1 text-center align-middle`
 
 /**
  * The small "+" that sits on a table line: under a row (left edge) or after a
