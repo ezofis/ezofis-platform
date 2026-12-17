@@ -12,6 +12,12 @@ public interface IBrandingService
     Task<BrandingDto> SaveAsync(SaveBrandingRequest request, CancellationToken cancellationToken = default);
     Task<BrandingDto?> GetByBrandingNameAsync(string brandingName, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Removes all of one tenant's branding. Its branded sign-in link then reports "Branding not found" and the app looks
+    /// like standard EZOFIS again. Returns how many rows were removed (0 when there was none).
+    /// </summary>
+    Task<int> DeleteForTenantAsync(Guid tenantId, CancellationToken cancellationToken = default);
+
     /// <summary>Name and last-change time of one tenant's latest branding, without the images; null when it has none.</summary>
     Task<BrandingSummary?> GetSummaryForTenantAsync(Guid tenantId, CancellationToken cancellationToken = default);
 }
@@ -117,6 +123,23 @@ public sealed class BrandingService : IBrandingService
             .FirstOrDefaultAsync(cancellationToken);
 
         return row == null ? null : Map(row);
+    }
+
+    public async Task<int> DeleteForTenantAsync(Guid tenantId, CancellationToken cancellationToken = default)
+    {
+        if (tenantId == Guid.Empty)
+            throw new ArgumentException("TenantId is required.");
+
+        await EnsureSchemaAsync(cancellationToken);
+
+        await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+        // Soft delete, like the rest of the catalog: every read already skips IsDeleted rows.
+        var now = DateTime.UtcNow;
+        return await db.Brandings
+            .Where(b => !b.IsDeleted && b.TenantId == tenantId)
+            .ExecuteUpdateAsync(
+                s => s.SetProperty(b => b.IsDeleted, true).SetProperty(b => b.ModifiedAtUtc, now),
+                cancellationToken);
     }
 
     public async Task<BrandingSummary?> GetSummaryForTenantAsync(Guid tenantId, CancellationToken cancellationToken = default)

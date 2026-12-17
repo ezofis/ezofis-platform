@@ -10,7 +10,11 @@ import {
   useRef,
   useState,
 } from 'react'
-import { encryptBrandingName, saveBranding } from '@/api/v6/branding'
+import {
+  deleteBranding,
+  encryptBrandingName,
+  saveBranding,
+} from '@/api/v6/branding'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
@@ -580,79 +584,51 @@ const ColorPreference = ({ onBack }: ColorPreferenceProps) => {
     }
   }
 
-  /** Back to the EZOFIS defaults: default colors, no uploaded logo/favicon, no brand name, plain background. */
+  /**
+   * Removes the organization's branding: it is deleted on the server first (so the branded sign-in link stops working),
+   * then this browser goes back to the EZOFIS defaults: default colors, no uploaded logo/favicon, no brand name.
+   */
   const handleReset = async () => {
-    const savedJson = parseOverrides(readSession(STORAGE_KEYS.json)) as {
-      brandName?: string
-    }
-    // The API keys a tenant's branding by name, so the reset is saved under the name it was saved with.
-    const savedName = (savedJson.brandName || brandName).trim()
-
-    const customVars = new Set([
-      ...Object.keys(lightOverrides),
-      ...Object.keys(darkOverrides),
-      ...SURFACE_VAR_KEYS,
-    ])
-    applyDomOverrides({}, [...customVars])
-
-    setBrandName('')
-    setLogo('')
-    setFavicon('')
-    setApplySurfaceBackground(false)
-    setPaletteBases(clonePalettes(DEFAULT_PALETTES))
-    setLightOverrides({})
-    setDarkOverrides({})
-    ;[
-      STORAGE_KEYS.applySurface,
-      STORAGE_KEYS.bases,
-      STORAGE_KEYS.brandName,
-      STORAGE_KEYS.dark,
-      STORAGE_KEYS.favicon,
-      STORAGE_KEYS.json,
-      STORAGE_KEYS.light,
-      STORAGE_KEYS.logo,
-    ].forEach((key) => writeSession(key, null))
-    applySessionFavicon('')
-    window.dispatchEvent(new CustomEvent(BRANDING_UPDATED_EVENT))
-
-    if (!savedName) {
-      showToast({
-        message: t`Default branding restored.`,
-        variant: 'success',
-      })
-      return
-    }
-
     setIsSaving(true)
     try {
-      const session = authUserStore.getState().session
-      const tenantId =
-        session?.tenantId || authUserStore.getState().identity?.tenantId || ''
-      const { error } = await saveBranding({
-        brandingJson: JSON.stringify({
-          applySurfaceBackground: false,
-          brandName: '',
-          favicon: '',
-          logo: '',
-          savedAt: new Date().toISOString(),
-        }),
-        brandingName: savedName,
-        tenantId,
-        userEmail: session?.email || '',
-        userId: session?.id || '',
-      })
+      const { error } = await deleteBranding()
       if (error) {
         showToast({ message: error, variant: 'error' })
         return
       }
-      showToast({
-        message: t`Default branding restored.`,
-        variant: 'success',
-      })
+
+      const customVars = new Set([
+        ...Object.keys(lightOverrides),
+        ...Object.keys(darkOverrides),
+        ...SURFACE_VAR_KEYS,
+      ])
+      applyDomOverrides({}, [...customVars])
+
+      setBrandName('')
+      setLogo('')
+      setFavicon('')
+      setApplySurfaceBackground(false)
+      setPaletteBases(clonePalettes(DEFAULT_PALETTES))
+      setLightOverrides({})
+      setDarkOverrides({})
+      ;[
+        STORAGE_KEYS.applySurface,
+        STORAGE_KEYS.bases,
+        STORAGE_KEYS.brandName,
+        STORAGE_KEYS.dark,
+        STORAGE_KEYS.favicon,
+        STORAGE_KEYS.json,
+        STORAGE_KEYS.light,
+        STORAGE_KEYS.logo,
+      ].forEach((key) => writeSession(key, null))
+      applySessionFavicon('')
+      window.dispatchEvent(new CustomEvent(BRANDING_UPDATED_EVENT))
+
+      showToast({ message: t`Branding removed.`, variant: 'success' })
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err)
       showToast({
-        message: t`Failed to reset branding: ${message}`,
+        message: t`Failed to remove branding: ${message}`,
         variant: 'error',
       })
     } finally {
@@ -1064,10 +1040,10 @@ function BrandResetPanel({
       <div className='flex flex-wrap items-center justify-between gap-3'>
         <div className='flex min-w-0 flex-col gap-0.5'>
           <p className='text-13/5 font-semibold text-gray-12'>
-            {t`Reset to default`}
+            {t`Remove branding`}
           </p>
           <p className='text-12/5 text-gray-10'>
-            {t`Go back to the original EZOFIS colors, logo, favicon and name.`}
+            {t`Delete your logo, favicon, brand name and colors, and turn off the branded sign-in link. Everything goes back to standard EZOFIS.`}
           </p>
         </div>
         {confirming ? null : (
@@ -1075,7 +1051,7 @@ function BrandResetPanel({
             color='gray'
             disabled={disabled}
             icon='tabler:restore'
-            label={t`Reset to default`}
+            label={t`Remove branding`}
             size='sm'
             variant='outline'
             onClick={() => setConfirming(true)}
@@ -1085,7 +1061,7 @@ function BrandResetPanel({
       {confirming ? (
         <AnimateFadeIn className='flex flex-wrap items-center justify-between gap-3 border-t border-gray-4 pt-3'>
           <p className='text-12/5 text-gray-11'>
-            {t`Your uploaded logo and favicon, brand name and colors will be removed. Continue?`}
+            {t`Your logo, favicon, brand name and colors will be deleted, and your branded sign-in link will stop working. This can't be undone. Continue?`}
           </p>
           <div className='flex items-center gap-2'>
             <Button
@@ -1099,7 +1075,7 @@ function BrandResetPanel({
             <Button
               color='red'
               disabled={disabled}
-              label={t`Reset`}
+              label={t`Remove`}
               size='sm'
               onClick={() => {
                 setConfirming(false)
