@@ -192,8 +192,6 @@ const authUserStore = create<Store>()((set) => {
           sessionStorage.removeItem('sharePermission')
           // The trial-ended screen shows once per sign-in (TRIAL_CARD_SHOWN_KEY in features/sandbox/sandboxLocked).
           sessionStorage.removeItem('ezofis-trial-card-shown')
-          // The first-setup popup asks again on each sign-in while the setup is put off (features/sandbox/firstSetup).
-          sessionStorage.removeItem('ezofis-setup-prompt-answered')
         } catch {
           // ignore
         }

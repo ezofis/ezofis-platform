@@ -55,9 +55,9 @@ public sealed class AuthLookupController : ControllerBase
                     select new { t.Id, t.Name, ut.Role, t.Environment, t.PairedTenantId })
                 .ToListAsync(cancellationToken);
 
-            // External users (share / sign-request recipients) only open what was shared with them; that is not a
-            // workspace to pick at sign-in. Leave those out when the person belongs to any workspace as a real user.
-            // Someone who is only an external user anywhere keeps them, so their sign-in still works.
+            // External users (share / sign-request recipients) only open what was shared with them, from their own
+            // link; they cannot sign in to the app, so their memberships are never a workspace to pick here.
+            // An email that is only an external user anywhere gets no workspace: the page offers Sign Up.
             rows = WithoutExternalUsers(rows, r => r.Role);
 
             // A sandbox is opened from inside its App (the App ⇄ Sandbox switcher), so it is not a separate account
@@ -82,12 +82,11 @@ public sealed class AuthLookupController : ControllerBase
     }
 
     /// <summary>
-    /// The memberships to list at sign-in: external-user ones are dropped when there is any other membership.
+    /// The memberships to list at sign-in: external-user ones are always dropped, so an email that is only an
+    /// external user has none.
     /// </summary>
     internal static List<T> WithoutExternalUsers<T>(List<T> rows, Func<T, string?> role) =>
-        rows.Any(r => !IsExternalUser(role(r)))
-            ? rows.Where(r => !IsExternalUser(role(r))).ToList()
-            : rows;
+        rows.Where(r => !IsExternalUser(role(r))).ToList();
 
     private static bool IsExternalUser(string? role) =>
         string.Equals(role?.Trim(), SaaSApp.Users.Domain.Entities.User.RoleExternalUser, StringComparison.OrdinalIgnoreCase);

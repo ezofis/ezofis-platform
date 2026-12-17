@@ -79,58 +79,24 @@ export const locksUntilSetup = (
 ) => isSetupPending(configuration) && mode !== 'optional'
 
 /**
- * The "Set up … in your App / Sandbox?" popup: admins where the setup is optional, trial not ended. Asked while the
- * setup is pending, and again on each new sign-in while it is put off, until answered in this sign-in.
+ * The "Set up … in your App / Sandbox?" popup: admins where the setup is optional, trial not ended. Asked only while
+ * the setup is pending. Either answer saves it (Do it later puts it off), and a put-off setup is never asked again.
  */
 export const shouldAskFirstSetup = ({
-  answeredThisSignIn,
   configuration,
   locked,
   mode,
   role,
 }: {
-  answeredThisSignIn?: boolean
   configuration: Configuration
   locked?: boolean
   mode: SetupMode | undefined
   role?: null | string
 }) =>
   mode === 'optional' &&
-  (isSetupPending(configuration) ||
-    (isSetupPostponed(configuration) && !answeredThisSignIn)) &&
+  isSetupPending(configuration) &&
   isAdminRole(role) &&
   !locked
-
-/** Per tab and sign-in (cleared at sign-out): the workspaces whose setup popup was answered. */
-export const SETUP_PROMPT_ANSWERED_KEY = 'ezofis-setup-prompt-answered'
-
-const answeredTenants = (): string[] => {
-  try {
-    const parsed: unknown = JSON.parse(
-      sessionStorage.getItem(SETUP_PROMPT_ANSWERED_KEY) ?? '[]',
-    )
-    return Array.isArray(parsed) ? parsed.map(String) : []
-  } catch {
-    return []
-  }
-}
-
-export const isSetupPromptAnswered = (tenantId: null | string | undefined) =>
-  Boolean(tenantId) && answeredTenants().includes(String(tenantId))
-
-export const markSetupPromptAnswered = (
-  tenantId: null | string | undefined,
-) => {
-  if (!tenantId || isSetupPromptAnswered(tenantId)) return
-  try {
-    sessionStorage.setItem(
-      SETUP_PROMPT_ANSWERED_KEY,
-      JSON.stringify([...answeredTenants(), String(tenantId)]),
-    )
-  } catch {
-    // private mode: the popup may ask again after a reload
-  }
-}
 
 /** "Set up Accounts Payable" entries (App or Sandbox): admins, while the setup is pending (optional mode) or put off. */
 export const canOfferApSetup = ({

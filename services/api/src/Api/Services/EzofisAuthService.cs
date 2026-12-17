@@ -110,7 +110,9 @@ public sealed class EzofisAuthService : IEzofisAuthService
         string? loggedFrom = null,
         string? ipAddress = null,
         string? userAgent = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? shareToken = null,
+        string? signInviteToken = null)
     {
         if (string.IsNullOrWhiteSpace(email))
             throw new ArgumentException("Email is required.");
@@ -123,6 +125,10 @@ public sealed class EzofisAuthService : IEzofisAuthService
 
         if (user.TenantId != tenantId)
             throw new UnauthorizedAccessException("Invalid email or password.");
+
+        // External users (share and sign-request guests) do not use the app: only a link sent to them signs them in.
+        if (IsExternalUser(user))
+            await RequireGuestLinkAsync(user, tenantId, shareToken, signInviteToken, cancellationToken);
 
         // Before the password check: a user moved to Google or Microsoft keeps the old hash, and it must not be a second way in.
         if (MustSignInWithProvider(user))
@@ -159,6 +165,44 @@ public sealed class EzofisAuthService : IEzofisAuthService
         var success = BuildLoginSuccess(user, tenantId, AuthenticationMethods.PasswordOnly);
         await RecordLoginHistoryAsync(user.Id, tenantId, user.Email, loggedFrom, ipAddress, userAgent, cancellationToken);
         return await WithRefreshTokenAsync(success, tenantId, loggedFrom, userAgent, ipAddress, AuthenticationMethods.PasswordOnly, cancellationToken);
+    }
+
+    private const string ExternalUserRefused =
+        "This account can only open what was shared with it. Use the link you were sent.";
+
+    private static bool IsExternalUser(SaaSApp.Users.Domain.Entities.User user) =>
+        string.Equals(user.Role?.Trim(), SaaSApp.Users.Domain.Entities.User.RoleExternalUser, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The sign-in of an external user is allowed only with the token of a share link or sign-request invite that was
+    /// sent to this same email in this same organization. Anything else is refused.
+    /// </summary>
+    private async Task RequireGuestLinkAsync(
+        SaaSApp.Users.Domain.Entities.User user,
+        Guid tenantId,
+        string? shareToken,
+        string? signInviteToken,
+        CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(shareToken))
+        {
+            var share = await _shareService.GetPreviewAsync(shareToken.Trim(), cancellationToken);
+            if (share != null
+                && share.SourceTenantId == tenantId
+                && string.Equals(share.RecipientEmail?.Trim(), user.Email.Trim(), StringComparison.OrdinalIgnoreCase))
+                return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(signInviteToken))
+        {
+            var invite = await _signRequestService.GetInvitePreviewAsync(signInviteToken.Trim(), cancellationToken);
+            if (invite != null
+                && invite.TenantId == tenantId
+                && string.Equals(invite.RecipientEmail?.Trim(), user.Email.Trim(), StringComparison.OrdinalIgnoreCase))
+                return;
+        }
+
+        throw new UnauthorizedAccessException(ExternalUserRefused);
     }
 
     public async Task<LoginResult> SetShareInvitePasswordAsync(
@@ -549,6 +593,13 @@ public sealed class EzofisAuthService : IEzofisAuthService
 
         // The email must be proven by a Google / Microsoft token; an email alone never signs anyone in.
         await _socialTokenVerifier.VerifyAsync(provider, email, proof, cancellationToken);
+
+        // External users (share and sign-request guests) do not use the app. They sign in with Google or Microsoft only
+        // from their own link (share/social-login, sign-request/social-login), never here.
+        var existing = await _userRepository.GetByEmailAsync(email.Trim(), cancellationToken);
+        if (existing != null && existing.TenantId == tenantId && IsExternalUser(existing))
+            throw new UnauthorizedAccessException(ExternalUserRefused);
+
         var result = await SocialLoginCoreAsync(email, provider, tenantId, cancellationToken);
         if (result is not LoginSuccess success)
             return result;

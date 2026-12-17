@@ -52,7 +52,9 @@ public sealed class LoginController : ControllerBase
                 request.LoggedFrom,
                 HttpContext.Connection.RemoteIpAddress?.ToString(),
                 Request.Headers.UserAgent.ToString(),
-                cancellationToken);
+                cancellationToken,
+                request.ShareToken,
+                request.SignInviteToken);
             return Ok(result);
         }
         catch (UnauthorizedAccessException ex)
@@ -324,7 +326,9 @@ public record RefreshTokenRequest(string? RefreshToken);
 
 /// <summary>Email and password for Ezofis login. Requires X-Tenant-Id header.</summary>
 /// <param name="LoggedFrom">Client-supplied login channel, e.g. "WEB" or "MOBILE". Recorded against the login history row; defaults to WEB if omitted.</param>
-public record LoginRequest(string Email, string Password, string? LoggedFrom = null);
+/// <param name="ShareToken">Token of a share link sent to this email. An external user (share or sign-request guest) can sign in here only with it (or with SignInviteToken).</param>
+/// <param name="SignInviteToken">Token of a sign-request invite sent to this email, used the same way.</param>
+public record LoginRequest(string Email, string Password, string? LoggedFrom = null, string? ShareToken = null, string? SignInviteToken = null);
 
 /// <summary>TempToken from login response when 2FA required; Code from email OTP or authenticator app. Requires X-Tenant-Id header.</summary>
 public record CompleteTwoFactorRequest(string TempToken, string Code);

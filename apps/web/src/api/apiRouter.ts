@@ -56,7 +56,10 @@ export const login = async (
   const tenants = tenantRes.data?.tenants || []
 
   if (tenants.length === 0) {
-    return { data: null, error: 'No organizations found for this email.' }
+    return {
+      data: null,
+      error: 'No account found for this email. Use Sign Up to create one.',
+    }
   }
 
   if (tenants.length > 1) {
@@ -107,7 +110,10 @@ export const socialLogin = async (
   const tenants = tenantRes.data?.tenants || []
 
   if (tenants.length === 0) {
-    return { data: null, error: 'No organizations found for this email.' }
+    return {
+      data: null,
+      error: 'No account found for this email. Use Sign Up to create one.',
+    }
   }
 
   if (tenants.length > 1) {

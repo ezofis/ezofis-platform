@@ -15,7 +15,11 @@ public sealed class ListUsersQueryHandler : IRequestHandler<ListUsersQuery, List
 
     public async Task<ListUsersQueryResult> Handle(ListUsersQuery request, CancellationToken cancellationToken)
     {
-        var users = await _userRepository.ListAsync(cancellationToken);
+        // External users (share, sign-request and portal guests) only reach what was shared with them: they are not
+        // members to manage, so the Manage Users list leaves them out.
+        var users = (await _userRepository.ListAsync(cancellationToken))
+            .Where(u => !string.Equals(u.Role?.Trim(), Domain.Entities.User.RoleExternalUser, StringComparison.OrdinalIgnoreCase))
+            .ToList();
 
         var managerIds = users
             .Where(u => u.ManagerId != null)
