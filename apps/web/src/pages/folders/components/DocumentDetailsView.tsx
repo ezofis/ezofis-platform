@@ -119,6 +119,7 @@ import {
   type FolderPiiSettings,
   resolveFolderPiiSettings,
 } from '../utils/folderPiiSettings'
+import { metadataKeysMatch } from '../utils/metadataKeyMatch'
 import { resolveShareContext } from '../utils/shareContextStorage'
 import {
   loadSignRequestFields,
@@ -979,8 +980,6 @@ export function DocumentDetailsView({
   }
 
   const startMetadataEdit = () => {
-    const normalize = (value: string) =>
-      value.trim().toLowerCase().replace(/\s+/g, '')
     const labelValues = extractMetadataFromDetail(data)
     const source: Record<string, any> = {}
 
@@ -999,8 +998,8 @@ export function DocumentDetailsView({
       } else {
         const match = Object.entries(labelValues).find(
           ([label]) =>
-            normalize(label) === normalize(column.label || '') ||
-            normalize(label) === normalize(column.key),
+            metadataKeysMatch(label, column.label) ||
+            metadataKeysMatch(label, column.key),
         )
         if (match) source[column.key] = match[1]
       }
@@ -1902,15 +1901,14 @@ export function DocumentDetailsView({
     const fields: RepositoryFieldDto[] = repositoryFieldsRef.current || []
     if (!fields.length) return labelValues
 
-    const normalize = (value: string) =>
-      value.trim().toLowerCase().replace(/\s+/g, '')
-
     const metadata: Record<string, string> = {}
     for (const field of fields) {
       const key = field.sqlColumnName || field.name
       if (!key) continue
       const match = Object.entries(labelValues).find(
-        ([label]) => normalize(label) === normalize(field.name || ''),
+        ([label]) =>
+          metadataKeysMatch(label, field.name) ||
+          metadataKeysMatch(label, field.sqlColumnName),
       )
       if (match) {
         metadata[key] = match[1]
