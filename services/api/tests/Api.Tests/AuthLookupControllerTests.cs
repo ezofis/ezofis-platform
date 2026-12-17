@@ -79,7 +79,7 @@ public class AuthLookupControllerTests
     }
 
     [Fact]
-    public void Someone_who_is_only_an_external_user_keeps_those_memberships()
+    public void Someone_who_is_only_an_external_user_has_no_workspace_to_sign_in_to()
     {
         var rows = new List<(string Name, string Role)>
         {
@@ -89,6 +89,6 @@ public class AuthLookupControllerTests
 
         var kept = AuthLookupController.WithoutExternalUsers(rows, r => r.Role);
 
-        Assert.Equal(2, kept.Count);
+        Assert.Empty(kept);
     }
 }

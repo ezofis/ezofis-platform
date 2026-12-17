@@ -186,16 +186,24 @@ export const login = async (
   payload: {
     email: string
     password: string
+    /** Token of the share link this guest sign-in comes from. */
+    shareToken?: string
+    /** Token of the sign-request invite this guest sign-in comes from. */
+    signInviteToken?: string
     tenantId: string
   },
   options?: { persistIdentity?: boolean },
 ) => {
   const response: any = { data: null, error: '' }
   try {
+    // Share and sign-request guests (external users) can sign in with a password only from their own link:
+    // the API checks the token was sent to this email. Other users send neither.
     const { data, status } = await axiosV6({
       data: JSON.stringify({
         email: payload.email,
         password: payload.password,
+        shareToken: payload.shareToken,
+        signInviteToken: payload.signInviteToken,
       }),
       headers: {
         'X-Tenant-Id': payload.tenantId,

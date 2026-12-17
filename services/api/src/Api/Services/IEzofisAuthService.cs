@@ -14,6 +14,8 @@ public interface IEzofisAuthService
     Task<bool?> VerifyOwnPasswordAsync(Guid userId, Guid tenantId, string password, CancellationToken cancellationToken = default) =>
         Task.FromResult<bool?>(false);
 
+    /// <param name="shareToken">A share link's token. An external user (share / sign-request guest) can sign in here only with the token of a link sent to their own email.</param>
+    /// <param name="signInviteToken">A sign-request invite's token, used the same way.</param>
     Task<LoginResult> LoginAsync(
         string email,
         string password,
@@ -21,7 +23,9 @@ public interface IEzofisAuthService
         string? loggedFrom = null,
         string? ipAddress = null,
         string? userAgent = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? shareToken = null,
+        string? signInviteToken = null);
 
     /// <summary>Complete login after 2FA. Verifies authenticator TOTP or email OTP and returns JWT.</summary>
     Task<LoginResult> CompleteTwoFactorAsync(string tempToken, string code, CancellationToken cancellationToken = default);

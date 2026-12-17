@@ -510,7 +510,7 @@ public class PlaygroundApiKeyMiddlewareTests
             return Task.FromResult(new LoginSuccess(Guid.NewGuid(), "token-for-" + email, "Bearer", 3600));
         }
 
-        public Task<LoginResult> LoginAsync(string email, string password, Guid tenantId, string? loggedFrom = null, string? ipAddress = null, string? userAgent = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<LoginResult> LoginAsync(string email, string password, Guid tenantId, string? loggedFrom = null, string? ipAddress = null, string? userAgent = null, CancellationToken cancellationToken = default, string? shareToken = null, string? signInviteToken = null) => throw new NotSupportedException();
         public Task<LoginResult> CompleteTwoFactorAsync(string tempToken, string code, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<LoginResult> SocialLoginAsync(string email, string provider, Guid tenantId, SocialProof? proof, CancellationToken cancellationToken = default, string? loggedFrom = null) => throw new NotSupportedException();
         public Task<LoginSuccess> RefreshAsync(string refreshToken, Guid tenantId, string? ipAddress = null, string? userAgent = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();

@@ -182,6 +182,7 @@ const SignRequestSignInForm = ({
     const loginResult = await ezofisLogin({
       email,
       password,
+      signInviteToken: inviteToken,
       tenantId: String(tenantId || ''),
     })
     if (loginResult.error) {

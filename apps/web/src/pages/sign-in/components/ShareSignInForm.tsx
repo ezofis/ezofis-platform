@@ -142,6 +142,7 @@ const ShareSignInForm = ({ email, shareToken }: Props) => {
     const { data: loginData, error: apiError } = await authApiV6.login({
       email,
       password,
+      shareToken,
       tenantId: shareCtx.sourceTenantId,
     })
 
