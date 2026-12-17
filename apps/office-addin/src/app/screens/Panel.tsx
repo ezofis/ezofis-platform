@@ -46,9 +46,11 @@ interface HeaderProps<T extends string> {
   highlight?: T
   /** The Home button before the title (opens Ask AI). Office draws the EZOFIS logo in its own bar above the panel. */
   onHome?: () => void
+  /** The organisation signed in to, under the title; with `onOpen` it opens the organisation switcher. */
+  organisation?: { name: string; onOpen?: () => void }
 }
 
-export function PanelHeader<T extends string>({ tabs, tab, onTab, highlight, onHome }: HeaderProps<T>) {
+export function PanelHeader<T extends string>({ tabs, tab, onTab, highlight, onHome, organisation }: HeaderProps<T>) {
   const current = tabs.find((t) => t.id === tab)
   const title = current?.title ?? 'EZOFIS'
   return (
@@ -58,7 +60,20 @@ export function PanelHeader<T extends string>({ tabs, tab, onTab, highlight, onH
           <Icon name="home" size={20} stroke={1.9} />
         </button>
       )}
-      <span className="ptitle">{title}</span>
+      <span className="ptitles">
+        <span className="ptitle">{title}</span>
+        {organisation?.name &&
+          (organisation.onOpen ? (
+            <button className="porg" onClick={organisation.onOpen} aria-label={`Organisation: ${organisation.name}. Switch organisation`} title="Switch organisation">
+              <span className="ellipsis">{organisation.name}</span>
+              <Icon name="chev" size={12} stroke={2} />
+            </button>
+          ) : (
+            <span className="porg" title={organisation.name}>
+              <span className="ellipsis">{organisation.name}</span>
+            </span>
+          ))}
+      </span>
       {tabs.map((t) => (
         <button key={t.id} className={t.id === highlight ? 'ptab coach' : 'ptab'} aria-label={t.label} title={t.label} aria-pressed={tab === t.id} onClick={() => onTab(t.id)}>
           <Icon name={t.icon} size={20} stroke={1.9} />

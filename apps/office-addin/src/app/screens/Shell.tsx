@@ -1,10 +1,12 @@
 import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 
-import type { Session } from '../auth/session'
+import { hasSeveralOrganisations, type Session } from '../auth/session'
 import { AskScreen, type AskSource } from './AskScreen'
 import { Find, type OfficeAction } from './Find'
+import { OrganisationSheet } from './OrganisationSheet'
 import { PanelHeader, Toast, firstNameOf, startTab as startPanelTab, userName, useToast, type PanelTab } from './Panel'
 import { SaveScreen, type SaveSource } from './SaveScreen'
+import type { OrganisationControl } from './SilentGate'
 import { Tour, tourPending, type TourStep } from './Tour'
 import { LinkWorkflowSheet, StartWorkflowSheet, type OpenWorkflow, type WorkflowTarget } from './WorkflowSheets'
 
@@ -68,10 +70,14 @@ function noEffects() {}
 interface Props {
   config: ShellConfig
   session: Session
+  /** Switching organisation (an account in several). Absent: the organisation name is only shown. */
+  organisation?: OrganisationControl
 }
 
-export function Shell({ config, session }: Props) {
+export function Shell({ config, session, organisation }: Props) {
   const [tab, setTab] = useState<ShellTab>(() => shellStartTab(config, window.location.search))
+  const [orgSheet, setOrgSheet] = useState(false)
+  const canSwitch = !!organisation && hasSeveralOrganisations(session)
   const [toast, showToast] = useToast()
   const [tour, setTour] = useState(() => tourPending())
   const [coach, setCoach] = useState<ShellTab | undefined>(undefined)
@@ -103,6 +109,7 @@ export function Shell({ config, session }: Props) {
         name={name}
         highlight={tour ? coach : undefined}
         onHome={() => setTab('ai')}
+        organisation={{ name: session.tenantName, onOpen: canSwitch ? () => setOrgSheet(true) : undefined }}
       />
 
       {/* Tabs stay mounted, so a conversation, a search or a half-filled form survives switching tabs. */}
@@ -115,6 +122,10 @@ export function Shell({ config, session }: Props) {
       <div className="tabwrap" hidden={tab !== 'save'}>
         <SaveScreen source={config.save} active={tab === 'save'} session={session} onToast={showToast} onLeave={() => setTab('ai')} onWorkflow={openWorkflow} />
       </div>
+
+      {orgSheet && canSwitch && (
+        <OrganisationSheet tenants={session.tenants!} currentId={session.tenantId} onSwitch={organisation!.switchTo} onClose={() => setOrgSheet(false)} />
+      )}
 
       {workflowSheet?.kind === 'start' && (
         <StartWorkflowSheet target={workflowSheet.target} onClose={() => setWorkflowSheet(null)} onToast={showToast} onDone={(summary) => workflowSheet.onDone?.(summary)} />

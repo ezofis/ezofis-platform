@@ -61,7 +61,7 @@ describe('Word panel', () => {
 
   it('shows Find with the search box on the Find tab', async () => {
     open('?tab=find')
-    expect(await screen.findByText("You don't have access to any repositories yet.")).toBeTruthy()
+    expect(await screen.findByText("You don't have access to any repositories in Test Org. Ask your EZOFIS administrator.")).toBeTruthy()
   })
 
   it('has no account sheet, avatar or sign-out: Word signs in with the Microsoft account only, like Outlook', () => {

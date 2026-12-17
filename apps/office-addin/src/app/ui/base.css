@@ -129,10 +129,52 @@ p {
 }
 
 .ptitle {
-  flex: 1;
   font-size: 15px;
   font-weight: 600;
+  line-height: 1.25;
   white-space: nowrap;
+}
+
+/* The title with the organisation under it. */
+.ptitles {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.porg {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mut);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.3;
+  text-align: left;
+}
+
+button.porg {
+  cursor: pointer;
+}
+
+button.porg:hover {
+  color: var(--v);
+}
+
+.porg .ellipsis {
+  min-width: 0;
+}
+
+.porg svg {
+  flex: none;
+  transform: rotate(90deg);
 }
 
 .ptab {

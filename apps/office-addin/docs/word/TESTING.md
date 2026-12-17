@@ -73,6 +73,8 @@ Mark each row Pass / Fail. For a failure note what you saw, a screenshot and the
 | 38 | Errors | Open a document from EZOFIS, delete that file in EZOFIS, then Save tab | "…could not be found. It will be saved as a new document." |
 | 39 | Errors | Find with a search that matches nothing | "No documents match." |
 | 40 | Both add-ins | Sign in to Outlook and Word with different organisations | Each panel shows its own organisation; Word's Save never offers a version of a file from the other organisation |
+| 41 | Organisation | Look under the panel title; with an account in several organisations tap the name → choose another → **Switch** | As in Outlook: the name shows under the title; the switcher appears only for several organisations; after switching the panel starts again in that organisation |
+| 42 | Save | In an organisation where you have no repository, open the Save tab | The message names the organisation; no green "ready" banner; Save is off; **Choose a folder** says no repositories are available |
 
 ## Outlook must still work
 

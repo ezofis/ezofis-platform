@@ -1,16 +1,23 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { onSessionEnded } from '../api/client'
+import { authApi } from '../api/auth'
 import { loadSession, saveSession, type Session } from '../auth/session'
 import { SilentSignInError, signInSilently } from '../auth/silent'
 import { Icon } from '../ui/icons'
 import { SlowHint } from '../ui/States'
 import { logIssue, logStep } from '../log'
 
+/** What the panel can do about the organisation it is signed in to. */
+export interface OrganisationControl {
+  /** Signs in to another organisation of the same account; the panel then starts again in it. Throws a SilentSignInError. */
+  switchTo: (tenantId: string) => Promise<void>
+}
+
 interface Props {
   /** The Office user's email: which account Microsoft should sign in. */
   officeEmail: () => string
-  children: (session: Session) => ReactNode
+  children: (session: Session, organisation: OrganisationControl) => ReactNode
 }
 
 type State = { kind: 'working' } | { kind: 'ready'; session: Session } | { kind: 'failed'; message: string }
@@ -26,6 +33,8 @@ export function SilentGate({ officeEmail, children }: Props) {
     return saved ? { kind: 'ready', session: saved } : { kind: 'working' }
   })
   const running = useRef(false)
+  /** Bumped on every organisation switch: the panel remounts, so nothing of the old organisation stays on screen. */
+  const [epoch, setEpoch] = useState(0)
 
   const run = useCallback(
     async (interactive: boolean) => {
@@ -46,6 +55,45 @@ export function SilentGate({ officeEmail, children }: Props) {
     [officeEmail],
   )
 
+  const switchTo = useCallback(
+    async (tenantId: string) => {
+      if (running.current) return
+      running.current = true
+      try {
+        // From a tap: Microsoft may open its consent window if it needs to. A failure leaves the current organisation as it is.
+        const session = await signInSilently(true, { officeEmail }, { tenantId })
+        saveSession(session)
+        logStep('Sign-in', `Switched to ${session.tenantName}`)
+        setEpoch((n) => n + 1)
+        setState({ kind: 'ready', session })
+      } finally {
+        running.current = false
+      }
+    },
+    [officeEmail],
+  )
+
+  // A session saved before the organisation list was kept: look the list up once (free, no sign-in) so the switcher can show.
+  const needsList = state.kind === 'ready' && !state.session.tenants
+  useEffect(() => {
+    if (state.kind !== 'ready' || state.session.tenants) return
+    const current = state.session
+    let live = true
+    authApi.lookupTenants(current.email).then(
+      ({ tenants }) => {
+        if (!live || !tenants.length) return
+        const next = { ...current, tenants: tenants.map((t) => ({ tenantId: t.tenantId, name: t.name })) }
+        saveSession(next)
+        setState((cur) => (cur.kind === 'ready' && cur.session.tenantId === current.tenantId ? { kind: 'ready', session: next } : cur))
+      },
+      (e: unknown) => logIssue('Sign-in', 'Could not look up your organisations for the switcher', e),
+    )
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsList])
+
   useEffect(() => {
     if (state.kind === 'working') void run(false)
     // Only on first open: later runs come from Retry or an expired session.
@@ -62,7 +110,7 @@ export function SilentGate({ officeEmail, children }: Props) {
     [run],
   )
 
-  if (state.kind === 'ready') return <>{children(state.session)}</>
+  if (state.kind === 'ready') return <Fragment key={`${state.session.tenantId}:${epoch}`}>{children(state.session, { switchTo })}</Fragment>
 
   return (
     <main className="gate" aria-live="polite">

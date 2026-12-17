@@ -106,3 +106,44 @@ describe('silent sign-in (Outlook)', () => {
     })
   })
 })
+
+describe('silent sign-in: organisations', () => {
+  beforeEach(() => {
+    setHost('outlook')
+    window.localStorage.clear()
+  })
+
+  it('returns the account\'s organisations in the session, for the switcher', async () => {
+    const session = await signInSilently(false, deps())
+    expect(session.tenants).toEqual([
+      { tenantId: 't1', name: 'Contoso (test)' },
+      { tenantId: 't2', name: 'Northwind (test)' },
+    ])
+  })
+
+  it('asked for one organisation (the switcher), tries only that one and remembers it', async () => {
+    const d = deps()
+    const session = await signInSilently(true, d, { tenantId: 't2' })
+    expect(session).toMatchObject({ tenantId: 't2', tenantName: 'Northwind (test)' })
+    expect(d.api!.microsoftLogin).toHaveBeenCalledTimes(1)
+    expect(d.api!.microsoftLogin).toHaveBeenCalledWith('t2', 'priya@example.com', 'id.token')
+    expect(session.tenants).toHaveLength(2)
+    expect(window.localStorage.getItem('ezofis.outlook.tenant')).toBe('t2')
+  })
+
+  it('does not fall back to another organisation when the one asked for refuses: it says so naming it', async () => {
+    const d = deps({
+      api: {
+        lookupTenants: vi.fn().mockResolvedValue({ tenants, requiresOrgSelection: true }),
+        microsoftLogin: vi.fn().mockRejectedValue(new ApiError('refused', 401)),
+      },
+    })
+    await expect(signInSilently(true, d, { tenantId: 't2' })).rejects.toThrow(/Northwind \(test\) doesn't accept Microsoft sign-in for priya@example.com/)
+    expect(d.api!.microsoftLogin).toHaveBeenCalledTimes(1)
+    expect(window.localStorage.getItem('ezofis.outlook.tenant')).toBeNull()
+  })
+
+  it('says the account is not in the organisation when it is not in the list any more', async () => {
+    await expect(signInSilently(true, deps(), { tenantId: 'gone' })).rejects.toThrow("Your account isn't part of that organisation any more.")
+  })
+})

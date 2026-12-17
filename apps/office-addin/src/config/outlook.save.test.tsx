@@ -28,6 +28,7 @@ const m = vi.hoisted(() => ({
   attachments: [] as { id: string; name: string; size: number; contentType: string }[],
   failOn: '' as string,
   fields: [] as unknown[],
+  repos: [] as unknown[],
   ocr: vi.fn(),
   versions: null as null | ((itemId: string) => unknown[]),
 }))
@@ -49,7 +50,7 @@ vi.mock('../app/office/mailbox', async (orig) => ({
 }))
 vi.mock('../app/api/repositories', async (orig) => ({
   ...(await orig<typeof import('../app/api/repositories')>()),
-  listRepositories: () => Promise.resolve([{ id: 'r1', name: 'Accounts Payable', description: null, fileCount: 3 }]),
+  listRepositories: () => Promise.resolve(m.repos),
   getRepository: () => Promise.resolve({ id: 'r1', name: 'Accounts Payable', fields: m.fields }),
   getBrowseStructure: () => Promise.resolve({ folderFields: [{ level: 1, name: 'Document Type', sqlColumnName: 'DocumentType' }], pathId: 'p', order: ['DocumentType'] }),
 }))
@@ -129,6 +130,7 @@ describe('Outlook Archive', () => {
     m.attachments = []
     m.failOn = ''
     m.fields = fields
+    m.repos = [{ id: 'r1', name: 'Accounts Payable', description: null, fileCount: 3 }]
     m.ocr.mockReset().mockResolvedValue({})
     leave.mockReset()
     m.versions = null
@@ -158,6 +160,15 @@ describe('Outlook Archive', () => {
     expect((await screen.findAllByText('Extracting fields…')).length).toBeGreaterThan(0)
     act(() => finish({ Supplier: 'Northwind' }))
     await waitFor(() => expect((screen.getByLabelText(/Supplier/) as HTMLInputElement).value).toBe('Northwind'))
+  })
+
+  it('with no repository in the organisation: says so naming it, shows no green "ready" banner and cannot upload', async () => {
+    m.repos = []
+    open()
+    expect(await screen.findByText("You don't have access to any repositories in Test Org. Ask your EZOFIS administrator.")).toBeTruthy()
+    expect(screen.queryByText(/All required fields are filled/)).toBeNull()
+    for (const b of screen.getAllByText('Upload')) expect((b.closest('button') as HTMLButtonElement).disabled).toBe(true)
+    expect(m.upload).not.toHaveBeenCalled()
   })
 
   it('closing the picker leaves a Choose folder button', async () => {
