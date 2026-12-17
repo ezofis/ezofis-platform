@@ -24,6 +24,7 @@ import customerDocumentsHtml from './components/Customer Documents.html?raw'
 import DashboardApiBuilder, {
   type SavedHtmlHeaderActions,
 } from './components/DashboardApiBuilder'
+import McpAskStrip from './components/McpAskStrip'
 import useDashboardStore from './stores/useDashboardStore'
 import AccountsPayable from './workflows/accounts-payable/AccountsPayable'
 import setupStore from './workflows/accounts-payable/stores/useSetupStore'
@@ -504,6 +505,7 @@ const DashboardPage = () => {
                   {isApSetUpCompleted && !isSetupStarted && (
                     <AnimateSlideUp delay={0.1}>
                       <DashboardCharts workflowId={activeWorkflowId} />
+                      <McpAskStrip />
                     </AnimateSlideUp>
                   )}
                   <AccountsPayable />
