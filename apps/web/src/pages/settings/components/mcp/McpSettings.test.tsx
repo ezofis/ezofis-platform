@@ -127,7 +127,7 @@ describe('mcpModel', () => {
 })
 
 describe('McpSettings', () => {
-  it("uses this site's address in the setup command when sign-in is on", async () => {
+  it('leads with signing in, with no key, when sign-in is on, and keeps the key as the second way', async () => {
     const url = 'https://mcp-test.example.com/mcp'
     vi.stubGlobal(
       'fetch',
@@ -138,9 +138,42 @@ describe('McpSettings', () => {
     )
     renderPage(false)
     expect(await screen.findByTestId('mcp-connect-flow')).toBeTruthy()
+    const signIn = await screen.findByTestId('mcp-signin-snippet')
+    expect(signIn.textContent).toBe(
+      `claude mcp add --transport http ezofis ${url}`,
+    )
+    expect(signIn.textContent).not.toMatch(/Authorization|EZOFIS_MCP_KEY/)
+    expect(screen.queryByTestId('mcp-snippet')).toBeNull()
+
+    // The key way is one click away and still uses this site's address.
+    fireEvent.click(screen.getByText('Use a key instead'))
     await waitFor(() =>
       expect(screen.getByTestId('mcp-snippet').textContent).toContain(url),
     )
+    expect(screen.getByTestId('mcp-snippet').textContent).toContain(
+      'EZOFIS_MCP_KEY',
+    )
+    expect(screen.queryByTestId('mcp-signin-snippet')).toBeNull()
+  })
+
+  it('keeps Codex on a key where sign-in is on, as it has no browser sign-in here', async () => {
+    const url = 'https://mcp-test.example.com/mcp'
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ protected_resources: [url] }),
+      }),
+    )
+    renderPage(false)
+    expect(await screen.findByTestId('mcp-signin-snippet')).toBeTruthy()
+    fireEvent.click(screen.getByText('Codex'))
+    await waitFor(() =>
+      expect(screen.getByTestId('mcp-snippet').textContent).toContain(
+        'config.toml',
+      ),
+    )
+    expect(screen.queryByTestId('mcp-signin-snippet')).toBeNull()
   })
 
   it('shows the three assistants and sets up the one picked', async () => {
