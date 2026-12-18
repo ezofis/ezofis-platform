@@ -142,6 +142,16 @@ def open_client(
     return OpenAI(api_key=api_key, timeout=timeout, max_retries=max_retries), deploy
 
 
+def chat_extra_kwargs(model: str) -> dict[str, Any]:
+    """Extra keyword arguments for ``client.chat.completions.create`` that a model needs on every call.
+
+    Qwen 3.5 thinks by default (long, slow answers); it gets thinking off, as LLMAdapter does. Other models get nothing."""
+    from app.llm.private_models import default_extra_body
+
+    extra = default_extra_body(model)
+    return {"extra_body": extra} if extra else {}
+
+
 def prefers_json_mode(model: str) -> bool:
     return "qwen" in (model or "").lower()
 
