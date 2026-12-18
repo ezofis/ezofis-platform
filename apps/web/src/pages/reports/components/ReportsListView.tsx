@@ -7,6 +7,7 @@ import ConfirmDialog from '@/components/base/ConfirmDialog'
 import useDataTable from '@/components/base/data-table/hooks/useDataTable'
 import useDataTableState from '@/components/base/data-table/hooks/useDataTableState'
 import Icon from '@/components/base/icon/Icon'
+import { DEFAULT_PAGE_SIZE } from '@/components/base/pagination/constants'
 import showToast from '@/components/base/toast/showToast'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import CustomFilter from '@/components/common/CustomFilter'
@@ -71,7 +72,7 @@ const ReportsListView = ({
   const [ownershipFilter, setOwnershipFilter] = useState<OwnershipScope>('')
   const [statusFilter, setStatusFilter] = useState<ReportStatus | ''>('')
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [deletingReport, setDeletingReport] = useState<Report | null>(null)
 
   const { searchState, ...restState } = useDataTableState({

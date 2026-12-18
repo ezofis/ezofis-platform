@@ -499,7 +499,7 @@ export default function TableEntriesGrid({
         target={
           <button
             aria-label={t`Column type: ${i18n._(columnTypeLabel(type))}`}
-            className='flex size-7 items-center justify-center rounded-md text-primary-11 transition-colors hover:bg-primary-3 disabled:pointer-events-none'
+            className='flex size-6 items-center justify-center rounded-md text-primary-11 transition-colors hover:bg-primary-3 disabled:pointer-events-none'
             disabled={disabled}
             title={i18n._(columnTypeLabel(type))}
             type='button'
@@ -566,7 +566,7 @@ export default function TableEntriesGrid({
             <tr>
               {hasRowActions ? (
                 <th className={cn(headClass, 'left-0 z-[300] w-px')}>
-                  <div className='relative flex h-11 w-11 items-center justify-center'>
+                  <div className='relative flex h-11 w-12 items-center justify-center'>
                     {canDelete && rows.length ? (
                       <InputCheckbox
                         aria-label={t`Select all entries`}
@@ -650,7 +650,7 @@ export default function TableEntriesGrid({
                     key={column.key}
                     style={{ zIndex: 100 + slots.length - index }}
                   >
-                    <div className='relative flex h-11 min-w-52 items-center gap-1 px-2'>
+                    <div className='relative flex h-11 min-w-52 items-center gap-0.5 pr-2 pl-2.5'>
                       {typeMenu(
                         column.type,
                         (type) => {
@@ -689,7 +689,7 @@ export default function TableEntriesGrid({
                           variant='ghost'
                           className={cn(
                             'shrink-0',
-                            isLastColumn(index) ? 'mr-5' : 'mr-1',
+                            isLastColumn(index) ? 'mr-5' : 'mr-0.5',
                           )}
                           onClick={() => setRemoving(column)}
                         />
@@ -764,7 +764,7 @@ export default function TableEntriesGrid({
                       >
                         <div
                           className={cn(
-                            'relative flex w-11 items-center justify-center',
+                            'relative flex w-12 items-center justify-center',
                             height,
                           )}
                         >
@@ -794,7 +794,7 @@ export default function TableEntriesGrid({
                           {canAdd && !isNew
                             ? plus(
                                 t`Add a row here`,
-                                '-bottom-2.5 left-3 group-hover/row:opacity-100',
+                                '-bottom-2.5 left-3.5 group-hover/row:opacity-100',
                                 () => addRow(id),
                               )
                             : null}

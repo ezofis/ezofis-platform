@@ -229,9 +229,27 @@ public sealed class DataTablesController : ControllerBase
         [FromQuery] string? search = null,
         [FromQuery] string? sortBy = null,
         [FromQuery] bool sortDesc = false,
+        [FromQuery] string? filters = null,
         CancellationToken cancellationToken = default) =>
         Run(async () => OkOrNotFound(await _tables.ListRowsAsync(
-            RequireTenantId(), Caller(), id, new DataTableRowQuery(page, pageSize, search, sortBy, sortDesc), cancellationToken)));
+            RequireTenantId(), Caller(), id,
+            new DataTableRowQuery(page, pageSize, search, sortBy, sortDesc, ParseFilters(filters)), cancellationToken)));
+
+    /// <summary>The <c>filters</c> query value: a JSON list such as <c>[{"key":"supplier","contains":"ever"}]</c>.</summary>
+    private static IReadOnlyList<DataTableColumnFilter>? ParseFilters(string? filters)
+    {
+        if (string.IsNullOrWhiteSpace(filters))
+            return null;
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<List<DataTableColumnFilter>>(
+                filters, new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            throw new ArgumentException("The filters are not valid.");
+        }
+    }
 
     [HttpPost("{id:guid}/rows")]
     [ProducesResponseType(typeof(DataTableRowDto), StatusCodes.Status200OK)]

@@ -191,13 +191,13 @@ export default function HelpHint({
             // Using the card (playing the video) keeps it open.
             onPointerDown={() => setPinned(true)}
           >
-            <div className='flex items-center gap-3 bg-primary-3 px-4 py-1.5'>
-              <p className='min-w-0 flex-1 text-14 leading-snug font-semibold text-gray-13'>
+            <div className='flex items-center gap-1 bg-primary-3 py-1.5 pr-2 pl-4'>
+              <p className='mr-2 min-w-0 flex-1 text-14 leading-snug font-semibold text-gray-13'>
                 {title}
               </p>
               <button
                 aria-label={t`Play information video`}
-                className='inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-primary-6 bg-surface text-primary-11 transition-colors hover:bg-primary-2 active:bg-primary-4'
+                className='inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-gray-11 transition-colors hover:bg-primary-4 hover:text-gray-13 active:scale-95'
                 type='button'
                 onClick={playFullScreen}
               >
@@ -212,7 +212,7 @@ export default function HelpHint({
                 <Icon className='size-4' name='lucide:x' />
               </button>
             </div>
-            <div className='flex flex-col gap-4 px-5 py-5'>
+            <div className='flex flex-col gap-3 px-4 py-3.5'>
               <TypedText
                 className='text-13 leading-6 text-gray-11'
                 text={description}

@@ -170,6 +170,16 @@ export default function TableInnerColumns({
               )}
             </div>
           ))}
+          {locked || inner.length < 4 ? null : (
+            <button
+              className='flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-primary-5 py-1.5 text-12 font-medium text-primary-11 transition-colors hover:bg-primary-3 focus-visible:bg-primary-3 focus-visible:outline-none active:bg-primary-4'
+              type='button'
+              onClick={() => onChange([...inner, innerColumn()])}
+            >
+              <Icon className='size-3.5' name='lucide:plus' />
+              {t`Add column to ${parentLabel}`}
+            </button>
+          )}
         </div>
       ) : (
         <p className='text-12 text-gray-11'>

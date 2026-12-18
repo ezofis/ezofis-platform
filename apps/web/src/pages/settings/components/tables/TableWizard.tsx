@@ -31,6 +31,7 @@ import SortableItem from '@/components/base/sortable/SortableItem'
 import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn } from '@/components/common/animations'
 import FileUpload from '@/components/common/file-upload/FIleUpload'
+import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
 import type { TableDraft } from './tableChat'
 import SettingsWizardLayout, {
@@ -257,7 +258,12 @@ export default function TableWizard({
         // Only an SLA table's fixed columns can be required.
         columns: keptColumns
           .filter((column) => column.label.trim())
-          .map((column) => ({ ...column, required: isSla && column.required })),
+          .map((column) => ({
+            ...column,
+            // A key column can't be left empty.
+            isKey: !synced && column.type !== 'TABLE' && Boolean(column.isKey),
+            required: (isSla && column.required) || Boolean(column.isKey),
+          })),
         description,
         name: name.trim(),
         // A table filled from an uploaded file keeps its rows by hand (no sync).
@@ -596,8 +602,8 @@ function ColumnsStep({
   const grid = pickFields
     ? 'md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]'
     : synced
-      ? 'md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.3fr)_minmax(0,1fr)_36px]'
-      : 'md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_36px]'
+      ? 'md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.3fr)_minmax(0,1fr)_68px]'
+      : 'md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_68px]'
   const isOn = (column: DataTableColumn) =>
     !column.sourceField || !excluded.has(column.sourceField)
   const selectedCount = columns.filter(isOn).length
@@ -842,7 +848,24 @@ function ColumnsStep({
                         }
                       />
                       {pickFields || locked ? null : (
-                        <>
+                        <div className='flex items-center gap-0.5'>
+                          {synced || column.type === 'TABLE' ? null : (
+                            <IconButton
+                              ariaLabel={t`Key column`}
+                              color={column.isKey ? 'primary' : 'gray'}
+                              icon='lucide:key-round'
+                              size='sm'
+                              variant={column.isKey ? 'subtle' : 'ghost'}
+                              tooltip={
+                                column.isKey
+                                  ? t`Key column: no two rows can share it. Import updates the row with the same key.`
+                                  : t`Make this a key column, so a row is never added twice`
+                              }
+                              onClick={() =>
+                                update(index, { isKey: !column.isKey })
+                              }
+                            />
+                          )}
                           <IconButton
                             ariaLabel={t`Remove column`}
                             color='red'
@@ -854,7 +877,7 @@ function ColumnsStep({
                               onChange(columns.filter((_, i) => i !== index))
                             }
                           />
-                        </>
+                        </div>
                       )}
                     </div>
                     {column.type === 'TABLE' && isOn(column) ? (
@@ -936,11 +959,22 @@ export function AccessStep({
     const taken = new Set(
       access.map((item) => `${item.principalType}:${item.principalId}`),
     )
-    const users = (usersQuery.data || []).map((user) => ({
-      description: user.email ? `${t`User`} · ${user.email}` : t`User`,
-      id: `USER:${user.id}`,
-      name: user.displayName || user.email,
-    }))
+    // The creator always has full access to manage the table, so they are not
+    // offered in the list.
+    const me = authUserStore.getState().session
+    const users = (usersQuery.data || [])
+      .filter(
+        (user) =>
+          !me ||
+          (String(user.id).toLowerCase() !== String(me.id).toLowerCase() &&
+            (!me.email ||
+              user.email?.toLowerCase() !== me.email.toLowerCase())),
+      )
+      .map((user) => ({
+        description: user.email ? `${t`User`} · ${user.email}` : t`User`,
+        id: `USER:${user.id}`,
+        name: user.displayName || user.email,
+      }))
     const groups = (groupsQuery.data || []).map((group) => ({
       description: t`Group`,
       id: `GROUP:${group.id || group.groupId}`,

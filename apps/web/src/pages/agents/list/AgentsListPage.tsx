@@ -18,6 +18,7 @@ import EmptyState from '@/components/base/EmptyState'
 import Icon from '@/components/base/icon/Icon'
 import Menu from '@/components/base/menu/Menu'
 import MenuItem from '@/components/base/menu/MenuItem'
+import { DEFAULT_PAGE_SIZE } from '@/components/base/pagination/constants'
 import Pagination from '@/components/base/pagination/Pagination'
 import Skeleton from '@/components/base/Skeleton'
 import Title from '@/components/base/Title'
@@ -49,7 +50,7 @@ const AgentsListPage = () => {
   const { can, isLoading: moduleLoading, visible } = useAgentsModule()
   const [activeFilters, setActiveFilters] = useState<Record<string, string>>({})
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
 
   const list = useQuery({
     enabled: visible,
