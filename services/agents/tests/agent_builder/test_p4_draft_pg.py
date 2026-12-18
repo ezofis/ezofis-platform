@@ -136,7 +136,7 @@ async def make_shared_table(pool):
     table_id = "33333333-3333-3333-3333-333333333333"
     await pool.execute(
         "CREATE SCHEMA IF NOT EXISTS workflow;"
-        "CREATE TABLE IF NOT EXISTS workflow.data_tables (id uuid PRIMARY KEY, tenant_id uuid, name text, columns_json jsonb, is_deleted boolean DEFAULT false);"
+        "CREATE TABLE IF NOT EXISTS workflow.data_tables (id uuid PRIMARY KEY, tenant_id uuid, name text, columns_json jsonb, source_type varchar(32) NOT NULL DEFAULT 'MANUAL', is_deleted boolean DEFAULT false);"
         "CREATE TABLE IF NOT EXISTS workflow.data_table_rows (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), table_id uuid, data jsonb, created_at_utc timestamptz DEFAULT now())")
     await pool.execute("DELETE FROM workflow.data_table_rows")
     await pool.execute("DELETE FROM workflow.data_tables")
