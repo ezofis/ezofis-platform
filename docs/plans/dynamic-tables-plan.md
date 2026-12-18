@@ -13,6 +13,10 @@ Status: plan agreed by Seth on 2026-12-10. Phase 1 is being built.
 A master an agent looks up with `find_record` (the PO master and the vendor master of AP Invoice) can also be a table. It is chosen per
 workflow, under "Master data" in the agent step, and saved as `table:<id>` in `recordSources`. Master forms keep working.
 
+The AP setup creates the PO master as a table when the tenant has the AP Invoice agent (otherwise, or when an earlier setup left a PO
+Master form, it uses the form). A PO Excel file keeps its order lines on a second sheet; the web joins the sheets before the import
+(`poMasterTable.ts`). A push from Sandbox to App takes the table along without its rows.
+
 ## What exists today
 
 - Settings > Tables (`workflow.data_tables`, `data_table_rows`, `data_table_access`; `DataTableService`) already has columns, per-user and per-role rights, and sync from file and business sources.

@@ -16,7 +16,7 @@ import ApColumnMapping from '@/pages/dashboard/workflows/accounts-payable/compon
 import requestStore from '@/pages/requests/stores/useRequestStore'
 import {
   apResultPoMasterFormId,
-  apResultUsesPoTable,
+  apResultPoTableId,
   isApResultAgentBlock,
 } from '@/pages/requests/utils/workflow.utils'
 import authUserStore from '@/stores/authUserStore'
@@ -97,8 +97,8 @@ export default function PoSetupFlowPage({ formId, onClose }: Props) {
   const agentBlock = workflowBlocks?.find(isApResultAgentBlock)
   const agentPoMasterId = apResultPoMasterFormId(agentBlock) || undefined
   // This page imports into a form. With the PO master in a table there is none: never fall back to the invoice form.
-  const usesPoTable = !formId && apResultUsesPoTable(agentBlock)
-  const masterFormId = usesPoTable
+  const poTableId = formId ? null : apResultPoTableId(agentBlock)
+  const masterFormId = poTableId
     ? undefined
     : formId ||
       (apAgentBlock?.settings?.apAgent?.formId ?? agentPoMasterId ?? wFormId)
@@ -834,7 +834,8 @@ export default function PoSetupFlowPage({ formId, onClose }: Props) {
     startPipeline(file)
   }
 
-  if (usesPoTable) return <PoMasterInTable onClose={onClose} />
+  if (poTableId)
+    return <PoMasterInTable tableId={poTableId} onClose={onClose} />
 
   return (
     <div className='animate-in fade-in flex h-full w-full flex-1 flex-col overflow-hidden bg-surface-muted font-inter text-gray-13 duration-300'>

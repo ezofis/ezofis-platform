@@ -363,16 +363,16 @@ const apResultPoMaster = (block: unknown): string => {
 /**
  * The PO master form id of an AP Invoice agent step (its "Master data"
  * setting), or '' when the block is not one, has none chosen, or keeps its PO
- * master in a table (see apResultUsesPoTable).
+ * master in a table (see apResultPoTableId).
  */
 export const apResultPoMasterFormId = (block: unknown): string => {
   const source = apResultPoMaster(block)
   return sourceTableId(source) === null ? source : ''
 }
 
-/** Whether an AP Invoice agent step keeps its PO master in a table of Settings > Tables. */
-export const apResultUsesPoTable = (block: unknown): boolean =>
-  sourceTableId(apResultPoMaster(block)) !== null
+/** The table (Settings > Tables) an AP Invoice agent step keeps its PO master in, or null. */
+export const apResultPoTableId = (block: unknown): null | string =>
+  sourceTableId(apResultPoMaster(block))
 
 /**
  * An Accounts Payable workflow is one built with the "Intelligent AP Agent"

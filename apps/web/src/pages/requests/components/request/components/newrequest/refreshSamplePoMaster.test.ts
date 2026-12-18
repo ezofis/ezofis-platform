@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import formApi from '@/api/form/form'
-import { refreshSamplePoMasterDate } from './refreshSamplePoMaster'
+import {
+  checkPoMasterEmpty,
+  refreshSamplePoMasterDate,
+} from './refreshSamplePoMaster'
 
 vi.mock('@/api/form/form', () => ({
   default: {
@@ -57,6 +60,24 @@ const setEntries = (entries: unknown[]) => {
   api.getFormEntries.mockResolvedValue({ data: { entries } })
 }
 
+const tables = vi.hoisted(() => ({
+  listDataTableRows: vi.fn(),
+  updateDataTableRow: vi.fn(),
+  getDataTable: vi.fn(() =>
+    Promise.resolve({
+      columns: [
+        { key: 'po_number', label: 'PO Number' },
+        { key: 'supplier', label: 'Supplier' },
+        { key: 'po_date', label: 'PO Date' },
+        { key: 'amount', label: 'PO Amount' },
+        { key: 'lines', label: 'PO Line Item' },
+      ],
+      rowCount: 0,
+    }),
+  ),
+}))
+vi.mock('@/api/v6/dataTables', () => tables)
+
 describe('refreshSamplePoMasterDate', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -106,15 +127,47 @@ describe('refreshSamplePoMasterDate', () => {
     })
   })
 
-  it('leaves every form alone when the PO master is a table', async () => {
+  it('sets the date of the one matching row when the PO master is a table, and leaves forms alone', async () => {
     setEntries([entry()])
-    expect(
-      await refreshSamplePoMasterDate(
-        apInvoiceWorkflow('table:t-1'),
-        'inv-1.pdf',
-      ),
-    ).toBe(false)
+    const values = {
+      amount: '5203.65',
+      lines: [{ line: '1' }],
+      po_date: '2026-06-01',
+      po_number: 'PO-60001',
+      supplier: 'APEX INDUSTRIAL COMPONENTS LTD',
+    }
+    tables.listDataTableRows.mockResolvedValue({
+      items: [
+        { id: 'r-1', values },
+        { id: 'r-2', values: { ...values, po_number: 'PO-600011' } },
+      ],
+    })
+    const run = () =>
+      refreshSamplePoMasterDate(apInvoiceWorkflow('table:t-1'), 'inv-1.pdf')
+    expect(await run()).toBe(true)
+    expect(tables.updateDataTableRow).toHaveBeenCalledWith('t-1', 'r-1', {
+      ...values,
+      po_date: '2026-10-16',
+    })
     expect(api.saveFormEntry).not.toHaveBeenCalled()
+
+    // Two rows for the same PO: nothing is changed.
+    tables.updateDataTableRow.mockClear()
+    tables.listDataTableRows.mockResolvedValue({
+      items: [
+        { id: 'r-1', values },
+        { id: 'r-2', values },
+      ],
+    })
+    expect(await run()).toBe(false)
+    expect(tables.updateDataTableRow).not.toHaveBeenCalled()
+  })
+
+  it('tells whether the PO table is empty', async () => {
+    expect(await checkPoMasterEmpty(apInvoiceWorkflow('table:t-1'))).toEqual({
+      isEmpty: true,
+      tableId: 't-1',
+    })
   })
 
   it('falls back to the "PO Master" form when the AP Invoice step has none chosen', async () => {
