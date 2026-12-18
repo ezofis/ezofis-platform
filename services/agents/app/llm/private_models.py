@@ -49,6 +49,22 @@ def resolve(item: dict[str, Any], settings: Any) -> Optional[dict[str, Any]]:
     return candidate
 
 
+# Qwen 3.5 servers think by default: hundreds of hidden tokens before every answer, slow enough to hit the request
+# timeout and big enough to fill a 4k context. Our calls never want that.
+QWEN35_THINKING_OFF: dict[str, Any] = {"chat_template_kwargs": {"enable_thinking": False}}
+
+
+def default_extra_body(model: str) -> Optional[dict[str, Any]]:
+    """Extra request settings for a model that has none of its own (e.g. a Catalog model at 127.0.0.1:9001/v1).
+
+    Today only Qwen 3.5 (any size, with or without the "openai/" prefix): thinking off, as private_models.json does
+    for the same boxes when Burgr picks them."""
+    name = (model or "").strip().lower().rsplit("/", 1)[-1]
+    if name.startswith("qwen3.5"):
+        return {"chat_template_kwargs": dict(QWEN35_THINKING_OFF["chat_template_kwargs"])}  # a copy per call
+    return None
+
+
 def _tenants(value: str) -> set[str]:
     return {t.strip().lower() for t in (value or "").replace(";", ",").split(",") if t.strip()}
 

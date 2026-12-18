@@ -362,8 +362,15 @@ class LLMAdapter:
         elif max_completion_tokens:
             kwargs["max_tokens"] = max_completion_tokens
         # Settings a model box needs on every call (for example thinking off for Qwen3.5), from private_models.json.
+        # A model without its own (a Catalog model such as http://127.0.0.1:9001/v1) gets the default for its family.
         if isinstance(candidate.get("extra_body"), dict):
             kwargs["extra_body"] = candidate["extra_body"]
+        else:
+            from app.llm.private_models import default_extra_body
+
+            default = default_extra_body(model)
+            if default:
+                kwargs["extra_body"] = default
         if logprobs:
             kwargs["logprobs"] = True
 
