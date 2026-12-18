@@ -54186,6 +54186,13 @@
             },
             "nullable": true
           },
+          "forms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataTableUsedByFormDto"
+            },
+            "nullable": true
+          },
           "inUse": {
             "type": "boolean",
             "readOnly": true
@@ -54214,6 +54221,20 @@
           },
           "writes": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DataTableUsedByFormDto": {
+        "type": "object",
+        "properties": {
+          "formId": {
+            "type": "string",
+            "nullable": true
+          },
+          "formName": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
