@@ -107,7 +107,7 @@ it('saves a row changed in place', async () => {
 
 it('adds an empty last row with the cursor in it, and saves it once complete', async () => {
   await start()
-  fireEvent.click(screen.getByText('Add entry'))
+  fireEvent.click(screen.getByLabelText('Add entry'))
   await waitFor(() =>
     expect(document.activeElement?.getAttribute('data-cell')).toBe('code'),
   )
@@ -133,7 +133,7 @@ it('adds an empty last row with the cursor in it, and saves it once complete', a
 
 it('drops a new row nothing was typed in', async () => {
   await start()
-  fireEvent.click(screen.getByText('Add entry'))
+  fireEvent.click(screen.getByLabelText('Add entry'))
   await waitFor(() => expect(screen.getAllByLabelText('Code').length).toBe(2))
   fireEvent.blur(screen.getAllByLabelText('Code')[1])
   await waitFor(() => expect(screen.getAllByLabelText('Code').length).toBe(1))
@@ -187,7 +187,7 @@ it('only shows the rows to people who may only view them', async () => {
   expect(await screen.findByText('A')).toBeTruthy()
   for (const label of ['Add a column here', 'Remove column', 'Delete entry'])
     expect(screen.queryByLabelText(label)).toBeNull()
-  expect(screen.queryByText('Add entry')).toBeNull()
+  expect(screen.queryByLabelText('Add entry')).toBeNull()
 })
 
 it('keeps the columns of an SLA table, whose rows can be changed', async () => {
@@ -196,7 +196,7 @@ it('keeps the columns of an SLA table, whose rows can be changed', async () => {
     source: { syncIntervalMinutes: 0, type: 'SLA' },
   })
   await start()
-  expect(screen.getByText('Add entry')).toBeTruthy()
+  expect(screen.getByLabelText('Add entry')).toBeTruthy()
   expect(screen.getByLabelText('Delete entry')).toBeTruthy()
   for (const label of ['Add a column here', 'Remove column', 'Column name'])
     expect(screen.queryByLabelText(label)).toBeNull()
@@ -211,9 +211,9 @@ it('only syncs a connected table', async () => {
     <TableEntries tableId='t1' onBack={vi.fn()} onBackToSettings={vi.fn()} />,
   )
   expect(await screen.findByText('A')).toBeTruthy()
-  expect(screen.getByText('Sync now')).toBeTruthy()
+  expect(screen.getByLabelText('Sync now')).toBeTruthy()
   for (const text of ['Add entry', 'Import'])
-    expect(screen.queryByText(text)).toBeNull()
+    expect(screen.queryByLabelText(text)).toBeNull()
   for (const label of [
     'Add a column here',
     'Add a row here',

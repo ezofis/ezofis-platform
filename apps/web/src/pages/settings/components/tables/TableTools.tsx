@@ -12,6 +12,7 @@ export default function TableTools<TData>({
   isRefreshing,
   loadAllRows,
   refreshLabel,
+  simple = false,
   table,
   onHistory,
   onRefresh,
@@ -19,16 +20,35 @@ export default function TableTools<TData>({
   exportName: string
   isRefreshing: boolean
   refreshLabel: string
+  /** Only Refresh and Export (in that order): no Sort or Columns buttons. */
+  simple?: boolean
   table: TanstackTable<TData>
   loadAllRows?: () => Promise<unknown[]>
   onHistory?: () => void
   onRefresh: () => void
 }) {
   const { t } = useLingui()
+  const refreshButton = (
+    <IconButton
+      ariaLabel={t`Refresh`}
+      color='gray'
+      disabled={isRefreshing}
+      icon='lucide:refresh-cw'
+      iconClass={cn(isRefreshing && 'animate-spin')}
+      tooltip={refreshLabel}
+      variant='outline'
+      onClick={onRefresh}
+    />
+  )
   return (
     <div className='flex items-center gap-2'>
-      <TableSort table={table} iconOnly />
-      <TableColumns table={table} iconOnly />
+      {simple ? refreshButton : null}
+      {simple ? null : (
+        <>
+          <TableSort table={table} iconOnly />
+          <TableColumns table={table} iconOnly />
+        </>
+      )}
       <TableExport
         fileName={exportName}
         loadAllRows={loadAllRows as (() => Promise<TData[]>) | undefined}
@@ -45,16 +65,7 @@ export default function TableTools<TData>({
           onClick={onHistory}
         />
       ) : null}
-      <IconButton
-        ariaLabel={t`Refresh`}
-        color='gray'
-        disabled={isRefreshing}
-        icon='lucide:refresh-cw'
-        iconClass={cn(isRefreshing && 'animate-spin')}
-        tooltip={refreshLabel}
-        variant='outline'
-        onClick={onRefresh}
-      />
+      {simple ? null : refreshButton}
     </div>
   )
 }
