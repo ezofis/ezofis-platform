@@ -30,6 +30,7 @@ import {
   START_IN_SANDBOX_KEY,
   takePendingSetup,
 } from './startInSandbox'
+import SwitchingBar from './SwitchingBar'
 import useCanUpgrade from './useCanUpgrade'
 import useSandboxStore, { getRememberedEnv } from './useSandboxStore'
 import ViewOnlyHint from './ViewOnlyHint'
@@ -919,6 +920,7 @@ const SandboxOverlays = () => {
   if (!status) return null
   return (
     <>
+      <SwitchingBar />
       {endedCardOpen &&
         (status.environment === 'sandbox' ? (
           <SandboxEndedScreen />

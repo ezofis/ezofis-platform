@@ -165,6 +165,17 @@ public static class UsersSchemaEnsurer
         ON CONFLICT ("Key") DO UPDATE SET
             "Name" = EXCLUDED."Name",
             "IsActive" = true;
+
+        -- API Playground, Table Configuration and Delegation: on/off, no actions. Like "Use MCP" they are not granted by default
+        -- (Admin always has them in code); a role gets them on Settings > Roles.
+        INSERT INTO users."PermissionCategories" ("Id", "Key", "Name", "SortOrder", "IsActive")
+        VALUES
+            ('a1000001-0000-4000-8000-000000000012'::uuid, 'api-playground', 'API Playground', 16, true),
+            ('a1000001-0000-4000-8000-000000000013'::uuid, 'table-configuration', 'Table Configuration', 17, true),
+            ('a1000001-0000-4000-8000-000000000014'::uuid, 'delegation', 'Delegation', 18, true)
+        ON CONFLICT ("Key") DO UPDATE SET
+            "Name" = EXCLUDED."Name",
+            "IsActive" = true;
         """;
 
     /// <summary>

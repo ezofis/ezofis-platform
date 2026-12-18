@@ -34,5 +34,11 @@ BEGIN
         INSERT INTO users."PermissionCategories" ("Id", "Key", "Name", "SortOrder", "IsActive")
         VALUES ('a1000001-0000-4000-8000-000000000011'::uuid, 'mcp', 'Use MCP (coding assistants)', 15, true)
         ON CONFLICT ("Key") DO UPDATE SET "Name" = EXCLUDED."Name", "IsActive" = true;
+        -- Permission category "API Playground" (on/off): chosen per role on Settings > Roles; Admin always has it.
+        INSERT INTO users."PermissionCategories" ("Id", "Key", "Name", "SortOrder", "IsActive")
+        VALUES ('a1000001-0000-4000-8000-000000000012'::uuid, 'api-playground', 'API Playground', 16, true),
+               ('a1000001-0000-4000-8000-000000000013'::uuid, 'table-configuration', 'Table Configuration', 17, true),
+               ('a1000001-0000-4000-8000-000000000014'::uuid, 'delegation', 'Delegation', 18, true)
+        ON CONFLICT ("Key") DO UPDATE SET "Name" = EXCLUDED."Name", "IsActive" = true;
     END IF;
 END $$;
