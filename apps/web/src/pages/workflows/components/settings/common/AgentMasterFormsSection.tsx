@@ -28,7 +28,8 @@ interface Props {
 }
 
 /**
- * One dropdown per master the agent reads (a PO master, a vendor master): a table of Settings > Tables or a master form.
+ * One dropdown per master the agent reads (a PO master, a vendor master): a table of Settings > Tables. A master form that
+ * an earlier version of the step chose stays listed, so it keeps its name.
  * Hidden when the agent reads none. Empty = the agent's own form.
  */
 export default function AgentMasterFormsSection({
@@ -55,7 +56,12 @@ export default function AgentMasterFormsSection({
   })
   if (!masters.length) return null
 
-  // Tables first. SLA tables hold time limit rules, never a master.
+  const chosenForms = new Set(
+    Object.values(agent.recordSources ?? {}).map((x) =>
+      String(x).toLowerCase(),
+    ),
+  )
+  // SLA tables hold time limit rules, never a master.
   const options: Option[] = [
     ...(tables.data ?? [])
       .filter((x) => x.sourceType !== 'SLA')
@@ -70,7 +76,7 @@ export default function AgentMasterFormsSection({
         id: masterFormGuid(f) ?? '',
         name: f.name,
       }))
-      .filter((o) => o.id),
+      .filter((o) => chosenForms.has(o.id.toLowerCase())),
   ]
 
   const chosenOption = (chosen: string | undefined): null | Option => {

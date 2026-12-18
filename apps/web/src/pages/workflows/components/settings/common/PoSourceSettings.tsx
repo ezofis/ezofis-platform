@@ -39,6 +39,8 @@ interface PoSourceSettingsProps {
   poMasterValue: any
   /** Label of the source dropdown, e.g. "PO Source". */
   sourceLabel: string
+  /** Offers QuickBooks and SAP. Without it they show only on a step that already uses them. */
+  allowExternal?: boolean
   updateNodeData: (key: string, value: any) => void
   setPoMaster: (value: any) => void
 }
@@ -68,6 +70,7 @@ export const connectionName = (
 }
 
 export default function PoSourceSettings({
+  allowExternal = false,
   heading,
   masterForms,
   nodeData,
@@ -347,11 +350,16 @@ export default function PoSourceSettings({
       <div className='space-y-1.5'>
         <div className='text-11 font-medium text-gray-10'>{sourceLabel}</div>
         <InputSelect
-          options={poMasterSourceTypeOptions}
           placeholder={`Select ${sourceLabel}`}
           rightSectionIcon='lucide:chevrons-up-down'
           searchable={true}
           value={currentSourceOption}
+          options={poMasterSourceTypeOptions.filter(
+            (o) =>
+              allowExternal ||
+              o.id === 'internal' ||
+              o.id === poMasterSourceType,
+          )}
           onChange={(val) => {
             if (val) {
               handlePoMasterSourceTypeChange(val.id as any)

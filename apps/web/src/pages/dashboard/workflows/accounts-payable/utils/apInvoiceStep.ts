@@ -100,11 +100,13 @@ export const formControlsOf = (formPayload: unknown): FormControl[] => {
 
 /** The agent node of the AP Invoice step, as the workflow designer saves it. */
 export const apInvoiceAgentNode = ({
+  agentSlug = AP_INVOICE_AGENT_SLUG,
   formId,
   formPayload,
   outcomes,
   poMaster,
 }: {
+  agentSlug?: string
   formId: string | number
   formPayload: unknown
   outcomes: Record<string, string>
@@ -119,7 +121,7 @@ export const apInvoiceAgentNode = ({
     },
   )
   return {
-    agentSlug: AP_INVOICE_AGENT_SLUG,
+    agentSlug,
     apResult: { enabled: true, fileDocument: true, path: 'ap_result' },
     display: {
       commentTemplate: 'AI Agent: {{outcome}} ({{confidence}}). {{summary}}',
@@ -161,10 +163,12 @@ export const apInvoiceAgentNode = ({
 export const toApInvoiceStep = <T>(
   workflowPayload: T,
   {
+    agentSlug,
     formId,
     formPayload,
     poMaster,
   }: {
+    agentSlug?: string
     formId: string | number
     formPayload: unknown
     poMaster: string | number
@@ -193,6 +197,7 @@ export const toApInvoiceStep = <T>(
   block.settings = {
     ...settings,
     agentNode: apInvoiceAgentNode({
+      agentSlug,
       formId,
       formPayload,
       outcomes,
@@ -203,15 +208,22 @@ export const toApInvoiceStep = <T>(
   return payload as T
 }
 
-/** True when this tenant has the AP Invoice agent published (released by EZOFIS). Any error counts as no. */
-export const hasApInvoiceAgent = async (): Promise<boolean> => {
+/**
+ * The AP Invoice agent this tenant has published: the one released by EZOFIS, else a copy made from it (`ap-invoice-2`).
+ * Null when there is none. Any error counts as none.
+ */
+export const apInvoiceAgentSlug = async (): Promise<null | string> => {
   try {
-    const agents = await agentBuilderApi.listAgents()
-    return agents.some(
-      (a) => a.slug === AP_INVOICE_AGENT_SLUG && a.currentVersion !== null,
+    const slugs = (await agentBuilderApi.listAgents())
+      .filter((a) => a.currentVersion !== null)
+      .map((a) => a.slug)
+    return (
+      slugs.find((slug) => slug === AP_INVOICE_AGENT_SLUG) ??
+      slugs.find((slug) => /^ap-invoice-\d+$/.test(slug)) ??
+      null
     )
   } catch (err) {
     console.warn('Could not check for the AP Invoice agent:', err)
-    return false
+    return null
   }
 }

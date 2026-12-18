@@ -88,24 +88,31 @@ const show = async (recordSources?: Record<string, string>) => {
 describe('master data of an agent step', () => {
   afterEach(cleanup)
 
-  it('offers tables and master forms, but not SLA tables', async () => {
-    await show()
-    const names = screen
+  const offered = () =>
+    screen
       .getAllByRole('button')
       .map((b) => b.textContent ?? '')
       .filter((text) => text.includes(' | '))
-    expect(names).toEqual([
+
+  it('offers tables only: no SLA tables and no master forms', async () => {
+    await show()
+    expect(offered()).toEqual(['PO table | Table · 12 rows · Manual'])
+  })
+
+  it('keeps a master form the step already uses, by name', async () => {
+    await show({ po_master: FORM.toUpperCase() })
+    await screen.findByText(/Old PO form \|/)
+    expect(offered()).toEqual([
       'PO table | Table · 12 rows · Manual',
       'Old PO form | Master form',
     ])
+    expect(screen.getByTestId('value').textContent).toBe('Old PO form')
   })
 
-  it('saves a chosen table as table:<id> and a chosen form as its id', async () => {
+  it('saves a chosen table as table:<id>', async () => {
     const agent = await show()
     fireEvent.click(screen.getByText(/PO table \|/))
     expect(agent().recordSources).toEqual({ po_master: `table:${TABLE}` })
-    fireEvent.click(screen.getByText(/Old PO form/))
-    expect(agent().recordSources).toEqual({ po_master: FORM })
   })
 
   it('shows the saved table by name, and says when it is gone', async () => {

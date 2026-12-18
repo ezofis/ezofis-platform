@@ -24,6 +24,11 @@ Saving a form records the tables and columns it reads (`workflow.data_table_form
 people without rights on it read only the columns that forms use. The links also drive "used by", the push from Sandbox, and the refresh
 of open requests when rows change.
 
+**Moving off the old AP Agent.** The old AP step has a "Move to AP Invoice agent" button. It copies the PO master form into a table
+(`poFormToTable.ts`), points the step at the table, and leaves the form as it is. All rows are copied or none. The agent step and the form
+builder offer only tables now; a master form that a step or field already uses stays listed there. AP setup always creates the AP Invoice
+step, and QuickBooks and SAP are no longer offered for purchase orders. Old steps keep running until the old agent is removed.
+
 ## What exists today
 
 - Settings > Tables (`workflow.data_tables`, `data_table_rows`, `data_table_access`; `DataTableService`) already has columns, per-user and per-role rights, and sync from file and business sources.
