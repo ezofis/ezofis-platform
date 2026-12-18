@@ -45,6 +45,7 @@ const RESERVED = new Set([
   'while',
 ])
 const BUILTIN = new Set([
+  'add_record',
   'calculate',
   'derive_variant',
   'ez_decide',

@@ -136,4 +136,29 @@ def resolve_optional_records(definition: AgentDefinition) -> AgentDefinition:
         if not kept:  # nothing left to read: find_record would only fail
             data["tools"] = [t for t in data.get("tools", []) if t != "find_record"]
             data["required_tools"] = [t for t in data.get("required_tools", []) if t != "find_record"]
+        if not any(r.get("sandbox_add") for r in kept):
+            data["tools"] = [t for t in data["tools"] if t != "add_record"]
+    return AgentDefinition.model_validate(data)
+
+
+def may_add_records(definition: AgentDefinition) -> bool:
+    """A master with ``sandbox_add`` that this run reads from a table: only then does it matter whether the workspace is a sandbox."""
+    return any(r.sandbox_add and r.table_id for r in (definition.records or []))
+
+
+def resolve_sandbox_records(definition: AgentDefinition, sandbox: bool) -> AgentDefinition:
+    """``add_record`` and its instructions stay only in a sandbox run whose workflow keeps the master in a table. Every other run gets the
+    definition as if ``sandbox_add`` was not there."""
+    records = definition.records or []
+    if not any(r.sandbox_add for r in records):
+        return definition
+    data = definition.to_dict()
+    adding = [r for r in records if sandbox and r.sandbox_add and r.table_id]
+    if not adding:
+        data["tools"] = [t for t in data["tools"] if t != "add_record"]
+    names = {r.name for r in adding}
+    data["records"] = [r if r["name"] in names else {k: v for k, v in r.items() if k != "sandbox_add"} for r in data["records"]]
+    notes = [r.sandbox_add.instructions.strip() for r in adding if r.sandbox_add.instructions.strip()]
+    if notes:
+        data["instructions"] = data["instructions"].rstrip() + "\n\n## This workspace is a sandbox\n" + "\n\n".join(notes)
     return AgentDefinition.model_validate(data)

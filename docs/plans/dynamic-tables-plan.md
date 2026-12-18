@@ -29,6 +29,9 @@ of open requests when rows change.
 builder offer only tables now; a master form that a step or field already uses stays listed there. AP setup always creates the AP Invoice
 step, and QuickBooks and SAP are no longer offered for purchase orders. Old steps keep running until the old agent is removed.
 
+**Missing POs in a sandbox.** In a sandbox, AP Invoice adds a PO it did not find to the step's PO table, from the invoice (`add_record`). The
+API saves the row after a run that passed, only in a sandbox and only in a table the step reads as a master. Other workspaces never get it.
+
 ## What exists today
 
 - Settings > Tables (`workflow.data_tables`, `data_table_rows`, `data_table_access`; `DataTableService`) already has columns, per-user and per-role rights, and sync from file and business sources.

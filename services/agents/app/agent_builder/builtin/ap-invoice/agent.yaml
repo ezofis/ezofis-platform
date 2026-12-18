@@ -26,6 +26,8 @@ tools:
 - read_document
 - load_skill
 - find_record
+# Offered only in a sandbox whose workflow keeps the PO master in a table (see sandbox_add below); other runs do not have it.
+- add_record
 - search_tickets
 - submit_output
 # The answer is refused until the earlier tickets were searched: a duplicate invoice must never be missed because the model skipped it.
@@ -38,6 +40,23 @@ records:
   description: The PO master. One entry per purchase order, with its supplier (a name, or a code and a name), the PO amount and the
     order lines. Search it by its PO number field.
   form: PO Master
+  # A new sandbox has no purchase orders: a missing PO is added to the workflow's table from the invoice, as the old AP agent did.
+  sandbox_add:
+    key: [PO Number, PO No, Purchase Order Number, Purchase Order No, Purchase Order]
+    auto_prefix: AUTO-
+    instructions: |-
+      A new sandbox has few purchase orders, so here a missing PO is added to the PO master from the invoice. This replaces the
+      "Not found, or no PO number" step of the skill `po-match`. Only for an invoice
+      (doc_type `invoice`), and only after find_record on `po_master` found nothing (an invoice without a PO number needs no search):
+      - Call add_record once, with source `po_master` and values under the master's own field names: the PO number, the supplier (its name in
+        a supplier name field), the PO amount (the invoice total; the amount before tax when the field is a gross amount), the currency, the
+        PO date (the invoice date, as YYYY-MM-DD) and the order lines (one row per invoice line). Take every value from the invoice and
+        leave out what it does not show. When you do not know the field names, use your best guess; the tool lists them if one is wrong.
+      - An invoice without a PO number: leave the PO number out. The tool answers with a generated number (`key_value`); use it as
+        `invoice.po_number` too.
+      - Then fill `po` as for a found PO: `found` true, the `record_id` and PO number the tool answered, and the values you added, and pair
+        the lines with it. Say in `reason` "PO <number> was not in the PO master and was added from this invoice (sandbox)."
+      - When add_record does not work, go on as for a PO that was not found.
 # The vendor master (optional): each workflow chooses its own in the AP step's "Master forms" (recordSources). A run whose workflow chose
 # none does not have it, and the supplier is then checked against the PO only (as before). Read only.
 - name: vendor_master

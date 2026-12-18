@@ -23,6 +23,15 @@ can copy any master's columns (PO Amount or Gross Amount, a vendor code and a ve
 A workflow may keep its PO master (and its vendor master) in a table of Settings > Tables instead: choose the table under "Master data" in
 the AP step. One row per purchase order, with the order lines in a column of type Table. Nothing else in this agent changes.
 
+### Sandbox: a missing PO
+A new sandbox has no purchase orders, so every invoice would end as "PO not found". `po_master` therefore has `sandbox_add`: in a workspace
+whose catalog `Environment` is `sandbox`, and only when the workflow keeps its PO master in a table, the run also gets the tool `add_record`
+and the instructions written under `sandbox_add`. When `find_record` finds nothing, the model records one row from the invoice and goes on as
+for a found PO; an invoice without a PO number gets the next `AUTO-0001` number. Nothing is written during the run: the row travels in
+`table_changes`, and the API adds it when the run passed its checks, after checking again that the workspace is a sandbox and the table is a
+master of that step. It is never added twice, and a table filled from another system is never changed. The ticket's comment says what was
+added. Every other run is the same as before: no tool, no extra instructions.
+
 ## Vendor master (optional)
 `records` also lists `vendor_master` with `optional: true` and no form: each workflow chooses its own vendor master in the AP step's
 "Master data" (`recordSources`, sent as `overrides.record_sources`). A run whose workflow chose none does not have it (the runner

@@ -131,7 +131,8 @@ def build_runner(request: Request, repo: Any) -> Any:
         from app.agent_builder.credits import ezofis_credit_charger
 
         charger = ezofis_credit_charger(st.ezofis_client)
-    return AgentRunner(repo, resolver, validator_factory=factory, credit_charger=charger)
+    environment = getattr(getattr(st, "catalog_store", None), "fetch_tenant_environment", None)
+    return AgentRunner(repo, resolver, validator_factory=factory, credit_charger=charger, environment_lookup=environment)
 
 
 class AsyncRuns:
