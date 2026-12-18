@@ -49,14 +49,49 @@ export function resourceMetadata(oauth: OAuthSettings) {
   };
 }
 
+/** The address clients read to find the sign-in (RFC 9728). */
+export function metadataUrl(oauth: OAuthSettings): string {
+  const url = new URL(oauth.resource);
+  return `${url.origin}${WELL_KNOWN}${url.pathname === '/' ? '' : url.pathname}`;
+}
+
+/**
+ * What a 401 says when browser sign-in is on. Coding agents often read only this text, not the `WWW-Authenticate`
+ * header, so it leads with sign-in and names the key as the second way. `expired` is for a token or key that was sent
+ * and refused.
+ */
+export function signInRequired(oauth: OAuthSettings, expired: boolean): { message: string; data: Record<string, unknown> } {
+  const lead = expired
+    ? 'The sign-in or key sent to EZOFIS is no longer valid.'
+    : 'Sign in to EZOFIS to use this server.';
+  return {
+    message:
+      `${lead} Sign in with the browser, no key needed: connect to ${oauth.resource} as a remote MCP server, ` +
+      'choose Authenticate or Sign in when your client offers it, and approve in the browser. ' +
+      'Tell the person to do that. Only if your client cannot sign in, an EZOFIS MCP key works too: Authorization: Bearer ezm_…',
+    data: {
+      error: 'authorization_required',
+      sign_in: 'oauth',
+      server: oauth.resource,
+      protected_resource_metadata: metadataUrl(oauth),
+      authorization_server: oauth.issuer,
+      key_fallback: 'Authorization: Bearer ezm_…',
+    },
+  };
+}
+
+/** The sentence for a key or access token the EZOFIS API refused (401). Unchanged while browser sign-in is off. */
+export function refusedCredentialMessage(oauth: OAuthSettings | null, credential: string, original: string): string {
+  if (!oauth) return original;
+  return isAccessToken(credential)
+    ? 'Your EZOFIS sign-in has expired or was revoked. Sign in again: choose Authenticate or Sign in for this server in your client.'
+    : `${original} A key is not needed: this server also supports browser sign-in. Remove the saved key, connect to ${oauth.resource} and sign in with EZOFIS.`;
+}
+
 /** The `WWW-Authenticate` value of a 401. With OAuth off it is the same as for keys alone. */
 export function challenge(oauth: OAuthSettings | null, invalidToken = false): string {
   const parts = ['Bearer realm="ezofis-mcp"'];
   if (invalidToken) parts.push('error="invalid_token"');
-  if (oauth) {
-    const url = new URL(oauth.resource);
-    const suffix = url.pathname === '/' ? '' : url.pathname;
-    parts.push(`resource_metadata="${url.origin}${WELL_KNOWN}${suffix}"`);
-  }
+  if (oauth) parts.push(`resource_metadata="${metadataUrl(oauth)}"`);
   return parts.join(', ');
 }

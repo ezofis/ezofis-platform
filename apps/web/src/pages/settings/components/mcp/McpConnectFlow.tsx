@@ -1,20 +1,27 @@
 import { useLingui } from '@lingui/react/macro'
 import { useState } from 'react'
+import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import cn from '@/utils/cn'
-import { type McpClient } from './mcpModel'
+import { type McpClient, signInSnippet } from './mcpModel'
 import McpMyKeys from './McpMyKeys'
 import { Snippet } from './McpSetupSnippets'
 import McpStepCard from './McpStepCard'
+import useMcpSignInUrl from './useMcpSignInUrl'
 
 /**
- * Connecting a coding assistant with a key, in three steps: pick the assistant,
- * make a key and add EZOFIS to it, then check it works. (Connecting Claude by
+ * Connecting a coding assistant, in three steps: pick the assistant, connect it,
+ * then check it works. Where browser sign-in is on, step 2 leads with signing in
+ * (the address alone, no key) and the key is the second way; elsewhere, and for
+ * an assistant without sign-in here, it is a key. (Connecting Claude by
  * signing in has its own card, shown only where browser sign-in is on.)
  */
 export default function McpConnectFlow() {
   const { t } = useLingui()
   const [client, setClient] = useState<McpClient>('claude')
+  const [useKey, setUseKey] = useState(false)
+  const signInUrl = useMcpSignInUrl()
+  const signIn = signInUrl ? signInSnippet(client, signInUrl) : null
 
   const assistants: {
     icon: string
@@ -26,7 +33,7 @@ export default function McpConnectFlow() {
       icon: 'logos:claude-code',
       id: 'claude',
       name: t`Claude Code`,
-      note: t`Key · terminal`,
+      note: signInUrl ? t`Sign in · terminal` : t`Key · terminal`,
     },
     {
       icon: 'logos:openai-icon',
@@ -38,7 +45,7 @@ export default function McpConnectFlow() {
       icon: 'logos:github-copilot',
       id: 'copilot',
       name: t`GitHub Copilot`,
-      note: t`Key · VS Code`,
+      note: signInUrl ? t`Sign in · VS Code` : t`Key · VS Code`,
     },
   ]
   const name = assistants.find((a) => a.id === client)?.name ?? ''
@@ -86,9 +93,46 @@ export default function McpConnectFlow() {
         </div>
       </McpStepCard>
 
-      <McpStepCard step={2} title={t`Create a key and add EZOFIS to ${name}`}>
-        <McpMyKeys assistant={client} bare />
-      </McpStepCard>
+      {signIn && !useKey ? (
+        <McpStepCard
+          step={2}
+          title={t`Sign in with your browser (no key needed)`}
+        >
+          <div className='space-y-1.5'>
+            <p className='text-12 text-gray-10'>
+              {client === 'claude'
+                ? t`Run this in a terminal:`
+                : t`Add this to .vscode/mcp.json (or your user MCP settings):`}
+            </p>
+            <Snippet testId='mcp-signin-snippet' text={signIn} />
+          </div>
+          <p className='text-12 text-gray-10'>
+            {client === 'claude'
+              ? t`Then, in Claude Code, run /mcp, choose ezofis and Authenticate. Your browser opens: sign in to EZOFIS and approve. There is no key to copy or store.`
+              : t`VS Code asks you to sign in when it starts the server: sign in to EZOFIS and approve in your browser. There is no key to copy or store.`}
+          </p>
+          <Button
+            color='gray'
+            label={t`Use a key instead`}
+            size='xs'
+            variant='ghost'
+            onClick={() => setUseKey(true)}
+          />
+        </McpStepCard>
+      ) : (
+        <McpStepCard step={2} title={t`Create a key and add EZOFIS to ${name}`}>
+          <McpMyKeys assistant={client} bare />
+          {signIn ? (
+            <Button
+              color='gray'
+              label={t`Sign in with your browser instead`}
+              size='xs'
+              variant='ghost'
+              onClick={() => setUseKey(false)}
+            />
+          ) : null}
+        </McpStepCard>
+      )}
 
       <McpStepCard step={3} title={t`Check it works`}>
         <div className='space-y-1.5'>

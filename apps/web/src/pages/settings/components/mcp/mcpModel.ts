@@ -98,5 +98,24 @@ export const setupSnippet = (client: McpClient, url = MCP_SERVER_URL) => {
   )
 }
 
+/**
+ * Setup that signs in with the browser: the address alone, with no key and no header. Null for an assistant that has
+ * no browser sign-in here (it keeps using a key).
+ */
+export const signInSnippet = (
+  client: McpClient,
+  url: string,
+): null | string => {
+  if (client === 'claude')
+    return `claude mcp add --transport http ezofis ${url}`
+  if (client === 'copilot')
+    return JSON.stringify(
+      { servers: { ezofis: { type: 'http', url } } },
+      null,
+      2,
+    )
+  return null
+}
+
 /** How to put the key in the environment variable, without the key itself. */
 export const envSnippet = () => `export ${MCP_KEY_ENV}="paste-your-key-here"`
