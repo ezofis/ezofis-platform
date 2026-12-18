@@ -7,6 +7,8 @@ import { kindOf, isEmptyFor, ruleError } from './controls.jsx';
 import { fieldStates } from './formRules.js';
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// A field can read a table (Settings > Tables) instead of a master form: saved as table:<id>, with column keys that are not GUIDs.
+const isTable = (formId) => /^table:/i.test(String(formId || ''));
 const CHOICE = new Set(['SINGLE_SELECT', 'SINGLE_CHOICE', 'MULTI_SELECT', 'MULTIPLE_CHOICE']);
 export const NO_INPUT = new Set(['DIVIDER', 'LABEL', 'PARAGRAPH', 'HEADING', 'IMAGE', 'SPACE', 'BUTTON']);
 export const FILE_TYPES = new Set(['FILE_UPLOAD', 'IMAGE_UPLOAD']);
@@ -116,7 +118,7 @@ export function loadMaster(formId, columns) {
       // Keep only the referenced column ids (master forms can hold sensitive columns the form never uses).
       return ((d && d.entries) || []).map((r) => {
         const o = {};
-        Object.keys(r).forEach((k) => { if (GUID.test(k) && (!keep || keep.has(k))) o[k] = r[k]; });
+        Object.keys(r).forEach((k) => { if ((GUID.test(k) || isTable(formId)) && (!keep || keep.has(k))) o[k] = r[k]; });
         return o;
       });
     }).catch((e) => { masterCache.delete(key); throw e; }));

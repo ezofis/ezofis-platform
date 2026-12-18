@@ -372,6 +372,7 @@ export const deleteDataTable = (id: string, force = false) =>
 export interface DataTableUsage {
   agents: { live: boolean; name: string; slug: string; writes: boolean }[]
   agentWriters: string[]
+  forms: null | { formId: string; formName: string }[]
   inUse: boolean
   summary: string
   workflows: {
@@ -382,7 +383,7 @@ export interface DataTableUsage {
   }[]
 }
 
-/** What uses the table: agents and workflows (forms do not link tables). */
+/** What uses the table: agents, workflows and forms. */
 export const getDataTableUsage = (id: string) =>
   request<DataTableUsage>(
     { method: 'GET', url: `${BASE_URL}/${id}/usage` },

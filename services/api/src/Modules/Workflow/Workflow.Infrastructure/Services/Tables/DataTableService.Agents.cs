@@ -73,6 +73,7 @@ public sealed partial class DataTableService
         await using var connection = await OpenAsync(cancellationToken);
         // The platform loads the table as itself: what the agent may do is decided by data_table_agent_writers.
         var platform = new DataTableCaller(Guid.Empty, true);
+        var changed = new HashSet<Guid>();
 
         for (var seq = 0; seq < changes.Count && seq < MaxAgentChanges; seq++)
         {
@@ -111,8 +112,12 @@ public sealed partial class DataTableService
             await RecordAsync(connection, tx, tableId, agent, runId, seq, change, outcome, cancellationToken);
             await tx.CommitAsync(cancellationToken);
             results.Add(Result(change, table.Name, outcome.Reason));
+            if (outcome.Reason is null)
+                changed.Add(tableId);
         }
 
+        foreach (var tableId in changed)
+            await RefreshOpenRequestsAsync(connection, tableId);
         return results;
     }
 

@@ -110,6 +110,7 @@ public sealed partial class DataTableService
             {
                 await using var connection = await OpenAsync(CancellationToken.None);
                 await work(this, job, connection);
+                await RefreshOpenRequestsAsync(connection, job.TableId);
             }
             finally
             {

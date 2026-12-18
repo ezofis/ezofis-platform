@@ -70,6 +70,7 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<IWorkflowRowSubWorkflowService, WorkflowRowSubWorkflowService>();
         services.AddScoped<IMasterOpenRequestRefreshService, MasterOpenRequestRefreshService>();
         services.AddScoped<IFormService, FormService>();
+        services.AddScoped<SaaSApp.Workflow.Application.Tables.IFormTableAccess, Services.Tables.FormTableLinkStore>();
         services.AddScoped<IFormDesignStore, FormDesignStore>();
         services.AddScoped<IFormDesignService, FormDesignService>();
         services.AddScoped<IFormEntryService, FormEntryService>();

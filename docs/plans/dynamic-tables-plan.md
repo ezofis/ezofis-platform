@@ -17,6 +17,13 @@ The AP setup creates the PO master as a table when the tenant has the AP Invoice
 Master form, it uses the form). A PO Excel file keeps its order lines on a second sheet; the web joins the sheets before the import
 (`poMasterTable.ts`). A push from Sandbox to App takes the table along without its rows.
 
+**Form fields.** A field can take its choices or value from a table: `masterFormId` holds `table:<id>` and `masterFormColumn` a column key.
+The form endpoints (`GET /api/form/{id}`, `entry/all`, `entry/by-column`) answer for a table as they do for a master form, so web, portal
+and mobile share one way to read both. They are read only, and leave out columns that hold a list of rows.
+Saving a form records the tables and columns it reads (`workflow.data_table_form_links`). Only someone who may view a table can link it;
+people without rights on it read only the columns that forms use. The links also drive "used by", the push from Sandbox, and the refresh
+of open requests when rows change.
+
 ## What exists today
 
 - Settings > Tables (`workflow.data_tables`, `data_table_rows`, `data_table_access`; `DataTableService`) already has columns, per-user and per-role rights, and sync from file and business sources.

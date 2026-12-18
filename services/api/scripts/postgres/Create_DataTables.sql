@@ -184,3 +184,12 @@ CREATE TABLE IF NOT EXISTS workflow.data_table_agent_changes (
     created_at_utc timestamptz NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_data_table_agent_changes_run ON workflow.data_table_agent_changes (table_id, run_id, seq);
+
+-- Forms with fields that read a table, and the columns they use. Written each time a form is saved.
+CREATE TABLE IF NOT EXISTS workflow.data_table_form_links (
+    table_id uuid NOT NULL,
+    form_id varchar(64) NOT NULL,
+    columns text[] NOT NULL DEFAULT '{}',
+    CONSTRAINT pk_data_table_form_links PRIMARY KEY (table_id, form_id)
+);
+CREATE INDEX IF NOT EXISTS ix_data_table_form_links_form ON workflow.data_table_form_links (form_id);
