@@ -127,3 +127,50 @@ export const RUN_METRICS = [
 ]
 
 export const ALERT_WINDOWS = [15, 60, 360, 1440]
+
+/** Space between two names at the end of the lines, in pixels. */
+const LABEL_GAP = 13
+
+/**
+ * Which lines get their name at the end, and how far to move each name down so none sit on top of another.
+ * Lines that end at 0 get no name (they lie on the axis, and the legend above names them). The others are
+ * placed from the top down, each at least LABEL_GAP below the one before, using the chart's own scale
+ * (0 to a rounded-up maximum, like the axis).
+ */
+export function endLabelShifts(
+  data: Array<{ at: string }>,
+  series: Array<{ key: string }>,
+  height: number,
+): Record<string, number> {
+  if (data.length === 0) return {}
+  const value = (d: { at: string }, key: string) =>
+    Number((d as Record<string, unknown>)[key]) || 0
+  const lastPoint = data[data.length - 1]
+  const max = Math.max(
+    1,
+    ...data.flatMap((d) => series.map((s) => value(d, s.key))),
+  )
+  const top = niceMax(max)
+  const plot = Math.max(1, height - 10 - 30) // top margin, x axis
+  const ends = series
+    .map((s) => ({ key: s.key, y: plot * (1 - value(lastPoint, s.key) / top) }))
+    .filter((e) => value(lastPoint, e.key) > 0)
+    .sort((a, b) => a.y - b.y)
+  const shifts: Record<string, number> = {}
+  let previous = -Infinity
+  for (const e of ends) {
+    const placed = Math.max(e.y, previous + LABEL_GAP)
+    shifts[e.key] = placed - e.y
+    previous = placed
+  }
+  return shifts
+}
+
+/** The axis' top value: the maximum rounded up to a 1, 2, 2.5 or 5 step, as the chart rounds it. */
+function niceMax(max: number) {
+  const raw = max / 4
+  const power = 10 ** Math.floor(Math.log10(raw))
+  const step =
+    [1, 2, 2.5, 5, 10].map((m) => m * power).find((s) => s >= raw) ?? raw
+  return Math.max(Math.ceil(max / Math.max(1, step)) * Math.max(1, step), max)
+}

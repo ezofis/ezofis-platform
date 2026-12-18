@@ -266,7 +266,7 @@ describe('Monitoring', () => {
     renderWithProviders(<Monitoring status={status} />)
 
     expect(await screen.findByText('3 running now')).toBeTruthy()
-    expect(screen.getByText(/refreshes every 5 min/)).toBeTruthy()
+    expect(screen.getByText(/every 30 s/)).toBeTruthy()
     expect(screen.getAllByText(/Last 24 hours/).length).toBeGreaterThan(0) // Time chip
     expect(screen.getAllByText(/App/).length).toBeGreaterThan(0) // Environment chip
   })

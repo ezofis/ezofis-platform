@@ -14,7 +14,7 @@ import {
 } from 'recharts'
 import type { MonitoringRange } from '@/api/v6/monitoring'
 import cn from '@/utils/cn'
-import { COLORS, pointLabel } from './monitoringFormat'
+import { COLORS, endLabelShifts, pointLabel } from './monitoringFormat'
 import { GLIDE, useChartMotion } from './monitoringMotion'
 
 /** Look of the charts in the Monitoring design: light grid, small grey axis text, card-like tooltip. */
@@ -144,6 +144,7 @@ export function LinesChart({
 }) {
   const last = data.length - 1
   const motion = useChartMotion()
+  const labelShift = endLabels ? endLabelShifts(data, series, height) : {}
   return (
     <div className='w-full' style={{ height }}>
       <ResponsiveContainer height='100%' width='100%'>
@@ -178,7 +179,7 @@ export function LinesChart({
               strokeWidth={2}
               type='linear'
             >
-              {endLabels ? (
+              {endLabels && s.key in labelShift ? (
                 <LabelList
                   dataKey={s.key}
                   content={(p) =>
@@ -186,9 +187,12 @@ export function LinesChart({
                       <text
                         className='fill-gray-12 text-11 font-semibold'
                         x={Number(p.x) + 8}
-                        y={Number(p.y) + 4}
+                        y={Number(p.y) + 4 + (labelShift[s.key] ?? 0)}
                       >
-                        {s.label}
+                        <title>{s.label}</title>
+                        {s.label.length > 14
+                          ? `${s.label.slice(0, 13)}…`
+                          : s.label}
                       </text>
                     ) : null
                   }
