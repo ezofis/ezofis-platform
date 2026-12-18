@@ -912,7 +912,10 @@ export default function CustomFilter({
 
             let valueLabel = firstValue
             if (isDateColumnType(group.dataType)) {
-              valueLabel = formatDateChipLabel(firstValue)
+              valueLabel =
+                firstOption && !firstValue.startsWith('custom:')
+                  ? firstOption.label
+                  : formatDateChipLabel(firstValue)
             } else if (firstOption) {
               valueLabel = firstOption.label
             }

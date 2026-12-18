@@ -1,3 +1,4 @@
+import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Option } from '@/types/option'
@@ -12,12 +13,13 @@ import {
   previewUploadedFile,
 } from '@/api/v6/dataTables'
 import Button from '@/components/base/button/Button'
-import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import showToast from '@/components/base/toast/showToast'
 import FileUpload from '@/components/common/file-upload/FIleUpload'
 import cn from '@/utils/cn'
+import type { SettingsWizardStep } from '../SettingsWizardLayout'
+import SettingsWizardLayout from '../SettingsWizardLayout'
 import SourcePicker, { sourceMissing } from './SourcePicker'
 import { emptySource, suggestSourceField } from './tableHelpers'
 
@@ -30,13 +32,11 @@ export default function ImportPanel({
   canReplace,
   columns,
   tableId,
-  onClose,
   onImported,
 }: {
   canReplace: boolean
   columns: DataTableColumn[]
   tableId: string
-  onClose: () => void
   onImported: () => Promise<void> | void
 }) {
   const { i18n, t } = useLingui()
@@ -46,6 +46,8 @@ export default function ImportPanel({
     type: 'QUICKBOOKS',
   }))
   const [method, setMethod] = useState<'CONNECTION' | 'UPLOAD'>('UPLOAD')
+  // Step 1 picks the source, step 2 uploads / loads it, step 3 maps the columns and imports.
+  const [step, setStep] = useState<1 | 2 | 3>(1)
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<DataTableSourcePreview | null>(null)
   const [mapping, setMapping] = useState<Record<string, string>>({})
@@ -68,12 +70,17 @@ export default function ImportPanel({
       }),
     [preview, t],
   )
+  const keyNames = columns
+    .filter((column) => column.isKey)
+    .map((column) => column.label)
+    .join(' + ')
   const mappedCount = columns.filter((column) => mapping[column.key]).length
   const rowCount = preview?.rowCount ?? 0
   const hasMore = preview?.moreRows
   const soFar = i18n.number(importedSoFar ?? 0)
 
   const changeSource = (next: DataTableSource) => {
+    setStep(1)
     setMethod('CONNECTION')
     setSource(next)
     setPreview(null)
@@ -81,6 +88,7 @@ export default function ImportPanel({
   }
 
   const switchMethod = (next: 'CONNECTION' | 'UPLOAD') => {
+    setStep(1)
     setMethod(next)
     setPreview(null)
     setMapping({})
@@ -201,92 +209,151 @@ export default function ImportPanel({
     }
   }
 
+  const importSteps: SettingsWizardStep[] = [
+    {
+      description: t`Where the rows come from`,
+      guide: {
+        description: msg`Choose a file on your computer or a connection to import the rows from.`,
+        title: msg`Choose the source`,
+      },
+      icon: 'tabler:database',
+      id: 0,
+      label: t`Choose source`,
+    },
+    {
+      description:
+        method === 'UPLOAD' ? t`Select the file` : t`Read the records`,
+      guide: {
+        description:
+          method === 'UPLOAD'
+            ? msg`Upload an Excel (.xlsx) or CSV file. Its first rows are shown so you can check them.`
+            : msg`Load the records from the connection. Its first rows are shown so you can check them.`,
+        title:
+          method === 'UPLOAD' ? msg`Upload the file` : msg`Load the records`,
+      },
+      icon: method === 'UPLOAD' ? 'tabler:file-upload' : 'tabler:plug',
+      id: 1,
+      label: method === 'UPLOAD' ? t`Upload file` : t`Load records`,
+    },
+    {
+      description: t`Match columns and import`,
+      guide: {
+        description: msg`Match each table column to a field in the source, then add the rows or replace the existing ones.`,
+        title: msg`Map and import`,
+      },
+      icon: 'tabler:columns-3',
+      id: 2,
+      label: t`Map and import`,
+    },
+  ]
+
+  const goNext = () => {
+    if (step === 1) {
+      const missingMessage =
+        method === 'CONNECTION' ? sourceMissing(source) : null
+      if (missingMessage) {
+        setShowErrors(true)
+        showToast({ message: i18n._(missingMessage), variant: 'error' })
+        return
+      }
+    }
+    setStep((step + 1) as 2 | 3)
+  }
+
   return (
-    <div className='flex max-h-[70vh] flex-col overflow-y-auto rounded-xl border border-primary-5 bg-surface p-4 shadow-sm'>
-      <div className='mb-4 flex items-center justify-between'>
-        <div className='flex items-center gap-2'>
-          <Icon className='size-5 text-primary-10' name='lucide:upload' />
-          <p className='text-14 font-semibold text-gray-12'>{t`Import rows`}</p>
-        </div>
-        <IconButton
-          ariaLabel={t`Close`}
-          color='gray'
-          icon='lucide:x'
-          size='sm'
-          variant='ghost'
-          onClick={onClose}
-        />
-      </div>
-
-      <SourcePicker
-        allowManual={false}
-        showErrors={showErrors && method === 'CONNECTION'}
-        showSchedule={false}
-        source={source}
-        upload={{
-          selected: method === 'UPLOAD',
-          onSelect: () => switchMethod('UPLOAD'),
-        }}
-        onChange={changeSource}
-      />
-
-      {method === 'UPLOAD' ? (
-        <div className='mt-4 flex flex-col gap-3'>
-          <FileUpload
-            accept='.xlsx,.csv'
-            heightClassName='h-[150px]'
-            helperText={t`Excel (.xlsx) or CSV, up to 500 MB. The first row must be the column names.`}
-            isLoading={isLoading}
-            loadingText={t`Reading the file…`}
-            selectedFileName={file?.name ?? null}
-            subtitle={t`Drag and drop the file here, or click to browse.`}
-            title={t`Upload Excel or CSV`}
-            onFiles={(files) => {
-              const next = files?.[0] ?? null
-              setFile(next)
-              setPreview(null)
-              setMapping({})
-              if (next) void loadFields(next)
-            }}
-          />
-        </div>
-      ) : (
+    <SettingsWizardLayout
+      activeStep={step - 1}
+      headerTitle={t`Import rows`}
+      isBackDisabled={importedSoFar !== null}
+      isNextDisabled={step === 2 ? !preview : false}
+      isSaving={isImporting}
+      saveLabel={t`Import`}
+      steps={importSteps}
+      hideHeader
+      onBack={() => setStep(step === 3 ? 2 : 1)}
+      onNext={goNext}
+      onSave={() => {
+        if (preview && mappedCount) void runImport()
+      }}
+      onStepChange={(index) => setStep((index + 1) as 1 | 2 | 3)}
+    >
+      {step === 1 ? (
         <>
-          <div className='mt-4 flex flex-wrap items-center justify-between gap-2'>
-            <p className='text-12 text-gray-11'>
-              {isLoading
-                ? t`Loading records from the connection…`
-                : loadError
-                  ? ''
-                  : preview
-                    ? hasMore
-                      ? t`The first ${rowCount} records are shown. Import adds them all.`
-                      : t`${rowCount} records loaded from the connection.`
-                    : t`Choose a connection and records to load them.`}
-            </p>
-            <Button
-              color='gray'
-              icon='lucide:refresh-cw'
-              label={preview ? t`Reload records` : t`Load records`}
-              loading={isLoading}
-              variant='outline'
-              onClick={() => void loadFields()}
-            />
-          </div>
-        </>
-      )}
-
-      {loadError && !isLoading ? (
-        <div className='mt-3 flex items-start gap-2 rounded-lg border border-red-4 bg-red-2 p-3 text-12 text-red-11'>
-          <Icon
-            className='mt-0.5 size-4 shrink-0'
-            name='lucide:triangle-alert'
+          <SourcePicker
+            allowManual={false}
+            showErrors={showErrors && method === 'CONNECTION'}
+            showSchedule={false}
+            source={source}
+            upload={{
+              selected: method === 'UPLOAD',
+              onSelect: () => switchMethod('UPLOAD'),
+            }}
+            onChange={changeSource}
           />
-          <span>{loadError}</span>
-        </div>
+        </>
       ) : null}
 
-      {preview && sampleRows.length ? (
+      {step === 2 ? (
+        <>
+          {method === 'UPLOAD' ? (
+            <div className='mt-4 flex flex-col gap-3'>
+              <FileUpload
+                accept='.xlsx,.csv'
+                heightClassName='h-[150px]'
+                helperText={t`Excel (.xlsx) or CSV, up to 500 MB. The first row must be the column names.`}
+                isLoading={isLoading}
+                loadingText={t`Reading the file…`}
+                selectedFileName={file?.name ?? null}
+                subtitle={t`Drag and drop the file here, or click to browse.`}
+                title={t`Upload Excel or CSV`}
+                onFiles={(files) => {
+                  const next = files?.[0] ?? null
+                  setFile(next)
+                  setPreview(null)
+                  setMapping({})
+                  if (next) void loadFields(next)
+                }}
+              />
+            </div>
+          ) : (
+            <>
+              <div className='mt-4 flex flex-wrap items-center justify-between gap-2'>
+                <p className='text-12 text-gray-11'>
+                  {isLoading
+                    ? t`Loading records from the connection…`
+                    : loadError
+                      ? ''
+                      : preview
+                        ? hasMore
+                          ? t`The first ${rowCount} records are shown. Import adds them all.`
+                          : t`${rowCount} records loaded from the connection.`
+                        : t`Choose a connection and records to load them.`}
+                </p>
+                <Button
+                  color='gray'
+                  icon='lucide:refresh-cw'
+                  label={preview ? t`Reload records` : t`Load records`}
+                  loading={isLoading}
+                  variant='outline'
+                  onClick={() => void loadFields()}
+                />
+              </div>
+            </>
+          )}
+
+          {loadError && !isLoading ? (
+            <div className='mt-3 flex items-start gap-2 rounded-lg border border-red-4 bg-red-2 p-3 text-12 text-red-11'>
+              <Icon
+                className='mt-0.5 size-4 shrink-0'
+                name='lucide:triangle-alert'
+              />
+              <span>{loadError}</span>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+
+      {step === 2 && preview && sampleRows.length ? (
         <div className='mt-4 flex flex-col gap-2'>
           <div className='flex flex-wrap items-center justify-between gap-2'>
             <p className='text-13 font-semibold text-gray-12'>{t`Preview`}</p>
@@ -326,7 +393,7 @@ export default function ImportPanel({
         </div>
       ) : null}
 
-      {preview ? (
+      {step === 3 && preview ? (
         <div className='mt-4 flex flex-col gap-3'>
           <div className='flex flex-wrap items-center justify-between gap-2'>
             <p className='text-13 font-semibold text-gray-12'>
@@ -381,7 +448,9 @@ export default function ImportPanel({
             {(
               [
                 {
-                  description: t`Keep existing rows and add the imported ones.`,
+                  description: keyNames
+                    ? t`Keep existing rows. A record with the same ${keyNames} updates that row; others are added.`
+                    : t`Keep existing rows and add the imported ones.`,
                   id: 'APPEND',
                   label: t`Add to existing rows`,
                 },
@@ -429,21 +498,6 @@ export default function ImportPanel({
           role='status'
         >{t`Importing: ${soFar} rows so far. You can close this; the import goes on.`}</p>
       ) : null}
-      <div className='mt-4 flex justify-end gap-2'>
-        <Button
-          color='gray'
-          label={importedSoFar !== null ? t`Close` : t`Cancel`}
-          variant='outline'
-          onClick={onClose}
-        />
-        <Button
-          disabled={!preview || !mappedCount}
-          icon='lucide:upload'
-          label={t`Import`}
-          loading={isImporting}
-          onClick={() => void runImport()}
-        />
-      </div>
-    </div>
+    </SettingsWizardLayout>
   )
 }

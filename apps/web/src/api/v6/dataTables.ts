@@ -90,6 +90,8 @@ export type DataTableChangePage = {
 export type DataTableColumn = {
   /** TABLE columns: the inner columns of each nested row (their sourceField is a nested record field). */
   columns?: DataTableColumn[] | null
+  /** Key column: a row is told apart by its key columns. A repeated key is refused when adding a row, and an import updates the row with that key. */
+  isKey?: boolean
   key: string
   label: string
   required: boolean
@@ -156,6 +158,8 @@ export type DataTableRowPage = {
   total: number
 }
 export type DataTableRowQuery = {
+  /** Per-column filters as JSON text (see buildColumnFilters); a row must match all of them. */
+  filters?: string
   page: number
   pageSize: number
   search?: string

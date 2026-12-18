@@ -10,6 +10,7 @@ import useDataTable from '@/components/base/data-table/hooks/useDataTable'
 import useDataTableState from '@/components/base/data-table/hooks/useDataTableState'
 import Menu from '@/components/base/menu/Menu'
 import MenuItem from '@/components/base/menu/MenuItem'
+import { DEFAULT_PAGE_SIZE } from '@/components/base/pagination/constants'
 import Pagination from '@/components/base/pagination/Pagination'
 import showToast from '@/components/base/toast/showToast'
 import RequestStatusBadge from '@/components/common/RequestStatusBadge'
@@ -138,7 +139,7 @@ const Table = () => {
     initialVisibilityState,
   })
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(100)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
 
   const { data, isFetching, isPending, isRefetching, refetch } = useQuery(
     getRequestGroupListQueryOptions({

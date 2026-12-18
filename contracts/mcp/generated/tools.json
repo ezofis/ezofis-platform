@@ -19653,6 +19653,9 @@
                     "type": "object",
                     "description": "DataTableColumnDto (nested; same shape as its parent)"
                   }
+                },
+                "isKey": {
+                  "type": "boolean"
                 }
               },
               "additionalProperties": false
@@ -20357,6 +20360,9 @@
           "sortDesc": {
             "type": "boolean",
             "default": false
+          },
+          "filters": {
+            "type": "string"
           }
         },
         "required": [
@@ -20409,6 +20415,11 @@
               "name": "sortDesc",
               "in": "query",
               "api_name": "sortDesc"
+            },
+            {
+              "name": "filters",
+              "in": "query",
+              "api_name": "filters"
             }
           ],
           "body": null,

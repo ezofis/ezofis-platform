@@ -20,6 +20,7 @@ import useDataTableState from '@/components/base/data-table/hooks/useDataTableSt
 import Icon from '@/components/base/icon/Icon'
 import Menu from '@/components/base/menu/Menu'
 import MenuItem from '@/components/base/menu/MenuItem'
+import { DEFAULT_PAGE_SIZE } from '@/components/base/pagination/constants'
 import Pagination from '@/components/base/pagination/Pagination'
 import showToast from '@/components/base/toast/showToast'
 import CustomFilter from '@/components/common/CustomFilter'
@@ -80,7 +81,7 @@ export function TablesList({
   const [sourceFilter, setSourceFilter] = useState('')
   const [accessFilter, setAccessFilter] = useState('')
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [deleting, setDeleting] = useState<TableRow | null>(null)
 
   // What uses the table is looked up when the delete dialog opens.
@@ -231,7 +232,7 @@ export function TablesList({
           <>
             <MenuItem
               icon='lucide:pencil'
-              label={t`Edit table`}
+              label={t`Edit`}
               onClick={() => onEdit?.(row.id)}
             />
             <MenuItem
@@ -251,7 +252,7 @@ export function TablesList({
         className: 'font-medium text-gray-12',
         id: 'name',
         label: t`Name`,
-        size: 280,
+        size: 200,
         renderCell: (row: TableRow) =>
           row.status === 'inactive' ? (
             <div className='flex min-w-0 items-center gap-2 text-gray-10'>
@@ -284,8 +285,8 @@ export function TablesList({
       {
         id: 'status',
         label: t`Status`,
-        minSize: 130,
-        size: 130,
+        minSize: 96,
+        size: 96,
         exportValue: (row: TableRow) =>
           row.status === 'active' ? t`Active` : t`Inactive`,
         renderCell: (row: TableRow) =>
@@ -298,7 +299,7 @@ export function TablesList({
       {
         id: 'description',
         label: t`Description`,
-        size: 260,
+        size: 150,
         renderCell: (row: TableRow) => (
           <span className='block truncate' title={row.description || ''}>
             {row.description || '-'}
@@ -308,23 +309,23 @@ export function TablesList({
       {
         id: 'sourceType',
         label: t`Source Type`,
-        minSize: 170,
-        size: 170,
+        minSize: 130,
+        size: 130,
         renderCell: (row: TableRow) =>
           row.sourceType ? <TableSourceBadge type={row.sourceType} /> : '-',
       },
       {
         id: 'rowCount',
         label: t`Rows`,
-        minSize: 120,
-        size: 120,
+        minSize: 96,
+        size: 96,
         renderCell: (row: TableRow) => i18n.number(row.rowCount ?? 0),
       },
       {
         id: 'lastSyncedAtUtc',
         label: t`Last Synced`,
-        minSize: 190,
-        size: 200,
+        minSize: 170,
+        size: 170,
         renderCell: (row: TableRow) =>
           row.sourceType &&
           isSyncedSource(row.sourceType) &&
@@ -335,16 +336,16 @@ export function TablesList({
       {
         id: 'modifiedAtUtc',
         label: t`Modified At`,
-        minSize: 190,
-        size: 200,
+        minSize: 170,
+        size: 170,
         renderCell: (row: TableRow) =>
           formatDatetime(row.modifiedAtUtc, 'datetime'),
       },
       {
         id: 'modifiedByName',
         label: t`Modified By`,
-        minSize: 160,
-        size: 180,
+        minSize: 130,
+        size: 130,
         renderCell: (row: TableRow) => row.modifiedByName || '-',
       },
       {
@@ -358,7 +359,7 @@ export function TablesList({
         size: mode === 'use' ? 184 : 48,
         renderCell: (row: TableRow) =>
           mode === 'use' && row.status === 'active' ? (
-            <div className='flex items-center justify-end gap-1.5 pr-2'>
+            <div className='flex items-center justify-end gap-1.5'>
               {row.sourceType && isSyncedSource(row.sourceType) ? (
                 <IconButton
                   ariaLabel={t`Sync now`}
@@ -416,8 +417,70 @@ export function TablesList({
         : { ...prev, left: [...(prev.left || []), 'name'] },
     )
   }, [setPinState])
+  // Each column is as wide as its longest value (or its title), up to a limit; a very long value is cut with "…".
+  // A table wider than the window scrolls sideways.
+  const sizedColumns = useMemo(() => {
+    const CHAR = 7.4
+    const text = (row: TableRow, id: string): string => {
+      switch (id) {
+        case 'description':
+          return row.description || '-'
+        case 'lastSyncedAtUtc':
+          return row.sourceType &&
+            isSyncedSource(row.sourceType) &&
+            row.lastSyncedAtUtc
+            ? formatDatetime(row.lastSyncedAtUtc, 'datetime')
+            : '-'
+        case 'modifiedAtUtc':
+          return formatDatetime(row.modifiedAtUtc, 'datetime')
+        case 'modifiedByName':
+          return row.modifiedByName || '-'
+        case 'name':
+          return row.name
+        case 'rowCount':
+          return i18n.number(row.rowCount ?? 0)
+        case 'sourceType':
+          return row.sourceType
+            ? i18n._(SOURCE_META[row.sourceType].label)
+            : '-'
+        case 'status':
+          return t`Inactive`
+        default:
+          return ''
+      }
+    }
+    // Space around the text: cell padding, plus the icon / badge padding / sort icon where a column has one.
+    const extra: Record<string, number> = {
+      description: 32,
+      lastSyncedAtUtc: 32,
+      modifiedAtUtc: 32,
+      modifiedByName: 32,
+      name: 24 + 16 + 8 + 16,
+      rowCount: 32,
+      sourceType: 32 + 16,
+      status: 32 + 16,
+    }
+    const max: Record<string, number> = { description: 360, name: 360 }
+    return columns.map((column) => {
+      if (column.id === 'actions' || !(column.id in extra)) return column
+      const longest = filtered.reduce(
+        (widest, row) => Math.max(widest, text(row, column.id).length),
+        0,
+      )
+      // The title also has the sort icon next to it.
+      const header = String(column.label).length * CHAR + 32 + 24
+      const width = Math.ceil(
+        Math.min(
+          Math.max(longest * CHAR + extra[column.id], header, 80),
+          max[column.id] ?? 260,
+        ),
+      )
+      return { ...column, minSize: width, size: width }
+    })
+  }, [columns, filtered, i18n, t])
+
   const { table } = useDataTable({
-    columns,
+    columns: sizedColumns,
     enableRowSelection: false,
     rows,
     state,
@@ -483,8 +546,9 @@ export function TablesList({
                   exportName='tables'
                   isRefreshing={tablesQuery.isFetching}
                   loadAllRows={async () => filtered}
-                  refreshLabel={t`Refresh tables`}
+                  refreshLabel={t`Refresh`}
                   table={table}
+                  simple
                   onRefresh={() => {
                     void tablesQuery.refetch()
                     void deletedQuery.refetch()

@@ -121,8 +121,21 @@ public sealed partial class DataTableService
             await del.ExecuteNonQueryAsync();
         }
 
-        await WriteRowsAsync(Payloads(), job, (payloads, externalIds) =>
-            InsertRowsAsync(connection, tx, table.Id, userId, job.Via, payloads, externalIds));
+        var keys = KeyColumns(table.Columns);
+        if (keys.Count == 0)
+        {
+            await WriteRowsAsync(Payloads(), job, (payloads, externalIds) =>
+                InsertRowsAsync(connection, tx, table.Id, userId, job.Via, payloads, externalIds));
+        }
+        else
+        {
+            // Rows are told apart by their key: a record whose key the table already has updates that row (the last
+            // record of a key wins); any other record is added.
+            var known = replace ? new Dictionary<string, Guid>() : await LoadKeysAsync(connection, tx, table.Id, keys);
+            await WriteRowsAsync(Payloads(), job, (payloads, externalIds) =>
+                UpsertRowsAsync(connection, tx, table.Id, userId, job.Via, keys, known, payloads, externalIds));
+        }
+
         await TouchTableAsync(connection, table.Id, userId, null, CancellationToken.None, tx);
         await FinishInAsync(connection, tx, job);
         await tx.CommitAsync();
@@ -144,11 +157,100 @@ public sealed partial class DataTableService
                 }
 
                 if (missingRequired || values.Values.All(v => v is null))
+                {
+                    job.Skipped++;
+                    continue;
+                }
+
+                var json = JsonSerializer.Serialize(values, JsonOptions);
+                // A record without its key can't be matched to a row.
+                if (keys.Count > 0 && KeyOfJson(keys, json) is null)
                     job.Skipped++;
                 else
-                    yield return (JsonSerializer.Serialize(values, JsonOptions), record.ExternalId);
+                    yield return (json, record.ExternalId);
             }
         }
+    }
+
+    /// <summary>The key of every row the table already has, to the row's id.</summary>
+    private static async Task<Dictionary<string, Guid>> LoadKeysAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, Guid tableId, IReadOnlyList<DataTableColumnDto> keys)
+    {
+        var select = string.Join(", ", keys.Select((_, i) => $"r.data->>@K{i}"));
+        await using var cmd = new NpgsqlCommand(
+            $"SELECT r.id, {select} FROM workflow.data_table_rows r WHERE r.table_id = @TableId ORDER BY r.row_no;",
+            connection, tx) { CommandTimeout = WriteTimeout };
+        cmd.Parameters.AddWithValue("@TableId", tableId);
+        for (var i = 0; i < keys.Count; i++)
+            cmd.Parameters.AddWithValue($"@K{i}", keys[i].Key);
+        var known = new Dictionary<string, Guid>(StringComparer.Ordinal);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            var parts = new List<string>(keys.Count);
+            for (var i = 0; i < keys.Count; i++)
+                if (KeyPart(reader.IsDBNull(i + 1) ? null : reader.GetString(i + 1)) is { } part)
+                    parts.Add(part);
+            if (parts.Count == keys.Count)
+                known.TryAdd(string.Join('\u001f', parts), reader.GetGuid(0));
+        }
+
+        return known;
+    }
+
+    /// <summary>Adds the records whose key is new and updates the rows whose key is already there.</summary>
+    private static async Task UpsertRowsAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, Guid tableId, Guid userId, string? via,
+        IReadOnlyList<DataTableColumnDto> keys, Dictionary<string, Guid> known,
+        IReadOnlyList<string> payloads, IReadOnlyList<string?> externalIds)
+    {
+        // Within a batch, the last record of a key wins; a row added by it is still added, not updated.
+        var batch = new Dictionary<Guid, (string Payload, string? ExternalId, bool IsNew)>();
+        for (var i = 0; i < payloads.Count; i++)
+        {
+            var key = KeyOfJson(keys, payloads[i])!;
+            if (known.TryGetValue(key, out var existing))
+            {
+                var isNew = batch.TryGetValue(existing, out var previous) && previous.IsNew;
+                batch[existing] = (payloads[i], externalIds[i], isNew);
+            }
+            else
+            {
+                var id = Guid.NewGuid();
+                known[key] = id;
+                batch[id] = (payloads[i], externalIds[i], true);
+            }
+        }
+
+        var added = batch.Where(b => b.Value.IsNew).ToList();
+        var updated = batch.Where(b => !b.Value.IsNew).ToList();
+        if (added.Count > 0)
+            await ExecuteIdRowsAsync("""
+                INSERT INTO workflow.data_table_rows (id, table_id, external_id, data, source_data, created_by, created_at_utc, modified_by, modified_at_utc, modified_via)
+                SELECT x.id, @TableId, x.ext, x.payload::jsonb, NULL, @UserId, now(), @UserId, now(), @Via
+                FROM unnest(@Ids, @Payloads, @ExternalIds) AS x(id, payload, ext);
+                """, connection, tx, tableId, userId, via, added);
+        if (updated.Count > 0)
+            await ExecuteIdRowsAsync("""
+                UPDATE workflow.data_table_rows r
+                SET data = x.payload::jsonb, modified_by = @UserId, modified_agent = NULL, modified_via = @Via, modified_at_utc = now()
+                FROM unnest(@Ids, @Payloads, @ExternalIds) AS x(id, payload, ext)
+                WHERE r.table_id = @TableId AND r.id = x.id;
+                """, connection, tx, tableId, userId, via, updated);
+    }
+
+    private static async Task ExecuteIdRowsAsync(
+        string sql, NpgsqlConnection connection, NpgsqlTransaction tx, Guid tableId, Guid userId, string? via,
+        IReadOnlyList<KeyValuePair<Guid, (string Payload, string? ExternalId, bool IsNew)>> rows)
+    {
+        await using var cmd = new NpgsqlCommand(sql, connection, tx) { CommandTimeout = WriteTimeout };
+        cmd.Parameters.AddWithValue("@TableId", tableId);
+        cmd.Parameters.AddWithValue("@UserId", userId);
+        cmd.Parameters.Add(new NpgsqlParameter("@Via", NpgsqlDbType.Varchar) { Value = (object?)via ?? DBNull.Value });
+        cmd.Parameters.AddWithValue("@Ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid, rows.Select(r => r.Key).ToArray());
+        cmd.Parameters.AddWithValue("@Payloads", NpgsqlDbType.Array | NpgsqlDbType.Text, rows.Select(r => r.Value.Payload).ToArray());
+        cmd.Parameters.AddWithValue("@ExternalIds", NpgsqlDbType.Array | NpgsqlDbType.Text, rows.Select(r => (object?)r.Value.ExternalId ?? DBNull.Value).ToArray());
+        await cmd.ExecuteNonQueryAsync();
     }
 
     private async Task SyncInternalAsync(
@@ -341,11 +443,16 @@ public sealed partial class DataTableService
     private static async Task<NpgsqlTransaction> BeginWriteAsync(NpgsqlConnection connection, Guid tableId)
     {
         var tx = await connection.BeginTransactionAsync();
+        await LockWriteAsync(connection, tx, tableId);
+        return tx;
+    }
+
+    private static async Task LockWriteAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Guid tableId)
+    {
         await using var cmd = new NpgsqlCommand(
             "SELECT pg_advisory_xact_lock(hashtext(@Key));", connection, tx) { CommandTimeout = WriteTimeout };
         cmd.Parameters.AddWithValue("@Key", $"workflow.data_table_rows:{tableId:N}");
         await cmd.ExecuteNonQueryAsync();
-        return tx;
     }
 
     /// <summary>Gives the table its own storage when it has none yet. While others are using it, it can wait for the next time.</summary>
