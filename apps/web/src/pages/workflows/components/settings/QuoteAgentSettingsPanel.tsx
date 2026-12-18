@@ -95,6 +95,7 @@ function QuoteBasicSetup({ node: initialNode }: { node?: Node }) {
           poMasterValue={poMasterValue}
           sourceLabel='Source'
           updateNodeData={updateNodeData}
+          allowExternal
           setPoMaster={setPoMaster}
         />
       </div>

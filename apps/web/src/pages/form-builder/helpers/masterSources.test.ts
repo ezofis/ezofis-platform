@@ -1,6 +1,10 @@
 import { i18n } from '@lingui/core'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { masterFormsOnly, masterSourceOptions } from './masterSources'
+import {
+  masterFormsOnly,
+  masterSourceOptions,
+  pickableSources,
+} from './masterSources'
 
 beforeAll(() => {
   i18n.loadAndActivate({ locale: 'en', messages: {} })
@@ -33,6 +37,16 @@ describe('masterSourceOptions', () => {
     )
     expect(masterSourceOptions(forms, tables, { id: 'f9' })).toHaveLength(2)
   })
+})
+
+it('pickableSources offers tables, and a master form only where it is used', () => {
+  const all = masterSourceOptions(forms, tables)
+  expect(pickableSources(all, '').map((o) => o.id)).toEqual(['table:t1'])
+  expect(pickableSources(all, undefined).map((o) => o.id)).toEqual(['table:t1'])
+  expect(pickableSources(all, 'f1').map((o) => o.id)).toEqual([
+    'table:t1',
+    'f1',
+  ])
 })
 
 it('masterFormsOnly leaves the tables out', () => {

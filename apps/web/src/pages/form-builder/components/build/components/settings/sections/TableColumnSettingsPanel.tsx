@@ -12,7 +12,10 @@ import InputSelectBase from '@/components/base/inputs/InputSelect'
 import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
 import SettingSwitchRow from '@/components/base/inputs/SettingSwitchRow'
-import { masterFormsOnly } from '@/pages/form-builder/helpers/masterSources'
+import {
+  masterFormsOnly,
+  pickableSources,
+} from '@/pages/form-builder/helpers/masterSources'
 import { FILL_SYNC_COLUMN_TYPES } from '@/pages/form-builder/helpers/tableColumnFillSync'
 import {
   extractFormFieldChoices,
@@ -524,12 +527,10 @@ const TableColumnSettingsPanel = ({
               </>
             ) : optionsSource === 'MASTER' ? (
               <>
-                <label className={settingLabelClass}>
-                  Table or master form
-                </label>
+                <label className={settingLabelClass}>Table</label>
                 <InputSelect
-                  options={masterForms}
-                  placeholder='Select a table or master form'
+                  options={pickableSources(masterForms, masterFormId)}
+                  placeholder='Select a table'
                   value={
                     masterForms.find((f) => String(f.id) === masterFormId) ||
                     null
@@ -705,10 +706,10 @@ const TableColumnSettingsPanel = ({
           {isFillMaster && (
             <>
               <InputSelect
-                description='The table or master form this comes from. It holds reference data like vendors or purchase orders.'
-                label='Table or master form'
-                options={masterForms}
-                placeholder='Select a table or master form'
+                description='The table (Settings > Tables) this comes from. It holds reference data like vendors or purchase orders.'
+                label='Table'
+                options={pickableSources(masterForms, masterFormId)}
+                placeholder='Select a table'
                 value={
                   masterForms.find((f) => String(f.id) === masterFormId) || null
                 }

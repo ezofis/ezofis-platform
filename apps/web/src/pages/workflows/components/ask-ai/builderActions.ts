@@ -35,12 +35,6 @@ const STEP_LOOKS: Record<
     nodeType?: string
   }
 > = {
-  [NODE_TOOL_TYPE.AP_AGENT]: {
-    description: 'AP Invoice · Accounts Payable automation',
-    icon: 'lucide:receipt-text',
-    iconColor: '#059669',
-    label: 'AP Agent',
-  },
   [NODE_TOOL_TYPE.CLASSIFICATION_AGENT]: {
     description: 'Classify & route documents or requests',
     icon: 'lucide:tags',

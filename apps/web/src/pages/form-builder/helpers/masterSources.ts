@@ -11,8 +11,7 @@ export interface MasterSource {
 }
 
 /**
- * What a field can take its values from: the tables of Settings > Tables, then
- * the master forms. A table is saved as `table:<id>` where a form's id would be.
+ * All a field can read: the tables of Settings > Tables, then the master forms. A table is saved as `table:<id>` where a form's id would be.
  *
  * `saved` is the source the field already uses. A table the person has no
  * rights on is missing from `tables`, so it is added to keep it visible.
@@ -43,6 +42,19 @@ export const masterSourceOptions = (
   }
   return options
 }
+
+/**
+ * What a picker offers: the tables, and the master form the setting already
+ * uses. Other master forms are no longer offered; they keep working where used.
+ */
+export const pickableSources = <T extends { id: string }>(
+  sources: T[],
+  savedId: unknown,
+): T[] =>
+  sources.filter(
+    (source) =>
+      sourceTableId(source.id) || String(source.id) === String(savedId ?? ''),
+  )
 
 /** Only the master forms, for settings that cannot read a table. */
 export const masterFormsOnly = <T extends { id: string }>(sources: T[]): T[] =>

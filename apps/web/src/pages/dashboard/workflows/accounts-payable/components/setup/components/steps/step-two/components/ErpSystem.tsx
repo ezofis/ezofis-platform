@@ -1021,64 +1021,72 @@ const ErpSystem = () => {
         )}
       </div>
 
-      <OrDivider />
-
-      {/* ERP Integration Section */}
-      <div>
-        <AnimateSlideUp delay={0.2}>
-          <SectionHeader
-            description={t`Connect your provider to automate data matching.`}
-            title={t`Direct Integration`}
-          />
-        </AnimateSlideUp>
-        <div className='grid grid-cols-1 gap-3'>
-          {items.map((item, index) => {
-            const AnimationComponent =
-              animationVariants[index % animationVariants.length]
-            return (
-              <AnimationComponent delay={0.25 + index * 0.08} key={item.value}>
-                <BrandCard
-                  logo={item.logo}
-                  name={item.name}
-                  value={item.value}
-                  checked={
-                    erpSettings.system === item.value &&
-                    erpSettings.system !== 'FILE_BASED_IMPORT'
-                  }
-                  connected={
-                    erpSettings.system === item.value &&
-                    erpSettings.system !== 'FILE_BASED_IMPORT' &&
-                    erpSettings.isConnected
-                  }
-                  description={
-                    erpSettings.system === item.value &&
-                    erpSettings.isConnected &&
-                    erpSettings.account
-                      ? erpSettings.account
-                      : item.value === 'QuickBooks'
-                        ? t`Connect your QuickBooks account to sync PO and invoice data automatically.`
-                        : item.description
-                  }
-                  onClick={() =>
-                    requestSwitch(item.value, item.name, () => {
-                      const current = setupStore.getState().erpSettings
-                      setErpSettings({
-                        ...current,
-                        account: '',
-                        connectorId: '',
-                        isConnected: false,
-                        isConnecting: false,
-                        system: item.value,
-                        wantsFileBasedImport: false,
-                      })
-                    })
-                  }
-                />
-              </AnimationComponent>
-            )
-          })}
-        </div>
-      </div>
+      {/* QuickBooks is no longer offered: the AP Invoice agent reads purchase orders from a table. A setup that already
+          uses it still shows its connection. */}
+      {erpSettings.system === 'QuickBooks' && (
+        <>
+          <OrDivider />
+          <div>
+            {' '}
+            <AnimateSlideUp delay={0.2}>
+              <SectionHeader
+                description={t`Connect your provider to automate data matching.`}
+                title={t`Direct Integration`}
+              />
+            </AnimateSlideUp>
+            <div className='grid grid-cols-1 gap-3'>
+              {items.map((item, index) => {
+                const AnimationComponent =
+                  animationVariants[index % animationVariants.length]
+                return (
+                  <AnimationComponent
+                    delay={0.25 + index * 0.08}
+                    key={item.value}
+                  >
+                    <BrandCard
+                      logo={item.logo}
+                      name={item.name}
+                      value={item.value}
+                      checked={
+                        erpSettings.system === item.value &&
+                        erpSettings.system !== 'FILE_BASED_IMPORT'
+                      }
+                      connected={
+                        erpSettings.system === item.value &&
+                        erpSettings.system !== 'FILE_BASED_IMPORT' &&
+                        erpSettings.isConnected
+                      }
+                      description={
+                        erpSettings.system === item.value &&
+                        erpSettings.isConnected &&
+                        erpSettings.account
+                          ? erpSettings.account
+                          : item.value === 'QuickBooks'
+                            ? t`Connect your QuickBooks account to sync PO and invoice data automatically.`
+                            : item.description
+                      }
+                      onClick={() =>
+                        requestSwitch(item.value, item.name, () => {
+                          const current = setupStore.getState().erpSettings
+                          setErpSettings({
+                            ...current,
+                            account: '',
+                            connectorId: '',
+                            isConnected: false,
+                            isConnecting: false,
+                            system: item.value,
+                            wantsFileBasedImport: false,
+                          })
+                        })
+                      }
+                    />
+                  </AnimationComponent>
+                )
+              })}
+            </div>
+          </div>
+        </>
+      )}
     </div>
   )
 }
