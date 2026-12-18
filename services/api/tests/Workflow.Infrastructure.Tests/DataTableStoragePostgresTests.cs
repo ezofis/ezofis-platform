@@ -792,7 +792,7 @@ public sealed class DataTableStoragePostgresTests(ITestOutputHelper output)
         var conn = new NpgsqlConnectionStringBuilder(Admin!) { Database = name }.ConnectionString;
         await ExecAsync(conn, """
             CREATE SCHEMA users;
-            CREATE TABLE users."Users" ("Id" uuid PRIMARY KEY, "DisplayName" text, "Email" text);
+            CREATE TABLE users."Users" ("Id" uuid PRIMARY KEY, "DisplayName" text, "FirstName" text, "LastName" text, "Email" text);
             CREATE TABLE users."Groups" ("Id" uuid PRIMARY KEY, "Name" text);
             CREATE TABLE users."UserGroups" ("UserId" uuid, "GroupId" uuid);
             """);
