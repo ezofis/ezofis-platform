@@ -20,9 +20,12 @@ example "Invoice Process_MF") sets that form name when the agent is installed fo
 can copy any master's columns (PO Amount or Gross Amount, a vendor code and a vendor name, PO Line Item or PODetail) into the standard
 `po` fields. That replaces the per-master column fallbacks of the old agent.
 
+A workflow may keep its PO master (and its vendor master) in a table of Settings > Tables instead: choose the table under "Master data" in
+the AP step. One row per purchase order, with the order lines in a column of type Table. Nothing else in this agent changes.
+
 ## Vendor master (optional)
 `records` also lists `vendor_master` with `optional: true` and no form: each workflow chooses its own vendor master in the AP step's
-"Master forms" (`recordSources`, sent as `overrides.record_sources`). A run whose workflow chose none does not have it (the runner
+"Master data" (`recordSources`, sent as `overrides.record_sources`). A run whose workflow chose none does not have it (the runner
 removes it and tells the model so), and the supplier is checked against the PO only, as before. With one, the model (skill
 `vendor-check`) reads the supplier's tax ID and vendor code from the invoice and searches the master with `find_record` by vendor code,
 then tax ID, then name (exact matches), copies the entry into `vendor_check.master` and lists the details that differ (`mismatches`:

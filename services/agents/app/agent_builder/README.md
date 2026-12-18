@@ -346,7 +346,9 @@ records:
   field outside `key_fields`, two forms with the same name, a missing form) goes back to the model as an error; the run continues.
 - `records` is checked when the definition loads: `find_record` needs at least one entry, and `records` need the tool. A definition
   without `records` keeps its content hash. Code: `tools/records.py`, `store/records_repo.py`. Tests: `test_find_record.py`.
-- Each workflow step may point a master at its own form (node setting `recordSources` -> `overrides.record_sources`). An entry with
+- Each workflow step may point a master at its own form, or at a table of Settings > Tables (`table:<id>`), with the node setting
+  `recordSources` -> `overrides.record_sources`. A table answers in the same shape as a form: `record_id` is the row's id, the fields are
+  the column labels, and a list column (order lines) comes back as rows. A list column cannot be searched. An entry with
   `optional: true` needs no `form`: it is a master each workflow may choose. A run whose step chose none does not have it
   (`overrides.resolve_optional_records`: the entry is removed, and with no entry left `find_record` too), and the instructions get a
   short "Optional master forms in this run" section that says which optional masters are available, so the agent skips the work that
