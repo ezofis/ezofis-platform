@@ -1,6 +1,7 @@
 import { useLingui } from '@lingui/react/macro'
 import Button from '@/components/base/button/Button'
 import SettingsPageHeader from '@/pages/settings/components/SettingsPageHeader'
+import { appTenantName, sandboxTenantName } from './tenantNames'
 import useSandboxStore from './useSandboxStore'
 import './sandbox.css'
 
@@ -108,7 +109,11 @@ const SandboxSettings = ({ onBack }: { onBack: () => void }) => {
             <>
               <Row
                 label={t`Paired with`}
-                value={`${status.tenantName} · ${isSandbox ? t`App` : t`Sandbox`}`}
+                value={
+                  isSandbox
+                    ? `${appTenantName(status.tenantName)} · ${t`App`}`
+                    : sandboxTenantName(status.tenantName)
+                }
               />
               <Row
                 label={t`You are in`}
