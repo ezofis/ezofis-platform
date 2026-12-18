@@ -185,6 +185,14 @@ const ROLE_PERMISSION_PAGES: RolePermissionPage[] = [
   { key: 'folder-create', name: 'Folder creation', parentKey: 'settings' },
   { key: 'portal', name: 'Portal', parentKey: 'settings' },
   { key: 'report-builder', name: 'Report builder', parentKey: 'settings' },
+  { key: 'mcp', name: 'MCP', parentKey: 'settings' },
+  { key: 'api-playground', name: 'API Playground', parentKey: 'settings' },
+  {
+    key: 'table-configuration',
+    name: 'Table Configuration',
+    parentKey: 'settings',
+  },
+  { key: 'delegation', name: 'Delegation', parentKey: 'settings' },
 ]
 
 const ROLE_PERMISSION_KEY_ALIASES: Record<string, string> = {
@@ -934,7 +942,16 @@ function CreatePermissionMatrix({
                                     ? t`Show Portal Configuration in Settings`
                                     : child.categoryKey === 'report-builder'
                                       ? t`Show Report Builder in Settings → Configuration`
-                                      : t`Show ${child.category} in Settings`}
+                                      : child.categoryKey === 'mcp'
+                                        ? t`Let this role connect AI tools (MCP) and make MCP keys. Admins always can.`
+                                        : child.categoryKey === 'api-playground'
+                                          ? t`Show API Playground. Admins always can.`
+                                          : child.categoryKey ===
+                                              'table-configuration'
+                                            ? t`Show Table Configuration in Settings → Configuration`
+                                            : child.categoryKey === 'delegation'
+                                              ? t`Show Delegation in Settings → Configuration`
+                                              : t`Show ${child.category} in Settings`}
                           </div>
                         </div>
                         <div className='flex justify-center'>

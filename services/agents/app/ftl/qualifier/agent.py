@@ -808,6 +808,9 @@ def _run_qualification_json_mode(
         create_kwargs: Dict[str, Any] = {"model": model_name, "messages": messages}
         if "gpt-5" not in model_name.lower():
             create_kwargs["response_format"] = {"type": "json_object"}
+        from app.ftl.llm import chat_extra_kwargs
+
+        create_kwargs.update(chat_extra_kwargs(model_name))
         resp = client.chat.completions.create(**create_kwargs)
         usage = getattr(resp, "usage", None)
         if usage is not None:
@@ -890,6 +893,8 @@ def _run_qualification_native_tools(
                 pass
 
         force_final = round_num == MAX_LOOKUP_ROUNDS
+        from app.ftl.llm import chat_extra_kwargs
+
         resp = client.chat.completions.create(
             model=model_name,
             messages=messages,
@@ -899,6 +904,7 @@ def _run_qualification_native_tools(
                 if force_final
                 else "auto"
             ),
+            **chat_extra_kwargs(model_name),
         )
         usage = getattr(resp, "usage", None)
         if usage is not None:

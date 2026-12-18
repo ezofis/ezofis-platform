@@ -167,6 +167,12 @@ class OpenAIChatClient:
             kw["reasoning_effort"] = req.reasoning_effort
         if req.cache_key:
             kw["prompt_cache_key"] = req.cache_key
+        # Settings a model needs on every call (Qwen 3.5: thinking off, else answers run long and time out), as LLMAdapter sends.
+        from app.llm.private_models import default_extra_body
+
+        extra = default_extra_body(cfg.model)
+        if extra:
+            kw["extra_body"] = extra
         return kw, dropped
 
     def _build(self, cfg: ModelConfig, req: ModelRequest) -> tuple[str, dict[str, Any], list[str]]:

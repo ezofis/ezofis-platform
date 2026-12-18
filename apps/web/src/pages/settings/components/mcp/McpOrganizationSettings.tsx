@@ -29,9 +29,9 @@ import McpStepCard from './McpStepCard'
 import useMcpLabels from './useMcpLabels'
 
 /**
- * The organization part of Settings > MCP (design 4.4), as four steps: the switch
- * with the AI-provider notice, the roles that may use MCP, the toolsets allowed
- * with read-only mode, and Save. Admins only; the server checks it as well.
+ * The organization part of Settings > MCP (design 4.4), as three steps: the switch
+ * with the AI-provider notice, the toolsets allowed with read-only mode, and Save.
+ * Which roles may use MCP is set on Settings > Roles & Permissions. Admins only; the server checks it as well.
  */
 export default function McpOrganizationSettings() {
   const { t } = useLingui()
@@ -96,7 +96,7 @@ export default function McpOrganizationSettings() {
   const accepted = Boolean(ackBy) && !showTick
   const ackAt = data.acknowledgedAt ? labels.date(data.acknowledgedAt) : ''
 
-  // Roles and toolsets only matter once MCP is on, so they wait for step 1.
+  // Toolsets only matter once MCP is on, so they wait for step 1.
   // While MCP is off they show unticked; the saved choices come back when it
   // is switched on, and nothing is lost if the admin saves with it off.
   const locked = !form.enabled
@@ -110,7 +110,7 @@ export default function McpOrganizationSettings() {
       <p className='text-14 leading-5! font-semibold text-gray-12'>
         {t`Turn on MCP for your organization`}
         <span className='ml-2 text-12 font-normal text-gray-10'>
-          {t`· 4 steps · for Admins`}
+          {t`· 3 steps · for Admins`}
         </span>
       </p>
 
@@ -171,48 +171,10 @@ export default function McpOrganizationSettings() {
       </McpStepCard>
 
       <McpStepCard
-        description={t`People in these roles can make MCP keys. What they can do with a key is still decided by their other permissions. No role has it until you tick it.`}
-        disabled={locked}
-        done={!locked && form.roleIds.length > 0}
-        step={2}
-        title={t`Who can connect`}
-      >
-        {data.roles.length ? (
-          <div className='flex flex-wrap gap-2' data-testid='mcp-roles'>
-            {data.roles.map((role) => {
-              const on = !locked && form.roleIds.includes(role.id)
-              return (
-                <div
-                  key={role.id}
-                  className={cn(
-                    'rounded-lg border px-3 py-2 transition-all duration-200 hover:border-primary-6 active:scale-[0.99]',
-                    on
-                      ? 'border-primary-6 bg-primary-2'
-                      : 'border-gray-4 bg-surface',
-                  )}
-                >
-                  <InputCheckbox
-                    checked={on}
-                    disabled={busy || locked}
-                    label={role.name}
-                    onChange={(v) =>
-                      set({ roleIds: toggle(form.roleIds, role.id, v) })
-                    }
-                  />
-                </div>
-              )
-            })}
-          </div>
-        ) : (
-          <p className='text-13 text-gray-10'>{t`No roles found.`}</p>
-        )}
-      </McpStepCard>
-
-      <McpStepCard
         description={t`Coding assistants can only use the toolsets ticked here, for everyone in your organization.`}
         disabled={locked}
         done={picked > 0}
-        step={3}
+        step={2}
         title={t`What assistants can use · ${picked} of ${total}`}
         trailing={
           <Button
@@ -253,7 +215,7 @@ export default function McpOrganizationSettings() {
       </McpStepCard>
 
       <McpStepCard
-        step={4}
+        step={3}
         title={t`Save`}
         description={
           dirty
