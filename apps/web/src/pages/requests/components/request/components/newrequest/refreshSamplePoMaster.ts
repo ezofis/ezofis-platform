@@ -1,7 +1,12 @@
 import formApi from '@/api/form/form'
 import {
+  getDataTable,
+  listDataTableRows,
+  updateDataTableRow,
+} from '@/api/v6/dataTables'
+import {
   apResultPoMasterFormId,
-  apResultUsesPoTable,
+  apResultPoTableId,
   extractBlocks,
   isApResultAgentBlock,
 } from '@/pages/requests/utils/workflow.utils'
@@ -148,6 +153,23 @@ const localIsoDate = (days: number) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+const samplePoDate = () =>
+  localIsoDate(INVOICE_DATE_OFFSET_DAYS - PO_BEFORE_INVOICE_DAYS)
+
+/**
+ * A second field must match too: the supplier, or the PO amount (some samples
+ * deliberately differ from the master on the supplier).
+ */
+const isSampleRow = (sample: SamplePo, supplier: unknown, total: unknown) => {
+  const amount = toAmount(total)
+  return (
+    compact(supplier).includes(compact(sample.supplier)) ||
+    (sample.amount !== undefined &&
+      amount !== null &&
+      Math.abs(amount - sample.amount) <= 0.01)
+  )
+}
+
 /** The workflow's internal PO Master form (id or name), or null. */
 const poMasterOf = (workflow: any): { id?: string; name?: string } | null => {
   const blocks = extractBlocks(workflow)
@@ -155,7 +177,7 @@ const poMasterOf = (workflow: any): { id?: string; name?: string } | null => {
   const agentBlock = blocks.find(isApResultAgentBlock)
   if (agentBlock) {
     // A table is not a form: never fall back to a form that happens to be named "PO Master".
-    if (apResultUsesPoTable(agentBlock)) return null
+    if (apResultPoTableId(agentBlock)) return null
     const id = apResultPoMasterFormId(agentBlock)
     return id ? { id } : { name: 'PO Master' }
   }
@@ -199,14 +221,25 @@ const resolveFormId = async (master: { id?: string; name?: string }) => {
   return byName.length === 1 ? String(byName[0].id) : null
 }
 
+const poTableIdOf = (workflow: unknown) =>
+  apResultPoTableId(extractBlocks(workflow).find(isApResultAgentBlock))
+
+/** Where the workflow's purchase orders are: a master form, or a table of Settings > Tables. */
+export type PoMasterPlace =
+  | { formId: string; tableId?: undefined }
+  | { formId?: undefined; tableId: string }
+
 /**
- * The workflow's PO Master form id and whether it has no entries yet, so an invoice cannot be matched. Null when there is
- * nothing to check (QuickBooks / SAP master, PO master kept in a table, form not found) or the check fails: callers then never block on it.
+ * The workflow's PO Master (form or table) and whether it has no entries yet, so an invoice cannot be matched. Null when there is
+ * nothing to check (QuickBooks / SAP master, form or table not found) or the check fails: callers then never block on it.
  */
 export const checkPoMasterEmpty = async (
   workflow: any,
-): Promise<{ formId: string; isEmpty: boolean } | null> => {
+): Promise<(PoMasterPlace & { isEmpty: boolean }) | null> => {
   try {
+    const tableId = poTableIdOf(workflow)
+    if (tableId)
+      return { isEmpty: (await getDataTable(tableId)).rowCount === 0, tableId }
     const master = poMasterOf(workflow)
     if (!master) return null
     const formId = await resolveFormId(master)
@@ -217,6 +250,38 @@ export const checkPoMasterEmpty = async (
   } catch {
     return null
   }
+}
+
+/** refreshSamplePoMasterDate for a PO master kept in a table. */
+const refreshTableRowDate = async (tableId: string, sample: SamplePo) => {
+  const [{ columns }, { items }] = await Promise.all([
+    getDataTable(tableId),
+    listDataTableRows(tableId, {
+      page: 1,
+      pageSize: 100,
+      search: sample.poNumber,
+    }),
+  ])
+  const keyOf = (labels: string[]) =>
+    columns.find((c) => labels.includes(compact(c.label)))?.key ?? ''
+  const dateKey = keyOf(PO_DATE_LABELS)
+  const matches = items.filter(
+    ({ values }) =>
+      compact(values[keyOf(PO_NUMBER_LABELS)]) === compact(sample.poNumber) &&
+      isSampleRow(
+        sample,
+        values[keyOf(SUPPLIER_LABELS)],
+        values[keyOf(AMOUNT_LABELS)],
+      ),
+  )
+  if (!dateKey || matches.length !== 1) return false
+  const [row] = matches
+  // Saving a row replaces all its values.
+  await updateDataTableRow(tableId, row.id, {
+    ...row.values,
+    [dateKey]: samplePoDate(),
+  })
+  return true
 }
 
 /**
@@ -230,6 +295,8 @@ export const refreshSamplePoMasterDate = async (
   const sample = SAMPLE_POS[sampleFileName]
   if (!sample) return false
   try {
+    const tableId = poTableIdOf(workflow)
+    if (tableId) return await refreshTableRowDate(tableId, sample)
     const master = poMasterOf(workflow)
     if (!master) return false
     const formId = await resolveFormId(master)
@@ -269,17 +336,8 @@ export const refreshSamplePoMasterDate = async (
 
       const po = cell(PO_NUMBER_LABELS)
       if (!po || compact(po.value) !== compact(sample.poNumber)) return []
-      // A second field must match too: the supplier, or the PO amount (some
-      // samples deliberately differ from the master on the supplier).
-      const supplierMatches = compact(cell(SUPPLIER_LABELS)?.value).includes(
-        compact(sample.supplier),
-      )
-      const amount = toAmount(cell(AMOUNT_LABELS)?.value)
-      const amountMatches =
-        sample.amount !== undefined &&
-        amount !== null &&
-        Math.abs(amount - sample.amount) <= 0.01
-      if (!supplierMatches && !amountMatches) return []
+      const supplier = cell(SUPPLIER_LABELS)?.value
+      if (!isSampleRow(sample, supplier, cell(AMOUNT_LABELS)?.value)) return []
       const id = String(
         entry.itemId ?? entry.item_id ?? entry.entryId ?? entry.id ?? '',
       )
@@ -294,11 +352,8 @@ export const refreshSamplePoMasterDate = async (
     // Exactly one matching entry, or nothing is changed.
     if (matches.length !== 1) return false
     const { dateKey, id } = matches[0]
-    const poDate = localIsoDate(
-      INVOICE_DATE_OFFSET_DAYS - PO_BEFORE_INVOICE_DAYS,
-    )
     const res = await formApi.saveFormEntry(formId, id, {
-      fields: { [dateKey]: poDate },
+      fields: { [dateKey]: samplePoDate() },
     })
     return !res?.error
   } catch (error) {

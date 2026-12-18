@@ -17,7 +17,7 @@ const listAgents = agentBuilderApi.listAgents as unknown as ReturnType<
   typeof vi.fn
 >
 
-const IDS = { formId: 'form-1', masterFormId: 'master-1' }
+const IDS = { formId: 'form-1', poMaster: 'master-1' }
 
 interface TestBlock {
   id: string

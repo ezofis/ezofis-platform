@@ -2,11 +2,11 @@
  * The AP setup can build its AP step with the AP Invoice agent (Agent Builder, slug `ap-invoice`) instead of the old
  * AP AGENT. The template keeps its AP_AGENT block; `toApInvoiceStep` turns that block into an AGENT block with the
  * settings proven on nonprod: the 15 invoice fields mapped by label, the five outcomes wired to the template's
- * existing routes, the AP result written for the AP screens, the document filed, and the PO master form chosen under
- * "Master forms". The block keeps its id, position, label, users and groups, so the routes stay as they are.
+ * existing routes, the AP result written for the AP screens, the document filed, and the PO master chosen under
+ * "Master data" (a table, `table:<id>`, or a master form id). The block keeps its id, position, label, users and groups, so the routes stay as they are.
  *
  * Used only when the tenant has the agent published (`hasApInvoiceAgent`) and the ERP is not QuickBooks (AP Invoice
- * reads purchase orders from a form only). Otherwise the setup builds the old AP AGENT exactly as before.
+ * reads purchase orders from a table or a form). Otherwise the setup builds the old AP AGENT exactly as before.
  */
 import { agentBuilderApi } from '@/api/v6/agentBuilder'
 
@@ -102,13 +102,14 @@ export const formControlsOf = (formPayload: unknown): FormControl[] => {
 export const apInvoiceAgentNode = ({
   formId,
   formPayload,
-  masterFormId,
   outcomes,
+  poMaster,
 }: {
   formId: string | number
   formPayload: unknown
-  masterFormId: string | number
   outcomes: Record<string, string>
+  /** `table:<id>`, or the id of a master form. */
+  poMaster: string | number
 }) => {
   const byLabel = new Map(formControlsOf(formPayload).map((c) => [c.label, c]))
   const mapping = Object.entries(AP_INVOICE_FIELD_PATHS).flatMap(
@@ -141,7 +142,7 @@ export const apInvoiceAgentNode = ({
     },
     outcomes,
     pinnedVersion: null,
-    recordSources: masterFormId ? { po_master: String(masterFormId) } : {},
+    recordSources: poMaster ? { po_master: String(poMaster) } : {},
     runMode: 'auto',
     timeoutSec: 300,
     validatorOverrides: {},
@@ -162,11 +163,11 @@ export const toApInvoiceStep = <T>(
   {
     formId,
     formPayload,
-    masterFormId,
+    poMaster,
   }: {
     formId: string | number
     formPayload: unknown
-    masterFormId: string | number
+    poMaster: string | number
   },
 ): T => {
   const payload = JSON.parse(JSON.stringify(workflowPayload)) as Json
@@ -194,8 +195,8 @@ export const toApInvoiceStep = <T>(
     agentNode: apInvoiceAgentNode({
       formId,
       formPayload,
-      masterFormId,
       outcomes,
+      poMaster,
     }),
     toolType: 'agent',
   }

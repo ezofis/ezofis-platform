@@ -683,6 +683,47 @@ public sealed class DataTableStoragePostgresTests(ITestOutputHelper output)
         return file;
     }
 
+    /// <summary>The AP setup sends a PO file as a CSV whose order lines cell is a JSON list (poMasterTable.ts).</summary>
+    [Fact]
+    public async Task A_po_file_fills_the_order_lines_column()
+    {
+        if (string.IsNullOrWhiteSpace(Admin))
+            return;
+        var (conn, drop) = await ScratchAsync();
+        try
+        {
+            await ExecAsync(conn, "CREATE SCHEMA workflow;");
+            var service = Service(conn);
+            var table = await service.CreateAsync(Tenant, User, new DataTableUpsertDto(
+                "PO Master", null,
+                [
+                    new DataTableColumnDto("", "PO Number", "TEXT", true, null),
+                    new DataTableColumnDto("", "PO Line Item", "TABLE", false, null,
+                    [
+                        new DataTableColumnDto("", "Part Number", "TEXT", false, "Part Number"),
+                        new DataTableColumnDto("", "Quantity", "NUMBER", false, "Quantity"),
+                    ]),
+                ],
+                new DataTableSourceDto("MANUAL", null, null, null, null, 0), []));
+            var csv = "PO Number,PO Line Item\r\nPO-1001,\"[{\"\"Part Number\"\":\"\"BR-1, A\"\",\"\"Quantity\"\":\"\"8\"\"}]\"\r\nPO-1002,[]";
+            using var file = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(csv));
+            var result = await service.ImportFileAsync(Tenant, User, table.Id, file, "purchase-orders.csv", null,
+                table.Columns.Select(c => new DataTableFieldMapDto(c.Key, c.Label)).ToList(), "APPEND");
+
+            Assert.Equal(2, result!.Imported);
+            var (po, lines) = (table.Columns[0].Key, table.Columns[1]);
+            var line = $"data->'{lines.Key}'->0";
+            Assert.Equal(1L, await ScalarAsync<long>(conn, $"""
+                SELECT COUNT(*) FROM workflow.data_table_rows WHERE data->>'{po}' = 'PO-1001'
+                    AND {line}->>'{lines.Columns![0].Key}' = 'BR-1, A' AND ({line}->>'{lines.Columns[1].Key}')::numeric = 8
+                """));
+        }
+        finally
+        {
+            await drop();
+        }
+    }
+
     [Fact]
     public async Task A_pushed_workflow_takes_its_tables_along_without_rows()
     {

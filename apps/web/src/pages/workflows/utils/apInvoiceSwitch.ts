@@ -77,8 +77,8 @@ export const toApInvoiceNodeData = (
     agentNode: apInvoiceAgentNode({
       formId,
       formPayload,
-      masterFormId: apPoSource(data).formId,
       outcomes: apOutcomes(outgoing),
+      poMaster: apPoSource(data).formId,
     }),
     icon: 'lucide:bot',
     iconColor: '#7c3aed',
