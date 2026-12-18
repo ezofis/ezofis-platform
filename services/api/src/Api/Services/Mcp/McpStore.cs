@@ -165,7 +165,7 @@ public static class McpStore
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    /// <summary>True when one of the person's (not deleted) roles holds the <c>mcp</c> category.</summary>
+    /// <summary>True when one of the person's (not deleted) roles is Admin or holds the <c>mcp</c> category.</summary>
     public static async Task<bool> HasPermissionAsync(string connectionString, string email, CancellationToken ct)
     {
         await using var conn = await OpenAsync(connectionString, ct);
@@ -176,8 +176,11 @@ public static class McpStore
                   FROM users."Users" u
                   JOIN users."UserRoles" ur ON ur."UserId" = u."Id"
                   JOIN users."Roles" r ON r."Id" = ur."RoleId" AND r."IsDeleted" = false
-                  JOIN users."RolePermissions" rp ON rp."RoleId" = r."Id" AND lower(rp."PermissionKey") = 'mcp'
-                 WHERE lower(u."Email") = lower(@email) AND u."IsDeleted" = false)
+                 WHERE lower(u."Email") = lower(@email) AND u."IsDeleted" = false
+                   -- Admin always has it; every other role needs the category (Settings > Roles).
+                   AND (r."Name" = 'Admin'
+                        OR EXISTS (SELECT 1 FROM users."RolePermissions" rp
+                                    WHERE rp."RoleId" = r."Id" AND lower(rp."PermissionKey") = 'mcp')))
             """, conn);
         cmd.Parameters.AddWithValue("@email", email.Trim());
         return await cmd.ExecuteScalarAsync(ct) is true;

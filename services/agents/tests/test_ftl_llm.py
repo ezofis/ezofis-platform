@@ -1,5 +1,7 @@
 """FTL uses the same preset key path as the other agents."""
-from app.ftl.llm import resolve_llm_config
+import pytest
+
+from app.ftl.llm import chat_extra_kwargs, resolve_llm_config
 
 
 def _fresh_settings(monkeypatch, **env):
@@ -238,3 +240,56 @@ def test_qualifier_fallback_when_primary_fails(monkeypatch):
     assert "gpt-4.1-mini" in calls[1]
     assert "gpt-4o-mini" in calls[2]
 
+
+
+# --- Qwen 3.5 thinking off (as LLMAdapter does). Fake SDK clients only: nothing here calls a model. ---
+
+QWEN_THINKING_OFF = {"extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
+
+
+@pytest.mark.parametrize("model", ["qwen3.5-9b", "openai/qwen3.5-27b", "Qwen3.5-35B-A3B"])
+def test_chat_extra_kwargs_turns_qwen35_thinking_off(model):
+    assert chat_extra_kwargs(model) == QWEN_THINKING_OFF
+
+
+@pytest.mark.parametrize("model", ["gpt-4.1-mini", "azure/gpt-4.1", "gpt-5-mini", "qwen2.5-7b", ""])
+def test_chat_extra_kwargs_leaves_other_models_alone(model):
+    assert chat_extra_kwargs(model) == {}
+
+
+class _Sent(Exception):
+    """Stops the agent loop after the first call: only the request it sent matters here."""
+
+
+class _RecordingClient:
+    def __init__(self):
+        self.sent = []
+        self.chat = self
+        self.completions = self
+
+    def create(self, **kwargs):
+        self.sent.append(kwargs)
+        raise _Sent()
+
+
+def _ftl_loops():
+    from app.ftl.qualifier import agent as qualifier
+    from app.ftl.quote_estimator import agent as quote
+
+    return [
+        qualifier._run_qualification_json_mode,
+        qualifier._run_qualification_native_tools,
+        quote._run_quote_json_mode,
+        quote._run_quote_native_tools,
+    ]
+
+
+@pytest.mark.parametrize("loop_index", range(4))
+@pytest.mark.parametrize("model, expected", [("qwen3.5-9b", QWEN_THINKING_OFF["extra_body"]), ("gpt-4.1-mini", None)])
+def test_ftl_loops_send_thinking_off_only_for_qwen35(loop_index, model, expected):
+    loop = _ftl_loops()[loop_index]
+    client = _RecordingClient()
+    with pytest.raises(_Sent):
+        loop(client, model, {"instructions": "Test skill."}, "Test RFQ from buyer@example.com")
+    assert client.sent[0]["model"] == model
+    assert client.sent[0].get("extra_body") == expected
