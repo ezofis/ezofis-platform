@@ -73,7 +73,9 @@ export type MonitoringSection =
   | 'alerts'
 
 const REFRESH_MS = 5 * 60_000
+/** Live Monitoring reloads every 30 seconds; the 7 and 30 day views every minute (they change slowly). */
 const LIVE_REFRESH_MS = 30_000
+const LONG_RANGE_REFRESH_MS = 60_000
 /** Time filter options, in this order. */
 const RANGES: MonitoringRange[] = ['1h', '24h', '7d', '30d']
 const TARGET_S = P95_TARGET_MS / 1000
@@ -84,7 +86,7 @@ type RangeText = { lower: string; name: string; per: string; prev: string }
 /**
  * How the platform and every AI agent are running: volume, failures, speed, connected systems, sign-ins and alerts,
  * from the customer's log database, laid out as the Monitoring design (one page of sections with a section menu).
- * Refreshes every 5 minutes. A failed run opens the same popup as Audit & Logs.
+ * Live: updates every 30 seconds (every minute for 7 and 30 days). A failed run opens the same popup as Audit & Logs.
  */
 export function Monitoring({ status }: { status: AuditStatus }) {
   const { t } = useLingui()
@@ -99,12 +101,13 @@ export function Monitoring({ status }: { status: AuditStatus }) {
   const scroller = useRef<HTMLDivElement>(null)
 
   const query = { agent: agent || undefined, environment, range }
-  // "Last hour" is the live view: it reloads every 30 seconds; longer ranges every 5 minutes.
-  const live = range === '1h'
+  // Every range is live: the newest points pulse, a bar counts down to the next update, and charts glide to it.
+  const refreshMs =
+    range === '1h' || range === '24h' ? LIVE_REFRESH_MS : LONG_RANGE_REFRESH_MS
   const snapshot = useQuery({
     queryKey: ['monitoring', query],
-    refetchInterval: live ? LIVE_REFRESH_MS : REFRESH_MS,
-    staleTime: live ? 15_000 : 60_000,
+    refetchInterval: refreshMs,
+    staleTime: refreshMs / 2,
     queryFn: ({ signal }) => getMonitoring(query, signal),
   })
   const data = snapshot.data
@@ -211,7 +214,7 @@ export function Monitoring({ status }: { status: AuditStatus }) {
   const from = data ? formatDatetime(data.from, 'datetime') : ''
 
   return (
-    <LiveContext.Provider value={live}>
+    <LiveContext.Provider value>
       <main className='flex h-full min-h-0 flex-col overflow-hidden bg-[var(--surface)]'>
         <SettingsPageHeader
           title={t`Live Monitoring`}
@@ -348,18 +351,18 @@ export function Monitoring({ status }: { status: AuditStatus }) {
             </>
           ) : null}
           <span className='ml-auto inline-flex items-center gap-1.5 text-12 text-gray-10'>
-            {live ? (
+            {snapshot.dataUpdatedAt ? (
               <span className='inline-flex items-center gap-1 rounded-full bg-red-3 px-2 py-px text-11 font-semibold text-red-11'>
                 <span className='size-1.5 animate-pulse rounded-full bg-red-9 motion-reduce:animate-none' />
                 {t`Live`}
               </span>
             ) : null}
             {snapshot.dataUpdatedAt
-              ? live
+              ? refreshMs === LIVE_REFRESH_MS
                 ? t`Updated ${updatedAt} · every 30 s`
-                : t`Updated ${updatedAt} · refreshes every 5 min`
+                : t`Updated ${updatedAt} · every minute`
               : ''}
-            {live && snapshot.dataUpdatedAt ? (
+            {snapshot.dataUpdatedAt ? (
               // Fills up until the next refresh, then starts again with the new data.
               <span
                 className='h-1 w-12 overflow-hidden rounded-full bg-gray-3'
@@ -371,7 +374,7 @@ export function Monitoring({ status }: { status: AuditStatus }) {
                   key={snapshot.dataUpdatedAt}
                   style={
                     {
-                      '--mon-refresh': `${LIVE_REFRESH_MS}ms`,
+                      '--mon-refresh': `${refreshMs}ms`,
                     } as CSSProperties
                   }
                 />
