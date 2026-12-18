@@ -19,29 +19,34 @@ import {
   syncDataTable,
   updateDataTable,
 } from '@/api/v6/dataTables'
-import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import ConfirmDialog from '@/components/base/ConfirmDialog'
 import useDataTable from '@/components/base/data-table/hooks/useDataTable'
 import useDataTableState from '@/components/base/data-table/hooks/useDataTableState'
 import Icon from '@/components/base/icon/Icon'
+import { DEFAULT_PAGE_SIZE } from '@/components/base/pagination/constants'
 import Pagination from '@/components/base/pagination/Pagination'
 import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn } from '@/components/common/animations'
-import CustomFilter from '@/components/common/CustomFilter'
+import CustomFilter, {
+  type ActionButtonDef,
+  type FilterDefinition,
+  type FilterGroup,
+} from '@/components/common/CustomFilter'
 import authUserStore from '@/stores/authUserStore'
 import useLeaveGuardStore, { useLeaveGuard } from '@/stores/useLeaveGuardStore'
 import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
-import SettingsPageHeader from '../SettingsPageHeader'
+import useSettingsTopbar from '../../hooks/useSettingsTopbar'
 import ImportPanel from './ImportPanel'
 import TableEntriesGrid, {
   type TableEntriesGridHandle,
 } from './TableEntriesGrid'
+import { buildColumnFilters } from './tableFilters'
 import {
   DATA_TABLES_KEY,
   isSyncedSource,
-  TableSourceBadge,
+  SOURCE_META,
   toNestedRows,
 } from './tableHelpers'
 import TableHistory from './TableHistory'
@@ -83,7 +88,7 @@ export default function TableEntries({
   const { i18n, t } = useLingui()
   const queryClient = useQueryClient()
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(25)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [importing, setImporting] = useState(false)
@@ -102,14 +107,6 @@ export default function TableEntries({
   const state = useDataTableState({
     storageKey: `ezofis_data_table_rows_v3_${tableId}`,
   })
-  const sort = state.sortState[0]
-  const rowQuery = {
-    search: debouncedSearch || undefined,
-    // Newest last, so a row added at the end stays there.
-    sortBy: sort?.id.startsWith('c_') ? sort.id.slice(2) : '__created',
-    sortDesc: sort?.id.startsWith('c_') ? sort.desc : false,
-  }
-
   // While open, a table that follows new records re-checks every 5 minutes (the API syncs when due).
   const [followNew, setFollowNew] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -118,6 +115,70 @@ export default function TableEntries({
     refetchInterval: followNew ? 5 * 60_000 : false,
     queryFn: () => getDataTable(tableId),
   })
+  const sort = state.sortState[0]
+  const [filterValues, setFilterValues] = useState<Record<string, string>>({})
+  const columnFilters = useMemo(
+    () => buildColumnFilters(tableQuery.data?.columns ?? [], filterValues),
+    [filterValues, tableQuery.data?.columns],
+  )
+  const filterGroups = useMemo<FilterGroup[]>(
+    () =>
+      (tableQuery.data?.columns ?? [])
+        .filter((column) => column.type !== 'TABLE')
+        .map((column) => {
+          const group: FilterGroup = {
+            id: column.key,
+            label: column.label,
+            searchPlaceholder: t`Contains…`,
+          }
+          if (column.type === 'DATE' || column.type === 'DATETIME') {
+            group.dataType = 'date'
+            group.options = [
+              { label: t`Today`, value: 'today' },
+              { label: t`Yesterday`, value: 'yesterday' },
+              { label: t`This week`, value: 'this_week' },
+              { label: t`Last week`, value: 'last_week' },
+              { label: t`This month`, value: 'this_month' },
+              { label: t`Last month`, value: 'last_month' },
+              { label: t`Last 3 months`, value: 'last_3_months' },
+              { label: t`This year`, value: 'this_year' },
+              { label: t`Custom range`, value: 'custom' },
+            ]
+          } else if (column.type === 'NUMBER' || column.type === 'CURRENCY') {
+            group.dataType = 'number'
+            group.options = [{ label: t`Custom range`, value: 'custom' }]
+          } else if (column.type === 'BOOLEAN') {
+            group.options = [
+              { label: t`Yes`, value: 'true' },
+              { label: t`No`, value: 'false' },
+            ]
+          }
+          return group
+        }),
+    [t, tableQuery.data?.columns],
+  )
+  // The first two columns are always on show as filter chips; the rest sit under "+".
+  const filters = useMemo<FilterDefinition[]>(
+    () =>
+      filterGroups.slice(0, 2).map((group) => ({
+        dataType: group.dataType,
+        id: group.id,
+        label: group.label,
+        options: group.options ?? [],
+        searchable: !group.options,
+        searchPlaceholder: group.searchPlaceholder,
+      })),
+    [filterGroups],
+  )
+  const moreFilters = useMemo(() => filterGroups.slice(2), [filterGroups])
+  const rowQuery = {
+    filters: columnFilters.length ? JSON.stringify(columnFilters) : undefined,
+    search: debouncedSearch || undefined,
+    // Newest last, so a row added at the end stays there.
+    sortBy: sort?.id.startsWith('c_') ? sort.id.slice(2) : '__created',
+    sortDesc: sort?.id.startsWith('c_') ? sort.desc : false,
+  }
+
   const rowsKey = [
     ...DATA_TABLES_KEY,
     tableId,
@@ -392,82 +453,83 @@ export default function TableEntries({
     state,
   })
 
+  // "Settings > Tables > <table name>" in the top bar; the module crumb goes back to the list.
+  // A connected table says where it comes from; a manual one needs no tag.
+  const sourceLabel =
+    model && synced ? i18n._(SOURCE_META[model.source.type].label) : ''
+  const tableLabel = `${model?.name || '…'}${sourceLabel ? ` · ${sourceLabel}` : ''}`
+  const breadcrumb = useMemo(
+    () => ({
+      items: [
+        { key: 'settings', label: t`Settings` },
+        { key: 'module', label: t`Tables` },
+        importing ? { key: 'table', label: tableLabel } : { label: tableLabel },
+        ...(importing ? [{ label: t`Import rows` }] : []),
+      ],
+      onNavigate: (key: string) => {
+        if (key === 'table') {
+          setImporting(false)
+          void jobQuery.refetch()
+          return
+        }
+        void leave(key === 'settings' ? onBackToSettings : onBack)
+      },
+    }),
+
+    [tableLabel, importing, jobQuery, onBack, onBackToSettings, t],
+  )
+  useSettingsTopbar(breadcrumb)
+
+  const actionButtons: ActionButtonDef[] = [
+    ...(synced
+      ? [
+          {
+            color: 'gray' as const,
+            disabled: isSyncing,
+            icon: 'lucide:refresh-cw',
+            id: 'sync',
+            label: t`Sync now`,
+            tooltip: [
+              model?.lastSyncedAtUtc
+                ? t`Last synced ${lastSynced}`
+                : t`Not synced yet`,
+              schedule,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            variant: 'outline' as const,
+            onClick: () => void handleSync(),
+          },
+        ]
+      : []),
+    ...(permissions?.canManage && onEdit
+      ? [
+          {
+            color: 'gray' as const,
+            icon: 'lucide:settings-2',
+            id: 'edit',
+            label: t`Edit table`,
+            variant: 'outline' as const,
+            onClick: onEdit,
+          },
+        ]
+      : []),
+    ...(permissions?.canAdd && model?.source.type === 'MANUAL'
+      ? [
+          {
+            color: 'gray' as const,
+            icon: 'lucide:upload',
+            id: 'import',
+            label: t`Import`,
+            variant: 'outline' as const,
+            onClick: () => setImporting(true),
+          },
+        ]
+      : []),
+  ]
+
   return (
     <div className='flex h-full min-h-0 flex-col'>
-      <SettingsPageHeader
-        title={model?.name || t`Tables`}
-        actions={
-          <div className='flex flex-wrap items-center gap-2'>
-            {synced ? (
-              <Button
-                color='gray'
-                icon='lucide:refresh-cw'
-                iconClass={cn(isSyncing && 'animate-spin')}
-                label={t`Sync now`}
-                loading={isSyncing}
-                variant='outline'
-                title={[
-                  model?.lastSyncedAtUtc
-                    ? t`Last synced ${lastSynced}`
-                    : t`Not synced yet`,
-                  schedule,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-                onClick={() => void handleSync()}
-              />
-            ) : null}
-            {permissions?.canManage && onEdit ? (
-              <Button
-                color='gray'
-                icon='lucide:settings-2'
-                label={t`Edit table`}
-                variant='outline'
-                onClick={onEdit}
-              />
-            ) : null}
-            {permissions?.canAdd && model?.source.type === 'MANUAL' ? (
-              <Button
-                color='gray'
-                icon='lucide:upload'
-                label={t`Import`}
-                variant='outline'
-                onClick={() => {
-                  setImporting(true)
-                }}
-              />
-            ) : null}
-            {permissions?.canAdd && !synced ? (
-              <Button
-                icon='lucide:plus'
-                label={t`Add entry`}
-                onClick={addEntry}
-              />
-            ) : null}
-          </div>
-        }
-        leading={
-          <div className='flex min-w-0 items-center gap-3'>
-            <IconButton
-              ariaLabel={t`Back to tables`}
-              color='gray'
-              icon='lucide:arrow-left'
-              variant='ghost'
-              onClick={() => void leave(onBack)}
-            />
-            <div className='min-w-0'>
-              <div className='flex items-center gap-2'>
-                <p className='truncate text-15 font-semibold text-gray-12'>
-                  {model?.name || '…'}
-                </p>
-                {model ? <TableSourceBadge type={model.source.type} /> : null}
-              </div>
-            </div>
-          </div>
-        }
-        onBack={() => void leave(onBackToSettings)}
-      />
-
       {tableQuery.isError ? (
         <div className='mx-4 mt-4 flex items-center gap-3 rounded-xl border border-red-3 bg-red-2 p-4 text-red-11'>
           <Icon className='size-5 shrink-0' name='lucide:triangle-alert' />
@@ -499,18 +561,22 @@ export default function TableEntries({
         </div>
       ) : null}
 
-      <div className='flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-muted/50 p-4'>
+      <div
+        className={cn(
+          'flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-muted/50',
+          !importing && 'p-4',
+        )}
+      >
         <AnimatePresence initial={false}>
           {importing && model ? (
-            <AnimateFadeIn className='mb-3' key='import-panel'>
+            <AnimateFadeIn
+              className='flex min-h-0 flex-1 flex-col'
+              key='import-panel'
+            >
               <ImportPanel
                 canReplace={Boolean(permissions?.canDelete)}
                 columns={model.columns}
                 tableId={tableId}
-                onClose={() => {
-                  setImporting(false)
-                  void jobQuery.refetch()
-                }}
                 onImported={async () => {
                   setImporting(false)
                   await refreshAll()
@@ -520,90 +586,131 @@ export default function TableEntries({
           ) : null}
         </AnimatePresence>
 
-        <div className='mb-3'>
-          <CustomFilter
-            activeFilters={{}}
-            filters={[]}
-            searchPlaceholder={t`Search entries...`}
-            searchQuery={search}
-            showReset={Boolean(search)}
-            trailingActions={
-              <TableTools
-                exportName={model?.name || 'table'}
-                isRefreshing={rowsQuery.isFetching}
-                loadAllRows={loadAllRows}
-                refreshLabel={t`Refresh entries`}
-                table={table}
-                onHistory={
-                  SHOW_HISTORY ? () => setHistoryOpen(true) : undefined
-                }
-                onRefresh={() => void refreshAll()}
-              />
-            }
-            onFilterChange={() => {}}
-            onReset={() => {
-              setSearch('')
-              setPage(1)
-            }}
-            onSearchChange={(value) => {
-              setSearch(value)
-              setPage(1)
-            }}
-          />
-        </div>
-
-        <div className='flex min-h-0 flex-1 flex-col'>
-          <div className='min-h-0 flex-1 overflow-hidden'>
-            {model ? (
-              <TableEntriesGrid
-                isLoading={rowsQuery.isLoading}
-                model={model}
-                ref={gridRef}
-                rows={rowsQuery.data?.items ?? []}
-                rowSize='default'
-                visibleColumns={table
-                  .getVisibleLeafColumns()
-                  .map(({ id }) => (id.startsWith('c_') ? id.slice(2) : id))}
-                onColumnsChange={changeColumns}
-                onDelete={setDeletingIds}
-                onRowAdded={(row, afterId) =>
-                  changeRows((items) => {
-                    const at = afterId
-                      ? items.findIndex((item) => item.id === afterId)
-                      : -1
-                    const next = [...items]
-                    next.splice(
-                      at < 0 ? next.length : at + 1,
-                      0,
-                      withMyName(row),
-                    )
-                    return next
-                  })
-                }
-                onRowSaved={(row) =>
-                  changeRows((items) =>
-                    items.map((item) =>
-                      item.id === row.id ? withMyName(row) : item,
-                    ),
-                  )
-                }
-              />
-            ) : null}
+        {importing ? null : (
+          <div className='mb-3'>
+            <CustomFilter
+              activeFilters={filterValues}
+              filters={filters}
+              moreFilters={moreFilters}
+              searchPlaceholder={t`Search entries...`}
+              searchQuery={search}
+              showReset={Boolean(search) || columnFilters.length > 0}
+              addButton={
+                permissions?.canAdd && !synced
+                  ? {
+                      icon: 'lucide:plus',
+                      tooltip: t`Add entry`,
+                      onClick: addEntry,
+                    }
+                  : undefined
+              }
+              trailingActions={
+                <>
+                  <TableTools
+                    exportName={model?.name || 'table'}
+                    isRefreshing={rowsQuery.isFetching}
+                    loadAllRows={loadAllRows}
+                    refreshLabel={t`Refresh`}
+                    table={table}
+                    simple
+                    onHistory={
+                      SHOW_HISTORY ? () => setHistoryOpen(true) : undefined
+                    }
+                    onRefresh={() => void refreshAll()}
+                  />
+                  {actionButtons.map((button) => (
+                    <IconButton
+                      ariaLabel={button.label}
+                      color={button.color}
+                      disabled={button.id === 'sync' && isSyncing}
+                      icon={button.icon}
+                      key={button.id}
+                      tooltip={button.tooltip || button.label}
+                      variant={button.variant}
+                      iconClass={cn(
+                        button.id === 'sync' && isSyncing && 'animate-spin',
+                      )}
+                      onClick={button.onClick}
+                    />
+                  ))}
+                </>
+              }
+              onFilterChange={(id, value) => {
+                setFilterValues((current) => {
+                  const next = { ...current }
+                  if (value) next[id] = value
+                  else delete next[id]
+                  return next
+                })
+                setPage(1)
+              }}
+              onReset={() => {
+                setFilterValues({})
+                setSearch('')
+                setPage(1)
+              }}
+              onSearchChange={(value) => {
+                setSearch(value)
+                setPage(1)
+              }}
+            />
           </div>
-          <Pagination
-            className='mt-4 shrink-0'
-            itemLabel={t`Entries`}
-            page={page}
-            pageSize={pageSize}
-            showPageNumbers={false}
-            totalItems={rowsQuery.data?.total ?? 0}
-            onPageChange={setPage}
-            onPageSizeChange={(size) => {
-              setPageSize(size)
-              setPage(1)
-            }}
-          />
-        </div>
+        )}
+
+        {importing ? null : (
+          <div className='flex min-h-0 flex-1 flex-col'>
+            <div className='min-h-0 flex-1 overflow-hidden'>
+              {model ? (
+                <TableEntriesGrid
+                  isLoading={rowsQuery.isLoading}
+                  model={model}
+                  ref={gridRef}
+                  rows={rowsQuery.data?.items ?? []}
+                  rowSize='default'
+                  visibleColumns={table
+                    .getVisibleLeafColumns()
+                    .map(({ id }) => (id.startsWith('c_') ? id.slice(2) : id))}
+                  onColumnsChange={changeColumns}
+                  onDelete={setDeletingIds}
+                  onRowAdded={(row, afterId) =>
+                    changeRows((items) => {
+                      const at = afterId
+                        ? items.findIndex((item) => item.id === afterId)
+                        : -1
+                      const next = [...items]
+                      next.splice(
+                        at < 0 ? next.length : at + 1,
+                        0,
+                        withMyName(row),
+                      )
+                      return next
+                    })
+                  }
+                  onRowSaved={(row) =>
+                    changeRows((items) =>
+                      items.map((item) =>
+                        item.id === row.id ? withMyName(row) : item,
+                      ),
+                    )
+                  }
+                />
+              ) : null}
+            </div>
+            <Pagination
+              className='mt-4 shrink-0'
+              itemLabel={t`Entries`}
+              page={page}
+              pageSize={pageSize}
+              showPageNumbers={false}
+              totalItems={rowsQuery.data?.total ?? 0}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
+          </div>
+        )}
       </div>
 
       <TableHistory

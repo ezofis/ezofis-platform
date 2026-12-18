@@ -123,7 +123,7 @@ public sealed partial class DataTableService : IDataTableService
         const string sql = """
             SELECT t.id, t.name, t.description, t.source_type, jsonb_array_length(t.columns_json),
                    t.row_count, t.last_synced_at_utc, t.modified_at_utc, t.created_by,
-                   COALESCE(NULLIF(m."DisplayName", ''), m."Email"), COALESCE(NULLIF(c."DisplayName", ''), c."Email")
+                   COALESCE(NULLIF(TRIM(CONCAT(m."FirstName", ' ', m."LastName")), ''), NULLIF(m."DisplayName", ''), m."Email"), COALESCE(NULLIF(TRIM(CONCAT(c."FirstName", ' ', c."LastName")), ''), NULLIF(c."DisplayName", ''), c."Email")
             FROM workflow.data_tables t
             LEFT JOIN users."Users" m ON m."Id" = t.modified_by
             LEFT JOIN users."Users" c ON c."Id" = t.created_by
@@ -309,6 +309,8 @@ public sealed partial class DataTableService : IDataTableService
         var pageSize = Math.Clamp(query.PageSize, 1, MaxPageSize);
         var offset = (long)(page - 1) * pageSize;
         var search = string.IsNullOrWhiteSpace(query.Search) ? null : $"%{EscapeLike(query.Search.Trim())}%";
+        var (filterSql, filterParams) = BuildFilters(table.Columns, query.Filters);
+        var filtered = search is not null || filterSql.Length > 0;
         var sortColumn = table.Columns.FirstOrDefault(c => c.Key == query.SortBy);
         var direction = query.SortDesc ? "DESC" : "ASC";
         var orderBy = sortColumn is null
@@ -321,13 +323,13 @@ public sealed partial class DataTableService : IDataTableService
         // means reading every row, so it is done for a search only; otherwise the table knows its own count.
         var sql = $"""
             WITH page AS MATERIALIZED (
-                SELECT r.id, {(search is null ? "NULL::bigint" : "COUNT(*) OVER()")} AS total
+                SELECT r.id, {(filtered ? "COUNT(*) OVER()" : "NULL::bigint")} AS total
                 FROM workflow.data_table_rows r
-                WHERE r.table_id = @TableId{(search is null ? string.Empty : " AND r.data::text ILIKE @Search")}
+                WHERE r.table_id = @TableId{(search is null ? string.Empty : " AND r.data::text ILIKE @Search")}{filterSql}
                 ORDER BY {orderBy}
                 LIMIT @Limit OFFSET @Offset
             )
-            SELECT r.id, r.data::text, r.modified_at_utc, COALESCE(NULLIF(u."DisplayName", ''), u."Email"), page.total,
+            SELECT r.id, r.data::text, r.modified_at_utc, COALESCE(NULLIF(TRIM(CONCAT(u."FirstName", ' ', u."LastName")), ''), NULLIF(u."DisplayName", ''), u."Email"), page.total,
                    r.modified_agent, r.modified_via
             FROM page
             JOIN workflow.data_table_rows r ON r.table_id = @TableId AND r.id = page.id
@@ -340,6 +342,7 @@ public sealed partial class DataTableService : IDataTableService
         {
             cmd.Parameters.AddWithValue("@TableId", id);
             if (search is not null) cmd.Parameters.AddWithValue("@Search", search);
+            foreach (var (name, value) in filterParams) cmd.Parameters.AddWithValue(name, value);
             if (sortColumn is not null) cmd.Parameters.AddWithValue("@SortKey", sortColumn.Key);
             cmd.Parameters.AddWithValue("@Limit", pageSize);
             cmd.Parameters.AddWithValue("@Offset", offset);
@@ -362,7 +365,7 @@ public sealed partial class DataTableService : IDataTableService
         if (found is { } matches)
             total = matches;
         else if (items.Count == 0)
-            total = page == 1 ? 0 : await CountRowsAsync(connection, id, search, cancellationToken);
+            total = page == 1 ? 0 : await CountRowsAsync(connection, id, search, filterSql, filterParams, cancellationToken);
         else if (items.Count < pageSize)
             total = offset + items.Count;
         else
@@ -392,6 +395,7 @@ public sealed partial class DataTableService : IDataTableService
             VALUES (@Id, @TableId, @Data, @UserId, now(), @UserId, now(), @Via);
             """;
         var newJson = JsonSerializer.Serialize(data, JsonOptions);
+        await EnsureKeyIsFreeAsync(connection, tx, id, table.Columns, newJson, null, cancellationToken);
         await using (var cmd = new NpgsqlCommand(sql, connection, tx))
         {
             cmd.Parameters.AddWithValue("@Id", rowId);
@@ -435,6 +439,10 @@ public sealed partial class DataTableService : IDataTableService
 
         if (oldJson is null)
             return null;
+        // Only a changed key can collide with another row.
+        var keyColumns = KeyColumns(table.Columns);
+        if (keyColumns.Count > 0 && KeyOfJson(keyColumns, oldJson) != KeyOfJson(keyColumns, newJson))
+            await EnsureKeyIsFreeAsync(connection, tx, id, table.Columns, newJson, rowId, cancellationToken);
         const string sql = """
             UPDATE workflow.data_table_rows
             SET data = @Data, modified_by = @UserId, modified_agent = NULL, modified_via = @Via, modified_at_utc = now()
@@ -646,7 +654,7 @@ public sealed partial class DataTableService : IDataTableService
         var sql = """
             SELECT a.table_id, a.principal_type, a.principal_id, a.can_view, a.can_add, a.can_edit, a.can_delete,
                    CASE WHEN a.principal_type = 'GROUP' THEN g."Name"
-                        ELSE COALESCE(NULLIF(u."DisplayName", ''), u."Email") END
+                        ELSE COALESCE(NULLIF(TRIM(CONCAT(u."FirstName", ' ', u."LastName")), ''), NULLIF(u."DisplayName", ''), u."Email") END
             FROM workflow.data_table_access a
             JOIN workflow.data_tables t ON t.id = a.table_id
             LEFT JOIN users."Users" u ON a.principal_type = 'USER' AND u."Id" = a.principal_id
@@ -704,8 +712,8 @@ public sealed partial class DataTableService : IDataTableService
         const string sql = """
             SELECT t.name, t.description, t.columns_json::text, t.source_type, t.source_config_json::text,
                    t.sync_interval_minutes, t.row_count, t.last_synced_at_utc, t.last_sync_error,
-                   t.created_at_utc, t.created_by, COALESCE(NULLIF(c."DisplayName", ''), c."Email"),
-                   t.modified_at_utc, COALESCE(NULLIF(m."DisplayName", ''), m."Email")
+                   t.created_at_utc, t.created_by, COALESCE(NULLIF(TRIM(CONCAT(c."FirstName", ' ', c."LastName")), ''), NULLIF(c."DisplayName", ''), c."Email"),
+                   t.modified_at_utc, COALESCE(NULLIF(TRIM(CONCAT(m."FirstName", ' ', m."LastName")), ''), NULLIF(m."DisplayName", ''), m."Email")
             FROM workflow.data_tables t
             LEFT JOIN users."Users" c ON c."Id" = t.created_by
             LEFT JOIN users."Users" m ON m."Id" = t.modified_by
@@ -779,6 +787,73 @@ public sealed partial class DataTableService : IDataTableService
             config?.SyncMode == DataTableSyncModes.New ? DataTableSyncModes.New : DataTableSyncModes.Replace);
     }
 
+    // ── Key columns ───────────────────────────────────────────────────────────
+
+    private static List<DataTableColumnDto> KeyColumns(IReadOnlyList<DataTableColumnDto> columns) =>
+        columns.Where(c => c.IsKey && c.Type != "TABLE").ToList();
+
+    /// <summary>One key column's value as the database reads it with <c>-&gt;&gt;</c>, trimmed and lower-cased; null when empty.</summary>
+    private static string? KeyPart(string? text) =>
+        string.IsNullOrWhiteSpace(text) ? null : text.Trim().ToLowerInvariant();
+
+    /// <summary>A row's key: its key column values together; null when any of them is empty.</summary>
+    private static string? KeyOfJson(IReadOnlyList<DataTableColumnDto> keys, string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var parts = new List<string>(keys.Count);
+        foreach (var column in keys)
+        {
+            if (!doc.RootElement.TryGetProperty(column.Key, out var value))
+                return null;
+            var text = value.ValueKind switch
+            {
+                JsonValueKind.String => value.GetString(),
+                JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False => value.GetRawText(),
+                _ => null,
+            };
+            var part = KeyPart(text);
+            if (part is null)
+                return null;
+            parts.Add(part);
+        }
+
+        return string.Join('\u001f', parts);
+    }
+
+    /// <summary>Refuses a row whose key columns repeat those of another row. Waits for a running import of the table first.</summary>
+    private static async Task EnsureKeyIsFreeAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, Guid tableId, IReadOnlyList<DataTableColumnDto> columns,
+        string rowJson, Guid? ignoreRowId, CancellationToken cancellationToken)
+    {
+        var keys = KeyColumns(columns);
+        if (keys.Count == 0 || KeyOfJson(keys, rowJson) is null)
+            return;
+        await LockWriteAsync(connection, tx, tableId);
+        using var doc = JsonDocument.Parse(rowJson);
+        var sql = new System.Text.StringBuilder("SELECT 1 FROM workflow.data_table_rows r WHERE r.table_id = @TableId");
+        await using var cmd = new NpgsqlCommand { Connection = connection, Transaction = tx };
+        cmd.Parameters.AddWithValue("@TableId", tableId);
+        for (var i = 0; i < keys.Count; i++)
+        {
+            var value = doc.RootElement.GetProperty(keys[i].Key);
+            var text = value.ValueKind == JsonValueKind.String ? value.GetString() : value.GetRawText();
+            sql.Append($" AND lower(btrim(r.data->>@K{i})) = @V{i}");
+            cmd.Parameters.AddWithValue($"@K{i}", keys[i].Key);
+            cmd.Parameters.AddWithValue($"@V{i}", KeyPart(text)!);
+        }
+
+        if (ignoreRowId is { } ignore)
+        {
+            sql.Append(" AND r.id <> @RowId");
+            cmd.Parameters.AddWithValue("@RowId", ignore);
+        }
+
+        cmd.CommandText = sql.Append(" LIMIT 1;").ToString();
+        if (await cmd.ExecuteScalarAsync(cancellationToken) is not null)
+            throw new ArgumentException(
+                $"A row with the same {string.Join(" and ", keys.Select(k => k.Label))} already exists.");
+    }
+
     // ── Validation and values ─────────────────────────────────────────────────
 
     private static (List<DataTableColumnDto> Columns, DataTableSourceDto Source) Validate(DataTableUpsertDto request)
@@ -801,9 +876,10 @@ public sealed partial class DataTableService : IDataTableService
             for (var n = 2; !usedKeys.Add(unique); n++)
                 unique = $"{key}_{n}";
             var type = DataTableColumnTypes.All.Contains(c.Type?.ToUpperInvariant()) ? c.Type!.ToUpperInvariant() : "TEXT";
+            var isKey = c.IsKey && type != "TABLE";
             columns.Add(new DataTableColumnDto(
-                unique, label, type, c.Required, NullIfEmpty(c.SourceField),
-                type == "TABLE" ? NormalizeInnerColumns(label, c.Columns) : null));
+                unique, label, type, c.Required || isKey, NullIfEmpty(c.SourceField),
+                type == "TABLE" ? NormalizeInnerColumns(label, c.Columns) : null, isKey));
         }
 
         if (columns.Count == 0 && DataTableSourceTypes.IsByHand(source.Type))
@@ -1197,13 +1273,86 @@ public sealed partial class DataTableService : IDataTableService
         await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    private static async Task<int> CountRowsAsync(NpgsqlConnection connection, Guid id, string? search, CancellationToken cancellationToken)
+    /// <summary>
+    /// The extra WHERE conditions for the column filters, with their parameters. Keys are matched against the table's
+    /// own columns (an unknown key is ignored) and every value travels as a parameter.
+    /// </summary>
+    private static (string Sql, List<(string Name, object Value)> Params) BuildFilters(
+        IReadOnlyList<DataTableColumnDto> columns, IReadOnlyList<DataTableColumnFilter>? filters)
+    {
+        var sql = new System.Text.StringBuilder();
+        var parameters = new List<(string, object)>();
+        var n = 0;
+        foreach (var filter in (filters ?? []).Take(30))
+        {
+            var column = columns.FirstOrDefault(c => c.Key == filter.Key);
+            if (column is null || column.Type == "TABLE")
+                continue;
+            var i = n++;
+            var key = $"@FKey{i}";
+            var field = $"(r.data->>{key})";
+            parameters.Add((key, column.Key));
+
+            if (column.Type == "BOOLEAN")
+            {
+                if (string.IsNullOrWhiteSpace(filter.Exact)) continue;
+                sql.Append($" AND COALESCE({field}, 'false') = @FEq{i}");
+                parameters.Add(($"@FEq{i}", filter.Exact.Trim().Equals("true", StringComparison.OrdinalIgnoreCase) ? "true" : "false"));
+            }
+            else if (DataTableColumnTypes.IsNumeric(column.Type))
+            {
+                var number = $"(CASE WHEN {field} ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN {field}::numeric END)";
+                if (decimal.TryParse(filter.From, NumberStyles.Float, CultureInfo.InvariantCulture, out var min))
+                {
+                    sql.Append($" AND {number} >= @FMin{i}");
+                    parameters.Add(($"@FMin{i}", min));
+                }
+                if (decimal.TryParse(filter.To, NumberStyles.Float, CultureInfo.InvariantCulture, out var max))
+                {
+                    sql.Append($" AND {number} <= @FMax{i}");
+                    parameters.Add(($"@FMax{i}", max));
+                }
+                if (decimal.TryParse(filter.Exact, NumberStyles.Float, CultureInfo.InvariantCulture, out var exact))
+                {
+                    sql.Append($" AND {number} = @FNum{i}");
+                    parameters.Add(($"@FNum{i}", exact));
+                }
+            }
+            else if (column.Type is "DATE" or "DATETIME")
+            {
+                // Dates are kept as ISO text, so the first ten characters compare as days.
+                var day = $"(CASE WHEN {field} ~ '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}' THEN left({field}, 10) END)";
+                if (DateOnly.TryParseExact(filter.From, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var from))
+                {
+                    sql.Append($" AND {day} >= @FFrom{i}");
+                    parameters.Add(($"@FFrom{i}", from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+                }
+                if (DateOnly.TryParseExact(filter.To, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var to))
+                {
+                    sql.Append($" AND {day} <= @FTo{i}");
+                    parameters.Add(($"@FTo{i}", to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(filter.Contains))
+            {
+                sql.Append($" AND {field} ILIKE @FLike{i}");
+                parameters.Add(($"@FLike{i}", $"%{EscapeLike(filter.Contains.Trim())}%"));
+            }
+        }
+
+        return (sql.ToString(), parameters);
+    }
+
+    private static async Task<int> CountRowsAsync(
+        NpgsqlConnection connection, Guid id, string? search, string filterSql,
+        List<(string Name, object Value)> filterParams, CancellationToken cancellationToken)
     {
         var sql = "SELECT COUNT(*) FROM workflow.data_table_rows r WHERE r.table_id = @TableId"
-            + (search is null ? ";" : " AND r.data::text ILIKE @Search;");
+            + (search is null ? string.Empty : " AND r.data::text ILIKE @Search") + filterSql + ";";
         await using var cmd = new NpgsqlCommand(sql, connection);
         cmd.Parameters.AddWithValue("@TableId", id);
         if (search is not null) cmd.Parameters.AddWithValue("@Search", search);
+        foreach (var (name, value) in filterParams) cmd.Parameters.AddWithValue(name, value);
         return Convert.ToInt32(await cmd.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
     }
 

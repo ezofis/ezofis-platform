@@ -259,13 +259,16 @@ public static class DataTablePrincipalTypes
 
 /// <param name="SourceField">For synced tables: the source field (file header or record field) this column reads from.</param>
 /// <param name="Columns">TABLE columns only: the inner columns of each nested row; their SourceField is a field of the nested record.</param>
+/// <param name="IsKey">Key column: a row is told apart by its key columns together (a key is always required). Adding or editing a row
+/// that repeats another row's key is refused; an import updates the row with the same key instead of adding one.</param>
 public sealed record DataTableColumnDto(
     string Key,
     string Label,
     string Type,
     bool Required,
     string? SourceField = null,
-    IReadOnlyList<DataTableColumnDto>? Columns = null);
+    IReadOnlyList<DataTableColumnDto>? Columns = null,
+    bool IsKey = false);
 
 /// <param name="ConnectorId">OneDrive or QuickBooks connector.</param>
 /// <param name="FilePath">OneDrive: path of the .xlsx or .csv file.</param>
@@ -344,7 +347,17 @@ public sealed record DataTableUpsertDto(
 /// <summary>Changes a table's name and/or description only; columns, source and access stay as they are.</summary>
 public sealed record DataTableRenameDto(string? Name, string? Description);
 
-public sealed record DataTableRowQuery(int Page, int PageSize, string? Search, string? SortBy, bool SortDesc);
+/// <param name="Filters">Per-column filters; a row must match all of them (and the search).</param>
+public sealed record DataTableRowQuery(
+    int Page, int PageSize, string? Search, string? SortBy, bool SortDesc,
+    IReadOnlyList<DataTableColumnFilter>? Filters = null);
+
+/// <summary>
+/// One column's filter. Text columns use <c>Contains</c>, a yes/no column uses <c>Exact</c> ("true"/"false"),
+/// number columns use <c>From</c>/<c>To</c> as the lowest/highest value, and date columns use them as the first/last
+/// day (yyyy-MM-dd). Either end of a range can be left out.
+/// </summary>
+public sealed record DataTableColumnFilter(string Key, string? Contains = null, string? Exact = null, string? From = null, string? To = null);
 
 public sealed record DataTableRowDto(
     Guid Id,
