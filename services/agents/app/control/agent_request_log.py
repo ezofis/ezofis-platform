@@ -416,7 +416,9 @@ def _steps_from_calls(run: AgentRun, agent: str) -> list[dict]:
     for name in names:
         calls = [c for c in run.calls if (c.get("sub_agent") or agent) == name]
         statuses = {str(c.get("status") or "") for c in calls}
-        status = "failed" if statuses & {"Failed", "Timeout"} else "skipped" if statuses == {"Skipped"} else "done"
+        # A call that failed and was retried is not a failed step: the last call says how the step ended.
+        last = str(calls[-1].get("status") or "") if calls else ""
+        status = "failed" if last in ("Failed", "Timeout") else "skipped" if statuses == {"Skipped"} else "done"
         models = [c.get("model") for c in calls if c.get("model")]
         steps.append({
             "name": name, "status": status, "summary": None, "evidence": None,

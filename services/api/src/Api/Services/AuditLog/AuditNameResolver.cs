@@ -34,7 +34,7 @@ public sealed partial class AuditNameResolver(
         CancellationToken ct)
     {
         if (rows.Count == 0 || string.IsNullOrEmpty(source.TenantConnectionString))
-            return rows;
+            return rows.Select(AgentTitle).ToList();
         var refs = rows.Select(r => ParseRefs(r.Refs)).ToList();
         var ids = new HashSet<Guid>();
         for (var i = 0; i < rows.Count; i++)
@@ -47,12 +47,54 @@ public sealed partial class AuditNameResolver(
         }
         var names = await LookupAsync(source, ids, ct);
         if (names is null)
-            return rows;
+            return rows.Select(AgentTitle).ToList();
         var tickets = rows.Where(r => r.TargetType == "ticket" && Guid.TryParse(r.TargetId, out _))
             .Select(r => Guid.Parse(r.TargetId!)).Distinct().ToList();
         await AddTitlesAsync(source, names, tickets, ct);
-        return rows.Select((r, i) => WithSubject(WithActor(Name(r, refs[i], names), refs[i], names))).ToList();
+        return rows.Select((r, i) => AgentTitle(WithSubject(WithActor(Name(r, refs[i], names), refs[i], names)))).ToList();
     }
+
+    /// <summary>
+    /// "Ocr finished INV-0482.pdf" says nothing about the work: a finished agent run reads as what the agent did,
+    /// "OCR extracted text from INV-0482.pdf", "Summary created for Circular 1.pdf", "Dashboard viewed for Accounts
+    /// Payable". Done on read, so older entries read the same way. Review and failed runs keep their own wording.
+    /// </summary>
+    internal static AuditEventRow AgentTitle(AuditEventRow r)
+    {
+        if (r.Category != "agent" || r.Action != "agent.run_finished" || string.IsNullOrWhiteSpace(r.Agent))
+            return r;
+        var agent = r.Agent.Trim();
+        var prefix = $"{agent} finished";
+        if (!r.Title.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            return r;
+        var subject = r.Title[prefix.Length..].Trim();
+        if (subject.Length == 0)
+            subject = Readable(r.TargetName) ?? "";
+        var place = Readable(r.Place);
+        string Of(string word) => subject.Length > 0 ? $" {word} {subject}" : place is not null ? $" {word} {place}" : "";
+        string In() => place is not null ? $" in {place}" : "";
+
+        var title = Key(agent) switch
+        {
+            "ocr" => subject.Length > 0 ? $"OCR extracted text from {subject}" : "OCR extracted text" + In(),
+            "summary" => "Summary created" + Of("for"),
+            "dashboard" => "Dashboard viewed" + Of("for"),
+            "chatbot" or "assistant" => "Chatbot answered a question" + (subject.Length > 0 ? $" about {subject}" : In()),
+            "reportagent" => "Report created" + Of("for"),
+            "apagent" => subject.Length > 0 ? $"AP Agent processed {subject}" : "AP Agent processed an invoice" + In(),
+            "fieldmap" or "fieldmapping" => "Fields mapped" + Of("for"),
+            "tableagent" => "Table data read" + Of("from"),
+            "retentionagent" => "Retention rules applied" + Of("to"),
+            _ => $"{agent} completed" + (subject.Length > 0 ? $" {subject}" : In()),
+        };
+        if (Key(agent) != "ocr")
+            return r with { Title = title };
+        // "Ocr" is the service's name; people know it as OCR.
+        return r with { Title = title, Agent = "OCR", ActorName = Key(r.ActorName ?? "") == "ocr" ? "OCR" : r.ActorName };
+    }
+
+    private static string Key(string agent) =>
+        new string(agent.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
 
     public async Task<AuditEventDetail> NameDetailAsync(AuditLogSource source, AuditEventDetail detail, CancellationToken ct)
     {

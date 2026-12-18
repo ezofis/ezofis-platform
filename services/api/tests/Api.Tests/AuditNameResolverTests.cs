@@ -27,6 +27,26 @@ public sealed class AuditNameResolverTests
             "user", null, null, "workflow_user", null, null, null, null, null)));
 
     [Theory]
+    [InlineData("Ocr", "Ocr finished INV-202612-0482.pdf", null, "OCR extracted text from INV-202612-0482.pdf")]
+    [InlineData("Summary", "Summary finished Circular 1.pdf", "Circular Document", "Summary created for Circular 1.pdf")]
+    [InlineData("Dashboard", "Dashboard finished", "Accounts Payable", "Dashboard viewed for Accounts Payable")]
+    [InlineData("Chatbot", "Chatbot finished", null, "Chatbot answered a question")]
+    [InlineData("Report Agent", "Report Agent finished", null, "Report created")]
+    [InlineData("FTL Quote", "FTL Quote finished QT-2026-00318", null, "FTL Quote completed QT-2026-00318")]
+    public void Finished_agent_runs_say_what_the_agent_did(string agent, string title, string? place, string expected) =>
+        Assert.Equal(expected, AuditNameResolver.AgentTitle(new AuditEventRow(
+            Guid.NewGuid(), DateTimeOffset.UtcNow, "agent", "agent.run_finished", title, "info", "success",
+            "agent", agent, null, null, null, null, agent, null, null, Place: place)).Title);
+
+    [Fact]
+    public void Failed_agent_runs_keep_their_title()
+    {
+        var row = new AuditEventRow(Guid.NewGuid(), DateTimeOffset.UtcNow, "agent", "agent.run_failed",
+            "Ocr failed on a.pdf: timeout", "warning", "failed", "agent", "Ocr", null, null, null, null, "Ocr", null, null);
+        Assert.Equal(row.Title, AuditNameResolver.AgentTitle(row).Title);
+    }
+
+    [Theory]
     [InlineData("""{"field":"GroupId","old":null,"new":null}""", true)]
     [InlineData("""{"field":"UserCategory","new":""}""", true)]
     [InlineData("""{"field":"Settings","large":true}""", false)]
