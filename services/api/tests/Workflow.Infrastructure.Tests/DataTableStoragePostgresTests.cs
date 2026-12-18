@@ -683,6 +683,67 @@ public sealed class DataTableStoragePostgresTests(ITestOutputHelper output)
         return file;
     }
 
+    [Fact]
+    public async Task A_pushed_workflow_takes_its_tables_along_without_rows()
+    {
+        if (string.IsNullOrWhiteSpace(Admin))
+            return;
+        var (sandbox, dropSandbox) = await ScratchAsync();
+        var (app, dropApp) = await ScratchAsync();
+        try
+        {
+            Guid po = Guid.NewGuid(), other = Guid.NewGuid(), deleted = Guid.NewGuid(), appTenant = Guid.NewGuid();
+            await ExecAsync(sandbox, "CREATE SCHEMA workflow;" + DataTableSchemaSql.Ensure);
+            await ExecAsync(sandbox, $$"""
+                INSERT INTO workflow.data_tables (id, tenant_id, name, columns_json, row_count, last_synced_at_utc, is_deleted) VALUES
+                    ('{{po}}', '{{Tenant}}', 'PO table', '[{"key":"n","label":"PO Number","type":"TEXT","required":true}]', 1, now(), false),
+                    ('{{other}}', '{{Tenant}}', 'Not used', '[]', 0, null, false),
+                    ('{{deleted}}', '{{Tenant}}', 'Deleted', '[]', 0, null, true);
+                INSERT INTO workflow.data_table_rows (id, table_id, data) VALUES (gen_random_uuid(), '{{po}}', '{"n":"PO-1001"}');
+                """);
+            string Rewrite(string json) => json.Replace(Tenant.ToString(), appTenant.ToString());
+            async Task<(int Created, List<string> Notes)> PushAsync()
+            {
+                var notes = new List<string>();
+                await using var src = new NpgsqlConnection(sandbox);
+                await using var dst = new NpgsqlConnection(app);
+                await src.OpenAsync();
+                await dst.OpenAsync();
+                return (await DataTableSetupCopy.CopyAsync(src, dst, [po, deleted], Rewrite, notes, default), notes);
+            }
+
+            await ExecAsync(app, "CREATE SCHEMA workflow;"); // an App that never used tables
+            var first = await PushAsync();
+            Assert.Equal(1, first.Created);
+            Assert.Contains("without rows", Assert.Single(first.Notes));
+            Assert.Equal(1L, await ScalarAsync<long>(app, $"""
+                SELECT COUNT(*) FROM workflow.data_tables WHERE id = '{po}' AND tenant_id = '{appTenant}' AND name = 'PO table'
+                    AND columns_json->0->>'label' = 'PO Number' AND row_count = 0 AND last_synced_at_utc IS NULL
+                """));
+            Assert.Equal(1L, await ScalarAsync<long>(app, "SELECT COUNT(*) FROM workflow.data_tables"));
+            Assert.Equal(0L, await ScalarAsync<long>(app, "SELECT COUNT(*) FROM workflow.data_table_rows"));
+
+            // The App's own rows and changes stay on the next push.
+            await ExecAsync(app, $$"""
+                INSERT INTO workflow.data_table_rows (id, table_id, data) VALUES (gen_random_uuid(), '{{po}}', '{"n":"PO-LIVE"}');
+                UPDATE workflow.data_tables SET name = 'Live POs', row_count = 1;
+                """);
+            var second = await PushAsync();
+            Assert.Equal(0, second.Created);
+            Assert.Empty(second.Notes);
+            Assert.Equal("Live POs", await ScalarAsync<string>(app, "SELECT name FROM workflow.data_tables"));
+            Assert.Equal("PO-LIVE", await ScalarAsync<string>(app, "SELECT data->>'n' FROM workflow.data_table_rows"));
+
+            await ExecAsync(app, "UPDATE workflow.data_tables SET is_deleted = true");
+            Assert.Contains("restore it", Assert.Single((await PushAsync()).Notes));
+        }
+        finally
+        {
+            await dropSandbox();
+            await dropApp();
+        }
+    }
+
     private static async Task<(string Conn, Func<Task> Drop)> ScratchAsync()
     {
         var name = "ab_tables_" + Guid.NewGuid().ToString("N")[..12];
