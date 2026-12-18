@@ -29,7 +29,7 @@ public interface IDataTableService
     /// <summary>Deletes a table. Refused with <see cref="DataTableInUseException"/> while an agent or workflow uses it, unless <paramref name="force"/>.</summary>
     Task<bool> DeleteAsync(Guid tenantId, DataTableCaller caller, Guid id, bool force = false, CancellationToken cancellationToken = default);
 
-    /// <summary>What uses the table: agents that read or write it, and workflows whose SLA rules come from it. Null when there is no such table.</summary>
+    /// <summary>What uses the table: agents that read or write it, and workflows whose SLA rules or agent step masters (a PO master) come from it. Null when there is no such table.</summary>
     Task<DataTableUsageDto?> UsageAsync(Guid tenantId, DataTableCaller caller, Guid id, CancellationToken cancellationToken = default);
 
     /// <summary>Deleted tables the caller manages (all for an admin, the caller's own otherwise), newest first.</summary>
@@ -427,7 +427,7 @@ public interface IDataTableWebhookService
 /// <summary>An agent that reads (and maybe changes) a table.</summary>
 public sealed record DataTableUsedByAgentDto(string Name, string Slug, bool Live, bool Writes);
 
-/// <summary>A workflow, or one of its stages, whose SLA rules come from the table.</summary>
+/// <summary>A workflow, or one of its stages, whose SLA rules, or an agent step's PO or vendor master, come from the table.</summary>
 public sealed record DataTableUsedByWorkflowDto(Guid WorkflowId, string WorkflowName, string? StageName, bool Published);
 
 public sealed record DataTableUsageDto(

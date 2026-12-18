@@ -1,5 +1,6 @@
 using Npgsql;
 using SaaSApp.Workflow.Application.Tables;
+using SaaSApp.Workflow.Application.Workflows;
 
 namespace SaaSApp.Workflow.Infrastructure.Services.Tables;
 
@@ -18,7 +19,8 @@ public sealed partial class DataTableService
     }
 
     /// <summary>
-    /// Agents link tables in their saved definition (data_tables); workflows save an SLA table as "table:{id}".
+    /// Agents link tables in their saved definition (data_tables); workflows save an SLA table, or the PO / vendor
+    /// master of an agent step, as "table:{id}".
     /// Forms do not link tables. Archived agents are left out: they cannot run.
     /// </summary>
     private async Task<DataTableUsageDto> FindUsageAsync(
@@ -72,6 +74,15 @@ public sealed partial class DataTableService
             {
                 if (SlaDataTable.TryParse(row.FormId, out var tableId) && tableId == id)
                     workflows.Add(new DataTableUsedByWorkflowDto(row.WorkflowId, row.WorkflowName, row.StageName, row.Published));
+            }
+        }
+
+        if (_workflows is not null)
+        {
+            foreach (var workflow in await _workflows.ListWorkflowsAsync(int.MaxValue, cancellationToken))
+            {
+                foreach (var step in WorkflowAgentTables.StepsReading(workflow.Json, id))
+                    workflows.Add(new DataTableUsedByWorkflowDto(workflow.Id, workflow.Name, step, workflow.Live));
             }
         }
 

@@ -1,6 +1,7 @@
 import formApi from '@/api/form/form'
 import {
   apResultPoMasterFormId,
+  apResultUsesPoTable,
   extractBlocks,
   isApResultAgentBlock,
 } from '@/pages/requests/utils/workflow.utils'
@@ -150,9 +151,11 @@ const localIsoDate = (days: number) => {
 /** The workflow's internal PO Master form (id or name), or null. */
 const poMasterOf = (workflow: any): { id?: string; name?: string } | null => {
   const blocks = extractBlocks(workflow)
-  // An AP Invoice agent step: its PO master is the form chosen under "Master forms".
+  // An AP Invoice agent step: its PO master is the form chosen under "Master data".
   const agentBlock = blocks.find(isApResultAgentBlock)
   if (agentBlock) {
+    // A table is not a form: never fall back to a form that happens to be named "PO Master".
+    if (apResultUsesPoTable(agentBlock)) return null
     const id = apResultPoMasterFormId(agentBlock)
     return id ? { id } : { name: 'PO Master' }
   }
@@ -198,7 +201,7 @@ const resolveFormId = async (master: { id?: string; name?: string }) => {
 
 /**
  * The workflow's PO Master form id and whether it has no entries yet, so an invoice cannot be matched. Null when there is
- * nothing to check (QuickBooks / SAP master, form not found) or the check fails: callers then never block on it.
+ * nothing to check (QuickBooks / SAP master, PO master kept in a table, form not found) or the check fails: callers then never block on it.
  */
 export const checkPoMasterEmpty = async (
   workflow: any,

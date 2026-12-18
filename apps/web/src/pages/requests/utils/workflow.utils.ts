@@ -1,4 +1,5 @@
 import { t } from '@lingui/macro'
+import { sourceTableId } from '@/pages/workflows/utils/agentMasters'
 import { isShowFormOnInitiate } from '@/pages/workflows/utils/showFormOnInitiate'
 import type { ActionButton } from '../types'
 import { getStageReadOnlyFieldIds } from './stageFormAccess'
@@ -349,12 +350,8 @@ export const isApResultAgentBlock = (block: unknown): boolean => {
   return node?.apResult?.enabled === true
 }
 
-/**
- * The PO master form id of an AP Invoice agent step (its "Master forms"
- * setting, `agentNode.recordSources.po_master`), or '' when the block is not
- * one or has none chosen.
- */
-export const apResultPoMasterFormId = (block: unknown): string => {
+/** The PO master an AP Invoice agent step saved (`agentNode.recordSources.po_master`), or '' when there is none. */
+const apResultPoMaster = (block: unknown): string => {
   if (!isApResultAgentBlock(block)) return ''
   const b = block as AgentBlockLike
   const node =
@@ -362,6 +359,20 @@ export const apResultPoMasterFormId = (block: unknown): string => {
   const id = node?.recordSources?.po_master
   return typeof id === 'string' || typeof id === 'number' ? String(id) : ''
 }
+
+/**
+ * The PO master form id of an AP Invoice agent step (its "Master data"
+ * setting), or '' when the block is not one, has none chosen, or keeps its PO
+ * master in a table (see apResultUsesPoTable).
+ */
+export const apResultPoMasterFormId = (block: unknown): string => {
+  const source = apResultPoMaster(block)
+  return sourceTableId(source) === null ? source : ''
+}
+
+/** Whether an AP Invoice agent step keeps its PO master in a table of Settings > Tables. */
+export const apResultUsesPoTable = (block: unknown): boolean =>
+  sourceTableId(apResultPoMaster(block)) !== null
 
 /**
  * An Accounts Payable workflow is one built with the "Intelligent AP Agent"

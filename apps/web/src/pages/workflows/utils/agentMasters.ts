@@ -1,5 +1,18 @@
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/** A step saves a table of Settings > Tables as `table:<id>`, where a master form's id would be (as SLA tables do). */
+const TABLE_PREFIX = 'table:'
+
+export const tableSource = (tableId: string) => `${TABLE_PREFIX}${tableId}`
+
+/** The table id of a saved master, or null when it names a master form. */
+export const sourceTableId = (source: unknown): null | string => {
+  const text = String(source ?? '').trim()
+  return text.toLowerCase().startsWith(TABLE_PREFIX)
+    ? text.slice(TABLE_PREFIX.length)
+    : null
+}
+
 export interface MasterFormItem {
   name: string
   formId?: number | string

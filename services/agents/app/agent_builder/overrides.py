@@ -1,8 +1,8 @@
 """Per-node run overrides (contracts/agent-builder/agents-service-additions.md section 4, ``overrides``).
 
 ``{"node_note": "<=1000 chars appended to the instructions", "validator_severity": {"<id>": "error|warn"}, "ocr": "auto|off",
-"record_sources": {"<source name>": "<form id>"}}``.
-``record_sources`` points one of the definition's master forms (``records``) at another form of the tenant for this run, so each
+"record_sources": {"<source name>": "<form id>" or "table:<table id>"}}``.
+``record_sources`` points one of the definition's master forms (``records``) at another form of the tenant, or at a table of Settings > Tables, for this run, so each
 workflow node can use its own master (a PO master per workflow) with the same agent version. Only names the definition declares.
 ``ocr`` decides whether images and scanned PDF pages are read through the OCR service (default ``auto``). A severity may TIGHTEN a
 validator (warn -> error); loosening one that is ``error`` in the definition is refused unless the definition sets
@@ -18,6 +18,7 @@ from app.agent_builder.definition import AgentDefinition
 from app.agent_builder.docprep.ocr import OCR_MODES
 
 NOTE_MAX = 1000
+TABLE_PREFIX = "table:"  # the same reference workflows save for an SLA table (SlaDataTable in the API)
 
 
 def validate_overrides(definition: AgentDefinition, overrides: Optional[dict[str, Any]]) -> dict[str, Any]:
@@ -65,19 +66,34 @@ def validate_overrides(definition: AgentDefinition, overrides: Optional[dict[str
 
 
 def _record_sources(definition: AgentDefinition, sources: Any) -> dict[str, str]:
-    """Source name -> form id (canonical), for names the definition declares in ``records``."""
+    """Source name -> form id or ``table:<table id>`` (canonical), for names the definition declares in ``records``."""
     if not isinstance(sources, dict):
-        raise ValueError("overrides.record_sources must be an object of master name -> form id")
+        raise ValueError("overrides.record_sources must be an object of master name -> form id or table:<table id>")
     known = {r.name for r in (definition.records or [])}
     out: dict[str, str] = {}
-    for name, form_id in sources.items():
+    for name, source_id in sources.items():
         if name not in known:
             raise ValueError(f"overrides.record_sources names an unknown master {name!r}; this agent has: {sorted(known)}")
         try:
-            out[name] = str(uuid.UUID(str(form_id)))
+            out[name] = _source_ref(str(source_id))
         except ValueError:
-            raise ValueError(f"overrides.record_sources.{name} must be a form id") from None
+            raise ValueError(f"overrides.record_sources.{name} must be a form id or table:<table id>") from None
     return out
+
+
+def _source_ref(value: str) -> str:
+    text = value.strip()
+    if text.lower().startswith(TABLE_PREFIX):
+        return TABLE_PREFIX + str(uuid.UUID(text[len(TABLE_PREFIX):]))
+    return str(uuid.UUID(text))
+
+
+def _with_source(record: dict[str, Any], ref: str) -> dict[str, Any]:
+    """The ``records`` entry reading the chosen form or table instead of its own."""
+    kept = {k: v for k, v in record.items() if k not in ("form", "form_id", "table_id")}
+    if ref.startswith(TABLE_PREFIX):
+        return {**kept, "table_id": ref[len(TABLE_PREFIX):]}
+    return {**kept, "form_id": ref}
 
 
 def apply_overrides(definition: AgentDefinition, overrides: dict[str, Any]) -> AgentDefinition:
@@ -92,23 +108,22 @@ def apply_overrides(definition: AgentDefinition, overrides: dict[str, Any]) -> A
         data["validators"] = [{**v, "severity": sev.get(v["id"], v.get("severity", "error"))} for v in data.get("validators", [])]
     sources = overrides.get("record_sources") or {}
     if sources:
-        data["records"] = [{**{k: v for k, v in r.items() if k != "form"}, "form_id": sources[r["name"]]} if r.get("name") in sources else r
-                           for r in data.get("records", [])]
+        data["records"] = [_with_source(r, sources[r["name"]]) if r.get("name") in sources else r for r in data.get("records", [])]
     return AgentDefinition.model_validate(data)
 
 
 def resolve_optional_records(definition: AgentDefinition) -> AgentDefinition:
     """The definition a run uses for its ``optional`` master forms (``RecordSource.optional``). Applied after ``apply_overrides``.
 
-    An optional master with a form (the workflow chose one, or the definition names a default) is kept; one without a form is removed, so
+    An optional master with a form or a table (the workflow chose one, or the definition names a default) is kept; one without a form is removed, so
     ``find_record`` cannot read it. The instructions get one short section that tells the model which optional masters it has in this run
     and which it does not, so it skips the work that needs a missing one. An agent without optional masters is returned unchanged.
     """
     optional = [r for r in (definition.records or []) if r.optional]
     if not optional:
         return definition
-    present = [r for r in optional if r.form or r.form_id]
-    missing = [r for r in optional if not (r.form or r.form_id)]
+    present = [r for r in optional if r.form or r.form_id or r.table_id]
+    missing = [r for r in optional if r not in present]
     data = definition.to_dict()
     lines = ["## Optional master forms in this run"]
     lines += [f"- `{r.name}`: available (find_record source `{r.name}`)." for r in present]

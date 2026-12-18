@@ -21,7 +21,8 @@ def require_admin_for_new_links(before: Optional[dict[str, Any]], after: dict[st
         # Letting an agent change a table is as much a new right as linking it.
         links = (definition or {}).get("data_tables") or []
         ids = [(str(t.get("table_id") or "").lower(), bool(t.get("write"))) for t in links]
-        return {(i, False) for i, _ in ids} | {(i, True) for i, w in ids if w}
+        masters = {(str(r.get("table_id")).lower(), False) for r in (definition or {}).get("records") or [] if r.get("table_id")}
+        return {(i, False) for i, _ in ids} | {(i, True) for i, w in ids if w} | masters
 
     if role not in LINK_ROLES and linked(after) - linked(before):
         raise HTTPException(status_code=422, detail={"error": "invalid", "issues": [
@@ -32,6 +33,10 @@ def _json(value: Any, fallback: Any) -> Any:
     if value is None:
         return fallback
     return json.loads(value) if isinstance(value, str) else value
+
+
+def _column(raw: dict[str, Any]) -> dict[str, Any]:
+    return {"key": raw["key"], "label": raw.get("label") or raw["key"], "type": raw.get("type")}
 
 
 def _uuid(value: Any) -> Optional[str]:
@@ -47,7 +52,8 @@ class DataTablesRepository:
         self.tenant_id = repo.tenant_id
 
     async def table(self, table_id: str) -> Optional[dict[str, Any]]:
-        """``{id, name, columns: [{key, label, type}]}`` or None (not this tenant's, deleted, or the tenant has no tables yet)."""
+        """``{id, name, columns: [{key, label, type, columns}]}`` or None (not this tenant's, deleted, or the tenant has no tables yet).
+        ``columns`` of a column: the inner columns of a list column (order lines), else empty."""
         import asyncpg
 
         tid = _uuid(table_id)
@@ -61,12 +67,16 @@ class DataTablesRepository:
             return None
         if rec is None:
             return None
-        columns = [{"key": c["key"], "label": c.get("label") or c["key"], "type": c.get("type")} for c in _json(rec["columns_json"], [])]
+        columns = [{**_column(c), "columns": [_column(i) for i in c.get("columns") or []]} for c in _json(rec["columns_json"], [])]
         return {"id": str(rec["id"]), "name": rec["name"], "columns": columns}
 
     async def rows(self, table_id: str, match: list[tuple[str, str]], text: Optional[str], limit: int) -> list[dict[str, Any]]:
-        """Up to ``limit`` + 1 rows (so the caller knows there are more). ``match``: (column key, value), exact, trimmed, case ignored.
-        ``text``: a word or phrase found in any value."""
+        """The values of ``find``'s rows."""
+        return [data for _, data in await self.find(table_id, match, text, limit)]
+
+    async def find(self, table_id: str, match: list[tuple[str, str]], text: Optional[str], limit: int) -> list[tuple[str, dict[str, Any]]]:
+        """Up to ``limit`` + 1 rows as (row id, values), so the caller knows there are more. ``match``: (column key, value), exact, trimmed,
+        case ignored. ``text``: a word or phrase found in any value."""
         args: list[Any] = [table_id, self.tenant_id]
         where = ["t.id = $1::uuid", "t.tenant_id = $2::uuid", "t.is_deleted = false"]
         for key, value in match:
@@ -77,6 +87,6 @@ class DataTablesRepository:
             where.append(f"EXISTS (SELECT 1 FROM jsonb_each_text(r.data) v WHERE v.value ILIKE ${len(args)})")
         args.append(limit + 1)
         found = await self._pool.fetch(
-            "SELECT r.data FROM workflow.data_table_rows r JOIN workflow.data_tables t ON t.id = r.table_id WHERE "
+            "SELECT r.id, r.data FROM workflow.data_table_rows r JOIN workflow.data_tables t ON t.id = r.table_id WHERE "
             + " AND ".join(where) + f" ORDER BY r.created_at_utc, r.id LIMIT ${len(args)}", *args)
-        return [_json(r["data"], {}) for r in found]
+        return [(str(r["id"]), _json(r["data"], {})) for r in found]

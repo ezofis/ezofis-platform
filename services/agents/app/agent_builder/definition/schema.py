@@ -152,12 +152,16 @@ class RecordSource(_Strict):
     ``optional: true``: a master each workflow may choose (node setting ``recordSources``, sent as ``overrides.record_sources``). It needs
     no ``form``; a run whose workflow chose none does not have it (``overrides.resolve_optional_records``), so the part of the agent's
     work that reads it is switched off. None (not false) when unset, so older definitions keep their content hash.
+
+    ``table_id``: a table of Settings > Tables read in place of a form. Normally set for one run by the workflow step
+    (``record_sources: {"po_master": "table:<id>"}``); ``find_record`` then answers in the same shape as for a form.
     """
 
     name: str = Field(min_length=1)  # what the model passes as ``source``
     description: str = ""
     form: Optional[str] = None
     form_id: Optional[str] = None
+    table_id: Optional[str] = None
     key_fields: list[str] = Field(default_factory=list)
     fields: list[str] = Field(default_factory=list)
     optional: Optional[bool] = None
@@ -173,9 +177,12 @@ class RecordSource(_Strict):
     def _form(self) -> "RecordSource":
         self.form = (self.form or "").strip() or None
         self.form_id = (self.form_id or "").strip() or None
+        self.table_id = (self.table_id or "").strip() or None
         if self.optional is False:
             self.optional = None
-        if not self.form and not self.form_id and not self.optional:
+        if self.table_id and (self.form or self.form_id):
+            raise ValueError("give either a master form ('form' or 'form_id') or a table ('table_id'), not both")
+        if not self.form and not self.form_id and not self.table_id and not self.optional:
             raise ValueError("give the master form as 'form' (its name) or 'form_id' (or mark it 'optional: true' to let each workflow choose it)")
         return self
 

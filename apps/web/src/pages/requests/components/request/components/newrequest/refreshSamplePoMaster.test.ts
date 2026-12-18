@@ -106,6 +106,17 @@ describe('refreshSamplePoMasterDate', () => {
     })
   })
 
+  it('leaves every form alone when the PO master is a table', async () => {
+    setEntries([entry()])
+    expect(
+      await refreshSamplePoMasterDate(
+        apInvoiceWorkflow('table:t-1'),
+        'inv-1.pdf',
+      ),
+    ).toBe(false)
+    expect(api.saveFormEntry).not.toHaveBeenCalled()
+  })
+
   it('falls back to the "PO Master" form when the AP Invoice step has none chosen', async () => {
     setEntries([entry()])
     expect(

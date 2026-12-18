@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   apResultPoMasterFormId,
+  apResultUsesPoTable,
   isAccountsPayableWorkflow,
   isApResultAgentBlock,
 } from './workflow.utils'
@@ -97,6 +98,15 @@ describe('apResultPoMasterFormId', () => {
     }
     expect(apResultPoMasterFormId(agentBlock(node))).toBe('form-1')
     expect(apResultPoMasterFormId(agentBlock(node, 'data'))).toBe('form-1')
+  })
+
+  it('gives no form id for a PO master kept in a table', () => {
+    const block = (po_master: string) =>
+      agentBlock({ apResult: { enabled: true }, recordSources: { po_master } })
+    expect(apResultPoMasterFormId(block('table:t-1'))).toBe('')
+    expect(apResultUsesPoTable(block('table:t-1'))).toBe(true)
+    expect(apResultUsesPoTable(block('form-1'))).toBe(false)
+    expect(apResultUsesPoTable(undefined)).toBe(false)
   })
 
   it('is empty when none is chosen or the step is not an AP result agent', () => {
