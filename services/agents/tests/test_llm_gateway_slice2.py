@@ -488,3 +488,58 @@ async def test_the_log_says_pinned_and_private_without_leaking_anything(boxes, m
     assert last.private_mode == "allow" and last.burgr_pinned is True and last.models_tried == [K443]
     text = " ".join(f"{r.getMessage()} {r.__dict__}" for r in cap.records)
     assert "k-443" not in text and "CONFIDENTIAL" not in text
+
+
+# ------------------------------------------------- thinking off for Qwen 3.5 on every route, not only Burgr's
+
+THINKING_OFF = {"chat_template_kwargs": {"enable_thinking": False}}
+SIDECAR_4B = "http://127.0.0.1:9002/v1"  # a Catalog model reached through the Tailscale sidecar (nonprod)
+
+
+async def test_a_catalog_qwen_model_is_called_with_thinking_off(boxes):
+    await _adapter().chat_completion(MSGS, model="qwen3.5-4b", api_base=SIDECAR_4B, api_key="k-sidecar")
+
+    call = boxes.calls[0]
+    assert (call["model"], call["api_base"]) == ("openai/qwen3.5-4b", SIDECAR_4B)
+    assert call["extra_body"] == THINKING_OFF
+
+
+async def test_a_cloud_model_gets_no_extra_settings(boxes):
+    await _adapter().chat_completion(MSGS, model="azure/gpt-5.4-mini")
+
+    assert "extra_body" not in boxes.calls[0]
+
+
+async def test_a_qwen_fallback_after_a_failing_cloud_model_also_has_thinking_off(boxes):
+    boxes.plan = {"primary": [HttpError(503)]}
+    burgr_route.request_candidates.set(
+        _pool("primary") + [{"model": "qwen3.5-9b", "api_base": "http://127.0.0.1:9001/v1", "api_key": "k", "api_version": None}]
+    )
+    out = await _adapter().chat_completion(MSGS)
+
+    qwen_calls = [c for c in boxes.calls if c["model"] == "openai/qwen3.5-9b"]
+    assert out["content"] == "answer" and qwen_calls
+    assert all(c["extra_body"] == THINKING_OFF for c in qwen_calls)
+    assert all("extra_body" not in c for c in boxes.calls if c["model"] == "primary")
+
+
+@pytest.mark.parametrize(
+    ("model", "expected"),
+    [
+        ("qwen3.5-4b", THINKING_OFF),
+        ("openai/qwen3.5-9b", THINKING_OFF),
+        ("QWEN3.5-4B", THINKING_OFF),
+        ("qwen2.5-7b", None),
+        ("azure/gpt-5.4-mini", None),
+        ("", None),
+    ],
+)
+def test_default_extra_body_only_for_qwen_3_5(model, expected):
+    assert private_models.default_extra_body(model) == expected
+
+
+def test_each_call_gets_its_own_copy_of_the_default():
+    first = private_models.default_extra_body("qwen3.5-4b")
+    first["chat_template_kwargs"]["enable_thinking"] = True
+
+    assert private_models.default_extra_body("qwen3.5-4b") == THINKING_OFF
