@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.Caching.Memory;
 using Npgsql;
 using SaaSApp.Api.Services.Portals;
@@ -55,6 +56,30 @@ public sealed class PortalMasterLookupScope
             || string.Equals(f.Label?.Trim(), k, StringComparison.OrdinalIgnoreCase)
             || string.Equals(f.ColumnName, k, StringComparison.OrdinalIgnoreCase)
             || string.Equals(f.ColumnName, underscored, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>The fields named by key or label, never password-like ones; null when none is left.</summary>
+    public static PortalMasterLookupScope? ForColumns(IReadOnlyList<FormFieldLabel> fields, IReadOnlySet<string> columns)
+    {
+        var allowed = fields
+            .Where(f => (columns.Contains(f.JsonId) || (f.Label != null && columns.Contains(f.Label.Trim())))
+                && !PortalMasterLookupAccess.LooksLikePassword(f))
+            .ToList();
+        return allowed.Count == 0 ? null : new PortalMasterLookupScope(allowed);
+    }
+
+    /// <summary>A table's field list with only the allowed columns.</summary>
+    public JsonElement? TrimFields(JsonElement? formJson)
+    {
+        if (formJson is not { } json || JsonNode.Parse(json.GetRawText()) is not { } root)
+            return formJson;
+        foreach (var panel in (root["panels"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            if (panel["fields"] is JsonArray fields)
+                panel["fields"] = new JsonArray(fields.Where(f => Allows(f?["id"]?.GetValue<string>())).Select(f => f!.DeepClone()).ToArray());
+        }
+
+        return JsonSerializer.SerializeToElement(root);
     }
 
     /// <summary>A copy of each row with only allowed columns (plus <c>item_id</c>).</summary>
@@ -367,7 +392,7 @@ public sealed class PortalMasterLookupAccess : IPortalMasterLookupAccess
                 AddString(item, itemName, into);
     }
 
-    private static bool LooksLikePassword(FormFieldLabel field) =>
+    internal static bool LooksLikePassword(FormFieldLabel field) =>
         new[] { field.JsonId, field.Label, field.ColumnName, field.Type }
             .Any(s => s?.Contains("password", StringComparison.OrdinalIgnoreCase) == true);
 }

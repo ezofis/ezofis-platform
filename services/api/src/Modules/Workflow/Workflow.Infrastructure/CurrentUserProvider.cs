@@ -1,4 +1,5 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using SaaSApp.Workflow.Application.Contracts;
 
@@ -32,4 +33,10 @@ public sealed class CurrentUserProvider : ICurrentUserProvider
     public bool IsServiceAgent =>
         _httpContextAccessor.HttpContext?.User is { Identity.IsAuthenticated: true } user
         && string.Equals(user.FindFirst("svc")?.Value, "agents", StringComparison.Ordinal);
+
+    public bool IsAdmin =>
+        _httpContextAccessor.HttpContext?.User is { Identity.IsAuthenticated: true } user
+        && user.Claims.Any(c => (c.Type == ClaimTypes.Role || c.Type == "role")
+            && (string.Equals(c.Value, "Admin", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(c.Value, "Administrator", StringComparison.OrdinalIgnoreCase)));
 }

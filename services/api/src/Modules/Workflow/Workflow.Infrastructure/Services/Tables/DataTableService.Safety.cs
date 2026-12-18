@@ -21,7 +21,7 @@ public sealed partial class DataTableService
     /// <summary>
     /// Agents link tables in their saved definition (data_tables); workflows save an SLA table, or the PO / vendor
     /// master of an agent step, as "table:{id}".
-    /// Forms do not link tables. Archived agents are left out: they cannot run.
+    /// Forms are found by the links kept when a form is saved. Archived agents are left out: they cannot run.
     /// </summary>
     private async Task<DataTableUsageDto> FindUsageAsync(
         NpgsqlConnection connection, Guid tenantId, Guid id, CancellationToken cancellationToken)
@@ -86,7 +86,8 @@ public sealed partial class DataTableService
             }
         }
 
-        return new DataTableUsageDto(agents.Values.OrderBy(a => a.Name).ToList(), workflows, writers);
+        return new DataTableUsageDto(agents.Values.OrderBy(a => a.Name).ToList(), workflows, writers,
+            await FormTableLinkStore.FormsReadingAsync(connection, id, cancellationToken));
     }
 
     private static async Task<bool> SchemaExistsAsync(NpgsqlConnection connection, CancellationToken cancellationToken)

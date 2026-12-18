@@ -443,13 +443,17 @@ public sealed record DataTableUsedByAgentDto(string Name, string Slug, bool Live
 /// <summary>A workflow, or one of its stages, whose SLA rules, or an agent step's PO or vendor master, come from the table.</summary>
 public sealed record DataTableUsedByWorkflowDto(Guid WorkflowId, string WorkflowName, string? StageName, bool Published);
 
+/// <summary>A form with a field that takes its values from the table.</summary>
+public sealed record DataTableUsedByFormDto(string FormId, string FormName);
+
 public sealed record DataTableUsageDto(
     IReadOnlyList<DataTableUsedByAgentDto> Agents,
     IReadOnlyList<DataTableUsedByWorkflowDto> Workflows,
     /// <summary>Agents allowed to change rows (Settings > Tables > Agents).</summary>
-    IReadOnlyList<string> AgentWriters)
+    IReadOnlyList<string> AgentWriters,
+    IReadOnlyList<DataTableUsedByFormDto>? Forms = null)
 {
-    public bool InUse => Agents.Count > 0 || Workflows.Count > 0;
+    public bool InUse => Agents.Count > 0 || Workflows.Count > 0 || Forms is { Count: > 0 };
 
     /// <summary>"2 agents (A, B) and 1 workflow (C)", or "nothing".</summary>
     public string Summary
@@ -462,6 +466,8 @@ public sealed record DataTableUsageDto(
             var flows = Workflows.Select(w => w.WorkflowName).Distinct().ToList();
             if (flows.Count > 0)
                 parts.Add($"{flows.Count} workflow{(flows.Count == 1 ? "" : "s")} ({string.Join(", ", flows.Take(5))}{(flows.Count > 5 ? ", …" : "")})");
+            if (Forms is { Count: > 0 } forms)
+                parts.Add($"{forms.Count} form{(forms.Count == 1 ? "" : "s")} ({string.Join(", ", forms.Take(5).Select(f => f.FormName))}{(forms.Count > 5 ? ", …" : "")})");
             return parts.Count == 0 ? "nothing" : string.Join(" and ", parts);
         }
     }

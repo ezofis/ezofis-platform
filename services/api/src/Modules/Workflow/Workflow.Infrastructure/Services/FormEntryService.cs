@@ -4,6 +4,8 @@ using Npgsql;
 using Microsoft.Extensions.Logging;
 using SaaSApp.Workflow.Application.Contracts;
 using SaaSApp.Workflow.Application.Forms;
+using SaaSApp.Workflow.Application.Tables;
+using SaaSApp.Workflow.Infrastructure.Services.Tables;
 
 namespace SaaSApp.Workflow.Infrastructure.Services;
 
@@ -25,6 +27,19 @@ public sealed class FormEntryService : IFormEntryService
         _currentUserProvider = currentUserProvider;
         _formDataLoader = formDataLoader;
         _logger = logger;
+    }
+
+    /// <summary>Reads a table of Settings > Tables where a form's entries were asked for; null when there is no such table.</summary>
+    private async Task<T?> ReadTableAsync<T>(
+        Guid tableId, Func<TableAsMasterForm, NpgsqlConnection, Task<T>> read, CancellationToken cancellationToken)
+        where T : class
+    {
+        var tenantId = _tenantContext.TenantId ?? throw new InvalidOperationException("Tenant context is required.");
+        await using var connection = new NpgsqlConnection(_tenantContext.ConnectionString
+            ?? throw new InvalidOperationException("Tenant connection string not resolved."));
+        await connection.OpenAsync(cancellationToken);
+        var table = await TableAsMasterForm.LoadAsync(connection, tenantId, tableId, cancellationToken);
+        return table is null ? null : await read(table, connection);
     }
 
     public Task<FormEntryResult> UpsertEntryAsync(
@@ -342,6 +357,8 @@ public sealed class FormEntryService : IFormEntryService
     {
         if (string.IsNullOrWhiteSpace(formId))
             return [];
+        if (SlaDataTable.TryParse(formId, out var tableId))
+            return await ReadTableAsync(tableId, (table, _) => Task.FromResult(table.Fields), cancellationToken) ?? [];
 
         var normalizedFormId = FormIdNaming.NormalizeFormId(formId);
         var connectionString = _tenantContext.ConnectionString
@@ -363,6 +380,9 @@ public sealed class FormEntryService : IFormEntryService
     {
         if (string.IsNullOrWhiteSpace(formId))
             return new FormEntryAllResult(FormEntryGetStatus.NotFound, formId, null, null);
+        if (SlaDataTable.TryParse(formId, out var tableId))
+            return await ReadTableAsync(tableId, (table, conn) => table.ListAsync(conn, request, cancellationToken), cancellationToken)
+                ?? new FormEntryAllResult(FormEntryGetStatus.NotFound, formId, null, null);
 
         var normalizedFormId = FormIdNaming.NormalizeFormId(formId);
         var connectionString = _tenantContext.ConnectionString
@@ -571,6 +591,9 @@ public sealed class FormEntryService : IFormEntryService
             return InvalidByColumn(formId, lookupKey, "form id is required.");
         if (string.IsNullOrWhiteSpace(lookupKey))
             return InvalidByColumn(formId, lookupKey, "columnName or columnId is required.");
+        if (SlaDataTable.TryParse(formId, out var tableId))
+            return await ReadTableAsync(tableId, (table, conn) => table.ByColumnAsync(conn, lookupKey, columnValue, filters, cancellationToken), cancellationToken)
+                ?? NotFoundByColumn(formId, lookupKey, "table not found.");
 
         var normalizedFormId = FormIdNaming.NormalizeFormId(formId);
         var connectionString = _tenantContext.ConnectionString

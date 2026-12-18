@@ -3,7 +3,7 @@ using Npgsql;
 namespace SaaSApp.Workflow.Infrastructure.Services.Tables;
 
 /// <summary>
-/// Copies the tables a workflow's agent steps read (a PO master) between a sandbox and its App, with the workflow. Like a form,
+/// Copies the tables a workflow's agent steps and form fields read (a PO master) between a sandbox and its App, with the workflow. Like a form,
 /// a table goes over as setup only: same id, its columns and source, no rows. A table the other side already has is left as it
 /// is: its rows, columns and access belong to the people there.
 /// </summary>
@@ -44,7 +44,7 @@ public static class DataTableSetupCopy
             if (await IsDeletedAsync(dst, id, ct) is { } isDeleted)
             {
                 if (isDeleted)
-                    notes.Add($"The table \"{name}\" is deleted there: restore it in Settings > Tables, or the agent step that reads it will fail.");
+                    notes.Add($"The table \"{name}\" is deleted there: restore it in Settings > Tables, or the steps and form fields that read it will not work.");
                 continue;
             }
             await InsertAsync(dst, rewrite(await ReadAsync(src, id, ct)), ct);

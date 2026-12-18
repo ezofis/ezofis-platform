@@ -21,4 +21,6 @@ public sealed class AmbientCurrentUserProvider : ICurrentUserProvider
             : _httpUserProvider.GetUserId();
 
     public bool IsServiceAgent => _httpUserProvider.IsServiceAgent;
+
+    public bool IsAdmin => _httpUserProvider.IsAdmin;
 }

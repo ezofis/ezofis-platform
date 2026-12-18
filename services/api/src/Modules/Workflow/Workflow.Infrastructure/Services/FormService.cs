@@ -4,7 +4,9 @@ using Npgsql;
 using Microsoft.Extensions.Logging;
 using SaaSApp.Workflow.Application.Contracts;
 using SaaSApp.Workflow.Application.Forms;
+using SaaSApp.Workflow.Application.Tables;
 using SaaSApp.Workflow.Application.Workflows;
+using SaaSApp.Workflow.Infrastructure.Services.Tables;
 
 namespace SaaSApp.Workflow.Infrastructure.Services;
 
@@ -80,6 +82,9 @@ public sealed partial class FormService : IFormService
         if (await FormNameExistsAsync(connection, tenantGuid, name, cancellationToken))
             return new FormCreateResult(FormCreateStatus.NameConflict, null, "form already Exist");
 
+        var tableLinks = FormTableLinks.Read(JsonOf(formJson, rawJson));
+        await FormTableLinkStore.RequireViewAsync(connection, tenantGuid, _currentUserProvider, null, tableLinks, cancellationToken);
+
         var formId = await InsertWFormAsync(
             connection,
             tenantGuid,
@@ -90,10 +95,8 @@ public sealed partial class FormService : IFormService
             now,
             cancellationToken);
 
-        var jsonToStore = !string.IsNullOrWhiteSpace(rawJson)
-            ? rawJson
-            : JsonSerializer.Serialize(formJson, WorkflowJsonSerializerOptions.Storage);
-        await _formJsonStorage.SaveFormJsonAsync(formId, jsonToStore, cancellationToken);
+        await _formJsonStorage.SaveFormJsonAsync(formId, JsonOf(formJson, rawJson), cancellationToken);
+        await FormTableLinkStore.ReplaceAsync(connection, formId, tableLinks, cancellationToken);
 
         var securityUserIds = CollectSecurityUserIds(createdBy, general.SuperUser, general.EntryUser, general.ViewUser);
         await InsertFormSecurityAsync(connection, formId, securityUserIds, createdBy, now, cancellationToken);
@@ -117,6 +120,9 @@ public sealed partial class FormService : IFormService
         _logger.LogInformation("Created form {FormId} ({Name}), published={Published}", formId, name, isPublished);
         return new FormCreateResult(FormCreateStatus.Created, formId, formId);
     }
+
+    private static string JsonOf(FormJsonDto formJson, string rawJson) =>
+        !string.IsNullOrWhiteSpace(rawJson) ? rawJson : JsonSerializer.Serialize(formJson, WorkflowJsonSerializerOptions.Storage);
 
     private static List<string> CollectSecurityUserIds(string createdBy, params string[]?[] userLists)
     {

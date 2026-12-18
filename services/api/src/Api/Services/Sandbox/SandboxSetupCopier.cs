@@ -161,7 +161,8 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
             await FixSequencesAsync(dst, spec.Table, ct);
 
         // Before the designs that point at them.
-        tables += await DataTableSetupCopy.CopyAsync(src, dst, AgentTableIds(wfJson), Rewrite, notes, ct);
+        tables += await DataTableSetupCopy.CopyAsync(src, dst, await TableIdsAsync(src, wfJson, f, ct), Rewrite, notes, ct);
+        await FormTableLinkStore.CopyAsync(src, dst, f, ct);
 
         // 5. Workflow designs (blob / file), ids rewritten.
         var dstJson = Storage(appTenantId, appConn);
@@ -257,6 +258,10 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
             if (f.Count + r.Count == before) break;
         }
 
+        // Tables that fields of those forms read may be synced through a connector of their own.
+        foreach (var (_, _, source) in await DataTableSetupCopy.FindAsync(src, await TableIdsAsync(src, wfJson, f, ct), ct))
+            c.UnionWith(GuidRx.Matches(source).Select(m => m.Value.ToLowerInvariant()).Where(connectorIds.Contains));
+
         return (w, f, r, c, wfJson);
     }
 
@@ -289,13 +294,22 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         await AddAsync("workflow", w, "workflow.\"Workflows\"", "\"Id\"", "\"Name\"");
         await AddAsync("form", f, "dbo.\"wForm\"", "id", "name");
         await AddAsync("folder", r, "repository.\"Repositories\"", "\"Id\"", "\"Name\"");
-        await AddAsync("table", (await DataTableSetupCopy.FindAsync(src, AgentTableIds(wfJson), ct)).Select(x => x.Id.ToString()).ToHashSet(),
+        await AddAsync("table", (await DataTableSetupCopy.FindAsync(src, await TableIdsAsync(src, wfJson, f, ct), ct)).Select(x => x.Id.ToString()).ToHashSet(),
             "workflow.data_tables", "id", "name");
         return items.OrderByDescending(x => x.IsMain).ToList();
     }
 
     private static HashSet<Guid> AgentTableIds(Dictionary<Guid, string> wfJson) =>
         wfJson.Values.SelectMany(WorkflowAgentTables.TablesRead).ToHashSet();
+
+    /// <summary>The tables that agent steps or form fields read.</summary>
+    private static async Task<HashSet<Guid>> TableIdsAsync(
+        NpgsqlConnection src, Dictionary<Guid, string> wfJson, HashSet<string> formIds, CancellationToken ct)
+    {
+        var ids = AgentTableIds(wfJson);
+        ids.UnionWith((await FormTableLinkStore.LinksOfAsync(src, formIds, ct)).Select(l => l.TableId));
+        return ids;
+    }
 
     /// <summary>Id rewrite: sandbox tenant id → App, users by email (unknown → owner), storage providers by code.</summary>
     private static async Task<Func<string, string>> BuildRewriteAsync(

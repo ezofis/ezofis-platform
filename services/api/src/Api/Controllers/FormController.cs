@@ -9,6 +9,7 @@ using SaaSApp.Api.Services;
 using SaaSApp.Security;
 using SaaSApp.Workflow.Application.Contracts;
 using SaaSApp.Workflow.Application.Forms;
+using SaaSApp.Workflow.Application.Tables;
 using SaaSApp.Workflow.Application.Forms.Design;
 using SaaSApp.Workflow.Infrastructure.Services;
 
@@ -26,6 +27,7 @@ public sealed class FormController : ControllerBase
     private readonly IPortalMasterLookupAccess _portalMasterLookup;
     private readonly IFormJsonStorageService _formJsonStorage;
     private readonly IFormDesignStore _designStore;
+    private readonly IFormTableAccess _tableAccess;
 
     public FormController(
         IFormService formService,
@@ -33,7 +35,8 @@ public sealed class FormController : ControllerBase
         IFormMasterFileUploadService formMasterFileUpload,
         IPortalMasterLookupAccess portalMasterLookup,
         IFormJsonStorageService formJsonStorage,
-        IFormDesignStore designStore)
+        IFormDesignStore designStore,
+        IFormTableAccess tableAccess)
     {
         _formService = formService;
         _formEntryService = formEntryService;
@@ -41,6 +44,7 @@ public sealed class FormController : ControllerBase
         _portalMasterLookup = portalMasterLookup;
         _formJsonStorage = formJsonStorage;
         _designStore = designStore;
+        _tableAccess = tableAccess;
     }
 
     /// <summary>
@@ -485,7 +489,7 @@ public sealed class FormController : ControllerBase
             if (result.Status != FormEntryGetStatus.Found)
                 return NotFound();
 
-            return Ok(result);
+            return await OkLimitedAsync(id, result, cancellationToken);
         }
         catch (InvalidOperationException ex)
         {
@@ -522,7 +526,7 @@ public sealed class FormController : ControllerBase
             if (result.Status != FormEntryGetStatus.Found)
                 return NotFound();
 
-            return Ok(result);
+            return await OkLimitedAsync(id, result, cancellationToken);
         }
         catch (InvalidOperationException ex)
         {
@@ -551,10 +555,10 @@ public sealed class FormController : ControllerBase
 
         // Portal visitors: only the master columns a portal workflow's form uses (never passwords),
         // for the target column and every filter; rows come back with only those columns.
-        PortalMasterLookupScope? portalScope = null;
-        if (IsExternalUser())
+        // The same goes for people who fill in a form that reads a table they have no rights on.
+        var (limited, portalScope) = await GetLimitAsync(id, cancellationToken);
+        if (limited)
         {
-            portalScope = await _portalMasterLookup.GetScopeAsync(id, cancellationToken);
             var keys = new List<string?> { request.ColumnName, request.ColumnId }
                 .Concat((request.Filters ?? []).SelectMany(f => new[] { f.ColumnName, f.ColumnId }))
                 .Where(k => !string.IsNullOrWhiteSpace(k))
@@ -765,6 +769,12 @@ public sealed class FormController : ControllerBase
             var result = await _formService.GetByIdAsync(id, cancellationToken);
             if (result == null)
                 return NotFound();
+            if (SlaDataTable.TryParse(id, out _))
+            {
+                var (limited, scope) = await GetLimitAsync(id, cancellationToken);
+                return !limited ? Ok(result) : scope == null ? Forbid() : Ok(result with { FormJson = scope.TrimFields(result.FormJson) });
+            }
+
             if (await _formJsonStorage.GetFormJsonAsync(result.Id, cancellationToken) is { } stored)
             {
                 result = result with { Etag = FormDesignDocument.Etag(stored) };
@@ -797,6 +807,28 @@ public sealed class FormController : ControllerBase
         if (access == null || isAllowed(access))
             return null;
         return StatusCode(StatusCodes.Status403Forbidden, new { error = message });
+    }
+
+    /// <summary>
+    /// Which columns of a master form or table the caller may read. Not limited: everything. Limited without a scope: nothing.
+    /// </summary>
+    private async Task<(bool Limited, PortalMasterLookupScope? Scope)> GetLimitAsync(string id, CancellationToken cancellationToken)
+    {
+        if (IsExternalUser())
+            return (true, await _portalMasterLookup.GetScopeAsync(id, cancellationToken));
+        if (!SlaDataTable.TryParse(id, out var tableId)
+            || await _tableAccess.LimitAsync(tableId, cancellationToken) is not { } columns)
+            return (false, null);
+        var fields = await _formEntryService.GetFieldLabelsAsync(id, cancellationToken);
+        return (true, PortalMasterLookupScope.ForColumns(fields, columns));
+    }
+
+    private async Task<IActionResult> OkLimitedAsync(string id, FormEntryAllResult result, CancellationToken cancellationToken)
+    {
+        var (limited, scope) = await GetLimitAsync(id, cancellationToken);
+        if (!limited)
+            return Ok(result);
+        return scope == null ? Forbid() : Ok(result with { Entries = scope.Trim(result.Entries ?? []) });
     }
 
     private Guid? GetCurrentUserId()
