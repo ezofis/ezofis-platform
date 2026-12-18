@@ -5,7 +5,9 @@ using SaaSApp.ActivityLog.Application.Contracts;
 using SaaSApp.ActivityLog.Infrastructure.Services;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Workflow.Application.Contracts;
+using SaaSApp.Workflow.Application.Workflows;
 using SaaSApp.Workflow.Infrastructure.Services;
+using SaaSApp.Workflow.Infrastructure.Services.Tables;
 
 namespace SaaSApp.Api.Services.Sandbox;
 
@@ -18,7 +20,7 @@ public sealed record SetupCopyResult(int Workflows, int Forms, int Folders, int 
 /// Setup copy between an App and its sandbox (Create sandbox: App → Sandbox, all setup; Push to App: Sandbox → App,
 /// one item and what it uses). Setup only: definition rows keep their ids (so a later push updates instead of duplicating), the
 /// per-item tables (workflow inbox/sent/…, form ezfb_*, folder items_*) are created empty with the sandbox's exact
-/// structure, and the workflow JSON is copied blob to blob. Sandbox user ids and the tenant id are rewritten to the
+/// structure, and the workflow JSON is copied blob to blob. Tables (Settings > Tables) an agent step reads go over without rows. Sandbox user ids and the tenant id are rewritten to the
 /// App ones (users matched by email; unknown users fall back to the App owner). No documents, requests or history.
 /// </summary>
 public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFactory loggerFactory, ILogger<SandboxSetupCopier> logger)
@@ -158,6 +160,9 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         foreach (var spec in active)
             await FixSequencesAsync(dst, spec.Table, ct);
 
+        // Before the designs that point at them.
+        tables += await DataTableSetupCopy.CopyAsync(src, dst, AgentTableIds(wfJson), Rewrite, notes, ct);
+
         // 5. Workflow designs (blob / file), ids rewritten.
         var dstJson = Storage(appTenantId, appConn);
         foreach (var (id, json) in wfJson)
@@ -234,10 +239,13 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
             if (await srcJson.GetWorkflowJsonAsync(Guid.Parse(id), ct) is { } json) wfJson[Guid.Parse(id)] = json;
             else notes.Add($"Workflow {id} has no saved design (JSON); copied without it.");
 
+        // The connectors of synced tables that agent steps read go over too.
+        var tableSources = (await DataTableSetupCopy.FindAsync(src, AgentTableIds(wfJson), ct)).Select(x => x.Source).ToList();
+
         // Lookups and links inside the workflow JSON and form layouts (e.g. a PO Master form used by Accounts Payable).
         for (var pass = 0; pass < 5; pass++)
         {
-            var text = new StringBuilder(string.Join('\n', wfJson.Values));
+            var text = new StringBuilder(string.Join('\n', wfJson.Values.Concat(tableSources)));
             if (hasForms)
                 foreach (var row in await QueryAsync(src, "SELECT COALESCE(layout, '') FROM dbo.\"wForm\" WHERE id::text = ANY(@ids)", ct, f.ToArray()))
                     text.Append('\n').Append(row[0]);
@@ -260,7 +268,7 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         await using var dst = new NpgsqlConnection(appConn);
         await src.OpenAsync(ct);
         await dst.OpenAsync(ct);
-        var (w, f, r, _, _) = await ResolveAsync(src, sandboxConn, sandboxTenantId,
+        var (w, f, r, _, wfJson) = await ResolveAsync(src, sandboxConn, sandboxTenantId,
             kind == "workflow" ? new[] { id } : Array.Empty<string>(), kind == "folder" ? new[] { id } : Array.Empty<string>(), kind == "form" ? new[] { id } : Array.Empty<string>(), new List<string>(), ct);
 
         var items = new List<PushPreviewItem>();
@@ -281,8 +289,13 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         await AddAsync("workflow", w, "workflow.\"Workflows\"", "\"Id\"", "\"Name\"");
         await AddAsync("form", f, "dbo.\"wForm\"", "id", "name");
         await AddAsync("folder", r, "repository.\"Repositories\"", "\"Id\"", "\"Name\"");
+        await AddAsync("table", (await DataTableSetupCopy.FindAsync(src, AgentTableIds(wfJson), ct)).Select(x => x.Id.ToString()).ToHashSet(),
+            "workflow.data_tables", "id", "name");
         return items.OrderByDescending(x => x.IsMain).ToList();
     }
+
+    private static HashSet<Guid> AgentTableIds(Dictionary<Guid, string> wfJson) =>
+        wfJson.Values.SelectMany(WorkflowAgentTables.TablesRead).ToHashSet();
 
     /// <summary>Id rewrite: sandbox tenant id → App, users by email (unknown → owner), storage providers by code.</summary>
     private static async Task<Func<string, string>> BuildRewriteAsync(

@@ -25,6 +25,17 @@ public class WorkflowAgentTablesTests
         Assert.Equal(["AP Invoice", "a2"], WorkflowAgentTables.StepsReading(json, Table));
     }
 
+    [Fact]
+    public void Lists_each_table_the_steps_read_once_and_no_forms()
+    {
+        var other = Guid.NewGuid();
+        var json = "{\"blocks\":[" + string.Join(",",
+            Step("a1", "A", $"table:{Table}"), Step("a2", "B", $"table:{Table}"), Step("a3", "C", $"table:{other}"), Step("a4", "D", Guid.NewGuid().ToString())) + "]}";
+
+        Assert.Equal(new HashSet<Guid> { Table, other }, WorkflowAgentTables.TablesRead(json));
+        Assert.Empty(WorkflowAgentTables.TablesRead(null));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("not json")]
