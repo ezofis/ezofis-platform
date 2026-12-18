@@ -207,7 +207,7 @@ describe('McpSettings', () => {
     )
   })
 
-  it('switches MCP on only after the notice is accepted, with the chosen roles', async () => {
+  it('switches MCP on only after the notice is accepted', async () => {
     mocks.api.updateSettings.mockResolvedValue(
       normalizeMcpSettings(fx.settingsOn),
     )
@@ -218,7 +218,6 @@ describe('McpSettings', () => {
 
     fireEvent.click(screen.getByText('Allow MCP for this organization'))
     expect(save().disabled).toBe(true)
-    fireEvent.click(screen.getByText('Developers'))
     fireEvent.click(
       screen.getByText(
         'I have read this notice and my organization allows these tools.',
@@ -231,7 +230,6 @@ describe('McpSettings', () => {
         expect.objectContaining({
           acknowledge_notice: true,
           enabled: true,
-          roles: ['r-dev'],
         }),
       ),
     )
@@ -371,21 +369,17 @@ describe('McpSettings', () => {
     expect(names).not.toContain('Activity')
   })
 
-  it('keeps roles and toolsets locked until MCP is switched on', async () => {
+  it('keeps toolsets locked until MCP is switched on', async () => {
     renderPage(true)
     await screen.findByTestId('mcp-notice')
-    const developers = () =>
-      screen.getByRole('checkbox', { name: 'Developers' }) as HTMLInputElement
     const documents = () =>
       screen.getByRole('checkbox', { name: 'Documents' }) as HTMLInputElement
-    expect(developers().disabled).toBe(true)
     expect(documents().disabled).toBe(true)
     // Unticked while MCP is off; the saved choices come back once it is on.
     expect(documents().checked).toBe(false)
 
     fireEvent.click(screen.getByText('Allow MCP for this organization'))
-    await waitFor(() => expect(developers().disabled).toBe(false))
-    expect(documents().disabled).toBe(false)
+    await waitFor(() => expect(documents().disabled).toBe(false))
     expect(documents().checked).toBe(true)
 
     fireEvent.click(screen.getByText('Clear all'))

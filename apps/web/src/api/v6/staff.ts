@@ -340,6 +340,32 @@ export const searchTenantOwners = async (
     })
   ).data
 
+export type DeletableTenant = {
+  createdAtUtc: string
+  environment: string
+  id: string
+  name: string
+  owner: null | string
+  protected: boolean
+  users: number
+}
+
+export type TenantListPage = {
+  items: DeletableTenant[]
+  page: number
+  pageSize: number
+  total: number
+}
+
+/** Tenants, newest first, one page at a time; search by name, owner email or tenant id. */
+export const listTenantsForDeletion = async (params: {
+  page: number
+  pageSize: number
+  search: string
+}): Promise<TenantListPage> =>
+  (await axiosV6.get<TenantListPage>(`${deletionBase}/tenants`, { params }))
+    .data
+
 export const previewTenantDeletion = async (
   email: string,
 ): Promise<TenantDeletionPreview> =>

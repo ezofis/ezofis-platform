@@ -27,6 +27,7 @@ import {
 import React, { useEffect, useMemo, useState } from 'react'
 import { getAuditStatus } from '@/api/v6/auditLogs'
 import { refreshUserSession } from '@/api/v6/auth'
+import { mcpApi, mcpKeys } from '@/api/v6/mcp'
 import { PLAYGROUND_URL } from '@/components/playground/ApiPlayground'
 import SandboxSettings from '@/features/sandbox/SandboxSettings'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
@@ -124,11 +125,13 @@ const PLATFORM_SETTINGS_KEYS = [
 const SUBSCRIPTION_SETTINGS_KEYS = ['license', 'sandbox']
 
 const SETTINGS_PAGE_PERMISSIONS: Record<string, string[]> = {
+  'delegation': ['delegation'],
   'folder-configuration': ['folder-create'],
   'form-configuration': ['form'],
   'pdf-templates': ['workflow'],
   'portal-configuration': ['portal'],
   'report-builder': ['report-builder'],
+  'tables': ['table-configuration'],
   'workflow-configuration': ['workflow'],
 }
 
@@ -141,6 +144,13 @@ export default function SettingsMain() {
   const session = authUserStore((state) => state.session)
   const isAdmin = isAdminRole(session?.role)
   const sessionPermissions = session?.permissionKeys
+  // The live answer from the API, so a role changed after sign-in shows up without signing in again.
+  const mcpStatus = useQuery({
+    queryFn: mcpApi.status,
+    queryKey: mcpKeys.status,
+    retry: false,
+    staleTime: 5 * 60_000,
+  })
   const canOpenSettingsPage = (page: string) =>
     isAdmin ||
     isAnyPermissionVisible(
@@ -200,9 +210,14 @@ export default function SettingsMain() {
 
   useEffect(() => {
     if (activePage !== 'playground') return
-    window.open(PLAYGROUND_URL, '_blank')
+    // Admins, and roles with "API Playground" on Settings > Roles & Permissions.
+    if (
+      isAdmin ||
+      isAnyPermissionVisible(['api-playground'], sessionPermissions)
+    )
+      window.open(PLAYGROUND_URL, '_blank')
     setActivePage('settings')
-  }, [activePage])
+  }, [activePage, isAdmin, sessionPermissions])
 
   if (activePage === 'user-management') {
     return (
@@ -303,6 +318,9 @@ export default function SettingsMain() {
   }
 
   if (activePage === 'delegation') {
+    if (!canOpenSettingsPage(activePage)) {
+      return <SettingsLanding onOpenPage={setActivePage} />
+    }
     return (
       <SettingsDetailShell>
         <DelegationSettings onBack={() => setActivePage('settings')} />
@@ -311,6 +329,9 @@ export default function SettingsMain() {
   }
 
   if (activePage === 'tables') {
+    if (!canOpenSettingsPage(activePage)) {
+      return <SettingsLanding onOpenPage={setActivePage} />
+    }
     return (
       <SettingsDetailShell>
         <TablesSettings onBack={() => setActivePage('settings')} />
@@ -351,7 +372,11 @@ export default function SettingsMain() {
     )
   }
   if (activePage === 'mcp') {
-    if (!isAdmin && !isAnyPermissionVisible(['mcp'], sessionPermissions)) {
+    if (
+      !isAdmin &&
+      !isAnyPermissionVisible(['mcp'], sessionPermissions) &&
+      !mcpStatus.data?.canUse
+    ) {
       return <SettingsLanding onOpenPage={setActivePage} />
     }
     return (
@@ -395,6 +420,12 @@ function SettingsLanding({
   const sessionPermissions = authUserStore(
     (state) => state.session?.permissionKeys,
   )
+  const mcpStatus = useQuery({
+    queryFn: mcpApi.status,
+    queryKey: mcpKeys.status,
+    retry: false,
+    staleTime: 5 * 60_000,
+  })
   const sandboxStatus = useSandboxStore((state) => state.status)
   const openUpgrade = useSandboxStore((state) => state.openUpgrade)
   const agentsModule = useAgentsModule()
@@ -461,6 +492,7 @@ function SettingsLanding({
         description: t`Create data tables and SLA rules, or sync them from Excel, Google Sheets and connected apps.`,
         icon: Table2,
         key: 'tables',
+        permissionKeys: ['table-configuration'],
         title: t`Table Configuration`,
       },
       {
@@ -474,6 +506,7 @@ function SettingsLanding({
         description: t`Choose backup users so workflow requests keep moving while someone is on leave.`,
         icon: UserRoundCog,
         key: 'delegation',
+        permissionKeys: ['delegation'],
         title: t`Delegation`,
       },
       {
@@ -556,7 +589,17 @@ function SettingsLanding({
       if (!isAdmin && item.key === 'branding') return false
       // MCP: Admins, and people whose role has "Use MCP" (their own keys).
       if (item.key === 'mcp')
-        return isAdmin || isAnyPermissionVisible(['mcp'], sessionPermissions)
+        return (
+          isAdmin ||
+          isAnyPermissionVisible(['mcp'], sessionPermissions) ||
+          mcpStatus.data?.canUse === true
+        )
+      // API Playground: Admins always, other roles only when it is on for them.
+      if (item.key === 'playground')
+        return (
+          isAdmin ||
+          isAnyPermissionVisible(['api-playground'], sessionPermissions)
+        )
       // Only where the Agents module is on and the person can see agents.
       if (item.key === 'agent-builder' && !showAgentBuilder) return false
       if (item.key === 'monitoring' && !showMonitoring) return false
@@ -589,6 +632,7 @@ function SettingsLanding({
   }, [
     i18n.locale,
     isAdmin,
+    mcpStatus.data?.canUse,
     sandboxStatus,
     sessionPermissions,
     showAgentBuilder,

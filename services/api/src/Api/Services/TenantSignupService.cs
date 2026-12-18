@@ -130,6 +130,10 @@ public sealed class TenantSignupService : ITenantSignupService
         var displayName = !string.IsNullOrWhiteSpace(request.OrganizationName)
             ? request.OrganizationName!.Trim()
             : request.Name.Trim();
+        // The sandbox carries "-SB" so it is told apart from its App everywhere the name shows ("ezofis" / "ezofis-SB");
+        // an App made from a sandbox (go live) drops it again.
+        var organizationName = TenantEnvironment.AppName(displayName);
+        displayName = isSandbox ? TenantEnvironment.SandboxName(organizationName) : organizationName;
 
         var prefix = _configuration["TenantDatabase:NamePrefix"]?.Trim() ?? "ezofis_Tenant";
         prefix = new string(prefix.Where(c => char.IsLetterOrDigit(c) || c == '_').ToArray());
@@ -236,7 +240,7 @@ public sealed class TenantSignupService : ITenantSignupService
                     tenantConnectionString,
                     tenantId,
                     adminEmail,
-                    displayName,
+                    organizationName,
                     request.Password,
                     User.RoleAdmin,
                     request.LoginType,
