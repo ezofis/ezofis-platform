@@ -61,7 +61,6 @@ const Topbar = () => {
           <>
             <SetupGuide />
             <SandboxRight />
-            <McpTopbarButton />
             <StorageMoveActivity />
             <ExportActivity />
             {!isSearchPage && <GlobalSearch />}
@@ -96,6 +95,7 @@ const Topbar = () => {
                 }
               />
             </div>
+            <McpTopbarButton />
             <TopbarMoreMenu />
             <Notifications />
           </>

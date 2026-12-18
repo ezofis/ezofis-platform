@@ -1,7 +1,9 @@
 import { useLingui } from '@lingui/react/macro'
 import { useState } from 'react'
 import Button from '@/components/base/button/Button'
+import IconButton from '@/components/base/button/IconButton'
 import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
+import cn from '@/utils/cn'
 import copyText from './copyText'
 import {
   envSnippet,
@@ -81,30 +83,58 @@ export default function McpSetupSnippets({
 }
 
 /** One line to copy (a command or a prompt), in a grey box with its own Copy button. */
-export function Snippet({ testId, text }: { testId: string; text: string }) {
+export function Snippet({
+  iconOnly,
+  testId,
+  text,
+}: {
+  /** Show the copy icon alone (the top bar pop-up). */
+  iconOnly?: boolean
+  testId: string
+  text: string
+}) {
   const { t } = useLingui()
+  const copy = () =>
+    void copyText(
+      text,
+      t`Copied.`,
+      t`Copy did not work. Select the text and copy it.`,
+    )
   return (
     <div className='flex items-start gap-2 rounded-lg border border-gray-4 bg-gray-2 p-2 pl-3'>
       <pre
-        className='ez-scrollbar min-w-0 flex-1 overflow-x-auto py-0.5 font-mono text-12 leading-5 whitespace-pre text-gray-12'
         data-testid={testId}
+        className={cn(
+          'min-w-0 flex-1 py-0.5 font-mono text-12 leading-5 text-gray-12',
+          // The pop-up is narrow: wrap the command instead of scrolling sideways.
+          iconOnly
+            ? 'break-all whitespace-pre-wrap'
+            : 'ez-scrollbar overflow-x-auto whitespace-pre',
+        )}
       >
         {text}
       </pre>
-      <Button
-        className='shrink-0'
-        color='gray'
-        label={t`Copy`}
-        size='xs'
-        variant='outline'
-        onClick={() =>
-          void copyText(
-            text,
-            t`Copied.`,
-            t`Copy did not work. Select the text and copy it.`,
-          )
-        }
-      />
+      {iconOnly ? (
+        <IconButton
+          ariaLabel={t`Copy`}
+          className='shrink-0'
+          color='gray'
+          icon='lucide:copy'
+          size='sm'
+          tooltip={t`Copy`}
+          variant='ghost'
+          onClick={copy}
+        />
+      ) : (
+        <Button
+          className='shrink-0'
+          color='gray'
+          label={t`Copy`}
+          size='xs'
+          variant='outline'
+          onClick={copy}
+        />
+      )}
     </div>
   )
 }

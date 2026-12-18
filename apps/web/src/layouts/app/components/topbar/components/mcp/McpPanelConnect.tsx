@@ -8,6 +8,7 @@ import {
   toMcpError,
 } from '@/api/v6/mcp'
 import Button from '@/components/base/button/Button'
+import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
 import showToast from '@/components/base/toast/showToast'
@@ -33,10 +34,11 @@ import {
 
 /** A key made in the pop-up lives 30 days; longer ones are made in Settings › MCP. */
 const KEY_DAYS = 30
-const CHECK_PROMPT = 'List my EZOFIS workflows'
+const CHECK_PROMPT =
+  'Use EZOFIS to create an AP workflow with an invoice-capture agent, a folder for approved invoices and a table to track exceptions. Show me the plan first.'
 
 /**
- * The Connect tab: pick a tool, add EZOFIS to it (browser sign-in first, or an MCP key),
+ * The Connect area: pick a tool, add EZOFIS to it (browser sign-in first, or an MCP key),
  * then check it works.
  */
 export default function McpPanelConnect({
@@ -56,12 +58,11 @@ export default function McpPanelConnect({
   const tool = MCP_TOOLS.find((x) => x.id === toolId) ?? MCP_TOOLS[0]
   const toolName = tool.name
   const signInOk = tool.signIn && status.signIn
-  const [method, setMethod] = useState<'key' | 'sign-in'>('sign-in')
-  const useKey = !signInOk || method === 'key'
+  // Browser sign-in is the only way shown; a key is the fallback where sign-in is not on.
+  const useKey = !signInOk
   const [check, setCheck] = useState<'busy' | 'idle' | 'none' | 'ok'>('idle')
   const [checkName, setCheckName] = useState('')
   const url = status.serverUrl ?? MCP_SERVER_URL
-  const sandbox = status.environment === 'sandbox'
 
   const pick = (id: McpToolId) => {
     // A second click on the picked tool opens its full set-up in Settings › MCP.
@@ -70,7 +71,6 @@ export default function McpPanelConnect({
       return
     }
     setToolId(id)
-    setMethod('sign-in')
     setCheck('idle')
   }
 
@@ -112,34 +112,13 @@ export default function McpPanelConnect({
     'other': t`Muse, Grok Bot and more`,
   }
 
-  const methods = [
-    { id: 'sign-in', name: t`Sign in (recommended)` },
-    { id: 'key', name: t`MCP key` },
-  ]
-
   return (
-    <div className='space-y-3'>
+    <div className='space-y-4'>
       {admin}
-      <p className='text-12 text-gray-11'>
-        {t`Let Claude, ChatGPT, Cursor, Codex and other AI tools work in EZOFIS for you, with your own access.`}
-      </p>
-      <p
-        className={cn(
-          'rounded-md border px-3 py-2 text-12',
-          sandbox
-            ? 'border-teal-5 bg-teal-2 text-teal-11'
-            : 'border-orange-4 bg-orange-2 text-orange-11',
-        )}
-      >
-        {sandbox
-          ? t`Sandbox: safe to try. Your tool works on Sandbox data only; nothing touches your live workspace.`
-          : t`Live workspace: your tool sees and can change real data you have access to. Start with a read-only key, or try it in your Sandbox first.`}
-      </p>
-
-      <Step n={1} title={t`Choose your tool`} done>
+      <section>
         <div
           aria-label={t`Choose your tool`}
-          className='grid grid-cols-2 gap-2 sm:grid-cols-3'
+          className='grid grid-cols-2 items-stretch gap-3 sm:grid-cols-3'
           role='radiogroup'
         >
           {MCP_TOOLS.map((x) => (
@@ -155,7 +134,7 @@ export default function McpPanelConnect({
             />
           ))}
         </div>
-      </Step>
+      </section>
 
       <Step n={2} title={t`Add EZOFIS to ${toolName}`}>
         {!tool.key && !status.signIn ? (
@@ -163,15 +142,7 @@ export default function McpPanelConnect({
             {t`${toolName} connects by browser sign-in, which is not on for this site yet. Pick a tool that uses a key, such as Claude Code.`}
           </p>
         ) : (
-          <div className='space-y-2.5'>
-            {signInOk && tool.key ? (
-              <InputSegmentedControl
-                options={methods}
-                value={methods.find((m) => m.id === method) ?? methods[0]}
-                onChange={(o) => setMethod(o.id as 'key' | 'sign-in')}
-              />
-            ) : null}
-
+          <div className='space-y-3'>
             {!useKey && tool.oneClick ? (
               <>
                 <div className='space-y-2 rounded-lg border border-dashed border-primary-6 bg-primary-2 p-3'>
@@ -202,16 +173,19 @@ export default function McpPanelConnect({
             <Snippet
               testId='mcp-topbar-snippet'
               text={mcpToolSnippet(tool.id, url, useKey)}
+              iconOnly
             />
             <div className='flex items-center gap-2 rounded-md border border-gray-3 bg-gray-1 py-1 pr-1 pl-3 font-mono text-12'>
               <span className='flex min-w-0 flex-1 items-baseline gap-2'>
                 <span className='font-sans text-11 text-gray-10'>{t`Server`}</span>
                 <span className='min-w-0 flex-1 truncate'>{url}</span>
               </span>
-              <Button
+              <IconButton
+                ariaLabel={t`Copy`}
                 color='gray'
-                label={t`Copy`}
-                size='xs'
+                icon='lucide:copy'
+                size='sm'
+                tooltip={t`Copy`}
                 variant='ghost'
                 onClick={() =>
                   void copyText(url, t`Copied.`, t`Copy did not work.`)
@@ -222,11 +196,38 @@ export default function McpPanelConnect({
         )}
       </Step>
 
-      <Step done={check === 'ok'} n={3} title={t`Check it works`}>
-        <div className='space-y-2'>
-          <p className='text-12 text-gray-11'>{t`In ${toolName}, ask:`}</p>
-          <Snippet testId='mcp-topbar-check-prompt' text={CHECK_PROMPT} />
-          <div className='flex flex-wrap items-center gap-2'>
+      <Step
+        done={check === 'ok'}
+        n={3}
+        title={t`Try after connecting`}
+        trailing={
+          <Button
+            color='gray'
+            icon='lucide:copy'
+            label={t`Copy prompt`}
+            size='xs'
+            variant='outline'
+            onClick={() =>
+              void copyText(
+                CHECK_PROMPT,
+                t`Copied.`,
+                t`Copy did not work. Select the text and copy it.`,
+              )
+            }
+          />
+        }
+      >
+        <div className='space-y-3'>
+          <div className='rounded-lg border border-gray-4 bg-gray-2 p-3'>
+            <p
+              className='text-13 leading-5 text-gray-12'
+              data-testid='mcp-topbar-check-prompt'
+            >
+              {`“${CHECK_PROMPT}”`}
+            </p>
+          </div>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
+            <span className='text-12 text-gray-10'>{t`Ask your tool first, then check.`}</span>
             <Button
               icon='lucide:refresh-cw'
               label={t`Check connection`}
@@ -234,7 +235,6 @@ export default function McpPanelConnect({
               size='sm'
               onClick={() => void runCheck()}
             />
-            <span className='text-12 text-gray-10'>{t`Ask your tool first, then check.`}</span>
           </div>
           {check === 'ok' ? (
             <p
@@ -309,7 +309,7 @@ function PopupKey({
   }
 
   return (
-    <div className='space-y-2'>
+    <div className='space-y-3'>
       {secret ? (
         <div
           className='space-y-2 rounded-lg border border-green-6 bg-green-2 p-3'
@@ -322,11 +322,13 @@ function PopupKey({
             <code className='min-w-0 flex-1 truncate rounded-md border border-green-6 bg-surface px-2 py-1.5 font-mono text-12 text-gray-12'>
               {secret}
             </code>
-            <Button
+            <IconButton
+              ariaLabel={t`Copy key`}
               color='gray'
-              label={t`Copy key`}
-              size='xs'
-              variant='outline'
+              icon='lucide:copy'
+              size='sm'
+              tooltip={t`Copy key`}
+              variant='ghost'
               onClick={() =>
                 void copyText(secret, t`Key copied.`, t`Copy did not work.`)
               }
@@ -352,7 +354,10 @@ function PopupKey({
           />
         </div>
       )}
-      <Snippet testId='mcp-topbar-env' text={envSnippet()} />
+      <p className='pt-1 text-12 text-gray-11'>
+        {t`Create a key, then set it in your terminal:`}
+      </p>
+      <Snippet testId='mcp-topbar-env' text={envSnippet()} iconOnly />
       <p className='text-12 text-gray-10'>
         {t`Keys from here last ${KEY_DAYS} days.`}{' '}
         <button
@@ -372,25 +377,31 @@ function Step({
   done,
   n,
   title,
+  trailing,
 }: {
   children: ReactNode
   done?: boolean
   n: number
   title: string
+  /** Shown on the right of the heading row. */
+  trailing?: ReactNode
 }) {
   return (
-    <section className='space-y-2'>
-      <h3 className='flex items-center gap-2 text-13 font-semibold text-gray-12'>
-        <span
-          className={cn(
-            'flex size-5 shrink-0 items-center justify-center rounded-full text-11',
-            done ? 'bg-green-9 text-white' : 'bg-primary-3 text-primary-11',
-          )}
-        >
-          {done ? <Icon className='size-3' name='lucide:check' /> : n}
-        </span>
-        {title}
-      </h3>
+    <section className='space-y-2 border-t border-gray-4 pt-4'>
+      <div className='flex items-center justify-between gap-2'>
+        <h3 className='flex min-w-0 items-center gap-2 text-13 font-semibold text-gray-12'>
+          <span
+            className={cn(
+              'flex size-5 shrink-0 items-center justify-center rounded-full text-11',
+              done ? 'bg-green-9 text-white' : 'bg-primary-3 text-primary-11',
+            )}
+          >
+            {done ? <Icon className='size-3' name='lucide:check' /> : n}
+          </span>
+          {title}
+        </h3>
+        {trailing}
+      </div>
       {children}
     </section>
   )
@@ -418,7 +429,7 @@ function ToolTile({
   return (
     <div
       className={cn(
-        'flex flex-col gap-1.5 rounded-xl border p-2.5 text-left transition-all duration-150 hover:-translate-y-px hover:border-primary-6',
+        'flex h-full flex-col justify-between gap-3 rounded-xl border p-3 text-left transition-all duration-150 hover:-translate-y-px hover:border-primary-6',
         selected
           ? 'border-primary-9 bg-primary-2 ring-1 ring-primary-9'
           : 'border-gray-3 bg-surface',
@@ -426,28 +437,31 @@ function ToolTile({
     >
       <button
         aria-checked={selected}
-        className='flex w-full flex-col gap-1 text-left active:scale-[0.98]'
+        className='flex w-full flex-col gap-2 text-left active:scale-[0.98]'
         role='radio'
         type='button'
         onClick={onPick}
       >
-        <span className='flex items-center gap-2'>
-          <span className='flex size-7 shrink-0 items-center justify-center rounded-lg border border-gray-3 bg-surface'>
+        <span className='flex items-center gap-2.5'>
+          <span className='flex size-8 shrink-0 items-center justify-center rounded-lg border border-gray-3 bg-surface'>
             <Icon className='size-4' name={tool.icon} />
           </span>
-          <span className='min-w-0 truncate text-13 leading-4 font-semibold text-gray-12'>
+          <span className='min-w-0 flex-1 text-13 leading-4 font-semibold text-gray-12'>
             {tool.short}
           </span>
         </span>
-        <span className='text-11 leading-4 text-gray-11'>{desc}</span>
+        <span className='text-12 leading-4 text-gray-11'>{desc}</span>
       </button>
       {connected ? (
-        <span className='text-11 leading-4 font-medium text-green-11'>{t`● Connected`}</span>
+        <span className='inline-flex items-center gap-1.5 text-12 leading-4 font-medium text-green-11'>
+          <span className='size-1.5 rounded-full bg-green-9' />
+          {t`Connected`}
+        </span>
       ) : unavailable ? (
-        <span className='text-11 leading-4 text-gray-10'>{t`Needs sign-in`}</span>
+        <span className='text-12 leading-4 text-gray-10'>{t`Needs sign-in`}</span>
       ) : (
         <button
-          className='group inline-flex items-center gap-1 self-start rounded text-11 leading-4 font-medium text-primary-11 transition-colors hover:underline active:scale-[0.97]'
+          className='group inline-flex items-center gap-1 self-start rounded text-12 leading-4 font-medium text-primary-11 transition-colors hover:underline active:scale-[0.97]'
           type='button'
           onClick={onSetUp}
         >
