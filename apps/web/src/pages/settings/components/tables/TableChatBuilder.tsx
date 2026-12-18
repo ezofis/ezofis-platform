@@ -1038,7 +1038,7 @@ export default function TableChatBuilder({
               {t`Who can use it`}
             </h3>
             <p className='mt-1 text-13 text-gray-11'>
-              {t`You and tenant admins always can.`}
+              {t`You and Admins always can.`}
             </p>
           </div>
           <AccessStep

@@ -86,7 +86,7 @@ const STEPS = [
   {
     description: msg`Who can use it`,
     guide: {
-      description: msg`Tenant admins and the table's creator can always do everything. Add users or groups below and choose whether they can view, add, edit or delete rows.`,
+      description: msg`Admins and the table's creator can always do everything. Add users or groups below and choose whether they can view, add, edit or delete rows.`,
       title: msg`Share the table`,
     },
     icon: 'tabler:lock-access',
@@ -1005,7 +1005,7 @@ export function AccessStep({
 
       {access.length === 0 ? (
         <p className='rounded-xl border border-dashed border-gray-5 bg-surface p-6 text-center text-13 text-gray-11'>
-          {t`Only tenant admins and you can use this table. Add users or groups to share it.`}
+          {t`Only Admins and you can use this table. Add users or groups to share it.`}
         </p>
       ) : (
         <div className='overflow-hidden rounded-xl border border-gray-4 bg-surface'>
