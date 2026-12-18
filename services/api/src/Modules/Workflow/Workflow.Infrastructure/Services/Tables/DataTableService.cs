@@ -223,7 +223,7 @@ public sealed partial class DataTableService : IDataTableService
         if (existing is null)
             return null;
         if (!existing.Permissions.CanManage)
-            throw new DataTableForbiddenException("Only a tenant admin or the table's creator can change this table.");
+            throw new DataTableForbiddenException("Only an Admin or the table's creator can change this table.");
 
         await using var tx = await connection.BeginTransactionAsync(cancellationToken);
         const string sql = """
@@ -260,7 +260,7 @@ public sealed partial class DataTableService : IDataTableService
         if (existing is null)
             return false;
         if (!existing.Permissions.CanManage)
-            throw new DataTableForbiddenException("Only a tenant admin or the table's creator can delete this table.");
+            throw new DataTableForbiddenException("Only an Admin or the table's creator can delete this table.");
         if (!force)
         {
             var usage = await FindUsageAsync(connection, tenantId, id, cancellationToken);

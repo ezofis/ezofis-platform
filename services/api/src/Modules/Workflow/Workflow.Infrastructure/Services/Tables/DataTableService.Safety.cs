@@ -13,7 +13,7 @@ public sealed partial class DataTableService
         if (existing is null)
             return null;
         if (!existing.Permissions.CanManage)
-            throw new DataTableForbiddenException("Only a tenant admin or the table's creator can see what uses this table.");
+            throw new DataTableForbiddenException("Only an Admin or the table's creator can see what uses this table.");
         return await FindUsageAsync(connection, tenantId, id, cancellationToken);
     }
 
