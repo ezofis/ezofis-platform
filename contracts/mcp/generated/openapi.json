@@ -11348,6 +11348,13 @@
             }
           },
           {
+            "name": "filters",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "X-Tenant-Id",
             "in": "header",
             "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
@@ -53644,6 +53651,9 @@
               "$ref": "#/components/schemas/DataTableColumnDto"
             },
             "nullable": true
+          },
+          "isKey": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
