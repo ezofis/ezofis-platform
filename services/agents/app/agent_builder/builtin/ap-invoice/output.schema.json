@@ -11,7 +11,8 @@
     "vendor_similarity",
     "terms",
     "duplicate",
-    "vendor_check"
+    "vendor_check",
+    "gl_lines"
   ],
   "properties": {
     "doc_type": {
@@ -306,6 +307,21 @@
                 "type": "number",
                 "computed": "item.po_description == null ? 0.0 : round2((item.description_score + item.quantity_score + item.price_score + item.amount_score) / 4.0)",
                 "description": "Platform-computed (PO match)."
+              },
+              "gl_account": {
+                "type": "string",
+                "computed": "gl_lines.exists(g, g.line == index + 1) ? gl_lines.filter(g, g.line == index + 1)[0].account : ''",
+                "description": "Platform-computed (GL coding): the GL account; empty without one."
+              },
+              "gl_name": {
+                "type": "string",
+                "computed": "gl_lines.exists(g, g.line == index + 1) ? gl_lines.filter(g, g.line == index + 1)[0].account_name : ''",
+                "description": "Platform-computed (GL coding): the name of the GL account; empty without one."
+              },
+              "gl_reason": {
+                "type": "string",
+                "computed": "gl_lines.exists(g, g.line == index + 1) ? gl_lines.filter(g, g.line == index + 1)[0].why : ''",
+                "description": "Platform-computed (GL coding): why this account fits; empty without one."
               }
             }
           }
@@ -355,8 +371,8 @@
     },
     "ap_result": {
       "type": "object",
-      "computed": "{'decision': ap_label, 'score': ap_score, 'ai_insight': ai_insight, 'reason': reason, 'source_type': po.found ? 'EZOFIS DB' : 'Not validated', 'debug': {'Side-by-side Field Matching': ap_field_matching, 'Side-by-side Line Item matching': ap_line_matching}, 'po_row': ap_po_row, 'payment_terms': ap_payment_terms, 'supplier_validation': ap_supplier_validation, 'invoice_errors': ap_invoice_errors, 'back_order': ap_back_order, 'Extracted Invoice JSON': ap_extracted, 'matter_validation': {'status': 'NOT_PRESENT', 'matter_id': null, 'client_name': null, 'matter_master_match': null, 'needs_manual_entry': true, 'validation_details': {'reason': 'Matter ID not found on invoice; route for manual entry.'}}}",
-      "description": "Platform-computed: the object the agent node stores as the ticket's AP result row (node setting apResult: enabled, path ap_result). Same shape as the AP agent's AIAGENTResponse: decision, score, field and line matching, po_row, payment terms, supplier check, duplicate errors, back order, the extracted invoice.",
+      "computed": "{'decision': ap_label, 'score': ap_score, 'ai_insight': ai_insight, 'reason': reason, 'source_type': po.found ? 'EZOFIS DB' : 'Not validated', 'debug': {'Side-by-side Field Matching': ap_field_matching, 'Side-by-side Line Item matching': ap_line_matching}, 'po_row': ap_po_row, 'payment_terms': ap_payment_terms, 'supplier_validation': ap_supplier_validation, 'invoice_errors': ap_invoice_errors, 'back_order': ap_back_order, 'Extracted Invoice JSON': ap_extracted, 'gl_matching': ap_gl_matching, 'matter_validation': {'status': 'NOT_PRESENT', 'matter_id': null, 'client_name': null, 'matter_master_match': null, 'needs_manual_entry': true, 'validation_details': {'reason': 'Matter ID not found on invoice; route for manual entry.'}}}",
+      "description": "Platform-computed: the object the agent node stores as the ticket's AP result row (node setting apResult: enabled, path ap_result). Same shape as the AP agent's AIAGENTResponse: decision, score, field and line matching, po_row, payment terms, supplier check, duplicate errors, back order, GL coding, the extracted invoice.",
       "x-display": {
         "hidden": true
       }
@@ -762,6 +778,69 @@
             }
           }
         }
+      }
+    },
+    "gl_lines": {
+      "type": "array",
+      "description": "The GL account of each invoice line, from the GL master. Empty when this run has no GL master (no section \"GL coding\" in the instructions) and for a document that is not an invoice. A line without a fitting account is left out.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "line",
+          "record_id",
+          "account",
+          "account_name",
+          "why"
+        ],
+        "properties": {
+          "line": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The invoice line (1-based)."
+          },
+          "record_id": {
+            "type": "string",
+            "description": "The GL master entry's record_id from search_records."
+          },
+          "account": {
+            "type": "string",
+            "description": "The account number or code, exactly as in the entry."
+          },
+          "account_name": {
+            "type": "string",
+            "description": "The account's name, exactly as in the entry; empty when it has none."
+          },
+          "why": {
+            "type": "string",
+            "description": "Why this account fits, in a few words."
+          }
+        }
+      }
+    },
+    "gl_searches": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object"
+      },
+      "from_tool": "search_records",
+      "description": "Platform-filled: what search_records returned in this run (each call's arguments and answer); null when the workflow chose no GL master. Do not send it.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_gl_matching": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "computed": "doc_type == 'other' || type(gl_searches) != list || size(invoice.lines) == 0 ? null : dyn({'status': size(gl_lines) == 0 ? 'NOT_MATCHED' : (size(gl_lines) < size(invoice.lines) ? 'PARTIALLY_MATCHED' : 'MATCHED'), 'account': size(gl_lines) == 0 ? '' : gl_lines[0].account + (gl_lines.exists(g, !same_text(g.account, gl_lines[0].account)) ? ' +' + string(size(gl_lines.filter(g, !same_text(g.account, gl_lines[0].account) && !gl_lines.exists(o, o.line < g.line && same_text(o.account, g.account))))) : ''), 'reason': string(size(gl_lines)) + ' of ' + string(size(invoice.lines)) + (size(invoice.lines) == 1 ? ' line has' : ' lines have') + ' a GL account.', 'lines': invoice.lines.map(l, {'line_no': l.line_no, 'description': l.description, 'amount': l.line_amount, 'gl_account': l.gl_account, 'gl_name': l.gl_name, 'reason': l.gl_reason})})",
+      "description": "Platform-computed: the AP result's GL coding block: status (MATCHED: every line has an account), account (the first one, +n when there are more), and the account of each line. Null when the workflow chose no GL master. It does not change the decision.",
+      "x-display": {
+        "hidden": true
       }
     },
     "ap_terms_raw": {

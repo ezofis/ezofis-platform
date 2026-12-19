@@ -32,7 +32,7 @@ from app.agent_builder.contracts import NullValidator, Validator, ValidatorFacto
 from app.agent_builder import chat
 from app.agent_builder.definition import AgentDefinition, definition_from_dict
 from app.agent_builder.display import INSIGHT_MAX, resolve_display
-from app.agent_builder.overrides import apply_overrides, may_add_records, resolve_optional_records, resolve_sandbox_records
+from app.agent_builder.overrides import apply_overrides, may_add_records, resolve_optional_records, resolve_sandbox_records, resolve_text_search
 from app.agent_builder.runner.model import (
     ModelClient,
     ModelError,
@@ -199,6 +199,7 @@ class AgentRunner:
         if overrides:  # per-node note / validator severity (already validated by the caller): an in-memory copy, the version is untouched
             definition = apply_overrides(definition, overrides)
         definition = resolve_optional_records(definition)  # an optional master the workflow did not choose is not offered
+        definition = resolve_text_search(definition)  # nor the word search of a master that is not in a table
         definition = resolve_sandbox_records(definition, may_add_records(definition) and await self._is_sandbox())
         names, model_inputs = None, inputs
         if definition.kind == chat.KIND:  # the form decides the output; checks inform and never retry

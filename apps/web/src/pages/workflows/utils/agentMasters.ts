@@ -23,8 +23,11 @@ export interface MasterFormItem {
 export const masterFormGuid = (f: MasterFormItem): null | string =>
   [f.formId, f.id].map((v) => String(v ?? '')).find((v) => GUID.test(v)) ?? null
 
-/** `po_master` -> `Po master`. */
+/** `vendor_master` -> `Vendor master`, `po_master` -> `PO master`. */
 export const masterLabel = (name: string) => {
   const text = name.replace(/_/g, ' ').trim()
-  return text.charAt(0).toUpperCase() + text.slice(1)
+  return (text.charAt(0).toUpperCase() + text.slice(1)).replace(
+    /^(gl|po)\b/i,
+    (word) => word.toUpperCase(),
+  )
 }

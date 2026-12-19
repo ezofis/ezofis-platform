@@ -1,0 +1,28 @@
+# A5 group: GL coding. Only in a run whose workflow chose a GL master (gl_searches is then a list, otherwise null).
+validators:
+- id: A5-NO-GL-MASTER-IS-EMPTY
+  severity: error
+  when: doc_type == 'other' || type(gl_searches) != list
+  expect: size(gl_lines) == 0
+  message: "gl_lines is empty for a document that is not an invoice, and when this run has no GL master."
+  applies_to: gl_lines
+- id: A5-GL-SEARCHED
+  severity: error
+  when: doc_type == 'invoice' && size(invoice.lines) > 0 && type(gl_searches) == list
+  expect: size(gl_searches) > 0
+  message: "This workflow has a GL master: search it with search_records (source gl_master) for the invoice lines, then fill gl_lines."
+  applies_to: gl_lines
+- id: A5-GL-LINE-ONCE
+  severity: error
+  expect: gl_lines.all(g, g.line <= size(invoice.lines) && size(gl_lines.filter(o, o.line == g.line)) == 1)
+  message: "Each entry of gl_lines names an existing invoice line (1-based), and each line appears at most once."
+  applies_to: gl_lines
+- id: A5-GL-FROM-MASTER
+  severity: error
+  when: type(gl_searches) == list
+  expect: >-
+    gl_lines.all(g, g.account != '' && gl_searches.exists(s, s.result.records.exists(r, r.record_id == g.record_id
+    && r.exists(k, k != 'record_id' && same_text(r[k], g.account))
+    && (g.account_name == '' || r.exists(k, k != 'record_id' && same_text(r[k], g.account_name))))))
+  message: "account and account_name must be copied exactly from the GL master entry whose record_id you give (an entry search_records returned). Leave the line out when no account fits."
+  applies_to: gl_lines

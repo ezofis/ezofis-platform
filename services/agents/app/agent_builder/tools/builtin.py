@@ -387,6 +387,9 @@ ALL_TOOLS.extend(RECORD_TOOLS)
 from app.agent_builder.tools.add_record import ADD_RECORD_TOOLS  # noqa: E402  (add_record: a missing master entry, sandbox only)
 
 ALL_TOOLS.extend(ADD_RECORD_TOOLS)
+from app.agent_builder.tools.search_records import SEARCH_RECORD_TOOLS  # noqa: E402  (search_records: a master in a table, by words)
+
+ALL_TOOLS.extend(SEARCH_RECORD_TOOLS)
 from app.agent_builder.tools.data_tables import DATA_TABLE_TOOLS  # noqa: E402  (find_rows and change_rows: shared tables of Settings > Tables)
 
 ALL_TOOLS.extend(DATA_TABLE_TOOLS)

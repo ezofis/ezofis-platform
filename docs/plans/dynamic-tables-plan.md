@@ -32,6 +32,9 @@ step, and QuickBooks and SAP are no longer offered for purchase orders. Old step
 **Missing POs in a sandbox.** In a sandbox, AP Invoice adds a PO it did not find to the step's PO table, from the invoice (`add_record`). The
 API saves the row after a run that passed, only in a sandbox and only in a table the step reads as a master. Other workspaces never get it.
 
+**GL coding.** An AP step may also choose a GL master (a chart of accounts in a table). AP Invoice then searches it by words
+(`search_records`) and gives every invoice line a GL account that is in the table. It does not change the decision.
+
 ## What exists today
 
 - Settings > Tables (`workflow.data_tables`, `data_table_rows`, `data_table_access`; `DataTableService`) already has columns, per-user and per-role rights, and sync from file and business sources.
