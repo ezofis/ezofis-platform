@@ -41,6 +41,55 @@ public sealed class TabularFileReaderTests
         Assert.Equal("42", sheet.Rows[0][2]);
     }
 
+    // Styles: 0 none, 1 built-in date, 2 built-in date and time, 3.. the custom formats given here.
+    private static string Styles(params string[] formats) => $"""
+        <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+          <numFmts>{string.Concat(formats.Select((f, i) => $"<numFmt numFmtId=\"{164 + i}\" formatCode=\"{System.Security.SecurityElement.Escape(f)}\"/>"))}</numFmts>
+          <cellStyleXfs><xf numFmtId="14"/></cellStyleXfs>
+          <cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="22"/>{string.Concat(formats.Select((_, i) => $"<xf numFmtId=\"{164 + i}\"/>"))}</cellXfs>
+        </styleSheet>
+        """;
+
+    private static string? ReadCell(string value, int style, string styles, string workbookPr = "")
+    {
+        using var file = BuildXlsx($"""
+            <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
+              <row r="1"><c r="A1" t="s"><v>0</v></c></row>
+              <row r="2"><c r="A2" s="{style}"><v>{value}</v></c></row>
+            </sheetData></worksheet>
+            """, ["Value"], styles, workbookPr);
+        return TabularFileReader.Read(file, "data.xlsx", null).Rows[0][0];
+    }
+
+    [Theory]
+    [InlineData("46174", 1, "2026-06-01")]
+    [InlineData("46174.395833333336", 2, "2026-06-01T09:30:00")]
+    [InlineData("46174", 2, "2026-06-01")]
+    [InlineData("1", 1, "1900-01-01")]
+    [InlineData("61", 1, "1900-03-01")]
+    [InlineData("46174", 0, "46174")] // a plain number stays a number
+    [InlineData("-5", 1, "-5")]
+    [InlineData("99999999", 1, "99999999")]
+    public void Xlsx_reads_a_date_cell_as_a_date(string value, int style, string expected) =>
+        Assert.Equal(expected, ReadCell(value, style, Styles()));
+
+    [Theory]
+    [InlineData("dd/mm/yyyy", true)]
+    [InlineData("[$-409]d\\-mmm\\-yy;@", true)]
+    [InlineData("mmmm", true)]
+    [InlineData("#,##0.00", false)]
+    [InlineData("[Red]0.00", false)]
+    [InlineData("0 \"days\"", false)]
+    [InlineData("0_d", false)]
+    [InlineData("[h]:mm:ss", false)]
+    [InlineData("h:mm", false)]
+    public void Xlsx_tells_a_custom_date_format_from_a_number_format(string format, bool isDate) =>
+        Assert.Equal(isDate ? "2026-06-01" : "46174", ReadCell("46174", 3, Styles(format)));
+
+    [Fact]
+    public void Xlsx_counts_from_1904_when_the_workbook_does() =>
+        Assert.Equal("2026-06-01", ReadCell("44712", 1, Styles(), "<workbookPr date1904=\"1\"/>"));
+
     [Fact]
     public void Unknown_sheet_name_is_rejected()
     {
@@ -53,18 +102,19 @@ public sealed class TabularFileReaderTests
     [InlineData(new[] { "true", "FALSE" }, "BOOLEAN")]
     [InlineData(new[] { "a@example.com" }, "EMAIL")]
     [InlineData(new[] { "2026-01-31" }, "DATE")]
+    [InlineData(new[] { "2026-01-31", "2026-01-31T09:30:00" }, "DATETIME")]
     [InlineData(new[] { "hello", "1" }, "TEXT")]
     public void GuessType_picks_the_narrowest_type(string[] values, string expected) =>
         Assert.Equal(expected, TabularFileReader.GuessType(values));
 
-    private static MemoryStream BuildXlsx(string sheetXml, string[] sharedStrings)
+    private static MemoryStream BuildXlsx(string sheetXml, string[] sharedStrings, string? styles = null, string workbookPr = "")
     {
         var stream = new MemoryStream();
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
         {
-            Write(zip, "xl/workbook.xml", """
+            Write(zip, "xl/workbook.xml", $"""
                 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-                  <sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets>
+                  {workbookPr}<sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets>
                 </workbook>
                 """);
             Write(zip, "xl/_rels/workbook.xml.rels", """
@@ -76,6 +126,7 @@ public sealed class TabularFileReaderTests
                 "<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
                 + string.Concat(sharedStrings.Select(s => $"<si><t>{s}</t></si>"))
                 + "</sst>");
+            if (styles is not null) Write(zip, "xl/styles.xml", styles);
             Write(zip, "xl/worksheets/sheet1.xml", sheetXml);
         }
 

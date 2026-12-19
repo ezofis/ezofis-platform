@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -11,7 +12,7 @@ namespace SaaSApp.Workflow.Infrastructure.Services.Tables;
 /// spreadsheet library: .xlsx is a zip of XML parts (workbook, shared strings, one part per sheet).
 /// Rows are read one at a time, so a file can have any number of them.
 /// </summary>
-public static class TabularFileReader
+public static partial class TabularFileReader
 {
     public sealed record Sheet(IReadOnlyList<string> Headers, IReadOnlyList<IReadOnlyList<string?>> Rows);
 
@@ -140,6 +141,9 @@ public static class TabularFileReader
             .Select(si => string.Concat(si.Descendants(Main + "t").Select(t => t.Value)))
             .ToList() ?? [];
 
+        var dateStyles = DateStyles(LoadXml(zip, "xl/styles.xml"));
+        var from1904 = (string?)workbook.Descendants(Main + "workbookPr").FirstOrDefault()?.Attribute("date1904") is "1" or "true";
+
         var rows = Elements(zip, sheetPath, "row") ?? throw new ArgumentException("The Excel sheet could not be read.");
         foreach (var rowEl in rows)
         {
@@ -155,6 +159,7 @@ public static class TabularFileReader
                     "s" when int.TryParse(raw, out var si) && si >= 0 && si < shared.Count => shared[si],
                     "inlineStr" => string.Concat(c.Descendants(Main + "t").Select(t => t.Value)),
                     "b" => raw == "1" ? "true" : "false",
+                    null or "n" when dateStyles.Contains((int?)c.Attribute("s") ?? 0) => DateText(raw, from1904),
                     _ => raw,
                 };
                 row.Add(value);
@@ -162,6 +167,47 @@ public static class TabularFileReader
 
             yield return row;
         }
+    }
+
+    /// <summary>Excel keeps a date as a number; only the cell's style says that it is one. These are the styles that do.</summary>
+    private static HashSet<int> DateStyles(XDocument? styles)
+    {
+        if (styles is null) return [];
+        var custom = styles.Descendants(Main + "numFmts").Elements(Main + "numFmt")
+            .Where(f => IsDateFormat((string?)f.Attribute("formatCode") ?? string.Empty))
+            .Select(f => (int?)f.Attribute("numFmtId") ?? -1)
+            .ToHashSet();
+        return styles.Descendants(Main + "cellXfs").Elements(Main + "xf")
+            .Select((xf, i) => (Style: i, Format: (int?)xf.Attribute("numFmtId") ?? 0))
+            // Built-in date formats: 14-17 and 22, and 27-31, 36, 50-54, 57 and 58 in East Asian versions.
+            .Where(x => custom.Contains(x.Format) || x.Format is (>= 14 and <= 17) or 22 or (>= 27 and <= 31) or 36 or (>= 50 and <= 54) or 57 or 58)
+            .Select(x => x.Style)
+            .ToHashSet();
+    }
+
+    /// <summary>A format with a day, month or year. One with only a time or a duration is not a date.</summary>
+    private static bool IsDateFormat(string code)
+    {
+        var plain = FormatLiterals().Replace(code, string.Empty).Split(';')[0].ToLowerInvariant();
+        return plain.Contains('d') || plain.Contains('y') || (plain.Contains('m') && !plain.Contains('h') && !plain.Contains('s'));
+    }
+
+    // Quoted text, [colours, conditions and durations], and the character after \, _ or *.
+    [GeneratedRegex("\"[^\"]*\"|\\[[^\\]]*\\]|[\\\\_*].")]
+    private static partial Regex FormatLiterals();
+
+    /// <summary>46174 → 2026-06-01, with the time when there is one. A number that is no date stays as it is.</summary>
+    private static string? DateText(string? raw, bool from1904)
+    {
+        const double maxSerial = 2958466; // the day after 9999-12-31
+        if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var serial)) return raw;
+        if (from1904) serial += 1462;
+        else if (serial < 60) serial += 1; // Excel counts a 29 February 1900 that never was
+        if (serial < 2 || serial >= maxSerial) return raw;
+
+        var date = DateTime.FromOADate(serial).AddMilliseconds(500);
+        date = date.AddTicks(-(date.Ticks % TimeSpan.TicksPerSecond));
+        return date.ToString(date.TimeOfDay == TimeSpan.Zero ? "yyyy-MM-dd" : "yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
     }
 
     /// <summary>The part's elements of one name, read one at a time; null when the file has no such part.</summary>
@@ -234,7 +280,8 @@ public static class TabularFileReader
         if (sample.All(v => decimal.TryParse(v, NumberStyles.Any, CultureInfo.InvariantCulture, out _))) return "NUMBER";
         if (sample.All(v => v is "true" or "false" or "TRUE" or "FALSE")) return "BOOLEAN";
         if (sample.All(v => v!.Contains('@') && v.Contains('.'))) return "EMAIL";
-        if (sample.All(v => DateTime.TryParse(v, CultureInfo.InvariantCulture, DateTimeStyles.None, out _))) return "DATE";
+        if (sample.All(v => DateTime.TryParse(v, CultureInfo.InvariantCulture, DateTimeStyles.None, out _)))
+            return sample.Any(v => DateTime.TryParseExact(v, "yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)) ? "DATETIME" : "DATE";
         return "TEXT";
     }
 }
