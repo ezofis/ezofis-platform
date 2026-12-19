@@ -125,6 +125,10 @@ public sealed class SandboxController(SandboxService sandbox, ITenantProvider te
             logger.LogInformation("Pushed {Kind} {Id} from sandbox {Sandbox} to App {App} by {Email}.", kind, request.Id, sbx.Id, app.Id, Email());
             return Ok(result);
         }
+        catch (SandboxPushConflictException ex)
+        {
+            return Conflict(new { error = ex.UserMessage });
+        }
         catch (Exception ex) when (ex is Npgsql.PostgresException or InvalidOperationException)
         {
             logger.LogError(ex, "Push of {Kind} {Id} to App failed.", kind, request.Id);
@@ -184,6 +188,10 @@ public sealed class SandboxController(SandboxService sandbox, ITenantProvider te
             logger.LogInformation("Pushed everything from sandbox {Sandbox} to App {App} by {Email}: {Workflows} workflows, {Folders} folders, {Forms} forms.",
                 sbx.Id, app.Id, Email(), w.Length, r.Length, f.Length);
             return Ok(result);
+        }
+        catch (SandboxPushConflictException ex)
+        {
+            return Conflict(new { error = ex.UserMessage });
         }
         catch (Exception ex) when (ex is Npgsql.PostgresException or InvalidOperationException)
         {
