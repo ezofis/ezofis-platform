@@ -13,7 +13,8 @@
     "duplicate",
     "vendor_check",
     "gl_lines",
-    "receipt_check"
+    "receipt_check",
+    "matter_check"
   ],
   "properties": {
     "doc_type": {
@@ -39,7 +40,7 @@
     "reason": {
       "type": "string",
       "description": "One or two sentences a Verifier can act on: what the document is and why this decision. (When the earlier-ticket search found this invoice number and you did not say so, the platform puts 'Duplicate of ...' in front.)",
-      "computed": "(ap_duplicate_of != '' && duplicate.duplicate_of == '' ? 'Duplicate of an earlier ticket with invoice number ' + ap_duplicate_of + '. ' + reason : reason) + (ap_receipt_lowers && ap_duplicate_of == '' ? ' ' + ap_receipt_reason : '')"
+      "computed": "(ap_duplicate_of != '' && duplicate.duplicate_of == '' ? 'Duplicate of an earlier ticket with invoice number ' + ap_duplicate_of + '. ' + reason : reason) + (ap_receipt_lowers && ap_duplicate_of == '' ? ' ' + ap_receipt_reason : '') + (ap_matter_lowers && ap_duplicate_of == '' ? ' ' + ap_matter_reason : '')"
     },
     "ai_insight": {
       "type": "string",
@@ -372,7 +373,7 @@
     },
     "ap_result": {
       "type": "object",
-      "computed": "{'decision': ap_label, 'score': ap_score, 'ai_insight': ai_insight, 'reason': reason, 'source_type': po.found ? 'EZOFIS DB' : 'Not validated', 'debug': {'Side-by-side Field Matching': ap_field_matching, 'Side-by-side Line Item matching': ap_line_matching}, 'po_row': ap_po_row, 'payment_terms': ap_payment_terms, 'supplier_validation': ap_supplier_validation, 'invoice_errors': ap_invoice_errors, 'back_order': ap_back_order, 'Extracted Invoice JSON': ap_extracted, 'gl_matching': ap_gl_matching, 'receipt_matching': ap_receipt_matching, 'matter_validation': {'status': 'NOT_PRESENT', 'matter_id': null, 'client_name': null, 'matter_master_match': null, 'needs_manual_entry': true, 'validation_details': {'reason': 'Matter ID not found on invoice; route for manual entry.'}}}",
+      "computed": "{'decision': ap_label, 'score': ap_score, 'ai_insight': ai_insight, 'reason': reason, 'source_type': po.found ? 'EZOFIS DB' : 'Not validated', 'debug': {'Side-by-side Field Matching': ap_field_matching, 'Side-by-side Line Item matching': ap_line_matching}, 'po_row': ap_po_row, 'payment_terms': ap_payment_terms, 'supplier_validation': ap_supplier_validation, 'invoice_errors': ap_invoice_errors, 'back_order': ap_back_order, 'Extracted Invoice JSON': ap_extracted, 'gl_matching': ap_gl_matching, 'receipt_matching': ap_receipt_matching, 'matter_validation': ap_matter_validation}",
       "description": "Platform-computed: the object the agent node stores as the ticket's AP result row (node setting apResult: enabled, path ap_result). Same shape as the AP agent's AIAGENTResponse: decision, score, field and line matching, po_row, payment terms, supplier check, duplicate errors, back order, GL coding, goods receipts, the extracted invoice.",
       "x-display": {
         "hidden": true
@@ -783,7 +784,7 @@
     },
     "gl_lines": {
       "type": "array",
-      "description": "The GL account of each invoice line, from the GL master. Empty when this run has no GL master (no section \"GL coding\" in the instructions) and for a document that is not an invoice. A line without a fitting account is left out.",
+      "description": "The GL account of each invoice line, from the GL master (section \"GL coding\"). Empty for a document that is not an invoice. A line without a fitting account is left out.",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -817,7 +818,9 @@
             "description": "Why this account fits, in a few words."
           }
         }
-      }
+      },
+      "for_source": "gl_master",
+      "otherwise": "[]"
     },
     "gl_searches": {
       "type": [
@@ -916,7 +919,9 @@
           "description": "The invoice lines (1-based) that are not goods: freight, services, fees, discounts."
         }
       },
-      "description": "What was received for the PO. Both lists are empty when this run has no goods receipt master (no section \"Goods receipts\" in the instructions) and for a document that is not an invoice."
+      "description": "What was received for the PO (section \"Goods receipts\"). Both lists are empty for a document that is not an invoice.",
+      "for_source": "goods_receipt_master",
+      "otherwise": "{'receipts': [], 'not_goods': []}"
     },
     "receipt_lookups": {
       "type": [
@@ -988,6 +993,97 @@
       ],
       "computed": "ap_receipt_status == '' ? null : dyn({'status': ap_receipt_status, 'reason': ap_receipt_reason, 'receipts': receipt_check.receipts.map(g, {'record_id': g.record_id, 'receipt_number': g.receipt_number, 'receipt_date': g.receipt_date}), 'lines': ap_receipt_rows})",
       "description": "Platform-computed: the AP result's goods receipt block; null without a goods receipt master.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "matter_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "matter_id",
+        "found",
+        "record_id",
+        "matter_number",
+        "client_name",
+        "active"
+      ],
+      "properties": {
+        "matter_id": {
+          "type": "string",
+          "description": "The matter number as printed on the invoice; empty when not printed."
+        },
+        "found": {
+          "type": "boolean",
+          "description": "True when the matter was found in the matter master."
+        },
+        "record_id": {
+          "type": "string",
+          "description": "The entry's record_id from find_record; empty when not found."
+        },
+        "matter_number": {
+          "type": "string",
+          "description": "The matter number as stored; empty when not found."
+        },
+        "client_name": {
+          "type": "string",
+          "description": "The client as stored; empty when not found."
+        },
+        "active": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "False when the status says closed, inactive or on hold; null without a status."
+        }
+      },
+      "description": "The matter (client case) the invoice names, checked in the matter master (section \"Matter check\"). Empty for a document that is not an invoice.",
+      "for_source": "matter_master",
+      "otherwise": "{'matter_id': '', 'found': false, 'record_id': '', 'matter_number': '', 'client_name': '', 'active': null}"
+    },
+    "matter_lookups": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object"
+      },
+      "from_tool": "find_record",
+      "from_source": "matter_master",
+      "description": "Platform-filled: what find_record returned from the matter master in this run; null when the workflow chose none. Do not send it.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_matter_status": {
+      "type": "string",
+      "computed": "!(doc_type == 'invoice' && type(matter_lookups) == list) ? '' : (matter_check.matter_id == '' ? 'MISSING' : (matter_check.found ? (matter_check.active != null && matter_check.active == false ? 'INACTIVE' : 'MATCHED') : (size(matter_lookups) == 0 ? 'NOT_CHECKED' : 'NOT_IN_MASTER')))",
+      "description": "Platform-computed: the matter result: MATCHED, INACTIVE, NOT_IN_MASTER, NOT_CHECKED (the master could not be read) or MISSING (no matter number on the invoice); empty without a matter master.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_matter_lowers": {
+      "type": "boolean",
+      "computed": "ap_matter_status in ['INACTIVE', 'NOT_IN_MASTER', 'NOT_CHECKED']",
+      "description": "Platform-computed: a person must look at the matter.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_matter_reason": {
+      "type": "string",
+      "computed": "ap_matter_status == 'MATCHED' ? 'Matter ' + matter_check.matter_number + ' was found in the matter list.' : (ap_matter_status == 'INACTIVE' ? 'Matter ' + matter_check.matter_number + ' is closed or not active.' : (ap_matter_status == 'NOT_IN_MASTER' ? 'Matter ' + matter_check.matter_id + ' is not in the matter list.' : (ap_matter_status == 'NOT_CHECKED' ? 'Matter ' + matter_check.matter_id + ' could not be checked.' : (ap_matter_status == 'MISSING' ? 'The invoice shows no matter number.' : ''))))",
+      "description": "Platform-computed: the matter result in words.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_matter_validation": {
+      "type": "object",
+      "computed": "ap_matter_status == '' ? dyn({'status': 'NOT_PRESENT', 'matter_id': null, 'client_name': null, 'matter_master_match': null, 'needs_manual_entry': true, 'validation_details': {'reason': 'Matter ID not found on invoice; route for manual entry.'}}) : dyn({'status': ap_matter_status, 'matter_id': matter_check.found ? dyn(matter_check.matter_number) : (matter_check.matter_id == '' ? null : dyn(matter_check.matter_id)), 'client_name': matter_check.client_name == '' ? null : dyn(matter_check.client_name), 'matter_master_match': matter_check.found ? dyn({'record_id': matter_check.record_id, 'matter_id': matter_check.matter_number, 'client_name': matter_check.client_name, 'active': matter_check.active}) : null, 'needs_manual_entry': ap_matter_status != 'MATCHED', 'validation_details': {'reason': ap_matter_reason}})",
+      "description": "Platform-computed: the AP result's matter block, in the old agent's shape.",
       "x-display": {
         "hidden": true
       }
@@ -1080,8 +1176,8 @@
     },
     "ap_checked_decision": {
       "type": "string",
-      "computed": "ap_receipt_lowers && po_decision == 'MATCHED' && ap_supplier_status != 'MISMATCH' ? 'PARTIALLY_MATCHED' : (ap_supplier_status == 'MISMATCH' ? 'NOT_MATCHED' : (po_decision == 'MATCHED' && duplicate.possible_duplicate_of != '' ? 'PARTIALLY_MATCHED' : po_decision))",
-      "description": "Platform-computed: the PO decision after the supplier check and the possible-duplicate cap. Goods receipts that do not cover the invoice lower MATCHED to PARTIALLY_MATCHED.",
+      "computed": "(ap_receipt_lowers || ap_matter_lowers) && po_decision == 'MATCHED' && ap_supplier_status != 'MISMATCH' ? 'PARTIALLY_MATCHED' : (ap_supplier_status == 'MISMATCH' ? 'NOT_MATCHED' : (po_decision == 'MATCHED' && duplicate.possible_duplicate_of != '' ? 'PARTIALLY_MATCHED' : po_decision))",
+      "description": "Platform-computed: the PO decision after the supplier check and the possible-duplicate cap. Goods receipts that do not cover the invoice lower MATCHED to PARTIALLY_MATCHED. So does a matter that is not in the matter master or is closed.",
       "x-display": {
         "hidden": true
       }

@@ -38,6 +38,9 @@ API saves the row after a run that passed, only in a sandbox and only in a table
 **3-way matching.** An AP step may also choose a goods receipt master. AP Invoice then compares what is billed with what was received for the
 PO. Billing more than was received, or no receipt, lowers Matched to Partially Matched.
 
+**Matter validation.** An AP step may also choose a matter master (a law firm's client cases). AP Invoice checks the matter number on the
+invoice. A matter that is not in the table, or is closed, lowers Matched to Partially Matched.
+
 ## What exists today
 
 - Settings > Tables (`workflow.data_tables`, `data_table_rows`, `data_table_access`; `DataTableService`) already has columns, per-user and per-role rights, and sync from file and business sources.

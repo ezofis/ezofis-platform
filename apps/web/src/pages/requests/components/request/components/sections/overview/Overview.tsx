@@ -108,6 +108,8 @@ import {
 } from './completionCard'
 import GlLineAccounts from './components/gl-coding/GlLineAccounts'
 import { glLinesOf } from './components/gl-coding/glLines'
+import { matterTone } from './components/matter-check/matterTone'
+import useMatterLabel from './components/matter-check/useMatterLabel'
 import {
   receiptMatchingOf,
   receiptTone,
@@ -1004,7 +1006,7 @@ const getMatterValidationDisplay = (agentData: any) => {
 
   return {
     status: formatAgentStatusLabel(status),
-    statusType: getAgentStatusType(status, ['VALID', 'MATCHED', 'VERIFIED']),
+    statusType: matterTone(status),
     value,
   }
 }
@@ -2838,6 +2840,7 @@ const Overview = (props: any) => {
     [agentData],
   )
   const { resultLabel: receiptLabel } = useReceiptLabels()
+  const matterLabel = useMatterLabel()
   const showBackOrder = useMemo(
     () => isFourthItem || hasBackOrderData(agentData),
     [agentData, isFourthItem],
@@ -5131,7 +5134,7 @@ const Overview = (props: any) => {
                         }
                         status={localizeRequestStatus(
                           i18n,
-                          matterValidationDisplay.status,
+                          matterLabel(agentData?.matter_validation?.status),
                         )}
                         onClick={() => setActiveDetailView('matter_validation')}
                       />
@@ -6257,18 +6260,14 @@ const Overview = (props: any) => {
                           title={t`Legal Matter Association Check`}
                           status={localizeRequestStatus(
                             i18n,
-                            resolvedAgentData?.matter_validation?.status ||
-                              matterValidationDisplay?.status ||
-                              'NOT_PRESENT',
+                            matterLabel(
+                              resolvedAgentData?.matter_validation?.status ||
+                                'NOT_PRESENT',
+                            ),
                           )}
-                          statusType={
-                            resolvedAgentData?.matter_validation?.status ===
-                              'VALID' ||
-                            resolvedAgentData?.matter_validation?.status ===
-                              'MATCHED'
-                              ? 'success'
-                              : 'warning'
-                          }
+                          statusType={matterTone(
+                            resolvedAgentData?.matter_validation?.status,
+                          )}
                           onClose={() => setActiveDetailView(null)}
                         >
                           <div className='grid grid-cols-1 gap-4 md:grid-cols-2'>
@@ -6286,6 +6285,20 @@ const Overview = (props: any) => {
                                       ?.matter_id || 'Not Present'}
                                   </span>
                                 </div>
+                                {resolvedAgentData?.matter_validation
+                                  ?.client_name && (
+                                  <div className='flex justify-between border-b border-[var(--gray-2)] pb-2'>
+                                    <span className='font-medium text-[var(--gray-11)]'>
+                                      {t`Client`}
+                                    </span>
+                                    <span className='font-semibold text-[var(--gray-13)]'>
+                                      {
+                                        resolvedAgentData.matter_validation
+                                          .client_name
+                                      }
+                                    </span>
+                                  </div>
+                                )}
                                 <div className='flex justify-between border-b border-[var(--gray-2)] pb-2'>
                                   <span className='font-medium text-[var(--gray-11)]'>
                                     {t`Needs Manual Entry`}

@@ -524,6 +524,9 @@ class AgentDefinition(_Strict):
             source = fspec.get("from_source") if isinstance(fspec, dict) else None
             if source is not None and (ft is None or source not in {r.name for r in (self.records or [])}):
                 problems.append(f"output field {fname!r}: from_source {source!r} needs from_tool and the name of an entry in 'records'")
+            if isinstance(fspec, dict) and "for_source" in fspec and (
+                    fspec["for_source"] not in {r.name for r in (self.records or [])} or not isinstance(fspec.get("otherwise"), str)):
+                problems.append(f"output field {fname!r}: for_source needs the name of an entry in 'records' and an 'otherwise' expression")
             if ft is None:
                 continue
             if not isinstance(ft, str) or ft == "submit_output" or (ft not in self.tools and ft not in {**formula, **http, **agents}):
