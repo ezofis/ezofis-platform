@@ -1,0 +1,47 @@
+# A6 group: goods receipts (3-way matching). Only in a run whose workflow chose a goods receipt master (receipt_lookups is then a list,
+# otherwise null). The platform compares the quantities; these checks make sure the receipts are the ones in the master.
+validators:
+- id: A6-NO-RECEIPT-MASTER-IS-EMPTY
+  severity: error
+  when: doc_type == 'other' || type(receipt_lookups) != list
+  expect: size(receipt_check.receipts) == 0 && size(receipt_check.not_goods) == 0
+  message: "receipts and not_goods are empty for a document that is not an invoice, and when this run has no goods receipt master."
+  applies_to: receipt_check
+- id: A6-RECEIPTS-LOOKED-UP
+  severity: error
+  when: doc_type == 'invoice' && type(receipt_lookups) == list && invoice.po_number != '' && ap_receipt_lines.exists(l, l.goods)
+  expect: size(ap_receipt_calls) > 0 || reason.matches('(?i)goods receipts could not be read')
+  message: "This workflow has a goods receipt master: search it with find_record (source goods_receipt_master) by the PO number, then fill receipt_check."
+  applies_to: receipt_check
+- id: A6-ALL-RECEIPTS-LISTED
+  severity: error
+  when: type(receipt_lookups) == list
+  expect: ap_receipt_calls.all(s, s.result.records.all(r, size(receipt_check.receipts.filter(g, g.record_id == string(r.record_id))) == 1))
+  message: "receipts lists every entry find_record returned for this PO, each exactly once."
+  applies_to: receipt_check
+- id: A6-RECEIPT-FROM-MASTER
+  severity: error
+  when: type(receipt_lookups) == list
+  expect: >-
+    receipt_check.receipts.all(g, ap_receipt_calls.exists(s, s.result.records.exists(r, string(r.record_id) == g.record_id
+    && (g.receipt_number == '' || r.exists(k, k != 'record_id' && type(r[k]) != list && same_text(string(r[k]), g.receipt_number)))
+    && g.lines.all(x, double(x.quantity) == 0.0 || has_number(r, double(x.quantity))))))
+  message: "Each receipt is an entry find_record returned for this invoice's PO number, with its receipt number and quantities copied exactly as stored."
+  applies_to: receipt_check
+- id: A6-RECEIPT-LINES-COMPLETE
+  severity: error
+  when: type(receipt_lookups) == list
+  expect: >-
+    receipt_check.receipts.all(g, ap_receipt_calls.all(s, s.result.records.all(r, string(r.record_id) != g.record_id
+    || (r.exists(k, type(r[k]) == list && size(r[k]) > 0 && type(r[k][0]) == map)
+    ? r.exists(k, type(r[k]) == list && size(r[k]) > 0 && type(r[k][0]) == map && size(r[k].filter(x, size(x) > 0)) == size(g.lines))
+    : size(g.lines) <= 1))))
+  message: "Each receipt has every received line of its entry, once, in stored order (an entry without a list of lines is one line)."
+  applies_to: receipt_check
+- id: A6-RECEIPT-LINE-EXISTS
+  severity: error
+  expect: >-
+    receipt_check.not_goods.all(n, n <= size(invoice.lines))
+    && receipt_check.receipts.all(g, g.lines.all(x, x.invoice_line == null || x.invoice_line <= size(invoice.lines)))
+  message: "invoice_line and not_goods are numbers (1-based) of existing invoice lines."
+  applies_to: receipt_check

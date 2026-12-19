@@ -186,6 +186,8 @@ class RecordSource(_Strict):
     optional: Optional[bool] = None
     sandbox_add: Optional[SandboxAdd] = None
     text_search: Optional[TextSearch] = None
+    # Only with ``optional``: what the model is told in a run whose workflow chose this master (nothing in any other run).
+    instructions: Optional[str] = Field(None, max_length=6000)
 
     @field_validator("name")
     @classmethod
@@ -201,6 +203,9 @@ class RecordSource(_Strict):
         self.table_id = (self.table_id or "").strip() or None
         if self.optional is False:
             self.optional = None
+        self.instructions = (self.instructions or "").strip() or None
+        if self.instructions and not self.optional:
+            raise ValueError("'instructions' are for a master with 'optional: true'; put the others in the agent's instructions")
         if self.table_id and (self.form or self.form_id):
             raise ValueError("give either a master form ('form' or 'form_id') or a table ('table_id'), not both")
         if not self.form and not self.form_id and not self.table_id and not self.optional:
@@ -516,6 +521,9 @@ class AgentDefinition(_Strict):
         props = (self.output.json_schema or {}).get("properties") if isinstance(self.output.json_schema, dict) else None
         for fname, fspec in (props or {}).items():  # output fields the platform fills from a tool's results
             ft = fspec.get("from_tool") if isinstance(fspec, dict) else None
+            source = fspec.get("from_source") if isinstance(fspec, dict) else None
+            if source is not None and (ft is None or source not in {r.name for r in (self.records or [])}):
+                problems.append(f"output field {fname!r}: from_source {source!r} needs from_tool and the name of an entry in 'records'")
             if ft is None:
                 continue
             if not isinstance(ft, str) or ft == "submit_output" or (ft not in self.tools and ft not in {**formula, **http, **agents}):

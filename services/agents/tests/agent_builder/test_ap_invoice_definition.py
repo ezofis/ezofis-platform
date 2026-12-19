@@ -27,20 +27,24 @@ from app.ap_skills.agent_validation_response import _field_score, build_aiagent_
 
 AGENT = "ap-invoice"
 DECISIONS = ["MATCHED", "PARTIALLY_MATCHED", "NOT_MATCHED", "DUPLICATE", "NON_INVOICE"]
-MODEL_KEYS = {"doc_type", "reason", "ai_insight", "confidence", "invoice", "po", "vendor_similarity", "terms", "duplicate", "vendor_check", "gl_lines"}
+MODEL_KEYS = {"doc_type", "reason", "ai_insight", "confidence", "invoice", "po", "vendor_similarity", "terms", "duplicate", "vendor_check", "gl_lines",
+              "receipt_check"}
 COMPUTED_KEYS = {"decision", "ap_label", "ap_payment_terms", "ap_extracted", "ap_result", "ap_inv_amount", "ap_total_delta", "ap_total_score",
                  "ap_name_similarity", "ap_vendor_similarity", "ap_vendor_score", "ap_has_line_rows", "ap_line_average", "ap_score_raw", "ap_score", "po_decision", "ap_field_matching",
                  "ap_line_matching", "ap_po_row", "ap_terms_raw", "ap_date_order", "ap_due_from_terms", "ap_due_date", "ap_po_date", "ap_supplier_status",
                  "ap_vendor_master_status", "ap_supplier_validation", "ap_invoice_errors", "ap_missing_lines", "ap_back_order", "ap_checked_decision",
-                 "ap_duplicate_of", "ap_gl_matching"}
-TOOL_KEYS = {"searches", "gl_searches"}  # filled by the platform from the calls of search_tickets and search_records (``from_tool``)
+                 "ap_duplicate_of", "ap_gl_matching", "ap_receipt_calls", "ap_receipt_lines", "ap_receipt_rows", "ap_receipt_status",
+                 "ap_receipt_lowers", "ap_receipt_reason", "ap_receipt_matching"}
+TOOL_KEYS = {"searches", "gl_searches", "receipt_lookups"}  # filled by the platform from the run's tool calls (``from_tool``)
 VALIDATORS = {"A1-NON-INVOICE-NO-LINES", "A1-LINE-HAS-CONTENT", "A1-INVOICE-HAS-NUMBER-OR-TOTAL", "A1-NO-LABEL-IN-ADDRESS",
               "A1-NO-LABEL-IN-BUYER", "A1-VENDOR-ADDRESS-NOT-BILL-TO",
               "A2-NON-INVOICE-NO-PO", "A2-NO-PO-IS-EMPTY", "A2-PO-LOOKED-UP", "A2-FOUND-PO-HAS-NUMBER", "A2-PO-LINE-EXISTS", "A2-NO-PO-LINE-NO-SIMILARITY",
               "A3-DUPLICATE-NEEDS-INVOICE-NUMBER", "A3-DUPLICATE-ONE-KIND", "A3-TERMS-DAYS", "A3-INVOICE-DATE-ISO", "A3-INVOICE-DATE-ISO-HAS-SOURCE",
               "A4-NON-INVOICE-NOT-CHECKED", "A4-NOT-FOUND-IS-EMPTY", "A4-FOUND-HAS-RECORD", "A4-MISMATCH-VALUES-DIFFER",
               "A4-MISMATCH-ONCE-PER-FIELD",
-              "A5-NO-GL-MASTER-IS-EMPTY", "A5-GL-SEARCHED", "A5-GL-LINE-ONCE", "A5-GL-FROM-MASTER"}
+              "A5-NO-GL-MASTER-IS-EMPTY", "A5-GL-SEARCHED", "A5-GL-LINE-ONCE", "A5-GL-FROM-MASTER",
+              "A6-NO-RECEIPT-MASTER-IS-EMPTY", "A6-RECEIPTS-LOOKED-UP", "A6-ALL-RECEIPTS-LISTED", "A6-RECEIPT-FROM-MASTER",
+              "A6-RECEIPT-LINES-COMPLETE", "A6-RECEIPT-LINE-EXISTS"}
 
 
 def definition():
@@ -102,6 +106,7 @@ def invoice_output() -> dict[str, Any]:
         "duplicate": {"duplicate_of": "", "possible_duplicate_of": ""},
         "vendor_check": not_checked(),
         "gl_lines": [],
+        "receipt_check": {"receipts": [], "not_goods": []},
     }
 
 
@@ -144,7 +149,7 @@ def test_definition_loads_as_a_directory():
 
     assert set(d.tools) <= IMPLEMENTED and {"read_document", "load_skill", "find_record", "submit_output"} <= set(d.tools)
     assert "search_tickets" in d.tools and [(t.name, t.workflow, t.workflow_id) for t in d.tickets] == [("this_workflow", None, None)]  # this workflow
-    assert [(r.name, r.form, r.optional) for r in d.records] == [("po_master", "PO Master", None), ("vendor_master", None, True), ("gl_master", None, True)]
+    assert [(r.name, r.form, r.optional) for r in d.records] == [("po_master", "PO Master", None), ("vendor_master", None, True), ("gl_master", None, True), ("goods_receipt_master", None, True)]
     assert not d.records[0].fields and not d.records[1].fields  # every field is read; the vendor master is chosen per workflow
     assert d.inputs.documents == ["documents"]
     assert d.output.routing.field == "decision" and d.output.routing.map == {k: k for k in DECISIONS}
@@ -440,7 +445,7 @@ async def test_ap_result_has_the_old_agents_shape(make):
     new, old = dict(done["ap_result"]), await old_response(out, done)
     if new.get("po_row") is None:  # the old agent leaves the key out when there is no PO
         new = {k: v for k, v in new.items() if k != "po_row"}
-    assert new.pop("gl_matching") is None  # this agent's own block; null without a GL master
+    assert new.pop("gl_matching") is None and new.pop("receipt_matching") is None  # this agent's own blocks; null without their masters
     assert set(new) == set(old), (set(new) ^ set(old))
     for key in ("decision", "reason", "ai_insight", "score", "invoice_errors", "back_order", "matter_validation", "supplier_validation", "payment_terms"):
         assert same_value(old[key], new[key]) if key == "score" else new[key] == old[key], (key, old[key], new[key])

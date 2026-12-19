@@ -10,6 +10,7 @@ import {
   Layers,
   ListFilter,
   MessageCircle,
+  PackageCheck,
   PackageX,
   Paperclip,
   Store,
@@ -107,6 +108,12 @@ import {
 } from './completionCard'
 import GlLineAccounts from './components/gl-coding/GlLineAccounts'
 import { glLinesOf } from './components/gl-coding/glLines'
+import {
+  receiptMatchingOf,
+  receiptTone,
+} from './components/receipt-match/receiptMatching'
+import ReceiptMatchReport from './components/receipt-match/ReceiptMatchReport'
+import useReceiptLabels from './components/receipt-match/useReceiptLabels'
 import LineItemTable from './LineItemTable'
 
 // --- Helpers ---
@@ -666,7 +673,10 @@ const getGlValidationDisplay = (agentData: any) => {
   return {
     account,
     status: formatAgentStatusLabel(status),
-    statusType: getAgentStatusType(status, ['MATCHED', 'VERIFIED', 'VALID']),
+    // "Not matched" and "Partially matched" hold the word "matched" too.
+    statusType: /^(NOT|PARTIALLY)[_ ]MATCHED$/i.test(status)
+      ? ('warning' as const)
+      : getAgentStatusType(status, ['MATCHED', 'VERIFIED', 'VALID']),
   }
 }
 
@@ -2823,6 +2833,11 @@ const Overview = (props: any) => {
     () => hasGlValidationData(agentData),
     [agentData],
   )
+  const receiptMatching = useMemo(
+    () => receiptMatchingOf(agentData),
+    [agentData],
+  )
+  const { resultLabel: receiptLabel } = useReceiptLabels()
   const showBackOrder = useMemo(
     () => isFourthItem || hasBackOrderData(agentData),
     [agentData, isFourthItem],
@@ -2834,6 +2849,7 @@ const Overview = (props: any) => {
   const analysisCardCount =
     3 +
     (showGlValidation ? 1 : 0) +
+    (receiptMatching ? 1 : 0) +
     1 + // Either Back Order or Payment Terms is always shown
     (showMatterValidation ? 1 : 0)
 
@@ -4973,6 +4989,19 @@ const Overview = (props: any) => {
                         }
                       />
                     )}
+                    {receiptMatching && (
+                      <AnalysisCard
+                        align='right'
+                        icon={PackageCheck}
+                        isLoading={isCurrentlyProcessing}
+                        isSelected={activeDetailView === 'receipt_matching'}
+                        status={receiptLabel(receiptMatching.status)}
+                        statusType={receiptTone(receiptMatching.status)}
+                        title={t`Goods Receipt Matching`}
+                        value={receiptMatching.reason}
+                        onClick={() => setActiveDetailView('receipt_matching')}
+                      />
+                    )}
                     {showGlValidation && glValidationDisplay && (
                       <AnalysisCard
                         align='right'
@@ -5976,6 +6005,18 @@ const Overview = (props: any) => {
                           </div>
                         </DetailReportView>
                       )}
+                      {activeDetailView === 'receipt_matching' &&
+                        receiptMatching && (
+                          <DetailReportView
+                            icon={PackageCheck}
+                            status={receiptLabel(receiptMatching.status)}
+                            statusType={receiptTone(receiptMatching.status)}
+                            title={t`Goods Receipt Matching`}
+                            onClose={() => setActiveDetailView(null)}
+                          >
+                            <ReceiptMatchReport matching={receiptMatching} />
+                          </DetailReportView>
+                        )}
                       {activeDetailView === 'gl_matching' && (
                         <DetailReportView
                           icon={ListFilter}
