@@ -61,8 +61,10 @@ public interface IDataTableService
     /// <summary>
     /// Saves the changes a finished agent run asked for, those it is allowed to make. Safe to call again for the same run.
     /// </summary>
+    /// <param name="mayAddTo">Tables the run may add rows to without being allowed as a writer: in a sandbox, the masters its step reads.</param>
     Task<IReadOnlyList<DataTableAgentResult>> ApplyAgentChangesAsync(
-        Guid tenantId, string agent, string runId, IReadOnlyList<DataTableAgentChange> changes, CancellationToken cancellationToken = default);
+        Guid tenantId, string agent, string runId, IReadOnlyList<DataTableAgentChange> changes,
+        IReadOnlySet<Guid>? mayAddTo = null, CancellationToken cancellationToken = default);
 
     /// <summary>Reads the source's fields (file header or record fields) with sample values, without saving anything.</summary>
     Task<DataTableSourcePreviewDto> PreviewSourceAsync(DataTableSourceDto source, CancellationToken cancellationToken = default);

@@ -384,6 +384,9 @@ ALL_TOOLS.extend(VARIANT_TOOLS)
 from app.agent_builder.tools.records import RECORD_TOOLS  # noqa: E402  (find_record: the tenant's own master forms, read only)
 
 ALL_TOOLS.extend(RECORD_TOOLS)
+from app.agent_builder.tools.add_record import ADD_RECORD_TOOLS  # noqa: E402  (add_record: a missing master entry, sandbox only)
+
+ALL_TOOLS.extend(ADD_RECORD_TOOLS)
 from app.agent_builder.tools.data_tables import DATA_TABLE_TOOLS  # noqa: E402  (find_rows and change_rows: shared tables of Settings > Tables)
 
 ALL_TOOLS.extend(DATA_TABLE_TOOLS)

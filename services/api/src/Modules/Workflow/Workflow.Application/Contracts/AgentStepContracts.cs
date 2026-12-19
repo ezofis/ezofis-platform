@@ -125,6 +125,9 @@ public sealed record AgentInputFile(
 /// </summary>
 public interface IAgentStepEnvironment
 {
+    /// <summary>The tenant is a sandbox workspace (catalog). Unknown is not a sandbox.</summary>
+    Task<bool> IsSandboxAsync(Guid tenantId, CancellationToken cancellationToken) => Task.FromResult(false);
+
     Task<AgentStepContext?> LoadAsync(Guid workflowId, Guid instanceId, string activityId, string? formIdHint, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<AgentInputFile>> ListFilesAsync(Guid workflowId, Guid instanceId, CancellationToken cancellationToken);

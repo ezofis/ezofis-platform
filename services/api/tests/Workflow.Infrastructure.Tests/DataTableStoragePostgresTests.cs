@@ -373,6 +373,15 @@ public sealed class DataTableStoragePostgresTests(ITestOutputHelper output)
             Assert.False((await Apply("run1", Change("update", "a1", "9")))[0].Applied);
             Assert.Equal(["A1=5"], await Rows());
 
+            // A table the run may add to without being a writer (a sandbox step's master): rows are added, never changed.
+            var master = new HashSet<Guid> { table.Id };
+            Assert.False((await service.ApplyAgentChangesAsync(Tenant, "toy", "run0", [Change("add", "S1", "1")], new HashSet<Guid> { Guid.NewGuid() }))[0].Applied);
+            Assert.Equal([true, false], (await service.ApplyAgentChangesAsync(Tenant, "toy", "run1b", [Change("add", "S1", "1"), Change("update", "A1", "7")], master))
+                .Select(r => r.Applied));
+            Assert.Equal(["A1=5", "S1=1"], await Rows());
+            var added = (await service.ListRowsAsync(Tenant, User, table.Id, new DataTableRowQuery(1, 50, null, "__created", false)))!.Items[1];
+            await service.DeleteRowsAsync(Tenant, User, table.Id, [added.Id]);
+
             await service.SetAgentWriterAsync(Tenant, User, table.Id, "toy", true);
             Assert.Equal(["toy"], await service.ListAgentWritersAsync(Tenant, User, table.Id));
             var results = await Apply("run2", Change("update", "a1", "9"), Change("add", "B2", "3"), Change("add", "A1", "1"),
@@ -384,7 +393,7 @@ public sealed class DataTableStoragePostgresTests(ITestOutputHelper output)
             // The same run again saves nothing.
             Assert.Empty(await Apply("run2", Change("update", "a1", "100"), Change("add", "D4", "1")));
             Assert.Equal(["A1=9", "B2=3"], await Rows());
-            Assert.Equal(6L, await ScalarAsync<long>(conn, "SELECT COUNT(*) FROM workflow.data_table_agent_changes"));
+            Assert.Equal(9L, await ScalarAsync<long>(conn, "SELECT COUNT(*) FROM workflow.data_table_agent_changes"));
             Assert.Equal("5", await ScalarAsync<string>(conn,
                 "SELECT old_data ->> 'amount' FROM workflow.data_table_agent_changes WHERE run_id = 'run2' AND seq = 0"));
 

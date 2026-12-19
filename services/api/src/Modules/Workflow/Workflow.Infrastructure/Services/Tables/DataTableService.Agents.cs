@@ -65,7 +65,7 @@ public sealed partial class DataTableService
 
     public async Task<IReadOnlyList<DataTableAgentResult>> ApplyAgentChangesAsync(
         Guid tenantId, string agent, string runId, IReadOnlyList<DataTableAgentChange> changes,
-        CancellationToken cancellationToken = default)
+        IReadOnlySet<Guid>? mayAddTo = null, CancellationToken cancellationToken = default)
     {
         var results = new List<DataTableAgentResult>();
         if (changes.Count == 0)
@@ -108,7 +108,8 @@ public sealed partial class DataTableService
                     continue;
             }
 
-            var outcome = await ApplyOneAsync(connection, tx, table, tableId, agent, change, cancellationToken);
+            var allowed = change.Action == "add" && mayAddTo?.Contains(tableId) == true;
+            var outcome = await ApplyOneAsync(connection, tx, table, tableId, agent, change, allowed, cancellationToken);
             await RecordAsync(connection, tx, tableId, agent, runId, seq, change, outcome, cancellationToken);
             await tx.CommitAsync(cancellationToken);
             results.Add(Result(change, table.Name, outcome.Reason));
@@ -125,11 +126,12 @@ public sealed partial class DataTableService
 
     private static async Task<AgentWrite> ApplyOneAsync(
         NpgsqlConnection connection, NpgsqlTransaction tx, DataTableDto table, Guid tableId, string agent,
-        DataTableAgentChange change, CancellationToken cancellationToken)
+        DataTableAgentChange change, bool allowed, CancellationToken cancellationToken)
     {
-        await using (var may = new NpgsqlCommand(
-            "SELECT 1 FROM workflow.data_table_agent_writers WHERE table_id = @TableId AND agent = @Agent;", connection, tx))
+        if (!allowed)
         {
+            await using var may = new NpgsqlCommand(
+                "SELECT 1 FROM workflow.data_table_agent_writers WHERE table_id = @TableId AND agent = @Agent;", connection, tx);
             may.Parameters.AddWithValue("@TableId", tableId);
             may.Parameters.AddWithValue("@Agent", agent);
             if (await may.ExecuteScalarAsync(cancellationToken) is null)

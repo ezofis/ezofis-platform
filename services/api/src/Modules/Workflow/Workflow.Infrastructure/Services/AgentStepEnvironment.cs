@@ -1,9 +1,12 @@
 using System.Text.Json;
 using Azure.Storage.Blobs;
 using MediatR;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Npgsql;
+using SaaSApp.Catalog.Persistence;
+using SaaSApp.Catalog.Entities;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Workflow.Application.Contracts;
 using SaaSApp.Workflow.Application.Workflows;
@@ -31,6 +34,7 @@ public sealed class AgentStepEnvironment : IAgentStepEnvironment
     private readonly IConfiguration _configuration;
     private readonly ILogger<AgentStepEnvironment> _logger;
     private readonly IAgentFormStore? _forms;
+    private readonly IDbContextFactory<CatalogDbContext>? _catalog;
 
     public AgentStepEnvironment(
         IWorkflowRepository repository,
@@ -42,8 +46,10 @@ public sealed class AgentStepEnvironment : IAgentStepEnvironment
         ITenantConnectionProvider connectionProvider,
         IConfiguration configuration,
         ILogger<AgentStepEnvironment> logger,
-        IAgentFormStore? forms = null)
+        IAgentFormStore? forms = null,
+        IDbContextFactory<CatalogDbContext>? catalog = null)
     {
+        _catalog = catalog;
         _forms = forms;
         _repository = repository;
         _workflowJson = workflowJson;
@@ -173,6 +179,15 @@ public sealed class AgentStepEnvironment : IAgentStepEnvironment
         var workflowJson = await _workflowJson.GetWorkflowJsonAsync(workflowId, cancellationToken);
         var agentWritten = AgentFormNote.AgentWrittenControls(WorkflowAgentNodeJson.ReadAll(workflowJson).Values);
         return AgentFormNote.Answers(controls, AgentFormText.ParseFormData(formJson), agentWritten);
+    }
+
+    public async Task<bool> IsSandboxAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        if (_catalog is null)
+            return false;
+        await using var catalog = await _catalog.CreateDbContextAsync(cancellationToken);
+        return await catalog.Tenants.AsNoTracking()
+            .AnyAsync(t => t.Id == tenantId && t.Environment == TenantEnvironment.Sandbox, cancellationToken);
     }
 
     public async Task<bool> IsTicketOnActivityAsync(Guid instanceId, string activityId, CancellationToken cancellationToken)

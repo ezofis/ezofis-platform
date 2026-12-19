@@ -110,6 +110,8 @@ internal sealed class FakeEnv : IAgentStepEnvironment
     public Dictionary<string, byte[]> SmallFiles { get; } = new();
     public Dictionary<string, string> TicketValues { get; } = new(StringComparer.OrdinalIgnoreCase);
     public bool OnActivity { get; set; } = true;
+    public bool Sandbox { get; set; }
+    public Task<bool> IsSandboxAsync(Guid tenantId, CancellationToken cancellationToken) => Task.FromResult(Sandbox);
     /// <summary>When set, the ticket stops being on the node after the first move (a real move).</summary>
     public List<MoveToNextStepCommand> Moves { get; } = new();
     public List<(Guid Instance, string Text, Guid By)> Comments { get; } = new();

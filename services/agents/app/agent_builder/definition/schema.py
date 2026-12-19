@@ -28,6 +28,7 @@ BUILTIN_TOOLS = frozenset(
         "search_table",
         "derive_variant",
         "find_record",
+        "add_record",
         "find_rows",
         "change_rows",
         "search_tickets",
@@ -143,6 +144,16 @@ class DataTableLink(_Strict):
         return v
 
 
+class SandboxAdd(_Strict):
+    """In a sandbox workspace the agent may add an entry it did not find (``add_record``), when the workflow keeps the master in a table.
+    Other workspaces never offer it. ``key``: the names the key column may have, best first; ``auto_prefix``: a missing key value becomes
+    this prefix and the next number; ``instructions``: what the model is told, only in a run that has the tool."""
+
+    key: list[str] = Field(min_length=1, max_length=10)
+    auto_prefix: str = Field("", max_length=20)
+    instructions: str = Field("", max_length=4000)
+
+
 class RecordSource(_Strict):
     """A master form of this tenant that ``find_record`` may read (a PO master, a vendor list...). Read only.
 
@@ -165,6 +176,7 @@ class RecordSource(_Strict):
     key_fields: list[str] = Field(default_factory=list)
     fields: list[str] = Field(default_factory=list)
     optional: Optional[bool] = None
+    sandbox_add: Optional[SandboxAdd] = None
 
     @field_validator("name")
     @classmethod
@@ -515,6 +527,13 @@ class AgentDefinition(_Strict):
             problems.append("the 'find_record' tool needs at least one entry in 'records' (the master forms it may read)")
         if self.records and "find_record" not in self.tools:
             problems.append("'records' are read by the 'find_record' tool; add it to tools")
+        addable = any(r.sandbox_add for r in (self.records or []))
+        if "add_record" in self.tools and not addable:
+            problems.append("the 'add_record' tool needs a 'records' entry with 'sandbox_add' (the key column of the master it may add to)")
+        if addable and "add_record" not in self.tools:
+            problems.append("a 'records' entry with 'sandbox_add' is filled by the 'add_record' tool; add it to tools")
+        if "add_record" in self.required_tools:
+            problems.append("'add_record' is offered only in a sandbox, so it cannot be a required tool")
         if self.data_tables is not None and not self.data_tables:
             self.data_tables = None
         dupes("table name", [t.name for t in (self.data_tables or [])] + [r.name for r in self.resources])

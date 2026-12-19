@@ -36,7 +36,8 @@ def _json(value: Any, fallback: Any) -> Any:
 
 
 def _column(raw: dict[str, Any]) -> dict[str, Any]:
-    return {"key": raw["key"], "label": raw.get("label") or raw["key"], "type": raw.get("type")}
+    column = {"key": raw["key"], "label": raw.get("label") or raw["key"], "type": raw.get("type")}
+    return {**column, "required": True} if raw.get("required") else column
 
 
 def _uuid(value: Any) -> Optional[str]:
@@ -52,8 +53,9 @@ class DataTablesRepository:
         self.tenant_id = repo.tenant_id
 
     async def table(self, table_id: str) -> Optional[dict[str, Any]]:
-        """``{id, name, columns: [{key, label, type, columns}]}`` or None (not this tenant's, deleted, or the tenant has no tables yet).
-        ``columns`` of a column: the inner columns of a list column (order lines), else empty."""
+        """``{id, name, by_hand, columns: [{key, label, type, columns}]}`` or None (not this tenant's, deleted, or the tenant has no tables yet).
+        ``by_hand``: rows are typed in or imported, not read from another system. ``columns`` of a column: the inner columns of a list column
+        (order lines), else empty. ``required`` is there only on a column that must have a value."""
         import asyncpg
 
         tid = _uuid(table_id)
@@ -61,14 +63,25 @@ class DataTablesRepository:
             return None
         try:
             rec = await self._pool.fetchrow(
-                "SELECT id, name, columns_json FROM workflow.data_tables WHERE id = $1::uuid AND tenant_id = $2::uuid AND is_deleted = false",
+                "SELECT id, name, columns_json, source_type FROM workflow.data_tables WHERE id = $1::uuid AND tenant_id = $2::uuid AND is_deleted = false",
                 tid, self.tenant_id)
         except (asyncpg.UndefinedTableError, asyncpg.InvalidSchemaNameError):
             return None
         if rec is None:
             return None
         columns = [{**_column(c), "columns": [_column(i) for i in c.get("columns") or []]} for c in _json(rec["columns_json"], [])]
-        return {"id": str(rec["id"]), "name": rec["name"], "columns": columns}
+        by_hand = str(rec.get("source_type") or "").upper() == "MANUAL"
+        return {"id": str(rec["id"]), "name": rec["name"], "by_hand": by_hand, "columns": columns}
+
+    async def highest_number(self, table_id: str, key: str, prefix: str) -> int:
+        """The highest n among the values ``<prefix>n`` of a column; 0 when there is none."""
+        found = await self._pool.fetchval(
+            "SELECT max(substr(btrim(r.data ->> $3::text), length($4::text) + 1)::bigint) FROM workflow.data_table_rows r "
+            "JOIN workflow.data_tables t ON t.id = r.table_id WHERE t.id = $1::uuid AND t.tenant_id = $2::uuid AND t.is_deleted = false "
+            "AND CASE WHEN left(btrim(r.data ->> $3::text), length($4::text)) = $4::text "
+            "THEN substr(btrim(r.data ->> $3::text), length($4::text) + 1) ~ '^[0-9]{1,15}$' ELSE false END",
+            table_id, self.tenant_id, key, prefix)
+        return int(found or 0)
 
     async def rows(self, table_id: str, match: list[tuple[str, str]], text: Optional[str], limit: int) -> list[dict[str, Any]]:
         """The values of ``find``'s rows."""

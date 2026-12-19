@@ -354,6 +354,14 @@ records:
   short "Optional master forms in this run" section that says which optional masters are available, so the agent skips the work that
   needs a missing one (AP Invoice's `vendor_master`). The draft section `records` reports `optional` so the designer can offer "none".
 
+### `add_record` (a missing entry, sandbox only)
+A `records` entry may have `sandbox_add: {key: [PO Number, PO No], auto_prefix: AUTO-, instructions: ...}`, together with the tool
+`add_record`. The tool and those instructions are there only when the tenant's catalog `Environment` is `sandbox` and the step points that
+master at a table (`overrides.resolve_sandbox_records`); an unknown environment counts as not a sandbox. The tool saves nothing: it checks
+the values against the table's columns and records one `add` in `table_changes`, like `change_rows`. The API adds the row after a run that
+passed, and checks itself that the tenant is a sandbox and the table is a master of the step; no writer permission is needed for that.
+Try it and evaluation runs save nothing. Code: `tools/add_record.py`. Tests: `test_add_record.py`.
+
 ## `search_tickets` (earlier tickets of a workflow, read only)
 
 ```yaml
