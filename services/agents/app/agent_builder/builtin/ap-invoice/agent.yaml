@@ -6,6 +6,7 @@
 # payment terms and the due date, the full decision (the old agent's default checks). 4f: the supplier check in the vendor master the workflow chooses (optional `vendor_master`).
 # GL coding: an account per invoice line from the GL master the workflow chooses (optional `gl_master`).
 # 3-way matching: the invoice against what was received (optional `goods_receipt_master`).
+# Matter validation: the matter (client case) on the invoice against the firm's matter list (optional `matter_master`).
 agent: ap-invoice
 name: AP Invoice (generic)
 description: Reads an incoming accounts-payable document, decides whether it is an invoice, reads the invoice and its lines, and builds
@@ -109,6 +110,25 @@ records:
       clearly equivalent description); null when the invoice does not bill it. When several invoice lines bill the item, use the first.
     - Nothing found: `receipts` is empty. When find_record answers with an error that you cannot correct (the table is gone), leave `receipts`
       empty and, only then, add "Goods receipts could not be read." to `reason`.
+# The matter master (optional): a law firm's list of matters (client cases). With one, the matter number on the invoice is checked: a matter
+# that is not in the list, or is closed, lowers MATCHED to PARTIALLY_MATCHED. Read only.
+- name: matter_master
+  description: The matter master. One row per matter (client case), with its matter number, the client name and, if useful, a status. The
+    matter number on the invoice is then checked against it.
+  optional: true
+  instructions: |-
+    ## Matter check (this workflow has a matter master)
+    Only for an invoice (doc_type `invoice`). Fill `matter_check`; the platform works out the result. Do not write about the matter in `reason`.
+    - `matter_id`: the matter number exactly as printed (Matter No, Matter ID, Client-Matter, File No, Our File, Case No), without its label.
+      Empty when the invoice shows none: never use the invoice, PO or account number, and never guess it from a client name. When the
+      invoice names several matters, use the first.
+    - With a matter number, call find_record with source `matter_master` and match = {<the field that holds the matter number>: <the number as
+      printed>}. Not found and the number has an obvious prefix or spacing difference (M-1042 vs 1042): try once more with the other form.
+      Never search by client name.
+    - Found: `found` true, `record_id` from find_record, `matter_number` and `client_name` as stored (empty when there is none), `active` false when
+      its status says closed, inactive or on hold, true when open or active, null when there is no status.
+    - Not found, or no matter number: `found` false, `record_id`, `matter_number` and `client_name` empty, `active` null. When find_record answers
+      with an error that you cannot correct (the table is gone), do the same and, only then, add "Matters could not be read." to `reason`.
 # Earlier tickets of the workflow the run works on (no workflow named = this one), for the duplicate check. Read only; the current
 # ticket is never returned.
 tickets:

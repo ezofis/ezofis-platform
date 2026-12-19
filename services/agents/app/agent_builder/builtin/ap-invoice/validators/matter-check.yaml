@@ -1,0 +1,43 @@
+# A7 group: the matter (client case) on the invoice. Only in a run whose workflow chose a matter master (matter_lookups is then a list,
+# otherwise null). The checks make sure the matter is the one on the invoice and the one in the master.
+validators:
+- id: A7-NO-MATTER-MASTER-IS-EMPTY
+  severity: error
+  when: doc_type == 'other' || type(matter_lookups) != list
+  expect: matter_check.matter_id == '' && !matter_check.found
+  message: "matter_check is empty for a document that is not an invoice, and when this run has no matter master."
+  applies_to: matter_check
+- id: A7-NOT-FOUND-IS-EMPTY
+  severity: error
+  when: '!matter_check.found'
+  expect: matter_check.record_id == '' && matter_check.matter_number == '' && matter_check.client_name == '' && matter_check.active == null
+  message: "When the matter was not found, record_id, matter_number and client_name are empty and active is null."
+  applies_to: matter_check
+- id: A7-MATTER-LOOKED-UP
+  severity: error
+  when: doc_type == 'invoice' && type(matter_lookups) == list && matter_check.matter_id != ''
+  expect: >-
+    matter_lookups.exists(s, has(s.arguments.match) && s.arguments.match.exists(k, same_text(string(s.arguments.match[k]), matter_check.matter_id)))
+    || reason.matches('(?i)matters could not be read')
+  message: "Search the matter master with find_record (source matter_master) for the matter number as printed (matter_id), then fill matter_check."
+  applies_to: matter_check
+- id: A7-MATTER-FROM-MASTER
+  severity: error
+  when: matter_check.found && type(matter_lookups) == list
+  expect: >-
+    matter_check.matter_id != '' && matter_check.matter_number != ''
+    && (same_text(matter_check.matter_number, matter_check.matter_id) || matter_check.matter_number.contains(matter_check.matter_id)
+    || matter_check.matter_id.contains(matter_check.matter_number))
+    && matter_lookups.exists(s, s.result.records.exists(r, string(r.record_id) == matter_check.record_id
+    && r.exists(k, k != 'record_id' && type(r[k]) != list && same_text(string(r[k]), matter_check.matter_number))
+    && (matter_check.client_name == '' || r.exists(k, k != 'record_id' && type(r[k]) != list && same_text(string(r[k]), matter_check.client_name)))))
+  message: "A found matter is an entry find_record returned for the matter number on the invoice, with its record_id, matter_number and client_name copied exactly as stored."
+  applies_to: matter_check
+- id: A7-FOUND-MATTER-IS-USED
+  severity: error
+  when: type(matter_lookups) == list && !matter_check.found && matter_check.matter_id != ''
+  expect: >-
+    !matter_lookups.exists(s, s.result.count > 0 && has(s.arguments.match)
+    && s.arguments.match.exists(k, same_text(string(s.arguments.match[k]), matter_check.matter_id)))
+  message: "find_record found the matter number of the invoice: set found to true and copy the entry into matter_check."
+  applies_to: matter_check

@@ -9,7 +9,7 @@ agent.yaml               settings, tools, the PO master (records), this workflow
 instructions.md          the flow: read, classify, read the invoice, find the PO, check duplicates and terms, answer
 output.schema.json       the answer, plus the platform-computed scores, decision and AP result (ap_result)
 skills/                  classify-document, read-invoice, po-match, duplicates, payment-terms, output-fields (always on)
-validators/<group>.yaml  A1 structure and labels, A2 PO answer, A3 duplicates and terms, A4 vendor master, A5 GL coding, A6 goods receipts
+validators/<group>.yaml  A1 structure and labels, A2 PO answer, A3 duplicates and terms, A4 vendor master, A5 GL coding, A6 goods receipts, A7 matter
 ```
 
 Loader: `../directory.py`; `builtin_definition("ap-invoice")`, `builtin_definition_text("ap-invoice")` (YAML for `import_definition`).
@@ -76,6 +76,25 @@ It never makes a decision better, and the score does not change. The old `grn_ma
 Limits: each invoice is compared with everything received for the PO, not with what earlier invoices already billed; units are not
 converted; a ticket is not checked again when a receipt arrives later.
 
+## Matter validation (optional)
+`records` lists `matter_master` with `optional: true`: a law firm chooses its list of matters (client cases) under "Master data" in the AP step
+(matter number, client name and, if useful, a status). A run whose workflow chose none is not asked for `matter_check`. With one, the model
+reads the matter number from the invoice and looks it up with `find_record`, by number only. The checks A7-* refuse a matter, a client or a
+record that the search did not return, and a found matter that is not the one on the invoice.
+
+The result is `ap_result.matter_validation`, in the old agent's shape:
+
+| Status | Meaning | Decision |
+|---|---|---|
+| MATCHED | The matter is in the list | unchanged |
+| MISSING | The invoice shows no matter number | unchanged |
+| NOT_IN_MASTER | The matter is not in the list | MATCHED becomes PARTIALLY_MATCHED |
+| INACTIVE | The matter is closed or inactive | MATCHED becomes PARTIALLY_MATCHED |
+| NOT_CHECKED | The list could not be read | MATCHED becomes PARTIALLY_MATCHED |
+
+A form can be filled from `matter_check.matter_number` and `matter_check.client_name`. Limits: one matter per invoice, and an invoice without
+a PO is still NOT_MATCHED.
+
 ## Earlier tickets
 `tickets` lists one source, `this_workflow`: earlier tickets of the workflow the run works on (the current ticket is never returned). The
 duplicate check searches it with `search_tickets` by the form's invoice number field, and by the supplier field for near-duplicates.
@@ -135,7 +154,8 @@ Known differences from the old agent:
   `po_row` is `null` (the old agent leaves the key out).
 - Amounts in `Extracted Invoice JSON` and the matching rows are numbers (1250.5); the old agent writes text ("1250.50"). The screens
   format money themselves; check Decision Details and the list columns on nonprod (4d).
-- `matter_validation` is the old agent's default "not present" block (matter validation is not part of this agent).
+- `matter_validation` is the old agent's default "not present" block when the workflow chose no matter master. The statuses MISSING,
+  INACTIVE and NOT_CHECKED are new.
 
 ## Form fields
 The agent's answer fills a workflow's form through the node's `form.mapping` (dotted paths such as `invoice.total`, `ap_label`,
@@ -153,4 +173,4 @@ showed the model can copy from OCR text. They are not part of `ap_result` (the o
 | 4e | `bill_to_address` and `notes`; addresses and the buyer without their printed labels (checks A1-NO-LABEL-*) | merged (#727) |
 | 4f | Supplier check in the vendor master each workflow chooses (optional `vendor_master`, `vendor_check`, checks A4-*) | this package |
 
-Left out for now (proposed 30 Nov 2026, still to be confirmed): matter validation, adding unknown POs to the PO master (sandbox), SAP/HANA lookups.
+Left out: SAP/HANA lookups.

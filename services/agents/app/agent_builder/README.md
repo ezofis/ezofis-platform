@@ -356,7 +356,8 @@ records:
 
 An optional entry may have `instructions`: what the model is told, only in a run whose workflow chose that master (AP Invoice's
 `goods_receipt_master`). An output field with `from_tool: find_record` may add `from_source: <entry>`: it then gets only the calls on that
-master, and is null in a run that does not have it.
+master, and is null in a run that does not have it. A field the model answers only with a certain master may have `for_source: <entry>` and
+`otherwise: <CEL value>`: a run without that master does not ask the model for it, and the platform fills in the value.
 
 ### `search_records` (a master by words)
 A `records` entry may have `text_search: {instructions: ...}`, together with the tool `search_records`. `find_record` needs an exact value;

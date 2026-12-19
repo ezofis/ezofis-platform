@@ -135,6 +135,7 @@ def resolve_optional_records(definition: AgentDefinition) -> AgentDefinition:
     if missing:
         names = {r.name for r in missing}
         _without_calls(data, "from_source", names)
+        _without_answers(data, names)
         kept = [r for r in data.get("records", []) if r.get("name") not in names]
         data["records"] = kept or None
         if not kept:  # nothing left to read: find_record would only fail
@@ -162,6 +163,16 @@ def _without_calls(data: dict[str, Any], key: str, names: set[str]) -> None:
             properties[name] = {**{k: v for k, v in spec.items() if k not in ("from_tool", "from_source")}, "computed": "null"}
 
 
+def _without_answers(data: dict[str, Any], names: set[str]) -> None:
+    """Answer fields that belong to a master (``for_source``) this run does not have get the value in ``otherwise``: the model is not asked."""
+    schema = (data.get("output") or {}).get("json_schema") or {}
+    properties = schema.get("properties") or {}
+    for name, spec in properties.items():
+        if isinstance(spec, dict) and spec.get("for_source") in names:
+            properties[name] = {"type": spec["type"], "computed": spec["otherwise"], "description": spec.get("description", "")}
+            schema["required"] = [r for r in schema.get("required", []) if r != name]
+
+
 def resolve_text_search(definition: AgentDefinition) -> AgentDefinition:
     """``search_records`` and the instructions of ``text_search`` stay only for a master this run reads from a table. Applied after
     ``resolve_optional_records``."""
@@ -173,6 +184,7 @@ def resolve_text_search(definition: AgentDefinition) -> AgentDefinition:
     if not searching:
         _without_search(data)
     names = {r.name for r in searching}
+    _without_answers(data, {r.name for r in records if r.text_search} - names)
     data["records"] = [r if r["name"] in names else {k: v for k, v in r.items() if k != "text_search"} for r in data["records"]]
     notes = [r.text_search.instructions.strip() for r in searching if r.text_search.instructions.strip()]
     if notes:
