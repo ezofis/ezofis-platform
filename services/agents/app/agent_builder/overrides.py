@@ -128,9 +128,13 @@ def resolve_optional_records(definition: AgentDefinition) -> AgentDefinition:
     lines = ["## Optional master forms in this run"]
     lines += [f"- `{r.name}`: available (find_record source `{r.name}`)." for r in present]
     lines += [f"- `{r.name}`: not chosen for this workflow. Do not call find_record with it, and skip the work that needs it." for r in missing]
-    data["instructions"] = data["instructions"].rstrip() + "\n\n" + "\n".join(lines)
+    notes = [r.instructions for r in present if r.instructions]
+    data["instructions"] = "\n\n".join([data["instructions"].rstrip(), "\n".join(lines), *notes])
+    for r in data["records"]:
+        r.pop("instructions", None)
     if missing:
         names = {r.name for r in missing}
+        _without_calls(data, "from_source", names)
         kept = [r for r in data.get("records", []) if r.get("name") not in names]
         data["records"] = kept or None
         if not kept:  # nothing left to read: find_record would only fail
@@ -147,10 +151,15 @@ def _without_search(data: dict[str, Any]) -> None:
     """Remove ``search_records`` from a definition. An output field it fills becomes null, so a check can tell "not available" (null) from
     "not used" (an empty list)."""
     data["tools"] = [t for t in data.get("tools", []) if t != "search_records"]
+    _without_calls(data, "from_tool", {"search_records"})
+
+
+def _without_calls(data: dict[str, Any], key: str, names: set[str]) -> None:
+    """Output fields filled from a tool (``from_tool``) or a master (``from_source``) that this run does not have become null."""
     properties = ((data.get("output") or {}).get("json_schema") or {}).get("properties") or {}
     for name, spec in properties.items():
-        if isinstance(spec, dict) and spec.get("from_tool") == "search_records":
-            properties[name] = {**{k: v for k, v in spec.items() if k != "from_tool"}, "computed": "null"}
+        if isinstance(spec, dict) and spec.get(key) in names:
+            properties[name] = {**{k: v for k, v in spec.items() if k not in ("from_tool", "from_source")}, "computed": "null"}
 
 
 def resolve_text_search(definition: AgentDefinition) -> AgentDefinition:

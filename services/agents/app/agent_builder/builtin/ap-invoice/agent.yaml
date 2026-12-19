@@ -3,9 +3,9 @@
 # 4a: classify the document, read the invoice and its lines, and the AP-shaped `ap_result` the platform builds from the answer (the
 # object a node with apResult.enabled + path "ap_result" stores for the AP screens). 4b: the PO match (find_record on the PO master,
 # line pairing; the platform computes the scores and the decision). 4c: duplicates (search_tickets), the supplier check, back order,
-# payment terms and the due date, the full decision (the old agent's default checks; 3-way matching was opt-in there and waits for a
-# GRN master). 4f: the supplier check in the vendor master the workflow chooses (optional `vendor_master`).
+# payment terms and the due date, the full decision (the old agent's default checks). 4f: the supplier check in the vendor master the workflow chooses (optional `vendor_master`).
 # GL coding: an account per invoice line from the GL master the workflow chooses (optional `gl_master`).
+# 3-way matching: the invoice against what was received (optional `goods_receipt_master`).
 agent: ap-invoice
 name: AP Invoice (generic)
 description: Reads an incoming accounts-payable document, decides whether it is an invoice, reads the invoice and its lines, and builds
@@ -86,6 +86,29 @@ records:
         (the account number or code) and `account_name`, both copied exactly from the entry, and `why` in a few words.
       - No entry clearly fits: leave that line out. Never invent an account and never pick one only to fill the line; a person will choose it.
       GL coding does not change the decision; do not mention it in `reason`.
+# The goods receipt master (optional): what was received for each PO. With one, the invoice is matched 3 ways (PO, receipt, invoice): billing
+# more than was received, or no receipt, lowers MATCHED to PARTIALLY_MATCHED. Read only.
+- name: goods_receipt_master
+  description: The goods receipt master. One row per receipt, with its receipt number, the PO number, the date and the received lines (item,
+    description, quantity). The invoice is then also compared with what was received.
+  optional: true
+  instructions: |-
+    ## Goods receipts (this workflow has a goods receipt master)
+    Only for an invoice (doc_type `invoice`). Fill `receipt_check`; the platform adds up the quantities and compares them. Do not compare them
+    yourself and do not write about receipts in `reason`.
+    - `not_goods`: the numbers (1-based) of the invoice lines that are not goods anyone receives: freight, delivery, services, labour, fees,
+      discounts, deposits, tax. A physical item is always goods, also when there is no receipt for it.
+    - When at least one line is goods and the invoice has a PO number, call find_record with source `goods_receipt_master`, match =
+      {<the field that holds the PO number>: <the PO number>} and limit 20. Use the PO number as stored in the PO master, else as printed on
+      the invoice. Never search by supplier or item: a receipt of another PO does not count.
+    - `receipts`: one item for EVERY entry found, with `record_id`, `receipt_number` and `receipt_date` as stored (empty when there is none),
+      and `lines`: every received line of the entry in stored order, with its `description` and `quantity`. Take the quantity received (or
+      accepted), not the quantity ordered, exactly as stored; 0 for a line without one. An entry that is itself one received item (no
+      list of lines) has one line.
+    - `invoice_line` of each received line: the number (1-based) of the invoice line that bills the same item (same item number, else the same or
+      clearly equivalent description); null when the invoice does not bill it. When several invoice lines bill the item, use the first.
+    - Nothing found: `receipts` is empty. When find_record answers with an error that you cannot correct (the table is gone), leave `receipts`
+      empty and, only then, add "Goods receipts could not be read." to `reason`.
 # Earlier tickets of the workflow the run works on (no workflow named = this one), for the duplicate check. Read only; the current
 # ticket is never returned.
 tickets:

@@ -9,7 +9,7 @@ agent.yaml               settings, tools, the PO master (records), this workflow
 instructions.md          the flow: read, classify, read the invoice, find the PO, check duplicates and terms, answer
 output.schema.json       the answer, plus the platform-computed scores, decision and AP result (ap_result)
 skills/                  classify-document, read-invoice, po-match, duplicates, payment-terms, output-fields (always on)
-validators/<group>.yaml  A1 structure and labels, A2 PO answer, A3 duplicates and terms, A4 vendor master, A5 GL coding
+validators/<group>.yaml  A1 structure and labels, A2 PO answer, A3 duplicates and terms, A4 vendor master, A5 GL coding, A6 goods receipts
 ```
 
 Loader: `../directory.py`; `builtin_definition("ap-invoice")`, `builtin_definition_text("ap-invoice")` (YAML for `import_definition`).
@@ -53,6 +53,28 @@ The platform fills `gl_account`, `gl_name` and `gl_reason` of every invoice line
 `ap_result.gl_matching`: `status` MATCHED (every line has an account), PARTIALLY_MATCHED or NOT_MATCHED, `account` (the first account, `+n`
 when there are more), `reason` and `lines`. It is null without a GL master. Unlike the old `gl_match`, GL coding does not change the decision
 or the score. Not included: learning from earlier invoices, and splitting one line over several accounts.
+
+## Goods receipts: 3-way matching (optional)
+`records` lists `goods_receipt_master` with `optional: true`: each workflow chooses its own under "Master data" in the AP step (one row per
+receipt with a list of received lines, or one row per received item). A run whose workflow chose none has no text about it, `receipt_check`
+stays empty and matching is 2-way. With one, the model searches it by the PO number, copies every receipt into `receipt_check.receipts`, says
+which invoice line each received line belongs to, and lists the lines that are not goods (`not_goods`: freight, services, fees).
+
+The platform adds up all receipts and compares them with what is billed; invoice lines that bill the same PO line are added up too. The checks
+A6-* refuse a missing or repeated receipt, a receipt of another PO and a quantity that is not in the master. `ap_result.receipt_matching` has
+`status`, `reason`, `receipts` and `lines` (billed, received and the result of each line):
+
+| Status | Meaning | Decision |
+|---|---|---|
+| MATCHED | Everything billed was received | unchanged |
+| NOT_NEEDED | The invoice bills no goods | unchanged |
+| BILLED_MORE | A line bills more than was received | MATCHED becomes PARTIALLY_MATCHED |
+| NO_RECEIPT | No receipt for this PO | MATCHED becomes PARTIALLY_MATCHED |
+| NOT_VERIFIED | A goods line has no quantity, or there are more than 20 receipts | MATCHED becomes PARTIALLY_MATCHED |
+
+It never makes a decision better, and the score does not change. The old `grn_match` used a score and could end as NOT_MATCHED.
+Limits: each invoice is compared with everything received for the PO, not with what earlier invoices already billed; units are not
+converted; a ticket is not checked again when a receipt arrives later.
 
 ## Earlier tickets
 `tickets` lists one source, `this_workflow`: earlier tickets of the workflow the run works on (the current ticket is never returned). The
@@ -130,8 +152,5 @@ showed the model can copy from OCR text. They are not part of `ap_result` (the o
 | 4d | Nonprod test: a copy of Invoice Process with this agent, `apResult` on and a 13-field form mapping; two tickets Matched | done (30 Nov 2026) |
 | 4e | `bill_to_address` and `notes`; addresses and the buyer without their printed labels (checks A1-NO-LABEL-*) | merged (#727) |
 | 4f | Supplier check in the vendor master each workflow chooses (optional `vendor_master`, `vendor_check`, checks A4-*) | this package |
-
-Not included, as it was opt-in in the old agent and needs a master the tenants do not have yet: 3-way matching (a goods-receipt master; none
-on nonprod as of 30 Nov 2026). It can be added later as one more `records` source and a skill.
 
 Left out for now (proposed 30 Nov 2026, still to be confirmed): matter validation, adding unknown POs to the PO master (sandbox), SAP/HANA lookups.

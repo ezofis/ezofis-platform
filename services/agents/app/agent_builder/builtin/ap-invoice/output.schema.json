@@ -12,7 +12,8 @@
     "terms",
     "duplicate",
     "vendor_check",
-    "gl_lines"
+    "gl_lines",
+    "receipt_check"
   ],
   "properties": {
     "doc_type": {
@@ -38,7 +39,7 @@
     "reason": {
       "type": "string",
       "description": "One or two sentences a Verifier can act on: what the document is and why this decision. (When the earlier-ticket search found this invoice number and you did not say so, the platform puts 'Duplicate of ...' in front.)",
-      "computed": "ap_duplicate_of != '' && duplicate.duplicate_of == '' ? 'Duplicate of an earlier ticket with invoice number ' + ap_duplicate_of + '. ' + reason : reason"
+      "computed": "(ap_duplicate_of != '' && duplicate.duplicate_of == '' ? 'Duplicate of an earlier ticket with invoice number ' + ap_duplicate_of + '. ' + reason : reason) + (ap_receipt_lowers && ap_duplicate_of == '' ? ' ' + ap_receipt_reason : '')"
     },
     "ai_insight": {
       "type": "string",
@@ -371,8 +372,8 @@
     },
     "ap_result": {
       "type": "object",
-      "computed": "{'decision': ap_label, 'score': ap_score, 'ai_insight': ai_insight, 'reason': reason, 'source_type': po.found ? 'EZOFIS DB' : 'Not validated', 'debug': {'Side-by-side Field Matching': ap_field_matching, 'Side-by-side Line Item matching': ap_line_matching}, 'po_row': ap_po_row, 'payment_terms': ap_payment_terms, 'supplier_validation': ap_supplier_validation, 'invoice_errors': ap_invoice_errors, 'back_order': ap_back_order, 'Extracted Invoice JSON': ap_extracted, 'gl_matching': ap_gl_matching, 'matter_validation': {'status': 'NOT_PRESENT', 'matter_id': null, 'client_name': null, 'matter_master_match': null, 'needs_manual_entry': true, 'validation_details': {'reason': 'Matter ID not found on invoice; route for manual entry.'}}}",
-      "description": "Platform-computed: the object the agent node stores as the ticket's AP result row (node setting apResult: enabled, path ap_result). Same shape as the AP agent's AIAGENTResponse: decision, score, field and line matching, po_row, payment terms, supplier check, duplicate errors, back order, GL coding, the extracted invoice.",
+      "computed": "{'decision': ap_label, 'score': ap_score, 'ai_insight': ai_insight, 'reason': reason, 'source_type': po.found ? 'EZOFIS DB' : 'Not validated', 'debug': {'Side-by-side Field Matching': ap_field_matching, 'Side-by-side Line Item matching': ap_line_matching}, 'po_row': ap_po_row, 'payment_terms': ap_payment_terms, 'supplier_validation': ap_supplier_validation, 'invoice_errors': ap_invoice_errors, 'back_order': ap_back_order, 'Extracted Invoice JSON': ap_extracted, 'gl_matching': ap_gl_matching, 'receipt_matching': ap_receipt_matching, 'matter_validation': {'status': 'NOT_PRESENT', 'matter_id': null, 'client_name': null, 'matter_master_match': null, 'needs_manual_entry': true, 'validation_details': {'reason': 'Matter ID not found on invoice; route for manual entry.'}}}",
+      "description": "Platform-computed: the object the agent node stores as the ticket's AP result row (node setting apResult: enabled, path ap_result). Same shape as the AP agent's AIAGENTResponse: decision, score, field and line matching, po_row, payment terms, supplier check, duplicate errors, back order, GL coding, goods receipts, the extracted invoice.",
       "x-display": {
         "hidden": true
       }
@@ -843,6 +844,154 @@
         "hidden": true
       }
     },
+    "receipt_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "receipts",
+        "not_goods"
+      ],
+      "properties": {
+        "receipts": {
+          "type": "array",
+          "description": "Every goods receipt found for the PO.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "record_id",
+              "receipt_number",
+              "receipt_date",
+              "lines"
+            ],
+            "properties": {
+              "record_id": {
+                "type": "string",
+                "description": "The entry's record_id from find_record."
+              },
+              "receipt_number": {
+                "type": "string"
+              },
+              "receipt_date": {
+                "type": "string"
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "description",
+                    "quantity",
+                    "invoice_line"
+                  ],
+                  "properties": {
+                    "description": {
+                      "type": "string"
+                    },
+                    "quantity": {
+                      "type": "number",
+                      "description": "The quantity received, as stored."
+                    },
+                    "invoice_line": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "description": "The invoice line (1-based) that bills this item; null when none does."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "not_goods": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "description": "The invoice lines (1-based) that are not goods: freight, services, fees, discounts."
+        }
+      },
+      "description": "What was received for the PO. Both lists are empty when this run has no goods receipt master (no section \"Goods receipts\" in the instructions) and for a document that is not an invoice."
+    },
+    "receipt_lookups": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object"
+      },
+      "from_tool": "find_record",
+      "from_source": "goods_receipt_master",
+      "description": "Platform-filled: what find_record returned from the goods receipt master in this run; null when the workflow chose none. Do not send it.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_receipt_calls": {
+      "type": "array",
+      "computed": "!(doc_type == 'invoice' && type(receipt_lookups) == list) ? [] : receipt_lookups.filter(s, has(s.arguments.match) && s.arguments.match.exists(k, same_text(string(s.arguments.match[k]), invoice.po_number) || same_text(string(s.arguments.match[k]), po.po_number)))",
+      "description": "Platform-computed: the goods receipt searches by this invoice's PO number.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_receipt_lines": {
+      "type": "array",
+      "computed": "!(doc_type == 'invoice' && type(receipt_lookups) == list) ? [] : invoice.lines.map(l, {'line_no': l.line_no, 'description': l.description, 'goods': !receipt_check.not_goods.exists(n, int(n) == int(l.line_no)), 'billed': l.quantity_used == null ? null : dyn(l.po_line == null ? double(l.quantity_used) : double(sum_by(invoice.lines.filter(o, o.po_line == l.po_line && o.quantity_used != null), 'quantity_used'))), 'received': double(sum_by(receipt_check.receipts.map(g, {'quantity': sum_by(g.lines.filter(x, x.invoice_line != null && (int(x.invoice_line) == int(l.line_no) || (l.po_line != null && int(x.invoice_line) <= size(invoice.lines) && invoice.lines[int(x.invoice_line) - 1].po_line == l.po_line))), 'quantity')}), 'quantity'))})",
+      "description": "Platform-computed: billed and received quantity of each invoice line. Lines that bill the same PO line are added up.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_receipt_rows": {
+      "type": "array",
+      "computed": "ap_receipt_lines.map(l, {'line_no': l.line_no, 'description': l.description, 'billed': l.billed, 'received': l.received, 'status': !l.goods ? 'NOT_GOODS' : (l.billed == null ? 'NO_QUANTITY' : (l.billed <= l.received + 0.001 ? 'RECEIVED' : (l.received > 0.0 ? 'SHORT' : 'NOT_RECEIVED')))})",
+      "description": "Platform-computed: the result of each invoice line.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_receipt_status": {
+      "type": "string",
+      "computed": "!(doc_type == 'invoice' && type(receipt_lookups) == list) ? '' : (size(ap_receipt_rows) > 0 && ap_receipt_rows.all(l, l.status == 'NOT_GOODS') ? 'NOT_NEEDED' : (size(ap_receipt_rows) > 0 && ap_receipt_rows.all(l, l.status in ['NOT_GOODS', 'RECEIVED']) ? 'MATCHED' : (size(receipt_check.receipts) == 0 ? 'NO_RECEIPT' : (ap_receipt_calls.exists(s, s.result.more) && !ap_receipt_calls.exists(s, s.result.count > 0 && !s.result.more) ? 'NOT_VERIFIED' : (ap_receipt_rows.exists(l, l.status in ['SHORT', 'NOT_RECEIVED']) ? 'BILLED_MORE' : 'NOT_VERIFIED')))))",
+      "description": "Platform-computed: the goods receipt result: MATCHED, NOT_NEEDED (no goods on the invoice), BILLED_MORE, NO_RECEIPT or NOT_VERIFIED (a quantity is missing, or more receipts than one search returns); empty without a goods receipt master.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_receipt_lowers": {
+      "type": "boolean",
+      "computed": "!(ap_receipt_status in ['', 'MATCHED', 'NOT_NEEDED'])",
+      "description": "Platform-computed: the goods receipts do not cover what the invoice bills.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_receipt_reason": {
+      "type": "string",
+      "computed": "ap_receipt_status == 'MATCHED' ? 'Everything billed was received.' : (ap_receipt_status == 'NOT_NEEDED' ? 'The invoice bills no goods, so no goods receipt is needed.' : (ap_receipt_status == 'NO_RECEIPT' ? 'No goods receipt was found for this invoice.' : (ap_receipt_status == 'NOT_VERIFIED' ? 'The received quantities could not be checked in full.' : (ap_receipt_status == 'BILLED_MORE' ? ap_receipt_rows.filter(l, l.status in ['SHORT', 'NOT_RECEIVED']).map(l, 'Billed ' + string(l.billed) + ', received ' + string(l.received) + (l.description == '' ? '' : ' of ' + l.description))[0] + (size(ap_receipt_rows.filter(l, l.status in ['SHORT', 'NOT_RECEIVED'])) == 1 ? '.' : ', and ' + string(size(ap_receipt_rows.filter(l, l.status in ['SHORT', 'NOT_RECEIVED'])) - 1) + ' more line(s) billed above what was received.') : ''))))",
+      "description": "Platform-computed: the goods receipt result in words.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_receipt_matching": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "computed": "ap_receipt_status == '' ? null : dyn({'status': ap_receipt_status, 'reason': ap_receipt_reason, 'receipts': receipt_check.receipts.map(g, {'record_id': g.record_id, 'receipt_number': g.receipt_number, 'receipt_date': g.receipt_date}), 'lines': ap_receipt_rows})",
+      "description": "Platform-computed: the AP result's goods receipt block; null without a goods receipt master.",
+      "x-display": {
+        "hidden": true
+      }
+    },
     "ap_terms_raw": {
       "type": [
         "string",
@@ -931,8 +1080,8 @@
     },
     "ap_checked_decision": {
       "type": "string",
-      "computed": "ap_supplier_status == 'MISMATCH' ? 'NOT_MATCHED' : (po_decision == 'MATCHED' && duplicate.possible_duplicate_of != '' ? 'PARTIALLY_MATCHED' : po_decision)",
-      "description": "Platform-computed: the PO decision after the supplier check and the possible-duplicate cap.",
+      "computed": "ap_receipt_lowers && po_decision == 'MATCHED' && ap_supplier_status != 'MISMATCH' ? 'PARTIALLY_MATCHED' : (ap_supplier_status == 'MISMATCH' ? 'NOT_MATCHED' : (po_decision == 'MATCHED' && duplicate.possible_duplicate_of != '' ? 'PARTIALLY_MATCHED' : po_decision))",
+      "description": "Platform-computed: the PO decision after the supplier check and the possible-duplicate cap. Goods receipts that do not cover the invoice lower MATCHED to PARTIALLY_MATCHED.",
       "x-display": {
         "hidden": true
       }

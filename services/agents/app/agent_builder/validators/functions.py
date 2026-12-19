@@ -27,6 +27,7 @@ arithmetic.
     add_days(date, n)        a YYYY-MM-DD date plus n days, as YYYY-MM-DD ('' when the date is not YYYY-MM-DD)
     name_similarity(a, b)    0..1, how alike two company names are, ignoring case, punctuation, spaces and
                              Ltd/Inc/LLC/The (letter pairs); a different first word caps it at 0.5; 0 when one is empty
+    has_number(entry, n)     some value of the entry, or of the rows of its lists, is the number n ("1,000.00" is 1000)
     whole_documents_read()   every page of the documents too long for the prompt has been read in this run (true outside a run)
     named_pages_read(terms)  every page of those documents that names one of the words has been read (true outside a run)
     terms_addressed(terms, matched, excluded)
@@ -81,6 +82,7 @@ FUNCTION_SPECS: tuple[FunctionSpec, ...] = (
     FunctionSpec("date_order", ((("list", "string"), "string"),)),
     FunctionSpec("add_days", ((("string", "int"), "string"),)),
     FunctionSpec("name_similarity", ((("string", "string"), "double"),)),
+    FunctionSpec("has_number", ((("map", "double"), "bool"), (("map", "int"), "bool"))),
 )
 FUNCTION_NAMES = frozenset(s.name for s in FUNCTION_SPECS)
 
@@ -212,6 +214,31 @@ def _squash(text: Any) -> str:
 def same_text(a: Any, b: Any) -> bool:
     x, y = _squash(a), _squash(b)
     return bool(x) and x == y
+
+
+def _as_number(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        return float(value.replace(",", "")) if isinstance(value, str) else float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def has_number(entry: Any, n: Any) -> bool:
+    """Whether a value of the entry, or of a row of one of its lists, is the number ``n``. Masters keep numbers as numbers or as text."""
+    wanted = float(_plain(n))
+
+    def found(value: Any) -> bool:
+        value = _plain(value)
+        if isinstance(value, Mapping):
+            return any(found(v) for v in value.values())
+        if isinstance(value, (list, tuple)):
+            return any(found(v) for v in value)
+        number = _as_number(value)
+        return number is not None and abs(number - wanted) < 1e-6
+
+    return found(entry)
 
 
 # ------------------------------------------------------------------------------------------------------------- dates
@@ -450,6 +477,7 @@ def build_implementations(ctx: EvalContext, deadline: Deadline) -> dict[str, Cal
         "date_order": date_order,
         "add_days": add_days,
         "name_similarity": name_similarity,
+        "has_number": has_number,
         "money": money,
         "round2": round2,
         "round2_div": round2_div,

@@ -35,6 +35,9 @@ API saves the row after a run that passed, only in a sandbox and only in a table
 **GL coding.** An AP step may also choose a GL master (a chart of accounts in a table). AP Invoice then searches it by words
 (`search_records`) and gives every invoice line a GL account that is in the table. It does not change the decision.
 
+**3-way matching.** An AP step may also choose a goods receipt master. AP Invoice then compares what is billed with what was received for the
+PO. Billing more than was received, or no receipt, lowers Matched to Partially Matched.
+
 ## What exists today
 
 - Settings > Tables (`workflow.data_tables`, `data_table_rows`, `data_table_access`; `DataTableService`) already has columns, per-user and per-role rights, and sync from file and business sources.
