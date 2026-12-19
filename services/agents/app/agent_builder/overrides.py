@@ -138,6 +138,36 @@ def resolve_optional_records(definition: AgentDefinition) -> AgentDefinition:
             data["required_tools"] = [t for t in data.get("required_tools", []) if t != "find_record"]
         if not any(r.get("sandbox_add") for r in kept):
             data["tools"] = [t for t in data["tools"] if t != "add_record"]
+        if not any(r.get("text_search") for r in kept):
+            _without_search(data)
+    return AgentDefinition.model_validate(data)
+
+
+def _without_search(data: dict[str, Any]) -> None:
+    """Remove ``search_records`` from a definition. An output field it fills becomes null, so a check can tell "not available" (null) from
+    "not used" (an empty list)."""
+    data["tools"] = [t for t in data.get("tools", []) if t != "search_records"]
+    properties = ((data.get("output") or {}).get("json_schema") or {}).get("properties") or {}
+    for name, spec in properties.items():
+        if isinstance(spec, dict) and spec.get("from_tool") == "search_records":
+            properties[name] = {**{k: v for k, v in spec.items() if k != "from_tool"}, "computed": "null"}
+
+
+def resolve_text_search(definition: AgentDefinition) -> AgentDefinition:
+    """``search_records`` and the instructions of ``text_search`` stay only for a master this run reads from a table. Applied after
+    ``resolve_optional_records``."""
+    records = definition.records or []
+    if not any(r.text_search for r in records):
+        return definition
+    data = definition.to_dict()
+    searching = [r for r in records if r.text_search and r.table_id]
+    if not searching:
+        _without_search(data)
+    names = {r.name for r in searching}
+    data["records"] = [r if r["name"] in names else {k: v for k, v in r.items() if k != "text_search"} for r in data["records"]]
+    notes = [r.text_search.instructions.strip() for r in searching if r.text_search.instructions.strip()]
+    if notes:
+        data["instructions"] = data["instructions"].rstrip() + "\n\n" + "\n\n".join(notes)
     return AgentDefinition.model_validate(data)
 
 

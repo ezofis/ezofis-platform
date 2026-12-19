@@ -3,8 +3,9 @@
 # 4a: classify the document, read the invoice and its lines, and the AP-shaped `ap_result` the platform builds from the answer (the
 # object a node with apResult.enabled + path "ap_result" stores for the AP screens). 4b: the PO match (find_record on the PO master,
 # line pairing; the platform computes the scores and the decision). 4c: duplicates (search_tickets), the supplier check, back order,
-# payment terms and the due date, the full decision (the old agent's default checks; GL coding and 3-way matching were opt-in there
-# and wait for a GL / GRN master). 4f: the supplier check in the vendor master the workflow chooses (optional `vendor_master`).
+# payment terms and the due date, the full decision (the old agent's default checks; 3-way matching was opt-in there and waits for a
+# GRN master). 4f: the supplier check in the vendor master the workflow chooses (optional `vendor_master`).
+# GL coding: an account per invoice line from the GL master the workflow chooses (optional `gl_master`).
 agent: ap-invoice
 name: AP Invoice (generic)
 description: Reads an incoming accounts-payable document, decides whether it is an invoice, reads the invoice and its lines, and builds
@@ -14,7 +15,7 @@ model:
   source: tenant_default
   params:
     temperature: 0.0
-    max_tool_rounds: 8
+    max_tool_rounds: 10
     timeout_s: 300
     # Output cap per model call (reasoning tokens count against it). A long invoice with many lines is the largest answer.
     max_tokens: 16000
@@ -28,6 +29,8 @@ tools:
 - find_record
 # Offered only in a sandbox whose workflow keeps the PO master in a table (see sandbox_add below); other runs do not have it.
 - add_record
+# Offered only when the workflow chose a GL master (see text_search below); other runs do not have it.
+- search_records
 - search_tickets
 - submit_output
 # The answer is refused until the earlier tickets were searched: a duplicate invoice must never be missed because the model skipped it.
@@ -63,6 +66,26 @@ records:
   description: The vendor master. One entry per supplier, with its name, vendor code, tax ID, address and sometimes a status. Search it
     by the vendor code field, the tax ID field or the name field.
   optional: true
+# The GL master (optional, in a table): the chart of accounts of the workflow. With one, every invoice line gets a GL account. The result is
+# for information: it does not change the decision or the score. Read only.
+- name: gl_master
+  description: The GL master (chart of accounts). One row per GL account, with its number, its name and, if useful, a category or a
+    description. Every invoice line then gets a GL account.
+  optional: true
+  text_search:
+    instructions: |-
+      ## GL coding (this workflow has a GL master)
+      Only for an invoice (doc_type `invoice`). Give every invoice line the GL account it should be booked to:
+      - Call search_records once with source `gl_master` and words for all the lines together: what was bought, its synonyms and the broader
+        kind of cost ("printer paper" -> paper, stationery, office, supplies; "freight" -> freight, shipping, delivery, transport), plus any GL
+        code printed on the invoice. Search again with other words only for lines that still have no fitting account, and only when the answer
+        said `complete` false.
+      - A GL code printed on the line or the invoice comes first, when the master has it. Otherwise choose the entry whose name, category or
+        description fits what was bought. Skip an entry the master marks as inactive, closed or blocked.
+      - Add one item to `gl_lines` for each line that has a fitting account: `line` (1-based number of the invoice line), `record_id`, `account`
+        (the account number or code) and `account_name`, both copied exactly from the entry, and `why` in a few words.
+      - No entry clearly fits: leave that line out. Never invent an account and never pick one only to fill the line; a person will choose it.
+      GL coding does not change the decision; do not mention it in `reason`.
 # Earlier tickets of the workflow the run works on (no workflow named = this one), for the duplicate check. Read only; the current
 # ticket is never returned.
 tickets:

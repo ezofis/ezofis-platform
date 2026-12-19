@@ -105,6 +105,8 @@ import {
   getPoMatchingTone,
   isNonInvoiceDecision,
 } from './completionCard'
+import GlLineAccounts from './components/gl-coding/GlLineAccounts'
+import { glLinesOf } from './components/gl-coding/glLines'
 import LineItemTable from './LineItemTable'
 
 // --- Helpers ---
@@ -6017,20 +6019,26 @@ const Overview = (props: any) => {
                                 )}
                               </div>
                             </div>
-                            <div className='space-y-3'>
-                              <h4 className='text-xs font-semibold text-[var(--gray-12)]'>
-                                Allocation Rules
-                              </h4>
-                              <div className='space-y-2.5 rounded-xl border border-[var(--gray-2)] bg-[var(--gray-2)]/50 p-3.5 text-xs leading-relaxed'>
-                                <p className='text-[var(--gray-11)]'>
-                                  GL matching translates plain-text line-item
-                                  descriptions into numerical corporate
-                                  chart-of-account segments based on historical
-                                  vendor spend patterns and machine learning
-                                  classifications.
-                                </p>
+                            {glLinesOf(resolvedAgentData).length > 0 ? (
+                              <GlLineAccounts
+                                lines={glLinesOf(resolvedAgentData)}
+                              />
+                            ) : (
+                              <div className='space-y-3'>
+                                <h4 className='text-xs font-semibold text-[var(--gray-12)]'>
+                                  Allocation Rules
+                                </h4>
+                                <div className='space-y-2.5 rounded-xl border border-[var(--gray-2)] bg-[var(--gray-2)]/50 p-3.5 text-xs leading-relaxed'>
+                                  <p className='text-[var(--gray-11)]'>
+                                    GL matching translates plain-text line-item
+                                    descriptions into numerical corporate
+                                    chart-of-account segments based on
+                                    historical vendor spend patterns and machine
+                                    learning classifications.
+                                  </p>
+                                </div>
                               </div>
-                            </div>
+                            )}
                           </div>
                         </DetailReportView>
                       )}

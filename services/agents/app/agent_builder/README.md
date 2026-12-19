@@ -354,6 +354,15 @@ records:
   short "Optional master forms in this run" section that says which optional masters are available, so the agent skips the work that
   needs a missing one (AP Invoice's `vendor_master`). The draft section `records` reports `optional` so the designer can offer "none".
 
+### `search_records` (a master by words)
+A `records` entry may have `text_search: {instructions: ...}`, together with the tool `search_records`. `find_record` needs an exact value;
+this one takes `words` (up to 40) and is meant for a list such as a chart of accounts. The tool and those instructions are there only when
+the run reads that master from a table of Settings > Tables (`overrides.resolve_text_search`). A table of up to 150 rows that fits in 12,000
+characters comes back whole (`complete: true`); from a longer one come the rows that hold at least one of the words, the rows with the most
+words first. Values are text. A deleted table is an answer with a `note`, not an error. An output field with `from_tool: search_records` is
+null in a run without the tool and `[]` when the tool was not called, so a check can require the search only where it is possible.
+Code: `tools/search_records.py`. Tests: `test_ap_gl_coding.py`.
+
 ### `add_record` (a missing entry, sandbox only)
 A `records` entry may have `sandbox_add: {key: [PO Number, PO No], auto_prefix: AUTO-, instructions: ...}`, together with the tool
 `add_record`. The tool and those instructions are there only when the tenant's catalog `Environment` is `sandbox` and the step points that

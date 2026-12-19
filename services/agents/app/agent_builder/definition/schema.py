@@ -29,6 +29,7 @@ BUILTIN_TOOLS = frozenset(
         "derive_variant",
         "find_record",
         "add_record",
+        "search_records",
         "find_rows",
         "change_rows",
         "search_tickets",
@@ -154,6 +155,13 @@ class SandboxAdd(_Strict):
     instructions: str = Field("", max_length=4000)
 
 
+class TextSearch(_Strict):
+    """The master may also be searched by words (``search_records``), when the workflow keeps it in a table. ``instructions``: what the
+    model is told, only in a run that has the tool."""
+
+    instructions: str = Field("", max_length=4000)
+
+
 class RecordSource(_Strict):
     """A master form of this tenant that ``find_record`` may read (a PO master, a vendor list...). Read only.
 
@@ -177,6 +185,7 @@ class RecordSource(_Strict):
     fields: list[str] = Field(default_factory=list)
     optional: Optional[bool] = None
     sandbox_add: Optional[SandboxAdd] = None
+    text_search: Optional[TextSearch] = None
 
     @field_validator("name")
     @classmethod
@@ -534,6 +543,13 @@ class AgentDefinition(_Strict):
             problems.append("a 'records' entry with 'sandbox_add' is filled by the 'add_record' tool; add it to tools")
         if "add_record" in self.required_tools:
             problems.append("'add_record' is offered only in a sandbox, so it cannot be a required tool")
+        searchable = any(r.text_search for r in (self.records or []))
+        if "search_records" in self.tools and not searchable:
+            problems.append("the 'search_records' tool needs a 'records' entry with 'text_search' (the master it may search by words)")
+        if searchable and "search_records" not in self.tools:
+            problems.append("a 'records' entry with 'text_search' is searched by the 'search_records' tool; add it to tools")
+        if "search_records" in self.required_tools:
+            problems.append("'search_records' is offered only when the workflow keeps that master in a table, so it cannot be a required tool")
         if self.data_tables is not None and not self.data_tables:
             self.data_tables = None
         dupes("table name", [t.name for t in (self.data_tables or [])] + [r.name for r in self.resources])

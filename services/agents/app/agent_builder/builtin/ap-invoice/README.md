@@ -9,7 +9,7 @@ agent.yaml               settings, tools, the PO master (records), this workflow
 instructions.md          the flow: read, classify, read the invoice, find the PO, check duplicates and terms, answer
 output.schema.json       the answer, plus the platform-computed scores, decision and AP result (ap_result)
 skills/                  classify-document, read-invoice, po-match, duplicates, payment-terms, output-fields (always on)
-validators/<group>.yaml  A1 structure and labels, A2 PO answer, A3 duplicates and terms
+validators/<group>.yaml  A1 structure and labels, A2 PO answer, A3 duplicates and terms, A4 vendor master, A5 GL coding
 ```
 
 Loader: `../directory.py`; `builtin_definition("ap-invoice")`, `builtin_definition_text("ap-invoice")` (YAML for `import_definition`).
@@ -41,6 +41,18 @@ then tax ID, then name (exact matches), copies the entry into `vendor_check.mast
 name, tax ID, vendor code, address). The platform turns it into `supplier_validation`: ACTIVE (found, details agree), MISMATCH,
 INACTIVE (the master's status says so) or NOT_FOUND, with `vendor_master_match`, `matched_by`, `vendor_master_record` and the reason.
 The vendor master check does not change the decision or the score (the PO supplier check still does).
+
+## GL coding (optional)
+`records` lists `gl_master` with `optional: true` and `text_search`: each workflow chooses its chart of accounts under "Master data" in the AP
+step, as a table of Settings > Tables (one row per GL account: its number, its name and, if useful, a category or a description). A run whose
+workflow chose none has no GL tool, no GL instructions and `gl_lines` stays empty. With one, the model calls `search_records` once for all
+lines and lists in `gl_lines` the account of each line that has a fitting one. The checks A5-* refuse an answer without a search and an
+account that is not in an entry the search returned, so an account cannot be invented.
+
+The platform fills `gl_account`, `gl_name` and `gl_reason` of every invoice line (a form's line grid can be mapped to them) and
+`ap_result.gl_matching`: `status` MATCHED (every line has an account), PARTIALLY_MATCHED or NOT_MATCHED, `account` (the first account, `+n`
+when there are more), `reason` and `lines`. It is null without a GL master. Unlike the old `gl_match`, GL coding does not change the decision
+or the score. Not included: learning from earlier invoices, and splitting one line over several accounts.
 
 ## Earlier tickets
 `tickets` lists one source, `this_workflow`: earlier tickets of the workflow the run works on (the current ticket is never returned). The
@@ -119,7 +131,7 @@ showed the model can copy from OCR text. They are not part of `ap_result` (the o
 | 4e | `bill_to_address` and `notes`; addresses and the buyer without their printed labels (checks A1-NO-LABEL-*) | merged (#727) |
 | 4f | Supplier check in the vendor master each workflow chooses (optional `vendor_master`, `vendor_check`, checks A4-*) | this package |
 
-Not included, as they were opt-in in the old agent and need a master the tenants do not have yet: GL coding (a GL master) and 3-way
-matching (a goods-receipt master; none on nonprod as of 30 Nov 2026). Each can be added later as one more `records` source and a skill.
+Not included, as it was opt-in in the old agent and needs a master the tenants do not have yet: 3-way matching (a goods-receipt master; none
+on nonprod as of 30 Nov 2026). It can be added later as one more `records` source and a skill.
 
 Left out for now (proposed 30 Nov 2026, still to be confirmed): matter validation, adding unknown POs to the PO master (sandbox), SAP/HANA lookups.

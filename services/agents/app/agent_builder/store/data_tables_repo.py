@@ -103,3 +103,13 @@ class DataTablesRepository:
             "SELECT r.id, r.data FROM workflow.data_table_rows r JOIN workflow.data_tables t ON t.id = r.table_id WHERE "
             + " AND ".join(where) + f" ORDER BY r.created_at_utc, r.id LIMIT ${len(args)}", *args)
         return [(str(r["id"]), _json(r["data"], {})) for r in found]
+
+    async def search(self, table_id: str, keys: list[str], words: list[str], limit: int) -> list[tuple[str, dict[str, Any]]]:
+        """Up to ``limit`` rows that have at least one of ``words`` in one of the columns ``keys``; the rows with the most words first."""
+        patterns = ["%" + w.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" for w in words]
+        found = await self._pool.fetch(
+            "SELECT id, data FROM (SELECT r.id, r.data, r.created_at_utc, (SELECT count(*) FROM unnest($4::text[]) w WHERE EXISTS "
+            "(SELECT 1 FROM unnest($3::text[]) k WHERE r.data ->> k ILIKE w)) AS hits FROM workflow.data_table_rows r "
+            "JOIN workflow.data_tables t ON t.id = r.table_id WHERE t.id = $1::uuid AND t.tenant_id = $2::uuid AND t.is_deleted = false) x "
+            "WHERE hits > 0 ORDER BY hits DESC, created_at_utc, id LIMIT $5", table_id, self.tenant_id, keys, patterns, limit)
+        return [(str(r["id"]), _json(r["data"], {})) for r in found]

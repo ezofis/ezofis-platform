@@ -57,6 +57,7 @@ const BUILTIN = new Set([
   'lookup_many',
   'read_document',
   'search_memory',
+  'search_records',
   'search_rules',
   'search_table',
   'search_tickets',
