@@ -1,19 +1,21 @@
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+
+/**
+ * The ids that belong to this ticket only. Request numbers ("REQ-2") and row
+ * ids repeat in every workflow and workspace, so a value stored under one of
+ * them would show on other tickets opened in the same browser.
+ */
 const getIdentifierList = (item: any, docId?: string): string[] => {
   const ids = [
     item?.transactionId,
-    item?.requestNo,
-    item?.reqNo,
     item?.workflowInstanceId,
     item?.instanceId,
     item?.processId,
     docId,
-    item?.id,
-  ].filter((id) => {
-    if (!id) return false
-    const str = String(id).trim()
-    return str !== '' && str !== 'NaN' && str !== 'undefined' && str !== 'null'
-  })
-  return Array.from(new Set(ids.map(String)))
+  ]
+    .map((id) => String(id ?? '').trim())
+    .filter((id) => UUID.test(id))
+  return Array.from(new Set(ids))
 }
 
 export const getAppliedSuggestionsStorageKeys = (
@@ -89,7 +91,10 @@ export const saveAppliedValues = (
         } catch {}
       }
       const merged = { ...existing, ...values }
-      localStorage.setItem(`ezofis_applied_values_${id}`, JSON.stringify(merged))
+      localStorage.setItem(
+        `ezofis_applied_values_${id}`,
+        JSON.stringify(merged),
+      )
     } catch {
       // ignore
     }
