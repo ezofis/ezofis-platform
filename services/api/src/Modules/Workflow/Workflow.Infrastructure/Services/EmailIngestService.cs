@@ -283,6 +283,7 @@ public sealed class EmailIngestService : IEmailIngestService
         await ValidateRequestAsync(request, cancellationToken);
 
         var id = Guid.NewGuid();
+        request = KeepLocal(id, request);
         var userId = _currentUserProvider.GetUserId();
         var cs = RequireConnectionString();
         await using var connection = new NpgsqlConnection(cs);
@@ -308,6 +309,39 @@ public sealed class EmailIngestService : IEmailIngestService
         return (await GetMailboxAsync(id, cancellationToken))!;
     }
 
+    /// <summary>
+    /// <see cref="EmailIngestOptions.LocalTestMode"/> (laptop only): store the mailbox switched off, so dev — which shares
+    /// this database — never reads it, and remember it on this laptop so only this API polls it.
+    /// </summary>
+    private EmailIngestMailboxUpsertRequest KeepLocal(Guid id, EmailIngestMailboxUpsertRequest request)
+    {
+        if (!_options.Value.LocalTestMode || !request.IsEnabled)
+            return request;
+        if (_tenantContext.TenantId is Guid tenantId && tenantId != Guid.Empty)
+            LocalTestMailboxes.Add(_options.Value, tenantId, id);
+        _logger.LogWarning(
+            "EmailIngest:LocalTestMode: mailbox {MailboxId} is saved switched off so dev ignores it; only this API polls it.", id);
+        return request with { IsEnabled = false };
+    }
+
+    /// <summary>LocalTestMode: polls this tenant's local test mailboxes (switched off in the database) when they are due.</summary>
+    public async Task<IReadOnlyList<EmailIngestPollResultDto>> PollLocalTestMailboxesAsync(
+        IReadOnlyCollection<Guid> mailboxIds, CancellationToken cancellationToken = default)
+    {
+        var results = new List<EmailIngestPollResultDto>();
+        foreach (var id in mailboxIds)
+        {
+            var mailbox = await GetMailboxAsync(id, cancellationToken);
+            if (mailbox == null)
+                continue;
+            if (mailbox.LastPolledAtUtc is { } last
+                && last.AddSeconds(ResolvePollIntervalSeconds(mailbox.PollIntervalMinutes)) > DateTime.UtcNow)
+                continue;
+            results.Add(await PollMailboxAsync(id, cancellationToken));
+        }
+        return results;
+    }
+
     public async Task<EmailIngestMailboxDto?> UpdateMailboxAsync(
         Guid id, EmailIngestMailboxUpsertRequest request, CancellationToken cancellationToken = default)
     {
@@ -316,6 +350,9 @@ public sealed class EmailIngestService : IEmailIngestService
             return null;
 
         await ValidateRequestAsync(request, cancellationToken);
+        // Only mailboxes this laptop created stay local; never switch off a mailbox dev already reads.
+        if (_options.Value.LocalTestMode && LocalTestMailboxes.Read(_options.Value).Any(e => e.MailboxId == id))
+            request = request with { IsEnabled = false };
         var userId = _currentUserProvider.GetUserId();
         var cs = RequireConnectionString();
         await using var connection = new NpgsqlConnection(cs);

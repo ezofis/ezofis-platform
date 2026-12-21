@@ -42,11 +42,19 @@ public sealed record IncomingEmail(
 public sealed class WorkflowEmailDispatcher
 {
     private readonly IWorkflowEmailSettingsService _settings;
+    private readonly IWorkflowJsonStorageService _workflowJson;
+    private readonly ILayaEmailClassifier _laya;
     private readonly ILogger<WorkflowEmailDispatcher> _logger;
 
-    public WorkflowEmailDispatcher(IWorkflowEmailSettingsService settings, ILogger<WorkflowEmailDispatcher> logger)
+    public WorkflowEmailDispatcher(
+        IWorkflowEmailSettingsService settings,
+        IWorkflowJsonStorageService workflowJson,
+        ILayaEmailClassifier laya,
+        ILogger<WorkflowEmailDispatcher> logger)
     {
         _settings = settings;
+        _workflowJson = workflowJson;
+        _laya = laya;
         _logger = logger;
     }
 
@@ -64,7 +72,76 @@ public sealed class WorkflowEmailDispatcher
     {
         var settings = await _settings.GetAsync(email.TenantId, email.WorkflowId, cancellationToken);
         var plan = WorkflowEmailTicketRules.Plan(settings, email.Attachments.Select(a => a.Info).ToList());
-        return (settings, plan);
+        if (!plan.StartEmailTicket && plan.AttachmentTickets.Count == 0)
+            return (settings, plan);
+
+        // "Which emails to pick up?" and the AI categories on the Gmail / Outlook step.
+        var filter = EmailFilterRules.Read(await _workflowJson.GetWorkflowJsonAsync(email.WorkflowId, cancellationToken));
+        if (filter.IsEmpty)
+            return (settings, plan);
+
+        var decision = await FilterAsync(email, filter, cancellationToken);
+        _logger.LogInformation(
+            "Email {EventKey} for workflow {WorkflowId}: email filter {Result} ({Reason}).",
+            email.EventKey,
+            email.WorkflowId,
+            decision.PickUp ? "passed" : "skipped it",
+            decision.Reason);
+        return decision.PickUp
+            ? (settings, plan with { Reason = $"{plan.Reason}; {decision.Reason}" })
+            : (settings, new EmailTicketPlan(false, [], decision.Reason));
+    }
+
+    private async Task<EmailFilterDecision> FilterAsync(IncomingEmail email, EmailFilter filter, CancellationToken cancellationToken)
+    {
+        var facts = ReadFacts(email);
+        var words = EmailFilterRules.WordResult(filter, facts);
+        if (words == false)
+            return EmailFilterRules.Decide(filter, words, new Dictionary<string, double>());
+
+        var questions = EmailFilterRules.Questions(filter, words);
+        var scores = questions.Count == 0
+            ? new Dictionary<string, double>()
+            : await _laya.ScoreAsync(facts.Subject, facts.Body, facts.From, questions, cancellationToken);
+        return EmailFilterRules.Decide(filter, words, scores);
+    }
+
+    /// <summary>From, To, Subject, plain-text body and attachment names of the email (body empty without an .eml).</summary>
+    public static EmailFacts ReadFacts(IncomingEmail email)
+    {
+        string? to = null;
+        string? body = null;
+        if (email.Eml is { Length: > 0 })
+        {
+            try
+            {
+                using var stream = new MemoryStream(email.Eml);
+                var message = MimeMessage.Load(stream);
+                to = string.Join(", ", message.To.Mailboxes.Select(m => m.Address));
+                body = message.TextBody;
+                if (string.IsNullOrWhiteSpace(body) && !string.IsNullOrWhiteSpace(message.HtmlBody))
+                    body = HtmlToText(message.HtmlBody);
+            }
+            catch (Exception ex) when (ex is FormatException or InvalidOperationException)
+            {
+                // Unreadable .eml: the rules still see from, subject and attachment names.
+            }
+        }
+
+        var names = email.Attachments
+            .Where(a => !a.Info.Inline)
+            .Select(a => a.Info.FileName ?? string.Empty)
+            .Where(n => n.Length > 0)
+            .ToList();
+        return new EmailFacts(email.From, to, email.Subject, body, names);
+    }
+
+    private static string HtmlToText(string html)
+    {
+        var text = System.Text.RegularExpressions.Regex.Replace(html, @"<(script|style)[^>]*>[\s\S]*?</\1>", " ", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        text = System.Text.RegularExpressions.Regex.Replace(text, @"<(br|/p|/div|/tr|/li)[^>]*>", "\n", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        text = System.Text.RegularExpressions.Regex.Replace(text, "<[^>]+>", " ");
+        return System.Net.WebUtility.HtmlDecode(text);
     }
 
     /// <summary>The tickets <paramref name="plan"/> starts, as (job key, file name), in queue order.</summary>

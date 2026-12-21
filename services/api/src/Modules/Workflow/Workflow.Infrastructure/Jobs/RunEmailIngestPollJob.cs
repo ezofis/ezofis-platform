@@ -78,6 +78,54 @@ public sealed class RunEmailIngestPollJob
             enqueued);
     }
 
+    /// <summary>
+    /// <see cref="EmailIngestOptions.LocalTestMode"/> (laptop only): polls the mailboxes this laptop connected. They are
+    /// switched off in the shared database, so the normal schedule (and dev) skips them.
+    /// </summary>
+    /// <summary>Called every 30 s by <see cref="LocalTestMailboxPoller"/> (no Hangfire needed on a laptop).</summary>
+    public async Task ExecuteLocalTest()
+    {
+        var opts = _options.Value;
+        if (!opts.LocalTestMode)
+            return;
+        await PollLocalTestMailboxesAsync(opts);
+    }
+
+    private async Task PollLocalTestMailboxesAsync(EmailIngestOptions opts)
+    {
+        foreach (var group in Services.LocalTestMailboxes.Read(opts).GroupBy(e => e.TenantId))
+        {
+            try
+            {
+                var connectionString = await _connectionStringResolver.GetConnectionStringAsync(group.Key);
+                if (string.IsNullOrWhiteSpace(connectionString))
+                    continue;
+
+                using var scope = _scopeFactory.CreateScope();
+                var services = scope.ServiceProvider;
+                services.GetRequiredService<ITenantConnectionProvider>().SetConnectionString(connectionString);
+                services.GetRequiredService<JobExecutionContext>().Set(group.Key, SystemUserId);
+
+                var results = await services.GetRequiredService<IEmailIngestService>()
+                    .PollLocalTestMailboxesAsync(group.Select(e => e.MailboxId).ToList());
+                if (results.Count > 0)
+                {
+                    _logger.LogInformation(
+                        "Email ingest LocalTestMode tenant {TenantId}: polled {Count} local mailbox(es), scanned={Scanned}, started={Started}, errors={Errors}",
+                        group.Key,
+                        results.Count,
+                        results.Sum(r => r.MessagesScanned),
+                        results.Sum(r => r.AttachmentsStarted),
+                        string.Join(" | ", results.Where(r => !string.IsNullOrWhiteSpace(r.Error)).Select(r => r.Error)));
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Email ingest LocalTestMode tenant {TenantId}: poll failed", group.Key);
+            }
+        }
+    }
+
     /// <summary>Per-tenant poll — only for tenants known to have mailboxes.</summary>
     [AutomaticRetry(Attempts = 0)]
     [JobDisplayName("Email ingest · {1}")]
