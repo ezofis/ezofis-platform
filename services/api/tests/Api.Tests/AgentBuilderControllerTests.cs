@@ -56,6 +56,9 @@ public class AgentBuilderControllerTests
         ("http tool put", new[] { "edit" }, c => c.HttpToolPut("ftl-qualify", "exchange_rate", new(JsonDocument.Parse("{}").RootElement, null, null, "v1-abc"), default)),
         ("agent tool test", new[] { "edit" }, c => c.AgentToolTest("ftl-qualify", JsonDocument.Parse("{\"tool\":{}}").RootElement, default)),
         ("agent tool put", new[] { "edit" }, c => c.AgentToolPut("ftl-qualify", "ask_approvals", new(JsonDocument.Parse("{}").RootElement, null, null, "v1-abc"), default)),
+        ("connected tool test", new[] { "edit" }, c => c.ConnectedToolTest("ftl-qualify", JsonDocument.Parse("{\"tool\":{}}").RootElement, default)),
+        ("connected tool put", new[] { "edit" }, c => c.ConnectedToolPut("ftl-qualify", "quickbooks_pos", new(JsonDocument.Parse("{}").RootElement, null, null, "v1-abc"), default)),
+        ("connected tool delete", new[] { "edit" }, c => c.ConnectedToolDelete("ftl-qualify", "quickbooks_pos", default)),
         ("upload document", new[] { "edit" }, c => c.UploadDocument("ftl-qualify", null, default)),
         ("tool settings get", new[] { "edit" }, c => c.ToolSettingsGet("ftl-qualify", default)),
         ("tool settings put", new[] { "manage" }, c => c.ToolSettingsPut("ftl-qualify", JsonDocument.Parse("{\"live_test_enabled\":true}").RootElement, default)),
@@ -490,8 +493,11 @@ public class AgentBuilderControllerTests
         Assert.Equal(200, StatusOf(await controller.AgentToolTest("ftl-quote", Json("{\"tool\":{},\"run\":true}"), default)));
         Assert.Equal(200, StatusOf(await controller.AgentToolPut("ftl-quote", "ask_approvals", new(Json("{\"name\":\"ask_approvals\"}"), null, null, "v2-aa"), default)));
         Assert.Equal(200, StatusOf(await controller.ToolSettingsGet("ftl-quote", default)));
+        Assert.Equal(200, StatusOf(await controller.ConnectedToolTest("ftl-quote", Json("{\"tool\":{},\"value\":\"1001\"}"), default)));
+        Assert.Equal(200, StatusOf(await controller.ConnectedToolPut("ftl-quote", "quickbooks_pos", new(Json("{\"name\":\"quickbooks_pos\"}"), null, null, "v2-aa"), default)));
         Assert.Equal(new[] { "agents/ftl-quote/draft/tools/http/test", "agents/ftl-quote/draft/tools/http/exchange_rate", "agents/ftl-quote/draft/tools/agent/test",
-            "agents/ftl-quote/draft/tools/agent/ask_approvals", "agents/ftl-quote/draft/tools/settings" }, client.Calls.Select(c => c.Path).ToArray());
+            "agents/ftl-quote/draft/tools/agent/ask_approvals", "agents/ftl-quote/draft/tools/settings", "agents/ftl-quote/draft/tools/connected/test",
+            "agents/ftl-quote/draft/tools/connected/quickbooks_pos" }, client.Calls.Select(c => c.Path).ToArray());
         Assert.Equal(HttpMethod.Put, client.Calls[1].Method);
         Assert.Contains("\"required\":true", client.Calls[1].Body);
         Assert.Contains("\"live\":true", client.Calls[0].Body);

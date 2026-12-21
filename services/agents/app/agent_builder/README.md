@@ -370,6 +370,10 @@ instructions and checks do not change. One match field only; the model's spellin
 only: the master has no form or table, so word search (`search_records`) and the sandbox `add_record` are switched off for it, and AP
 Invoice's "did it try to add the PO" check stays off. A tool without a connection (an agent released to another tenant) leaves the master
 as it is. A connection that does not answer is a plain error for the model; the run goes on. Tests: `test_connector_tools.py`.
+The designer saves, deletes and tests these tools through `.../draft/tools/connected/...` (`connector_tools_api.py`, contract
+`contracts/agent-builder/tools-api.md` section 8b). A save checks that the connection is one of the tenant's, of the tool's system
+(`connector_checks.check_connected_tools`, at save only); the tester looks one PO up through the connection, read only. Tests:
+`test_connected_tools_api.py`.
 
 ### `search_records` (a master by words)
 A `records` entry may have `text_search: {instructions: ...}`, together with the tool `search_records`. `find_record` needs an exact value;
