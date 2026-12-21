@@ -521,8 +521,28 @@ public sealed partial class DataTableService : IDataTableService
     public async Task<DataTableSourcePreviewDto> PreviewFileAsync(
         Stream content, string fileName, string? sheetName, CancellationToken cancellationToken = default)
     {
+        // An .xlsx file's sheet names: the first is the main sheet, the others may hold a table column's line items.
+        IReadOnlyList<string>? sheets = null;
+        if (content.CanSeek && Path.GetExtension(fileName).Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                content.Position = 0;
+                sheets = TabularFileReader.ListXlsxSheets(content);
+            }
+            catch (Exception ex) when (IsBadFile(ex))
+            {
+                // The read below says what is wrong with the file.
+            }
+            finally
+            {
+                content.Position = 0;
+            }
+        }
+
         await using var data = await ReadFileAsync(content, fileName, sheetName);
-        return await ToPreviewAsync(data, countAll: true);
+        var preview = await ToPreviewAsync(data, countAll: true);
+        return sheets is { Count: > 1 } ? preview with { Sheets = sheets } : preview;
     }
 
     private const int PreviewSampleRows = 5;

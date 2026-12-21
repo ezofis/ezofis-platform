@@ -464,7 +464,7 @@ export default function TableEntries({
         { key: 'settings', label: t`Settings` },
         { key: 'module', label: t`Tables` },
         importing ? { key: 'table', label: tableLabel } : { label: tableLabel },
-        ...(importing ? [{ label: t`Import rows` }] : []),
+        ...(importing ? [{ label: t`Import` }] : []),
       ],
       onNavigate: (key: string) => {
         if (key === 'table') {

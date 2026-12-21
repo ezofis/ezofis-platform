@@ -11106,7 +11106,7 @@
         "tags": [
           "DataTables"
         ],
-        "summary": "Imports rows from an uploaded Excel (.xlsx) or CSV file. Form fields: file, sheetName, mode, mapping (JSON array of { columnKey, sourceField }).",
+        "summary": "Imports rows from an uploaded Excel (.xlsx) or CSV file. Form fields: file, sheetName, mode, mapping (JSON array of { columnKey, sourceField }). In an .xlsx file, a sheet named like a line-item (TABLE) column supplies that column's rows: it has the table's Unique column(s) to link each line to its main row, and one column per inner column.",
         "parameters": [
           {
             "name": "id",
@@ -54349,6 +54349,13 @@
           },
           "moreRows": {
             "type": "boolean"
+          },
+          "sheets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
