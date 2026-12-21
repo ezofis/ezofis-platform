@@ -59669,6 +59669,12 @@
           "acknowledge_notice": {
             "type": "boolean",
             "nullable": true
+          },
+          "tenant_id": {
+            "type": "string",
+            "description": "The organization chosen on the page: the signed-in one (or empty) or its paired App or Sandbox.",
+            "format": "uuid",
+            "nullable": true
           }
         },
         "additionalProperties": false

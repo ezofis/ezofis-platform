@@ -42,6 +42,7 @@ export default function ConsentPage({
     queryFn: () => oauthApi.details(params),
   })
   const [scopeId, setScopeId] = useState('mcp-read')
+  const [tenantId, setTenantId] = useState<null | string>(null)
   const [acknowledged, setAcknowledged] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
@@ -54,9 +55,10 @@ export default function ConsentPage({
         await oauthApi.decide(params, {
           acknowledgeNotice: acknowledged,
           decision,
-          grantedScope: data?.scopes.includes(scopeId)
+          grantedScope: chosen?.scopes.includes(scopeId)
             ? scopeId
-            : data?.scopes[0],
+            : chosen?.scopes[0],
+          tenantId: chosen?.tenantId,
         }),
       )
     } catch (e) {
@@ -66,25 +68,41 @@ export default function ConsentPage({
   }
 
   const data = details.data
+  // The App or the Sandbox: chosen here, so nobody has to switch in EZOFIS first. The Sandbox comes first when usable.
+  const environments = data?.environments ?? []
+  const chosen =
+    environments.find((e) => e.tenantId === tenantId) ??
+    environments.find((e) => e.tenantId === data?.defaultTenantId) ??
+    environments[0]
+  const environmentName = (environment: string) =>
+    environment === 'sandbox' ? t`Sandbox` : t`App (Live)`
+  const environmentOptions = environments.map((e) => ({
+    id: e.tenantId,
+    name: environmentName(e.environment),
+  }))
+  const environmentOption = environmentOptions.find(
+    (o) => o.id === chosen?.tenantId,
+  )
   const scopes = [
     { id: 'mcp-read', name: t`Read only (recommended)` },
     { id: 'mcp', name: t`Read and write` },
-  ].filter((s) => data?.scopes.includes(s.id))
+  ].filter((s) => chosen?.scopes.includes(s.id))
   const scope = scopes.find((s) => s.id === scopeId) ?? scopes[0]
   const appName = data?.clientName ?? ''
   // A Sandbox and its App can share one name, so the organization is shown with its environment.
   const environmentLabel =
-    data?.environment === 'sandbox'
+    chosen?.environment === 'sandbox'
       ? t`Sandbox`
-      : data?.environment === 'live'
+      : chosen?.environment === 'live'
         ? t`Live`
         : ''
   const organization = environmentLabel
-    ? `${data?.organization ?? ''} (${environmentLabel})`
-    : (data?.organization ?? '')
+    ? `${chosen?.organization ?? ''} (${environmentLabel})`
+    : (chosen?.organization ?? '')
   const email = data?.email ?? ''
   const host = data?.redirectHost ?? ''
-  const toolsets = data?.toolsets.join(', ') ?? ''
+  const toolsets = chosen?.toolsets.join(', ') ?? ''
+  const live = environments.length > 1 && chosen?.environment === 'live'
 
   return (
     <main className='flex min-h-dvh items-center justify-center bg-surface p-4'>
@@ -101,7 +119,7 @@ export default function ConsentPage({
             {errorText(details.error) ||
               t`This app cannot be connected. Start again from the app.`}
           </p>
-        ) : !data ? (
+        ) : !data || !chosen ? (
           <Skeleton className='h-48' />
         ) : (
           <>
@@ -131,12 +149,31 @@ export default function ConsentPage({
                 </Trans>
               </p>
             )}
+            {environments.length > 1 && environmentOption ? (
+              <InputSegmentedControl
+                label={t`Connect to`}
+                options={environmentOptions}
+                value={environmentOption}
+                onChange={(o) => setTenantId(String(o.id))}
+              />
+            ) : null}
+            {live ? (
+              <p
+                className='text-13 text-orange-11'
+                data-testid='oauth-live-warning'
+              >
+                <Trans>
+                  Live: what this app changes goes into your live workspace.
+                  Choose Sandbox to try it safely first.
+                </Trans>
+              </p>
+            ) : null}
             <p className='text-12 text-gray-10'>
               <Trans>Toolsets your organization allows: {toolsets}</Trans>
             </p>
-            {data.blocked ? (
+            {chosen.blocked ? (
               <p className='text-13 text-red-11' role='alert'>
-                {data.blocked.message}
+                {chosen.blocked.message}
               </p>
             ) : scope ? (
               <>
@@ -173,8 +210,10 @@ export default function ConsentPage({
               />
               <Button
                 data-testid='oauth-approve'
-                disabled={pending || !acknowledged || !!data.blocked || !scope}
                 label={t`Connect`}
+                disabled={
+                  pending || !acknowledged || !!chosen.blocked || !scope
+                }
                 onClick={() => {
                   // The shown choice is what is granted.
                   if (scope) void decide('approve')

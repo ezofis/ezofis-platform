@@ -426,7 +426,7 @@ public class McpOAuthTests
         };
         if (keyRequest)
             http.Items[PlaygroundApiKeyMiddleware.PassItemKey] = new object();
-        var controller = new OAuthConsentController(w.Service, null!, new FixedTenant(sameTenant ? Tenant : Guid.NewGuid()), null!, new SandboxPlan())
+        var controller = new OAuthConsentController(w.Service, null!, new FixedTenant(sameTenant ? Tenant : Guid.NewGuid()), null!, new SandboxPlan(), new NoPair())
         {
             ControllerContext = new ControllerContext { HttpContext = http }
         };
@@ -453,7 +453,7 @@ public class McpOAuthTests
             User = new ClaimsPrincipal(new ClaimsIdentity(
                 [new Claim("email", "me@example.com"), new Claim("tid", Tenant.ToString())], "test", "name", "role"))
         };
-        var controller = new OAuthConsentController(w.Service, null!, new FixedTenant(Tenant), null!, new UnpaidLivePlan())
+        var controller = new OAuthConsentController(w.Service, null!, new FixedTenant(Tenant), null!, new UnpaidLivePlan(), new NoPair())
         {
             ControllerContext = new ControllerContext { HttpContext = http }
         };
@@ -573,7 +573,7 @@ public class McpOAuthTests
         }
 
         var controller = new OAuthConsentController(
-            w.Service, null!, new HttpTenantProvider(new HttpContextAccessor { HttpContext = http }), null!, new SandboxPlan())
+            w.Service, null!, new HttpTenantProvider(new HttpContextAccessor { HttpContext = http }), null!, new SandboxPlan(), new NoPair())
         {
             ControllerContext = new ControllerContext { HttpContext = http }
         };
@@ -586,6 +586,103 @@ public class McpOAuthTests
         }, default));
         Assert.Equal(Tenant, Assert.Single(w.Store.Codes).Value.Code.TenantId);
         Assert.IsType<OkObjectResult>(await controller.Connections(default));
+    }
+
+    // ---- choosing the App or the Sandbox on the consent page ----
+
+    private static readonly Guid PairedSandbox = Guid.Parse("55555555-5555-5555-5555-555555555555");
+
+    private sealed class NoPair : IOAuthEnvironments
+    {
+        public Task<OAuthEnvironment?> PairedAsync(Guid tenantId, string email, CancellationToken ct) =>
+            Task.FromResult<OAuthEnvironment?>(null);
+    }
+
+    private sealed class WithSandbox : IOAuthEnvironments
+    {
+        public Task<OAuthEnvironment?> PairedAsync(Guid tenantId, string email, CancellationToken ct) =>
+            Task.FromResult<OAuthEnvironment?>(tenantId == Tenant && email == "me@example.com"
+                ? new OAuthEnvironment(PairedSandbox, "Org - SB", "sandbox", "Host=localhost;Database=sandbox")
+                : null);
+    }
+
+    /// <summary>Keys allowed everywhere except in the given organization.</summary>
+    private sealed class BlockedIn(Guid blocked) : IPlaygroundPlanGate
+    {
+        public Task<PlaygroundKeyPlan> GetAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(PlaygroundPlanGate.Decide(tenantId == blocked ? "live" : "sandbox", "trial"));
+    }
+
+    private static async Task<(World World, IActionResult Result)> DecideWith(
+        Guid? chosen, IOAuthEnvironments environments, IPlaygroundPlanGate? plans = null)
+    {
+        var w = new World();
+        var request = await w.Request();
+        var controller = new OAuthConsentController(
+            w.Service, null!, new FixedTenant(Tenant), null!, plans ?? new SandboxPlan(), environments)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = SignedIn() } }
+        };
+        var result = await controller.Decide(new OAuthConsentRequest
+        {
+            ResponseType = request.ResponseType, ClientId = request.ClientId, RedirectUri = request.RedirectUri,
+            CodeChallenge = request.CodeChallenge, CodeChallengeMethod = request.CodeChallengeMethod,
+            Resource = request.Resource, State = request.State,
+            Decision = "approve", GrantedScope = "mcp", AcknowledgeNotice = true, TenantId = chosen
+        }, default);
+        return (w, result);
+    }
+
+    [Fact]
+    public async Task Choosing_the_paired_sandbox_connects_the_sandbox()
+    {
+        var (w, result) = await DecideWith(PairedSandbox, new WithSandbox());
+
+        Assert.IsType<OkObjectResult>(result);
+        Assert.Equal(PairedSandbox, Assert.Single(w.Store.Codes).Value.Code.TenantId);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("33333333-3333-3333-3333-333333333333")]
+    public async Task No_choice_or_the_own_organization_connects_the_signed_in_one(string? chosen)
+    {
+        var (w, result) = await DecideWith(chosen is null ? null : Guid.Parse(chosen), new WithSandbox());
+
+        Assert.IsType<OkObjectResult>(result);
+        Assert.Equal(Tenant, Assert.Single(w.Store.Codes).Value.Code.TenantId);
+    }
+
+    [Fact]
+    public async Task Another_organization_cannot_be_chosen()
+    {
+        var (w, result) = await DecideWith(OtherTenant, new WithSandbox());
+
+        Assert.Equal(403, Assert.IsType<ObjectResult>(result).StatusCode);
+        Assert.Empty(w.Store.Codes);
+    }
+
+    [Fact]
+    public async Task The_sandbox_cannot_be_chosen_when_the_person_is_not_in_it()
+    {
+        var (w, result) = await DecideWith(PairedSandbox, new NoPair());
+
+        Assert.Equal(403, Assert.IsType<ObjectResult>(result).StatusCode);
+        Assert.Empty(w.Store.Codes);
+    }
+
+    [Fact]
+    public async Task The_plan_of_the_chosen_organization_decides()
+    {
+        // The signed-in App may not make keys; its Sandbox may.
+        var (w, result) = await DecideWith(PairedSandbox, new WithSandbox(), new BlockedIn(Tenant));
+        Assert.IsType<OkObjectResult>(result);
+        Assert.Equal(PairedSandbox, Assert.Single(w.Store.Codes).Value.Code.TenantId);
+
+        // And the other way round.
+        (w, result) = await DecideWith(PairedSandbox, new WithSandbox(), new BlockedIn(PairedSandbox));
+        Assert.Equal(403, Assert.IsType<ObjectResult>(result).StatusCode);
+        Assert.Empty(w.Store.Codes);
     }
 
     // ---- test world ----

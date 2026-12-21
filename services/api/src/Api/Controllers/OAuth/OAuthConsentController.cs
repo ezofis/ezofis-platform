@@ -6,6 +6,7 @@ using SaaSApp.Api.Middleware;
 using SaaSApp.Api.Services.Mcp;
 using SaaSApp.Api.Services.OAuth;
 using SaaSApp.Api.Services.Playground;
+using SaaSApp.Catalog.Entities;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Playground.Infrastructure;
 using SaaSApp.Security;
@@ -16,7 +17,7 @@ namespace SaaSApp.Api.Controllers.OAuth;
 /// <summary>
 /// The browser side of OAuth (design 4.6): the consent page and "Connected apps". A signed-in person only: keys and OAuth
 /// tokens are blocked from <c>/api/oauth</c>, and portal or guest visitors are refused. The organization is the one the
-/// person is signed in to.
+/// person is signed in to, or its paired App or Sandbox when the person chooses that on the consent page.
 /// </summary>
 [ApiController]
 [Route("api/oauth")]
@@ -28,16 +29,18 @@ public sealed class OAuthConsentController : ControllerBase
     private readonly ITenantProvider _tenant;
     private readonly ITenantConnectionProvider _connection;
     private readonly IPlaygroundPlanGate _plans;
+    private readonly IOAuthEnvironments _environments;
 
     public OAuthConsentController(
         OAuthService oauth, McpSettingsService settings, ITenantProvider tenant, ITenantConnectionProvider connection,
-        IPlaygroundPlanGate plans)
+        IPlaygroundPlanGate plans, IOAuthEnvironments environments)
     {
         _oauth = oauth;
         _settings = settings;
         _tenant = tenant;
         _connection = connection;
         _plans = plans;
+        _environments = environments;
     }
 
     /// <summary>What the consent page shows. Changes nothing.</summary>
@@ -53,16 +56,14 @@ public sealed class OAuthConsentController : ControllerBase
         var connection = _connection.ConnectionString;
         if (string.IsNullOrWhiteSpace(connection))
             return Error(new OAuthError("invalid_request", "Organization database could not be resolved."));
-        var (settings, _) = await _settings.GetAsync(person.TenantId, connection, ct);
-        var organization = await _settings.OrganizationAsync(person.TenantId, ct);
-        // A connection the key rules would refuse on every call is refused here, where the person can read why.
-        var plan = await _plans.GetAsync(person.TenantId, ct);
-        // The lowest access decides whether the person may connect at all.
-        var problem = await _settings.CheckKeyCreationAsync(
-            person.TenantId, connection, person.Email, PlaygroundKeyScope.McpRead, null, ct);
-        var scopes = settings.ReadOnlyKeys
-            ? authorization.Scopes.Where(s => s == PlaygroundKeyScope.McpRead).ToList()
-            : authorization.Scopes;
+        var own = await OptionAsync(person.TenantId, connection, person.Email, authorization, ct);
+        // The paired App or Sandbox, so the person chooses here instead of switching in EZOFIS first.
+        var paired = await _environments.PairedAsync(person.TenantId, person.Email, ct) is { } p
+            ? await OptionAsync(p.TenantId, p.Connection, person.Email, authorization, ct)
+            : null;
+        ConsentOption[] options = paired is null ? [own] : [own, paired];
+        // Sandbox first when it can be used: it is the safe place to try an app.
+        var preferred = options.FirstOrDefault(o => o.Environment == TenantEnvironment.Sandbox && o.Blocked is null) ?? own;
         var uri = new Uri(authorization.RedirectUri);
 
         return Ok(new
@@ -70,16 +71,50 @@ public sealed class OAuthConsentController : ControllerBase
             client_name = authorization.Client.Name,
             redirect_host = uri.Authority,
             redirect_is_local = uri.IsLoopback,
-            organization = organization.Name,
+            // The signed-in organization, as before; environments has the choice.
+            organization = own.Organization,
             // "live" or "sandbox": a Sandbox and its App can share one name, so the page names the environment too.
-            environment = organization.Environment,
+            environment = own.Environment,
             email = person.Email,
-            scopes,
-            toolsets = settings.ToolsetsAllowed,
-            blocked = !plan.KeysAllowed
-                ? new { error = PlaygroundKeyPlan.BlockedCode, message = plan.Blocked! }
-                : problem is null ? null : new { error = problem.Error, message = problem.Message }
+            scopes = own.Scopes,
+            toolsets = own.Toolsets,
+            blocked = own.Blocked,
+            environments = options.Select(o => new
+            {
+                tenant_id = o.TenantId,
+                organization = o.Organization,
+                environment = o.Environment,
+                scopes = o.Scopes,
+                toolsets = o.Toolsets,
+                blocked = o.Blocked
+            }),
+            default_tenant_id = preferred.TenantId
         });
+    }
+
+    private sealed record ConsentOption(
+        Guid TenantId, string Organization, string Environment, IReadOnlyList<string> Scopes, IReadOnlyList<string> Toolsets,
+        ConsentBlock? Blocked);
+
+    private sealed record ConsentBlock(string Error, string Message);
+
+    /// <summary>What one organization allows this person and this app.</summary>
+    private async Task<ConsentOption> OptionAsync(
+        Guid tenantId, string connection, string email, OAuthAuthorization authorization, CancellationToken ct)
+    {
+        var (settings, _) = await _settings.GetAsync(tenantId, connection, ct);
+        var organization = await _settings.OrganizationAsync(tenantId, ct);
+        // A connection the key rules would refuse on every call is refused here, where the person can read why.
+        var plan = await _plans.GetAsync(tenantId, ct);
+        // The lowest access decides whether the person may connect at all.
+        var problem = await _settings.CheckKeyCreationAsync(tenantId, connection, email, PlaygroundKeyScope.McpRead, null, ct);
+        var scopes = settings.ReadOnlyKeys
+            ? authorization.Scopes.Where(s => s == PlaygroundKeyScope.McpRead).ToList()
+            : authorization.Scopes;
+        var blocked = !plan.KeysAllowed
+            ? new ConsentBlock(PlaygroundKeyPlan.BlockedCode, plan.Blocked!)
+            : problem is null ? null : new ConsentBlock(problem.Error, problem.Message);
+        return new ConsentOption(tenantId, organization.Name, organization.Environment, scopes, settings.ToolsetsAllowed, blocked);
     }
 
     /// <summary>The person's decision. Answers the address to send the browser back to.</summary>
@@ -93,12 +128,21 @@ public sealed class OAuthConsentController : ControllerBase
             return Error(checkedRequest.Error!);
         if (request.Decision != "approve")
             return Ok(new { redirect_url = _oauth.DenyRedirect(authorization) });
-        var plan = await _plans.GetAsync(person.TenantId, ct);
+        // The organization of the sign-in, or its paired App or Sandbox when the person chose it. Nothing else.
+        var tenantId = person.TenantId;
+        if (request.TenantId is { } chosen && chosen != person.TenantId)
+        {
+            if (await _environments.PairedAsync(person.TenantId, person.Email, ct) is not { } paired || paired.TenantId != chosen)
+                return Error(new OAuthError("invalid_request",
+                    "You can connect only to this organization or its App or Sandbox.", StatusCodes.Status403Forbidden));
+            tenantId = chosen;
+        }
+        var plan = await _plans.GetAsync(tenantId, ct);
         if (!plan.KeysAllowed)
             return Error(new OAuthError(PlaygroundKeyPlan.BlockedCode, plan.Blocked!, StatusCodes.Status403Forbidden));
 
         var approved = await _oauth.ApproveAsync(
-            authorization, person.TenantId, person.Email, request.GrantedScope ?? "", request.AcknowledgeNotice == true, ct);
+            authorization, tenantId, person.Email, request.GrantedScope ?? "", request.AcknowledgeNotice == true, ct);
         if (approved.Value is not { } redirect)
             return Error(approved.Error!);
         Response.Headers.CacheControl = "no-store";
@@ -185,6 +229,9 @@ public sealed class OAuthConsentRequest
 
     [JsonPropertyName("granted_scope")] public string? GrantedScope { get; set; }
     [JsonPropertyName("acknowledge_notice")] public bool? AcknowledgeNotice { get; set; }
+
+    /// <summary>The organization chosen on the page: the signed-in one (or empty) or its paired App or Sandbox.</summary>
+    [JsonPropertyName("tenant_id")] public Guid? TenantId { get; set; }
 
     public OAuthAuthorizeRequest ToAuthorize() =>
         new(ResponseType, ClientId, RedirectUri, CodeChallenge, CodeChallengeMethod, Scope, Resource, State);
