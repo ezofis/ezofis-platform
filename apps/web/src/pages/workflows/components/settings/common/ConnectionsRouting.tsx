@@ -165,10 +165,15 @@ export default function ConnectionsRouting(props: ConnectionsRoutingProps) {
   const activeTab = useContext(SectionTabsContext)
   if (activeTab === null) return <ConnectionsRoutingParts {...props} />
 
+  // A part the caller turned off (`parts`) stays off on its tab too.
+  const allowed = (key: keyof NonNullable<ConnectionsRoutingProps['parts']>) =>
+    props.parts?.[key] ?? true
   const shown = {
-    dataIntegration: isOnOpenTab(activeTab, ROUTING_TABS.data),
-    requestPage: isOnOpenTab(activeTab, ROUTING_TABS.page),
-    routing: isOnOpenTab(activeTab, ROUTING_TABS.routes),
+    dataIntegration:
+      allowed('dataIntegration') && isOnOpenTab(activeTab, ROUTING_TABS.data),
+    requestPage:
+      allowed('requestPage') && isOnOpenTab(activeTab, ROUTING_TABS.page),
+    routing: allowed('routing') && isOnOpenTab(activeTab, ROUTING_TABS.routes),
   }
   const parts =
     shown.dataIntegration || shown.requestPage || shown.routing ? shown : null
