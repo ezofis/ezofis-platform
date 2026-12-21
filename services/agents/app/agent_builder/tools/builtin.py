@@ -13,7 +13,7 @@ from app.agent_builder.contracts import ValidationIssue, rule_is_active
 from app.agent_builder.paging import fit_pages, page_ranges
 from app.agent_builder.tools import calculate as calc
 from app.agent_builder.tools.base import Tool, ToolContext, ToolError, ToolRegistry
-from app.agent_builder.validators.schema_info import drop_computed_values, from_tool_fields, strip_computed_schema
+from app.agent_builder.validators.schema_info import drop_computed_values, from_tool_fields, from_tool_source, strip_computed_schema
 
 MAX_DOC_CHARS = 20000
 MAX_NAMED_RANGES = 4  # a very long document is not offered whole in one go
@@ -70,7 +70,7 @@ async def submit_output(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
     issues = schema_issues(strip_computed_schema(ctx.output_schema), output)
     tool_fields = from_tool_fields(ctx.output_schema)
     if tool_fields:  # what the run's tools returned, for the computed fields and validators (never the model's to send)
-        output = {**output, **{name: list(ctx.tool_results.get(tool, [])) for name, tool in tool_fields.items()}}
+        output = {**output, **{name: _tool_calls(ctx, name, tool) for name, tool in tool_fields.items()}}
     warns: list[ValidationIssue] = []
     final = output
     fin = getattr(ctx.validator, "finalize", None)
@@ -99,6 +99,13 @@ async def submit_output(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
     ctx.accepted_output = final
     ctx.warnings = [{"rule": i.id, "level": "warn", "msg": i.message, "path": i.path} for i in warns]
     return {"accepted": True, "warnings": [i.to_dict() for i in warns]}
+
+
+def _tool_calls(ctx: ToolContext, field_name: str, tool: str) -> list[dict[str, Any]]:
+    """The calls of ``tool`` in this run for an output field; with ``from_source`` only those on that source."""
+    calls = ctx.tool_results.get(tool, [])
+    source = from_tool_source(ctx.output_schema, field_name)
+    return [c for c in calls if source is None or c["arguments"].get("source") == source]
 
 
 # ------------------------------------------------------------------- skills
@@ -384,6 +391,12 @@ ALL_TOOLS.extend(VARIANT_TOOLS)
 from app.agent_builder.tools.records import RECORD_TOOLS  # noqa: E402  (find_record: the tenant's own master forms, read only)
 
 ALL_TOOLS.extend(RECORD_TOOLS)
+from app.agent_builder.tools.add_record import ADD_RECORD_TOOLS  # noqa: E402  (add_record: a missing master entry, sandbox only)
+
+ALL_TOOLS.extend(ADD_RECORD_TOOLS)
+from app.agent_builder.tools.search_records import SEARCH_RECORD_TOOLS  # noqa: E402  (search_records: a master in a table, by words)
+
+ALL_TOOLS.extend(SEARCH_RECORD_TOOLS)
 from app.agent_builder.tools.data_tables import DATA_TABLE_TOOLS  # noqa: E402  (find_rows and change_rows: shared tables of Settings > Tables)
 
 ALL_TOOLS.extend(DATA_TABLE_TOOLS)

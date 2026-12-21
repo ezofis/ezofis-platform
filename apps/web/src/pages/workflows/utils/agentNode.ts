@@ -77,7 +77,7 @@ export interface AgentNodeSettings {
     steps?: Record<string, string>
   }
   pinnedVersion?: number
-  /** The agent's master name (e.g. `po_master`) -> the form this step uses instead of the agent's own. */
+  /** The agent's master name (e.g. `po_master`) -> the form id, or `table:<id>`, this step uses instead of the agent's own. */
   recordSources?: Record<string, string>
   runMode?: 'auto' | 'on_request'
   schemaVersion?: 1
@@ -152,14 +152,14 @@ export const cleanAgentNode = (node: AgentNodeSettings): AgentNodeSettings => {
   return out
 }
 
-/** Point one of the agent's masters at a form for this step, or back to the agent's own form (`null`). */
+/** Point one of the agent's masters at a form or a table (`table:<id>`) for this step, or back to the agent's own form (`null`). */
 export const setRecordSource = (
   node: AgentNodeSettings,
   name: string,
-  formId: string | null,
+  source: string | null,
 ): AgentNodeSettings => {
   const next = { ...(node.recordSources || {}) }
-  if (formId) next[name] = formId
+  if (source) next[name] = source
   else delete next[name]
   const out: AgentNodeSettings = { ...node, recordSources: next }
   if (!Object.keys(next).length) delete out.recordSources

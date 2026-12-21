@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text.Json;
 using Npgsql;
 using SaaSApp.Workflow.Application.Forms;
+using SaaSApp.Workflow.Application.Tables;
+using SaaSApp.Workflow.Infrastructure.Services.Tables;
 
 namespace SaaSApp.Workflow.Infrastructure.Services;
 
@@ -217,6 +219,10 @@ public sealed partial class FormService
 
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
+
+        // A field can read its values from a table of Settings > Tables instead of a master form.
+        if (SlaDataTable.TryParse(formId, out var tableId))
+            return (await TableAsMasterForm.LoadAsync(connection, tenantGuid, tableId, cancellationToken))?.Describe();
 
         if (!await TableExistsAsync(connection, "wForm", cancellationToken))
             return null;

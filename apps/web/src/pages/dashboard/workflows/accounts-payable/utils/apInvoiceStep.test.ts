@@ -4,8 +4,8 @@ import apSetupPayloads from '@/pages/dashboard/workflows/accounts-payable/consta
 import {
   AP_INVOICE_FIELD_PATHS,
   AP_INVOICE_STATUS_OPTIONS,
+  apInvoiceAgentSlug,
   formControlsOf,
-  hasApInvoiceAgent,
   toApInvoiceStep,
 } from './apInvoiceStep'
 
@@ -17,7 +17,7 @@ const listAgents = agentBuilderApi.listAgents as unknown as ReturnType<
   typeof vi.fn
 >
 
-const IDS = { formId: 'form-1', masterFormId: 'master-1' }
+const IDS = { formId: 'form-1', poMaster: 'master-1' }
 
 interface TestBlock {
   id: string
@@ -152,7 +152,7 @@ describe('the AP setup request form', () => {
   })
 })
 
-describe('hasApInvoiceAgent', () => {
+describe('apInvoiceAgentSlug', () => {
   afterEach(() => vi.clearAllMocks())
 
   const agent = (slug: string, currentVersion: null | number) => ({
@@ -160,18 +160,31 @@ describe('hasApInvoiceAgent', () => {
     slug,
   })
 
-  it('is true only when ap-invoice has a current (published) version', async () => {
+  it('finds ap-invoice only with a current (published) version', async () => {
     listAgents.mockResolvedValue([agent('ap-invoice', 3)])
-    expect(await hasApInvoiceAgent()).toBe(true)
+    expect(await apInvoiceAgentSlug()).toBe('ap-invoice')
     listAgents.mockResolvedValue([agent('ap-invoice', null)])
-    expect(await hasApInvoiceAgent()).toBe(false)
+    expect(await apInvoiceAgentSlug()).toBeNull()
     listAgents.mockResolvedValue([agent('ftl-quote', 1)])
-    expect(await hasApInvoiceAgent()).toBe(false)
+    expect(await apInvoiceAgentSlug()).toBeNull()
+  })
+
+  it('finds a copy of it, but prefers the released one', async () => {
+    listAgents.mockResolvedValue([
+      agent('ap-invoice-reader', 1),
+      agent('ap-invoice-2', 1),
+    ])
+    expect(await apInvoiceAgentSlug()).toBe('ap-invoice-2')
+    listAgents.mockResolvedValue([
+      agent('ap-invoice-2', 1),
+      agent('ap-invoice', 3),
+    ])
+    expect(await apInvoiceAgentSlug()).toBe('ap-invoice')
   })
 
   it('counts an error (Agent Builder off, no access) as no agent', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     listAgents.mockRejectedValue(new Error('403'))
-    expect(await hasApInvoiceAgent()).toBe(false)
+    expect(await apInvoiceAgentSlug()).toBeNull()
   })
 })

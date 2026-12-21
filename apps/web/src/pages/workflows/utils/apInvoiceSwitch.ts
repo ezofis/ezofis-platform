@@ -7,7 +7,7 @@ import { resolvePoSource } from './poSourceConfig'
  * Turning an old AP AGENT step on the canvas into an AP Invoice agent step (Agent Builder, `ap-invoice`), the same
  * change AP setup makes with `toApInvoiceStep` on a saved workflow: same node id, place, label, people and routes;
  * the old AP settings are dropped and the agent node is set with the invoice fields mapped by label, each route wired
- * to its outcome, the AP result written and the PO master form chosen.
+ * to its outcome, the AP result written and the PO master chosen (the table its PO master form was copied into).
  */
 
 /** Settings of the old AP step that mean nothing to an agent step. */
@@ -41,7 +41,7 @@ const outcomeOf = (action: string): null | string => {
   return null
 }
 
-/** Where the old step reads purchase orders: AP Invoice can only read them from a master form. */
+/** Where the old step reads purchase orders. Only a master form can be moved, not QuickBooks or SAP. */
 export const apPoSource = (data: Record<string, unknown>) => {
   const { formId, resource } = resolvePoSource(
     data,
@@ -65,20 +65,30 @@ export const apOutcomes = (outgoing: Edge[]) => {
 export const toApInvoiceNodeData = (
   data: Record<string, unknown>,
   {
+    agentSlug,
     formId,
     formPayload,
     outgoing,
-  }: { formId: number | string; formPayload: unknown; outgoing: Edge[] },
+    poMaster,
+  }: {
+    agentSlug?: string
+    formId: number | string
+    formPayload: unknown
+    outgoing: Edge[]
+    /** `table:<id>` the purchase orders were moved to. Empty: none yet. */
+    poMaster: string
+  },
 ) => {
   const next: Record<string, unknown> = { ...data }
   OLD_AP_KEYS.forEach((key) => delete next[key])
   return {
     ...next,
     agentNode: apInvoiceAgentNode({
+      agentSlug,
       formId,
       formPayload,
-      masterFormId: apPoSource(data).formId,
       outcomes: apOutcomes(outgoing),
+      poMaster,
     }),
     icon: 'lucide:bot',
     iconColor: '#7c3aed',

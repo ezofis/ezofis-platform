@@ -152,6 +152,11 @@ def from_tool_fields(schema: Any) -> dict[str, str]:
     return {n: s["from_tool"] for n, s in props.items() if isinstance(s, Mapping) and isinstance(s.get("from_tool"), str) and s["from_tool"]}
 
 
+def from_tool_source(schema: Any, name: str) -> str | None:
+    """``"from_source": "<records entry>"`` next to ``from_tool``: only the calls whose argument ``source`` is that entry are filled in."""
+    return schema["properties"][name].get("from_source")
+
+
 def _platform_only(name: str, spec: Any) -> bool:
     """A computed field the model has no part in. One whose expression reads ITSELF (``clip(note, 120)``: the model's text
     is the input) is model-supplied and then adjusted, so it stays in the schema and is not dropped."""

@@ -9,6 +9,9 @@ const APAgentNodeSettings = lazy<
 const FTPAgentNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
   () => import('./settings/FTPAgentNodeSettings'),
 )
+const PromptAgentNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
+  () => import('./settings/PromptAgentNodeSettings'),
+)
 const KYCAgentNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
   () => import('./settings/KYCAgentNodeSettings'),
 )
@@ -680,6 +683,34 @@ function PropertiesPanel({
         ]}
       >
         <FTPAgentNodeSettings node={node} />
+      </SectionTabsPanel>,
+    )
+  }
+
+  // Prompt agent: a coded agent, shown with the same tabs as an agent step.
+  if (toolType === NODE_TOOL_TYPE.PROMPT_AGENT) {
+    const promptStep = String(
+      (node.data as { promptAgent?: { step?: string } })?.promptAgent?.step ||
+        '',
+    )
+    return shellPanel(
+      <SectionTabsPanel
+        chrome={chrome}
+        node={node}
+        subtitle={t`Prompt agent · runs the saved prompt on the request file`}
+        agentTabs
+        extraIssues={
+          promptStep
+            ? []
+            : [{ message: t`choose the prompt step`, tab: 'Basic Setup' }]
+        }
+        sections={[
+          { group: 'setup', label: t`Setup`, title: 'Basic Setup' },
+          { group: 'agent', label: t`Prompt`, title: 'Prompt' },
+          { group: 'guardrails', label: t`Routes`, title: 'Outcome routes' },
+        ]}
+      >
+        <PromptAgentNodeSettings node={node} />
       </SectionTabsPanel>,
     )
   }

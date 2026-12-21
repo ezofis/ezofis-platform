@@ -8,4 +8,7 @@ public interface ICurrentUserProvider
 
     /// <summary>True when the caller is the platform's own AI service (token carries <c>svc=agents</c>).</summary>
     bool IsServiceAgent => false;
+
+    /// <summary>True when the caller is a tenant admin.</summary>
+    bool IsAdmin => false;
 }

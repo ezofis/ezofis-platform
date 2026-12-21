@@ -1,4 +1,7 @@
-"""``find_record``: read entries of the tenant's own master forms (a PO master, a vendor list, a goods-receipt list...).
+"""``find_record``: read entries of the tenant's own masters (a PO master, a vendor list, a goods-receipt list...).
+
+A master is a form, or a table of Settings > Tables when the workflow step chose one (``table_id``). The answer has the same shape for both,
+so an agent's instructions and checks do not depend on where the master is kept.
 
 Generic and read only. The agent's definition lists the forms it may read under ``records`` (a name the model uses, the form, optional
 ``key_fields`` to search on and ``fields`` to return); the model can name only those, never a form or a table of its own. A search is an
@@ -13,7 +16,9 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from app.agent_builder.store.data_tables_repo import DataTablesRepository
 from app.agent_builder.store.records_repo import (
+    MAX_GRID_ROWS,
     MAX_MATCH_FIELDS,
     MAX_RECORDS,
     RecordSourceError,
@@ -36,6 +41,80 @@ def _records_repo(ctx: ToolContext) -> RecordsRepository:
     return getattr(ctx.repo, "records_repository", None) or RecordsRepository(ctx.repo)
 
 
+def _search_refusal(name: str, key_fields: list[str]) -> ToolError:
+    return ToolError(f"source {name!r} may be searched only by: {key_fields}")
+
+
+async def _form_records(ctx: ToolContext, src: Any, match: dict[str, Any], limit: int) -> tuple[list[dict[str, Any]], bool]:
+    """Matching entries of a master form, and whether there are more."""
+    name = src.name
+    repo = _records_repo(ctx)
+    try:
+        master = await repo.resolve_form(form=src.form, form_id=src.form_id)
+    except RecordSourceError as exc:
+        raise ToolError(f"source {name!r}: {exc}") from None
+
+    key_fields = {norm(k) for k in src.key_fields}
+    pairs = []
+    for field_name, value in match.items():
+        f = master.field_for(field_name)
+        if f is None or f.column is None:
+            raise ToolError(f"source {name!r} has no field {field_name!r}; its fields are: {[x.label for x in master.fields][:40]}")
+        if key_fields and norm(f.label) not in key_fields and (f.column is None or norm(f.column) not in key_fields):
+            raise _search_refusal(name, src.key_fields)
+        pairs.append((f, str(value).strip()))
+
+    try:
+        rows = await repo.find(master, pairs, limit=limit)
+    except RecordSourceError as exc:
+        raise ToolError(f"source {name!r}: {exc}") from None
+
+    allowed = {norm(f) for f in src.fields} or None
+    return [record_view(master, r, allowed) for r in rows[:limit]], len(rows) > limit
+
+
+async def _table_records(ctx: ToolContext, src: Any, match: dict[str, Any], limit: int) -> tuple[list[dict[str, Any]], bool]:
+    """Matching rows of a table of Settings > Tables, in the shape of form entries, and whether there are more."""
+    name = src.name
+    repo = getattr(ctx.repo, "data_tables_repository", None) or DataTablesRepository(ctx.repo)
+    table = await repo.table(src.table_id)
+    if table is None:
+        raise ToolError(f"source {name!r}: the table no longer exists in Settings > Tables")
+
+    searchable = [c for c in table["columns"] if c["type"] != "TABLE"]
+    by_name = {norm(c["key"]): c for c in searchable}
+    by_name.update({norm(c["label"]): c for c in searchable})
+    key_fields = {norm(k) for k in src.key_fields}
+    pairs = []
+    for field_name, value in match.items():
+        column = by_name.get(norm(field_name))
+        if column is None:
+            raise ToolError(f"source {name!r} has no field {field_name!r}; its fields are: {[c['label'] for c in searchable][:40]}")
+        if key_fields and not key_fields & {norm(column["label"]), norm(column["key"])}:
+            raise _search_refusal(name, src.key_fields)
+        pairs.append((column["key"], str(value).strip()))
+
+    rows = await repo.find(table["id"], pairs, None, limit)
+    allowed = {norm(f) for f in src.fields} or None
+    columns = [c for c in table["columns"] if allowed is None or norm(c["label"]) in allowed]
+    return [_row_view(columns, row_id, data) for row_id, data in rows[:limit]], len(rows) > limit
+
+
+def _row_view(columns: list[dict[str, Any]], row_id: str, data: dict[str, Any]) -> dict[str, Any]:
+    """One row as ``{label: value}`` with its ``record_id``; empty values are left out and list columns become rows under their labels."""
+    out: dict[str, Any] = {"record_id": row_id}
+    for column in columns:
+        value = data.get(column["key"])
+        if value in (None, "", []):
+            continue
+        if isinstance(value, list):
+            labels = {c["key"]: c["label"] for c in column["columns"]}
+            value = [{labels.get(k, k): v for k, v in line.items() if v not in (None, "")} if isinstance(line, dict) else line
+                     for line in value[:MAX_GRID_ROWS]]
+        out[column["label"]] = value
+    return out
+
+
 async def find_record(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     sources = _sources(ctx)
     name = str(args.get("source") or "").strip()
@@ -54,30 +133,9 @@ async def find_record(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         if isinstance(value, (dict, list, bool)) or value is None or str(value).strip() == "":
             raise ToolError(f"match[{field_name!r}] must be a single text or number value")
 
-    repo = _records_repo(ctx)
-    try:
-        master = await repo.resolve_form(form=src.form, form_id=src.form_id)
-    except RecordSourceError as exc:
-        raise ToolError(f"source {name!r}: {exc}") from None
-
-    key_fields = {norm(k) for k in src.key_fields}
-    pairs = []
-    for field_name, value in match.items():
-        f = master.field_for(field_name)
-        if f is None or f.column is None:
-            raise ToolError(f"source {name!r} has no field {field_name!r}; its fields are: {[x.label for x in master.fields][:40]}")
-        if key_fields and norm(f.label) not in key_fields and (f.column is None or norm(f.column) not in key_fields):
-            raise ToolError(f"source {name!r} may be searched only by: {src.key_fields}")
-        pairs.append((f, str(value).strip()))
-
-    try:
-        rows = await repo.find(master, pairs, limit=limit)
-    except RecordSourceError as exc:
-        raise ToolError(f"source {name!r}: {exc}") from None
-
-    allowed = {norm(f) for f in src.fields} or None
-    records = [record_view(master, r, allowed) for r in rows[:limit]]
-    result: dict[str, Any] = {"source": name, "found": bool(records), "count": len(records), "more": len(rows) > limit, "records": records}
+    read = _table_records if src.table_id else _form_records
+    records, more = await read(ctx, src, match, limit)
+    result: dict[str, Any] = {"source": name, "found": bool(records), "count": len(records), "more": more, "records": records}
     while records and len(json.dumps(result, ensure_ascii=False, default=str)) > MAX_RESULT_CHARS:
         records.pop()
         result.update(records=records, count=len(records), truncated=True, more=True)
@@ -89,10 +147,10 @@ async def find_record(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
 PARAMETERS = {
     "type": "object",
     "properties": {
-        "source": {"type": "string", "description": "Name of one of this agent's master forms (see the definition's records)."},
+        "source": {"type": "string", "description": "Name of one of this agent's masters (see the definition's records)."},
         "match": {
             "type": "object",
-            "description": "One to three fields of that form and the value each must equal (trimmed, case ignored), e.g. {\"PO Number\": \"4500123\"}.",
+            "description": "One to three fields of that master and the value each must equal (trimmed, case ignored), e.g. {\"PO Number\": \"4500123\"}.",
             "minProperties": 1,
             "maxProperties": MAX_MATCH_FIELDS,
             "additionalProperties": {"anyOf": [{"type": "string"}, {"type": "number"}]},
@@ -106,8 +164,8 @@ PARAMETERS = {
 RECORD_TOOLS = [
     Tool(
         "find_record",
-        "Find entries in one of this agent's master forms (e.g. a PO master or a vendor list) by exact field values. Returns the entries "
-        "with the form's field labels (grid fields as rows), or found=false. Read only.",
+        "Find entries in one of this agent's masters (e.g. a PO master or a vendor list) by exact field values. Returns the entries "
+        "with the master's field labels (grid fields as rows), or found=false. Read only.",
         PARAMETERS,
         find_record,
         20,

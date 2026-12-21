@@ -15,6 +15,7 @@ import type {
 import type { Option } from '@/types/option'
 import connectorApi from '@/api/connector'
 import formApi from '@/api/form/form'
+import { listDataTables } from '@/api/v6/dataTables'
 import {
   getRepositoryItemFilterFields,
   getRepositorys,
@@ -43,6 +44,10 @@ import {
   FIELD_TYPE_LABELS,
   isConvertibleType,
 } from '@/pages/form-builder/helpers/fieldTypeConversion'
+import {
+  masterSourceOptions,
+  pickableSources,
+} from '@/pages/form-builder/helpers/masterSources'
 import { generateId, useFormStore } from '@/pages/form-builder/store/formStore'
 import { toGroupRefs } from '@/pages/requests/components/workflow-request/hooks/usePredefinedFieldOptions'
 import {
@@ -237,7 +242,7 @@ const QuestionSettings = ({
     },
   })
 
-  const { data: masterForms = [] } = useQuery({
+  const { data: masterFormList = [] } = useQuery({
     queryKey: ['masterForms'],
     queryFn: async () => {
       const payload = {
@@ -321,6 +326,16 @@ const QuestionSettings = ({
       return res.data
     },
   })
+
+  const { data: tables = [] } = useQuery({
+    queryFn: listDataTables,
+    queryKey: ['dataTables', 'masterSources'],
+  })
+  const masterSources = masterSourceOptions(masterFormList, tables, {
+    id: String(currentMasterFormId),
+    name: masterFormDetails?.name,
+  })
+  const masterForms = pickableSources(masterSources, currentMasterFormId)
 
   const masterColumns = getMasterFieldOptions(masterFormDetails)
 
@@ -851,7 +866,7 @@ const QuestionSettings = ({
     { id: 'USER_NAME', name: "Logged in user's first name" },
     { id: 'LOGIN_NAME', name: "Logged in user's name" },
     { id: 'CURRENT_YEAR', name: 'Current year' },
-    { id: 'MASTER', name: 'From a master form' },
+    { id: 'MASTER', name: 'From a table' },
     { id: 'ASSIGN_PARENT_FIELD', name: 'Copy from another field' },
     { id: 'REQUEST_NO', name: 'Use value from workflow Request No' },
   ]
@@ -871,7 +886,7 @@ const QuestionSettings = ({
   const isFillCustom = !hasFillSource || fillSourceType === 'CUSTOM'
 
   const fillSourceOptions = [
-    { id: 'MASTER', name: 'From a master form' },
+    { id: 'MASTER', name: 'From a table' },
     { id: 'ASSIGN_PARENT_FIELD', name: 'Copy from another field' },
     { id: 'CUSTOM', name: 'Custom' },
   ]
@@ -952,12 +967,12 @@ const QuestionSettings = ({
         />
       </div>
       <SettingRow
-        help='The master form this comes from. A master form holds reference data like vendors or customers.'
-        label='Master form'
+        help='The table (Settings > Tables) this comes from. It holds reference data like vendors or purchase orders.'
+        label='Table'
       >
         <InputSelect
           options={masterForms}
-          placeholder='Select a master form'
+          placeholder='Select a table'
           value={
             masterForms.find(
               (f: any) => String(f.id) === String(currentMasterFormId),
@@ -1260,7 +1275,7 @@ const QuestionSettings = ({
           </SettingRow>
           <TableColumnSettingsPanel
             column={activeTableColumn}
-            masterForms={masterForms}
+            masterForms={masterSources}
             formFields={allQuestions.filter(
               (q) =>
                 q.id !== activeQuestion.id &&
@@ -1998,12 +2013,12 @@ const QuestionSettings = ({
                     </label>
 
                     <SettingRow
-                      help='The master form to read from.'
-                      label='Master form'
+                      help='The table (Settings > Tables) to read from.'
+                      label='Table'
                     >
                       <InputSelect
                         options={masterForms}
-                        placeholder='Select a master form'
+                        placeholder='Select a table'
                         value={
                           masterForms.find(
                             (f: any) =>
@@ -4358,12 +4373,12 @@ const QuestionSettings = ({
                                 />
                               </SettingRow>
                               <SettingRow
-                                help='The master form this comes from. A master form holds reference data like vendors or customers.'
-                                label='Master form'
+                                help='The table (Settings > Tables) this comes from. It holds reference data like vendors or purchase orders.'
+                                label='Table'
                               >
                                 <InputSelect
                                   options={masterForms}
-                                  placeholder='Select a master form'
+                                  placeholder='Select a table'
                                   value={
                                     masterForms.find(
                                       (f: any) =>
@@ -6678,10 +6693,10 @@ const QuestionSettings = ({
                       required
                     >
                       <InputSelect
-                        options={masterForms}
+                        options={masterFormList}
                         placeholder='Select a master form'
                         value={
-                          masterForms.find(
+                          masterFormList.find(
                             (f: any) =>
                               String(f.id) ===
                               String(

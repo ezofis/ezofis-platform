@@ -70,6 +70,7 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<IWorkflowRowSubWorkflowService, WorkflowRowSubWorkflowService>();
         services.AddScoped<IMasterOpenRequestRefreshService, MasterOpenRequestRefreshService>();
         services.AddScoped<IFormService, FormService>();
+        services.AddScoped<SaaSApp.Workflow.Application.Tables.IFormTableAccess, Services.Tables.FormTableLinkStore>();
         services.AddScoped<IFormDesignStore, FormDesignStore>();
         services.AddScoped<IFormDesignService, FormDesignService>();
         services.AddScoped<IFormEntryService, FormEntryService>();
@@ -243,6 +244,13 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<IWorkflowFtpStepService, WorkflowFtpStepService>();
         services.AddScoped<IWorkflowFtpStepJobClient, WorkflowFtpStepJobClient>();
         services.AddScoped<RunWorkflowFtpStepJob>();
+        services.AddHttpClient(nameof(WorkflowPromptAgentStepService), client =>
+        {
+            client.Timeout = TimeSpan.FromMinutes(5);
+        });
+        services.AddScoped<IWorkflowPromptAgentStepService, WorkflowPromptAgentStepService>();
+        services.AddScoped<IWorkflowPromptAgentStepJobClient, WorkflowPromptAgentStepJobClient>();
+        services.AddScoped<RunWorkflowPromptAgentStepJob>();
         services.AddHttpClient(nameof(QuanticsFormSyncService), client =>
         {
             client.Timeout = Timeout.InfiniteTimeSpan;

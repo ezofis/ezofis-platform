@@ -28,6 +28,8 @@ BUILTIN_TOOLS = frozenset(
         "search_table",
         "derive_variant",
         "find_record",
+        "add_record",
+        "search_records",
         "find_rows",
         "change_rows",
         "search_tickets",
@@ -143,6 +145,23 @@ class DataTableLink(_Strict):
         return v
 
 
+class SandboxAdd(_Strict):
+    """In a sandbox workspace the agent may add an entry it did not find (``add_record``), when the workflow keeps the master in a table.
+    Other workspaces never offer it. ``key``: the names the key column may have, best first; ``auto_prefix``: a missing key value becomes
+    this prefix and the next number; ``instructions``: what the model is told, only in a run that has the tool."""
+
+    key: list[str] = Field(min_length=1, max_length=10)
+    auto_prefix: str = Field("", max_length=20)
+    instructions: str = Field("", max_length=4000)
+
+
+class TextSearch(_Strict):
+    """The master may also be searched by words (``search_records``), when the workflow keeps it in a table. ``instructions``: what the
+    model is told, only in a run that has the tool."""
+
+    instructions: str = Field("", max_length=4000)
+
+
 class RecordSource(_Strict):
     """A master form of this tenant that ``find_record`` may read (a PO master, a vendor list...). Read only.
 
@@ -152,15 +171,23 @@ class RecordSource(_Strict):
     ``optional: true``: a master each workflow may choose (node setting ``recordSources``, sent as ``overrides.record_sources``). It needs
     no ``form``; a run whose workflow chose none does not have it (``overrides.resolve_optional_records``), so the part of the agent's
     work that reads it is switched off. None (not false) when unset, so older definitions keep their content hash.
+
+    ``table_id``: a table of Settings > Tables read in place of a form. Normally set for one run by the workflow step
+    (``record_sources: {"po_master": "table:<id>"}``); ``find_record`` then answers in the same shape as for a form.
     """
 
     name: str = Field(min_length=1)  # what the model passes as ``source``
     description: str = ""
     form: Optional[str] = None
     form_id: Optional[str] = None
+    table_id: Optional[str] = None
     key_fields: list[str] = Field(default_factory=list)
     fields: list[str] = Field(default_factory=list)
     optional: Optional[bool] = None
+    sandbox_add: Optional[SandboxAdd] = None
+    text_search: Optional[TextSearch] = None
+    # Only with ``optional``: what the model is told in a run whose workflow chose this master (nothing in any other run).
+    instructions: Optional[str] = Field(None, max_length=6000)
 
     @field_validator("name")
     @classmethod
@@ -173,9 +200,15 @@ class RecordSource(_Strict):
     def _form(self) -> "RecordSource":
         self.form = (self.form or "").strip() or None
         self.form_id = (self.form_id or "").strip() or None
+        self.table_id = (self.table_id or "").strip() or None
         if self.optional is False:
             self.optional = None
-        if not self.form and not self.form_id and not self.optional:
+        self.instructions = (self.instructions or "").strip() or None
+        if self.instructions and not self.optional:
+            raise ValueError("'instructions' are for a master with 'optional: true'; put the others in the agent's instructions")
+        if self.table_id and (self.form or self.form_id):
+            raise ValueError("give either a master form ('form' or 'form_id') or a table ('table_id'), not both")
+        if not self.form and not self.form_id and not self.table_id and not self.optional:
             raise ValueError("give the master form as 'form' (its name) or 'form_id' (or mark it 'optional: true' to let each workflow choose it)")
         return self
 
@@ -488,6 +521,12 @@ class AgentDefinition(_Strict):
         props = (self.output.json_schema or {}).get("properties") if isinstance(self.output.json_schema, dict) else None
         for fname, fspec in (props or {}).items():  # output fields the platform fills from a tool's results
             ft = fspec.get("from_tool") if isinstance(fspec, dict) else None
+            source = fspec.get("from_source") if isinstance(fspec, dict) else None
+            if source is not None and (ft is None or source not in {r.name for r in (self.records or [])}):
+                problems.append(f"output field {fname!r}: from_source {source!r} needs from_tool and the name of an entry in 'records'")
+            if isinstance(fspec, dict) and "for_source" in fspec and (
+                    fspec["for_source"] not in {r.name for r in (self.records or [])} or not isinstance(fspec.get("otherwise"), str)):
+                problems.append(f"output field {fname!r}: for_source needs the name of an entry in 'records' and an 'otherwise' expression")
             if ft is None:
                 continue
             if not isinstance(ft, str) or ft == "submit_output" or (ft not in self.tools and ft not in {**formula, **http, **agents}):
@@ -508,6 +547,20 @@ class AgentDefinition(_Strict):
             problems.append("the 'find_record' tool needs at least one entry in 'records' (the master forms it may read)")
         if self.records and "find_record" not in self.tools:
             problems.append("'records' are read by the 'find_record' tool; add it to tools")
+        addable = any(r.sandbox_add for r in (self.records or []))
+        if "add_record" in self.tools and not addable:
+            problems.append("the 'add_record' tool needs a 'records' entry with 'sandbox_add' (the key column of the master it may add to)")
+        if addable and "add_record" not in self.tools:
+            problems.append("a 'records' entry with 'sandbox_add' is filled by the 'add_record' tool; add it to tools")
+        if "add_record" in self.required_tools:
+            problems.append("'add_record' is offered only in a sandbox, so it cannot be a required tool")
+        searchable = any(r.text_search for r in (self.records or []))
+        if "search_records" in self.tools and not searchable:
+            problems.append("the 'search_records' tool needs a 'records' entry with 'text_search' (the master it may search by words)")
+        if searchable and "search_records" not in self.tools:
+            problems.append("a 'records' entry with 'text_search' is searched by the 'search_records' tool; add it to tools")
+        if "search_records" in self.required_tools:
+            problems.append("'search_records' is offered only when the workflow keeps that master in a table, so it cannot be a required tool")
         if self.data_tables is not None and not self.data_tables:
             self.data_tables = None
         dupes("table name", [t.name for t in (self.data_tables or [])] + [r.name for r in self.resources])

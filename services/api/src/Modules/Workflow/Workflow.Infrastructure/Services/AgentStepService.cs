@@ -403,7 +403,7 @@ public sealed class AgentStepService : IAgentStepService
 
         // Table rows are saved only for a run that passed and routes as the agent decided.
         if (env.Status == AgentRunStatuses.Succeeded && !decision.ViaFailurePolicy)
-            comment += await ApplyTableChangesAsync(tenantId, env, cancellationToken);
+            comment += await ApplyTableChangesAsync(tenantId, ctx.Settings, env, cancellationToken);
 
         var moved = await _env.MoveAsync(
             new MoveToNextStepCommand(
@@ -433,13 +433,14 @@ public sealed class AgentStepService : IAgentStepService
     }
 
     /// <summary>Saves the rows the run asked to add or update; the returned lines go on the ticket's comment. Never stops the move.</summary>
-    private async Task<string> ApplyTableChangesAsync(Guid tenantId, AgentRunEnvelope env, CancellationToken cancellationToken)
+    private async Task<string> ApplyTableChangesAsync(Guid tenantId, AgentNodeSettings settings, AgentRunEnvelope env, CancellationToken cancellationToken)
     {
         if (_tables is null || env.TableChanges is not { Count: > 0 } changes)
             return string.Empty;
         try
         {
-            var results = await _tables.ApplyAgentChangesAsync(tenantId, env.Agent, env.RunId, changes, cancellationToken);
+            var mayAddTo = await SandboxMastersAsync(tenantId, settings, cancellationToken);
+            var results = await _tables.ApplyAgentChangesAsync(tenantId, env.Agent, env.RunId, changes, mayAddTo, cancellationToken);
             return string.Concat(results.Select(r => r.Applied
                 ? $"\nTable {r.TableName}: {(r.Action == "add" ? "added" : "updated")} {r.KeyValue}."
                 : $"\nTable {r.TableName}: {r.KeyValue} was not saved. {r.Reason}"));
@@ -449,6 +450,19 @@ public sealed class AgentStepService : IAgentStepService
             _logger.LogError(ex, "Agent run {RunId}: table changes could not be saved.", env.RunId);
             return "\nThe table changes could not be saved.";
         }
+    }
+
+    /// <summary>
+    /// In a sandbox, the tables this step reads as its masters: the agent may add an entry it did not find (a missing PO) without being allowed
+    /// as a writer. Nothing in any other workspace.
+    /// </summary>
+    private async Task<IReadOnlySet<Guid>?> SandboxMastersAsync(Guid tenantId, AgentNodeSettings settings, CancellationToken cancellationToken)
+    {
+        var masters = new HashSet<Guid>();
+        foreach (var source in settings.RecordSources?.Values ?? Enumerable.Empty<string>())
+            if (SlaDataTable.TryParse(source, out var tableId))
+                masters.Add(tableId);
+        return masters.Count > 0 && await _env.IsSandboxAsync(tenantId, cancellationToken) ? masters : null;
     }
 
     /// <summary>

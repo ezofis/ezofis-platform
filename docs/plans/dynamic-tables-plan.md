@@ -10,6 +10,37 @@ Status: plan agreed by Seth on 2026-12-10. Phase 1 is being built.
 | Lookup (belongs to one agent, versioned with it) | No | "Turn into a Dynamic table" |
 | Dynamic (new) | Yes, any number of agents | A table of Settings > Tables, which agents read and write |
 
+A master an agent looks up with `find_record` (the PO master and the vendor master of AP Invoice) can also be a table. It is chosen per
+workflow, under "Master data" in the agent step, and saved as `table:<id>` in `recordSources`. Master forms keep working.
+
+The AP setup creates the PO master as a table when the tenant has the AP Invoice agent (otherwise, or when an earlier setup left a PO
+Master form, it uses the form). A PO Excel file keeps its order lines on a second sheet; the web joins the sheets before the import
+(`poMasterTable.ts`). A push from Sandbox to App takes the table along without its rows.
+
+**Form fields.** A field can take its choices or value from a table: `masterFormId` holds `table:<id>` and `masterFormColumn` a column key.
+The form endpoints (`GET /api/form/{id}`, `entry/all`, `entry/by-column`) answer for a table as they do for a master form, so web, portal
+and mobile share one way to read both. They are read only, and leave out columns that hold a list of rows.
+Saving a form records the tables and columns it reads (`workflow.data_table_form_links`). Only someone who may view a table can link it;
+people without rights on it read only the columns that forms use. The links also drive "used by", the push from Sandbox, and the refresh
+of open requests when rows change.
+
+**Moving off the old AP Agent.** The old AP step has a "Move to AP Invoice agent" button. It copies the PO master form into a table
+(`poFormToTable.ts`), points the step at the table, and leaves the form as it is. All rows are copied or none. The agent step and the form
+builder offer only tables now; a master form that a step or field already uses stays listed there. AP setup always creates the AP Invoice
+step, and QuickBooks and SAP are no longer offered for purchase orders. Old steps keep running until the old agent is removed.
+
+**Missing POs in a sandbox.** In a sandbox, AP Invoice adds a PO it did not find to the step's PO table, from the invoice (`add_record`). The
+API saves the row after a run that passed, only in a sandbox and only in a table the step reads as a master. Other workspaces never get it.
+
+**GL coding.** An AP step may also choose a GL master (a chart of accounts in a table). AP Invoice then searches it by words
+(`search_records`) and gives every invoice line a GL account that is in the table. It does not change the decision.
+
+**3-way matching.** An AP step may also choose a goods receipt master. AP Invoice then compares what is billed with what was received for the
+PO. Billing more than was received, or no receipt, lowers Matched to Partially Matched.
+
+**Matter validation.** An AP step may also choose a matter master (a law firm's client cases). AP Invoice checks the matter number on the
+invoice. A matter that is not in the table, or is closed, lowers Matched to Partially Matched.
+
 ## What exists today
 
 - Settings > Tables (`workflow.data_tables`, `data_table_rows`, `data_table_access`; `DataTableService`) already has columns, per-user and per-role rights, and sync from file and business sources.

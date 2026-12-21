@@ -3,8 +3,10 @@
 # 4a: classify the document, read the invoice and its lines, and the AP-shaped `ap_result` the platform builds from the answer (the
 # object a node with apResult.enabled + path "ap_result" stores for the AP screens). 4b: the PO match (find_record on the PO master,
 # line pairing; the platform computes the scores and the decision). 4c: duplicates (search_tickets), the supplier check, back order,
-# payment terms and the due date, the full decision (the old agent's default checks; GL coding and 3-way matching were opt-in there
-# and wait for a GL / GRN master). 4f: the supplier check in the vendor master the workflow chooses (optional `vendor_master`).
+# payment terms and the due date, the full decision (the old agent's default checks). 4f: the supplier check in the vendor master the workflow chooses (optional `vendor_master`).
+# GL coding: an account per invoice line from the GL master the workflow chooses (optional `gl_master`).
+# 3-way matching: the invoice against what was received (optional `goods_receipt_master`).
+# Matter validation: the matter (client case) on the invoice against the firm's matter list (optional `matter_master`).
 agent: ap-invoice
 name: AP Invoice (generic)
 description: Reads an incoming accounts-payable document, decides whether it is an invoice, reads the invoice and its lines, and builds
@@ -14,7 +16,7 @@ model:
   source: tenant_default
   params:
     temperature: 0.0
-    max_tool_rounds: 8
+    max_tool_rounds: 10
     timeout_s: 300
     # Output cap per model call (reasoning tokens count against it). A long invoice with many lines is the largest answer.
     max_tokens: 16000
@@ -26,6 +28,10 @@ tools:
 - read_document
 - load_skill
 - find_record
+# Offered only in a sandbox whose workflow keeps the PO master in a table (see sandbox_add below); other runs do not have it.
+- add_record
+# Offered only when the workflow chose a GL master (see text_search below); other runs do not have it.
+- search_records
 - search_tickets
 - submit_output
 # The answer is refused until the earlier tickets were searched: a duplicate invoice must never be missed because the model skipped it.
@@ -38,12 +44,91 @@ records:
   description: The PO master. One entry per purchase order, with its supplier (a name, or a code and a name), the PO amount and the
     order lines. Search it by its PO number field.
   form: PO Master
+  # A new sandbox has no purchase orders: a missing PO is added to the workflow's table from the invoice, as the old AP agent did.
+  sandbox_add:
+    key: [PO Number, PO No, Purchase Order Number, Purchase Order No, Purchase Order]
+    auto_prefix: AUTO-
+    instructions: |-
+      A new sandbox has few purchase orders, so here a missing PO is added to the PO master from the invoice. This replaces the
+      "Not found, or no PO number" step of the skill `po-match`. Only for an invoice
+      (doc_type `invoice`), and only after find_record on `po_master` found nothing (an invoice without a PO number needs no search):
+      - Call add_record once, with source `po_master` and values under the master's own field names: the PO number, the supplier (its name in
+        a supplier name field), the PO amount (the invoice total; the amount before tax when the field is a gross amount), the currency, the
+        PO date (the invoice date, as YYYY-MM-DD) and the order lines (one row per invoice line). Take every value from the invoice and
+        leave out what it does not show. When you do not know the field names, use your best guess; the tool lists them if one is wrong.
+      - An invoice without a PO number: leave the PO number out. The tool answers with a generated number (`key_value`); use it as
+        `invoice.po_number` too.
+      - Then fill `po` as for a found PO: `found` true, the `record_id` and PO number the tool answered, and the values you added, and pair
+        the lines with it. Say in `reason` "PO <number> was not in the PO master and was added from this invoice (sandbox)."
+      - When add_record does not work, go on as for a PO that was not found.
 # The vendor master (optional): each workflow chooses its own in the AP step's "Master forms" (recordSources). A run whose workflow chose
 # none does not have it, and the supplier is then checked against the PO only (as before). Read only.
 - name: vendor_master
   description: The vendor master. One entry per supplier, with its name, vendor code, tax ID, address and sometimes a status. Search it
     by the vendor code field, the tax ID field or the name field.
   optional: true
+# The GL master (optional, in a table): the chart of accounts of the workflow. With one, every invoice line gets a GL account. The result is
+# for information: it does not change the decision or the score. Read only.
+- name: gl_master
+  description: The GL master (chart of accounts). One row per GL account, with its number, its name and, if useful, a category or a
+    description. Every invoice line then gets a GL account.
+  optional: true
+  text_search:
+    instructions: |-
+      ## GL coding (this workflow has a GL master)
+      Only for an invoice (doc_type `invoice`). Give every invoice line the GL account it should be booked to:
+      - Call search_records once with source `gl_master` and words for all the lines together: what was bought, its synonyms and the broader
+        kind of cost ("printer paper" -> paper, stationery, office, supplies; "freight" -> freight, shipping, delivery, transport), plus any GL
+        code printed on the invoice. Search again with other words only for lines that still have no fitting account, and only when the answer
+        said `complete` false.
+      - A GL code printed on the line or the invoice comes first, when the master has it. Otherwise choose the entry whose name, category or
+        description fits what was bought. Skip an entry the master marks as inactive, closed or blocked.
+      - Add one item to `gl_lines` for each line that has a fitting account: `line` (1-based number of the invoice line), `record_id`, `account`
+        (the account number or code) and `account_name`, both copied exactly from the entry, and `why` in a few words.
+      - No entry clearly fits: leave that line out. Never invent an account and never pick one only to fill the line; a person will choose it.
+      GL coding does not change the decision; do not mention it in `reason`.
+# The goods receipt master (optional): what was received for each PO. With one, the invoice is matched 3 ways (PO, receipt, invoice): billing
+# more than was received, or no receipt, lowers MATCHED to PARTIALLY_MATCHED. Read only.
+- name: goods_receipt_master
+  description: The goods receipt master. One row per receipt, with its receipt number, the PO number, the date and the received lines (item,
+    description, quantity). The invoice is then also compared with what was received.
+  optional: true
+  instructions: |-
+    ## Goods receipts (this workflow has a goods receipt master)
+    Only for an invoice (doc_type `invoice`). Fill `receipt_check`; the platform adds up the quantities and compares them. Do not compare them
+    yourself and do not write about receipts in `reason`.
+    - `not_goods`: the numbers (1-based) of the invoice lines that are not goods anyone receives: freight, delivery, services, labour, fees,
+      discounts, deposits, tax. A physical item is always goods, also when there is no receipt for it.
+    - When at least one line is goods and the invoice has a PO number, call find_record with source `goods_receipt_master`, match =
+      {<the field that holds the PO number>: <the PO number>} and limit 20. Use the PO number as stored in the PO master, else as printed on
+      the invoice. Never search by supplier or item: a receipt of another PO does not count.
+    - `receipts`: one item for EVERY entry found, with `record_id`, `receipt_number` and `receipt_date` as stored (empty when there is none),
+      and `lines`: every received line of the entry in stored order, with its `description` and `quantity`. Take the quantity received (or
+      accepted), not the quantity ordered, exactly as stored; 0 for a line without one. An entry that is itself one received item (no
+      list of lines) has one line.
+    - `invoice_line` of each received line: the number (1-based) of the invoice line that bills the same item (same item number, else the same or
+      clearly equivalent description); null when the invoice does not bill it. When several invoice lines bill the item, use the first.
+    - Nothing found: `receipts` is empty. When find_record answers with an error that you cannot correct (the table is gone), leave `receipts`
+      empty and, only then, add "Goods receipts could not be read." to `reason`.
+# The matter master (optional): a law firm's list of matters (client cases). With one, the matter number on the invoice is checked: a matter
+# that is not in the list, or is closed, lowers MATCHED to PARTIALLY_MATCHED. Read only.
+- name: matter_master
+  description: The matter master. One row per matter (client case), with its matter number, the client name and, if useful, a status. The
+    matter number on the invoice is then checked against it.
+  optional: true
+  instructions: |-
+    ## Matter check (this workflow has a matter master)
+    Only for an invoice (doc_type `invoice`). Fill `matter_check`; the platform works out the result. Do not write about the matter in `reason`.
+    - `matter_id`: the matter number exactly as printed (Matter No, Matter ID, Client-Matter, File No, Our File, Case No), without its label.
+      Empty when the invoice shows none: never use the invoice, PO or account number, and never guess it from a client name. When the
+      invoice names several matters, use the first.
+    - With a matter number, call find_record with source `matter_master` and match = {<the field that holds the matter number>: <the number as
+      printed>}. Not found and the number has an obvious prefix or spacing difference (M-1042 vs 1042): try once more with the other form.
+      Never search by client name.
+    - Found: `found` true, `record_id` from find_record, `matter_number` and `client_name` as stored (empty when there is none), `active` false when
+      its status says closed, inactive or on hold, true when open or active, null when there is no status.
+    - Not found, or no matter number: `found` false, `record_id`, `matter_number` and `client_name` empty, `active` null. When find_record answers
+      with an error that you cannot correct (the table is gone), do the same and, only then, add "Matters could not be read." to `reason`.
 # Earlier tickets of the workflow the run works on (no workflow named = this one), for the duplicate check. Read only; the current
 # ticket is never returned.
 tickets:

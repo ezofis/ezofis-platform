@@ -5,15 +5,18 @@ import { useEdges, useReactFlow } from '@xyflow/react'
 import { useState } from 'react'
 import { requestApi } from '@/api/requests/requests'
 import Button from '@/components/base/button/Button'
+import showToast from '@/components/base/toast/showToast'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
-import { hasApInvoiceAgent } from '@/pages/dashboard/workflows/accounts-payable/utils/apInvoiceStep'
+import { apInvoiceAgentSlug } from '@/pages/dashboard/workflows/accounts-payable/utils/apInvoiceStep'
 import useWorkflowStore from '../../stores/useWorkflowStore'
+import { sourceTableId, tableSource } from '../../utils/agentMasters'
 import { apPoSource, toApInvoiceNodeData } from '../../utils/apInvoiceSwitch'
+import { copyPoFormToTable, fieldsReading } from '../../utils/poFormToTable'
 
 /**
- * Top of the old AP Agent panel: offers to run the step with the AP Invoice agent from Agents instead of the old
- * built-in AP pipeline. Shown only when this organisation has the agent published. The step keeps its place, name,
- * people and routes; the change is saved with the workflow like any other edit.
+ * Top of the old AP Agent panel: moves the step to the AP Invoice agent from Agents, and its purchase orders from the PO
+ * master form into a table of Settings > Tables. Shown only when this organisation has the agent published. The step
+ * keeps its place, name, people and routes; the change is saved with the workflow like any other edit. The old form stays.
  */
 export default function ApInvoiceSwitchCard({ node }: { node: Node }) {
   const { t } = useLingui()
@@ -23,16 +26,17 @@ export default function ApInvoiceSwitchCard({ node }: { node: Node }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const available = useQuery({
-    queryFn: hasApInvoiceAgent,
-    queryKey: ['ap-invoice-agent', 'available'],
+    queryFn: apInvoiceAgentSlug,
+    queryKey: ['ap-invoice-agent', 'slug'],
     staleTime: 5 * 60 * 1000,
   })
-  if (!available.data) return null
+  const agentSlug = available.data
+  if (!agentSlug) return null
 
   const data = (node.data || {}) as Record<string, unknown>
-  const poFromForm = apPoSource(data).isForm
-  const blocked = !poFromForm
-    ? t`The AP Invoice agent reads purchase orders from a master form only. This step reads them from SAP or QuickBooks, so it stays on the built-in AP agent.`
+  const poSource = apPoSource(data)
+  const blocked = !poSource.isForm
+    ? t`This step reads purchase orders from SAP or QuickBooks, which the AP Invoice agent can't do. Set PO Source to Master Form first.`
     : !formId
       ? t`Choose the workflow's form in Workflow settings first, so the invoice fields can be filled in.`
       : ''
@@ -43,6 +47,12 @@ export default function ApInvoiceSwitchCard({ node }: { node: Node }) {
     setError('')
     try {
       const formPayload = await requestApi.getForm(formId)
+      const { formId: poForm } = poSource
+      const copy =
+        poForm && !sourceTableId(poForm)
+          ? await copyPoFormToTable(poForm)
+          : null
+      const poMaster = copy ? tableSource(copy.tableId) : poForm
       const outgoing = edges.filter((e) => e.source === node.id)
       setNodes((nodes) =>
         nodes.map((n) =>
@@ -51,15 +61,38 @@ export default function ApInvoiceSwitchCard({ node }: { node: Node }) {
                 ...n,
                 data: toApInvoiceNodeData(
                   (n.data || {}) as Record<string, unknown>,
-                  { formId, formPayload, outgoing },
+                  { agentSlug, formId, formPayload, outgoing, poMaster },
                 ),
               }
             : n,
         ),
       )
+      if (!copy) return
+      const { name, rows, skipped } = copy
+      const staying = fieldsReading(formPayload, poForm).join(', ')
+      showToast({
+        autoClose: 12_000,
+        message: [
+          copy.reused
+            ? t`This step now uses the table ${name} you already have (${rows} rows).`
+            : t`Copied ${rows} purchase orders into the table ${name}.`,
+          skipped ? t`${skipped} without a PO number were left out.` : '',
+          t`Save the workflow to finish.`,
+          staying
+            ? t`These form fields still read the old form: ${staying}. Change them in the form builder.`
+            : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+        variant: staying || skipped ? 'info' : 'success',
+      })
     } catch (e) {
       console.error(e)
-      setError(t`Couldn't load the workflow's form. Try again.`)
+      setError(
+        e instanceof Error && e.message
+          ? e.message
+          : t`Couldn't move this step. Try again.`,
+      )
       setBusy(false)
     }
   }
@@ -72,10 +105,10 @@ export default function ApInvoiceSwitchCard({ node }: { node: Node }) {
         </span>
         <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
           <span className='text-14 font-semibold text-wf-ink'>
-            {t`Run this step with the AP Invoice agent`}
+            {t`Move this step to the AP Invoice agent`}
           </span>
           <span className='text-12 text-wf-body'>
-            {t`The newer AP agent from Agents: its version, instructions, skills and a Test you can run. The step keeps its name, people and routes. Save the workflow to keep the change.`}
+            {t`The old AP agent will be removed soon. Moving copies your purchase orders into a table (Settings > Tables) and keeps the step's name, people and routes. The old PO form stays as it is. Save the workflow to finish.`}
           </span>
         </span>
       </div>
@@ -88,7 +121,7 @@ export default function ApInvoiceSwitchCard({ node }: { node: Node }) {
           loading={busy}
           onClick={switchStep}
         >
-          {t`Switch to AP Invoice agent`}
+          {t`Move to AP Invoice agent`}
         </Button>
       )}
       {error ? (

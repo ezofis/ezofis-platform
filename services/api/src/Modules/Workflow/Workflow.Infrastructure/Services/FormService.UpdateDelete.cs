@@ -2,7 +2,9 @@ using System.Text.Json;
 using Npgsql;
 using Microsoft.Extensions.Logging;
 using SaaSApp.Workflow.Application.Forms;
+using SaaSApp.Workflow.Application.Tables;
 using SaaSApp.Workflow.Application.Workflows;
+using SaaSApp.Workflow.Infrastructure.Services.Tables;
 
 namespace SaaSApp.Workflow.Infrastructure.Services;
 
@@ -48,6 +50,9 @@ public sealed partial class FormService
         if (await FormNameExistsForOtherFormAsync(connection, tenantGuid, name, storedId, cancellationToken))
             return new FormUpdateResult(FormUpdateStatus.NameConflict, storedId, "form already Exist");
 
+        var tableLinks = FormTableLinks.Read(JsonOf(formJson, rawJson));
+        await FormTableLinkStore.RequireViewAsync(connection, tenantGuid, _currentUserProvider, storedId, tableLinks, cancellationToken);
+
         var qrFields = general.QrFields is { Length: > 0 } ? string.Join(",", general.QrFields) : "";
         var uniqueColumns = general.UniqueColumns is { Length: > 0 } ? string.Join(",", general.UniqueColumns) : "";
         var superUser = JoinUserIds(general.SuperUser);
@@ -68,10 +73,8 @@ public sealed partial class FormService
             now,
             cancellationToken);
 
-        var jsonToStore = !string.IsNullOrWhiteSpace(rawJson)
-            ? rawJson
-            : JsonSerializer.Serialize(formJson, WorkflowJsonSerializerOptions.Storage);
-        await _formJsonStorage.SaveFormJsonAsync(storedId, jsonToStore, cancellationToken);
+        await _formJsonStorage.SaveFormJsonAsync(storedId, JsonOf(formJson, rawJson), cancellationToken);
+        await FormTableLinkStore.ReplaceAsync(connection, storedId, tableLinks, cancellationToken);
 
         var securityUserIds = CollectSecurityUserIds(modifiedBy, general.SuperUser, general.EntryUser, general.ViewUser);
         await RefreshFormSecurityAsync(connection, storedId, securityUserIds, modifiedBy, now, cancellationToken);

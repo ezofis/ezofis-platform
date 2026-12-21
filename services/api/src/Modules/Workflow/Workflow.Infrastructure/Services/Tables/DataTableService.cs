@@ -7,6 +7,7 @@ using NpgsqlTypes;
 using SaaSApp.Workflow.Application.Connectors;
 using SaaSApp.Workflow.Application.Contracts;
 using SaaSApp.Workflow.Application.Tables;
+using SaaSApp.Workflow.Application.Workflows.AgentUse;
 
 namespace SaaSApp.Workflow.Infrastructure.Services.Tables;
 
@@ -29,6 +30,8 @@ public sealed partial class DataTableService : IDataTableService
     private readonly DataTableJobRunner _jobs;
     private readonly SaaSApp.SharedKernel.Audit.IRequestVia? _via;
     private readonly SaaSApp.Workflow.Application.Contracts.IWorkflowSlaInsightService? _slaInsight;
+    private readonly IAgentUseWorkflowStore? _workflows;
+    private readonly IServiceProvider? _services;
 
     public DataTableService(
         ITenantContext tenantContext,
@@ -37,9 +40,13 @@ public sealed partial class DataTableService : IDataTableService
         IHttpClientFactory httpClientFactory,
         DataTableJobRunner jobs,
         SaaSApp.SharedKernel.Audit.IRequestVia? requestVia = null,
-        SaaSApp.Workflow.Application.Contracts.IWorkflowSlaInsightService? slaInsight = null)
+        SaaSApp.Workflow.Application.Contracts.IWorkflowSlaInsightService? slaInsight = null,
+        IAgentUseWorkflowStore? workflows = null,
+        IServiceProvider? services = null)
     {
+        _services = services;
         _slaInsight = slaInsight;
+        _workflows = workflows;
         _tenantContext = tenantContext;
         _connectors = connectors;
         _webhooks = webhooks;
@@ -410,6 +417,7 @@ public sealed partial class DataTableService : IDataTableService
 
         await TouchTableAsync(connection, id, caller.UserId, 1, cancellationToken, tx);
         await tx.CommitAsync(cancellationToken);
+        await RefreshOpenRequestsAsync(connection, id);
         return await SavedRowAsync(connection, rowId, data, caller.UserId, cancellationToken);
     }
 
@@ -461,6 +469,7 @@ public sealed partial class DataTableService : IDataTableService
         await LogChangeAsync(connection, tx, id, rowId, "update", caller.UserId, null, null, ViaText, oldJson, newJson, null, null, cancellationToken);
         await TouchTableAsync(connection, id, caller.UserId, 0, cancellationToken, tx);
         await tx.CommitAsync(cancellationToken);
+        await RefreshOpenRequestsAsync(connection, id);
         return await SavedRowAsync(connection, rowId, data, caller.UserId, cancellationToken);
     }
 
@@ -704,7 +713,7 @@ public sealed partial class DataTableService : IDataTableService
         return result;
     }
 
-    private static async Task<HashSet<Guid>> LoadUserGroupIdsAsync(
+    internal static async Task<HashSet<Guid>> LoadUserGroupIdsAsync(
         NpgsqlConnection connection, Guid userId, CancellationToken cancellationToken)
     {
         var ids = new HashSet<Guid>();
@@ -1115,7 +1124,7 @@ public sealed partial class DataTableService : IDataTableService
         }
     }
 
-    private static Dictionary<string, object?> ParseValues(string json)
+    internal static Dictionary<string, object?> ParseValues(string json)
     {
         var result = new Dictionary<string, object?>(StringComparer.Ordinal);
         using var doc = JsonDocument.Parse(json);

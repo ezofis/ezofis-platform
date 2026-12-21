@@ -100,6 +100,25 @@ public static class TenantEnvironment
 {
     public const string Sandbox = "sandbox";
     public const string Live = "live";
+
+    /// <summary>Added to a sandbox's <see cref="Tenant.Name"/> so it can be told apart from its App ("ezofis" / "ezofis-SB").</summary>
+    public const string SandboxNameSuffix = "-SB";
+
+    /// <summary>The sandbox name for an organization name: "ezofis" → "ezofis-SB" (never "ezofis-SB-SB").</summary>
+    public static string SandboxName(string name)
+    {
+        var app = AppName(name);
+        return app + SandboxNameSuffix;
+    }
+
+    /// <summary>The App name for a sandbox name: "ezofis-SB" → "ezofis". Other names come back trimmed.</summary>
+    public static string AppName(string name)
+    {
+        var n = (name ?? "").Trim();
+        return n.EndsWith(SandboxNameSuffix, StringComparison.OrdinalIgnoreCase)
+            ? n[..^SandboxNameSuffix.Length].TrimEnd()
+            : n;
+    }
 }
 
 /// <summary>Allowed values for <see cref="Tenant.SubscriptionStatus"/>.</summary>

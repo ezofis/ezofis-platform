@@ -16,6 +16,7 @@ import {
 } from '@/features/license/api'
 import ApplyLicenseKeyDialog from '@/features/license/ApplyLicenseKeyDialog'
 import useManageBilling from '@/features/license/useManageBilling'
+import { appTenantName } from '@/features/sandbox/tenantNames'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import useRequestDemoStore from '@/layouts/app/stores/useRequestDemoStore'
 import {
@@ -86,7 +87,10 @@ export default function LicenseSettings({ onBack }: { onBack?: () => void }) {
   const openUpgrade = useSandboxStore((s) => s.openUpgrade)
   // "Upgrade plan" on the plan card opens the plans page here; Back returns to this page.
   const [showPlans, setShowPlans] = useState(false)
-  const tenantName = useSandboxStore((s) => s.status?.tenantName)
+  // The plan belongs to the App, so a sandbox shows the App's name here ("ezofis", not "ezofis-SB").
+  const tenantName = useSandboxStore(
+    (s) => s.status?.tenantName && appTenantName(s.status.tenantName),
+  )
   const hasStatus = useSandboxStore((s) => Boolean(s.status))
   const loadStatus = useSandboxStore((s) => s.load)
   // The plan card shows the workspace name; load the status if the top bar has not yet.

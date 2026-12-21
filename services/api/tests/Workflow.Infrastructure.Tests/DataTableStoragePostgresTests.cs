@@ -373,6 +373,15 @@ public sealed class DataTableStoragePostgresTests(ITestOutputHelper output)
             Assert.False((await Apply("run1", Change("update", "a1", "9")))[0].Applied);
             Assert.Equal(["A1=5"], await Rows());
 
+            // A table the run may add to without being a writer (a sandbox step's master): rows are added, never changed.
+            var master = new HashSet<Guid> { table.Id };
+            Assert.False((await service.ApplyAgentChangesAsync(Tenant, "toy", "run0", [Change("add", "S1", "1")], new HashSet<Guid> { Guid.NewGuid() }))[0].Applied);
+            Assert.Equal([true, false], (await service.ApplyAgentChangesAsync(Tenant, "toy", "run1b", [Change("add", "S1", "1"), Change("update", "A1", "7")], master))
+                .Select(r => r.Applied));
+            Assert.Equal(["A1=5", "S1=1"], await Rows());
+            var added = (await service.ListRowsAsync(Tenant, User, table.Id, new DataTableRowQuery(1, 50, null, "__created", false)))!.Items[1];
+            await service.DeleteRowsAsync(Tenant, User, table.Id, [added.Id]);
+
             await service.SetAgentWriterAsync(Tenant, User, table.Id, "toy", true);
             Assert.Equal(["toy"], await service.ListAgentWritersAsync(Tenant, User, table.Id));
             var results = await Apply("run2", Change("update", "a1", "9"), Change("add", "B2", "3"), Change("add", "A1", "1"),
@@ -384,7 +393,7 @@ public sealed class DataTableStoragePostgresTests(ITestOutputHelper output)
             // The same run again saves nothing.
             Assert.Empty(await Apply("run2", Change("update", "a1", "100"), Change("add", "D4", "1")));
             Assert.Equal(["A1=9", "B2=3"], await Rows());
-            Assert.Equal(6L, await ScalarAsync<long>(conn, "SELECT COUNT(*) FROM workflow.data_table_agent_changes"));
+            Assert.Equal(9L, await ScalarAsync<long>(conn, "SELECT COUNT(*) FROM workflow.data_table_agent_changes"));
             Assert.Equal("5", await ScalarAsync<string>(conn,
                 "SELECT old_data ->> 'amount' FROM workflow.data_table_agent_changes WHERE run_id = 'run2' AND seq = 0"));
 
@@ -683,6 +692,108 @@ public sealed class DataTableStoragePostgresTests(ITestOutputHelper output)
         return file;
     }
 
+    /// <summary>The AP setup sends a PO file as a CSV whose order lines cell is a JSON list (poMasterTable.ts).</summary>
+    [Fact]
+    public async Task A_po_file_fills_the_order_lines_column()
+    {
+        if (string.IsNullOrWhiteSpace(Admin))
+            return;
+        var (conn, drop) = await ScratchAsync();
+        try
+        {
+            await ExecAsync(conn, "CREATE SCHEMA workflow;");
+            var service = Service(conn);
+            var table = await service.CreateAsync(Tenant, User, new DataTableUpsertDto(
+                "PO Master", null,
+                [
+                    new DataTableColumnDto("", "PO Number", "TEXT", true, null),
+                    new DataTableColumnDto("", "PO Line Item", "TABLE", false, null,
+                    [
+                        new DataTableColumnDto("", "Part Number", "TEXT", false, "Part Number"),
+                        new DataTableColumnDto("", "Quantity", "NUMBER", false, "Quantity"),
+                    ]),
+                ],
+                new DataTableSourceDto("MANUAL", null, null, null, null, 0), []));
+            var csv = "PO Number,PO Line Item\r\nPO-1001,\"[{\"\"Part Number\"\":\"\"BR-1, A\"\",\"\"Quantity\"\":\"\"8\"\"}]\"\r\nPO-1002,[]";
+            using var file = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(csv));
+            var result = await service.ImportFileAsync(Tenant, User, table.Id, file, "purchase-orders.csv", null,
+                table.Columns.Select(c => new DataTableFieldMapDto(c.Key, c.Label)).ToList(), "APPEND");
+
+            Assert.Equal(2, result!.Imported);
+            var (po, lines) = (table.Columns[0].Key, table.Columns[1]);
+            var line = $"data->'{lines.Key}'->0";
+            Assert.Equal(1L, await ScalarAsync<long>(conn, $"""
+                SELECT COUNT(*) FROM workflow.data_table_rows WHERE data->>'{po}' = 'PO-1001'
+                    AND {line}->>'{lines.Columns![0].Key}' = 'BR-1, A' AND ({line}->>'{lines.Columns[1].Key}')::numeric = 8
+                """));
+        }
+        finally
+        {
+            await drop();
+        }
+    }
+
+    [Fact]
+    public async Task A_pushed_workflow_takes_its_tables_along_without_rows()
+    {
+        if (string.IsNullOrWhiteSpace(Admin))
+            return;
+        var (sandbox, dropSandbox) = await ScratchAsync();
+        var (app, dropApp) = await ScratchAsync();
+        try
+        {
+            Guid po = Guid.NewGuid(), other = Guid.NewGuid(), deleted = Guid.NewGuid(), appTenant = Guid.NewGuid();
+            await ExecAsync(sandbox, "CREATE SCHEMA workflow;" + DataTableSchemaSql.Ensure);
+            await ExecAsync(sandbox, $$"""
+                INSERT INTO workflow.data_tables (id, tenant_id, name, columns_json, row_count, last_synced_at_utc, is_deleted) VALUES
+                    ('{{po}}', '{{Tenant}}', 'PO table', '[{"key":"n","label":"PO Number","type":"TEXT","required":true}]', 1, now(), false),
+                    ('{{other}}', '{{Tenant}}', 'Not used', '[]', 0, null, false),
+                    ('{{deleted}}', '{{Tenant}}', 'Deleted', '[]', 0, null, true);
+                INSERT INTO workflow.data_table_rows (id, table_id, data) VALUES (gen_random_uuid(), '{{po}}', '{"n":"PO-1001"}');
+                """);
+            string Rewrite(string json) => json.Replace(Tenant.ToString(), appTenant.ToString());
+            async Task<(int Created, List<string> Notes)> PushAsync()
+            {
+                var notes = new List<string>();
+                await using var src = new NpgsqlConnection(sandbox);
+                await using var dst = new NpgsqlConnection(app);
+                await src.OpenAsync();
+                await dst.OpenAsync();
+                return (await DataTableSetupCopy.CopyAsync(src, dst, [po, deleted], Rewrite, notes, default), notes);
+            }
+
+            await ExecAsync(app, "CREATE SCHEMA workflow;"); // an App that never used tables
+            var first = await PushAsync();
+            Assert.Equal(1, first.Created);
+            Assert.Contains("without rows", Assert.Single(first.Notes));
+            Assert.Equal(1L, await ScalarAsync<long>(app, $"""
+                SELECT COUNT(*) FROM workflow.data_tables WHERE id = '{po}' AND tenant_id = '{appTenant}' AND name = 'PO table'
+                    AND columns_json->0->>'label' = 'PO Number' AND row_count = 0 AND last_synced_at_utc IS NULL
+                """));
+            Assert.Equal(1L, await ScalarAsync<long>(app, "SELECT COUNT(*) FROM workflow.data_tables"));
+            Assert.Equal(0L, await ScalarAsync<long>(app, "SELECT COUNT(*) FROM workflow.data_table_rows"));
+
+            // The App's own rows and changes stay on the next push.
+            await ExecAsync(app, $$"""
+                INSERT INTO workflow.data_table_rows (id, table_id, data) VALUES (gen_random_uuid(), '{{po}}', '{"n":"PO-LIVE"}');
+                UPDATE workflow.data_tables SET name = 'Live POs', row_count = 1;
+                """);
+            var second = await PushAsync();
+            Assert.Equal(0, second.Created);
+            Assert.Empty(second.Notes);
+            Assert.Equal("Live POs", await ScalarAsync<string>(app, "SELECT name FROM workflow.data_tables"));
+            Assert.Equal("PO-LIVE", await ScalarAsync<string>(app, "SELECT data->>'n' FROM workflow.data_table_rows"));
+
+            await ExecAsync(app, "UPDATE workflow.data_tables SET is_deleted = true");
+            Assert.Contains("restore it", Assert.Single((await PushAsync()).Notes));
+        }
+        finally
+        {
+            await dropSandbox();
+            await dropApp();
+        }
+    }
+
     private static async Task<(string Conn, Func<Task> Drop)> ScratchAsync()
     {
         var name = "ab_tables_" + Guid.NewGuid().ToString("N")[..12];
@@ -690,7 +801,7 @@ public sealed class DataTableStoragePostgresTests(ITestOutputHelper output)
         var conn = new NpgsqlConnectionStringBuilder(Admin!) { Database = name }.ConnectionString;
         await ExecAsync(conn, """
             CREATE SCHEMA users;
-            CREATE TABLE users."Users" ("Id" uuid PRIMARY KEY, "DisplayName" text, "Email" text);
+            CREATE TABLE users."Users" ("Id" uuid PRIMARY KEY, "DisplayName" text, "FirstName" text, "LastName" text, "Email" text);
             CREATE TABLE users."Groups" ("Id" uuid PRIMARY KEY, "Name" text);
             CREATE TABLE users."UserGroups" ("UserId" uuid, "GroupId" uuid);
             """);

@@ -16,11 +16,13 @@ import ApColumnMapping from '@/pages/dashboard/workflows/accounts-payable/compon
 import requestStore from '@/pages/requests/stores/useRequestStore'
 import {
   apResultPoMasterFormId,
+  apResultPoTableId,
   isApResultAgentBlock,
 } from '@/pages/requests/utils/workflow.utils'
 import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
 import { downloadTemplate, PO_ACCEPT } from '../utils'
+import PoMasterInTable from './PoMasterInTable'
 import { findBestHeaderMatch } from './utils/headerSimilarity'
 import {
   detectGroupingColumn,
@@ -91,13 +93,15 @@ export default function PoSetupFlowPage({ formId, onClose }: Props) {
   const apAgentBlock = workflowBlocks?.find(
     (b: { type?: string }) => b.type === 'AP_AGENT',
   )
-  // An AP Invoice agent step keeps its PO master under "Master forms".
-  const agentPoMasterId =
-    apResultPoMasterFormId(workflowBlocks?.find(isApResultAgentBlock)) ||
-    undefined
-  const masterFormId =
-    formId ||
-    (apAgentBlock?.settings?.apAgent?.formId ?? agentPoMasterId ?? wFormId)
+  // An AP Invoice agent step keeps its PO master under "Master data".
+  const agentBlock = workflowBlocks?.find(isApResultAgentBlock)
+  const agentPoMasterId = apResultPoMasterFormId(agentBlock) || undefined
+  // This page imports into a form. With the PO master in a table there is none: never fall back to the invoice form.
+  const poTableId = formId ? null : apResultPoTableId(agentBlock)
+  const masterFormId = poTableId
+    ? undefined
+    : formId ||
+      (apAgentBlock?.settings?.apAgent?.formId ?? agentPoMasterId ?? wFormId)
 
   console.log('Workflow JSON:', rawWorkflowData?.workflowJson)
 
@@ -829,6 +833,9 @@ export default function PoSetupFlowPage({ formId, onClose }: Props) {
     }
     startPipeline(file)
   }
+
+  if (poTableId)
+    return <PoMasterInTable tableId={poTableId} onClose={onClose} />
 
   return (
     <div className='animate-in fade-in flex h-full w-full flex-1 flex-col overflow-hidden bg-surface-muted font-inter text-gray-13 duration-300'>

@@ -3,7 +3,12 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('@/api/axios', () => ({ axiosV6: {} }))
 
 import { normalizeMasters } from '@/api/v6/agentRecords'
-import { masterFormGuid, masterLabel } from './agentMasters'
+import {
+  masterFormGuid,
+  masterLabel,
+  sourceTableId,
+  tableSource,
+} from './agentMasters'
 import {
   type AgentNodeSettings,
   cleanAgentNode,
@@ -50,10 +55,18 @@ describe('master forms of an agent step', () => {
     ).toBeUndefined()
   })
 
+  it('tells a table from a master form', () => {
+    expect(sourceTableId(tableSource(FORM))).toBe(FORM)
+    expect(sourceTableId(FORM)).toBeNull()
+    expect(sourceTableId(undefined)).toBeNull()
+  })
+
   it('uses the form GUID and a readable label', () => {
     expect(masterFormGuid({ formId: FORM, id: 12, name: 'x' })).toBe(FORM)
     expect(masterFormGuid({ formId: 12, id: FORM, name: 'x' })).toBe(FORM)
     expect(masterFormGuid({ formId: 12, id: 13, name: 'x' })).toBeNull()
-    expect(masterLabel('po_master')).toBe('Po master')
+    expect(masterLabel('po_master')).toBe('PO master')
+    expect(masterLabel('gl_master')).toBe('GL master')
+    expect(masterLabel('vendor_master')).toBe('Vendor master')
   })
 })

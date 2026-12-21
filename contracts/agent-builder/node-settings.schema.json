@@ -270,11 +270,19 @@
       "description": "autoProceedAt >= reviewBelow is checked by the editor and the engine (JSON Schema cannot compare two values)."
     },
     "recordSources": {
-      "description": "Optional: the agent's master name (a records entry, e.g. po_master) -> the form id this node uses instead (sent as overrides.record_sources). Lets each workflow use its own master form with the same agent version. An optional master (records entry with optional: true, e.g. AP Invoice's vendor_master) is used only when named here.",
+      "description": "Optional: the agent's master name (a records entry, e.g. po_master) -> the form id, or table:<id> for a table of Settings > Tables, this node uses instead (sent as overrides.record_sources). Lets each workflow use its own master with the same agent version. An optional master (records entry with optional: true, e.g. AP Invoice's vendor_master) is used only when named here.",
       "type": "object",
       "additionalProperties": {
-        "type": "string",
-        "format": "uuid"
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uuid"
+          },
+          {
+            "type": "string",
+            "pattern": "^table:[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+          }
+        ]
       }
     },
     "validatorOverrides": {

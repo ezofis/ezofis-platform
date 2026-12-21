@@ -17,19 +17,25 @@ import { AnimateFadeIn } from '@/components/common/animations'
 import apSetupPayloads from '@/pages/dashboard/workflows/accounts-payable/constants/apSetupPayloads.json'
 import setupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import {
-  hasApInvoiceAgent,
-  toApInvoiceStep,
-} from '@/pages/dashboard/workflows/accounts-payable/utils/apInvoiceStep'
-import {
   applyEmailAgentSettings,
   mailProviderOf,
 } from '@/pages/dashboard/workflows/accounts-payable/utils/apEmailAgent'
+import {
+  apInvoiceAgentSlug,
+  toApInvoiceStep,
+} from '@/pages/dashboard/workflows/accounts-payable/utils/apInvoiceStep'
 import {
   findFormIdByName,
   findRepositoryIdByName,
   findWorkflowIdByName,
   formHasEntries,
 } from '@/pages/dashboard/workflows/accounts-payable/utils/findExistingSetupItems'
+import {
+  createPoMasterTable,
+  findTableByName,
+  importPoWorkbook,
+  poTableColumns,
+} from '@/pages/dashboard/workflows/accounts-payable/utils/poMasterTable'
 import {
   applyQuickBooksPoMaster,
   isQuickBooksErp,
@@ -39,6 +45,7 @@ import { resolvePredefinedFieldKey } from '@/pages/requests/components/request/c
 import { LINE_ITEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/lineItemSchema'
 import { SYSTEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/templateSchema'
 import requestStore from '@/pages/requests/stores/useRequestStore'
+import { tableSource } from '@/pages/workflows/utils/agentMasters'
 import {
   applyMailboxTicketDefaults,
   linkMailboxToMailWorkflows,
@@ -538,6 +545,21 @@ const StepFour = () => {
       : null
 
     try {
+      // The AP step runs the AP Invoice agent. Only a setup already connected to QuickBooks keeps the old AP AGENT
+      // (it reads purchase orders live). Checked first, so a tenant without the agent is left without half a setup.
+      const usesQuickBooks = isQuickBooksErp(erpSettings.system)
+      const agentSlug = usesQuickBooks ? null : await apInvoiceAgentSlug()
+      if (!usesQuickBooks && !agentSlug) {
+        watchFoxTab?.close()
+        showToast({
+          autoClose: 10_000,
+          message: t`The AP Invoice agent isn't available in this workspace yet, so nothing was created. Try again in a few minutes, or contact EZOFIS support.`,
+          variant: 'error',
+        })
+        setIsSaving(false)
+        return
+      }
+
       // 1.5 Inject any new custom fields mapped by the user
       const {
         folderPayload: folderPayloadWithCustomFields,
@@ -632,38 +654,24 @@ const StepFour = () => {
         return
       }
 
-      // 3. Create Master Form. Not with QuickBooks: its purchase orders live in QuickBooks, so there is no PO master form
-      // (the workflow points at the connector instead, see applyQuickBooksPoMaster).
-      const usesQuickBooks = isQuickBooksErp(erpSettings.system)
-      let masterFormId: string | number = usesQuickBooks
+      // 3. Create the PO master table. Not with QuickBooks: its purchase orders live in QuickBooks (the workflow points at
+      // the connector instead, see applyQuickBooksPoMaster). A PO master form left by an earlier setup stays in use, with
+      // the purchase orders it has.
+      const usesPoTable = !usesQuickBooks && !existingMasterFormId
+      const poMasterName = masterFormPayload.settings.general.name
+      const existingPoTable = usesPoTable
+        ? await findTableByName(poMasterName)
+        : undefined
+      const poTableId = usesPoTable
+        ? (existingPoTable?.id ??
+          (await createPoMasterTable(
+            poMasterName,
+            poTableColumns(masterFormPayload),
+          )))
+        : ''
+      const masterFormId: string | number = usesQuickBooks
         ? ''
         : existingMasterFormId
-      if (!usesQuickBooks && !masterFormId) {
-        const masterFormRes = await formApi.createForm(
-          JSON.stringify(masterFormPayload),
-        )
-        if (masterFormRes.error) {
-          showToast({
-            message: `Failed to create Master Form: ${masterFormRes.error}`,
-            variant: 'error',
-          })
-          setIsSaving(false)
-          return
-        }
-
-        masterFormId =
-          masterFormRes.data?.id ??
-          masterFormRes.data?.formId ??
-          masterFormRes.data
-      }
-      if (!usesQuickBooks && !masterFormId) {
-        showToast({
-          message: 'Master Form created but did not return a valid form ID.',
-          variant: 'error',
-        })
-        setIsSaving(false)
-        return
-      }
 
       // 3.5. Upload Master File (PO Master.xlsx or custom file). Skipped when the customer has no PO master file yet
       // (App only): they import it later from the PO master entries page, and no demo data goes into their App.
@@ -671,6 +679,7 @@ const StepFour = () => {
       const poMasterSkipped =
         usesQuickBooks ||
         (!!erpSettings.skipPoMaster && !erpSettings.templateUploaded) ||
+        !!existingPoTable?.rowCount ||
         (!!existingMasterFormId &&
           (await formHasEntries(String(existingMasterFormId))))
       if (!poMasterSkipped) {
@@ -703,15 +712,16 @@ const StepFour = () => {
             })
           }
 
-          const uploadPayload = {
-            file,
-            formId: masterFormId,
-            instanceId: '',
-            workflowId: '',
-          }
-
-          const uploadRes = await formApi.uploadMasterFile(uploadPayload)
-          if (uploadRes.error) {
+          if (usesPoTable) await importPoWorkbook(poTableId, file, 'APPEND')
+          const uploadRes = usesPoTable
+            ? null
+            : await formApi.uploadMasterFile({
+                file,
+                formId: masterFormId,
+                instanceId: '',
+                workflowId: '',
+              })
+          if (uploadRes?.error) {
             showToast({
               message: `Failed to upload PO Master file: ${uploadRes.error}`,
               variant: 'error',
@@ -747,16 +757,14 @@ const StepFour = () => {
         erpSettings,
         masterFormId,
       )
-      // The AP step uses the AP Invoice agent when the tenant has it published; QuickBooks keeps the old AP AGENT
-      // (AP Invoice reads purchase orders from a form only), and so does a tenant without the agent.
-      const workflowPayload =
-        !usesQuickBooks && (await hasApInvoiceAgent())
-          ? toApInvoiceStep(apAgentPayload, {
-              formId,
-              formPayload,
-              masterFormId,
-            })
-          : apAgentPayload
+      const workflowPayload = agentSlug
+        ? toApInvoiceStep(apAgentPayload, {
+            agentSlug,
+            formId,
+            formPayload,
+            poMaster: usesPoTable ? tableSource(poTableId) : masterFormId,
+          })
+        : apAgentPayload
       let createdWorkflowId: string | number = existingWorkflowId
       if (createdWorkflowId) {
         // A workflow left by an earlier run: give it this run's mail connection and ERP / PO source too.

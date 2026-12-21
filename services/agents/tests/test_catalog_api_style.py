@@ -16,8 +16,7 @@ from app.llm.model_presets import MODEL_PRESETS, resolve_preset_overrides, set_r
 
 # ---------------------------------------------------------------- migration file
 def test_migration_is_idempotent_statements_and_registered():
-    path = store_mod._MIGRATIONS[-1]
-    assert path.name == "0014_add_catalog_model_api_style.sql"
+    path = next(p for p in store_mod._MIGRATIONS if p.name == "0014_add_catalog_model_api_style.sql")
     stmts = store_mod._split_sql(path.read_text(encoding="utf-8"))
     joined = "\n".join(stmts)
     assert "ADD COLUMN IF NOT EXISTS api_style TEXT NOT NULL DEFAULT 'chat'" in joined

@@ -58,12 +58,15 @@ async def find_rows(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     return result
 
 
+CHANGE_TOOLS = ("change_rows", "add_record")  # tools whose answer lists the row changes under ``recorded``
+
+
 def proposed_changes(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The row changes a run asked for, from its trace. A later request for the same row replaces the earlier one."""
     found: dict[tuple[str, str], dict[str, Any]] = {}
     for step in steps:
         response = step.get("response") or {}
-        if step.get("kind") == "tool_call" and (step.get("request") or {}).get("name") == "change_rows" and response.get("ok"):
+        if step.get("kind") == "tool_call" and (step.get("request") or {}).get("name") in CHANGE_TOOLS and response.get("ok"):
             for change in response.get("recorded") or []:
                 found[(change["table_id"], norm(change["key_value"]))] = change
     return list(found.values())[:MAX_CHANGES]

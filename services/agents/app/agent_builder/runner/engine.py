@@ -22,7 +22,7 @@ import json
 import logging
 import time
 import uuid
-from typing import Any, Callable, Optional
+from typing import Any, Awaitable, Callable, Optional
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
@@ -32,7 +32,7 @@ from app.agent_builder.contracts import NullValidator, Validator, ValidatorFacto
 from app.agent_builder import chat
 from app.agent_builder.definition import AgentDefinition, definition_from_dict
 from app.agent_builder.display import INSIGHT_MAX, resolve_display
-from app.agent_builder.overrides import apply_overrides, resolve_optional_records
+from app.agent_builder.overrides import apply_overrides, may_add_records, resolve_optional_records, resolve_sandbox_records, resolve_text_search
 from app.agent_builder.runner.model import (
     ModelClient,
     ModelError,
@@ -141,7 +141,10 @@ class AgentRunner:
         secret_store: Any = None,
         policy_loader: Optional[Callable[[], Any]] = None,
         credit_charger: Optional[Callable[..., Any]] = None,
+        environment_lookup: Optional[Callable[[str], Awaitable[Optional[str]]]] = None,
     ):
+        # environment_lookup: tenant id -> "sandbox" or "live" (the catalog). None or unknown = not a sandbox.
+        self._environment_lookup = environment_lookup
         # credit_charger (app/agent_builder/credits.py): None = no credits (the default; api.build_runner passes one when
         # agent_builder_charge_credits is on).
         self._credit_charger = credit_charger
@@ -153,6 +156,15 @@ class AgentRunner:
         self._client_factory = client_factory
         self._validator_factory = validator_factory
         self._tool_timeout = tool_timeout_s
+
+    async def _is_sandbox(self) -> bool:
+        if self._environment_lookup is None:
+            return False
+        try:
+            return await self._environment_lookup(str(self.repo.tenant_id)) == "sandbox"
+        except Exception as exc:  # noqa: BLE001 - unknown means "not a sandbox": the run goes on without add_record
+            logger.warning("agent_builder_environment_unknown", extra={"error_type": type(exc).__name__})
+            return False
 
     # ------------------------------------------------------------ entry points
     async def run_agent(self, slug: str, inputs: dict[str, Any], **kw: Any) -> dict[str, Any]:
@@ -187,6 +199,8 @@ class AgentRunner:
         if overrides:  # per-node note / validator severity (already validated by the caller): an in-memory copy, the version is untouched
             definition = apply_overrides(definition, overrides)
         definition = resolve_optional_records(definition)  # an optional master the workflow did not choose is not offered
+        definition = resolve_text_search(definition)  # nor the word search of a master that is not in a table
+        definition = resolve_sandbox_records(definition, may_add_records(definition) and await self._is_sandbox())
         names, model_inputs = None, inputs
         if definition.kind == chat.KIND:  # the form decides the output; checks inform and never retry
             names = chat.model_names(chat.parse_form(inputs.get("form")))

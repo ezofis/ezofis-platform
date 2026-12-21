@@ -324,7 +324,7 @@ The text is read with `json.loads(..., strict=False)`, so a raw line break or ta
 
 A property marked `computed` in the output schema (any depth) is filled by the platform, so it is not shown to the model in the output contract, is not required, and is silently dropped if the model sends it anyway (trace step `request.event = "computed_fields_ignored"`, with the paths). Unknown fields still fail the schema check. The platform fills the computed fields before the validators run, so validators can read them. Exception: a computed field whose expression reads itself (`clip(note, 120)`) is model input that the platform adjusts, so it stays in the contract.
 
-A top-level property marked `"from_tool": "<tool>"` (one of the agent's tools, not `submit_output`, not also `computed`) is filled by the platform with that tool's successful calls in the run: a list of `{arguments, result}`, oldest first, the last 10 kept, `[]` when it was not called. Like a computed field it is not shown to the model and is replaced if the model sends it. It is filled before the computed fields and validators run, so they can rely on what a tool really returned (the AP Invoice duplicate check reads its `search_tickets` hits this way instead of trusting the model to copy them).
+A top-level property marked `"from_tool": "<tool>"` (one of the agent's tools, not `submit_output`, not also `computed`) is filled by the platform with that tool's successful calls in the run: a list of `{arguments, result}`, oldest first, the last 20 kept, `[]` when it was not called. Like a computed field it is not shown to the model and is replaced if the model sends it. It is filled before the computed fields and validators run, so they can rely on what a tool really returned (the AP Invoice duplicate check reads its `search_tickets` hits this way instead of trusting the model to copy them).
 
 ## `find_record` (entries of the tenant's own master forms, read only)
 
@@ -346,11 +346,35 @@ records:
   field outside `key_fields`, two forms with the same name, a missing form) goes back to the model as an error; the run continues.
 - `records` is checked when the definition loads: `find_record` needs at least one entry, and `records` need the tool. A definition
   without `records` keeps its content hash. Code: `tools/records.py`, `store/records_repo.py`. Tests: `test_find_record.py`.
-- Each workflow step may point a master at its own form (node setting `recordSources` -> `overrides.record_sources`). An entry with
+- Each workflow step may point a master at its own form, or at a table of Settings > Tables (`table:<id>`), with the node setting
+  `recordSources` -> `overrides.record_sources`. A table answers in the same shape as a form: `record_id` is the row's id, the fields are
+  the column labels, and a list column (order lines) comes back as rows. A list column cannot be searched. An entry with
   `optional: true` needs no `form`: it is a master each workflow may choose. A run whose step chose none does not have it
   (`overrides.resolve_optional_records`: the entry is removed, and with no entry left `find_record` too), and the instructions get a
   short "Optional master forms in this run" section that says which optional masters are available, so the agent skips the work that
   needs a missing one (AP Invoice's `vendor_master`). The draft section `records` reports `optional` so the designer can offer "none".
+
+An optional entry may have `instructions`: what the model is told, only in a run whose workflow chose that master (AP Invoice's
+`goods_receipt_master`). An output field with `from_tool: find_record` may add `from_source: <entry>`: it then gets only the calls on that
+master, and is null in a run that does not have it. A field the model answers only with a certain master may have `for_source: <entry>` and
+`otherwise: <CEL value>`: a run without that master does not ask the model for it, and the platform fills in the value.
+
+### `search_records` (a master by words)
+A `records` entry may have `text_search: {instructions: ...}`, together with the tool `search_records`. `find_record` needs an exact value;
+this one takes `words` (up to 40) and is meant for a list such as a chart of accounts. The tool and those instructions are there only when
+the run reads that master from a table of Settings > Tables (`overrides.resolve_text_search`). A table of up to 150 rows that fits in 12,000
+characters comes back whole (`complete: true`); from a longer one come the rows that hold at least one of the words, the rows with the most
+words first. Values are text. A deleted table is an answer with a `note`, not an error. An output field with `from_tool: search_records` is
+null in a run without the tool and `[]` when the tool was not called, so a check can require the search only where it is possible.
+Code: `tools/search_records.py`. Tests: `test_ap_gl_coding.py`.
+
+### `add_record` (a missing entry, sandbox only)
+A `records` entry may have `sandbox_add: {key: [PO Number, PO No], auto_prefix: AUTO-, instructions: ...}`, together with the tool
+`add_record`. The tool and those instructions are there only when the tenant's catalog `Environment` is `sandbox` and the step points that
+master at a table (`overrides.resolve_sandbox_records`); an unknown environment counts as not a sandbox. The tool saves nothing: it checks
+the values against the table's columns and records one `add` in `table_changes`, like `change_rows`. The API adds the row after a run that
+passed, and checks itself that the tenant is a sandbox and the table is a master of the step; no writer permission is needed for that.
+Try it and evaluation runs save nothing. Code: `tools/add_record.py`. Tests: `test_add_record.py`.
 
 ## `search_tickets` (earlier tickets of a workflow, read only)
 

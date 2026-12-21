@@ -65,7 +65,7 @@ public sealed partial class DataTableService
 
     public async Task<IReadOnlyList<DataTableAgentResult>> ApplyAgentChangesAsync(
         Guid tenantId, string agent, string runId, IReadOnlyList<DataTableAgentChange> changes,
-        CancellationToken cancellationToken = default)
+        IReadOnlySet<Guid>? mayAddTo = null, CancellationToken cancellationToken = default)
     {
         var results = new List<DataTableAgentResult>();
         if (changes.Count == 0)
@@ -73,6 +73,7 @@ public sealed partial class DataTableService
         await using var connection = await OpenAsync(cancellationToken);
         // The platform loads the table as itself: what the agent may do is decided by data_table_agent_writers.
         var platform = new DataTableCaller(Guid.Empty, true);
+        var changed = new HashSet<Guid>();
 
         for (var seq = 0; seq < changes.Count && seq < MaxAgentChanges; seq++)
         {
@@ -107,12 +108,17 @@ public sealed partial class DataTableService
                     continue;
             }
 
-            var outcome = await ApplyOneAsync(connection, tx, table, tableId, agent, change, cancellationToken);
+            var allowed = change.Action == "add" && mayAddTo?.Contains(tableId) == true;
+            var outcome = await ApplyOneAsync(connection, tx, table, tableId, agent, change, allowed, cancellationToken);
             await RecordAsync(connection, tx, tableId, agent, runId, seq, change, outcome, cancellationToken);
             await tx.CommitAsync(cancellationToken);
             results.Add(Result(change, table.Name, outcome.Reason));
+            if (outcome.Reason is null)
+                changed.Add(tableId);
         }
 
+        foreach (var tableId in changed)
+            await RefreshOpenRequestsAsync(connection, tableId);
         return results;
     }
 
@@ -120,11 +126,12 @@ public sealed partial class DataTableService
 
     private static async Task<AgentWrite> ApplyOneAsync(
         NpgsqlConnection connection, NpgsqlTransaction tx, DataTableDto table, Guid tableId, string agent,
-        DataTableAgentChange change, CancellationToken cancellationToken)
+        DataTableAgentChange change, bool allowed, CancellationToken cancellationToken)
     {
-        await using (var may = new NpgsqlCommand(
-            "SELECT 1 FROM workflow.data_table_agent_writers WHERE table_id = @TableId AND agent = @Agent;", connection, tx))
+        if (!allowed)
         {
+            await using var may = new NpgsqlCommand(
+                "SELECT 1 FROM workflow.data_table_agent_writers WHERE table_id = @TableId AND agent = @Agent;", connection, tx);
             may.Parameters.AddWithValue("@TableId", tableId);
             may.Parameters.AddWithValue("@Agent", agent);
             if (await may.ExecuteScalarAsync(cancellationToken) is null)

@@ -12,6 +12,10 @@ import InputSelectBase from '@/components/base/inputs/InputSelect'
 import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
 import SettingSwitchRow from '@/components/base/inputs/SettingSwitchRow'
+import {
+  masterFormsOnly,
+  pickableSources,
+} from '@/pages/form-builder/helpers/masterSources'
 import { FILL_SYNC_COLUMN_TYPES } from '@/pages/form-builder/helpers/tableColumnFillSync'
 import {
   extractFormFieldChoices,
@@ -523,10 +527,10 @@ const TableColumnSettingsPanel = ({
               </>
             ) : optionsSource === 'MASTER' ? (
               <>
-                <label className={settingLabelClass}>Master form</label>
+                <label className={settingLabelClass}>Table</label>
                 <InputSelect
-                  options={masterForms}
-                  placeholder='Select a master form'
+                  options={pickableSources(masterForms, masterFormId)}
+                  placeholder='Select a table'
                   value={
                     masterForms.find((f) => String(f.id) === masterFormId) ||
                     null
@@ -702,10 +706,10 @@ const TableColumnSettingsPanel = ({
           {isFillMaster && (
             <>
               <InputSelect
-                description='The master form this comes from. A master form holds reference data like vendors or customers.'
-                label='Master form'
-                options={masterForms}
-                placeholder='Select a master form'
+                description='The table (Settings > Tables) this comes from. It holds reference data like vendors or purchase orders.'
+                label='Table'
+                options={pickableSources(masterForms, masterFormId)}
+                placeholder='Select a table'
                 value={
                   masterForms.find((f) => String(f.id) === masterFormId) || null
                 }
@@ -891,7 +895,7 @@ const TableColumnSettingsPanel = ({
 
       <TableColumnAiSettings
         column={column}
-        masterForms={masterForms}
+        masterForms={masterFormsOnly(masterForms)}
         siblingColumns={siblingColumns}
         onUpdate={onUpdate}
       />

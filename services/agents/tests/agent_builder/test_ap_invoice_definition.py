@@ -27,19 +27,25 @@ from app.ap_skills.agent_validation_response import _field_score, build_aiagent_
 
 AGENT = "ap-invoice"
 DECISIONS = ["MATCHED", "PARTIALLY_MATCHED", "NOT_MATCHED", "DUPLICATE", "NON_INVOICE"]
-MODEL_KEYS = {"doc_type", "reason", "ai_insight", "confidence", "invoice", "po", "vendor_similarity", "terms", "duplicate", "vendor_check"}
+MODEL_KEYS = {"doc_type", "reason", "ai_insight", "confidence", "invoice", "po", "vendor_similarity", "terms", "duplicate", "vendor_check", "gl_lines",
+              "receipt_check", "matter_check"}
 COMPUTED_KEYS = {"decision", "ap_label", "ap_payment_terms", "ap_extracted", "ap_result", "ap_inv_amount", "ap_total_delta", "ap_total_score",
                  "ap_name_similarity", "ap_vendor_similarity", "ap_vendor_score", "ap_has_line_rows", "ap_line_average", "ap_score_raw", "ap_score", "po_decision", "ap_field_matching",
                  "ap_line_matching", "ap_po_row", "ap_terms_raw", "ap_date_order", "ap_due_from_terms", "ap_due_date", "ap_po_date", "ap_supplier_status",
                  "ap_vendor_master_status", "ap_supplier_validation", "ap_invoice_errors", "ap_missing_lines", "ap_back_order", "ap_checked_decision",
-                 "ap_duplicate_of"}
-TOOL_KEYS = {"searches"}  # filled by the platform from the run's search_tickets calls (``from_tool``)
+                 "ap_duplicate_of", "ap_gl_matching", "ap_receipt_calls", "ap_receipt_lines", "ap_receipt_rows", "ap_receipt_status",
+                 "ap_receipt_lowers", "ap_receipt_reason", "ap_receipt_matching", "ap_matter_status", "ap_matter_lowers", "ap_matter_reason", "ap_matter_validation"}
+TOOL_KEYS = {"searches", "gl_searches", "receipt_lookups", "matter_lookups"}  # filled by the platform from the run's tool calls (``from_tool``)
 VALIDATORS = {"A1-NON-INVOICE-NO-LINES", "A1-LINE-HAS-CONTENT", "A1-INVOICE-HAS-NUMBER-OR-TOTAL", "A1-NO-LABEL-IN-ADDRESS",
               "A1-NO-LABEL-IN-BUYER", "A1-VENDOR-ADDRESS-NOT-BILL-TO",
               "A2-NON-INVOICE-NO-PO", "A2-NO-PO-IS-EMPTY", "A2-PO-LOOKED-UP", "A2-FOUND-PO-HAS-NUMBER", "A2-PO-LINE-EXISTS", "A2-NO-PO-LINE-NO-SIMILARITY",
               "A3-DUPLICATE-NEEDS-INVOICE-NUMBER", "A3-DUPLICATE-ONE-KIND", "A3-TERMS-DAYS", "A3-INVOICE-DATE-ISO", "A3-INVOICE-DATE-ISO-HAS-SOURCE",
               "A4-NON-INVOICE-NOT-CHECKED", "A4-NOT-FOUND-IS-EMPTY", "A4-FOUND-HAS-RECORD", "A4-MISMATCH-VALUES-DIFFER",
-              "A4-MISMATCH-ONCE-PER-FIELD"}
+              "A4-MISMATCH-ONCE-PER-FIELD",
+              "A5-NO-GL-MASTER-IS-EMPTY", "A5-GL-SEARCHED", "A5-GL-LINE-ONCE", "A5-GL-FROM-MASTER",
+              "A6-NO-RECEIPT-MASTER-IS-EMPTY", "A6-RECEIPTS-LOOKED-UP", "A6-ALL-RECEIPTS-LISTED", "A6-RECEIPT-FROM-MASTER",
+              "A6-RECEIPT-LINES-COMPLETE", "A6-RECEIPT-LINE-EXISTS",
+              "A7-NO-MATTER-MASTER-IS-EMPTY", "A7-NOT-FOUND-IS-EMPTY", "A7-MATTER-LOOKED-UP", "A7-MATTER-FROM-MASTER", "A7-FOUND-MATTER-IS-USED"}
 
 
 def definition():
@@ -74,6 +80,10 @@ def vendor_found(**master) -> dict[str, Any]:
                        "active": True, **master}}
 
 
+def no_matter(printed: str = "") -> dict[str, Any]:
+    return {"matter_id": printed, "found": False, "record_id": "", "matter_number": "", "client_name": "", "active": None}
+
+
 def invoice_output() -> dict[str, Any]:
     """An invoice whose PO is in the master and agrees on everything: score 100, MATCHED."""
     return {
@@ -100,6 +110,9 @@ def invoice_output() -> dict[str, Any]:
         "terms": {"basis": "NET", "net_days": 30},
         "duplicate": {"duplicate_of": "", "possible_duplicate_of": ""},
         "vendor_check": not_checked(),
+        "gl_lines": [],
+        "receipt_check": {"receipts": [], "not_goods": []},
+        "matter_check": no_matter(),
     }
 
 
@@ -142,7 +155,8 @@ def test_definition_loads_as_a_directory():
 
     assert set(d.tools) <= IMPLEMENTED and {"read_document", "load_skill", "find_record", "submit_output"} <= set(d.tools)
     assert "search_tickets" in d.tools and [(t.name, t.workflow, t.workflow_id) for t in d.tickets] == [("this_workflow", None, None)]  # this workflow
-    assert [(r.name, r.form, r.optional) for r in d.records] == [("po_master", "PO Master", None), ("vendor_master", None, True)]
+    assert [(r.name, r.form, r.optional) for r in d.records] == [("po_master", "PO Master", None), ("vendor_master", None, True), ("gl_master", None, True), ("goods_receipt_master", None, True),
+                                                              ("matter_master", None, True)]
     assert not d.records[0].fields and not d.records[1].fields  # every field is read; the vendor master is chosen per workflow
     assert d.inputs.documents == ["documents"]
     assert d.output.routing.field == "decision" and d.output.routing.map == {k: k for k in DECISIONS}
@@ -180,6 +194,8 @@ def test_output_schema_model_part_and_computed_part():
 def test_output_fields_skill_lists_every_key_the_model_sends():
     d = definition()
     shape = next(s.body for s in d.skills if s.name == "output-fields")
+    # The answer of an optional master is described with that master, so only a run that has it reads about it.
+    shape += " ".join(r.instructions or (r.text_search.instructions if r.text_search else "") for r in d.records)
     assert all(f"`{k}`" in shape for k in MODEL_KEYS)
     line_keys = set(d.output.json_schema["properties"]["invoice"]["properties"]["lines"]["items"]["required"])
     assert all(f"`{k}`" in shape for k in line_keys)
@@ -190,8 +206,16 @@ def test_output_fields_skill_lists_every_key_the_model_sends():
 def test_prompt_is_bounded_and_text_is_synthetic():
     from app.agent_builder.runner.prompt import build_system_prompt
 
+    from app.agent_builder.overrides import apply_overrides, resolve_optional_records, resolve_text_search
+
     d = definition()
-    assert len(build_system_prompt(d, {}, {}, d.output.json_schema)) < 30_000
+    every_master = {r.name: "table:85dc9cd7-63ef-4d19-a23e-b13159c87534" for r in d.records if r.optional}
+    for sources, limit in (({}, 30_000), (every_master, 42_000)):
+        run = resolve_text_search(resolve_optional_records(apply_overrides(d, {"record_sources": sources})))
+        prompt = build_system_prompt(run, {}, {}, run.output.json_schema)
+        assert len(prompt) < limit
+        for answer in ("gl_lines", "receipt_check", "matter_check"):  # asked only of a run that has the master
+            assert (answer in prompt) is bool(sources)
     text = " ".join([d.instructions, *[s.body for s in d.skills]])
     assert "@" not in text  # no real addresses or mailboxes in the shipped text
 
@@ -435,9 +459,10 @@ async def old_response(out: dict[str, Any], done: dict[str, Any]) -> dict[str, A
 async def test_ap_result_has_the_old_agents_shape(make):
     out = make()
     done = await V.finalized(out)
-    new, old = done["ap_result"], await old_response(out, done)
+    new, old = dict(done["ap_result"]), await old_response(out, done)
     if new.get("po_row") is None:  # the old agent leaves the key out when there is no PO
         new = {k: v for k, v in new.items() if k != "po_row"}
+    assert new.pop("gl_matching") is None and new.pop("receipt_matching") is None  # this agent's own blocks; null without their masters
     assert set(new) == set(old), (set(new) ^ set(old))
     for key in ("decision", "reason", "ai_insight", "score", "invoice_errors", "back_order", "matter_validation", "supplier_validation", "payment_terms"):
         assert same_value(old[key], new[key]) if key == "score" else new[key] == old[key], (key, old[key], new[key])

@@ -65,7 +65,7 @@ class ToolContext:
         )
 
 
-TOOL_RESULTS_KEPT = 10
+TOOL_RESULTS_KEPT = 20
 
 
 def record_tool_result(ctx: "ToolContext", name: str, arguments: Any, content: Any) -> None:

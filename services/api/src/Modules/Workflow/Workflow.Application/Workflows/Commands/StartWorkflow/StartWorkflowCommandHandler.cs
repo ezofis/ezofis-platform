@@ -22,6 +22,7 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
     private readonly IFtlAgentJobClient _ftlAgentJobClient;
     private readonly IAgentJobClient? _agentJobClient;
     private readonly IWorkflowFtpStepJobClient? _ftpStepJobClient;
+    private readonly IWorkflowPromptAgentStepJobClient? _promptAgentJobClient;
     private readonly SaaSApp.SharedKernel.Billing.ICreditGate? _creditGate;
     private readonly IApAgentPythonPipelineService _apAgentPythonPipeline;
     private readonly IApAgentJobProgressService _apAgentJobProgress;
@@ -62,9 +63,11 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
         IWorkflowJsonStorageService? workflowJson = null,
         IWorkflowInstanceFormStore? instanceForms = null,
         IFormJsonStorageService? formJsons = null,
-        IWorkflowFtpStepJobClient? ftpStepJobClient = null)
+        IWorkflowFtpStepJobClient? ftpStepJobClient = null,
+        IWorkflowPromptAgentStepJobClient? promptAgentJobClient = null)
     {
         _ftpStepJobClient = ftpStepJobClient;
+        _promptAgentJobClient = promptAgentJobClient;
         _workflowJson = workflowJson;
         _instanceForms = instanceForms;
         _formJsons = formJsons;
@@ -453,6 +456,32 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
                     catch (Exception ex)
                     {
                         _logger.LogError(ex, "FTP step enqueue failed for first step of instance {InstanceId}.", instance.Id);
+                    }
+                }
+            }
+
+            // Prompt agent step right after the start (e.g. Gmail → Prompt agent): queue its run now, as move-next does.
+            if (_promptAgentJobClient != null && apAgentJobId == null && dedicatedApAgent == null)
+            {
+                var currentStepId = instance.StepInstances
+                    .FirstOrDefault(s => s.Id == instance.CurrentStepInstanceId)?.WorkflowStepId;
+                if (orderedSteps.FirstOrDefault(s => s.Id == currentStepId) is { } promptStep
+                    && WorkflowPromptAgentStep.IsPromptAgentStep(promptStep))
+                {
+                    var activityId = AgentStepDetector.ActivityIdOf(promptStep);
+                    try
+                    {
+                        var promptJobId = await _promptAgentJobClient.EnqueueAsync(
+                            new WorkflowPromptAgentStepJobArgs(
+                                tenantId, userId, request.WorkflowId, instance.Id, activityId, workflow.FormId),
+                            cancellationToken);
+                        _logger.LogInformation(
+                            "Enqueued Prompt agent job {JobId} for first step of instance {InstanceId} activity {ActivityId}.",
+                            promptJobId, instance.Id, activityId);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "Prompt agent enqueue failed for first step of instance {InstanceId}.", instance.Id);
                     }
                 }
             }

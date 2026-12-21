@@ -1,8 +1,8 @@
 """Per-node run overrides (contracts/agent-builder/agents-service-additions.md section 4, ``overrides``).
 
 ``{"node_note": "<=1000 chars appended to the instructions", "validator_severity": {"<id>": "error|warn"}, "ocr": "auto|off",
-"record_sources": {"<source name>": "<form id>"}}``.
-``record_sources`` points one of the definition's master forms (``records``) at another form of the tenant for this run, so each
+"record_sources": {"<source name>": "<form id>" or "table:<table id>"}}``.
+``record_sources`` points one of the definition's master forms (``records``) at another form of the tenant, or at a table of Settings > Tables, for this run, so each
 workflow node can use its own master (a PO master per workflow) with the same agent version. Only names the definition declares.
 ``ocr`` decides whether images and scanned PDF pages are read through the OCR service (default ``auto``). A severity may TIGHTEN a
 validator (warn -> error); loosening one that is ``error`` in the definition is refused unless the definition sets
@@ -18,6 +18,7 @@ from app.agent_builder.definition import AgentDefinition
 from app.agent_builder.docprep.ocr import OCR_MODES
 
 NOTE_MAX = 1000
+TABLE_PREFIX = "table:"  # the same reference workflows save for an SLA table (SlaDataTable in the API)
 
 
 def validate_overrides(definition: AgentDefinition, overrides: Optional[dict[str, Any]]) -> dict[str, Any]:
@@ -65,19 +66,34 @@ def validate_overrides(definition: AgentDefinition, overrides: Optional[dict[str
 
 
 def _record_sources(definition: AgentDefinition, sources: Any) -> dict[str, str]:
-    """Source name -> form id (canonical), for names the definition declares in ``records``."""
+    """Source name -> form id or ``table:<table id>`` (canonical), for names the definition declares in ``records``."""
     if not isinstance(sources, dict):
-        raise ValueError("overrides.record_sources must be an object of master name -> form id")
+        raise ValueError("overrides.record_sources must be an object of master name -> form id or table:<table id>")
     known = {r.name for r in (definition.records or [])}
     out: dict[str, str] = {}
-    for name, form_id in sources.items():
+    for name, source_id in sources.items():
         if name not in known:
             raise ValueError(f"overrides.record_sources names an unknown master {name!r}; this agent has: {sorted(known)}")
         try:
-            out[name] = str(uuid.UUID(str(form_id)))
+            out[name] = _source_ref(str(source_id))
         except ValueError:
-            raise ValueError(f"overrides.record_sources.{name} must be a form id") from None
+            raise ValueError(f"overrides.record_sources.{name} must be a form id or table:<table id>") from None
     return out
+
+
+def _source_ref(value: str) -> str:
+    text = value.strip()
+    if text.lower().startswith(TABLE_PREFIX):
+        return TABLE_PREFIX + str(uuid.UUID(text[len(TABLE_PREFIX):]))
+    return str(uuid.UUID(text))
+
+
+def _with_source(record: dict[str, Any], ref: str) -> dict[str, Any]:
+    """The ``records`` entry reading the chosen form or table instead of its own."""
+    kept = {k: v for k, v in record.items() if k not in ("form", "form_id", "table_id")}
+    if ref.startswith(TABLE_PREFIX):
+        return {**kept, "table_id": ref[len(TABLE_PREFIX):]}
+    return {**kept, "form_id": ref}
 
 
 def apply_overrides(definition: AgentDefinition, overrides: dict[str, Any]) -> AgentDefinition:
@@ -92,33 +108,108 @@ def apply_overrides(definition: AgentDefinition, overrides: dict[str, Any]) -> A
         data["validators"] = [{**v, "severity": sev.get(v["id"], v.get("severity", "error"))} for v in data.get("validators", [])]
     sources = overrides.get("record_sources") or {}
     if sources:
-        data["records"] = [{**{k: v for k, v in r.items() if k != "form"}, "form_id": sources[r["name"]]} if r.get("name") in sources else r
-                           for r in data.get("records", [])]
+        data["records"] = [_with_source(r, sources[r["name"]]) if r.get("name") in sources else r for r in data.get("records", [])]
     return AgentDefinition.model_validate(data)
 
 
 def resolve_optional_records(definition: AgentDefinition) -> AgentDefinition:
     """The definition a run uses for its ``optional`` master forms (``RecordSource.optional``). Applied after ``apply_overrides``.
 
-    An optional master with a form (the workflow chose one, or the definition names a default) is kept; one without a form is removed, so
+    An optional master with a form or a table (the workflow chose one, or the definition names a default) is kept; one without a form is removed, so
     ``find_record`` cannot read it. The instructions get one short section that tells the model which optional masters it has in this run
     and which it does not, so it skips the work that needs a missing one. An agent without optional masters is returned unchanged.
     """
     optional = [r for r in (definition.records or []) if r.optional]
     if not optional:
         return definition
-    present = [r for r in optional if r.form or r.form_id]
-    missing = [r for r in optional if not (r.form or r.form_id)]
+    present = [r for r in optional if r.form or r.form_id or r.table_id]
+    missing = [r for r in optional if r not in present]
     data = definition.to_dict()
     lines = ["## Optional master forms in this run"]
     lines += [f"- `{r.name}`: available (find_record source `{r.name}`)." for r in present]
     lines += [f"- `{r.name}`: not chosen for this workflow. Do not call find_record with it, and skip the work that needs it." for r in missing]
-    data["instructions"] = data["instructions"].rstrip() + "\n\n" + "\n".join(lines)
+    notes = [r.instructions for r in present if r.instructions]
+    data["instructions"] = "\n\n".join([data["instructions"].rstrip(), "\n".join(lines), *notes])
+    for r in data["records"]:
+        r.pop("instructions", None)
     if missing:
         names = {r.name for r in missing}
+        _without_calls(data, "from_source", names)
+        _without_answers(data, names)
         kept = [r for r in data.get("records", []) if r.get("name") not in names]
         data["records"] = kept or None
         if not kept:  # nothing left to read: find_record would only fail
             data["tools"] = [t for t in data.get("tools", []) if t != "find_record"]
             data["required_tools"] = [t for t in data.get("required_tools", []) if t != "find_record"]
+        if not any(r.get("sandbox_add") for r in kept):
+            data["tools"] = [t for t in data["tools"] if t != "add_record"]
+        if not any(r.get("text_search") for r in kept):
+            _without_search(data)
+    return AgentDefinition.model_validate(data)
+
+
+def _without_search(data: dict[str, Any]) -> None:
+    """Remove ``search_records`` from a definition. An output field it fills becomes null, so a check can tell "not available" (null) from
+    "not used" (an empty list)."""
+    data["tools"] = [t for t in data.get("tools", []) if t != "search_records"]
+    _without_calls(data, "from_tool", {"search_records"})
+
+
+def _without_calls(data: dict[str, Any], key: str, names: set[str]) -> None:
+    """Output fields filled from a tool (``from_tool``) or a master (``from_source``) that this run does not have become null."""
+    properties = ((data.get("output") or {}).get("json_schema") or {}).get("properties") or {}
+    for name, spec in properties.items():
+        if isinstance(spec, dict) and spec.get(key) in names:
+            properties[name] = {**{k: v for k, v in spec.items() if k not in ("from_tool", "from_source")}, "computed": "null"}
+
+
+def _without_answers(data: dict[str, Any], names: set[str]) -> None:
+    """Answer fields that belong to a master (``for_source``) this run does not have get the value in ``otherwise``: the model is not asked."""
+    schema = (data.get("output") or {}).get("json_schema") or {}
+    properties = schema.get("properties") or {}
+    for name, spec in properties.items():
+        if isinstance(spec, dict) and spec.get("for_source") in names:
+            properties[name] = {"type": spec["type"], "computed": spec["otherwise"], "description": spec.get("description", "")}
+            schema["required"] = [r for r in schema.get("required", []) if r != name]
+
+
+def resolve_text_search(definition: AgentDefinition) -> AgentDefinition:
+    """``search_records`` and the instructions of ``text_search`` stay only for a master this run reads from a table. Applied after
+    ``resolve_optional_records``."""
+    records = definition.records or []
+    if not any(r.text_search for r in records):
+        return definition
+    data = definition.to_dict()
+    searching = [r for r in records if r.text_search and r.table_id]
+    if not searching:
+        _without_search(data)
+    names = {r.name for r in searching}
+    _without_answers(data, {r.name for r in records if r.text_search} - names)
+    data["records"] = [r if r["name"] in names else {k: v for k, v in r.items() if k != "text_search"} for r in data["records"]]
+    notes = [r.text_search.instructions.strip() for r in searching if r.text_search.instructions.strip()]
+    if notes:
+        data["instructions"] = data["instructions"].rstrip() + "\n\n" + "\n\n".join(notes)
+    return AgentDefinition.model_validate(data)
+
+
+def may_add_records(definition: AgentDefinition) -> bool:
+    """A master with ``sandbox_add`` that this run reads from a table: only then does it matter whether the workspace is a sandbox."""
+    return any(r.sandbox_add and r.table_id for r in (definition.records or []))
+
+
+def resolve_sandbox_records(definition: AgentDefinition, sandbox: bool) -> AgentDefinition:
+    """``add_record`` and its instructions stay only in a sandbox run whose workflow keeps the master in a table. Every other run gets the
+    definition as if ``sandbox_add`` was not there."""
+    records = definition.records or []
+    if not any(r.sandbox_add for r in records):
+        return definition
+    data = definition.to_dict()
+    adding = [r for r in records if sandbox and r.sandbox_add and r.table_id]
+    if not adding:
+        data["tools"] = [t for t in data["tools"] if t != "add_record"]
+    names = {r.name for r in adding}
+    data["records"] = [r if r["name"] in names else {k: v for k, v in r.items() if k != "sandbox_add"} for r in data["records"]]
+    notes = [r.sandbox_add.instructions.strip() for r in adding if r.sandbox_add.instructions.strip()]
+    if notes:
+        data["instructions"] = data["instructions"].rstrip() + "\n\n## This workspace is a sandbox\n" + "\n\n".join(notes)
     return AgentDefinition.model_validate(data)

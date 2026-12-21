@@ -10,6 +10,7 @@ import {
   Layers,
   ListFilter,
   MessageCircle,
+  PackageCheck,
   PackageX,
   Paperclip,
   Store,
@@ -105,6 +106,16 @@ import {
   getPoMatchingTone,
   isNonInvoiceDecision,
 } from './completionCard'
+import GlLineAccounts from './components/gl-coding/GlLineAccounts'
+import { glLinesOf } from './components/gl-coding/glLines'
+import { matterTone } from './components/matter-check/matterTone'
+import useMatterLabel from './components/matter-check/useMatterLabel'
+import {
+  receiptMatchingOf,
+  receiptTone,
+} from './components/receipt-match/receiptMatching'
+import ReceiptMatchReport from './components/receipt-match/ReceiptMatchReport'
+import useReceiptLabels from './components/receipt-match/useReceiptLabels'
 import LineItemTable from './LineItemTable'
 
 // --- Helpers ---
@@ -664,7 +675,10 @@ const getGlValidationDisplay = (agentData: any) => {
   return {
     account,
     status: formatAgentStatusLabel(status),
-    statusType: getAgentStatusType(status, ['MATCHED', 'VERIFIED', 'VALID']),
+    // "Not matched" and "Partially matched" hold the word "matched" too.
+    statusType: /^(NOT|PARTIALLY)[_ ]MATCHED$/i.test(status)
+      ? ('warning' as const)
+      : getAgentStatusType(status, ['MATCHED', 'VERIFIED', 'VALID']),
   }
 }
 
@@ -992,7 +1006,7 @@ const getMatterValidationDisplay = (agentData: any) => {
 
   return {
     status: formatAgentStatusLabel(status),
-    statusType: getAgentStatusType(status, ['VALID', 'MATCHED', 'VERIFIED']),
+    statusType: matterTone(status),
     value,
   }
 }
@@ -2821,6 +2835,12 @@ const Overview = (props: any) => {
     () => hasGlValidationData(agentData),
     [agentData],
   )
+  const receiptMatching = useMemo(
+    () => receiptMatchingOf(agentData),
+    [agentData],
+  )
+  const { resultLabel: receiptLabel } = useReceiptLabels()
+  const matterLabel = useMatterLabel()
   const showBackOrder = useMemo(
     () => isFourthItem || hasBackOrderData(agentData),
     [agentData, isFourthItem],
@@ -2832,6 +2852,7 @@ const Overview = (props: any) => {
   const analysisCardCount =
     3 +
     (showGlValidation ? 1 : 0) +
+    (receiptMatching ? 1 : 0) +
     1 + // Either Back Order or Payment Terms is always shown
     (showMatterValidation ? 1 : 0)
 
@@ -4971,6 +4992,19 @@ const Overview = (props: any) => {
                         }
                       />
                     )}
+                    {receiptMatching && (
+                      <AnalysisCard
+                        align='right'
+                        icon={PackageCheck}
+                        isLoading={isCurrentlyProcessing}
+                        isSelected={activeDetailView === 'receipt_matching'}
+                        status={receiptLabel(receiptMatching.status)}
+                        statusType={receiptTone(receiptMatching.status)}
+                        title={t`Goods Receipt Matching`}
+                        value={receiptMatching.reason}
+                        onClick={() => setActiveDetailView('receipt_matching')}
+                      />
+                    )}
                     {showGlValidation && glValidationDisplay && (
                       <AnalysisCard
                         align='right'
@@ -5100,7 +5134,7 @@ const Overview = (props: any) => {
                         }
                         status={localizeRequestStatus(
                           i18n,
-                          matterValidationDisplay.status,
+                          matterLabel(agentData?.matter_validation?.status),
                         )}
                         onClick={() => setActiveDetailView('matter_validation')}
                       />
@@ -5974,6 +6008,18 @@ const Overview = (props: any) => {
                           </div>
                         </DetailReportView>
                       )}
+                      {activeDetailView === 'receipt_matching' &&
+                        receiptMatching && (
+                          <DetailReportView
+                            icon={PackageCheck}
+                            status={receiptLabel(receiptMatching.status)}
+                            statusType={receiptTone(receiptMatching.status)}
+                            title={t`Goods Receipt Matching`}
+                            onClose={() => setActiveDetailView(null)}
+                          >
+                            <ReceiptMatchReport matching={receiptMatching} />
+                          </DetailReportView>
+                        )}
                       {activeDetailView === 'gl_matching' && (
                         <DetailReportView
                           icon={ListFilter}
@@ -6017,20 +6063,26 @@ const Overview = (props: any) => {
                                 )}
                               </div>
                             </div>
-                            <div className='space-y-3'>
-                              <h4 className='text-xs font-semibold text-[var(--gray-12)]'>
-                                Allocation Rules
-                              </h4>
-                              <div className='space-y-2.5 rounded-xl border border-[var(--gray-2)] bg-[var(--gray-2)]/50 p-3.5 text-xs leading-relaxed'>
-                                <p className='text-[var(--gray-11)]'>
-                                  GL matching translates plain-text line-item
-                                  descriptions into numerical corporate
-                                  chart-of-account segments based on historical
-                                  vendor spend patterns and machine learning
-                                  classifications.
-                                </p>
+                            {glLinesOf(resolvedAgentData).length > 0 ? (
+                              <GlLineAccounts
+                                lines={glLinesOf(resolvedAgentData)}
+                              />
+                            ) : (
+                              <div className='space-y-3'>
+                                <h4 className='text-xs font-semibold text-[var(--gray-12)]'>
+                                  Allocation Rules
+                                </h4>
+                                <div className='space-y-2.5 rounded-xl border border-[var(--gray-2)] bg-[var(--gray-2)]/50 p-3.5 text-xs leading-relaxed'>
+                                  <p className='text-[var(--gray-11)]'>
+                                    GL matching translates plain-text line-item
+                                    descriptions into numerical corporate
+                                    chart-of-account segments based on
+                                    historical vendor spend patterns and machine
+                                    learning classifications.
+                                  </p>
+                                </div>
                               </div>
-                            </div>
+                            )}
                           </div>
                         </DetailReportView>
                       )}
@@ -6208,18 +6260,14 @@ const Overview = (props: any) => {
                           title={t`Legal Matter Association Check`}
                           status={localizeRequestStatus(
                             i18n,
-                            resolvedAgentData?.matter_validation?.status ||
-                              matterValidationDisplay?.status ||
-                              'NOT_PRESENT',
+                            matterLabel(
+                              resolvedAgentData?.matter_validation?.status ||
+                                'NOT_PRESENT',
+                            ),
                           )}
-                          statusType={
-                            resolvedAgentData?.matter_validation?.status ===
-                              'VALID' ||
-                            resolvedAgentData?.matter_validation?.status ===
-                              'MATCHED'
-                              ? 'success'
-                              : 'warning'
-                          }
+                          statusType={matterTone(
+                            resolvedAgentData?.matter_validation?.status,
+                          )}
                           onClose={() => setActiveDetailView(null)}
                         >
                           <div className='grid grid-cols-1 gap-4 md:grid-cols-2'>
@@ -6237,6 +6285,20 @@ const Overview = (props: any) => {
                                       ?.matter_id || 'Not Present'}
                                   </span>
                                 </div>
+                                {resolvedAgentData?.matter_validation
+                                  ?.client_name && (
+                                  <div className='flex justify-between border-b border-[var(--gray-2)] pb-2'>
+                                    <span className='font-medium text-[var(--gray-11)]'>
+                                      {t`Client`}
+                                    </span>
+                                    <span className='font-semibold text-[var(--gray-13)]'>
+                                      {
+                                        resolvedAgentData.matter_validation
+                                          .client_name
+                                      }
+                                    </span>
+                                  </div>
+                                )}
                                 <div className='flex justify-between border-b border-[var(--gray-2)] pb-2'>
                                   <span className='font-medium text-[var(--gray-11)]'>
                                     {t`Needs Manual Entry`}

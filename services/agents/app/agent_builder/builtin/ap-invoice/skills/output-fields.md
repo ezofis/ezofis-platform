@@ -2,7 +2,7 @@
 mode: always
 description: "What goes in each field of the answer."
 ---
-- Your answer has exactly these top-level keys: `doc_type`, `reason`, `ai_insight`, `confidence`, `invoice`, `po`, `vendor_similarity`, `terms`, `duplicate`, `vendor_check`. Do not send `decision`, `ap_result`, the scores or any other field the platform computes: the platform sets the decision from your answer.
+- Your answer has exactly these top-level keys: `doc_type`, `reason`, `ai_insight`, `confidence`, `invoice`, `po`, `vendor_similarity`, `terms`, `duplicate`, `vendor_check`, and those that a section about an optional master asks for. Do not send `decision`, `ap_result`, the scores or any other field the platform computes: the platform sets the decision from your answer.
 - `doc_type`: `invoice` or `other`.
 - `po` and `vendor_similarity`: see the skill `po-match`. For a non-invoice, `po.found` is false and `vendor_similarity` 0.
 - `vendor_check`: see the skill `vendor-check`; for a non-invoice, or without a vendor master in this run, `checked` and `found` are false and the master part is empty.

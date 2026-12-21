@@ -1,13 +1,16 @@
 import { axiosV6 } from '@/api/axios'
 import { getV6ApiErrorMessage } from '@/api/v6/auth'
 
+/** What a push can include: a table (Settings > Tables) goes along with the workflow that reads it, never by itself. */
+export type PushItemKind = 'table' | PushKind
+
 export type PushKind = 'folder' | 'form' | 'workflow'
 
 export type PushPreviewItem = {
   id: string
   isMain: boolean
   isNew: boolean
-  kind: PushKind
+  kind: PushItemKind
   name: string
 }
 

@@ -3,14 +3,15 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
-import type { PushKind, PushPreviewItem } from './api'
+import type { PushItemKind, PushPreviewItem } from './api'
 import { getPushPreview, pushToApp } from './api'
 import useSandboxStore from './useSandboxStore'
 import './sandbox.css'
 
-const KIND_ICON: Record<PushKind, string> = {
+const KIND_ICON: Record<PushItemKind, string> = {
   folder: 'lucide:folder',
   form: 'lucide:file-text',
+  table: 'lucide:table-2',
   workflow: 'lucide:workflow',
 }
 
@@ -44,9 +45,15 @@ const PushToAppDialog = () => {
 
   if (!target || typeof document === 'undefined') return null
 
-  const kindLabel = (k: PushKind) =>
-    k === 'workflow' ? t`Workflow` : k === 'form' ? t`Form` : t`Folder`
+  const kindLabel = (k: PushItemKind) =>
+    ({
+      folder: t`Folder`,
+      form: t`Form`,
+      table: t`Table`,
+      workflow: t`Workflow`,
+    })[k]
   const name = target.name
+  const hasNewTable = !!items?.some((it) => it.kind === 'table' && it.isNew)
   const close = () => {
     if (phase !== 'pushing') setPushTarget(null)
   }
@@ -156,6 +163,9 @@ const PushToAppDialog = () => {
                 <div>
                   <b>{t`Replaces the copy in App`}</b>
                   <span>{t`Only setup moves. Documents and requests in App are kept.`}</span>
+                  {hasNewTable && (
+                    <span>{t`A new table arrives empty. Add or import its rows in App under Settings > Tables.`}</span>
+                  )}
                 </div>
               </div>
             </div>

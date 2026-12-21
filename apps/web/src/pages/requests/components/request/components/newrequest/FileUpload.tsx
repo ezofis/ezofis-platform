@@ -62,6 +62,7 @@ import { loadDemoPoMaster } from './loadDemoPoMaster'
 import { refreshSampleInvoiceDates } from './refreshSampleInvoiceDates'
 import {
   checkPoMasterEmpty,
+  type PoMasterPlace,
   refreshSamplePoMasterDate,
 } from './refreshSamplePoMaster'
 import {
@@ -754,16 +755,15 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
   // The PO master has no entries yet (e.g. setup finished without importing it): the form to open to import or add them.
   const navigate = useNavigate()
   const closeNewRequest = requestStore((state) => state.closeNewRequest)
-  const [emptyPoMasterFormId, setEmptyPoMasterFormId] = useState<string | null>(
-    null,
-  )
+  const openNewRequest = requestStore((state) => state.openNewRequest)
+  const [emptyPoMaster, setEmptyPoMaster] = useState<null | PoMasterPlace>(null)
   const [isOpeningPoMaster, setIsOpeningPoMaster] = useState(false)
   // Sandbox setup with "Skip for now": the demo PO data can be added here, then invoices and Quick Try work.
   const [isLoadingDemoPo, setIsLoadingDemoPo] = useState(false)
   const addDemoPoData = async () => {
-    if (!emptyPoMasterFormId || isLoadingDemoPo) return
+    if (!emptyPoMaster || isLoadingDemoPo) return
     setIsLoadingDemoPo(true)
-    const error = await loadDemoPoMaster(emptyPoMasterFormId)
+    const error = await loadDemoPoMaster(emptyPoMaster)
     if (error) {
       setIsLoadingDemoPo(false)
       showToast({ message: error, variant: 'error' })
@@ -776,7 +776,7 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
       master = await checkPoMasterEmpty(rawWorkflow)
     }
     setIsLoadingDemoPo(false)
-    setEmptyPoMasterFormId(master?.isEmpty ? master.formId : null)
+    setEmptyPoMaster(master?.isEmpty ? master : null)
     showToast({
       message: master?.isEmpty
         ? t`Demo PO data is being added. Try again in a moment.`
@@ -785,12 +785,18 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
     })
   }
   const goToPoMaster = async () => {
-    if (!emptyPoMasterFormId || isOpeningPoMaster) return
+    if (!emptyPoMaster || isOpeningPoMaster) return
+    if (emptyPoMaster.tableId) {
+      openNewRequest('po') // PO Setup: import a file into the table
+      return
+    }
+    const { formId } = emptyPoMaster
+    if (!formId) return
     setIsOpeningPoMaster(true)
     // Stay on this page (button spinning) until the entries page is open: closing the upload page first showed the
     // empty request list in between.
     await navigate({
-      params: { formId: emptyPoMasterFormId },
+      params: { formId },
       to: '/forms/$formId/entries',
     })
     closeNewRequest()
@@ -802,8 +808,7 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
     if (!rawWorkflowId) return
     let cancelled = false
     void checkPoMasterEmpty(rawWorkflow).then((master) => {
-      if (!cancelled)
-        setEmptyPoMasterFormId(master?.isEmpty ? master.formId : null)
+      if (!cancelled) setEmptyPoMaster(master?.isEmpty ? master : null)
     })
     return () => {
       cancelled = true
@@ -976,7 +981,7 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
     isSample = false,
   ) => {
     // No PO master entries: nothing can be uploaded until they are added (the message above the upload area says so).
-    if (emptyPoMasterFormId) {
+    if (emptyPoMaster) {
       resetInput(invoiceInputRef)
       return
     }
@@ -1033,11 +1038,11 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
     if (poMaster?.isEmpty) {
       setUploadStatus('idle')
       setSelectedSampleName(null)
-      setEmptyPoMasterFormId(poMaster.formId)
+      setEmptyPoMaster(poMaster)
       resetInput(invoiceInputRef)
       return
     }
-    setEmptyPoMasterFormId(null)
+    setEmptyPoMaster(null)
 
     let lastStubItem: {
       _localFileName: string
@@ -1232,7 +1237,7 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
           </p>
         </AnimateSlideUp>
 
-        {emptyPoMasterFormId && (
+        {emptyPoMaster && (
           <AnimateSlideUp className='w-full max-w-3xl'>
             <div
               className='flex flex-wrap items-center gap-3 rounded-xl border border-primary-4 bg-primary-2 px-4 py-3'
@@ -1283,7 +1288,7 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
 
             <button
               aria-label={t`Upload invoice`}
-              disabled={Boolean(emptyPoMasterFormId)}
+              disabled={Boolean(emptyPoMaster)}
               type='button'
               className={[
                 'relative z-10 flex min-h-[140px] w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed border-[var(--primary-4)] px-8 py-6 text-center transition-all duration-500 ease-out sm:min-h-[128px]',
@@ -1293,7 +1298,7 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
                 uploadStatus === 'uploading'
                   ? 'pointer-events-none opacity-60'
                   : '',
-                emptyPoMasterFormId
+                emptyPoMaster
                   ? 'pointer-events-none cursor-not-allowed opacity-50'
                   : '',
               ].join(' ')}
@@ -1356,7 +1361,7 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
               <input
                 accept={DOCUMENT_ACCEPT}
                 className='hidden'
-                disabled={Boolean(emptyPoMasterFormId)}
+                disabled={Boolean(emptyPoMaster)}
                 ref={invoiceInputRef}
                 type='file'
                 multiple
@@ -1379,7 +1384,7 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
                   <span className='font-bold uppercase'>{t`Quick Try`}</span>
                   <span className='mx-1.5 text-[var(--gray-6)]'>·</span>
                   <span className='font-medium text-[var(--gray-10)]'>
-                    {emptyPoMasterFormId
+                    {emptyPoMaster
                       ? t`Sample invoices match the demo PO data. Add it above to try them.`
                       : t`Click any preview to process`}
                   </span>

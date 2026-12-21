@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using SaaSApp.Workflow.Application.Contracts;
 using SaaSApp.Workflow.Application.Forms;
+using SaaSApp.Workflow.Application.Tables;
 using SaaSApp.Workflow.Domain.Enums;
 
 namespace SaaSApp.Workflow.Infrastructure.Services;
@@ -48,6 +49,9 @@ public sealed class MasterOpenRequestRefreshService : IMasterOpenRequestRefreshS
         if (string.IsNullOrWhiteSpace(masterFormId))
             return new MasterOpenRequestRefreshResult(0, 0);
 
+        // A table can be far larger than a master form, so its rows are looked up one by one instead of loaded.
+        var isTable = SlaDataTable.TryParse(masterFormId, out _);
+        var tableRows = new Dictionary<string, Dictionary<string, object?>?>(StringComparer.OrdinalIgnoreCase);
         List<Dictionary<string, object?>>? masterRows = null;
         var formCache = new Dictionary<string, List<JsonObject>>(StringComparer.OrdinalIgnoreCase);
 
@@ -68,8 +72,11 @@ public sealed class MasterOpenRequestRefreshService : IMasterOpenRequestRefreshS
             }).ToList();
             if (targets.Count == 0) continue;
 
-            masterRows ??= await LoadMasterRowsAsync(masterFormId, cancellationToken);
-            if (masterRows.Count == 0) break;
+            if (!isTable)
+            {
+                masterRows ??= await LoadMasterRowsAsync(masterFormId, cancellationToken);
+                if (masterRows.Count == 0) break;
+            }
 
             var open = (await _workflows.ListInstancesAsync(workflow.Id, cancellationToken))
                 .Where(i => i.Status is WorkflowInstanceStatus.Pending or WorkflowInstanceStatus.Running or WorkflowInstanceStatus.Paused);
@@ -84,7 +91,10 @@ public sealed class MasterOpenRequestRefreshService : IMasterOpenRequestRefreshS
                     var updates = new Dictionary<string, JsonElement>();
                     foreach (var field in targets)
                     {
-                        var row = FindMasterRow(field, allFields, values, masterRows);
+                        var conditions = MasterConditions(field, allFields, values);
+                        var row = masterRows is null
+                            ? await FindTableRowAsync(masterFormId, conditions, tableRows, cancellationToken)
+                            : FindMasterRow(conditions, masterRows);
                         if (row is null) continue;
                         var newValue = RowValue(row, Text(field["settings"]?["specific"]?["masterFormColumn"])!);
                         if (newValue is null) continue;
@@ -134,10 +144,21 @@ public sealed class MasterOpenRequestRefreshService : IMasterOpenRequestRefreshS
         return result.Entries?.Where(e => !IsTrue(e.GetValueOrDefault("is_deleted"))).ToList() ?? [];
     }
 
-    /// <summary>The master row matching the parent field's value and the field's condition mappings.</summary>
-    private static Dictionary<string, object?>? FindMasterRow(
-        JsonObject field, List<JsonObject> allFields, IReadOnlyDictionary<string, string> values,
-        List<Dictionary<string, object?>> masterRows)
+    private async Task<Dictionary<string, object?>?> FindTableRowAsync(
+        string tableId, List<(string Column, string Value)> conditions,
+        Dictionary<string, Dictionary<string, object?>?> seen, CancellationToken ct)
+    {
+        if (conditions.Count == 0) return null;
+        var key = JsonSerializer.Serialize(conditions.Select(c => new[] { c.Column, c.Value.Trim() }));
+        if (seen.TryGetValue(key, out var row)) return row;
+        var found = await _entries.GetEntriesByColumnAsync(tableId, conditions[0].Column, conditions[0].Value,
+            conditions.Skip(1).Select(c => new FormEntryColumnFilter(ColumnName: c.Column, ColumnValue: c.Value)).ToList(), null, ct);
+        return seen[key] = found.Entries is { Count: 1 } one ? one[0] : null; // ambiguous or missing: leave the request alone
+    }
+
+    /// <summary>What picks the master row: the parent field's value and the field's condition mappings. Empty when nothing is chosen.</summary>
+    private static List<(string Column, string Value)> MasterConditions(
+        JsonObject field, List<JsonObject> allFields, IReadOnlyDictionary<string, string> values)
     {
         var specific = field["settings"]?["specific"];
         var conditions = new List<(string Column, string Value)>();
@@ -148,7 +169,7 @@ public sealed class MasterOpenRequestRefreshService : IMasterOpenRequestRefreshS
             var parent = allFields.FirstOrDefault(f => Text(f["id"]) == parentId
                 || string.Equals(Text(f["label"])?.Trim(), parentId, StringComparison.OrdinalIgnoreCase));
             var parentValue = parent is null ? null : FieldValue(parent, values);
-            if (string.IsNullOrWhiteSpace(parentValue)) return null; // no key chosen on the request
+            if (string.IsNullOrWhiteSpace(parentValue)) return []; // no key chosen on the request
             var parentColumn = Text(parent!["settings"]?["specific"]?["masterFormColumn"]) ?? Text(parent["label"]);
             if (!string.IsNullOrWhiteSpace(parentColumn)) conditions.Add((parentColumn, parentValue));
         }
@@ -164,6 +185,12 @@ public sealed class MasterOpenRequestRefreshService : IMasterOpenRequestRefreshS
             if (!string.IsNullOrWhiteSpace(value)) conditions.Add((masterColumn, value));
         }
 
+        return conditions;
+    }
+
+    private static Dictionary<string, object?>? FindMasterRow(
+        List<(string Column, string Value)> conditions, List<Dictionary<string, object?>> masterRows)
+    {
         if (conditions.Count == 0) return null;
         var matches = masterRows.Where(r => conditions.All(c =>
             string.Equals(RowValue(r, c.Column)?.Trim(), c.Value.Trim(), StringComparison.OrdinalIgnoreCase))).Take(2).ToList();
@@ -184,6 +211,7 @@ public sealed class MasterOpenRequestRefreshService : IMasterOpenRequestRefreshS
             return v switch
             {
                 null => null,
+                bool b => b ? "true" : "false",
                 JsonElement e => e.ValueKind switch
                 {
                     JsonValueKind.String => e.GetString(),

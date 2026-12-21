@@ -93,6 +93,11 @@ class DocumentPayload(BaseModel):
         default=None,
         description="Page selector: omit/1..max for one page; -1 for pages 1..max.",
     )
+    prompt_step: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("prompt_step", "promptStep"),
+        description="intent=prompt only: run the prompt saved for this tenant, workflow and step (classification / ocr_to_json) on the file.",
+    )
     layout: Optional[bool] = Field(
         default=None,
         description="intent=ocr_tool only: keep Paddle's layout spacing (default true); false strips the text.",

@@ -9,7 +9,7 @@ agent.yaml               settings, tools, the PO master (records), this workflow
 instructions.md          the flow: read, classify, read the invoice, find the PO, check duplicates and terms, answer
 output.schema.json       the answer, plus the platform-computed scores, decision and AP result (ap_result)
 skills/                  classify-document, read-invoice, po-match, duplicates, payment-terms, output-fields (always on)
-validators/<group>.yaml  A1 structure and labels, A2 PO answer, A3 duplicates and terms
+validators/<group>.yaml  A1 structure and labels, A2 PO answer, A3 duplicates and terms, A4 vendor master, A5 GL coding, A6 goods receipts, A7 matter
 ```
 
 Loader: `../directory.py`; `builtin_definition("ap-invoice")`, `builtin_definition_text("ap-invoice")` (YAML for `import_definition`).
@@ -20,15 +20,80 @@ example "Invoice Process_MF") sets that form name when the agent is installed fo
 can copy any master's columns (PO Amount or Gross Amount, a vendor code and a vendor name, PO Line Item or PODetail) into the standard
 `po` fields. That replaces the per-master column fallbacks of the old agent.
 
+A workflow may keep its PO master (and its vendor master) in a table of Settings > Tables instead: choose the table under "Master data" in
+the AP step. One row per purchase order, with the order lines in a column of type Table. Nothing else in this agent changes.
+
+### Sandbox: a missing PO
+A new sandbox has no purchase orders, so every invoice would end as "PO not found". `po_master` therefore has `sandbox_add`: in a workspace
+whose catalog `Environment` is `sandbox`, and only when the workflow keeps its PO master in a table, the run also gets the tool `add_record`
+and the instructions written under `sandbox_add`. When `find_record` finds nothing, the model records one row from the invoice and goes on as
+for a found PO; an invoice without a PO number gets the next `AUTO-0001` number. Nothing is written during the run: the row travels in
+`table_changes`, and the API adds it when the run passed its checks, after checking again that the workspace is a sandbox and the table is a
+master of that step. It is never added twice, and a table filled from another system is never changed. The ticket's comment says what was
+added. Every other run is the same as before: no tool, no extra instructions.
+
 ## Vendor master (optional)
 `records` also lists `vendor_master` with `optional: true` and no form: each workflow chooses its own vendor master in the AP step's
-"Master forms" (`recordSources`, sent as `overrides.record_sources`). A run whose workflow chose none does not have it (the runner
+"Master data" (`recordSources`, sent as `overrides.record_sources`). A run whose workflow chose none does not have it (the runner
 removes it and tells the model so), and the supplier is checked against the PO only, as before. With one, the model (skill
 `vendor-check`) reads the supplier's tax ID and vendor code from the invoice and searches the master with `find_record` by vendor code,
 then tax ID, then name (exact matches), copies the entry into `vendor_check.master` and lists the details that differ (`mismatches`:
 name, tax ID, vendor code, address). The platform turns it into `supplier_validation`: ACTIVE (found, details agree), MISMATCH,
 INACTIVE (the master's status says so) or NOT_FOUND, with `vendor_master_match`, `matched_by`, `vendor_master_record` and the reason.
 The vendor master check does not change the decision or the score (the PO supplier check still does).
+
+## GL coding (optional)
+`records` lists `gl_master` with `optional: true` and `text_search`: each workflow chooses its chart of accounts under "Master data" in the AP
+step, as a table of Settings > Tables (one row per GL account: its number, its name and, if useful, a category or a description). A run whose
+workflow chose none has no GL tool, no GL instructions and `gl_lines` stays empty. With one, the model calls `search_records` once for all
+lines and lists in `gl_lines` the account of each line that has a fitting one. The checks A5-* refuse an answer without a search and an
+account that is not in an entry the search returned, so an account cannot be invented.
+
+The platform fills `gl_account`, `gl_name` and `gl_reason` of every invoice line (a form's line grid can be mapped to them) and
+`ap_result.gl_matching`: `status` MATCHED (every line has an account), PARTIALLY_MATCHED or NOT_MATCHED, `account` (the first account, `+n`
+when there are more), `reason` and `lines`. It is null without a GL master. Unlike the old `gl_match`, GL coding does not change the decision
+or the score. Not included: learning from earlier invoices, and splitting one line over several accounts.
+
+## Goods receipts: 3-way matching (optional)
+`records` lists `goods_receipt_master` with `optional: true`: each workflow chooses its own under "Master data" in the AP step (one row per
+receipt with a list of received lines, or one row per received item). A run whose workflow chose none has no text about it, `receipt_check`
+stays empty and matching is 2-way. With one, the model searches it by the PO number, copies every receipt into `receipt_check.receipts`, says
+which invoice line each received line belongs to, and lists the lines that are not goods (`not_goods`: freight, services, fees).
+
+The platform adds up all receipts and compares them with what is billed; invoice lines that bill the same PO line are added up too. The checks
+A6-* refuse a missing or repeated receipt, a receipt of another PO and a quantity that is not in the master. `ap_result.receipt_matching` has
+`status`, `reason`, `receipts` and `lines` (billed, received and the result of each line):
+
+| Status | Meaning | Decision |
+|---|---|---|
+| MATCHED | Everything billed was received | unchanged |
+| NOT_NEEDED | The invoice bills no goods | unchanged |
+| BILLED_MORE | A line bills more than was received | MATCHED becomes PARTIALLY_MATCHED |
+| NO_RECEIPT | No receipt for this PO | MATCHED becomes PARTIALLY_MATCHED |
+| NOT_VERIFIED | A goods line has no quantity, or there are more than 20 receipts | MATCHED becomes PARTIALLY_MATCHED |
+
+It never makes a decision better, and the score does not change. The old `grn_match` used a score and could end as NOT_MATCHED.
+Limits: each invoice is compared with everything received for the PO, not with what earlier invoices already billed; units are not
+converted; a ticket is not checked again when a receipt arrives later.
+
+## Matter validation (optional)
+`records` lists `matter_master` with `optional: true`: a law firm chooses its list of matters (client cases) under "Master data" in the AP step
+(matter number, client name and, if useful, a status). A run whose workflow chose none is not asked for `matter_check`. With one, the model
+reads the matter number from the invoice and looks it up with `find_record`, by number only. The checks A7-* refuse a matter, a client or a
+record that the search did not return, and a found matter that is not the one on the invoice.
+
+The result is `ap_result.matter_validation`, in the old agent's shape:
+
+| Status | Meaning | Decision |
+|---|---|---|
+| MATCHED | The matter is in the list | unchanged |
+| MISSING | The invoice shows no matter number | unchanged |
+| NOT_IN_MASTER | The matter is not in the list | MATCHED becomes PARTIALLY_MATCHED |
+| INACTIVE | The matter is closed or inactive | MATCHED becomes PARTIALLY_MATCHED |
+| NOT_CHECKED | The list could not be read | MATCHED becomes PARTIALLY_MATCHED |
+
+A form can be filled from `matter_check.matter_number` and `matter_check.client_name`. Limits: one matter per invoice, and an invoice without
+a PO is still NOT_MATCHED.
 
 ## Earlier tickets
 `tickets` lists one source, `this_workflow`: earlier tickets of the workflow the run works on (the current ticket is never returned). The
@@ -89,7 +154,8 @@ Known differences from the old agent:
   `po_row` is `null` (the old agent leaves the key out).
 - Amounts in `Extracted Invoice JSON` and the matching rows are numbers (1250.5); the old agent writes text ("1250.50"). The screens
   format money themselves; check Decision Details and the list columns on nonprod (4d).
-- `matter_validation` is the old agent's default "not present" block (matter validation is not part of this agent).
+- `matter_validation` is the old agent's default "not present" block when the workflow chose no matter master. The statuses MISSING,
+  INACTIVE and NOT_CHECKED are new.
 
 ## Form fields
 The agent's answer fills a workflow's form through the node's `form.mapping` (dotted paths such as `invoice.total`, `ap_label`,
@@ -107,7 +173,4 @@ showed the model can copy from OCR text. They are not part of `ap_result` (the o
 | 4e | `bill_to_address` and `notes`; addresses and the buyer without their printed labels (checks A1-NO-LABEL-*) | merged (#727) |
 | 4f | Supplier check in the vendor master each workflow chooses (optional `vendor_master`, `vendor_check`, checks A4-*) | this package |
 
-Not included, as they were opt-in in the old agent and need a master the tenants do not have yet: GL coding (a GL master) and 3-way
-matching (a goods-receipt master; none on nonprod as of 30 Nov 2026). Each can be added later as one more `records` source and a skill.
-
-Left out for now (proposed 30 Nov 2026, still to be confirmed): matter validation, adding unknown POs to the PO master (sandbox), SAP/HANA lookups.
+Left out: SAP/HANA lookups.

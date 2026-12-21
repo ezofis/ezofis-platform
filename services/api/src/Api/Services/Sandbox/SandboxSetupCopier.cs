@@ -5,7 +5,9 @@ using SaaSApp.ActivityLog.Application.Contracts;
 using SaaSApp.ActivityLog.Infrastructure.Services;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Workflow.Application.Contracts;
+using SaaSApp.Workflow.Application.Workflows;
 using SaaSApp.Workflow.Infrastructure.Services;
+using SaaSApp.Workflow.Infrastructure.Services.Tables;
 
 namespace SaaSApp.Api.Services.Sandbox;
 
@@ -18,26 +20,27 @@ public sealed record SetupCopyResult(int Workflows, int Forms, int Folders, int 
 /// Setup copy between an App and its sandbox (Create sandbox: App → Sandbox, all setup; Push to App: Sandbox → App,
 /// one item and what it uses). Setup only: definition rows keep their ids (so a later push updates instead of duplicating), the
 /// per-item tables (workflow inbox/sent/…, form ezfb_*, folder items_*) are created empty with the sandbox's exact
-/// structure, and the workflow JSON is copied blob to blob. Sandbox user ids and the tenant id are rewritten to the
+/// structure, and the workflow and form designs (JSON) are copied blob to blob. Tables (Settings > Tables) an agent step reads go over without rows. Sandbox user ids and the tenant id are rewritten to the
 /// App ones (users matched by email; unknown users fall back to the App owner). No documents, requests or history.
 /// </summary>
-public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFactory loggerFactory, ILogger<SandboxSetupCopier> logger)
+public sealed partial class SandboxSetupCopier(IConfiguration configuration, ILoggerFactory loggerFactory, ILogger<SandboxSetupCopier> logger)
 {
     private static readonly Regex GuidRx = new(@"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", RegexOptions.Compiled);
 
-    private sealed record CopySpec(string Table, string Where, string Kind);
+    // Numbered: the columns that tell two rows apart when the id is only a running number of that database.
+    private sealed record CopySpec(string Table, string Where, string Kind, string[]? Numbered = null);
 
     // Kind: w = workflow ids, f = form ids, r = repository ids, c = connector ids. @ids is a text[] of that kind.
     private static readonly CopySpec[] Specs =
     [
         new("workflow.\"Workflows\"", "\"Id\"::text = ANY(@ids)", "w"),
         new("workflow.\"WorkflowSteps\"", "\"WorkflowId\"::text = ANY(@ids)", "w"),
-        new("workflow.\"WorkflowUsers\"", "\"WorkflowId\"::text = ANY(@ids) AND NOT \"IsDeleted\"", "w"),
-        new("workflow.\"WorkflowSecurity\"", "\"WorkflowId\"::text = ANY(@ids) AND NOT \"IsDeleted\"", "w"),
+        new("workflow.\"WorkflowUsers\"", "\"WorkflowId\"::text = ANY(@ids) AND NOT \"IsDeleted\"", "w", ["WorkflowId", "UserId", "GroupId", "UserCategory"]),
+        new("workflow.\"WorkflowSecurity\"", "\"WorkflowId\"::text = ANY(@ids) AND NOT \"IsDeleted\"", "w", ["WorkflowId", "UserId", "UserCategory"]),
         new("workflow.\"WorkflowSlas\"", "\"WorkflowId\"::text = ANY(@ids)", "w"),
         new("dbo.\"wForm\"", "id::text = ANY(@ids) AND NOT COALESCE(\"isDeleted\", false)", "f"),
-        new("dbo.\"wFormControl\"", "\"wFormId\"::text = ANY(@ids) AND NOT COALESCE(\"isDeleted\", false)", "f"),
-        new("dbo.\"wFormSecurity\"", "\"wFormId\"::text = ANY(@ids) AND NOT COALESCE(\"isDeleted\", false)", "f"),
+        new("dbo.\"wFormControl\"", "\"wFormId\"::text = ANY(@ids) AND NOT COALESCE(\"isDeleted\", false)", "f", ["wFormId", "jsonId", "parentId"]),
+        new("dbo.\"wFormSecurity\"", "\"wFormId\"::text = ANY(@ids) AND NOT COALESCE(\"isDeleted\", false)", "f", ["wFormId", "userId", "userCategory"]),
         new("repository.\"Repositories\"", "\"Id\"::text = ANY(@ids) AND NOT \"IsDeleted\"", "r"),
         new("repository.\"RepositoryFields\"", "\"RepositoryId\"::text = ANY(@ids) AND NOT \"IsDeleted\"", "r"),
         new("repository.\"FolderSecurityPolicies\"", "\"RepositoryId\"::text = ANY(@ids) AND \"FolderId\" IS NULL AND NOT \"IsDeleted\"", "r"),
@@ -75,7 +78,7 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
 
     /// <summary>
     /// Push to App: copy one workflow / folder / form (by id) and what it uses, updating the App's copy of those items
-    /// (same ids, upsert; nothing deleted). Per-item tables get any new columns; their rows (documents, requests) are untouched.
+    /// (same ids, upsert; only the field list of a form is replaced). Per-item tables get any new columns; their rows (documents, requests) are untouched.
     /// </summary>
     public Task<SetupCopyResult> PushAsync(
         string sandboxConn, Guid sandboxTenantId, string appConn, Guid appTenantId, string ownerEmail,
@@ -111,7 +114,8 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         // Audit & Logs: a bulk copy is one event, not a row-change record per copied row.
         await AuditSessionSql.AuditOffAsync(dst, ct);
 
-        var (w, f, r, c, wfJson) = await ResolveAsync(src, sandboxConn, sandboxTenantId, workflowNames, folderNames, formIds, notes, ct);
+        var (w, f, r, c, wfJson, formJson) = await ResolveAsync(src, sandboxConn, sandboxTenantId, workflowNames, folderNames, formIds, notes, ct);
+        if (replace) await RequireFreeFolderNamesAsync(src, dst, r, ct);
 
         var Rewrite = await BuildRewriteAsync(src, dst, sandboxTenantId, appTenantId, ownerEmail, notes, ct);
 
@@ -139,13 +143,20 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         foreach (var spec in active)
             sourceRows[spec] = await QueryAsync(src, $"SELECT row_to_json(t)::text FROM {spec.Table} t WHERE {spec.Where}", ct, IdsOf(spec));
         // Push updates rows in place (upsert on the primary key) and adds new ones. Nothing is deleted: App documents
-        // point at these rows (e.g. a folder's items table), and removals are never automatic.
+        // point at these rows (e.g. a folder's items table), and removals are never automatic. Rows with a running
+        // number as id are the exception: see CopyNumberedRowsAsync.
         var onConflict = new Dictionary<CopySpec, string>();
-        foreach (var spec in active)
+        foreach (var spec in active.Where(x => x.Numbered is null))
             onConflict[spec] = replace ? await UpsertClauseAsync(dst, spec.Table, ct) : "ON CONFLICT DO NOTHING";
         await using (var tx = await dst.BeginTransactionAsync(ct))
         {
             foreach (var spec in active)
+            {
+                if (spec.Numbered is not null)
+                {
+                    rows += await CopyNumberedRowsAsync(dst, tx, spec, sourceRows[spec].Select(x => Rewrite(x[0])), replace, ct);
+                    continue;
+                }
                 foreach (var json in sourceRows[spec])
                 {
                     await using var ins = new NpgsqlCommand(
@@ -153,12 +164,20 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
                     ins.Parameters.AddWithValue("j", Rewrite(json[0]));
                     rows += await ins.ExecuteNonQueryAsync(ct);
                 }
+            }
             await tx.CommitAsync(ct);
         }
         foreach (var spec in active)
             await FixSequencesAsync(dst, spec.Table, ct);
 
-        // 5. Workflow designs (blob / file), ids rewritten.
+        // Before the designs that point at them.
+        tables += await DataTableSetupCopy.CopyAsync(src, dst, await TableIdsAsync(src, wfJson, f, ct), Rewrite, notes, ct);
+        await FormTableLinkStore.CopyAsync(src, dst, f, ct);
+
+        // 5. Form and workflow designs (blob / file), ids rewritten.
+        var dstForms = FormStorage(appTenantId, appConn);
+        foreach (var (id, json) in formJson)
+            await dstForms.SaveFormJsonAsync(id, Rewrite(json), ct);
         var dstJson = Storage(appTenantId, appConn);
         foreach (var (id, json) in wfJson)
             await dstJson.SaveWorkflowJsonAsync(id, Rewrite(json), ct);
@@ -201,7 +220,7 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         }
     }
 
-    private async Task<(HashSet<string> W, HashSet<string> F, HashSet<string> R, HashSet<string> C, Dictionary<Guid, string> WfJson)> ResolveAsync(
+    private async Task<(HashSet<string> W, HashSet<string> F, HashSet<string> R, HashSet<string> C, Dictionary<Guid, string> WfJson, Dictionary<string, string> FormJson)> ResolveAsync(
         NpgsqlConnection src, string sandboxConn, Guid sandboxTenantId,
         IReadOnlyCollection<string> workflowNames, IReadOnlyCollection<string> folderNames, IReadOnlyCollection<string> formIds,
         List<string> notes, CancellationToken ct)
@@ -210,7 +229,6 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         // A new tenant creates some setup tables lazily (e.g. forms on first use): a missing table means "none yet".
         async Task<List<string[]>> Rows(string table, string sql) =>
             await TableExistsAsync(src, table, ct) ? await QueryAsync(src, sql, ct) : [];
-        var hasForms = await TableExistsAsync(src, "dbo.\"wForm\"", ct);
         var workflows = await Rows("workflow.\"Workflows\"", "SELECT \"Id\"::text, \"Name\", COALESCE(\"FormId\", ''), COALESCE(\"RepositoryId\", '') FROM workflow.\"Workflows\" WHERE NOT \"IsDeleted\"");
         var forms = (await Rows("dbo.\"wForm\"", "SELECT id::text FROM dbo.\"wForm\" WHERE NOT COALESCE(\"isDeleted\", false)")).Select(r => r[0].ToLowerInvariant()).ToHashSet();
         var repos = await Rows("repository.\"Repositories\"", "SELECT \"Id\"::text, \"Name\" FROM repository.\"Repositories\" WHERE NOT \"IsDeleted\"");
@@ -234,22 +252,30 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
             if (await srcJson.GetWorkflowJsonAsync(Guid.Parse(id), ct) is { } json) wfJson[Guid.Parse(id)] = json;
             else notes.Add($"Workflow {id} has no saved design (JSON); copied without it.");
 
-        // Lookups and links inside the workflow JSON and form layouts (e.g. a PO Master form used by Accounts Payable).
+        // The connectors of synced tables that agent steps read go over too.
+        var tableSources = (await DataTableSetupCopy.FindAsync(src, AgentTableIds(wfJson), ct)).Select(x => x.Source).ToList();
+
+        // Lookups and links inside the workflow and form designs (e.g. a PO Master form used by Accounts Payable).
+        var formJson = new Dictionary<string, string>();
+        var read = new HashSet<string>();
+        var srcForms = FormStorage(sandboxTenantId, sandboxConn);
         for (var pass = 0; pass < 5; pass++)
         {
-            var text = new StringBuilder(string.Join('\n', wfJson.Values));
-            if (hasForms)
-                foreach (var row in await QueryAsync(src, "SELECT COALESCE(layout, '') FROM dbo.\"wForm\" WHERE id::text = ANY(@ids)", ct, f.ToArray()))
-                    text.Append('\n').Append(row[0]);
-            var found = GuidRx.Matches(text.ToString()).Select(m => m.Value.ToLowerInvariant()).ToHashSet();
+            await ReadFormDesignsAsync(srcForms, f.Where(read.Add).ToList(), formJson, notes, ct);
+            var found = GuidRx.Matches(string.Join('\n', wfJson.Values.Concat(tableSources).Concat(formJson.Values))).Select(m => m.Value.ToLowerInvariant()).ToHashSet();
             var before = f.Count + r.Count;
             f.UnionWith(found.Where(forms.Contains));
             r.UnionWith(found.Where(repoIds.Contains));
             c.UnionWith(found.Where(connectorIds.Contains));
             if (f.Count + r.Count == before) break;
         }
+        await ReadFormDesignsAsync(srcForms, f.Where(read.Add).ToList(), formJson, notes, ct);
 
-        return (w, f, r, c, wfJson);
+        // Tables that fields of those forms read may be synced through a connector of their own.
+        foreach (var (_, _, source) in await DataTableSetupCopy.FindAsync(src, await TableIdsAsync(src, wfJson, f, ct), ct))
+            c.UnionWith(GuidRx.Matches(source).Select(m => m.Value.ToLowerInvariant()).Where(connectorIds.Contains));
+
+        return (w, f, r, c, wfJson, formJson);
     }
 
     /// <summary>Push to App popup: what will be sent (the item first, then what it uses) and whether App already has each.</summary>
@@ -260,7 +286,7 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         await using var dst = new NpgsqlConnection(appConn);
         await src.OpenAsync(ct);
         await dst.OpenAsync(ct);
-        var (w, f, r, _, _) = await ResolveAsync(src, sandboxConn, sandboxTenantId,
+        var (w, f, r, _, wfJson, _) = await ResolveAsync(src, sandboxConn, sandboxTenantId,
             kind == "workflow" ? new[] { id } : Array.Empty<string>(), kind == "folder" ? new[] { id } : Array.Empty<string>(), kind == "form" ? new[] { id } : Array.Empty<string>(), new List<string>(), ct);
 
         var items = new List<PushPreviewItem>();
@@ -281,7 +307,21 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         await AddAsync("workflow", w, "workflow.\"Workflows\"", "\"Id\"", "\"Name\"");
         await AddAsync("form", f, "dbo.\"wForm\"", "id", "name");
         await AddAsync("folder", r, "repository.\"Repositories\"", "\"Id\"", "\"Name\"");
+        await AddAsync("table", (await DataTableSetupCopy.FindAsync(src, await TableIdsAsync(src, wfJson, f, ct), ct)).Select(x => x.Id.ToString()).ToHashSet(),
+            "workflow.data_tables", "id", "name");
         return items.OrderByDescending(x => x.IsMain).ToList();
+    }
+
+    private static HashSet<Guid> AgentTableIds(Dictionary<Guid, string> wfJson) =>
+        wfJson.Values.SelectMany(WorkflowAgentTables.TablesRead).ToHashSet();
+
+    /// <summary>The tables that agent steps or form fields read.</summary>
+    private static async Task<HashSet<Guid>> TableIdsAsync(
+        NpgsqlConnection src, Dictionary<Guid, string> wfJson, HashSet<string> formIds, CancellationToken ct)
+    {
+        var ids = AgentTableIds(wfJson);
+        ids.UnionWith((await FormTableLinkStore.LinksOfAsync(src, formIds, ct)).Select(l => l.TableId));
+        return ids;
     }
 
     /// <summary>Id rewrite: sandbox tenant id → App, users by email (unknown → owner), storage providers by code.</summary>
@@ -313,7 +353,8 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
     /// <summary>
     /// For the ⋯ menus: each sandbox workflow / folder / form of <paramref name="kind"/> is "new" (not in App),
     /// "changed" (its setup rows differ from App's) or "same" (already moved, nothing to push).
-    /// Rows are compared as jsonb after the id rewrite, so key order and user / tenant ids do not matter.
+    /// Rows are compared as jsonb after the id rewrite, so key order and user / tenant ids do not matter. Access that only
+    /// App has is no change, as a push leaves it there. The design of a form counts too.
     /// </summary>
     public async Task<IReadOnlyDictionary<string, string>> ItemStatesAsync(
         string sandboxConn, Guid sandboxTenantId, string appConn, Guid appTenantId, string ownerEmail, string kind, CancellationToken ct)
@@ -345,8 +386,8 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
                 foreach (var id in ids)
                 {
                     var rows = await QueryAsync(conn, $"SELECT (row_to_json(t)::jsonb)::text FROM {spec.Table} t WHERE {spec.Where.Replace("ANY(@ids)", "ANY(@ids)")}", ct, [id]);
-                    foreach (var row in rows)
-                        sig[id].Add(fromSandbox ? Normalize(rewrite(row[0])) : Normalize(row[0]));
+                    var texts = rows.Select(row => fromSandbox ? rewrite(row[0]) : row[0]).ToList();
+                    sig[id].AddRange(spec.Numbered is null ? texts.Select(Normalize) : NumberedSignatures(spec, texts));
                 }
             }
             foreach (var list in sig.Values) list.Sort(StringComparer.Ordinal);
@@ -359,7 +400,11 @@ public sealed class SandboxSetupCopier(IConfiguration configuration, ILoggerFact
         var srcSig = await SignaturesAsync(src, true);
         var dstSig = await SignaturesAsync(dst, false);
         foreach (var id in ids)
-            states[id] = !inApp.Contains(id) ? "new" : srcSig[id].SequenceEqual(dstSig[id]) ? "same" : "changed";
+            states[id] = !inApp.Contains(id) ? "new" : SameSetup(srcSig[id], dstSig[id]) ? "same" : "changed";
+        if (kind == "form")
+            foreach (var id in await OtherDesignsAsync(FormStorage(sandboxTenantId, sandboxConn), FormStorage(appTenantId, appConn),
+                         states.Where(x => x.Value == "same").Select(x => x.Key).ToList(), rewrite, ct))
+                states[id] = "changed";
         return states;
     }
 

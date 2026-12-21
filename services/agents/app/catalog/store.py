@@ -21,6 +21,7 @@ _MIGRATIONS = (
     Path(__file__).resolve().parents[2] / "db" / "migrations" / "0009_create_ap_pipeline_tables.sql",
     Path(__file__).resolve().parents[2] / "db" / "migrations" / "0012_add_catalog_fallback2_model.sql",
     Path(__file__).resolve().parents[2] / "db" / "migrations" / "0014_add_catalog_model_api_style.sql",
+    Path(__file__).resolve().parents[2] / "db" / "migrations" / "0015_create_prompt_agent_prompt.sql",
 )
 API_STYLES = ("chat", "responses")
 REASONING_EFFORTS = ("none", "low", "medium", "high")
@@ -313,6 +314,42 @@ class CatalogStore:
             sql = migration.read_text(encoding="utf-8")
             for stmt in _split_sql(sql):
                 await self._run("execute", stmt)
+
+    async def get_prompt_agent_prompt(self, tenant_id: str, workflow_id: str, step: str) -> Optional[dict[str, Any]]:
+        """The active Prompt agent prompt for this tenant, workflow and step, or None."""
+        row = await self._run(
+            "fetchrow",
+            """
+            SELECT prompt, model FROM prompt_agent_prompt
+            WHERE lower(tenant_id) = lower($1) AND lower(workflow_id) = lower($2) AND lower(step) = lower($3) AND active
+            ORDER BY updated_at DESC LIMIT 1
+            """,
+            tenant_id,
+            workflow_id,
+            step,
+        )
+        if row is None:
+            return None
+        return {"prompt": _row_get(row, "prompt"), "model": _row_get(row, "model")}
+
+    async def save_prompt_agent_prompt(
+        self, tenant_id: str, workflow_id: str, step: str, prompt: str, model: Optional[str] = None
+    ) -> None:
+        """Saves the active prompt for this tenant, workflow and step (updates it, or adds it when there is none)."""
+        result = await self._run(
+            "execute",
+            """
+            UPDATE prompt_agent_prompt SET prompt = $4, model = $5, updated_at = now()
+            WHERE lower(tenant_id) = lower($1) AND lower(workflow_id) = lower($2) AND lower(step) = lower($3) AND active
+            """,
+            tenant_id, workflow_id, step, prompt, model,
+        )
+        if str(result).strip().endswith(" 0"):
+            await self._run(
+                "execute",
+                "INSERT INTO prompt_agent_prompt (tenant_id, workflow_id, step, prompt, model) VALUES ($1, $2, lower($3), $4, $5)",
+                tenant_id, workflow_id, step, prompt, model,
+            )
 
     async def seed_defaults(self, presets: list[dict[str, Any]], settings: Any) -> None:
         now = datetime.now(timezone.utc)
