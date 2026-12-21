@@ -139,7 +139,10 @@ const TOOL_WORDS: Record<string, { icon: string; words: string }> = {
     words: 'Worked out the variant',
   },
   detect_headings: { icon: 'lucide:scan-text', words: 'Found the headings' },
-  find_record: { icon: 'lucide:search', words: 'Looked up the master record' },
+  find_record: {
+    icon: 'lucide:database',
+    words: 'Looked it up in the master list',
+  },
   find_rows: { icon: 'lucide:table', words: 'Looked up rows in a table' },
   input_notes: { icon: 'lucide:file-text', words: 'Read the notes' },
   list_attachments: {
@@ -164,7 +167,10 @@ const TOOL_WORDS: Record<string, { icon: string; words: string }> = {
   },
   search_rules: { icon: 'lucide:book-open', words: 'Searched the rule book' },
   search_table: { icon: 'lucide:table', words: 'Searched a table' },
-  search_tickets: { icon: 'lucide:history', words: 'Checked earlier tickets' },
+  search_tickets: {
+    icon: 'lucide:history',
+    words: 'Checked earlier tickets for the same details',
+  },
   submit_output: { icon: 'lucide:send', words: 'Prepared its answer' },
   get_rule: { icon: 'lucide:book-open', words: 'Read a rule' },
 }
@@ -179,6 +185,18 @@ function stepSummary(code: string | null, summary: string | null) {
   if (!count) return summary
   const n = Number(count[1])
   const what = count[2]
+  if (code === 'search_tickets' && /^tickets?( found)?$/.test(what))
+    return n === 0
+      ? 'No earlier ticket has the same details'
+      : n === 1
+        ? '1 earlier ticket has the same details'
+        : `${n} earlier tickets have the same details`
+  if (code === 'find_record' && /^records?( found)?$/.test(what))
+    return n === 0
+      ? 'No matching entry in the master list'
+      : n === 1
+        ? 'Found the matching entry in the master list'
+        : `Found ${n} matching entries in the master list`
   if (code === 'submit_output' && /^errors?$/.test(what))
     return n === 1
       ? '1 problem found in this answer'
@@ -313,7 +331,7 @@ export function customerSteps(steps: AuditRunStep[]): CustomerStep[] {
       s.status === 'failed'
         ? `Did not work after ${tries} tries`
         : failedTries > 0
-          ? `Worked on the ${ordinal(failedTries + 1)} try`
+          ? `Did not work at first, worked on the ${ordinal(failedTries + 1)} try`
           : `Done ${tries} times`
     return { ...s, summary: s.summary ? `${s.summary} · ${note}` : note }
   })

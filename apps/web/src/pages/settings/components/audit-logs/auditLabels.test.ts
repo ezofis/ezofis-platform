@@ -54,11 +54,34 @@ describe('customerSteps', () => {
       step(1, 'Tool: search_tickets', '0 tickets'),
       step(2, 'Tool: find_record', '1 record'),
       step(3, 'Tool: read_document', '2 pages'),
+      step(4, 'Tool: list_attachments', '2 attachments'),
     ])
     expect(steps.map((s) => [s.name, s.summary])).toEqual([
-      ['Checked earlier tickets', 'No tickets found'],
-      ['Looked up the master record', '1 record found'],
+      [
+        'Checked earlier tickets for the same details',
+        'No earlier ticket has the same details',
+      ],
+      [
+        'Looked it up in the master list',
+        'Found the matching entry in the master list',
+      ],
       ['Read the document', '2 pages'],
+      ['Checked the attachments', '2 attachments found'],
+    ])
+  })
+
+  it('keeps what a search looked for and found', () => {
+    const steps = customerSteps([
+      step(
+        1,
+        'Tool: search_tickets',
+        '2 earlier tickets have Invoice Number INV-1043: REQ-12, REQ-18',
+      ),
+      step(2, 'Tool: find_record', 'Found PO Number 90004 in PO Master'),
+    ])
+    expect(steps.map((s) => s.summary)).toEqual([
+      '2 earlier tickets have Invoice Number INV-1043: REQ-12, REQ-18',
+      'Found PO Number 90004 in PO Master',
     ])
   })
 

@@ -915,7 +915,7 @@ class AgentBuilderRepository:
                     else {"model_call": "AI call", "tool_call": "Tool call", "validator": "Check result",
                           "repair": "Fix result"}.get(kind, kind))
             seq = int(step.get("seq") or 0)
-            summary, status, evidence = self._audit_step_view(kind, str(tool or ""), response)
+            summary, status, evidence = self._audit_step_view(kind, str(tool or ""), response, request)
             await outbox.add(self._pool, outbox.step(
                 run_id=run_id, agent=agent, seq=seq, name=str(name)[:256], summary=summary, evidence=evidence,
                 status=status, started_at=run.get("started_at"),
@@ -961,12 +961,59 @@ class AgentBuilderRepository:
                 out.append(text[:300])
         return out
 
+    @staticmethod
+    def _audit_search_view(tool: str, args: dict[str, Any], response: dict[str, Any]) -> Optional[tuple[str, Any]]:
+        """What a ticket or master search looked for and what it found, in the customer's own field names and values:
+        "2 earlier tickets have Invoice Number INV-1043: REQ-12, REQ-18", "PO Number 90004 is in PO Master". None when
+        the step has no search to describe (an error, other tools)."""
+        from app.agent_builder.step_sentences import _clip
+
+        if response.get("error") or response.get("ok") is False:
+            return None
+        match = args.get("match") if isinstance(args.get("match"), dict) else {}
+        pairs = [(_clip(k, 40), _clip(v)) for k, v in match.items()]
+        what = " and ".join(f"{k} {v}" for k, v in pairs if k and v)
+        if not what:
+            return None
+        source = _clip(args.get("source"))
+        if tool == "search_tickets":
+            if response.get("note"):
+                return "A test run has no ticket, so there were no earlier tickets to compare", None
+            tickets = [t for t in response.get("tickets") or [] if isinstance(t, dict)]
+            if not tickets:
+                return f"No earlier ticket has {what}", None
+            numbers = [str(t.get("ticket")) for t in tickets if t.get("ticket")]
+            n = len(tickets)
+            head = f"{n} earlier ticket{'s have' if n != 1 else ' has'} {what}" + (" (and more)" if response.get("more") else "")
+            listed = f": {', '.join(numbers[:5])}" + ("…" if len(numbers) > 5 else "") if numbers else ""
+            evidence = [f"{t.get('ticket') or 'Ticket'}" + (f" ({t['status']})" if t.get("status") else "")
+                        for t in tickets[:10]]
+            return head + listed, {"tickets": evidence}
+        if tool == "find_record":
+            where = f" in {source}" if source else ""
+            records = [r for r in response.get("records") or [] if isinstance(r, dict)]
+            if not records:
+                return f"No entry with {what}{where or ' in the master list'}", None
+            first = {k: v for k, v in records[0].items() if k != "record_id" and isinstance(v, (str, int, float))}
+            shown = [f"{_clip(k, 40)}: {_clip(v)}" for k, v in list(first.items())[:6]]
+            more = f" ({len(records)} matching entries)" if len(records) > 1 else ""
+            return f"Found {what}{where}{more}", ({"entry": shown} if shown else None)
+        return None
+
     @classmethod
-    def _audit_step_view(cls, kind: str, tool: str, response: dict[str, Any]) -> tuple[Optional[str], str, Any]:
+    def _audit_step_view(cls, kind: str, tool: str, response: dict[str, Any],
+                         request: Optional[dict[str, Any]] = None) -> tuple[Optional[str], str, Any]:
         """(summary, status, evidence) of one step for Audit & Logs. The answer, its check and its fix say what was
-        found and fixed ("1 problem found: Total does not match the PO lines"), not just that they happened."""
+        found and fixed ("1 problem found: Total does not match the PO lines"), and a search says what it looked for
+        and found, not just that they happened."""
         def plural(n: int, word: str) -> str:
             return f"{n} {word}" + ("" if n == 1 else "s")
+
+        if kind == "tool_call" and tool in ("search_tickets", "find_record"):
+            args = (request or {}).get("arguments")
+            seen = cls._audit_search_view(tool, args if isinstance(args, dict) else {}, response)
+            if seen:
+                return seen[0][:2000], "done", seen[1]
 
         if kind == "validator":
             issues = response.get("issues") if isinstance(response.get("issues"), list) else []

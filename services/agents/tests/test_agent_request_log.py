@@ -255,6 +255,31 @@ def test_builder_answer_check_and_fix_say_what_was_found():
     assert view("tool_call", "submit_output", {"ok": True}) == ("Answer accepted", "done", None)
 
 
+def test_builder_searches_say_what_they_looked_for_and_found():
+    from app.agent_builder.store.repo import AgentBuilderRepository as Repo
+
+    view = Repo._audit_step_view
+    asked = {"name": "search_tickets", "arguments": {"source": "Invoices", "match": {"Invoice Number": "INV-1043"}}}
+    two = {"ok": True, "found": True, "count": 2, "more": False,
+           "tickets": [{"ticket": "REQ-12", "status": "Approved"}, {"ticket": "REQ-18"}]}
+    assert view("tool_call", "search_tickets", two, asked) == (
+        "2 earlier tickets have Invoice Number INV-1043: REQ-12, REQ-18", "done",
+        {"tickets": ["REQ-12 (Approved)", "REQ-18"]})
+    none = {"ok": True, "found": False, "count": 0, "tickets": []}
+    assert view("tool_call", "search_tickets", none, asked)[0] == "No earlier ticket has Invoice Number INV-1043"
+    test = {"ok": True, "found": False, "tickets": [], "note": "This run is not part of a ticket"}
+    assert view("tool_call", "search_tickets", test, asked)[0].startswith("A test run has no ticket")
+
+    po = {"name": "find_record", "arguments": {"source": "PO Master", "match": {"PO Number": "90004", "Vendor": "ACME"}}}
+    hit = {"ok": True, "found": True, "records": [{"record_id": 7, "PO Number": "90004", "Amount": 1200}]}
+    assert view("tool_call", "find_record", hit, po) == (
+        "Found PO Number 90004 and Vendor ACME in PO Master", "done", {"entry": ["PO Number: 90004", "Amount: 1200"]})
+    miss = {"ok": True, "found": False, "records": []}
+    assert view("tool_call", "find_record", miss, po)[0] == "No entry with PO Number 90004 and Vendor ACME in PO Master"
+    # a failed search keeps the error line
+    assert view("tool_call", "find_record", {"ok": False, "error": "unknown source"}, po)[:2] == ("unknown source", "failed")
+
+
 def test_builder_test_runs_are_named_as_tests():
     from app.agent_builder.store.repo import AgentBuilderRepository as Repo
 
