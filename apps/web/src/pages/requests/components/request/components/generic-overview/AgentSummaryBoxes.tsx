@@ -16,6 +16,15 @@ import {
 } from './qualifierResultUtils'
 import { summarizeQuoteResult } from './quoteResultUtils'
 
+/**
+ * Steps whose result is a stored run (summary row) shown with AgentSummaryCard:
+ * Agent Builder agents (AGENT) and the coded Prompt agent (PROMPT_AGENT).
+ */
+export const isRunCardType = (type: unknown) => {
+  const value = String(type ?? '').toUpperCase()
+  return value === 'AGENT' || value === 'PROMPT_AGENT'
+}
+
 export const formatAgentDisplayLabel = (blockOrLabel: any): string => {
   if (!blockOrLabel) return ''
   let label = ''
@@ -457,7 +466,7 @@ export const agentHasResponse = (
   if (!block) return false
   const type = String(block.type || '')
   // Generic Agent node: its response is the stored run, not a legacy envelope.
-  if (type === 'AGENT') return Boolean(agentRuns?.[block.id])
+  if (isRunCardType(type)) return Boolean(agentRuns?.[block.id])
   const label = String(block.settings?.label || '')
   const subtype = String(block.settings?.subtype || '').toUpperCase()
 
@@ -533,7 +542,7 @@ export const agentIsRunning = (
   agentRuns?: AgentRunsByActivity,
 ) => {
   if (!block || !requestData) return false
-  if (block.type === 'AGENT') {
+  if (isRunCardType(block.type)) {
     const status = agentRuns?.[block.id]?.run?.status
     if (status === 'running' || status === 'queued') return true
     if (status) return false
@@ -570,7 +579,8 @@ export const agentIsRunning = (
  * PDF for that stage is shown in the agent detail / left recent document.
  */
 /** A block where a person acts (user / group / external actor step). */
-const isPersonStep = (block: any) => /ACTOR|USER|GROUP/.test(String(block?.type || ''))
+const isPersonStep = (block: any) =>
+  /ACTOR|USER|GROUP/.test(String(block?.type || ''))
 
 /**
  * True when `fromId` reaches `toId` through the workflow's rules without passing a person's step (conditions and other automatic
@@ -596,7 +606,12 @@ const leadsWithoutPersonStep = (
       seen.add(next)
       const block = byId.get(next)
       // Stop at a person's step and at other agents: only automatic steps may sit in between.
-      if (!block || isPersonStep(block) || String(block.type || '').includes('AGENT')) continue
+      if (
+        !block ||
+        isPersonStep(block) ||
+        String(block.type || '').includes('AGENT')
+      )
+        continue
       queue.push(next)
     }
   }
@@ -657,7 +672,12 @@ export const getAgentResponseTabs = (
   workflow?: WorkflowLike,
   agentRuns?: AgentRunsByActivity,
 ) => {
-  const visible = visibleAgentBlocks(agentBlocks, requestData, workflow, agentRuns)
+  const visible = visibleAgentBlocks(
+    agentBlocks,
+    requestData,
+    workflow,
+    agentRuns,
+  )
   if (visible.length > 0) {
     const { host } = mergeTargets(visible, workflow)
     // A merged block has no tab of its own: it sits inside its host's tab. Newest result first (flow order reversed).
@@ -677,7 +697,12 @@ export const getMergedAgentBlocks = (
   workflow?: WorkflowLike,
   agentRuns?: AgentRunsByActivity,
 ) => {
-  const visible = visibleAgentBlocks(agentBlocks, requestData, workflow, agentRuns)
+  const visible = visibleAgentBlocks(
+    agentBlocks,
+    requestData,
+    workflow,
+    agentRuns,
+  )
   const { host, resolve } = mergeTargets(visible, workflow)
   return visible.filter((b) => host.has(b.id) && resolve(b.id) === hostId)
 }
@@ -721,7 +746,7 @@ const AgentSummaryBoxes: React.FC<AgentSummaryBoxesProps> = ({
         const label = formatAgentDisplayLabel(block)
         const iconName = block.icon || 'lucide:cpu'
 
-        if (block.type === 'AGENT') {
+        if (isRunCardType(block.type)) {
           return (
             <AgentSummaryCard
               activityId={block.id}

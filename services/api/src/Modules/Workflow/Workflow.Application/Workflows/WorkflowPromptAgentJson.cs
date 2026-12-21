@@ -1,17 +1,19 @@
 using System.Text.Json;
+using SaaSApp.Workflow.Application.Contracts;
 
 namespace SaaSApp.Workflow.Application.Workflows;
 
 /// <summary>
 /// Reads a Prompt agent block's settings from the workflow designer JSON: <c>settings.promptAgent.step</c>
-/// (<c>classification</c> / <c>ocr_to_json</c>) and <c>settings.promptAgent.routes</c> (<c>[{ "when": "INVOICE", "to": blockId }]</c>).
+/// (<c>classification</c> / <c>ocr_to_json</c>), <c>settings.promptAgent.routes</c> (<c>[{ "when": "INVOICE", "to": blockId }]</c>)
+/// and <c>settings.promptAgent.form</c> (answer -> form fields, the Agent node's <see cref="AgentNodeForm"/> shape).
 /// The block is found by its id, which is the step's activity id.
 /// </summary>
 public static class WorkflowPromptAgentJson
 {
     public sealed record Route(string When, string To);
 
-    public sealed record PromptAgentSettings(string? Step, IReadOnlyList<Route> Routes)
+    public sealed record PromptAgentSettings(string? Step, IReadOnlyList<Route> Routes, AgentNodeForm? Form = null)
     {
         /// <summary>
         /// The block to go to for this answer: the first route whose <c>when</c> (comma separated, case ignored) holds the answer,
@@ -65,8 +67,21 @@ public static class WorkflowPromptAgentJson
                     }
                 }
 
+                AgentNodeForm? form = null;
+                if (TryGet(prompt, "form", out var formJson) && formJson.ValueKind == JsonValueKind.Object)
+                {
+                    try
+                    {
+                        form = formJson.Deserialize<AgentNodeForm>();
+                    }
+                    catch (JsonException)
+                    {
+                        form = null;
+                    }
+                }
+
                 var step = ReadString(prompt, "step");
-                return new PromptAgentSettings(string.IsNullOrWhiteSpace(step) ? null : step.Trim(), routes);
+                return new PromptAgentSettings(string.IsNullOrWhiteSpace(step) ? null : step.Trim(), routes, form);
             }
         }
         catch (JsonException)

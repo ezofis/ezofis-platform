@@ -46,9 +46,33 @@ public sealed class WorkflowPromptAgentStepTests
 
         var (saved, outcome, comment) = WorkflowPromptAgentStepService.BuildAnswer("classification", "SUCCEEDED", null, doc.RootElement);
 
-        Assert.Equal("INVOICE", outcome);
+        Assert.Equal("SUCCEEDED", outcome);
         Assert.Equal("INVOICE", saved.GetProperty("classification").GetProperty("documentType").GetString());
         Assert.Contains("INVOICE", comment);
+    }
+
+    [Fact]
+    public void Classification_of_another_document_type_routes_as_a_failure()
+    {
+        using var doc = JsonDocument.Parse("""{"label":"CREDIT_NOTE","reason":"Titled credit memo."}""");
+
+        var (saved, outcome, comment) = WorkflowPromptAgentStepService.BuildAnswer("classification", "SUCCEEDED", null, doc.RootElement);
+
+        Assert.Equal("FAILED", outcome);
+        Assert.Equal("CREDIT_NOTE", saved.GetProperty("classification").GetProperty("documentType").GetString());
+        Assert.Contains("CREDIT_NOTE", comment);
+    }
+
+    [Fact]
+    public void Prompt_agent_form_mapping_is_read_from_the_block()
+    {
+        const string json = """{"blocks":[{"id":"A1","settings":{"promptAgent":{"step":"classification","routes":[{"when":"SUCCEEDED","to":"B"},{"when":"*","to":"C"}],"form":{"formId":"1","mapping":[{"path":"Classification Status","kind":"field","controlJsonId":"c1"}]}}}}]}""";
+
+        var settings = WorkflowPromptAgentJson.TryRead(json, "A1")!;
+
+        Assert.Equal("B", settings.TargetFor("SUCCEEDED"));
+        Assert.Equal("C", settings.TargetFor("FAILED"));
+        Assert.Equal("c1", Assert.Single(settings.Form!.Mapping).ControlJsonId);
     }
 
     [Fact]

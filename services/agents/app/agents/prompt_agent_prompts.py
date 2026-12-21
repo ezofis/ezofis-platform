@@ -5,12 +5,14 @@ Called by the API (PromptAgentPromptsController), never by the browser.
 """
 from __future__ import annotations
 
+import logging
 from typing import Optional
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, File, Request, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["prompt-agent"])
 PROMPT_STEPS = ("classification", "ocr_to_json")
 MAX_PROMPT_CHARS = 60_000
@@ -54,3 +56,121 @@ async def save_prompt(payload: SavePromptRequest, request: Request):
         payload.tenant_id, payload.workflow_id, payload.step.lower(), prompt, model
     )
     return {"step": payload.step.lower(), "prompt": prompt, "model": model}
+
+
+# ---- Prompt from a file, and a rewrite by EZOFIS AI (both only return text; saving is the PUT above) ----
+
+MAX_FILE_BYTES = 20 * 1024 * 1024
+TEXT_EXTENSIONS = (".txt", ".md", ".markdown", ".mdc", ".json", ".csv", ".xml", ".yaml", ".yml", ".prompt")
+IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".gif", ".webp")
+IMPROVE_MODELS = ("gpt-5.4-mini", "gpt-5.4-nano")
+IMPROVE_SYSTEM = (
+    "You edit prompts for an AI step in a document workflow. You get the current prompt and a request. "
+    "Return the full new prompt only: no explanation, no markdown fences, no notes. "
+    "Change only what the request asks; keep everything else as it is, including the output format "
+    "and labels the prompt defines. If the current prompt is empty, write a new one for the request."
+)
+
+
+def _decode(data: bytes) -> str:
+    for encoding in ("utf-8-sig", "utf-16"):
+        try:
+            return data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return data.decode("latin-1")
+
+
+async def extract_prompt_text(data: bytes, filename: str, content_type: str = "") -> str:
+    """Plain text of an uploaded prompt file: text files as is, Word, PDF (OCR for scanned pages) and images (OCR)."""
+    from app.ftl.page_text import extract_pdf_text_hybrid, ocr_image_file
+    from app.integrations.docx_text import extract_docx_text, looks_like_docx
+
+    name = (filename or "").lower()
+    ctype = (content_type or "").lower()
+    if name.endswith(TEXT_EXTENSIONS) or ctype.startswith("text/"):
+        return _decode(data)
+    if looks_like_docx(filename, content_type):
+        return extract_docx_text(data)
+    if name.endswith(".pdf") or ctype == "application/pdf":
+        return await extract_pdf_text_hybrid(data)
+    if name.endswith(IMAGE_EXTENSIONS) or ctype.startswith("image/"):
+        return await ocr_image_file(data, filename or "prompt.png")
+    raise ValueError("This file type is not supported. Use a text, Word, PDF or image file.")
+
+
+@router.post("/api/agents/prompt-agent/prompt/from-file")
+async def prompt_from_file(file: UploadFile = File(...)):
+    data = await file.read()
+    if not data:
+        return JSONResponse(status_code=400, content={"error": "The file is empty."})
+    if len(data) > MAX_FILE_BYTES:
+        return JSONResponse(status_code=400, content={"error": "The file is too big (20 MB at most)."})
+    try:
+        text = (await extract_prompt_text(data, file.filename or "", file.content_type or "")).strip()
+    except ValueError as exc:
+        return JSONResponse(status_code=400, content={"error": str(exc)})
+    except Exception:
+        logger.warning("prompt_agent_file_read_failed", extra={"file_name": file.filename}, exc_info=True)
+        return JSONResponse(status_code=400, content={"error": "The text of the file could not be read."})
+    if not text:
+        return JSONResponse(status_code=400, content={"error": "No text was found in the file."})
+    if len(text) > MAX_PROMPT_CHARS:
+        return JSONResponse(status_code=400, content={"error": "The text of the file is too long for a prompt."})
+    return {"text": text, "chars": len(text)}
+
+
+class ImprovePromptRequest(BaseModel):
+    prompt: str = ""
+    request: str
+    step: Optional[str] = None
+
+
+def _strip_fences(text: str) -> str:
+    value = text.strip()
+    if value.startswith("```"):
+        value = value.split("\n", 1)[1] if "\n" in value else ""
+        if value.rstrip().endswith("```"):
+            value = value.rstrip()[:-3]
+    return value.strip()
+
+
+@router.post("/api/agents/prompt-agent/prompt/improve")
+async def improve_prompt(payload: ImprovePromptRequest, request: Request):
+    ask = payload.request.strip()
+    if not ask:
+        return JSONResponse(status_code=400, content={"error": "Say what to change."})
+    if len(payload.prompt) > MAX_PROMPT_CHARS or len(ask) > 4_000:
+        return JSONResponse(status_code=400, content={"error": "The prompt or the request is too long."})
+
+    from app.llm.burgr_route import suppress_routing
+    from app.llm.model_presets import resolve_preset_overrides
+
+    overrides = next((o for o in (resolve_preset_overrides(m) for m in IMPROVE_MODELS) if o is not None), None)
+    if overrides is None:
+        return JSONResponse(status_code=503, content={"error": "No AI model is set up for this."})
+    overrides.pop("api_style", None)
+    overrides.pop("reasoning_effort", None)
+    step = (payload.step or "").strip().lower()
+    messages = [
+        {"role": "system", "content": IMPROVE_SYSTEM},
+        {
+            "role": "user",
+            "content": (
+                (f"Step: {step}\n\n" if step else "")
+                + f"Current prompt:\n<<<\n{payload.prompt}\n>>>\n\nRequest: {ask}"
+            ),
+        },
+    ]
+    token = suppress_routing.set(True)  # use exactly the chosen model
+    try:
+        result = await request.app.state.llm_adapter.chat_completion(messages, **overrides)
+    except Exception:
+        logger.warning("prompt_agent_improve_failed", exc_info=True)
+        return JSONResponse(status_code=502, content={"error": "EZOFIS AI could not change the prompt. Try again."})
+    finally:
+        suppress_routing.reset(token)
+    text = _strip_fences(str(result.get("content") or ""))
+    if not text:
+        return JSONResponse(status_code=502, content={"error": "EZOFIS AI returned an empty prompt. Try again."})
+    return {"prompt": text[:MAX_PROMPT_CHARS], "usage": result.get("usage")}

@@ -16,9 +16,11 @@ export const genericAgentStepStillPolling = (
   stageType: unknown,
   updateCount: number,
 ): boolean | undefined =>
-  String(stageType ?? '')
-    .trim()
-    .toUpperCase() === 'AGENT'
+  ['AGENT', 'PROMPT_AGENT'].includes(
+    String(stageType ?? '')
+      .trim()
+      .toUpperCase(),
+  )
     ? updateCount < GENERIC_AGENT_MAX_POLLS
     : undefined
 

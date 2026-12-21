@@ -308,6 +308,23 @@ public sealed class AgentStepService : IAgentStepService
     internal static AgentRunEnvelope FromSummaryRow(AgentTicketSummaryRow r)
     {
         var noRecord = r.RunId == Guid.Empty;
+        // A Prompt agent step has no run record by design: its summary row is the whole result.
+        if (noRecord && string.Equals(r.AgentSlug, WorkflowPromptAgentStepService.SummarySlug, StringComparison.OrdinalIgnoreCase))
+        {
+            var failed = string.Equals(r.Status, AgentRunStatuses.Failed, StringComparison.OrdinalIgnoreCase);
+            return new AgentRunEnvelope
+            {
+                RunId = string.Empty,
+                Agent = r.AgentSlug,
+                AgentVersion = r.AgentVersion,
+                Status = r.Status,
+                Outcome = r.Outcome,
+                Insight = r.Insight,
+                Summary = r.Insight,
+                Error = failed ? r.Insight : null,
+            };
+        }
+
         const string Note = "The run record is not available, so only the summary is shown.";
         return new AgentRunEnvelope
         {
