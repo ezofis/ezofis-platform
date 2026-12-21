@@ -7,6 +7,7 @@ import Alert from '@/components/base/Alert'
 import Badge from '@/components/base/Badge'
 import Icon from '@/components/base/icon/Icon'
 import InputText from '@/components/base/inputs/InputText'
+import { DEFAULT_PAGE_SIZE } from '@/components/base/pagination/constants'
 import Pagination from '@/components/base/pagination/Pagination'
 import cn from '@/utils/cn'
 import { formatDate } from '../license/helpers'
@@ -24,7 +25,7 @@ const RecentTenantsTable = ({ onPick }: Props) => {
   const { t } = useLingui()
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [debounced] = useDebouncedValue(search.trim(), 300)
 
   const list = useQuery({

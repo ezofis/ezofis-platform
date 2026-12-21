@@ -19,6 +19,7 @@ import useDataTableState from '@/components/base/data-table/hooks/useDataTableSt
 import Icon from '@/components/base/icon/Icon'
 import Menu from '@/components/base/menu/Menu'
 import MenuItem from '@/components/base/menu/MenuItem'
+import { DEFAULT_PAGE_SIZE } from '@/components/base/pagination/constants'
 import showToast from '@/components/base/toast/showToast'
 import CustomFilter from '@/components/common/CustomFilter'
 import FormStatusBadge from '@/components/common/FormStatusBadge'
@@ -112,7 +113,9 @@ const FormsPage = () => {
   const queryClient = useQueryClient()
   const storedState = useMemo(() => getStoredState(), [])
   const [page, setPage] = useState(storedState?.page ?? 1)
-  const [pageSize, setPageSize] = useState(storedState?.pageSize ?? 50)
+  const [pageSize, setPageSize] = useState(
+    storedState?.pageSize ?? DEFAULT_PAGE_SIZE,
+  )
   const [showAiBuilder, setShowAiBuilder] = useState(
     storedState?.showAiBuilder ?? false,
   )
