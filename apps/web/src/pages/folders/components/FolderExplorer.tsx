@@ -792,6 +792,7 @@ export function FolderExplorer() {
             to: '/folders/compare',
           })
         }}
+        onDocumentSaved={() => void refreshData()}
         onEdit={
           folderPermissions.editMetadata
             ? () => setAppView('editMetadata')
