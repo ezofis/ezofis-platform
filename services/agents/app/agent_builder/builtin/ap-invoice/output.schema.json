@@ -1182,6 +1182,20 @@
         "hidden": true
       }
     },
+    "po_adds": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object"
+      },
+      "from_tool": "add_record",
+      "description": "Platform-filled: the entries add_record added in this run (sandbox only); null when the run cannot add one. Do not send it.",
+      "x-display": {
+        "hidden": true
+      }
+    },
     "searches": {
       "type": "array",
       "items": {

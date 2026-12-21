@@ -18,6 +18,12 @@ validators:
   expect: reason.matches('(?i)po[^.]*not found')
   message: "The invoice shows a PO number but po is empty: look it up in the PO master with find_record now. Only if nothing is found, say 'PO not found' in reason."
   applies_to: po
+- id: A2-SANDBOX-PO-ADDED
+  severity: error
+  when: doc_type == 'invoice' && type(po_adds) == list && invoice.po_number != '' && !po.found
+  expect: size(po_adds) > 0 || reason.matches('(?i)could not be added')
+  message: "This is a sandbox: a PO that find_record did not find is added from the invoice. Call add_record now with source po_master, then fill po from what it answered. Only if add_record keeps failing, say in reason that the PO could not be added."
+  applies_to: po
 - id: A2-FOUND-PO-HAS-NUMBER
   severity: error
   when: po.found

@@ -27,8 +27,9 @@ the AP step. One row per purchase order, with the order lines in a column of typ
 A new sandbox has no purchase orders, so every invoice would end as "PO not found". `po_master` therefore has `sandbox_add`: in a workspace
 whose catalog `Environment` is `sandbox`, and only when the workflow keeps its PO master in a table, the run also gets the tool `add_record`
 and the instructions written under `sandbox_add`. When `find_record` finds nothing, the model records one row from the invoice and goes on as
-for a found PO; an invoice without a PO number gets the next `AUTO-0001` number. Nothing is written during the run: the row travels in
-`table_changes`, and the API adds it when the run passed its checks, after checking again that the workspace is a sandbox and the table is a
+for a found PO; an invoice without a PO number gets the next `AUTO-0001` number. The model does not always do this by itself, so the
+check `A2-SANDBOX-PO-ADDED` sends back an answer that says "PO not found" without trying `add_record` (the calls are in `po_adds`).
+Nothing is written during the run: the row travels in `table_changes`, and the API adds it when the run passed its checks, after checking again that the workspace is a sandbox and the table is a
 master of that step. It is never added twice, and a table filled from another system is never changed. The ticket's comment says what was
 added. Every other run is the same as before: no tool, no extra instructions.
 
