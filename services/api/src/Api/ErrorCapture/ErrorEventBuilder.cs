@@ -28,10 +28,12 @@ public static class ErrorEventBuilder
         string? correlationId,
         string? tenantId,
         string? userId,
-        ErrorCaptureOptions options)
+        ErrorCaptureOptions options,
+        string? typeOverride = null)
     {
         var inner = Unwrap(exception);
-        var type = inner.GetType().Name;
+        // typeOverride lets error-watch tell a known condition (a full database) apart from bugs of the same exception type.
+        var type = string.IsNullOrWhiteSpace(typeOverride) ? inner.GetType().Name : typeOverride;
         var frames = Frames(inner);
         var top = frames.LastOrDefault(f => (bool)f["in_app"]!) ?? frames.LastOrDefault();
         var route = RouteOf(routeTemplate, fallbackPath);

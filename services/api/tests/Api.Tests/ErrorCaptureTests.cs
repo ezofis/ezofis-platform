@@ -120,6 +120,57 @@ public sealed class ErrorCaptureTests
         Assert.Equal("/api/forms/:id/submit", reporter.Events[0]["error_route"]);
     }
 
+    [Theory]
+    [InlineData("53300")]
+    [InlineData("57P03")]
+    public async Task Full_database_returns_503_with_retry_after_and_db001(string sqlState)
+    {
+        var reporter = new FakeReporter();
+        var ctx = Ctx("/api/notifications");
+        var full = new Npgsql.PostgresException("remaining connection slots are reserved " + Secret, "FATAL", "FATAL", sqlState);
+        await Make(_ => throw full, reporter).InvokeAsync(ctx);
+
+        Assert.Equal(503, ctx.Response.StatusCode);
+        Assert.Equal("5", ctx.Response.Headers.RetryAfter.ToString());
+        var body = Body(ctx);
+        Assert.DoesNotContain("Jane", body);
+        Assert.DoesNotContain("connection slots", body);
+        using var doc = JsonDocument.Parse(body);
+        Assert.Equal("DB-001", doc.RootElement.GetProperty("code").GetString());
+        Assert.Equal("corr-1", doc.RootElement.GetProperty("correlationId").GetString());
+        var ev = Assert.Single(reporter.Events);
+        Assert.Equal("DatabaseConnectionsFull", ev["error_type"]);
+        Assert.Equal(503, ev["error_status"]);
+    }
+
+    [Fact]
+    public async Task Exhausted_pool_inside_another_exception_is_also_503()
+    {
+        var reporter = new FakeReporter();
+        var ctx = Ctx();
+        var inner = new InvalidOperationException("The connection pool has been exhausted, either raise 'Max Pool Size'");
+        await Make(_ => throw new Exception("outer", inner), reporter).InvokeAsync(ctx);
+
+        Assert.Equal(503, ctx.Response.StatusCode);
+        Assert.Equal("DatabaseConnectionsFull", reporter.Events[0]["error_type"]);
+    }
+
+    [Fact]
+    public async Task Other_database_errors_stay_500_and_api002()
+    {
+        var reporter = new FakeReporter();
+        var ctx = Ctx();
+        var bug = new Npgsql.PostgresException("column does not exist", "ERROR", "ERROR", "42703");
+        await Make(_ => throw bug, reporter).InvokeAsync(ctx);
+
+        Assert.Equal(500, ctx.Response.StatusCode);
+        Assert.False(ctx.Response.Headers.ContainsKey("Retry-After"));
+        using var doc = JsonDocument.Parse(Body(ctx));
+        Assert.Equal("API-002", doc.RootElement.GetProperty("code").GetString());
+        Assert.Equal("PostgresException", reporter.Events[0]["error_type"]);
+        Assert.Equal(500, reporter.Events[0]["error_status"]);
+    }
+
     [Fact]
     public async Task Still_answers_when_error_reporting_is_off()
     {
