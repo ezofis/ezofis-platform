@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { agentDataApi } from '@/api/v6/agentData'
 import { getDataTable, setAgentWriter } from '@/api/v6/dataTables'
 import { renderWithProviders } from '@/test-utils/renderWithProviders'
 import AgentTablesEditor, { type AgentDynamicTables } from './AgentTablesEditor'
@@ -174,5 +175,31 @@ describe('a Dynamic table of the agent', () => {
     view.rerender(editor([]))
     expect(screen.queryByText('Lookup')).toBeNull()
     expect(screen.queryByTestId('agent-table-prices')).toBeNull()
+  })
+})
+
+describe('masters of a workflow step in the Tables list', () => {
+  afterEach(cleanup)
+
+  it('lists the masters first, without the empty message', async () => {
+    renderWithProviders(
+      <AgentTablesEditor
+        masterCount={2}
+        masters={<div data-testid='masters-rows'>rows</div>}
+        slug='toy'
+        status='ready'
+      />,
+    )
+    fireEvent.click(screen.getByText('Tables'))
+    expect(await screen.findByTestId('masters-rows')).toBeTruthy()
+    await waitFor(() => expect(agentDataApi.overview).toHaveBeenCalled())
+    await waitFor(() => expect(screen.getByTestId('table-new')).toBeTruthy())
+    expect(screen.queryByText(/This agent has no tables yet/)).toBeNull()
+  })
+
+  it('still says there are no tables when the agent reads no master', async () => {
+    renderWithProviders(<AgentTablesEditor slug='toy' status='ready' />)
+    fireEvent.click(screen.getByText('Tables'))
+    expect(await screen.findByText(/This agent has no tables yet/)).toBeTruthy()
   })
 })

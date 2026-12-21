@@ -85,7 +85,7 @@ vi.mock('./common/AgentInputsMappingSection', () => ({
   default: () => <div>Data Integration stub</div>,
 }))
 vi.mock('./common/run-panel/AgentRunPanel', () => ({ default: () => <div /> }))
-vi.mock('./common/AgentMasterFormsSection', () => ({ default: () => null }))
+vi.mock('./common/AgentMastersTable', () => ({ default: () => null }))
 vi.mock('./common/ConnectionsRouting', () => ({
   default: ({ parts }: { parts?: Record<string, boolean> }) => (
     <div data-testid={`stub-conn-${JSON.stringify(parts)}`} />

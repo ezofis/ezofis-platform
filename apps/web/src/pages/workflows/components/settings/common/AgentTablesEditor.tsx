@@ -55,6 +55,9 @@ interface Props {
   dynamic?: AgentDynamicTables
   /** The agent's field tables: listed first and edited right there. */
   fields?: AgentFieldTables
+  masterCount?: number
+  /** The masters a workflow step chooses a source for (``AgentMastersTable``), shown first; ``masterCount`` of them. */
+  masters?: ReactNode
   /** Load state of the agent itself: an error is shown, never an empty list. */
   status?: LoadStatus
   /** A table was added, saved or removed: that saves the agent too. */
@@ -67,6 +70,8 @@ export default function AgentTablesEditor({
   disabledReason,
   dynamic,
   fields,
+  masterCount = 0,
+  masters,
   slug,
   status = 'ready',
   onChanged,
@@ -117,7 +122,8 @@ export default function AgentTablesEditor({
     queryFn: listDataTables,
     queryKey: DATA_TABLES_KEY,
   }).data
-  const tableCount = tables.length + fieldTables.length + shared.length
+  const tableCount =
+    tables.length + fieldTables.length + shared.length + masterCount
   const fieldCount = (n?: number) =>
     n === undefined ? undefined : n === 1 ? t`1 field` : t`${n} fields`
   // On a list row the count is always the last thing on the right; what else matters sits by the name.
@@ -259,6 +265,7 @@ export default function AgentTablesEditor({
                   />
                 </div>
               ) : null}
+              {masterCount > 0 ? masters : null}
               {fieldTables.map((group) => (
                 <TableItem
                   badge={t`Field`}

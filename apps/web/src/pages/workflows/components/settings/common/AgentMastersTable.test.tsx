@@ -2,11 +2,12 @@
 import { cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@/test-utils/renderWithProviders'
+import { shortDescription } from '../../../utils/agentMasters'
 import {
   type AgentNodeSettings,
   createAgentNode,
 } from '../../../utils/agentNode'
-import AgentMasterFormsSection from './AgentMasterFormsSection'
+import AgentMastersTable from './AgentMastersTable'
 
 const { FORM, TABLE } = vi.hoisted(() => ({
   FORM: '85dc9cd7-63ef-4d19-a23e-b13159c87534',
@@ -14,11 +15,15 @@ const { FORM, TABLE } = vi.hoisted(() => ({
 }))
 
 vi.mock('@/api/v6/agentRecords', () => ({
-  fetchAgentMasters: vi
-    .fn()
-    .mockResolvedValue([
-      { description: '', form: 'PO Master', formId: null, name: 'po_master' },
-    ]),
+  fetchAgentMasters: vi.fn().mockResolvedValue([
+    {
+      description:
+        'The PO master. One entry per purchase order, with its lines. Search it by its PO number field.',
+      form: 'PO Master',
+      formId: null,
+      name: 'po_master',
+    },
+  ]),
 }))
 vi.mock('@/api/form/queries', () => ({
   getMasterFormsQueryOptions: () => ({
@@ -72,7 +77,7 @@ const show = async (recordSources?: Record<string, string>) => {
     recordSources,
   }
   renderWithProviders(
-    <AgentMasterFormsSection
+    <AgentMastersTable
       agent={agent}
       slug='ap-invoice'
       update={(patch) => {
@@ -80,12 +85,26 @@ const show = async (recordSources?: Record<string, string>) => {
       }}
     />,
   )
-  fireEvent.click(await screen.findByText('Master data'))
   await screen.findByText(/PO table \|/)
   return () => agent
 }
 
-describe('master data of an agent step', () => {
+describe('short line of a master description', () => {
+  it('skips the "The PO master." opening sentence', () => {
+    expect(
+      shortDescription(
+        'The GL master (chart of accounts). One row per GL account. Every line gets one.',
+      ),
+    ).toBe('One row per GL account.')
+  })
+
+  it('keeps a description of one sentence, and an empty one', () => {
+    expect(shortDescription('Receipts of goods.')).toBe('Receipts of goods.')
+    expect(shortDescription('')).toBe('')
+  })
+})
+
+describe('masters of an agent step, as rows of the Tables list', () => {
   afterEach(cleanup)
 
   const offered = () =>
@@ -93,6 +112,16 @@ describe('master data of an agent step', () => {
       .getAllByRole('button')
       .map((b) => b.textContent ?? '')
       .filter((text) => text.includes(' | '))
+
+  it('shows one row per master with a short line, not a separate box', async () => {
+    await show()
+    const row = screen.getByTestId('agent-master-po_master')
+    expect(row.textContent).toContain('PO master')
+    expect(row.textContent).toContain(
+      'One entry per purchase order, with its lines.',
+    )
+    expect(screen.queryByText('Master data')).toBeNull()
+  })
 
   it('offers tables only: no SLA tables and no master forms', async () => {
     await show()
