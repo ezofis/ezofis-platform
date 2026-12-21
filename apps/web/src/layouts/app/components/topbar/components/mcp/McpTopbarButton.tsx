@@ -10,7 +10,7 @@ import McpPanel from './McpPanel'
 import useMcpConnections from './useMcpConnections'
 
 /**
- * Icon-only "AI tools" plug button in the top bar, next to Quick Help: opens the AI tools (MCP) pop-up. Shows a green dot once a tool is connected. It stays bright while MCP is off, since an Admin can switch it on from the pop-up.
+ * Icon-only "AI tools" plug button in the top bar, next to Quick Help: opens the AI tools (MCP) pop-up. Shows a purple dot while MCP is on. While MCP is off it looks like the other top-bar icons (not faded), since an Admin can switch it on from the pop-up.
  * Hidden where MCP is not available on this EZOFIS environment at all.
  */
 export default function McpTopbarButton() {
@@ -59,7 +59,6 @@ export default function McpTopbarButton() {
           opened || connected
             ? 'text-primary-11 hover:text-primary-12'
             : 'text-gray-11 hover:text-gray-13',
-          off && 'opacity-60',
         )}
         onClick={toggle}
       >
