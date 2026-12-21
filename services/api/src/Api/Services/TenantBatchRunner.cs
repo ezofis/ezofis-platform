@@ -156,23 +156,8 @@ public sealed class TenantBatchRunner
     }
 
     /// <summary>Postgres 53300 (too many connections) or an exhausted Npgsql pool, anywhere in the exception chain.</summary>
-    public static bool IsTransientConnectionError(Exception ex)
-    {
-        for (var e = ex; e != null; e = e.InnerException)
-        {
-            if (e is PostgresException pg && pg.SqlState == "53300")
-                return true;
-            if (e is PostgresException pg2 && pg2.SqlState == "57P03") // cannot connect now
-                return true;
-            var message = e.Message ?? string.Empty;
-            if (message.Contains("connection pool has been exhausted", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("remaining connection slots", StringComparison.OrdinalIgnoreCase)
-                || message.Contains("too many clients", StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-
-        return false;
-    }
+    public static bool IsTransientConnectionError(Exception ex) =>
+        SaaSApp.Catalog.TransientConnectionErrors.IsTransient(ex);
 
     public static TenantBatchError Describe(Exception ex)
     {

@@ -31,15 +31,30 @@ public sealed class UserEmailLookup : IUserEmailLookup
         var connectionString = _tenantContext.ConnectionString
             ?? throw new InvalidOperationException("Tenant connection string not resolved.");
 
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        return await ReadProfilesAsync(connection, ids, cancellationToken);
+    }
+
+    /// <summary>
+    /// Reads profiles on a connection the caller already opened, so one request needs only one connection.
+    /// Ids must already be distinct and non-empty Guids.
+    /// </summary>
+    internal static async Task<Dictionary<Guid, UserProfileLookupDto>> ReadProfilesAsync(
+        NpgsqlConnection connection,
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken)
+    {
+        var map = new Dictionary<Guid, UserProfileLookupDto>();
+        if (ids.Count == 0)
+            return map;
+
         const string sql = """
             SELECT "Id", "Email", "DisplayName", "FirstName", "LastName", "Role"
             FROM users."Users"
             WHERE "IsDeleted" = false AND "Id" = ANY(@Ids);
             """;
 
-        var map = new Dictionary<Guid, UserProfileLookupDto>();
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(cancellationToken);
         await using var cmd = new NpgsqlCommand(sql, connection);
         cmd.Parameters.AddWithValue("@Ids", ids.ToArray());
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
