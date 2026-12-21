@@ -9,7 +9,9 @@ from app.agent_builder.overrides import apply_overrides, may_add_records, resolv
 from app.agent_builder.store.data_tables_repo import DataTablesRepository
 from app.agent_builder.tools import ToolContext, registry_for
 from app.agent_builder.tools.data_tables import proposed_changes
+from app.agent_builder.validators.integration import check_definition_validators
 from tests.agent_builder.runner_support import GOOD, MemoryRepo, definition, make_runner, submit
+from tests.agent_builder.test_ap_invoice_definition import V, not_found_output, other_output
 
 TABLE = "85dc9cd7-63ef-4d19-a23e-b13159c87534"
 TOOLS = ["submit_output", "find_record", "add_record"]
@@ -146,3 +148,32 @@ async def test_the_table_says_whether_it_is_filled_by_hand_and_numbers_are_count
     table = await tables.table(TABLE)
     assert table["by_hand"] is False and table["columns"][0]["required"] is True
     assert await tables.highest_number(TABLE, "c_po", "AUTO-") == 0
+
+
+# ------------------------------------------------------------------ the AP Invoice agent must try to add a missing PO in a sandbox
+def ap_run(sandbox):
+    d = builtin_definition("ap-invoice")
+    chosen = resolve_optional_records(apply_overrides(d, validate_overrides(d, {"record_sources": {"po_master": f"table:{TABLE}"}})))
+    return resolve_sandbox_records(chosen, sandbox)
+
+
+def test_only_a_sandbox_run_fills_po_adds():
+    adds = {name: ap_run(sandbox).output.json_schema["properties"]["po_adds"] for name, sandbox in (("live", False), ("sandbox", True))}
+    assert adds["live"]["computed"] == "null" and "from_tool" not in adds["live"]
+    assert adds["sandbox"]["from_tool"] == "add_record"
+    assert not check_definition_validators(ap_run(False)) and not check_definition_validators(ap_run(True))
+
+
+async def test_a_sandbox_answer_that_did_not_try_to_add_the_missing_po_is_sent_back():
+    assert "A2-SANDBOX-PO-ADDED" in await V.issues(await V.finalized({**not_found_output(), "po_adds": []}))
+
+
+@pytest.mark.parametrize("out", [
+    {**not_found_output(), "po_adds": [{"arguments": {"source": "po_master"}, "result": {"record_id": "new"}}]},  # it tried (the answer is checked elsewhere)
+    {**not_found_output(), "po_adds": [], "reason": "PO PO-500 was not found and could not be added."},  # add_record kept failing
+    {**not_found_output(), "po_adds": None},  # a live workspace, or a PO master that is not a table: as before
+    not_found_output(),
+    {**other_output(), "po_adds": []},  # not an invoice
+])
+async def test_the_check_leaves_every_other_answer_alone(out):
+    assert "A2-SANDBOX-PO-ADDED" not in await V.issues(await V.finalized(out))
