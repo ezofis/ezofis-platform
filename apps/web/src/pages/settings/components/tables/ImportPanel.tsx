@@ -28,6 +28,52 @@ import { emptySource, suggestSourceField } from './tableHelpers'
  * connection and file / record type, load its fields, map each table column
  * to a source field (PO Number ← DocNumber), then add or replace rows.
  */
+/** Excel's sheet names: no []:*?/\ and at most 31 characters. The server reads a line-item sheet by the same name. */
+const sheetNameFor = (label: string) => {
+  const name = label.replaceAll(/[[\]:*?/\\]/g, ' ').trim()
+  return name.length > 31 ? name.slice(0, 31).trim() : name
+}
+
+const uniqueColumns = (columns: DataTableColumn[]) =>
+  columns.filter((column) => column.isKey && column.type !== 'TABLE')
+
+/** Table columns that hold line items and can be filled from their own sheet: they need a Unique column to link by. */
+const lineItemColumns = (columns: DataTableColumn[]) =>
+  columns.filter(
+    (column) => column.type === 'TABLE' && Boolean(column.columns?.length),
+  )
+
+/**
+ * A blank .xlsx to fill in and upload: sheet "Data" has the table's column names in its first row. Each line-item
+ * column gets a sheet of its own, named after it, with the Unique column(s) to say which row a line belongs to,
+ * then the line's own columns.
+ */
+const downloadTemplate = async (columns: DataTableColumn[]) => {
+  const XLSX = await import('xlsx')
+  const book = XLSX.utils.book_new()
+  const addSheet = (name: string, headers: string[]) => {
+    const sheet = XLSX.utils.aoa_to_sheet([headers])
+    sheet['!cols'] = headers.map((header) => ({
+      wch: Math.max(header.length + 4, 14),
+    }))
+    XLSX.utils.book_append_sheet(book, sheet, name)
+  }
+  addSheet(
+    'Data',
+    columns.filter((column) => column.type !== 'TABLE').map((c) => c.label),
+  )
+  const links = uniqueColumns(columns).map((column) => column.label)
+  if (links.length) {
+    for (const column of lineItemColumns(columns)) {
+      addSheet(sheetNameFor(column.label), [
+        ...links,
+        ...(column.columns ?? []).map((inner) => inner.label),
+      ])
+    }
+  }
+  XLSX.writeFile(book, 'table-import-template.xlsx')
+}
+
 export default function ImportPanel({
   canReplace,
   columns,
@@ -74,7 +120,28 @@ export default function ImportPanel({
     .filter((column) => column.isKey)
     .map((column) => column.label)
     .join(' + ')
-  const mappedCount = columns.filter((column) => mapping[column.key]).length
+  const hasUnique = uniqueColumns(columns).length > 0
+  // An uploaded Excel file's sheet that carries a line-item column's name: its rows are linked to the main sheet's rows by the Unique column.
+  const lineSheetOf = (column: DataTableColumn) => {
+    if (method !== 'UPLOAD' || !hasUnique || column.type !== 'TABLE')
+      return null
+    const wanted = [
+      column.label.trim().toLowerCase(),
+      sheetNameFor(column.label).toLowerCase(),
+    ]
+    return (
+      preview?.sheets?.find((name) =>
+        wanted.includes(name.trim().toLowerCase()),
+      ) ?? null
+    )
+  }
+  const linkedText = (column: DataTableColumn) => {
+    const sheet = lineSheetOf(column)
+    return t`Sheet "${sheet}", linked by ${keyNames}`
+  }
+  const mappedCount = columns.filter(
+    (column) => mapping[column.key] || lineSheetOf(column),
+  ).length
   const rowCount = preview?.rowCount ?? 0
   const hasMore = preview?.moreRows
   const soFar = i18n.number(importedSoFar ?? 0)
@@ -263,13 +330,14 @@ export default function ImportPanel({
   return (
     <SettingsWizardLayout
       activeStep={step - 1}
-      headerTitle={t`Import rows`}
+      headerTitle={t`Import`}
       isBackDisabled={importedSoFar !== null}
       isNextDisabled={step === 2 ? !preview : false}
       isSaving={isImporting}
       saveLabel={t`Import`}
       steps={importSteps}
       hideHeader
+      keepBreadcrumb
       onBack={() => setStep(step === 3 ? 2 : 1)}
       onNext={goNext}
       onSave={() => {
@@ -299,13 +367,30 @@ export default function ImportPanel({
             <div className='mt-4 flex flex-col gap-3'>
               <FileUpload
                 accept='.xlsx,.csv'
-                heightClassName='h-[150px]'
-                helperText={t`Excel (.xlsx) or CSV, up to 500 MB. The first row must be the column names.`}
+                heightClassName='h-[170px]'
                 isLoading={isLoading}
                 loadingText={t`Reading the file…`}
                 selectedFileName={file?.name ?? null}
                 subtitle={t`Drag and drop the file here, or click to browse.`}
                 title={t`Upload Excel or CSV`}
+                footerAction={
+                  <button
+                    className='inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-13 font-medium text-primary-11 transition-colors hover:bg-primary-3 active:scale-[0.97]'
+                    title={t`A blank Excel file with this table's column names. Fill it in and upload it here.`}
+                    type='button'
+                    onClick={() => void downloadTemplate(columns)}
+                  >
+                    <Icon className='size-4' name='lucide:download' />
+                    {t`Download template`}
+                  </button>
+                }
+                helperText={
+                  lineItemColumns(columns).length
+                    ? hasUnique
+                      ? t`Excel (.xlsx) or CSV, up to 500 MB. The first row must be the column names. Line items go on their own sheet, linked by the Unique column.`
+                      : t`Excel (.xlsx) or CSV, up to 500 MB. The first row must be the column names. To import line items, turn on Unique for a column first.`
+                    : t`Excel (.xlsx) or CSV, up to 500 MB. The first row must be the column names.`
+                }
                 onFiles={(files) => {
                   const next = files?.[0] ?? null
                   setFile(next)
@@ -423,23 +508,29 @@ export default function ImportPanel({
                   ) : null}
                 </span>
                 <Icon className='size-4 text-gray-9' name='lucide:arrow-left' />
-                <InputSelect
-                  options={fieldOptions}
-                  placeholder={t`Don't import`}
-                  clearable
-                  searchable
-                  value={
-                    fieldOptions.find(
-                      (option) => option.id === mapping[column.key],
-                    ) || null
-                  }
-                  onChange={(option) =>
-                    setMapping((current) => ({
-                      ...current,
-                      [column.key]: option ? String(option.id) : '',
-                    }))
-                  }
-                />
+                {lineSheetOf(column) ? (
+                  <span className='truncate text-12 text-gray-11'>
+                    {linkedText(column)}
+                  </span>
+                ) : (
+                  <InputSelect
+                    options={fieldOptions}
+                    placeholder={t`Don't import`}
+                    clearable
+                    searchable
+                    value={
+                      fieldOptions.find(
+                        (option) => option.id === mapping[column.key],
+                      ) || null
+                    }
+                    onChange={(option) =>
+                      setMapping((current) => ({
+                        ...current,
+                        [column.key]: option ? String(option.id) : '',
+                      }))
+                    }
+                  />
+                )}
               </div>
             ))}
           </div>

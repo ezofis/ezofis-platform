@@ -24,11 +24,13 @@ import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import InputCheckbox from '@/components/base/inputs/InputCheckbox'
 import InputSelect from '@/components/base/inputs/InputSelect'
+import InputSwitch from '@/components/base/inputs/InputSwitch'
 import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
 import SortableContainer from '@/components/base/sortable/SortableContainer'
 import SortableItem from '@/components/base/sortable/SortableItem'
 import showToast from '@/components/base/toast/showToast'
+import Tooltip from '@/components/base/Tooltip'
 import { AnimateFadeIn } from '@/components/common/animations'
 import FileUpload from '@/components/common/file-upload/FIleUpload'
 import authUserStore from '@/stores/authUserStore'
@@ -603,7 +605,7 @@ function ColumnsStep({
     ? 'md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]'
     : synced
       ? 'md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.3fr)_minmax(0,1fr)_68px]'
-      : 'md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_68px]'
+      : 'md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_64px_40px]'
   const isOn = (column: DataTableColumn) =>
     !column.sourceField || !excluded.has(column.sourceField)
   const selectedCount = columns.filter(isOn).length
@@ -725,7 +727,7 @@ function ColumnsStep({
         </p>
       ) : (
         <div className='overflow-hidden rounded-xl border border-gray-4 bg-surface'>
-          <div className='hidden items-center gap-1 border-b border-gray-4 bg-gray-2 py-2 pr-3 pl-1 text-12 font-medium text-gray-11 md:flex'>
+          <div className='hidden [scrollbar-gutter:stable] items-center gap-1 overflow-y-hidden border-b border-gray-4 bg-gray-2 py-2 pr-3 pl-1 text-12 font-medium text-gray-11 md:flex'>
             <span className='w-8 shrink-0' />
             {pickFields ? (
               <span className='flex w-9 shrink-0 justify-center'>
@@ -742,7 +744,19 @@ function ColumnsStep({
               <span>{t`Column name`}</span>
               {synced && !pickFields ? <span>{t`Source field`}</span> : null}
               <span>{t`Type`}</span>
-              {pickFields ? null : <span />}
+              {pickFields ? null : synced ? (
+                <span />
+              ) : (
+                <>
+                  <span
+                    className='text-center'
+                    title={t`Unique: no two rows can share this column's value. Import updates the row with the same value.`}
+                  >
+                    {t`Unique`}
+                  </span>
+                  <span />
+                </>
+              )}
             </div>
           </div>
           <SortableContainer
@@ -752,7 +766,7 @@ function ColumnsStep({
             }
           >
             <div
-              className='flex max-h-[calc(100vh-460px)] min-h-60 flex-col divide-y divide-gray-3 overflow-y-auto overscroll-contain'
+              className='flex max-h-[calc(100vh-460px)] min-h-60 [scrollbar-gutter:stable] flex-col divide-y divide-gray-3 overflow-y-auto overscroll-contain'
               ref={listRef}
             >
               {columns.map((column, index) => (
@@ -848,36 +862,51 @@ function ColumnsStep({
                         }
                       />
                       {pickFields || locked ? null : (
-                        <div className='flex items-center gap-0.5'>
-                          {synced || column.type === 'TABLE' ? null : (
+                        <>
+                          {synced ? null : (
+                            <div className='flex justify-center'>
+                              {column.type === 'TABLE' ? null : (
+                                <Tooltip
+                                  position='top'
+                                  content={
+                                    column.isKey
+                                      ? t`Unique: no two rows can share this value. Import updates the row with the same value.`
+                                      : t`Make this column unique, so a row is never added twice`
+                                  }
+                                >
+                                  <span className='inline-flex items-center justify-center'>
+                                    <InputSwitch
+                                      aria-label={t`Unique`}
+                                      checked={Boolean(column.isKey)}
+                                      onChange={(checked) =>
+                                        update(index, {
+                                          isKey: Boolean(checked),
+                                        })
+                                      }
+                                    />
+                                  </span>
+                                </Tooltip>
+                              )}
+                            </div>
+                          )}
+                          <div
+                            className={
+                              synced ? undefined : 'flex justify-center'
+                            }
+                          >
                             <IconButton
-                              ariaLabel={t`Key column`}
-                              color={column.isKey ? 'primary' : 'gray'}
-                              icon='lucide:key-round'
+                              ariaLabel={t`Remove column`}
+                              color='red'
+                              disabled={columns.length === 1}
+                              icon='lucide:trash-2'
                               size='sm'
-                              variant={column.isKey ? 'subtle' : 'ghost'}
-                              tooltip={
-                                column.isKey
-                                  ? t`Key column: no two rows can share it. Import updates the row with the same key.`
-                                  : t`Make this a key column, so a row is never added twice`
-                              }
+                              variant='ghost'
                               onClick={() =>
-                                update(index, { isKey: !column.isKey })
+                                onChange(columns.filter((_, i) => i !== index))
                               }
                             />
-                          )}
-                          <IconButton
-                            ariaLabel={t`Remove column`}
-                            color='red'
-                            disabled={columns.length === 1}
-                            icon='lucide:trash-2'
-                            size='sm'
-                            variant='ghost'
-                            onClick={() =>
-                              onChange(columns.filter((_, i) => i !== index))
-                            }
-                          />
-                        </div>
+                          </div>
+                        </>
                       )}
                     </div>
                     {column.type === 'TABLE' && isOn(column) ? (

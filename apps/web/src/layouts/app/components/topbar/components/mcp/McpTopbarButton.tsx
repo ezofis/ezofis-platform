@@ -4,31 +4,17 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { mcpApi, mcpKeys } from '@/api/v6/mcp'
 import IconButton from '@/components/base/button/IconButton'
-import authUserStore from '@/stores/authUserStore'
 import useMcpTopbarStore from '@/stores/useMcpTopbarStore'
 import cn from '@/utils/cn'
 import McpPanel from './McpPanel'
 import useMcpConnections from './useMcpConnections'
 
-const seenKey = (tenantId: string | undefined, userId: string | undefined) =>
-  `ezofis.mcpTip.${tenantId ?? 'none'}.${userId ?? 'none'}`
-
-const readSeen = (key: string) => {
-  try {
-    return localStorage.getItem(key) === '1'
-  } catch {
-    return true
-  }
-}
-
 /**
- * Icon-only "AI tools" plug button in the top bar, next to Quick Help: opens the AI tools (MCP) pop-up. Shows "New" and a one-time tip
- * until the person opens it, and a green dot once a tool is connected. It stays bright while MCP is off, since an Admin can switch it on from the pop-up.
+ * Icon-only "AI tools" plug button in the top bar, next to Quick Help: opens the AI tools (MCP) pop-up. Shows a green dot once a tool is connected. It stays bright while MCP is off, since an Admin can switch it on from the pop-up.
  * Hidden where MCP is not available on this EZOFIS environment at all.
  */
 export default function McpTopbarButton() {
   const { t } = useLingui()
-  const session = authUserStore((s) => s.session)
   const status = useQuery({
     queryFn: mcpApi.status,
     queryKey: mcpKeys.status,
@@ -39,27 +25,11 @@ export default function McpTopbarButton() {
   const opened = useMcpTopbarStore((s) => s.opened)
   const open = useMcpTopbarStore((s) => s.open)
   const close = useMcpTopbarStore((s) => s.close)
-  // The Sandbox tip is drawn in the same corner: this tip waits until it has been answered.
-  const sandboxTipPending = useMcpTopbarStore((s) => s.sandboxTipPending)
-  const key = seenKey(session?.tenantId, session?.id)
-  const [seen, setSeen] = useState(() => readSeen(key))
-  const anchorRef = useRef<HTMLDivElement>(null)
 
   const data = status.data
   if (!data?.platformEnabled) return null
 
-  const markSeen = () => {
-    if (seen) return
-    setSeen(true)
-    try {
-      localStorage.setItem(key, '1')
-    } catch {
-      // ignore: the tip shows again next time
-    }
-  }
-
   const toggle = () => {
-    markSeen()
     if (opened) close()
     else open(connections.used.length ? 'connected' : 'connect')
   }
@@ -74,7 +44,7 @@ export default function McpTopbarButton() {
       : t`Connect AI`
 
   const target = (
-    <div className='relative' ref={anchorRef}>
+    <div className='relative'>
       <IconButton
         aria-expanded={opened}
         aria-haspopup='dialog'
@@ -97,32 +67,6 @@ export default function McpTopbarButton() {
           <span className='absolute top-1 right-1 size-2 rounded-full bg-primary-9 shadow-[0_0_0_2px_var(--gray-1)]' />
         )}
       </IconButton>
-      {!seen && !opened && !sandboxTipPending ? (
-        <McpTip anchor={anchorRef}>
-          <p className='text-13 font-semibold text-gray-12'>
-            {t`Use EZOFIS from your AI tool`}
-          </p>
-          <p className='mt-1 text-12 text-gray-11'>
-            {t`Connect Claude, Cursor or Copilot and ask it about your requests, documents and workflows.`}
-          </p>
-          <div className='mt-2 flex justify-end gap-2'>
-            <button
-              className='rounded-md px-2 py-1 text-12 text-gray-11 transition-colors hover:bg-gray-3 active:scale-[0.97]'
-              type='button'
-              onClick={markSeen}
-            >
-              {t`Later`}
-            </button>
-            <button
-              className='rounded-md bg-primary-9 px-2 py-1 text-12 font-medium text-white transition-colors hover:bg-primary-10 active:scale-[0.97]'
-              type='button'
-              onClick={toggle}
-            >
-              {t`Show me`}
-            </button>
-          </div>
-        </McpTip>
-      ) : null}
     </div>
   )
 
@@ -195,52 +139,6 @@ function McpFloatingPanel({
         {children}
       </div>
     </>,
-    document.body,
-  )
-}
-
-/**
- * The one-time tip under the button. It renders on the page itself (a portal), placed from the button's
- * position, so the page content below the top bar (the filter toolbar, tables) can never cover it.
- */
-function McpTip({
-  anchor,
-  children,
-}: {
-  anchor: React.RefObject<HTMLDivElement | null>
-  children: React.ReactNode
-}) {
-  const [pos, setPos] = useState<{ right: number; top: number } | null>(null)
-
-  useEffect(() => {
-    const place = () => {
-      const rect = anchor.current?.getBoundingClientRect()
-      if (!rect) return
-      setPos({
-        right: Math.max(8, Math.round(window.innerWidth - rect.right)),
-        top: Math.round(rect.bottom + 8),
-      })
-    }
-    place()
-    window.addEventListener('resize', place)
-    window.addEventListener('scroll', place, true)
-    return () => {
-      window.removeEventListener('resize', place)
-      window.removeEventListener('scroll', place, true)
-    }
-  }, [anchor])
-
-  if (!pos) return null
-
-  return createPortal(
-    <div
-      className='animate-in fade-in slide-in-from-top-1 fixed z-[300] w-64 max-w-[calc(100vw-16px)] rounded-lg border border-primary-5 bg-surface-raised p-3 shadow-md'
-      data-testid='mcp-topbar-tip'
-      role='note'
-      style={{ right: pos.right, top: pos.top }}
-    >
-      {children}
-    </div>,
     document.body,
   )
 }

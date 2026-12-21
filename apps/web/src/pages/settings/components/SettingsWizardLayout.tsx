@@ -83,6 +83,8 @@ export type SettingsWizardLayoutProps = {
   isNextDisabled?: boolean
   isNextHidden?: boolean
   isSaving?: boolean
+  /** The page around the wizard owns the top bar breadcrumb: the wizard neither sets nor clears it. */
+  keepBreadcrumb?: boolean
   moduleTitle?: Translatable
   nextLabel?: string
   saveLabel?: string
@@ -122,6 +124,7 @@ export default function SettingsWizardLayout({
   isNextDisabled = false,
   isNextHidden = false,
   isSaving = false,
+  keepBreadcrumb,
   moduleTitle,
   nextLabel,
   saveLabel,
@@ -249,7 +252,7 @@ export default function SettingsWizardLayout({
     t,
   ])
 
-  useSettingsTopbar(breadcrumbConfig)
+  useSettingsTopbar(breadcrumbConfig, !keepBreadcrumb)
 
   useEffect(() => {
     if (scrollContainerRef.current) {

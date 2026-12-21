@@ -40,13 +40,15 @@ public sealed partial class DataTableService
             return Task.FromResult<Func<DataTableService, Task<SourceRecords>>>(service => service.ReadSourceAsync(source, CancellationToken.None));
         }, cancellationToken);
 
-    public Task<DataTableImportResultDto?> ImportFileAsync(
+    public async Task<DataTableImportResultDto?> ImportFileAsync(
         Guid tenantId, DataTableCaller caller, Guid id, Stream content, string fileName, string? sheetName,
-        IReadOnlyList<DataTableFieldMapDto> mapping, string? mode, CancellationToken cancellationToken = default) =>
-        ImportCoreAsync(tenantId, caller, id, mapping, mode, async () =>
+        IReadOnlyList<DataTableFieldMapDto> mapping, string? mode, CancellationToken cancellationToken = default)
+    {
+        Stream? copy = null;
+        return await ImportCoreAsync(tenantId, caller, id, mapping, mode, async () =>
         {
             // The import may outlive the request, and the uploaded file does not: keep a copy.
-            var copy = TabularFileReader.TempFile();
+            copy = TabularFileReader.TempFile();
             try
             {
                 await content.CopyToAsync(copy, cancellationToken);
@@ -59,12 +61,106 @@ public sealed partial class DataTableService
             }
 
             return _ => ReadFileAsync(copy, fileName, sheetName);
-        }, cancellationToken);
+        }, cancellationToken, async table =>
+        {
+            try
+            {
+                return LoadLineItems(table, copy!, fileName);
+            }
+            catch
+            {
+                await copy!.DisposeAsync();
+                throw;
+            }
+        });
+    }
+
+    /// <summary>Line items read from an extra sheet: table column key → (key of the main row → its line rows).</summary>
+    internal sealed class LineItems : Dictionary<string, Dictionary<string, List<Dictionary<string, object?>>>>;
+
+    /// <summary>The sheet name Excel allows for a column label: no []:*?/\ and at most 31 characters. The web's template uses the same rule.</summary>
+    internal static string SheetNameFor(string label)
+    {
+        var name = new string(label.Select(c => "[]:*?/\\".Contains(c) ? ' ' : c).ToArray()).Trim();
+        return name.Length > 31 ? name[..31].Trim() : name;
+    }
+
+    /// <summary>Most line rows kept for one main row, as for a TABLE value read from a source.</summary>
+    private const int MaxLineRows = 1000;
+
+    /// <summary>
+    /// A TABLE column whose label is also the name of a sheet in an .xlsx file takes its rows from that sheet: the sheet
+    /// has the table's Unique column(s) to say which main row a line belongs to, and one column per inner column.
+    /// Null when the file has no such sheet. The file is left at its start.
+    /// </summary>
+    internal static LineItems? LoadLineItems(DataTableDto table, Stream file, string fileName)
+    {
+        if (!Path.GetExtension(fileName).Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
+            return null;
+        var wanted = table.Columns.Where(c => c.Type == "TABLE" && c.Columns is { Count: > 0 }).ToList();
+        if (wanted.Count == 0)
+            return null;
+
+        file.Position = 0;
+        var names = TabularFileReader.ListXlsxSheets(file);
+        var keys = KeyColumns(table.Columns);
+        var result = new LineItems();
+        foreach (var column in wanted)
+        {
+            var wantedName = SheetNameFor(column.Label);
+            var sheetName = names.FirstOrDefault(n =>
+                string.Equals(n.Trim(), column.Label.Trim(), StringComparison.OrdinalIgnoreCase)
+                || string.Equals(n.Trim(), wantedName, StringComparison.OrdinalIgnoreCase));
+            if (sheetName is null)
+                continue;
+            if (keys.Count == 0)
+                throw new ArgumentException(
+                    $"The \"{column.Label}\" sheet is linked to the main sheet by the Unique column, but this table has none. Turn on Unique for a column first.");
+
+            file.Position = 0;
+            var sheet = TabularFileReader.Open(file, fileName, sheetName);
+            var headers = UniqueNames(sheet.Headers);
+            int IndexOf(string label) => headers.FindIndex(h => string.Equals(h.Trim(), label.Trim(), StringComparison.OrdinalIgnoreCase));
+
+            var linkAt = keys.Select(k => IndexOf(k.Label)).ToList();
+            var missing = keys.Where((_, i) => linkAt[i] < 0).Select(k => k.Label).ToList();
+            if (missing.Count > 0)
+                throw new ArgumentException(
+                    $"The \"{column.Label}\" sheet needs a \"{string.Join("\", \"", missing)}\" column to link each line to its row on the main sheet.");
+
+            var inner = column.Columns!.Select(c => (Column: c, At: IndexOf(c.Label))).Where(c => c.At >= 0).ToList();
+            var groups = new Dictionary<string, List<Dictionary<string, object?>>>(StringComparer.Ordinal);
+            foreach (var row in sheet.Rows)
+            {
+                var parts = linkAt.Select(i => KeyPart(row[i])).ToList();
+                if (parts.Any(p => p is null))
+                    continue;
+                var line = new Dictionary<string, object?>(StringComparer.Ordinal);
+                foreach (var c in column.Columns!)
+                    line[c.Key] = null;
+                foreach (var (c, at) in inner)
+                    line[c.Key] = ToTyped(c.Type, row[at]);
+                if (line.Values.All(v => v is null))
+                    continue;
+                var key = string.Join('\u001f', parts!);
+                if (!groups.TryGetValue(key, out var lines))
+                    groups[key] = lines = [];
+                if (lines.Count < MaxLineRows)
+                    lines.Add(line);
+            }
+
+            result[column.Key] = groups;
+        }
+
+        file.Position = 0;
+        return result.Count == 0 ? null : result;
+    }
 
     /// <param name="prepare">Checks the source and keeps what the import needs of it; the job then opens it.</param>
     private async Task<DataTableImportResultDto?> ImportCoreAsync(
         Guid tenantId, DataTableCaller caller, Guid id, IReadOnlyList<DataTableFieldMapDto>? requestMapping, string? requestMode,
-        Func<Task<Func<DataTableService, Task<SourceRecords>>>> prepare, CancellationToken cancellationToken)
+        Func<Task<Func<DataTableService, Task<SourceRecords>>>> prepare, CancellationToken cancellationToken,
+        Func<DataTableDto, Task<LineItems?>>? loadLineItems = null)
     {
         DataTableDto? table;
         await using (var connection = await OpenAsync(cancellationToken))
@@ -87,6 +183,7 @@ public sealed partial class DataTableService
             throw new ArgumentException("Map at least one column to a source field.");
 
         var open = await prepare();
+        var lineItems = loadLineItems is null ? null : await loadLineItems(table);
         var run = await RunJobAsync(tenantId, id, caller.UserId, "IMPORT", JobWait,
             async (service, job, own) =>
             {
@@ -94,7 +191,7 @@ public sealed partial class DataTableService
                 await using var data = await open(service);
                 try
                 {
-                    await WriteImportAsync(own, table, mapping, mode == DataTableImportModes.Replace, data, job, caller.UserId);
+                    await WriteImportAsync(own, table, mapping, mode == DataTableImportModes.Replace, data, job, caller.UserId, lineItems);
                 }
                 catch (Exception ex) when (IsBadFile(ex))
                 {
@@ -109,7 +206,7 @@ public sealed partial class DataTableService
 
     private static async Task WriteImportAsync(
         NpgsqlConnection connection, DataTableDto table, IReadOnlyDictionary<string, string> mapping, bool replace,
-        SourceRecords data, TableJob job, Guid userId)
+        SourceRecords data, TableJob job, Guid userId, LineItems? lineItems = null)
     {
         await EnsureStorageAsync(connection, table.Id, CancellationToken.None);
         await using var tx = await BeginWriteAsync(connection, table.Id);
@@ -150,8 +247,9 @@ public sealed partial class DataTableService
                 foreach (var column in table.Columns)
                 {
                     var raw = mapping.TryGetValue(column.Key, out var field) ? record.Values.GetValueOrDefault(field) : null;
-                    var typed = ToTyped(column, raw);
-                    if (typed is null && column.Required)
+                    // A column with its own sheet gets its line rows below, once the row's key is known.
+                    var typed = lineItems?.ContainsKey(column.Key) == true ? null : ToTyped(column, raw);
+                    if (typed is null && column.Required && lineItems?.ContainsKey(column.Key) != true)
                         missingRequired = true;
                     values[column.Key] = typed;
                 }
@@ -163,6 +261,13 @@ public sealed partial class DataTableService
                 }
 
                 var json = JsonSerializer.Serialize(values, JsonOptions);
+                if (lineItems is not null && keys.Count > 0 && KeyOfJson(keys, json) is { } rowKey)
+                {
+                    foreach (var (columnKey, groups) in lineItems)
+                        values[columnKey] = groups.GetValueOrDefault(rowKey);
+                    json = JsonSerializer.Serialize(values, JsonOptions);
+                }
+
                 // A record without its key can't be matched to a row.
                 if (keys.Count > 0 && KeyOfJson(keys, json) is null)
                     job.Skipped++;

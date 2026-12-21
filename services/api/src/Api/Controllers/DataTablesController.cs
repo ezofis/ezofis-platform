@@ -173,7 +173,7 @@ public sealed class DataTablesController : ControllerBase
             return Ok(await _tables.PreviewFileAsync(stream, file.FileName, sheetName, cancellationToken));
         });
 
-    /// <summary>Imports rows from an uploaded Excel (.xlsx) or CSV file. Form fields: file, sheetName, mode, mapping (JSON array of { columnKey, sourceField }).</summary>
+    /// <summary>Imports rows from an uploaded Excel (.xlsx) or CSV file. Form fields: file, sheetName, mode, mapping (JSON array of { columnKey, sourceField }). In an .xlsx file, a sheet named like a line-item (TABLE) column supplies that column's rows: it has the table's Unique column(s) to link each line to its main row, and one column per inner column.</summary>
     [HttpPost("{id:guid}/import-file")]
     [RequestSizeLimit(MaxUploadBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxUploadBytes)]

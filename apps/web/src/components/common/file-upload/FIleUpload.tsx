@@ -25,6 +25,8 @@ type Props = {
   /** Optional: disable interactions */
   disabled?: boolean
   fileTypeIcons?: FileIcon[]
+  /** Optional action shown inside the box under the text (e.g. a template link). Clicking it does not open the file picker. */
+  footerAction?: React.ReactNode
   heightClassName?: string
   helperText?: string
 
@@ -52,6 +54,7 @@ const FileUpload = forwardRef<DropzoneUploadCardHandle, Props>(
       accept,
       disabled = false,
       fileTypeIcons = [],
+      footerAction,
       heightClassName = 'h-[180px]',
       helperText,
       isLoading = false,
@@ -143,6 +146,15 @@ const FileUpload = forwardRef<DropzoneUploadCardHandle, Props>(
                 </div>
               ) : null}
             </div>
+
+            {footerAction ? (
+              <div
+                className='flex justify-center'
+                onClick={(e) => e.stopPropagation()}
+              >
+                {footerAction}
+              </div>
+            ) : null}
 
             {fileTypeIcons?.length ? (
               <AnimateStagger className='flex items-center gap-2'>

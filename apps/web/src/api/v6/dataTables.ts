@@ -240,6 +240,8 @@ export type DataTableSourcePreview = {
   rowCount: number
   /** The first few records, field name → value. */
   sampleRows?: Array<Record<string, null | string>>
+  /** An uploaded Excel file's sheet names, in order (the first is the main sheet). Only when it has more than one. */
+  sheets?: string[]
 }
 export type DataTableUpsert = {
   access: DataTableAccess[]

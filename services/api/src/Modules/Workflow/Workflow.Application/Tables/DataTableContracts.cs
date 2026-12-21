@@ -390,11 +390,13 @@ public sealed record DataTableSourceFieldDto(string Name, string Type, string? S
 
 /// <summary>Fields of a source, how many records it has, and its first few records (field name → value).</summary>
 /// <param name="MoreRows">True when only the first RowCount records were read and the source may have more.</param>
+/// <param name="Sheets">An uploaded .xlsx file's sheet names, in order (the first is the main sheet); null for other sources.</param>
 public sealed record DataTableSourcePreviewDto(
     IReadOnlyList<DataTableSourceFieldDto> Fields,
     int RowCount,
     IReadOnlyList<IReadOnlyDictionary<string, string?>>? SampleRows = null,
-    bool MoreRows = false);
+    bool MoreRows = false,
+    IReadOnlyList<string>? Sheets = null);
 
 public sealed record DataTableFieldMapDto(string ColumnKey, string SourceField);
 
