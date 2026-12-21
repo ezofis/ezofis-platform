@@ -17,14 +17,17 @@ public sealed class ConnectorController : ControllerBase
     private readonly IGmailPushService _gmailPush;
     private readonly ISapPurchaseOrderLookupService _sapPurchaseOrderLookup;
     private readonly IHanaCloudPurchaseOrderService _hanaPurchaseOrders;
+    private readonly IConnectorRecordSourceService _recordSources;
 
     public ConnectorController(
         IConnectorService connectorService,
         IConnectorOAuthService oauthService,
         IGmailPushService gmailPush,
         ISapPurchaseOrderLookupService sapPurchaseOrderLookup,
-        IHanaCloudPurchaseOrderService hanaPurchaseOrders)
+        IHanaCloudPurchaseOrderService hanaPurchaseOrders,
+        IConnectorRecordSourceService recordSources)
     {
+        _recordSources = recordSources;
         _connectorService = connectorService;
         _oauthService = oauthService;
         _gmailPush = gmailPush;
@@ -606,6 +609,48 @@ public sealed class ConnectorController : ControllerBase
             // Missing connector vs wrong provider — 404 for missing, 400 for non-SAP.
             if (ex.Message.Contains("not found", StringComparison.OrdinalIgnoreCase))
                 return NotFound(new { error = ex.Message });
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    /// <summary>The standard records (for example purchase orders) this connection can supply, and what each is looked up by.</summary>
+    [HttpGet("{id:guid}/records")]
+    [ProducesResponseType(typeof(ConnectorRecordCapabilities), StatusCodes.Status200OK)]
+    public Task<IActionResult> GetRecordSources(Guid id, CancellationToken cancellationToken = default) =>
+        RecordSourceCall(async () => Ok(await _recordSources.DescribeAsync(id, cancellationToken)));
+
+    /// <summary>
+    /// Look up standard records in the connected system: an entity (for example purchase_order) by one of its key fields
+    /// (for example "PO Number"). The answer uses the same field names for every system.
+    /// </summary>
+    [HttpPost("{id:guid}/records/lookup")]
+    [ProducesResponseType(typeof(ConnectorRecordLookupResponse), StatusCodes.Status200OK)]
+    public Task<IActionResult> LookupRecords(
+        Guid id,
+        [FromBody] ConnectorRecordLookupRequest request,
+        CancellationToken cancellationToken = default) =>
+        RecordSourceCall(async () => Ok(await _recordSources.LookupAsync(id, request, cancellationToken)));
+
+    private async Task<IActionResult> RecordSourceCall(Func<Task<IActionResult>> call)
+    {
+        try
+        {
+            return await call();
+        }
+        catch (ConnectorRecordSourceNotFoundException ex)
+        {
+            return NotFound(new { error = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+        catch (NotSupportedException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
             return BadRequest(new { error = ex.Message });
         }
     }
