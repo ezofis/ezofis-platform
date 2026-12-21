@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Npgsql;
+using SaaSApp.Catalog;
 using SaaSApp.Workflow.Application.Contracts;
 
 namespace SaaSApp.Workflow.Infrastructure.Services;
@@ -10,18 +11,18 @@ public sealed class WorkflowNotificationQueryService : IWorkflowNotificationQuer
     private const string WorkflowCategory = "workflow";
     private const string TargetRoute = "requests";
 
+    /// <summary>Wait before the single retry when the server or pool is full (53300 / pool exhausted).</summary>
+    internal static readonly TimeSpan OpenRetryDelay = TimeSpan.FromMilliseconds(250);
+
     private readonly ITenantContext _tenantContext;
     private readonly ICurrentUserProvider _currentUser;
-    private readonly IUserEmailLookup _userEmails;
 
     public WorkflowNotificationQueryService(
         ITenantContext tenantContext,
-        ICurrentUserProvider currentUser,
-        IUserEmailLookup userEmails)
+        ICurrentUserProvider currentUser)
     {
         _tenantContext = tenantContext;
         _currentUser = currentUser;
-        _userEmails = userEmails;
     }
 
     public async Task<IReadOnlyList<WorkflowNotificationItemDto>> ListForCurrentUserAsync(
@@ -34,12 +35,16 @@ public sealed class WorkflowNotificationQueryService : IWorkflowNotificationQuer
         var connectionString = _tenantContext.ConnectionString
             ?? throw new InvalidOperationException("Tenant connection string not resolved.");
 
-        var profiles = await _userEmails.GetProfilesAsync([userId], cancellationToken);
-        var actor = ResolveActor(userId, profiles);
         var categoryFilter = string.IsNullOrWhiteSpace(category) ? null : category.Trim();
 
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(cancellationToken);
+        // One connection for the whole request: this endpoint is polled by every open tab, and the
+        // nonprod/prod servers have about 50 slots in total.
+        await using var connection = await OpenWithRetryAsync(
+            () => new NpgsqlConnection(connectionString), static (c, ct) => c.OpenAsync(ct), OpenRetryDelay, cancellationToken);
+
+        var profiles = await UserEmailLookup.ReadProfilesAsync(connection, [userId], cancellationToken);
+        var actor = ResolveActor(userId, profiles);
+
         await FormMasterFileNotificationStore.EnsureTableAsync(connection, cancellationToken);
 
         var sql = """
@@ -120,8 +125,8 @@ public sealed class WorkflowNotificationQueryService : IWorkflowNotificationQuer
         var connectionString = _tenantContext.ConnectionString
             ?? throw new InvalidOperationException("Tenant connection string not resolved.");
 
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(cancellationToken);
+        await using var connection = await OpenWithRetryAsync(
+            () => new NpgsqlConnection(connectionString), static (c, ct) => c.OpenAsync(ct), OpenRetryDelay, cancellationToken);
         await FormMasterFileNotificationStore.EnsureTableAsync(connection, cancellationToken);
 
         const string sql = """
@@ -156,8 +161,8 @@ public sealed class WorkflowNotificationQueryService : IWorkflowNotificationQuer
         var connectionString = _tenantContext.ConnectionString
             ?? throw new InvalidOperationException("Tenant connection string not resolved.");
 
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(cancellationToken);
+        await using var connection = await OpenWithRetryAsync(
+            () => new NpgsqlConnection(connectionString), static (c, ct) => c.OpenAsync(ct), OpenRetryDelay, cancellationToken);
         await FormMasterFileNotificationStore.EnsureTableAsync(connection, cancellationToken);
 
         const string sql = """
@@ -174,6 +179,47 @@ public sealed class WorkflowNotificationQueryService : IWorkflowNotificationQuer
         cmd.Parameters.AddWithValue("@UserId", userId);
         var rows = await cmd.ExecuteNonQueryAsync(cancellationToken);
         return rows > 0;
+    }
+
+    /// <summary>
+    /// Opens a connection, and tries once more after <paramref name="retryDelay"/> when the server or pool is full.
+    /// Any other error, or a second full-server error, is thrown to the caller (the controller answers 503 for those).
+    /// </summary>
+    internal static async Task<TConnection> OpenWithRetryAsync<TConnection>(
+        Func<TConnection> create,
+        Func<TConnection, CancellationToken, Task> open,
+        TimeSpan retryDelay,
+        CancellationToken cancellationToken)
+        where TConnection : IAsyncDisposable
+    {
+        var connection = create();
+        try
+        {
+            await open(connection, cancellationToken);
+            return connection;
+        }
+        catch (Exception ex) when (TransientConnectionErrors.IsTransient(ex))
+        {
+            await connection.DisposeAsync();
+        }
+        catch
+        {
+            await connection.DisposeAsync();
+            throw;
+        }
+
+        await Task.Delay(retryDelay, cancellationToken);
+        var retry = create();
+        try
+        {
+            await open(retry, cancellationToken);
+            return retry;
+        }
+        catch
+        {
+            await retry.DisposeAsync();
+            throw;
+        }
     }
 
     private static WorkflowNotificationActorDto ResolveActor(
