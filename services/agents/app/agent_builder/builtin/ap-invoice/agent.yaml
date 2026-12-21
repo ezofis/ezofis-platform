@@ -60,7 +60,8 @@ records:
         `invoice.po_number` too.
       - Then fill `po` as for a found PO: `found` true, the `record_id` and PO number the tool answered, and the values you added, and pair
         the lines with it. Say in `reason` "PO <number> was not in the PO master and was added from this invoice (sandbox)."
-      - When add_record does not work, go on as for a PO that was not found.
+      - When add_record does not work, go on as for a PO that was not found, and say in `reason` "PO <number> was not found and could not
+        be added."
 # The vendor master (optional): each workflow chooses its own in the AP step's "Master forms" (recordSources). A run whose workflow chose
 # none does not have it, and the supplier is then checked against the PO only (as before). Read only.
 - name: vendor_master

@@ -143,6 +143,7 @@ def resolve_optional_records(definition: AgentDefinition) -> AgentDefinition:
             data["required_tools"] = [t for t in data.get("required_tools", []) if t != "find_record"]
         if not any(r.get("sandbox_add") for r in kept):
             data["tools"] = [t for t in data["tools"] if t != "add_record"]
+            _without_calls(data, "from_tool", {"add_record"})
         if not any(r.get("text_search") for r in kept):
             _without_search(data)
     return AgentDefinition.model_validate(data)
@@ -207,6 +208,7 @@ def resolve_sandbox_records(definition: AgentDefinition, sandbox: bool) -> Agent
     adding = [r for r in records if sandbox and r.sandbox_add and r.table_id]
     if not adding:
         data["tools"] = [t for t in data["tools"] if t != "add_record"]
+        _without_calls(data, "from_tool", {"add_record"})
     names = {r.name for r in adding}
     data["records"] = [r if r["name"] in names else {k: v for k, v in r.items() if k != "sandbox_add"} for r in data["records"]]
     notes = [r.sandbox_add.instructions.strip() for r in adding if r.sandbox_add.instructions.strip()]

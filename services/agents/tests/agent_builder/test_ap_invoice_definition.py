@@ -35,10 +35,10 @@ COMPUTED_KEYS = {"decision", "ap_label", "ap_payment_terms", "ap_extracted", "ap
                  "ap_vendor_master_status", "ap_supplier_validation", "ap_invoice_errors", "ap_missing_lines", "ap_back_order", "ap_checked_decision",
                  "ap_duplicate_of", "ap_gl_matching", "ap_receipt_calls", "ap_receipt_lines", "ap_receipt_rows", "ap_receipt_status",
                  "ap_receipt_lowers", "ap_receipt_reason", "ap_receipt_matching", "ap_matter_status", "ap_matter_lowers", "ap_matter_reason", "ap_matter_validation"}
-TOOL_KEYS = {"searches", "gl_searches", "receipt_lookups", "matter_lookups"}  # filled by the platform from the run's tool calls (``from_tool``)
+TOOL_KEYS = {"searches", "gl_searches", "receipt_lookups", "matter_lookups", "po_adds"}  # filled by the platform from the run's tool calls (``from_tool``)
 VALIDATORS = {"A1-NON-INVOICE-NO-LINES", "A1-LINE-HAS-CONTENT", "A1-INVOICE-HAS-NUMBER-OR-TOTAL", "A1-NO-LABEL-IN-ADDRESS",
               "A1-NO-LABEL-IN-BUYER", "A1-VENDOR-ADDRESS-NOT-BILL-TO",
-              "A2-NON-INVOICE-NO-PO", "A2-NO-PO-IS-EMPTY", "A2-PO-LOOKED-UP", "A2-FOUND-PO-HAS-NUMBER", "A2-PO-LINE-EXISTS", "A2-NO-PO-LINE-NO-SIMILARITY",
+              "A2-NON-INVOICE-NO-PO", "A2-NO-PO-IS-EMPTY", "A2-PO-LOOKED-UP", "A2-SANDBOX-PO-ADDED", "A2-FOUND-PO-HAS-NUMBER", "A2-PO-LINE-EXISTS", "A2-NO-PO-LINE-NO-SIMILARITY",
               "A3-DUPLICATE-NEEDS-INVOICE-NUMBER", "A3-DUPLICATE-ONE-KIND", "A3-TERMS-DAYS", "A3-INVOICE-DATE-ISO", "A3-INVOICE-DATE-ISO-HAS-SOURCE",
               "A4-NON-INVOICE-NOT-CHECKED", "A4-NOT-FOUND-IS-EMPTY", "A4-FOUND-HAS-RECORD", "A4-MISMATCH-VALUES-DIFFER",
               "A4-MISMATCH-ONCE-PER-FIELD",
