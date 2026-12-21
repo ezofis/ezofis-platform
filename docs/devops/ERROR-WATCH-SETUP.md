@@ -51,6 +51,8 @@ Set it on nonprod first, then on the prod **staging slot** as well as the produc
 
 What users see after an unhandled fault: `{ "error": "Something went wrong", "code": "API-002", "correlationId": "…" }` with status 500, instead of an empty 500. Responses that controllers already build (400, 404 and so on) are unchanged. Alerts arrive as code `API-002` to the Core API team.
 
+When the database has no free connection (Postgres `53300`, `57P03`, or an exhausted Npgsql pool), the answer is status 503 with `Retry-After: 5` and `{ "error": "The service is busy. Please try again in a few seconds.", "code": "DB-001", "correlationId": "…" }`. The PostHog event has the type `DatabaseConnectionsFull`, so error-watch files it under `DB-001` (database connection problems, routed to the platform owner) instead of `API-002`. Other database errors, such as a missing column, stay `API-002`.
+
 ## Notes
 - The watcher is read-only: it issues GET requests (the same ones as `infra/azure/nonprod/smoke.sh`), opens and closes GitHub issues labelled `error-watch`, and sends mail. It deploys, merges and changes nothing in Azure.
 - A problem must fail twice, 15 seconds apart, before it counts.

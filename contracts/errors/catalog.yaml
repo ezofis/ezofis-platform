@@ -28,6 +28,18 @@ entries:
     severity: critical
     lane: alert-first
     check: api_route
+  # DB-001 sits above API-002 on purpose: the first matching rule wins, and API-002 matches every API error.
+  - code: DB-001
+    area: platform
+    title: Database connection problems
+    meaning: Errors connecting to or querying PostgreSQL. From the API, DatabaseConnectionsFull means the server or a tenant pool had no free connection (53300); the API answered 503 with Retry-After.
+    user_message: Something went wrong on our side. Please try again in a few minutes.
+    check_first: Database server state, connection limits (pg_stat_activity, Azure active_connections metric), firewall, recent schema changes.
+    severity: critical
+    lane: alert-first
+    match:
+      - source: api
+        type: "^DatabaseConnectionsFull$"
   - code: API-002
     area: api
     title: Unhandled server error (5xx)
@@ -97,14 +109,6 @@ entries:
     meaning: Users cannot sign in (spike of failed sign-ins or token errors).
     user_message: We could not sign you in. Please try again.
     check_first: Signing key app setting, identity provider settings, recent auth changes.
-    severity: critical
-    lane: alert-first
-  - code: DB-001
-    area: platform
-    title: Database connection problems
-    meaning: Errors connecting to or querying PostgreSQL.
-    user_message: Something went wrong on our side. Please try again in a few minutes.
-    check_first: Database server state, connection limits, firewall, recent schema changes.
     severity: critical
     lane: alert-first
   - code: WEB-010
