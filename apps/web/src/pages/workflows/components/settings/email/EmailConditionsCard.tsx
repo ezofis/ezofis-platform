@@ -1,9 +1,11 @@
 import type { Node } from '@xyflow/react'
 import { useLingui } from '@lingui/react/macro'
 import { useReactFlow } from '@xyflow/react'
+import type { Option } from '@/types/option'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import InputSelect from '@/components/base/inputs/InputSelect'
+import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
 import InputText from '@/components/base/inputs/InputText'
 import cn from '@/utils/cn'
@@ -18,8 +20,12 @@ export interface EmailCondition {
   op: EmailCondOp
   value: string
 }
+/** `about`: Laya (AI) decides whether the subject / body is about the value, by meaning, not words. */
 export type EmailCondOp =
-  'contains' | 'ends' | 'is' | 'is_not' | 'not_contains' | 'starts'
+  'about' | 'contains' | 'ends' | 'is' | 'is_not' | 'not_contains' | 'starts'
+
+/** Fields that can use the AI `about` operator. */
+const AI_FIELDS: EmailCondField[] = ['subject', 'body']
 
 export type EmailMatchMode = 'all' | 'any'
 
@@ -147,8 +153,12 @@ export default function EmailConditionsCard({ node }: { node: Node }) {
     { id: 'any', label: t`Any condition` },
   ]
 
+  const aiOps: { id: EmailCondOp; name: string }[] = [
+    { id: 'about', name: t`is about (AI)` },
+    ...textOps,
+  ]
   const opsOf = (field: EmailCondField) =>
-    field === 'attach' ? attachOps : textOps
+    field === 'attach' ? attachOps : AI_FIELDS.includes(field) ? aiOps : textOps
   const phrase = (c: EmailCondition) => {
     const field = fieldOptions.find((o) => o.id === c.field)?.name ?? ''
     const op = opsOf(c.field).find((o) => o.id === c.op)?.name ?? c.op
@@ -164,6 +174,49 @@ export default function EmailConditionsCard({ node }: { node: Node }) {
   const summary = conds.length
     ? t`Pick up emails where ${joined}.`
     : t`Every new email starts a request.`
+
+  const categoryOptions: Option[] = [
+    {
+      description: t`A bill or invoice asking for payment.`,
+      id: 'invoice',
+      name: t`Invoice`,
+    },
+    {
+      description: t`Someone asking for a quote, price or proposal.`,
+      id: 'enquiry',
+      name: t`Enquiry`,
+    },
+    {
+      description: t`An order placed for goods or services.`,
+      id: 'purchase_order',
+      name: t`Purchase order`,
+    },
+    {
+      description: t`Someone reporting a problem or asking for help.`,
+      id: 'support',
+      name: t`Support`,
+    },
+    {
+      description: t`A refund, replacement, compensation or warranty claim.`,
+      id: 'claim',
+      name: t`Claim`,
+    },
+    {
+      description: t`A resume or application for a job.`,
+      id: 'job_application',
+      name: t`Job application`,
+    },
+  ]
+  const categories = Array.isArray(data.emailCategories)
+    ? (data.emailCategories as string[])
+    : []
+  const categoryNames = categoryOptions
+    .filter((o) => categories.includes(String(o.id)))
+    .map((o) => o.name)
+    .join(', ')
+  const categorySummary = categories.length
+    ? t`Pick up only emails that are: ${categoryNames}.`
+    : t`No category check — every email that matches the conditions is picked up.`
 
   const addCondition = () =>
     saveConds([
@@ -221,6 +274,7 @@ export default function EmailConditionsCard({ node }: { node: Node }) {
                   const field = option.id as EmailCondField
                   const toAttach = field === 'attach'
                   const wasAttach = c.field === 'attach'
+                  const loseAi = c.op === 'about' && !AI_FIELDS.includes(field)
                   update(c.id, {
                     field,
                     ...(toAttach !== wasAttach
@@ -228,7 +282,9 @@ export default function EmailConditionsCard({ node }: { node: Node }) {
                           op: toAttach ? 'is' : 'contains',
                           value: toAttach ? 'PDF' : '',
                         }
-                      : {}),
+                      : loseAi
+                        ? { op: 'contains' }
+                        : {}),
                   })
                 }}
               />
@@ -252,8 +308,12 @@ export default function EmailConditionsCard({ node }: { node: Node }) {
               ) : (
                 <InputText
                   aria-label={t`Value`}
-                  placeholder={placeholders[c.field]}
                   value={c.value}
+                  placeholder={
+                    c.op === 'about'
+                      ? t`e.g. a quote request`
+                      : placeholders[c.field]
+                  }
                   onChange={(value) => update(c.id, { value })}
                 />
               )}
@@ -283,6 +343,24 @@ export default function EmailConditionsCard({ node }: { node: Node }) {
         </button>
 
         <PlainWords>{summary}</PlainWords>
+      </PanelCard>
+
+      <PanelCard
+        description={t`AI reads the subject and the mail content and picks up only emails of these categories. Leave empty to skip this check.`}
+        title={t`Email categories`}
+      >
+        <InputSelectMultiple
+          aria-label={t`Email categories`}
+          options={categoryOptions}
+          placeholder={t`Search and select categories...`}
+          value={categoryOptions.filter((o) => categories.includes(String(o.id)))}
+          clearable
+          searchable
+          onChange={(value) =>
+            patch({ emailCategories: (value || []).map((o) => o.id) })
+          }
+        />
+        <PlainWords>{categorySummary}</PlainWords>
       </PanelCard>
 
       <section className='animate-in fade-in flex shrink-0 items-center gap-4 rounded-xl border border-wf-line bg-surface p-4 duration-200'>

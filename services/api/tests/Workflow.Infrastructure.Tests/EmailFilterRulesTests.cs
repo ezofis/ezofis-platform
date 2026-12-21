@@ -1,0 +1,134 @@
+using SaaSApp.Workflow.Infrastructure.Services;
+
+namespace SaaSApp.Workflow.Infrastructure.Tests;
+
+public class EmailFilterRulesTests
+{
+    private static readonly EmailFacts Invoice = new(
+        "billing@vendor.example.com", "ap@example.com", "Invoice 2291", "Please find attached invoice 2291 for $2,450.", ["INV-2291.pdf"]);
+
+    private static string Json(string settings) =>
+        "{\"blocks\":[{\"type\":\"START\",\"settings\":{}},{\"type\":\"GMAIL\",\"settings\":{" + settings + "}}]}";
+
+    private static EmailFilterCondition Cond(string field, string op, string value, string id = "c1") => new(id, field, op, value);
+
+    [Fact]
+    public void Read_returns_empty_when_nothing_is_saved()
+    {
+        Assert.True(EmailFilterRules.Read(null).IsEmpty);
+        Assert.True(EmailFilterRules.Read("not json").IsEmpty);
+        Assert.True(EmailFilterRules.Read(Json("\"mailInitiate\":{}")).IsEmpty);
+    }
+
+    [Fact]
+    public void Read_takes_conditions_mode_and_known_categories()
+    {
+        var filter = EmailFilterRules.Read(Json("""
+            "emailMatchMode":"any",
+            "emailConditions":[{"id":"a","field":"subject","op":"about","value":"a request"},{"id":"b","field":"from","op":"contains","value":""}],
+            "emailCategories":["invoice","invoice","unknown","enquiry"]
+            """));
+
+        Assert.False(filter.MatchAll);
+        var only = Assert.Single(filter.Conditions); // the empty value is dropped
+        Assert.Equal("about", only.Op);
+        Assert.Equal(["invoice", "enquiry"], filter.Categories);
+    }
+
+    [Theory]
+    [InlineData("subject", "contains", "invoice", true)]
+    [InlineData("subject", "not_contains", "invoice", false)]
+    [InlineData("subject", "is", "invoice 2291", true)]
+    [InlineData("subject", "starts", "Inv", true)]
+    [InlineData("subject", "ends", "2290", false)]
+    [InlineData("from", "contains", "@vendor.example.com", true)]
+    [InlineData("to", "is", "ap@example.com", true)]
+    [InlineData("body", "contains", "$2,450", true)]
+    [InlineData("attach", "is", "PDF", true)]
+    [InlineData("attach", "is", "Excel", false)]
+    [InlineData("attach", "is_not", "Excel", true)]
+    [InlineData("attname", "contains", "INV-", true)]
+    public void Word_conditions_match_case_insensitively(string field, string op, string value, bool expected)
+    {
+        Assert.Equal(expected, EmailFilterRules.MatchesWords(Cond(field, op, value), Invoice));
+    }
+
+    [Fact]
+    public void All_mode_rejects_on_a_failed_word_condition_without_asking_laya()
+    {
+        var filter = new EmailFilter(true, [Cond("from", "contains", "@gmail.com"), Cond("subject", "about", "payment", "c2")], ["invoice"]);
+        var words = EmailFilterRules.WordResult(filter, Invoice);
+
+        Assert.False(words);
+        var decision = EmailFilterRules.Decide(filter, words, new Dictionary<string, double>());
+        Assert.False(decision.PickUp);
+    }
+
+    [Fact]
+    public void Any_mode_accepts_on_a_true_word_condition_and_asks_only_categories()
+    {
+        var filter = new EmailFilter(false, [Cond("subject", "contains", "invoice"), Cond("subject", "about", "a complaint", "c2")], ["invoice"]);
+        var words = EmailFilterRules.WordResult(filter, Invoice);
+        var questions = EmailFilterRules.Questions(filter, words);
+
+        Assert.True(words);
+        Assert.DoesNotContain(questions, q => q.Id.StartsWith("cond:"));
+        Assert.Contains(questions, q => q.Id == "cat:invoice");
+    }
+
+    [Fact]
+    public void About_conditions_on_the_subject_read_the_subject_alone()
+    {
+        var filter = new EmailFilter(true, [Cond("subject", "about", "a request"), Cond("body", "about", "pricing", "c2")], []);
+        var questions = EmailFilterRules.Questions(filter, EmailFilterRules.WordResult(filter, Invoice));
+
+        Assert.True(questions.Single(q => q.Id == "cond:c1").SubjectOnly);
+        Assert.False(questions.Single(q => q.Id == "cond:c2").SubjectOnly);
+    }
+
+    [Fact]
+    public void About_condition_uses_the_score()
+    {
+        var filter = new EmailFilter(true, [Cond("subject", "about", "a request")], []);
+
+        Assert.True(EmailFilterRules.Decide(filter, null, new Dictionary<string, double> { ["cond:c1"] = 0.63 }).PickUp);
+        Assert.False(EmailFilterRules.Decide(filter, null, new Dictionary<string, double> { ["cond:c1"] = 0.2 }).PickUp);
+    }
+
+    [Fact]
+    public void Categories_pick_the_best_match_over_its_threshold()
+    {
+        var filter = new EmailFilter(true, [], ["invoice", "enquiry"]);
+        var decision = EmailFilterRules.Decide(filter, true, new Dictionary<string, double>
+        {
+            ["cat:invoice"] = 0.67,
+            ["cat:enquiry"] = 0.28,
+        });
+
+        Assert.True(decision.PickUp);
+        Assert.Equal("Invoice", decision.Category);
+    }
+
+    [Fact]
+    public void Category_below_threshold_or_excluded_is_skipped()
+    {
+        var filter = new EmailFilter(true, [], ["enquiry"]);
+
+        Assert.False(EmailFilterRules.Decide(filter, true, new Dictionary<string, double> { ["cat:enquiry"] = 0.2 }).PickUp);
+        // A newsletter that reads like an enquiry: the marketing exclude question wins.
+        Assert.False(EmailFilterRules.Decide(filter, true, new Dictionary<string, double>
+        {
+            ["cat:enquiry"] = 0.7,
+            ["cat:enquiry:x0"] = 0.9,
+        }).PickUp);
+    }
+
+    [Fact]
+    public void Conditions_and_categories_must_both_pass()
+    {
+        var filter = new EmailFilter(true, [Cond("subject", "about", "payment")], ["invoice"]);
+        var scores = new Dictionary<string, double> { ["cond:c1"] = 0.1, ["cat:invoice"] = 0.9 };
+
+        Assert.False(EmailFilterRules.Decide(filter, null, scores).PickUp);
+    }
+}

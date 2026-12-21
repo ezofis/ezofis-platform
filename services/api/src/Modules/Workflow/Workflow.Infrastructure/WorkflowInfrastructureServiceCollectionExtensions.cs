@@ -202,7 +202,12 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<IWatchFoxWebhookService, WatchFoxWebhookService>();
         services.AddSingleton<WorkflowEmailWebhookStore>();
         services.AddScoped<IWorkflowEmailSettingsService, WorkflowEmailSettingsService>();
+        services.AddHttpClient(nameof(LayaEmailClassifier));
+        services.AddScoped<ILayaEmailClassifier, LayaEmailClassifier>();
         services.AddScoped<WorkflowEmailDispatcher>();
+        // Laptop only: keeps locally connected test mailboxes away from dev (see EmailIngestOptions.LocalTestMode).
+        if (configuration.GetValue("EmailIngest:LocalTestMode", false))
+            services.AddHostedService<LocalTestMailboxPoller>();
         services.AddSingleton<EmailIntakeStatusStore>();
         services.AddSingleton<IEmailIntakeActivityService, EmailIntakeActivityService>();
         services.AddHttpClient(nameof(EmailIntakeEmlService), client =>

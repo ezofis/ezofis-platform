@@ -720,6 +720,19 @@ export const importWorkflow = (
             : undefined),
         mailSubjectEnabled,
         mailSubjectToMonitor,
+        // Gmail / Outlook step: "Which emails to pick up?" and the AI categories, as saved.
+        ...(Array.isArray(block.settings?.emailConditions) && {
+          emailConditions: block.settings.emailConditions,
+        }),
+        ...(Array.isArray(block.settings?.emailCategories) && {
+          emailCategories: block.settings.emailCategories,
+        }),
+        ...(block.settings?.emailMatchMode && {
+          emailMatchMode: block.settings.emailMatchMode,
+        }),
+        ...(typeof block.settings?.keepAttachments === 'boolean' && {
+          keepAttachments: block.settings.keepAttachments,
+        }),
         mandatoryFields: Array.isArray(block.settings?.mandatoryFields)
           ? block.settings.mandatoryFields.map(String)
           : [],

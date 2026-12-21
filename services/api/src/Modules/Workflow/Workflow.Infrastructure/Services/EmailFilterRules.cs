@@ -1,0 +1,301 @@
+using System.Text.Json.Nodes;
+
+namespace SaaSApp.Workflow.Infrastructure.Services;
+
+/// <summary>One row of "Which emails to pick up?" on the Gmail / Outlook step.</summary>
+/// <param name="Op"><c>contains</c>, <c>not_contains</c>, <c>is</c>, <c>starts</c>, <c>ends</c>, <c>is_not</c> (attachment type) or <c>about</c> (AI).</param>
+public sealed record EmailFilterCondition(string Id, string Field, string Op, string Value);
+
+/// <summary>The step's conditions (All / Any) and the AI categories. Empty = every email is picked up.</summary>
+public sealed record EmailFilter(bool MatchAll, IReadOnlyList<EmailFilterCondition> Conditions, IReadOnlyList<string> Categories)
+{
+    public bool IsEmpty => Conditions.Count == 0 && Categories.Count == 0;
+}
+
+/// <summary>What the rules look at in one email. <paramref name="Body"/> is plain text.</summary>
+public sealed record EmailFacts(string? From, string? To, string? Subject, string? Body, IReadOnlyList<string> AttachmentNames);
+
+/// <summary>One yes/no question for Laya. <paramref name="SubjectOnly"/>: asked about the subject alone, else the whole email.</summary>
+public sealed record LayaQuestion(string Id, string Text, bool SubjectOnly);
+
+/// <summary>Whether the email is picked up, why, and the category it matched (if categories are set).</summary>
+public sealed record EmailFilterDecision(bool PickUp, string Reason, string? Category);
+
+/// <summary>
+/// The email filter of the Gmail / Outlook step, with no I/O. Word conditions are checked here; "is about" conditions and
+/// categories become Laya questions (one call for all of them) and are decided from the scores.
+/// </summary>
+public static class EmailFilterRules
+{
+    public const string OpAbout = "about";
+
+    /// <summary>Above this a Laya "is about" condition counts as true.</summary>
+    public const double AboutThreshold = 0.5;
+
+    private sealed record Preset(string Label, string Question, double Threshold, (string Question, double Threshold)[] Excludes);
+
+    // Questions and thresholds tuned on real emails by WatchFox (Watchfax/watchfox/presets.py).
+    private static readonly Dictionary<string, Preset> Presets = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["invoice"] = new("Invoice",
+            "Is the sender sending us invoices: A bill or invoice asking for payment?", 0.556, []),
+        ["enquiry"] = new("Enquiry",
+            "Is the sender asking us to give a quote or price for work, for example from attached specifications, drawings or a survey?", 0.38,
+            [("Is this email an unsolicited marketing message, newsletter, advertisement or automated notification?", 0.5),
+             ("Is this an invoice, bill, receipt or payment notice?", 0.6),
+             ("Is the sender trying to sell us something or promote their own services?", 0.6)]),
+        ["purchase_order"] = new("Purchase order",
+            "Would an employee file this email under 'Purchase orders' (An order placed for goods or services)?", 0.611,
+            [("Is this a reminder, confirmation, statement or notice about something that already happened?", 0.5),
+             ("Is this a meeting invitation, calendar item or scheduling message?", 0.4),
+             ("Is this an invoice, bill, receipt or payment notice?", 0.6)]),
+        ["support"] = new("Support",
+            "Does the sender write about someone reporting a problem or asking for help with something they already use, and is it the reason for the email?", 0.53,
+            [("Is the sender asking for a refund, replacement, compensation or credit?", 0.4),
+             ("Is the sender asking us to give a quote or price?", 0.4),
+             ("Is this an invoice, bill, receipt or payment notice?", 0.4)]),
+        ["claim"] = new("Claim",
+            "Is this email about: Someone claiming a refund, a replacement, compensation or a warranty repair?", 0.274,
+            [("Is this email an unsolicited marketing message, newsletter, advertisement or automated notification?", 0.4)]),
+        ["job_application"] = new("Job application",
+            "Is this email about: A resume or application for a job?", 0.609, []),
+    };
+
+    private static readonly Dictionary<string, string[]> AttachTypeExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["PDF"] = [".pdf"],
+        ["Image"] = [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".webp", ".heic"],
+        ["Excel"] = [".xls", ".xlsx", ".xlsm", ".csv"],
+        ["Word"] = [".doc", ".docx", ".rtf"],
+    };
+
+    /// <summary>The filter saved on the workflow's Gmail / Outlook step, or an empty filter.</summary>
+    public static EmailFilter Read(string? workflowJson)
+    {
+        var empty = new EmailFilter(true, [], []);
+        if (string.IsNullOrWhiteSpace(workflowJson))
+            return empty;
+
+        JsonNode? root;
+        try
+        {
+            root = JsonNode.Parse(workflowJson);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return empty;
+        }
+
+        if (Get(root, "blocks") is not JsonArray blocks)
+            return empty;
+
+        JsonObject? settings = null;
+        foreach (var block in blocks.OfType<JsonObject>())
+        {
+            if (Get(block, "settings") is not JsonObject s)
+                continue;
+            if (Get(s, "emailConditions") is JsonArray || Get(s, "emailCategories") is JsonArray)
+            {
+                settings = s;
+                break;
+            }
+        }
+        if (settings == null)
+            return empty;
+
+        var conditions = new List<EmailFilterCondition>();
+        if (Get(settings, "emailConditions") is JsonArray rows)
+        {
+            foreach (var row in rows.OfType<JsonObject>())
+            {
+                var field = Text(row, "field");
+                var op = Text(row, "op");
+                var value = Text(row, "value").Trim();
+                if (field.Length == 0 || op.Length == 0 || value.Length == 0)
+                    continue;
+                conditions.Add(new EmailFilterCondition(
+                    Text(row, "id") is { Length: > 0 } id ? id : $"c{conditions.Count + 1}", field, op, value));
+            }
+        }
+
+        var categories = new List<string>();
+        if (Get(settings, "emailCategories") is JsonArray cats)
+        {
+            foreach (var c in cats)
+            {
+                var id = c?.GetValueKind() == System.Text.Json.JsonValueKind.String ? c.GetValue<string>().Trim() : null;
+                if (!string.IsNullOrEmpty(id) && Presets.ContainsKey(id) && !categories.Contains(id, StringComparer.OrdinalIgnoreCase))
+                    categories.Add(id);
+            }
+        }
+
+        var matchAll = !string.Equals(Text(settings, "emailMatchMode"), "any", StringComparison.OrdinalIgnoreCase);
+        return new EmailFilter(matchAll, conditions, categories);
+    }
+
+    /// <summary>
+    /// Word conditions decide alone where they can: with All, one false word condition rejects; with Any, one true word condition
+    /// accepts. Returns the conditions' result, or null when the AI conditions are still needed.
+    /// </summary>
+    public static bool? WordResult(EmailFilter filter, EmailFacts facts)
+    {
+        if (filter.Conditions.Count == 0)
+            return true;
+
+        var words = filter.Conditions.Where(c => !IsAi(c)).Select(c => MatchesWords(c, facts)).ToList();
+        var hasAi = filter.Conditions.Any(IsAi);
+        if (filter.MatchAll)
+        {
+            if (words.Any(w => !w))
+                return false;
+            return hasAi ? null : true;
+        }
+
+        if (words.Any(w => w))
+            return true;
+        return hasAi ? null : false;
+    }
+
+    /// <summary>Laya questions still needed: the AI conditions (unless the words already decided) and every category.</summary>
+    public static IReadOnlyList<LayaQuestion> Questions(EmailFilter filter, bool? wordResult)
+    {
+        var list = new List<LayaQuestion>();
+        if (wordResult == null)
+        {
+            foreach (var c in filter.Conditions.Where(IsAi))
+            {
+                var subjectOnly = string.Equals(c.Field, "subject", StringComparison.OrdinalIgnoreCase);
+                var part = subjectOnly ? "subject" : "email";
+                list.Add(new LayaQuestion($"cond:{c.Id}", $"Is the {part} about: {c.Value}?", subjectOnly));
+            }
+        }
+
+        foreach (var id in filter.Categories)
+        {
+            var preset = Presets[id];
+            list.Add(new LayaQuestion($"cat:{id}", preset.Question, false));
+            for (var i = 0; i < preset.Excludes.Length; i++)
+                list.Add(new LayaQuestion($"cat:{id}:x{i}", preset.Excludes[i].Question, false));
+        }
+        return list;
+    }
+
+    /// <summary>The final decision from the word result and Laya's scores (question id → probability of yes).</summary>
+    public static EmailFilterDecision Decide(EmailFilter filter, bool? wordResult, IReadOnlyDictionary<string, double> scores)
+    {
+        var conditionsPass = wordResult ?? AiConditionsPass(filter, scores);
+        if (!conditionsPass)
+            return new EmailFilterDecision(false, "the email does not match the step's conditions", null);
+
+        if (filter.Categories.Count == 0)
+            return new EmailFilterDecision(true, "the email matches the step's conditions", null);
+
+        string? best = null;
+        var bestScore = 0.0;
+        foreach (var id in filter.Categories)
+        {
+            var preset = Presets[id];
+            var score = Score(scores, $"cat:{id}");
+            if (score < preset.Threshold)
+                continue;
+            var excluded = preset.Excludes.Where((x, i) => Score(scores, $"cat:{id}:x{i}") >= x.Threshold).Any();
+            if (excluded || score <= bestScore)
+                continue;
+            best = id;
+            bestScore = score;
+        }
+
+        if (best == null)
+        {
+            var names = string.Join(", ", filter.Categories.Select(c => Presets[c].Label));
+            return new EmailFilterDecision(false, $"the email is not one of the chosen categories ({names})", null);
+        }
+
+        var label = Presets[best].Label;
+        return new EmailFilterDecision(true, $"category {label} ({bestScore:0.00})", label);
+    }
+
+    public static bool IsAi(EmailFilterCondition c) => string.Equals(c.Op, OpAbout, StringComparison.OrdinalIgnoreCase);
+
+    public static bool MatchesWords(EmailFilterCondition c, EmailFacts facts)
+    {
+        var field = c.Field.ToLowerInvariant();
+        if (field == "attach")
+        {
+            var has = HasAttachmentType(facts.AttachmentNames, c.Value);
+            return string.Equals(c.Op, "is_not", StringComparison.OrdinalIgnoreCase) ? !has : has;
+        }
+
+        if (field == "attname")
+        {
+            var any = facts.AttachmentNames.Any(n => TextMatches(c.Op, n, c.Value));
+            return string.Equals(c.Op, "not_contains", StringComparison.OrdinalIgnoreCase)
+                ? facts.AttachmentNames.All(n => TextMatches(c.Op, n, c.Value))
+                : any;
+        }
+
+        var text = field switch
+        {
+            "subject" => facts.Subject,
+            "body" => facts.Body,
+            "from" => facts.From,
+            "to" => facts.To,
+            _ => null,
+        };
+        return TextMatches(c.Op, text ?? string.Empty, c.Value);
+    }
+
+    private static bool AiConditionsPass(EmailFilter filter, IReadOnlyDictionary<string, double> scores)
+    {
+        var results = filter.Conditions
+            .Select(c => IsAi(c) ? Score(scores, $"cond:{c.Id}") >= AboutThreshold : false)
+            .ToList();
+        // Word conditions did not decide: with All they were all true, with Any they were all false.
+        return filter.MatchAll
+            ? filter.Conditions.Select((c, i) => !IsAi(c) || results[i]).All(x => x)
+            : results.Any(x => x);
+    }
+
+    private static bool TextMatches(string op, string text, string value)
+    {
+        var cmp = StringComparison.OrdinalIgnoreCase;
+        var t = text.Trim();
+        return op.ToLowerInvariant() switch
+        {
+            "contains" => t.Contains(value, cmp),
+            "not_contains" => !t.Contains(value, cmp),
+            "is" => string.Equals(t, value, cmp),
+            "starts" => t.StartsWith(value, cmp),
+            "ends" => t.EndsWith(value, cmp),
+            _ => false,
+        };
+    }
+
+    private static bool HasAttachmentType(IReadOnlyList<string> names, string type)
+    {
+        if (string.Equals(type, "Any file", StringComparison.OrdinalIgnoreCase))
+            return names.Count > 0;
+        return AttachTypeExtensions.TryGetValue(type, out var exts)
+            && names.Any(n => exts.Contains(Path.GetExtension(n), StringComparer.OrdinalIgnoreCase));
+    }
+
+    private static double Score(IReadOnlyDictionary<string, double> scores, string id) =>
+        scores.TryGetValue(id, out var s) ? s : 0;
+
+    private static JsonNode? Get(JsonNode? node, string name)
+    {
+        if (node is not JsonObject obj)
+            return null;
+        foreach (var (key, value) in obj)
+        {
+            if (string.Equals(key, name, StringComparison.OrdinalIgnoreCase))
+                return value;
+        }
+        return null;
+    }
+
+    private static string Text(JsonNode? node, string name) =>
+        Get(node, name) is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.String
+            ? v.GetValue<string>()
+            : string.Empty;
+}

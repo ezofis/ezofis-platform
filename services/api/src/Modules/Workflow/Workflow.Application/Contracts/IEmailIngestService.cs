@@ -25,6 +25,10 @@ public interface IEmailIngestService
 
     Task<EmailIngestPollResultDto> PollMailboxAsync(Guid mailboxId, CancellationToken cancellationToken = default);
 
+    /// <summary>Laptop-only test mode: polls the given switched-off local test mailboxes of the current tenant when due.</summary>
+    Task<IReadOnlyList<EmailIngestPollResultDto>> PollLocalTestMailboxesAsync(
+        IReadOnlyCollection<Guid> mailboxIds, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<EmailIngestPollResultDto>> PollDueMailboxesAsync(CancellationToken cancellationToken = default);
 
     /// <summary>True when the tenant has at least one enabled, non-deleted email ingest mailbox.</summary>
