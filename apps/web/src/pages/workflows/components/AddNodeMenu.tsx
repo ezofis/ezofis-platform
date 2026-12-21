@@ -502,6 +502,17 @@ const AddNodeMenu = () => {
       toolType: NODE_TOOL_TYPE.FTP_AGENT,
       type: 'popular',
     },
+    // Prompt agent: one coded agent; the prompt comes from the table by tenant, workflow and step.
+    {
+      bgColor: 'bg-violet-2',
+      category: 'apps',
+      description: 'Run a saved prompt on the request file',
+      icon: 'lucide:message-square-code',
+      iconColor: '#7c3aed',
+      label: 'Prompt agent',
+      toolType: NODE_TOOL_TYPE.PROMPT_AGENT,
+      type: 'popular',
+    },
 
     // Agents: only the tenant's published Agent Builder agents. Steps that
     // already use a built-in agent type keep working; they just can't be added.

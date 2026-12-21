@@ -1,0 +1,99 @@
+using System.Text.Json;
+
+namespace SaaSApp.Workflow.Application.Workflows;
+
+/// <summary>
+/// Reads a Prompt agent block's settings from the workflow designer JSON: <c>settings.promptAgent.step</c>
+/// (<c>classification</c> / <c>ocr_to_json</c>) and <c>settings.promptAgent.routes</c> (<c>[{ "when": "INVOICE", "to": blockId }]</c>).
+/// The block is found by its id, which is the step's activity id.
+/// </summary>
+public static class WorkflowPromptAgentJson
+{
+    public sealed record Route(string When, string To);
+
+    public sealed record PromptAgentSettings(string? Step, IReadOnlyList<Route> Routes)
+    {
+        /// <summary>
+        /// The block to go to for this answer: the first route whose <c>when</c> (comma separated, case ignored) holds the answer,
+        /// else the <c>*</c> route, else null.
+        /// </summary>
+        public string? TargetFor(string? answer)
+        {
+            var value = (answer ?? string.Empty).Trim();
+            foreach (var route in Routes)
+            {
+                var words = route.When.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                if (value.Length > 0 && words.Any(w => string.Equals(w, value, StringComparison.OrdinalIgnoreCase)))
+                    return route.To;
+            }
+
+            return Routes.FirstOrDefault(r => r.When.Trim() == "*")?.To;
+        }
+    }
+
+    public static PromptAgentSettings? TryRead(string? workflowJson, string? activityId)
+    {
+        if (string.IsNullOrWhiteSpace(workflowJson) || string.IsNullOrWhiteSpace(activityId))
+            return null;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(workflowJson);
+            if (!TryGet(doc.RootElement, "blocks", out var blocks) || blocks.ValueKind != JsonValueKind.Array)
+                return null;
+
+            foreach (var block in blocks.EnumerateArray())
+            {
+                if (block.ValueKind != JsonValueKind.Object
+                    || !string.Equals(ReadString(block, "id")?.Trim(), activityId.Trim(), StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (!TryGet(block, "settings", out var settings) || settings.ValueKind != JsonValueKind.Object
+                    || !TryGet(settings, "promptAgent", out var prompt) || prompt.ValueKind != JsonValueKind.Object)
+                    return null;
+
+                var routes = new List<Route>();
+                if (TryGet(prompt, "routes", out var list) && list.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in list.EnumerateArray())
+                    {
+                        if (item.ValueKind != JsonValueKind.Object)
+                            continue;
+                        var when = ReadString(item, "when");
+                        var to = ReadString(item, "to");
+                        if (!string.IsNullOrWhiteSpace(when) && !string.IsNullOrWhiteSpace(to))
+                            routes.Add(new Route(when.Trim(), to.Trim()));
+                    }
+                }
+
+                var step = ReadString(prompt, "step");
+                return new PromptAgentSettings(string.IsNullOrWhiteSpace(step) ? null : step.Trim(), routes);
+            }
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        return null;
+    }
+
+    private static bool TryGet(JsonElement obj, string name, out JsonElement value)
+    {
+        value = default;
+        if (obj.ValueKind != JsonValueKind.Object)
+            return false;
+        foreach (var property in obj.EnumerateObject())
+        {
+            if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = property.Value;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string? ReadString(JsonElement obj, string name) =>
+        TryGet(obj, name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+}

@@ -31,6 +31,12 @@ function getNodeDefaults(toolType: string) {
       iconColor: '#059669',
       subLabel: 'Accounts Payable automation',
     }
+  if (typeStr === NODE_TOOL_TYPE.PROMPT_AGENT)
+    return {
+      icon: 'lucide:message-square-code',
+      iconColor: '#7c3aed',
+      subLabel: 'Runs a saved prompt',
+    }
   if (typeStr === NODE_TOOL_TYPE.FTP_AGENT || typeStr.includes('ftp'))
     return {
       icon: 'lucide:server',
@@ -213,6 +219,8 @@ function mapLegacyTypeToToolType(
       return NODE_TOOL_TYPE.CLASSIFICATION_AGENT
     case 'FTP_AGENT':
       return NODE_TOOL_TYPE.FTP_AGENT
+    case 'PROMPT_AGENT':
+      return NODE_TOOL_TYPE.PROMPT_AGENT
     case 'GOOGLE_DRIVE':
       return NODE_TOOL_TYPE.GOOGLE_DRIVE
     case 'ONEDRIVE':
@@ -575,6 +583,11 @@ export const importWorkflow = (
         block.settings?.agentNode &&
         typeof block.settings.agentNode === 'object'
           ? { agentNode: block.settings.agentNode }
+          : {}),
+        // Prompt agent node: its step and routes, kept exactly as saved.
+        ...(block.settings?.promptAgent &&
+        typeof block.settings.promptAgent === 'object'
+          ? { promptAgent: block.settings.promptAgent }
           : {}),
         // Start node - any signed-in portal visitor may start the workflow
         allowPortalUsers: Boolean(block.settings?.allowPortalUsers),

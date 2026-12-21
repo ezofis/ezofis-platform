@@ -120,6 +120,12 @@ public sealed class WorkflowFtpStepService : IWorkflowFtpStepService
         var formId = string.IsNullOrWhiteSpace(args.FormId) ? workflow.FormId : args.FormId;
         var form = await LoadFormAsync(args, formId, cancellationToken);
         var (classification, extraction) = await LatestAgentAnswersAsync(args, cancellationToken);
+        if (classification == null || extraction == null)
+        {
+            var (promptClassification, promptExtraction) = await LatestPromptAgentAnswersAsync(args, cancellationToken);
+            classification ??= promptClassification;
+            extraction ??= promptExtraction;
+        }
         var blobPath = await LatestFilePathAsync(args, cancellationToken);
         var requestNo = await ReadRequestNoAsync(args.WorkflowId, args.InstanceId, cancellationToken);
         var startedAt = stepInstance.StartedAtUtc ?? stepInstance.CreatedAtUtc;
@@ -335,6 +341,56 @@ public sealed class WorkflowFtpStepService : IWorkflowFtpStepService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning(ex, "FTP step: the agent answers of {InstanceId} could not be read.", args.InstanceId);
+            return (null, null);
+        }
+    }
+
+    /// <summary>
+    /// The newest Prompt agent answers of this ticket (agent data validation rows of type <c>PROMPT_AGENT</c>), which the
+    /// Prompt agent step saves in the same <c>classification</c> / <c>extraction</c> shape.
+    /// </summary>
+    private async Task<(JsonElement? Classification, JsonElement? Extraction)> LatestPromptAgentAnswersAsync(
+        WorkflowFtpStepJobArgs args,
+        CancellationToken cancellationToken)
+    {
+        var connectionString = _connectionProvider.ConnectionString;
+        if (string.IsNullOrWhiteSpace(connectionString))
+            return (null, null);
+        try
+        {
+            var table = $"workflow.agent_data_validation_{args.WorkflowId.ToString("N")[..8]}";
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync(cancellationToken);
+            await using var exists = new NpgsqlCommand("SELECT to_regclass(@Table) IS NOT NULL", connection);
+            exists.Parameters.AddWithValue("@Table", table);
+            if (await exists.ExecuteScalarAsync(cancellationToken) is not true)
+                return (null, null);
+
+            await using var command = new NpgsqlCommand(
+                $"SELECT agent_response FROM {table} WHERE process_id = @InstanceId AND type = @Type AND is_deleted = false ORDER BY created_at DESC",
+                connection);
+            command.Parameters.AddWithValue("@InstanceId", args.InstanceId);
+            command.Parameters.AddWithValue("@Type", WorkflowPromptAgentStep.StageType);
+            JsonElement? classification = null;
+            JsonElement? extraction = null;
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken) && (classification == null || extraction == null))
+            {
+                if (reader.IsDBNull(0))
+                    continue;
+                using var doc = JsonDocument.Parse(reader.GetString(0));
+                var root = doc.RootElement;
+                if (classification == null && MjbUsAgentPipelineService.TryGet(root, "classification", out var c) && c.ValueKind == JsonValueKind.Object)
+                    classification = root.Clone();
+                if (extraction == null && MjbUsAgentPipelineService.TryGet(root, "extraction", out var e) && e.ValueKind == JsonValueKind.Object)
+                    extraction = root.Clone();
+            }
+
+            return (classification, extraction);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "FTP step: the Prompt agent answers of {InstanceId} could not be read.", args.InstanceId);
             return (null, null);
         }
     }
