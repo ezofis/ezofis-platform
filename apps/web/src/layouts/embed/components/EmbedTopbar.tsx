@@ -54,7 +54,7 @@ export function EmbedTopbar({
         tooltip='Quick Help'
         variant='ghost'
         onClick={() =>
-          globalThis.open('https://help.ezofis.com/', '_blank', 'noopener')
+          globalThis.open('https://docs.ezofis.com/', '_blank', 'noopener')
         }
       />
       <Notifications />

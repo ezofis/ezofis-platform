@@ -31,7 +31,7 @@ const TopbarMoreMenu = () => {
           icon='lucide:help-circle'
           label={t`Quick Help`}
           onClick={() =>
-            globalThis.open('https://help.ezofis.com/', '_blank', 'noopener')
+            globalThis.open('https://docs.ezofis.com/', '_blank', 'noopener')
           }
         />
       </Menu>

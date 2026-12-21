@@ -9,6 +9,7 @@ import useSetupStore from '@/pages/dashboard/workflows/accounts-payable/stores/u
 import useDmsSetupStore from '@/pages/dashboard/workflows/document-repository/stores/useDmsSetupStore'
 import authUserStore from '@/stores/authUserStore'
 import { isStaffPath } from '@/utils/staffRoutes'
+import { useApSetupCheck } from './apSetupCheck'
 import { setupModeOf, shouldAskFirstSetup } from './firstSetup'
 import {
   laterLandingPath,
@@ -35,6 +36,8 @@ const AppSetupPrompt = () => {
   const apStarted = useSetupStore((s) => s.isSetupStarted)
   const dmsStarted = useDmsSetupStore((s) => s.isSetupStarted)
   const [busy, setBusy] = useState<'later' | 'now' | null>(null)
+  // Asked only once the workspace is known not to have AP already.
+  const apCheck = useApSetupCheck()
 
   const visible =
     shouldAskFirstSetup({
@@ -47,7 +50,9 @@ const AppSetupPrompt = () => {
     !isStaffPath(pathname) &&
     pathname !== '/upgrade' &&
     !apStarted &&
-    !dmsStarted
+    !dmsStarted &&
+    apCheck.checked &&
+    !apCheck.configured
   const inSandbox = status?.environment === 'sandbox'
   // The App's saved answer; in the Sandbox the choice carried over from sign-up when that is unknown.
   const chosen =
