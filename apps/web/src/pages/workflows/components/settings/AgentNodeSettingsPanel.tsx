@@ -508,13 +508,14 @@ export default function AgentNodeSettingsPanel({
         masterCount={masters.length}
         slug={agent.agentSlug}
         status={loadStatus}
-        masters={
+        masters={(rows) => (
           <AgentMastersTable
             agent={agent}
+            rows={rows}
             slug={agent.agentSlug}
             update={update}
           />
-        }
+        )}
         onRetry={editor.retry}
       />
     </>
