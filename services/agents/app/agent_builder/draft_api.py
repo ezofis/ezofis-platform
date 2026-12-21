@@ -44,7 +44,7 @@ WRITE_SECTIONS = ("instructions", "skills", "rules", "checks", "formula_tools", 
 # ``agent_builder_max_reading_level``.
 READING_LEVELS = {"standard": 120_000, "large": 300_000, "very_large": 600_000}
 # Sections written only by the per-tool routes of ``connector_tools_api.py`` (not in the draft view's section list): section -> definition key.
-CONNECTOR_SECTIONS = {"http_tools": "http_tools", "agent_tools": "agent_tools"}
+CONNECTOR_SECTIONS = {"http_tools": "http_tools", "agent_tools": "agent_tools", "connector_tools": "connector_tools"}
 INSTRUCTIONS_MAX = 100_000        # characters
 ITEM_BODY_MAX = 100_000           # characters per skill / rule
 ITEM_DESCRIPTION_MAX = 500
@@ -637,6 +637,10 @@ async def commit_candidate(repo: Any, agent: dict[str, Any], candidate: dict[str
         from app.agent_builder.tools.connector_checks import check_connector_tools
 
         found = await check_connector_tools(repo, load_definition(candidate), secrets)
+        if section == "connector_tools":  # the connection is the tenant's and of the tool's system (at save only: a release picks its own)
+            from app.agent_builder.tools.connector_checks import check_connected_tools
+
+            found += await check_connected_tools(load_definition(candidate), secrets)
         if found:
             raise _refuse(422, "invalid", issues=[_issue(i.path, observability.clip(i.message, 300)) for i in found][:30])
     if section == "data_tables":

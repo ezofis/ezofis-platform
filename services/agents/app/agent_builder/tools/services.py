@@ -168,6 +168,19 @@ class ConnectorSecretStore:
             out.append({"name": r["Name"], "provider": r["ProviderCode"], "fields": fields})
         return out
 
+    async def list_connections(self, providers: list[str], limit: int = 100) -> list[dict[str, Any]]:
+        """The tenant's connections of these systems (connector ProviderCode) for a connected-system tool: id, name, system and whether it is
+        signed in. No configuration and no token is read."""
+        try:
+            rows = await self._pool.fetch(
+                'SELECT "Id", "Name", "ProviderCode", "OAuthStatus" FROM dbo."connector" WHERE "IsDeleted" = false AND upper("ProviderCode") = ANY($1::text[]) '
+                'ORDER BY lower("Name") LIMIT $2', [p.upper() for p in providers], limit)
+        except Exception:  # noqa: BLE001 - never leak the driver's message
+            logger.warning("tool_connection_list_failed")
+            return []
+        return [{"id": str(r["Id"]), "name": r["Name"], "system": str(r["ProviderCode"]).upper(),
+                 "connected": str(r["OAuthStatus"] or "").lower() == "connected"} for r in rows]
+
     async def exists(self, connector: str, field: str) -> bool:  # noqa: A002
         try:
             return bool(await self._raw(connector, field))

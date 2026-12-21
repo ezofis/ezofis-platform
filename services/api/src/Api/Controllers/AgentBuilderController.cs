@@ -516,6 +516,19 @@ public sealed partial class AgentBuilderController : ControllerBase
     [HttpDelete("agents/{slug}/draft/tools/agent/{name}")]
     public Task<IActionResult> AgentToolDelete(string slug, string name, CancellationToken cancellationToken) => ToolDeleteAsync("agent", slug, name, cancellationToken);
 
+    // ---- Connected-system tools: read records live from a connection of the tenant (QuickBooks: find a purchase order). Same rules as the
+    // two kinds above; the test looks one record up through the connection, read only.
+
+    /// <summary>Validate a connected-system tool, or (<c>value</c>) look one record up through its connection. Read only; nothing is stored.</summary>
+    [HttpPost("agents/{slug}/draft/tools/connected/test")]
+    public Task<IActionResult> ConnectedToolTest(string slug, [FromBody] JsonElement request, CancellationToken cancellationToken) => ToolTestAsync("connected", slug, request, cancellationToken);
+
+    [HttpPut("agents/{slug}/draft/tools/connected/{name}")]
+    public Task<IActionResult> ConnectedToolPut(string slug, string name, [FromBody] FormulaToolSaveRequest? request, CancellationToken cancellationToken) => ToolPutAsync("connected", slug, name, request, cancellationToken);
+
+    [HttpDelete("agents/{slug}/draft/tools/connected/{name}")]
+    public Task<IActionResult> ConnectedToolDelete(string slug, string name, CancellationToken cancellationToken) => ToolDeleteAsync("connected", slug, name, cancellationToken);
+
     [HttpGet("agents/{slug}/draft/tools/settings")]
     public async Task<IActionResult> ToolSettingsGet(string slug, CancellationToken cancellationToken) =>
         !IsSlug(slug) ? NotFound()

@@ -11,6 +11,9 @@ switches ``manage``):
     PUT    .../tools/agent/{name}     create or replace one agent tool
     DELETE .../tools/agent/{name}
     POST   .../tools/agent/test       validate + preview the mapped inputs; ``run: true`` really asks the other agent (it uses model tokens)
+    PUT    .../tools/connected/{name} create or replace one connected-system tool (QuickBooks: find a purchase order; ``connector_tools``)
+    DELETE .../tools/connected/{name}
+    POST   .../tools/connected/test   validate; with ``value`` look one record up through the connection (read only, no model tokens)
     GET    .../tools/settings         the tenant's switches for web-service tools
     PUT    .../tools/settings         change them (``manage``): allow_insecure_http, live_test_enabled
 
@@ -37,10 +40,14 @@ from app.agent_builder.definition.connectors import (
     MAX_AGENT_TOOLS,
     MAX_ALLOWED_HOSTS,
     MAX_CALLS_PER_RUN,
+    MAX_CONNECTOR_TOOLS,
     MAX_HTTP_TOOLS,
     MAX_RESPONSE_BYTES,
     MAX_TIMEOUT_S,
+    CONNECTED_SYSTEMS,
+    CONNECTOR_ACTIONS,
     AgentTool,
+    ConnectorTool,
     HttpTool,
 )
 from app.llm.gateway_admin import require_key
@@ -52,12 +59,16 @@ ENDPOINT_ROUTES.update({
     "http_tool_put": "draft_write", "http_tool_delete": "draft_write", "http_tool_test": "draft_read",
     "agent_tool_put": "draft_write", "agent_tool_delete": "draft_write", "agent_tool_test": "draft_read",
     "tool_settings_get": "draft_read", "tool_settings_put": "draft_settings_write",
+    "connected_tool_put": "draft_write", "connected_tool_delete": "draft_write", "connected_tool_test": "draft_read",
 })
 SETTING_INSECURE = "http_allow_insecure"
 SETTING_LIVE_TEST = "http_live_test"
 
 # kind -> (definition key, save section, model, noun for the audit note)
-KINDS = {"http": ("http_tools", "http_tools", HttpTool, "web-service tool"), "agent": ("agent_tools", "agent_tools", AgentTool, "agent tool")}
+KINDS = {"http": ("http_tools", "http_tools", HttpTool, "web-service tool"), "agent": ("agent_tools", "agent_tools", AgentTool, "agent tool"),
+         "connected": ("connector_tools", "connector_tools", ConnectorTool, "connected-system tool")}
+# What the connected-system tester shows of a record: the fields a PO match reads, never the whole record.
+TEST_FIELDS = ("PO Number", "Supplier", "Vendor Code", "PO Date", "PO Amount", "Currency", "PO Status")
 
 
 class ToolPutBody(BaseModel):
@@ -83,6 +94,13 @@ class AgentTestBody(BaseModel):
     tool: dict[str, Any]
     inputs: Optional[dict[str, Any]] = None
     run: bool = False
+
+
+class ConnectedTestBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tool: dict[str, Any]
+    value: Optional[str] = None
 
 
 class SettingsBody(BaseModel):
@@ -130,7 +148,13 @@ def tool_services(request: Request, repo: Any) -> Any:
     from app.agent_builder.runner.engine import _default_transport, _load_policy, _secret_store_for
     from app.agent_builder.tools.services import ToolServices
 
-    return ToolServices(transport=_default_transport(), secrets=_secret_store_for(repo), policy_loader=lambda: _load_policy(repo), tenant_id=getattr(repo, "tenant_id", None))
+    records = None
+    if getattr(request.app.state, "ezofis_client", None) is not None:
+        from app.agent_builder.connected import ezofis_connector_records
+
+        records = ezofis_connector_records(request.app.state.ezofis_client)
+    return ToolServices(transport=_default_transport(), secrets=_secret_store_for(repo), policy_loader=lambda: _load_policy(repo), tenant_id=getattr(repo, "tenant_id", None),
+                        connector_records=records)
 
 
 async def registry_extras(request: Request, repo: Any, agent: dict[str, Any], d: Any) -> dict[str, Any]:
@@ -151,15 +175,32 @@ async def registry_extras(request: Request, repo: Any, agent: dict[str, Any], d:
     except Exception:  # noqa: BLE001 - a picker hint; never fail the view for it
         logger.warning("tool_agents_help_failed")
         agents = []
+    connections: list[dict[str, Any]] = []
+    if store is not None and hasattr(store, "list_connections"):
+        try:
+            connections = await store.list_connections(sorted(CONNECTED_SYSTEMS))
+        except Exception:  # noqa: BLE001 - a picker hint; never fail the view for it (saving checks the connection again)
+            logger.warning("tool_connections_help_failed")
     return {
         "http": [_view(t, d.required_tools) for t in raw.get("http_tools") or []],
         "agent": [_view(t, d.required_tools) for t in raw.get("agent_tools") or []],
+        "connected": raw.get("connector_tools") or [],
         "settings": await tenant_settings(repo),
         "editor_connectors": {"methods": list(HTTP_METHODS), "auth_types": ["bearer", "header", "query"], "connectors": connectors, "agents": agents,
-                              "limits": {"http_tools": MAX_HTTP_TOOLS, "agent_tools": MAX_AGENT_TOOLS, "allowed_hosts": MAX_ALLOWED_HOSTS, "timeout_s": MAX_TIMEOUT_S,
+                              "systems": connected_systems(), "connections": connections,
+                              "masters": [{"name": r.name, "description": r.description} for r in d.records or []],
+                              "limits": {"http_tools": MAX_HTTP_TOOLS, "agent_tools": MAX_AGENT_TOOLS, "connector_tools": MAX_CONNECTOR_TOOLS,
+                                         "allowed_hosts": MAX_ALLOWED_HOSTS, "timeout_s": MAX_TIMEOUT_S,
                                          "response_bytes": MAX_RESPONSE_BYTES, "http_calls_per_run": MAX_CALLS_PER_RUN, "agent_depth": MAX_AGENT_DEPTH,
                                          "agent_depth_default": DEFAULT_AGENT_DEPTH, "agent_calls_per_run": MAX_AGENT_CALLS_PER_RUN}},
     }
+
+
+def connected_systems() -> list[dict[str, Any]]:
+    """The systems a connected-system tool can read and what each can do, for the editor's cards."""
+    return [{"code": code, "name": name, "actions": [{"action": a, "label": CONNECTOR_ACTIONS[a].label, "entity": CONNECTOR_ACTIONS[a].entity,
+                                                       "key_fields": list(CONNECTOR_ACTIONS[a].key_fields)} for a in sorted(actions)]}
+            for code, (name, actions) in sorted(CONNECTED_SYSTEMS.items())]
 
 
 async def _put(kind: str, name: str, request: Request, actor: Actor, repo: Any, tenant_id: str, slug: str) -> dict[str, Any]:
@@ -188,7 +229,8 @@ async def _put(kind: str, name: str, request: Request, actor: Actor, repo: Any, 
     required = [new_name if r == name and new_name != name else r for r in raw.get("required_tools", [])]
     if body.required is not None:
         required = [r for r in required if r != new_name] + ([new_name] if body.required else [])
-    raw["required_tools"] = required
+    if kind != "connected":  # a connected-system tool is not a function of the model: it cannot be required
+        raw["required_tools"] = required
     candidate = build_candidate(raw, section, tools)
     out = await commit_candidate(repo, agent, candidate, section=section, expected=expected, note=note, actor=actor, tenant_id=tenant_id, slug=slug,
                                  default_note=f"{'Added' if idx is None else 'Edited'} {noun} {new_name}", secrets=getattr(tool_services(request, repo), "secrets", None))
@@ -371,3 +413,76 @@ async def tool_settings_put(tenant_id: str, slug: str, request: Request, actor: 
     logger.info("agent_tool_settings_set", extra={"tenant_id": tenant_id, "agent": slug, "actor": actor.id, "actor_role": actor.role,
                                                   "allow_insecure_http": body.allow_insecure_http, "live_test_enabled": body.live_test_enabled})
     return await tenant_settings(repo)
+
+
+# ------------------------------------------------------------------------------------------------------------- connected-system tools
+@router.put("/tenants/{tenant_id}/agents/{slug}/draft/tools/connected/{name}")
+async def connected_tool_put(tenant_id: str, slug: str, name: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    return await _put("connected", name, request, actor, repo, tenant_id, slug)
+
+
+@router.delete("/tenants/{tenant_id}/agents/{slug}/draft/tools/connected/{name}")
+async def connected_tool_delete(tenant_id: str, slug: str, name: str, request: Request, etag: Optional[str] = Query(None), actor: Actor = Depends(get_actor),
+                                repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    return await _delete("connected", name, request, etag, actor, repo, tenant_id, slug)
+
+
+def _test_record(record: Any) -> dict[str, Any]:
+    """What the tester shows of a found record: the header fields a PO match reads, and how many lines it has."""
+    if not isinstance(record, dict):
+        return {}
+    out = {k: record[k] for k in TEST_FIELDS if k in record}
+    lines = record.get("PO Line Item")
+    if isinstance(lines, list):
+        out["lines"] = len(lines)
+    return out
+
+
+@router.post("/tenants/{tenant_id}/agents/{slug}/draft/tools/connected/test")
+async def connected_tool_test(tenant_id: str, slug: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    """Always 200 for a bad tool. Without ``value`` it only validates (the shape, the master, the connection). With ``value`` (a PO number) it looks that
+    record up through the connection, exactly as a run's ``find_record`` does: read only, nothing is changed in the connected system, no model tokens."""
+    import time
+
+    from app.agent_builder.tools.connector_checks import check_connected_tools
+
+    body = await _body(request, ConnectedTestBody)
+    agent, head = await _head(repo, slug)
+    try:
+        tool = ConnectorTool.model_validate(body.tool)
+    except ValidationError as exc:
+        issues = _issues(exc)
+        return {"valid": False, "ran": False, "ok": False, "issues": issues, "error": "The tool is not valid yet: " + "; ".join(i["message"] for i in issues[:3])}
+    d, issues = await _candidate_with(head, "connector_tools", tool.model_dump(mode="json", exclude_none=True))
+    services = tool_services(request, repo)
+    if d is not None:
+        issues = [{"path": i.path, "message": i.message} for i in await check_connected_tools(d, getattr(services, "secrets", None))]
+    if not issues and not tool.connection_id:
+        issues = [{"path": f"connector_tools[{tool.name}].connection_id", "message": f"choose the {tool.system_name} connection to read from"}]
+    if issues:
+        return {"valid": False, "ran": False, "ok": False, "issues": issues, "error": "The tool is not valid yet: " + "; ".join(i["message"] for i in issues[:3])}
+    value = (body.value or "").strip()
+    if not value:
+        return {"valid": True, "ran": False, "issues": []}
+    if len(value) > 200:
+        return {"valid": True, "ran": False, "ok": False, "issues": [], "error": "The value is too long (at most 200 characters)."}
+    lookup = getattr(services, "connector_records", None)
+    key = tool.spec.key_fields[0]
+    if lookup is None:
+        return {"valid": True, "ran": False, "ok": False, "issues": [], "error": f"{tool.system_name} cannot be reached from here."}
+    started = time.perf_counter()
+    try:
+        answer = await lookup(tenant_id=str(getattr(repo, "tenant_id", tenant_id)), connector_id=tool.connection_id, entity=tool.spec.entity,
+                              key_field=key, value=value, limit=1)
+    except Exception:  # noqa: BLE001 - the person gets a plain reason; the transport's message can carry addresses
+        logger.warning("connected_tool_test_failed", extra={"system": tool.system})
+        answer = None
+    ms = int((time.perf_counter() - started) * 1000)
+    if not isinstance(answer, dict):
+        return {"valid": True, "ran": True, "ok": False, "issues": [], "ms": ms, "error": f"{tool.system_name} did not answer. Try again later."}
+    if answer.get("error"):
+        return {"valid": True, "ran": True, "ok": False, "issues": [], "ms": ms, "error": str(answer["error"])[:300]}
+    records = [r for r in answer.get("records") or [] if isinstance(r, dict)]
+    found = bool(records)
+    return {"valid": True, "ran": True, "ok": True, "issues": [], "ms": ms, "found": found, "record": _test_record(records[0]) if found else None,
+            "explanation": [f"Asked {tool.system_name} for {key} {value}: " + ("found it" if found else "not found")]}

@@ -499,6 +499,15 @@ routes:
     source: agent-builder
     tools:
       - agent_tool_delete
+  - route: PUT /api/agent-builder/agents/{slug}/draft/tools/connected/{name}
+    include: false
+    reason: Connected-system tools (QuickBooks PO lookup) are set up in the agent's Tools screen only for now; the agent_tool_* kinds do not include them yet
+  - route: DELETE /api/agent-builder/agents/{slug}/draft/tools/connected/{name}
+    include: false
+    reason: Connected-system tools (QuickBooks PO lookup) are set up in the agent's Tools screen only for now; the agent_tool_* kinds do not include them yet
+  - route: POST /api/agent-builder/agents/{slug}/draft/tools/connected/test
+    include: false
+    reason: Connected-system tools (QuickBooks PO lookup) are set up in the agent's Tools screen only for now; the agent_tool_* kinds do not include them yet
   - route: GET /api/agent-builder/agents/{slug}/draft/tools/settings
     include: true
     public: false

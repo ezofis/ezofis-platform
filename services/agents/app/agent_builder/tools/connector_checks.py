@@ -49,6 +49,28 @@ async def chain_depth(repo: Any, root: str, first: list[str]) -> tuple[Optional[
     return None, best
 
 
+async def check_connected_tools(definition: Any, connections: Any) -> list[Any]:
+    """Connected-system tools (``connector_tools``) at save: the chosen connection is one of the tenant's, of the tool's system. Only at save and in
+    the tester, never at publish, so a copy released to another tenant can still be published before that tenant picks its own connection.
+    ``connections`` lists them (``ConnectorSecretStore.list_connections``); without one (unit tests) nothing is checked here."""
+    from app.agent_builder.definition.loader import DefinitionIssue
+
+    tools = [t for t in (definition.connector_tools or []) if t.connection_id]
+    if not tools or connections is None or not hasattr(connections, "list_connections"):
+        return []
+    try:
+        known = {c["id"].lower(): c for c in await connections.list_connections(sorted({t.system for t in tools}))}
+    except Exception:  # noqa: BLE001 - a list that cannot be read is reported, not guessed
+        return [DefinitionIssue("connector_tools", "the account's connections could not be read; try again")]
+    out: list[Any] = []
+    for t in tools:
+        c = known.get(t.connection_id.lower())
+        if c is None:
+            out.append(DefinitionIssue(f"connector_tools[{t.name}].connection_id",
+                                       f"there is no {t.system_name} connection with this id in this account; choose one of the account's connections"))
+    return out
+
+
 async def check_connector_tools(repo: Any, definition: Any, secrets: Any = None) -> list[Any]:
     from app.agent_builder.definition.loader import DefinitionIssue
 
