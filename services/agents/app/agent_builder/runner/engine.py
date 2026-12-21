@@ -32,6 +32,7 @@ from app.agent_builder.contracts import NullValidator, Validator, ValidatorFacto
 from app.agent_builder import chat
 from app.agent_builder.definition import AgentDefinition, definition_from_dict
 from app.agent_builder.display import INSIGHT_MAX, resolve_display
+from app.agent_builder.connected import resolve_connector_tools
 from app.agent_builder.overrides import apply_overrides, may_add_records, resolve_optional_records, resolve_sandbox_records, resolve_text_search
 from app.agent_builder.runner.model import (
     ModelClient,
@@ -142,7 +143,11 @@ class AgentRunner:
         policy_loader: Optional[Callable[[], Any]] = None,
         credit_charger: Optional[Callable[..., Any]] = None,
         environment_lookup: Optional[Callable[[str], Awaitable[Optional[str]]]] = None,
+        connector_records: Optional[Callable[..., Awaitable[dict[str, Any]]]] = None,
     ):
+        # connector_records (app/agent_builder/connected.py): how find_record reads a master from a connected system (QuickBooks, ...).
+        # None = such masters cannot be read in this process (find_record says so); api.build_runner passes one over the API client.
+        self._connector_records = connector_records
         # environment_lookup: tenant id -> "sandbox" or "live" (the catalog). None or unknown = not a sandbox.
         self._environment_lookup = environment_lookup
         # credit_charger (app/agent_builder/credits.py): None = no credits (the default; api.build_runner passes one when
@@ -198,6 +203,7 @@ class AgentRunner:
         definition = definition_from_dict(version["definition"])
         if overrides:  # per-node note / validator severity (already validated by the caller): an in-memory copy, the version is untouched
             definition = apply_overrides(definition, overrides)
+        definition = resolve_connector_tools(definition)  # a master the agent reads live from QuickBooks, ... (wins over the step's choice)
         definition = resolve_optional_records(definition)  # an optional master the workflow did not choose is not offered
         definition = resolve_text_search(definition)  # nor the word search of a master that is not in a table
         definition = resolve_sandbox_records(definition, may_add_records(definition) and await self._is_sandbox())
@@ -316,7 +322,8 @@ class AgentRunner:
         return ToolServices(
             transport=self._transport or _default_transport(), resolver=self._dns, secrets=self._secret_store or _secret_store_for(self.repo),
             policy_loader=self._policy_loader or (lambda: _load_policy(self.repo)), runner=self, run_id=run_id, correlation_id=correlation_id,
-            tenant_id=self.repo.tenant_id, usage=usage, budget_for_child=child_budget, lineage=root)
+            tenant_id=self.repo.tenant_id, usage=usage, budget_for_child=child_budget, lineage=root,
+            connector_records=self._connector_records)
 
     # -------------------------------------------------------------- preflight
     async def _preflight(self, aid: str, definition: AgentDefinition, inputs: dict[str, Any], revisions: dict[str, Any]) -> tuple[ToolContext, ToolRegistry, dict[str, list]]:
@@ -392,7 +399,7 @@ class AgentRunner:
         ctx, registry, rb_rows = await self._preflight(agent_id, definition, inputs, revisions)
         ctx.workflow_id, ctx.instance_id = (str(v) if v else None for v in ticket)
         p = definition.model.params
-        if definition.http_tools or definition.agent_tools:
+        if definition.http_tools or definition.agent_tools or any(r.connector_id for r in definition.records or []):
             ctx.services = self._services(run_id, definition, usage, lineage, correlation_id)
         client = self._client_factory(resolved)
         secrets = [resolved.primary.api_key, *[f.api_key for f in resolved.fallbacks]]

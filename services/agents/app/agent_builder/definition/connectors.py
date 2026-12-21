@@ -11,6 +11,7 @@ The rules that need DNS (private / loopback / link-local / metadata addresses, r
 from __future__ import annotations
 
 import re
+import uuid
 from typing import Any, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -353,3 +354,89 @@ def parse_http_tool(raw: Any) -> HttpTool:
 
 def parse_agent_tool(raw: Any) -> AgentTool:
     return raw if isinstance(raw, AgentTool) else AgentTool.model_validate(raw)
+
+
+# ------------------------------------------------------------------------------------------------------------- connected-system tools
+# A connected-system tool lets the agent READ one kind of record from a system the tenant connected (QuickBooks first). It is not a function
+# of its own for the model: it points one of the agent's masters (``records``) at the connection, so the model keeps using ``find_record``
+# with the same instructions and checks, and the API answers in standard field names (``/api/connector/{id}/records/lookup``). Read only:
+# nothing is ever added to or changed in the connected system.
+
+MAX_CONNECTOR_TOOLS = 5
+
+
+class ConnectorAction(BaseModel):
+    """What a connected-system tool may do: the API's record entity it reads and the only fields it may be searched by."""
+
+    model_config = ConfigDict(frozen=True)
+
+    label: str
+    entity: str
+    key_fields: tuple[str, ...]
+
+
+CONNECTOR_ACTIONS: dict[str, ConnectorAction] = {
+    "find_purchase_order": ConnectorAction(label="Find purchase order", entity="purchase_order", key_fields=("PO Number",)),
+}
+
+# The systems (the API's connector ProviderCode) and the actions each supplies today. A system appears here only when the API has its
+# record provider (services/api/.../Services/RecordSources/).
+CONNECTED_SYSTEMS: dict[str, tuple[str, frozenset[str]]] = {
+    "QUICKBOOKS": ("QuickBooks", frozenset({"find_purchase_order"})),
+}
+
+
+class ConnectorTool(_Strict):
+    """``name`` names the tool in the definition and the run record; ``master`` is the entry of ``records`` it fills; ``connection_id`` is the
+    tenant's connection (empty until one is chosen: then the master keeps its own form or table)."""
+
+    name: str
+    label: str = Field("", max_length=60)
+    enabled: bool = True
+    system: str
+    action: str
+    master: str
+    connection_id: Optional[str] = None
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        return _toolname(v, frozenset())
+
+    @field_validator("system")
+    @classmethod
+    def _system(cls, v: str) -> str:
+        code = (v or "").strip().upper()
+        if code not in CONNECTED_SYSTEMS:
+            raise ValueError(f"system must be one of {sorted(CONNECTED_SYSTEMS)}")
+        return code
+
+    @field_validator("connection_id")
+    @classmethod
+    def _connection(cls, v: Optional[str]) -> Optional[str]:
+        text = (v or "").strip()
+        if not text:
+            return None
+        try:
+            return str(uuid.UUID(text))
+        except ValueError:
+            raise ValueError("connection_id must be the id (a GUID) of one of the tenant's connections") from None
+
+    @model_validator(mode="after")
+    def _shape(self) -> "ConnectorTool":
+        name, actions = CONNECTED_SYSTEMS[self.system]
+        if self.action not in actions:
+            raise ValueError(f"{name} supplies only: {sorted(actions)}")
+        return self
+
+    @property
+    def spec(self) -> ConnectorAction:
+        return CONNECTOR_ACTIONS[self.action]
+
+    @property
+    def system_name(self) -> str:
+        return CONNECTED_SYSTEMS[self.system][0]
+
+
+def parse_connector_tool(raw: Any) -> ConnectorTool:
+    return raw if isinstance(raw, ConnectorTool) else ConnectorTool.model_validate(raw)

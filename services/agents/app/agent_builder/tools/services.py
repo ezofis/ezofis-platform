@@ -210,6 +210,8 @@ class ToolServices:
     budget_for_child: Optional[Callable[[], Mapping[str, int]]] = None  # raises ToolError when the budget is used up; else the child's caps
     lineage: Lineage = field(default_factory=Lineage)
     calls: Counter = field(default_factory=Counter)  # per tool name, this run
+    # find_record on a master read from a connected system (``RecordSource.connector_id``): see ``agent_builder/connected.py``.
+    connector_records: Optional[Callable[..., Awaitable[dict[str, Any]]]] = None
     _policy: Optional[HttpPolicy] = None
 
     async def policy(self) -> HttpPolicy:

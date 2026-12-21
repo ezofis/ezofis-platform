@@ -99,6 +99,24 @@ Another PUBLISHED agent of the SAME tenant is offered as a function. A call is a
 * **Budget**: the child's tokens (its own and its children's, cached tokens included) are added to the parent run's counters, so the parent's `token_budget`, `cached_token_weight` and `token_ceiling` cover the whole tree; the child starts with at most what is left of the parent's budget; no call starts when the parent's budget is used up. The parent run row's `tokens_in/out` and the envelope's `usage` include the children.
 * **Trace**: the parent has a step `{"request": {"event": "agent_tool", "tool", "agent"}, "response": {"ok", "child_run_id", "child_agent_version", "child_status", "depth", "tokens_in", "tokens_out", "cached_tokens_in", "latency_ms"}}`; the child run's `input_refs` hold `parent_run_id`, `depth`, `tool`, and it shares the parent's `correlation_id`. (`child_run_id` is removed for non-admins by the run-visibility allow-list like every other technical field.)
 
+## 8b. Connected-system tools (`connector_tools`)
+
+Stored in the definition next to `http_tools` and `agent_tools` (additive; `null` when there are none, so older definitions keep their content
+hash):
+
+```json
+"connector_tools": [{"name": "quickbooks_pos", "label": "QuickBooks purchase orders", "enabled": true,
+                     "system": "QUICKBOOKS", "action": "find_purchase_order", "master": "po_master",
+                     "connection_id": "<GUID of the tenant's connection>"}]
+```
+
+- `system`: the API connector's `ProviderCode` that has a record provider (today `QUICKBOOKS`). `action`: what it may do (today
+  `find_purchase_order`: entity `purchase_order`, searched only by `PO Number`). `master`: an entry of `records`, at most one tool per master.
+  `connection_id`: empty = not chosen yet (the master keeps its own form or table).
+- Not offered to the model as a function: at run time the master is read through `find_record` from the connection
+  (`POST /api/connector/{id}/records/lookup`, the run's tenant, the agents service token). Read only; never adds or changes anything in the
+  connected system. Save and test routes for the designer come with the next package.
+
 ## 9. Routes of the two kinds (same authorization and error shape as section 4)
 | route | purpose |
 |---|---|

@@ -13,7 +13,14 @@ from typing import Any, ClassVar, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.agent_builder.definition.connectors import MAX_AGENT_TOOLS, MAX_HTTP_TOOLS, AgentTool, HttpTool
+from app.agent_builder.definition.connectors import (
+    MAX_AGENT_TOOLS,
+    MAX_CONNECTOR_TOOLS,
+    MAX_HTTP_TOOLS,
+    AgentTool,
+    ConnectorTool,
+    HttpTool,
+)
 from app.agent_builder.definition.formula import MAX_TOOLS, CustomTool
 
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
@@ -174,6 +181,9 @@ class RecordSource(_Strict):
 
     ``table_id``: a table of Settings > Tables read in place of a form. Normally set for one run by the workflow step
     (``record_sources: {"po_master": "table:<id>"}``); ``find_record`` then answers in the same shape as for a form.
+
+    ``connector_id`` + ``entity``: read from a connected system (QuickBooks, ...) through the API's record sources. Set for one run by
+    a connected-system tool of the agent (``connector_tools``, see ``connected.resolve_connector_tools``), never stored by hand.
     """
 
     name: str = Field(min_length=1)  # what the model passes as ``source``
@@ -181,6 +191,8 @@ class RecordSource(_Strict):
     form: Optional[str] = None
     form_id: Optional[str] = None
     table_id: Optional[str] = None
+    connector_id: Optional[str] = None
+    entity: Optional[str] = None
     key_fields: list[str] = Field(default_factory=list)
     fields: list[str] = Field(default_factory=list)
     optional: Optional[bool] = None
@@ -201,6 +213,12 @@ class RecordSource(_Strict):
         self.form = (self.form or "").strip() or None
         self.form_id = (self.form_id or "").strip() or None
         self.table_id = (self.table_id or "").strip() or None
+        self.connector_id = (self.connector_id or "").strip() or None
+        self.entity = (self.entity or "").strip() or None
+        if bool(self.connector_id) != bool(self.entity):
+            raise ValueError("a master read from a connected system needs both 'connector_id' and 'entity'")
+        if self.connector_id and (self.form or self.form_id or self.table_id):
+            raise ValueError("a master read from a connected system has no form or table")
         if self.optional is False:
             self.optional = None
         self.instructions = (self.instructions or "").strip() or None
@@ -208,7 +226,7 @@ class RecordSource(_Strict):
             raise ValueError("'instructions' are for a master with 'optional: true'; put the others in the agent's instructions")
         if self.table_id and (self.form or self.form_id):
             raise ValueError("give either a master form ('form' or 'form_id') or a table ('table_id'), not both")
-        if not self.form and not self.form_id and not self.table_id and not self.optional:
+        if not self.form and not self.form_id and not self.table_id and not self.connector_id and not self.optional:
             raise ValueError("give the master form as 'form' (its name) or 'form_id' (or mark it 'optional: true' to let each workflow choose it)")
         return self
 
@@ -432,6 +450,8 @@ class AgentDefinition(_Strict):
     # Web-service tools and agent-as-tool (P4-6 b, c; definition/connectors.py): same rule, None when there are none.
     http_tools: Optional[list[HttpTool]] = Field(None, max_length=MAX_HTTP_TOOLS)
     agent_tools: Optional[list[AgentTool]] = Field(None, max_length=MAX_AGENT_TOOLS)
+    # Connected-system tools (definition/connectors.py): read a master from QuickBooks, ... None when there are none (content hash).
+    connector_tools: Optional[list[ConnectorTool]] = Field(None, max_length=MAX_CONNECTOR_TOOLS)
     # Master forms ``find_record`` may read. None (not an empty list) when unused, so older definitions keep their content hash.
     records: Optional[list[RecordSource]] = Field(None, max_length=MAX_RECORD_SOURCES)
     # Shared tables ``find_rows`` may read. None when unused (content hash, as ``records``).
@@ -503,6 +523,12 @@ class AgentDefinition(_Strict):
         for n in http:
             if n in agents:
                 problems.append(f"web-service tool {n!r} has the same name as an agent tool")
+        dupes("connected-system tool name", [t.name for t in (self.connector_tools or [])])
+        dupes("master of a connected-system tool", [t.master for t in (self.connector_tools or [])])
+        record_names = {r.name for r in (self.records or [])}
+        for t in self.connector_tools or []:
+            if t.master not in record_names:
+                problems.append(f"connected-system tool {t.name!r}: master {t.master!r} is not an entry of 'records' {sorted(record_names)}")
         for t in agents.values():
             if t.agent == self.agent:
                 problems.append(f"agent tool {t.name!r}: an agent cannot ask itself")
@@ -540,6 +566,8 @@ class AgentDefinition(_Strict):
             self.http_tools = None
         if self.agent_tools is not None and not self.agent_tools:
             self.agent_tools = None
+        if self.connector_tools is not None and not self.connector_tools:
+            self.connector_tools = None
         if self.records is not None and not self.records:
             self.records = None
         dupes("record source name", [r.name for r in (self.records or [])])
