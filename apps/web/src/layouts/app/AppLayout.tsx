@@ -6,6 +6,10 @@ import AskAI from '@/components/common/ask-ai/AskAI'
 import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
 import ApiPlaygroundPanel from '@/components/playground/ApiPlaygroundPanel'
 import CreditsExhaustedDialog from '@/features/credits/CreditsExhaustedDialog'
+import {
+  runApSetupCheck,
+  useApSetupCheck,
+} from '@/features/sandbox/apSetupCheck'
 import { setupModeOf } from '@/features/sandbox/firstSetup'
 import SandboxOverlays from '@/features/sandbox/SandboxOverlays'
 import { SandboxBanner } from '@/features/sandbox/SandboxTopbar'
@@ -96,12 +100,25 @@ const AppLayout = ({ children }: Props) => {
   const setupMode = useSandboxStore((s) => setupModeOf(s.status))
   const chosenSetup = useSandboxStore((s) => s.status?.chosenSetup)
   const sessionConfiguration = authUserStore((s) => s.session?.configuration)
+  const sessionKey = authUserStore(
+    (s) => `${s.session?.tenantId ?? ''}:${s.session?.id ?? ''}`,
+  )
+  // AP may already exist here (another admin, MCP, AI Chat, a Sandbox push): check before any AP onboarding.
+  const apCheck = useApSetupCheck()
+  useEffect(() => {
+    if (isAuthenticated) void runApSetupCheck()
+  }, [isAuthenticated, sessionKey, sessionConfiguration])
   const incompleteSetupApplied = useRef(false)
   useEffect(() => {
     if (incompleteSetupApplied.current) return
     if (setupMode !== 'required' || chosenSetup === 'dms') return
     if (sessionConfiguration === undefined || sessionConfiguration === null)
       return
+    if (!apCheck.checked) return
+    if (apCheck.configured) {
+      incompleteSetupApplied.current = true
+      return
+    }
     incompleteSetupApplied.current = true
     if (String(sessionConfiguration) !== '0') return
     useSetupStore.getState().setIsSetupStarted(true)
@@ -110,7 +127,13 @@ const AppLayout = ({ children }: Props) => {
       navigate({ replace: true, to: '/' })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [setupMode, chosenSetup, sessionConfiguration])
+  }, [
+    setupMode,
+    chosenSetup,
+    sessionConfiguration,
+    apCheck.checked,
+    apCheck.configured,
+  ])
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -123,6 +146,8 @@ const AppLayout = ({ children }: Props) => {
     if (
       restrictNavigationUntilApSetup &&
       !isApSetUpCompleted &&
+      apCheck.checked &&
+      !apCheck.configured &&
       pathname !== '/' &&
       pathname !== '/upgrade' &&
       // The Stripe success page activates the paid plan; sending it to "/" mid-setup left payments unactivated.
@@ -137,6 +162,8 @@ const AppLayout = ({ children }: Props) => {
     restrictNavigationUntilApSetup,
     pathname,
     navigate,
+    apCheck.checked,
+    apCheck.configured,
   ])
 
   const [isWatchFoxSuccess] = useState(() => {

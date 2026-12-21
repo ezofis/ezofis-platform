@@ -157,7 +157,7 @@ export default function FolderSecurity({
     onPageChange: onPolicyPageChange,
     onPageSizeChange: onPolicyPageSizeChange,
     onPaginationChange: onPolicyPaginationChange,
-  } = useSettingsTablePagination(10)
+  } = useSettingsTablePagination()
 
   const {
     page: rulePage,
@@ -167,7 +167,7 @@ export default function FolderSecurity({
     onPageChange: onRulePageChange,
     onPageSizeChange: onRulePageSizeChange,
     onPaginationChange: onRulePaginationChange,
-  } = useSettingsTablePagination(10)
+  } = useSettingsTablePagination()
 
   const breadcrumbConfig = useMemo(
     () => ({

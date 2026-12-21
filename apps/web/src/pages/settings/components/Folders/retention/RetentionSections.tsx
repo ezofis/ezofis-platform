@@ -21,6 +21,7 @@ import DataTable from '@/components/base/data-table/DataTable'
 import Icon from '@/components/base/icon/Icon'
 import Menu from '@/components/base/menu/Menu'
 import MenuItem from '@/components/base/menu/MenuItem'
+import { DEFAULT_PAGE_SIZE } from '@/components/base/pagination/constants'
 import Pagination from '@/components/base/pagination/Pagination'
 import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn } from '@/components/common/animations'
@@ -921,7 +922,7 @@ function EventsTable({ repositoryId: id }: { repositoryId: string }) {
         className='shrink-0'
         itemLabel={t`Events`}
         page={historyPage}
-        pageSize={25}
+        pageSize={DEFAULT_PAGE_SIZE}
         showPageNumbers={false}
         totalItems={total}
         onPageChange={setHistoryPage}

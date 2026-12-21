@@ -103,11 +103,13 @@ export const Route = createFileRoute('/_app')({
     if (sessionPermissions && sessionPermissions.length > 0) {
       const routeToPermissionKey: Record<string, string> = {
         '/': 'dashboard',
+        '/agents': 'agent-builder',
         '/folders': 'folder',
         '/forms': 'form',
         '/reports': 'report',
         '/requests': 'workflow-inbox',
         '/settings': 'settings',
+        '/tables': 'table-configuration',
         '/workflow-chat': 'workflow',
         '/workflows': 'workflow',
       }

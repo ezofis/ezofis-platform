@@ -186,10 +186,10 @@ export function LinesChart({
                     p.index === last ? (
                       <text
                         className='fill-gray-12 text-11 font-semibold'
+                        data-tooltip={s.label}
                         x={Number(p.x) + 8}
                         y={Number(p.y) + 4 + (labelShift[s.key] ?? 0)}
                       >
-                        <title>{s.label}</title>
                         {s.label.length > 14
                           ? `${s.label.slice(0, 13)}…`
                           : s.label}

@@ -21140,6 +21140,30 @@
         }
       }
     },
+    "/api/onboarding/ap-status": {
+      "get": {
+        "tags": [
+          "Onboarding"
+        ],
+        "summary": "Whether Accounts Payable is already set up in this workspace, so the AP setup and its prompts can be skipped:\r\na workflow with an AP step (AP Invoice agent or the older AP agent, draft or live), or a DMS folder.",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/auth/forgot-password": {
       "post": {
         "tags": [

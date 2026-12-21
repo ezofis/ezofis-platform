@@ -26,6 +26,7 @@ import useDataTable from '@/components/base/data-table/hooks/useDataTable'
 import useDataTableState from '@/components/base/data-table/hooks/useDataTableState'
 import Icon from '@/components/base/icon/Icon'
 import Modal from '@/components/base/Modal'
+import { DEFAULT_PAGE_SIZE } from '@/components/base/pagination/constants'
 import Pagination from '@/components/base/pagination/Pagination'
 import showToast from '@/components/base/toast/showToast'
 import { AnimateFadeIn } from '@/components/common/animations'
@@ -79,8 +80,6 @@ interface Props {
   /** Extra buttons at the end of the filter bar (e.g. Share). */
   toolbarActions?: React.ReactNode
 }
-
-const PAGE_SIZE = 200
 
 // Row fields (not table columns) carrying the ids a Req No link opens.
 const WORKFLOW_ID_KEY = '__workflowId'
@@ -196,7 +195,7 @@ const OverviewTab = ({ report, toolbarActions }: Props) => {
   const { t } = useLingui()
   const [activeFilters, setActiveFilters] = useState<Record<string, string>>({})
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(PAGE_SIZE)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
 
   const isAgentReport = Boolean(report.agentConfig)
   const isFolderReport = report.sourceType === 'Folder'
@@ -590,8 +589,7 @@ const OverviewTab = ({ report, toolbarActions }: Props) => {
   // other column's filter sits behind the "+" field picker.
   const defaultColumnKeys = useMemo(() => {
     const spec = report.agentConfig?.reportSpec as unknown as
-      | ReportSpec
-      | undefined
+      ReportSpec | undefined
     if (!spec) return null
     return new Set(
       [...(spec.defaultColumns ?? []), ...(spec.columns ?? [])]

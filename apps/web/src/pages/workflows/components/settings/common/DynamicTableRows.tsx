@@ -15,6 +15,7 @@ import {
 } from '@/api/v6/dataTables'
 import Button from '@/components/base/button/Button'
 import ConfirmDialog from '@/components/base/ConfirmDialog'
+import { DEFAULT_PAGE_SIZE } from '@/components/base/pagination/constants'
 import Pagination from '@/components/base/pagination/Pagination'
 import showToast from '@/components/base/toast/showToast'
 import TableEntriesGrid, {
@@ -32,7 +33,7 @@ export default function DynamicTableRows({ tableId }: { tableId: string }) {
   const client = useQueryClient()
   const grid = useRef<TableEntriesGridHandle>(null)
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(25)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [deleting, setDeleting] = useState<string[]>([])
   const [isDeleting, setIsDeleting] = useState(false)
 

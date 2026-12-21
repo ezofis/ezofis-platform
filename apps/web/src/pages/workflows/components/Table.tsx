@@ -24,6 +24,7 @@ import useDataTable from '@/components/base/data-table/hooks/useDataTable'
 import useDataTableState from '@/components/base/data-table/hooks/useDataTableState'
 import Menu from '@/components/base/menu/Menu'
 import MenuItem from '@/components/base/menu/MenuItem'
+import { DEFAULT_PAGE_SIZE } from '@/components/base/pagination/constants'
 import Pagination from '@/components/base/pagination/Pagination'
 import showToast from '@/components/base/toast/showToast'
 import Tooltip from '@/components/base/Tooltip'
@@ -324,7 +325,9 @@ const Table = ({ onCreate, onManualCreate }: TableProps) => {
     storageKey: SESSION_KEY,
   })
   const [page, setPage] = useState(storedState?.page ?? 1)
-  const [pageSize, setPageSize] = useState(storedState?.pageSize ?? 100)
+  const [pageSize, setPageSize] = useState(
+    storedState?.pageSize ?? DEFAULT_PAGE_SIZE,
+  )
   const [rowSize, setRowSize] = useState<RowSize>('default')
   const [activeFilters, setActiveFiltersState] = useState<
     Record<string, string>

@@ -10,6 +10,7 @@ import {
   type RetentionPolicy,
   type RetentionPolicyInput,
 } from '@/api/v6/folder/retention'
+import { DEFAULT_PAGE_SIZE } from '@/components/base/pagination/constants'
 
 export const retentionKeys = {
   all: ['retention'] as const,
@@ -155,7 +156,7 @@ export const useRetentionAudit = (repositoryId: string, page: number) =>
     enabled: Boolean(repositoryId),
     placeholderData: keepPreviousData,
     queryKey: retentionKeys.audit(repositoryId, page),
-    queryFn: () => retentionApi.audit(repositoryId, page, 25),
+    queryFn: () => retentionApi.audit(repositoryId, page, DEFAULT_PAGE_SIZE),
   })
 
 export const useRetentionRuns = (repositoryId: string) =>
