@@ -296,6 +296,8 @@ export function RuleDialog({
     <Modal width={560} opened onClose={() => !save.isPending && onClose()}>
       <form
         className='flex flex-col gap-4 p-5'
+        // The app's own messages (submit) replace the browser's "Please fill out this field" bubble.
+        noValidate
         onSubmit={(e) => {
           e.preventDefault()
           submit()

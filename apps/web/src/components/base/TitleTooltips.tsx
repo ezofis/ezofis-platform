@@ -7,13 +7,16 @@ interface Tip {
 }
 
 const HELD = 'data-app-title'
+/** For places where a title would not work (SVG text): the browser never shows this one itself. */
+const OWN = 'data-tooltip'
 const OPEN_DELAY = 300
 
 /**
  * Shows the app's tooltip, not the browser's, for any element with a `title` attribute.
  * Mounted once at the root. While the pointer rests on such an element its `title` is moved to
  * `data-app-title` (so the browser has nothing to show) and put back when the pointer leaves,
- * so screen readers and React keep the attribute. Prefer `<Tooltip>` in new code; this covers the rest.
+ * so screen readers and React keep the attribute. `data-tooltip` is read the same way and needs no moving.
+ * Prefer `<Tooltip>` in new code; this covers the rest.
  */
 const TitleTooltips = () => {
   const [tip, setTip] = useState<null | Tip>(null)
@@ -38,14 +41,17 @@ const TitleTooltips = () => {
     const onOver = (event: PointerEvent) => {
       if (event.pointerType === 'touch') return
       const target = event.target instanceof Element ? event.target : null
-      const element = target?.closest(`[title], [${HELD}]`) ?? null
+      const element = target?.closest(`[title], [${HELD}], [${OWN}]`) ?? null
       if (element === current) return
       release()
       if (!element || element.tagName === 'IFRAME') return
-      const text = element.getAttribute('title') ?? ''
+      const ownText = element.getAttribute(OWN)
+      const text = ownText ?? element.getAttribute('title') ?? ''
       if (!text.trim()) return
-      element.setAttribute(HELD, text)
-      element.removeAttribute('title')
+      if (ownText === null) {
+        element.setAttribute(HELD, text)
+        element.removeAttribute('title')
+      }
       current = element
       timer = window.setTimeout(() => {
         if (current === element && element.isConnected)
