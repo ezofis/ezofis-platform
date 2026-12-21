@@ -3,6 +3,8 @@ import { useCallback } from 'react'
 import {
   type AgentToolDef,
   agentToolsApi,
+  type ConnectedTool,
+  connectedToolsApi,
   type ConnectorKind,
   connectorToolsApi,
   type FormulaTool,
@@ -117,6 +119,21 @@ export default function useAgentTools(slug: string, enabled = true) {
     ) => connectorToolsApi.test(slug, kind, tool, inputs, go),
     [slug],
   )
+  // Connected-system tools (QuickBooks, ...): same ETag, same outcomes; never required.
+  const saveConnected = useCallback(
+    (originalName: string, tool: ConnectedTool) =>
+      run((etag) => connectedToolsApi.save(slug, originalName, etag, tool)),
+    [run, slug],
+  )
+  const removeConnected = useCallback(
+    (name: string) => run((etag) => connectedToolsApi.remove(slug, name, etag)),
+    [run, slug],
+  )
+  const testConnected = useCallback(
+    (tool: ConnectedTool, value?: string) =>
+      connectedToolsApi.test(slug, tool, value),
+    [slug],
+  )
   /** The tenant switches. False when the person may not change them (needs the manage permission). */
   const saveSettings = useCallback(
     async (body: Partial<ToolSettings>) => {
@@ -137,11 +154,14 @@ export default function useAgentTools(slug: string, enabled = true) {
     isLoading: query.isLoading,
     refresh,
     remove,
+    removeConnected,
     removeConnector,
     save,
+    saveConnected,
     saveConnector,
     saveSettings,
     test,
+    testConnected,
     testConnector,
   }
 }

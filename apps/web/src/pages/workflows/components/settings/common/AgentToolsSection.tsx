@@ -2,6 +2,7 @@ import { useLingui } from '@lingui/react/macro'
 import { useContext, useState } from 'react'
 import type {
   AgentToolView,
+  ConnectedTool,
   ConnectorKind,
   FormulaToolView,
   HttpToolView,
@@ -10,6 +11,7 @@ import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import ConfirmDialog from '@/components/base/ConfirmDialog'
+import Icon from '@/components/base/icon/Icon'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
 import SettingSwitchRow from '@/components/base/inputs/SettingSwitchRow'
 import { openSettingsPage } from '@/pages/settings/helpers/settingsNavigation'
@@ -17,11 +19,18 @@ import useAgentTools, {
   type ToolSaveOutcome,
 } from '../../../hooks/useAgentTools'
 import {
+  actionLabel,
+  systemIcon,
+  systemName,
+} from '../../../utils/agentConnectedToolsModel'
+import {
   agentSummary,
   httpSummary,
 } from '../../../utils/agentConnectorToolsModel'
+import { masterLabel } from '../../../utils/agentMasters'
 import { toolSummary } from '../../../utils/agentToolsModel'
 import AgentAskToolDialog from './AgentAskToolDialog'
+import AgentConnectedToolForm from './AgentConnectedToolForm'
 import AgentFormulaToolDialog from './AgentFormulaToolDialog'
 import AgentHttpToolDialog from './AgentHttpToolDialog'
 import { AgentEmpty, AgentLoading } from './AgentStates'
@@ -43,6 +52,8 @@ interface RowProps {
   required: boolean
   summary: string
   testId: string
+  /** A brand icon before the name (connected systems). */
+  icon?: string
   onDelete: () => void
   onOpen: () => void
   onToggle: (on: boolean) => Promise<void>
@@ -65,9 +76,12 @@ export default function AgentToolsSection({ slug }: Props) {
   const [editingAgent, setEditingAgent] = useState<
     'new' | AgentToolView | null
   >(null)
+  const [editingConnected, setEditingConnected] = useState<
+    'new' | ConnectedTool | null
+  >(null)
   const [doomed, setDoomed] = useState<FormulaToolView | null>(null)
   const [doomedOther, setDoomedOther] = useState<null | {
-    kind: ConnectorKind
+    kind: 'connected' | ConnectorKind
     name: string
   }>(null)
   const [note, setNote] = useState('')
@@ -87,8 +101,14 @@ export default function AgentToolsSection({ slug }: Props) {
   const cardKinds = flat
     ? otherKinds.filter((o) => o.kind !== 'mcp')
     : otherKinds
+  const connectionNames = Object.fromEntries(
+    (data?.editor.connections ?? []).map((c) => [c.id, c.name]),
+  )
   const toolCount = data
-    ? data.formula.length + (data.http ?? []).length + (data.agent ?? []).length
+    ? data.formula.length +
+      (data.http ?? []).length +
+      (data.agent ?? []).length +
+      (data.connected ?? []).length
     : 0
   const toolsStatus = !data
     ? undefined
@@ -142,10 +162,7 @@ export default function AgentToolsSection({ slug }: Props) {
               status={toolsStatus}
               title={t`Your tools`}
             >
-              {data.formula.length +
-                (data.http ?? []).length +
-                (data.agent ?? []).length ===
-              0 ? (
+              {toolCount === 0 && !editingConnected ? (
                 <AgentEmpty icon='lucide:wrench'>{t`No tools yet. Add one, for example a budget check that looks up a limit.`}</AgentEmpty>
               ) : null}
               {data.formula.map((f) => (
@@ -219,7 +236,84 @@ export default function AgentToolsSection({ slug }: Props) {
                   }
                 />
               ))}
+              {(data.connected ?? []).map((c) => {
+                if (
+                  editingConnected !== 'new' &&
+                  editingConnected?.name === c.name
+                )
+                  return null
+                const action = actionLabel(data.editor.systems, c)
+                const sysName = systemName(data.editor.systems, c.system)
+                const master = masterLabel(c.master)
+                const source = c.connection_id
+                  ? (connectionNames[c.connection_id] ?? sysName)
+                  : ''
+                return (
+                  <ToolRow
+                    description={t`${action} in ${sysName}`}
+                    enabled={c.enabled !== false}
+                    icon={systemIcon(c.system)}
+                    key={`connected-${c.name}`}
+                    kindLabel={t`Connected system`}
+                    name={c.label || c.name}
+                    required={false}
+                    testId={`agent-connected-${c.name}`}
+                    summary={
+                      source
+                        ? t`Reads ${master} live from ${source}.`
+                        : t`No connection chosen: ${master} is read from the agent's own form or table.`
+                    }
+                    onDelete={() =>
+                      setDoomedOther({ kind: 'connected', name: c.name })
+                    }
+                    onOpen={() => setEditingConnected(c)}
+                    onToggle={async (on) =>
+                      finish(
+                        await ed.saveConnected(c.name, { ...c, enabled: on }),
+                      )
+                    }
+                  />
+                )
+              })}
+              {editingConnected ? (
+                <AgentConnectedToolForm
+                  editor={data.editor}
+                  key={
+                    editingConnected === 'new'
+                      ? 'new-connected'
+                      : editingConnected.name
+                  }
+                  original={
+                    editingConnected === 'new' ? null : editingConnected
+                  }
+                  onCancel={() => setEditingConnected(null)}
+                  onRefresh={ed.refresh}
+                  onSave={async (tool) => {
+                    const out = await ed.saveConnected(
+                      editingConnected === 'new'
+                        ? tool.name
+                        : editingConnected.name,
+                      tool,
+                    )
+                    finish(out)
+                    return out
+                  }}
+                  onTest={ed.testConnected}
+                />
+              ) : null}
               <div className='flex flex-wrap gap-2'>
+                {data.connected && (data.editor.systems ?? []).length ? (
+                  <Button
+                    className='font-semibold'
+                    color='gray'
+                    data-testid='agent-connected-add'
+                    disabled={Boolean(editingConnected)}
+                    label={t`+ Connected system`}
+                    size='sm'
+                    variant='outline'
+                    onClick={() => setEditingConnected('new')}
+                  />
+                ) : null}
                 {data.http ? (
                   <Button
                     className='font-semibold'
@@ -455,7 +549,9 @@ export default function AgentToolsSection({ slug }: Props) {
                 const other = doomedOther
                 setDoomed(null)
                 setDoomedOther(null)
-                if (other)
+                if (other?.kind === 'connected')
+                  finish(await ed.removeConnected(other.name))
+                else if (other)
                   finish(await ed.removeConnector(other.kind, other.name))
                 else if (name) finish(await ed.remove(name))
               }}
@@ -471,6 +567,7 @@ export default function AgentToolsSection({ slug }: Props) {
 function ToolRow({
   description,
   enabled,
+  icon,
   kindLabel,
   name,
   required,
@@ -492,6 +589,7 @@ function ToolRow({
         onClick={onOpen}
       >
         <span className='flex items-center gap-1.5'>
+          {icon ? <Icon className='size-4' name={icon} /> : null}
           <span className='truncate font-mono text-13 leading-5 font-medium text-gray-13'>
             {name}
           </span>

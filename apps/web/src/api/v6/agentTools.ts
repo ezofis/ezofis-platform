@@ -113,6 +113,8 @@ export interface ToolsData {
   other_kinds: OtherToolKind[]
   /** Agent tools (P4-6c). Absent on an older server. */
   agent?: AgentToolView[]
+  /** Connected-system tools (QuickBooks, ...). Absent on an older server. */
+  connected?: ConnectedTool[]
   /** Web-service tools (P4-6b). Absent on an older server. */
   http?: HttpToolView[]
   /** The tenant's switches for web-service tools. */
@@ -130,8 +132,14 @@ export interface ToolsEditorHelp {
   value_types: ValueType[]
   agents?: AgentHelp[]
   auth_types?: HttpAuthType[]
+  /** The account's connections of the systems below (connected-system tools). */
+  connections?: ConnectionHelp[]
   connectors?: ConnectorHelp[]
+  /** The agent's masters a connected-system tool can fill. */
+  masters?: MasterHelp[]
   methods?: HttpMethod[]
+  /** The systems a connected-system tool can read, and what each can do. */
+  systems?: ConnectedSystemHelp[]
 }
 
 export interface ToolTestResult {
@@ -418,6 +426,107 @@ export const connectorToolsApi = {
   async settings(slug: string) {
     const { data } = await axiosV6.get<ToolSettings>(
       url(slug, 'tools/settings'),
+    )
+    return data
+  },
+}
+
+export interface ConnectedActionHelp {
+  action: string
+  entity: string
+  key_fields: string[]
+  label: string
+}
+
+/** What the tester shows of a found record: the header fields a PO match reads and the number of lines. */
+export type ConnectedRecord = Record<string, unknown> & { lines?: number }
+
+export interface ConnectedSystemHelp {
+  actions: ConnectedActionHelp[]
+  code: string
+  name: string
+}
+
+export interface ConnectedTestResult {
+  valid: boolean
+  error?: null | string
+  explanation?: string[]
+  found?: boolean
+  issues?: ToolIssue[]
+  ms?: number
+  ok?: boolean
+  ran?: boolean
+  record?: ConnectedRecord | null
+}
+
+// ------------------------------------------------------------------------------------------------ connected systems
+/**
+ * A connected-system tool (contract `tools-api.md` section 8b): the agent reads one of its masters (`po_master`) live
+ * from a connection of the account (QuickBooks: find a purchase order). Read only; it is not a function of the model,
+ * so it is never "required".
+ */
+export interface ConnectedTool {
+  action: string
+  master: string
+  name: string
+  system: string
+  connection_id?: null | string
+  enabled?: boolean
+  label?: string
+}
+
+/** One of the account's connections of a system: name and whether it is signed in (no settings or token). */
+export interface ConnectionHelp {
+  connected: boolean
+  id: string
+  name: string
+  system: string
+}
+
+export interface MasterHelp {
+  description: string
+  name: string
+}
+
+const connectedUrl = (slug: string, rest: string) =>
+  url(slug, `tools/connected/${rest}`)
+
+/** Connected-system tools: same ETag rules and errors as the other kinds. */
+export const connectedToolsApi = {
+  async remove(slug: string, name: string, etag: string) {
+    try {
+      const { data } = await axiosV6.delete<ToolSaveResult>(
+        connectedUrl(slug, encodeURIComponent(name)),
+        { headers: { 'If-Match': etag } },
+      )
+      return data
+    } catch (error) {
+      throw asError(error)
+    }
+  },
+
+  async save(
+    slug: string,
+    originalName: string,
+    etag: string,
+    tool: ConnectedTool,
+  ) {
+    try {
+      const { data } = await axiosV6.put<ToolSaveResult>(
+        connectedUrl(slug, encodeURIComponent(originalName)),
+        { etag, tool },
+      )
+      return data
+    } catch (error) {
+      throw asError(error)
+    }
+  },
+
+  /** Without `value` it only checks the tool; with a PO number it looks that PO up through the connection (read only). */
+  async test(slug: string, tool: ConnectedTool, value?: string) {
+    const { data } = await axiosV6.post<ConnectedTestResult>(
+      connectedUrl(slug, 'test'),
+      { tool, value: value || undefined },
     )
     return data
   },
