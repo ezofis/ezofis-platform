@@ -132,6 +132,7 @@ from app.agents.mail_agent import MailAgent
 from app.agents.ocr_agent import OcrAgent
 from app.agents.pdf_agent import PdfAgent
 from app.agents.prompt_agent import PromptAgent
+from app.agents.prompt_agent_prompts import router as prompt_agent_prompts_router
 from app.agents.search_agent import SearchAgent
 from app.agents.summary_agent import SummaryAgent
 from app.agents.classification_agent import ClassificationAgent
@@ -635,7 +636,7 @@ async def lifespan(app: FastAPI):
 
     pending_action_store = PendingActionStore(redis_client, settings.pending_action_ttl_seconds)
     mail_agent = MailAgent(pending_action_store, response_composer)
-    prompt_agent = PromptAgent(llm_adapter)
+    prompt_agent = PromptAgent(llm_adapter, catalog_store=catalog_store, dispatcher=dispatcher)
     pdf_agent = PdfAgent(llm_adapter, settings)
     global_search_agent = GlobalSearchAgent(
         dispatcher, limit=20, rag_limit=max(settings.search_top_n, 5)
@@ -887,6 +888,7 @@ app.include_router(agent_builder_overview_router)
 app.include_router(agent_builder_templates_router)
 app.include_router(pii_fields_router)
 app.include_router(pii_redact_router)
+app.include_router(prompt_agent_prompts_router)
 app.add_middleware(AuditMiddleware)
 # Added last = runs first: unauthenticated /console requests are rejected
 # before anything else. See app/control/console_auth.py.
@@ -3147,6 +3149,19 @@ async def _chat(request: Request, background_tasks: BackgroundTasks) -> ChatResp
             "prompt": message,
             "model": payload.payload.model if payload.payload else None,
         }
+        # Step mode (workflow Prompt agent step): the prompt comes from the table by tenant, workflow and step.
+        if payload.payload and (payload.payload.prompt_step or "").strip():
+            document_job.update(
+                {
+                    "prompt": None,
+                    "prompt_step": payload.payload.prompt_step.strip(),
+                    "tenant_id": payload.payload.tenant_id,
+                    "workflow_id": payload.payload.workflow_id,
+                    "instance_id": payload.payload.instance_id,
+                    "filepath": payload.payload.filepath,
+                    "pageno": payload.payload.pageno,
+                }
+            )
     elif intent == Intent.PDF:
         document_job = {
             "pdf_json": payload.payload.pdf_json if payload.payload else None,

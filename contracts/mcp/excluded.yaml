@@ -407,6 +407,13 @@ routes:
   - route: POST /api/portal-json/share-link
     include: false
     reason: Emails people the person names, who may be outside the organisation; sent from the app only
+  # PromptAgentPromptsController
+  - route: GET /api/workflows/{workflowId:guid}/prompt-agent/prompts/{step}
+    include: false
+    reason: Prompt agent prompts are read and edited in the workflow builder only (Admin)
+  - route: PUT /api/workflows/{workflowId:guid}/prompt-agent/prompts/{step}
+    include: false
+    reason: Prompt agent prompts are read and edited in the workflow builder only (Admin)
   # ReportBuilderDraftController
   - route: PUT /api/report-builder/drafts
     include: false
