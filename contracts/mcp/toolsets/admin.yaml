@@ -369,6 +369,9 @@ routes:
   - route: POST /api/Users/{userId}/configuration
     include: false
     reason: First-sign-in onboarding questions of the web app
+  - route: GET /api/onboarding/ap-status
+    include: false
+    reason: Tells the web app whether to skip the AP setup prompts; an MCP client never sees those prompts
   - route: POST /api/Users/setup-guide/steps
     include: false
     reason: Setup guide checklist progress of the web app
