@@ -9179,7 +9179,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       }
     },
     "/api/connector/{id}/records/lookup": {
@@ -9248,7 +9250,9 @@
               }
             }
           }
-        }
+        },
+        "x-ezofis-public": true,
+        "x-ezofis-group": "connectors"
       }
     },
     "/api/connector/{id}/quickbooks/purchase-orders/lookup": {
