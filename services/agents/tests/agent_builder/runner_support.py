@@ -79,7 +79,7 @@ class MemoryRepo:
         self.steps[rid] = []
         return copy.deepcopy(run), True
 
-    async def finish_run(self, run_id, *, status, outcome=None, output=None, error=None, tokens_in=0, tokens_out=0, latency_ms=None, resource_revisions=None):
+    async def finish_run(self, run_id, *, status, outcome=None, output=None, error=None, tokens_in=0, tokens_out=0, latency_ms=None, resource_revisions=None, credits=None):
         r = self.runs[run_id]
         r.update(status=status, outcome=outcome, output=copy.deepcopy(output), error=error[:2000] if error else None, tokens_in=tokens_in,
                  tokens_out=tokens_out, latency_ms=latency_ms, resource_revisions=copy.deepcopy(resource_revisions or {}))

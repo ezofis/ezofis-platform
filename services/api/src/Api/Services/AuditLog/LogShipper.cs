@@ -447,6 +447,12 @@ public sealed class LogShipper(AuditLogDatabaseOptions options, ILogger logger)
         foreach (var r in finishedRuns)
         {
             var t = Get(Time(r["started_at"]), Str(r["agent"]));
+            if (IsTestRun(r))
+            {
+                // A test-set or Try it run is not real work: only its credits count (they are charged).
+                t.Credits += Dec(r["credits"]) ?? 0;
+                continue;
+            }
             t.Runs++;
             switch (Str(r["outcome"]))
             {
@@ -613,6 +619,12 @@ public sealed class LogShipper(AuditLogDatabaseOptions options, ILogger logger)
         }
         return o;
     }
+
+    /// <summary>A run on sample data (Agent Builder test set or Try it), as <see cref="MonitoringReader.NotTest"/> reads it.</summary>
+    internal static bool IsTestRun(JsonObject run) =>
+        Str(run["trigger_type"]) == "test"
+        || run["context"] is JsonObject c && Str(c["correlation_id"]) is { } corr
+           && (corr.StartsWith("eval-", StringComparison.Ordinal) || corr.StartsWith("try-", StringComparison.Ordinal));
 
     private static string? Str(JsonNode? v)
     {

@@ -129,15 +129,62 @@ export function tokenText(run: {
   return `${n(input + output)} (${n(input)} in · ${n(output)} out)`
 }
 
-const TOOL_WORDS: Record<string, string> = {
-  detect_headings: 'Found the headings',
-  input_notes: 'Read the notes',
-  list_attachments: 'Checked the attachments',
-  read_attachment: 'Read the attachment',
-  read_document: 'Read the document',
-  read_email: 'Read the email',
-  read_form_fields: 'Read the form fields',
-  submit_output: 'Gave its answer',
+/** Agent Builder tools in the words of what the agent did with them. */
+const TOOL_WORDS: Record<string, { icon: string; words: string }> = {
+  add_record: { icon: 'lucide:plus', words: 'Added a missing master record' },
+  calculate: { icon: 'lucide:calculator', words: 'Worked out the amounts' },
+  change_rows: { icon: 'lucide:pencil', words: 'Updated rows in a table' },
+  derive_variant: {
+    icon: 'lucide:git-branch',
+    words: 'Worked out the variant',
+  },
+  detect_headings: { icon: 'lucide:scan-text', words: 'Found the headings' },
+  find_record: { icon: 'lucide:search', words: 'Looked up the master record' },
+  find_rows: { icon: 'lucide:table', words: 'Looked up rows in a table' },
+  input_notes: { icon: 'lucide:file-text', words: 'Read the notes' },
+  list_attachments: {
+    icon: 'lucide:paperclip',
+    words: 'Checked the attachments',
+  },
+  load_rule: { icon: 'lucide:book-open', words: 'Read a rule' },
+  load_skill: { icon: 'lucide:book-open', words: 'Read its instructions' },
+  lookup: { icon: 'lucide:table', words: 'Looked up the reference table' },
+  lookup_many: { icon: 'lucide:table', words: 'Looked up the reference table' },
+  read_attachment: { icon: 'lucide:paperclip', words: 'Read the attachment' },
+  read_document: { icon: 'lucide:file-text', words: 'Read the document' },
+  read_email: { icon: 'lucide:mail', words: 'Read the email' },
+  read_form_fields: { icon: 'lucide:file-text', words: 'Read the form fields' },
+  search_memory: {
+    icon: 'lucide:library',
+    words: "Searched the agent's documents",
+  },
+  search_records: {
+    icon: 'lucide:search',
+    words: 'Searched the master records',
+  },
+  search_rules: { icon: 'lucide:book-open', words: 'Searched the rule book' },
+  search_table: { icon: 'lucide:table', words: 'Searched a table' },
+  search_tickets: { icon: 'lucide:history', words: 'Checked earlier tickets' },
+  submit_output: { icon: 'lucide:send', words: 'Prepared its answer' },
+  get_rule: { icon: 'lucide:book-open', words: 'Read a rule' },
+}
+
+/**
+ * A step's line under its name. Older runs kept only a count ("0 tickets", "1 error"): say what it means.
+ * The answer step's errors are problems the check found, not a failure of the run.
+ */
+function stepSummary(code: string | null, summary: string | null) {
+  if (!summary) return summary
+  const count = /^(\d+) ([A-Za-z][A-Za-z ]*)$/.exec(summary.trim())
+  if (!count) return summary
+  const n = Number(count[1])
+  const what = count[2]
+  if (code === 'submit_output' && /^errors?$/.test(what))
+    return n === 1
+      ? '1 problem found in this answer'
+      : `${n} problems found in this answer`
+  if (/ found$/.test(what) || /^pages?$/.test(what)) return summary
+  return n === 0 ? `No ${what} found` : `${summary} found`
 }
 
 const VERBS: Array<[RegExp, string, string]> = [
@@ -153,23 +200,24 @@ const VERBS: Array<[RegExp, string, string]> = [
   [/^(route|move|assign)_/, 'Moved the', 'lucide:arrow-right'],
 ]
 
+/** The tool code of a step ("Tool: find_record" or a bare snake_case name); null for other steps. */
+function stepCode(name: string) {
+  if (name.startsWith('Tool: ')) return name.slice(6).trim()
+  return /^[a-z0-9]+(_[a-z0-9]+)+$/.test(name) ? name : null
+}
+
 function stepWords(name: string): { icon: string; words: string } | null {
-  const tool = name.startsWith('Tool: ') ? name.slice(6).trim() : null
   if (name === 'AI call' || name === 'Tool call') return null
   if (name === 'Check result')
-    return { icon: 'lucide:list-checks', words: 'Checked the answer' }
+    return {
+      icon: 'lucide:shield-check',
+      words: "Checked the answer against the agent's rules",
+    }
   if (name === 'Fix result')
-    return {
-      icon: 'lucide:refresh-cw',
-      words: 'Fixed the answer automatically',
-    }
-  const code = tool ?? (/^[a-z0-9]+(_[a-z0-9]+)+$/.test(name) ? name : null)
+    return { icon: 'lucide:refresh-cw', words: 'Corrected the answer' }
+  const code = stepCode(name)
   if (!code) return { icon: 'lucide:circle-dot', words: name }
-  if (TOOL_WORDS[code])
-    return {
-      icon: code.startsWith('read') ? 'lucide:file-text' : 'lucide:list-checks',
-      words: TOOL_WORDS[code],
-    }
+  if (TOOL_WORDS[code]) return TOOL_WORDS[code]
   for (const [re, verb, icon] of VERBS)
     if (re.test(code))
       return {
@@ -212,14 +260,42 @@ export function customerSteps(steps: AuditRunStep[]): CustomerStep[] {
       prev.errorMessage = s.errorMessage ?? prev.errorMessage
       continue
     }
+    const summary = stepSummary(stepCode(s.name), s.summary)
     out.push({
       ...s,
       failedTries: 0,
       icon: words.icon,
       name: words.words,
+      // An answer the check sent back is flagged (orange), not shown as done.
+      status:
+        s.status === 'done' &&
+        summary &&
+        /problems? (found|in this answer)/.test(summary)
+          ? 'review'
+          : s.status,
+      summary,
       tries: 1,
     })
   }
+  // Older runs did not say what a check found: a check followed by a correction found problems; otherwise it passed.
+  out.forEach((s, i) => {
+    if (s.summary) return
+    const next = out[i + 1]
+    if (s.name === stepWords('Check result')!.words) {
+      const fixed = next?.name === stepWords('Fix result')!.words
+      s.summary = fixed
+        ? 'Problems found, sent back to fix'
+        : 'All checks passed'
+      if (fixed && s.status === 'done') s.status = 'review'
+    } else if (s.name === stepWords('Fix result')!.words) {
+      s.summary = 'The agent fixed the problems and answered again'
+    } else if (
+      s.name === TOOL_WORDS.submit_output.words &&
+      s.status === 'done'
+    ) {
+      s.summary = 'Answer accepted'
+    }
+  })
   if (out.length === 0 && steps.length > 0)
     return [
       {

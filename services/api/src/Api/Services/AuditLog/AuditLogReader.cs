@@ -85,6 +85,11 @@ public sealed class AuditLogReader(IDbContextFactory<CatalogDbContext> catalog, 
         "'MenuId', context ->> 'MenuId')) ELSE '{}'::jsonb END || " +
         // Who did it when only their user id was kept (trigger v3 takes it from the row's CreatedBy / ModifiedBy).
         "CASE WHEN actor_name IS NULL AND actor_id IS NOT NULL THEN jsonb_build_object('ActorId', actor_id) " +
+        "ELSE '{}'::jsonb END || " +
+        // An Agent Builder run on sample data (test set / Try it): named as a test, not as work on a ticket.
+        "CASE WHEN correlation_id LIKE 'eval-%' THEN '{\"Test\": \"evaluation\"}'::jsonb " +
+        "WHEN correlation_id LIKE 'try-%' THEN '{\"Test\": \"try\"}'::jsonb " +
+        "WHEN jsonb_typeof(context) = 'object' AND context ->> 'test' IS NOT NULL THEN jsonb_build_object('Test', context ->> 'test') " +
         "ELSE '{}'::jsonb END)::text AS refs";
 
     /// <summary>Null while Audit &amp; Logs is off or the tenant has no log database yet.</summary>

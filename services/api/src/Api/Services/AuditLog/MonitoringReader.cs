@@ -122,7 +122,7 @@ public static class MonitoringReader
         await using var cmd = new NpgsqlCommand(
             $"""
             SELECT count(*) FROM audit.agent_runs
-            WHERE environment = @env AND outcome = 'running' AND finished_at IS NULL
+            WHERE environment = @env AND outcome = 'running' AND finished_at IS NULL AND {NotTest}
                   AND started_at >= now() - interval '1 day' {(agent is null ? "" : "AND agent = @agent")}
             """, conn);
         cmd.CommandTimeout = 60;
@@ -228,11 +228,13 @@ public static class MonitoringReader
         await using var cmd = new NpgsqlCommand(
             $"""
             WITH r AS (
-                SELECT date_bin(@step::interval, coalesce(finished_at, started_at), @from) AS at, count(*) AS runs,
-                       count(*) FILTER (WHERE outcome = 'finished') AS finished,
-                       count(*) FILTER (WHERE outcome = 'review') AS review,
-                       count(*) FILTER (WHERE outcome = 'failed') AS failed,
-                       coalesce(sum(duration_ms), 0) AS ms, coalesce(sum(credits), 0) AS credits
+                -- Test runs count only for credits (they are charged); runs, results and time are real work.
+                SELECT date_bin(@step::interval, coalesce(finished_at, started_at), @from) AS at,
+                       count(*) FILTER (WHERE {NotTest}) AS runs,
+                       count(*) FILTER (WHERE outcome = 'finished' AND {NotTest}) AS finished,
+                       count(*) FILTER (WHERE outcome = 'review' AND {NotTest}) AS review,
+                       count(*) FILTER (WHERE outcome = 'failed' AND {NotTest}) AS failed,
+                       coalesce(sum(duration_ms) FILTER (WHERE {NotTest}), 0) AS ms, coalesce(sum(credits), 0) AS credits
                 FROM audit.agent_runs
                 WHERE environment = @env AND outcome IN ('finished', 'review', 'failed')
                   AND started_at >= @from - interval '1 day' AND coalesce(finished_at, started_at) >= @from
@@ -311,9 +313,16 @@ public static class MonitoringReader
 
     // ---------------------------------------------------------------- agents and speed
 
+    /// <summary>
+    /// Real work only: test runs (Agent Builder test sets and Try it) are not tickets, so they are left out of runs, speed,
+    /// failures and alerts. Older test runs are known by their correlation id (eval-… / try-…); newer ones say trigger_type 'test'.
+    /// </summary>
+    internal const string NotTest =
+        "coalesce(trigger_type, '') <> 'test' AND coalesce(context ->> 'correlation_id', '') !~ '^(eval|try)-'";
+
     internal const string RunWindow =
         "environment = @env AND outcome IN ('finished', 'review', 'failed') AND started_at >= @from - interval '1 day' " +
-        "AND coalesce(finished_at, started_at) >= @from AND coalesce(finished_at, started_at) < @to";
+        "AND coalesce(finished_at, started_at) >= @from AND coalesce(finished_at, started_at) < @to AND " + NotTest;
 
     private static async Task<int?> P95Async(NpgsqlConnection conn, string env, MonitoringWindow w, string? agent, CancellationToken ct)
     {
@@ -377,6 +386,8 @@ public static class MonitoringReader
             $"""
             SELECT {AuditLogReader.EventColumns} FROM audit.events
             WHERE environment = @env AND created_at >= @from AND created_at < @to AND actor_type = 'agent' AND result = 'failed'
+                  AND coalesce(correlation_id, '') !~ '^(eval|try)-'
+                  AND NOT (jsonb_typeof(context) = 'object' AND context ->> 'test' IS NOT NULL)
                   {(agent is null ? "" : "AND agent = @agent")}
             ORDER BY created_at DESC, id DESC LIMIT {LatestFailureCount}
             """, conn);

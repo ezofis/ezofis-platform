@@ -271,12 +271,23 @@ class AgentRunner:
             output = names.answer(output, back=True)
         await self.repo.finish_run(
             run["id"], status=status, outcome=outcome, output=output, error=error, tokens_in=usage["in"], tokens_out=usage["out"],
-            latency_ms=latency_ms, resource_revisions=revisions,
+            latency_ms=latency_ms, resource_revisions=revisions, credits=self._credits_for(run, status, usage, lineage),
         )
         observability.record_run(fields, status=status, outcome=outcome, error=error, tokens_in=usage["in"], tokens_out=usage["out"],
                                  latency_ms=latency_ms, model_ref=run.get("model_ref"), stats=stats, cached_tokens_in=usage.get("cached", 0))
         await self._charge_credit({**run, "instance_id": run.get("instance_id") or instance_id}, agent["slug"], status, usage, lineage, fields)
         return await self._envelope(run["id"], version["number"], agent["slug"])
+
+    def _credits_for(self, run: dict[str, Any], status: str, usage: dict[str, int], lineage: Optional[Lineage]) -> Optional[int]:
+        """The credits ``_charge_credit`` charges for this run (0 when it charges nothing), for Audit & Logs and Live Monitoring.
+        None when credits are off here, so the log does not claim a run was free."""
+        if self._credit_charger is None:
+            return None
+        if status not in ("succeeded", "review") or (lineage is not None and lineage.depth > 0):
+            return 0
+        from app.agent_builder.credits import run_credits
+
+        return run_credits(usage.get("in", 0), usage.get("out", 0), run.get("model_ref"))
 
     async def _charge_credit(self, run: dict[str, Any], agent: str, status: str, usage: dict[str, int], lineage: Optional[Lineage],
                              fields: dict[str, Any]) -> None:
