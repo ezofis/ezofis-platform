@@ -1228,6 +1228,24 @@
       "description": "Find a purchase order by number in QuickBooks."
     },
     {
+      "method": "GET",
+      "route": "/api/connector/{id}/records",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "connector_records_describe"
+      ]
+    },
+    {
+      "method": "POST",
+      "route": "/api/connector/{id}/records/lookup",
+      "safety": "read",
+      "toolset": "connectors",
+      "tools": [
+        "connector_records_lookup"
+      ]
+    },
+    {
       "method": "POST",
       "route": "/api/connector/{id}/sap/purchase-orders/live-lookup",
       "safety": "read",

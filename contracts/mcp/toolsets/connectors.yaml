@@ -204,6 +204,19 @@ routes:
     title: "Look up a SAP purchase order"
     description: "Find a purchase order by number in the SAP data of a connector."
     untrusted_paths: ["purchaseOrder"]
+  - route: GET /api/connector/{id}/records
+    include: true
+    tool: connector_records_describe
+    safety: read
+    title: "Records a connection supplies"
+    description: "Which standard records (for example purchase orders) a connection can look up, by which key fields, and the standard field names it returns."
+  - route: POST /api/connector/{id}/records/lookup
+    include: true
+    tool: connector_records_lookup
+    safety: read
+    title: "Look up records in a connected system"
+    description: "Find standard records (for example a purchase order by PO Number) in the system behind a connection, with the same field names for every system."
+    untrusted_paths: ["records"]
   - route: POST /api/connector/{id}/quickbooks/purchase-orders/lookup
     include: true
     public: false
