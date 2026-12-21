@@ -1588,7 +1588,7 @@ const Request = ({
   // from their stored run records (P2-G). Legacy tickets have none.
   const hasGenericAgentNodes = Boolean(
     rawWorkflowData?.workflowJson?.blocks?.some?.(
-      (b: any) => b?.type === 'AGENT',
+      (b: any) => b?.type === 'AGENT' || b?.type === 'PROMPT_AGENT',
     ),
   )
   const genericAgentRuns = useAgentRuns(

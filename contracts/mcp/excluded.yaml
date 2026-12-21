@@ -414,6 +414,12 @@ routes:
   - route: PUT /api/workflows/{workflowId:guid}/prompt-agent/prompts/{step}
     include: false
     reason: Prompt agent prompts are read and edited in the workflow builder only (Admin)
+  - route: POST /api/workflows/{workflowId:guid}/prompt-agent/prompts/{step}/from-file
+    include: false
+    reason: File upload for the prompt box of the workflow builder only (Admin); saves nothing
+  - route: POST /api/workflows/{workflowId:guid}/prompt-agent/prompts/{step}/improve
+    include: false
+    reason: Prompt rewrite for the prompt box of the workflow builder only (Admin); saves nothing
   # ReportBuilderDraftController
   - route: PUT /api/report-builder/drafts
     include: false

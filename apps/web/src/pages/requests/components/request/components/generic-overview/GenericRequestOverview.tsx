@@ -85,6 +85,7 @@ import AgentSummaryBoxes, {
   formatAgentDisplayLabel,
   getAgentResponseTabs,
   getMergedAgentBlocks,
+  isRunCardType,
   isShownInRequestPage,
   orderBlocksByFlow,
 } from './AgentSummaryBoxes'
@@ -667,18 +668,17 @@ const DocumentFormSplitLayout = ({
   }, [rawWorkflowData])
 
   // Generic Agent nodes (type AGENT): run records from the agent-runs endpoint.
-  const hasGenericAgents = agentBlocks.some((b) => b.type === 'AGENT')
+  const hasGenericAgents = agentBlocks.some((b) => isRunCardType(b.type))
   const genericRuns = useAgentRuns(
     selectedItem?.workflowId || rawWorkflowData?.id,
     selectedItem?.workflowInstanceId || selectedItem?.processId,
     undefined,
     {
       enabled: hasGenericAgents,
-      expectActivityId:
-        String(selectedItem?.stageType || '') === 'AGENT'
-          ? selectedItem?.activityId
-          : null,
-      expectRun: String(selectedItem?.stageType || '') === 'AGENT',
+      expectActivityId: isRunCardType(selectedItem?.stageType)
+        ? selectedItem?.activityId
+        : null,
+      expectRun: isRunCardType(selectedItem?.stageType),
     },
   )
   useRefreshOnStepChange(selectedItem)
@@ -1500,18 +1500,17 @@ const GenericRequestOverview = ({
   }, [rawWorkflowData])
 
   // Generic Agent nodes (type AGENT): run records from the agent-runs endpoint.
-  const hasGenericAgents = agentBlocks.some((b) => b.type === 'AGENT')
+  const hasGenericAgents = agentBlocks.some((b) => isRunCardType(b.type))
   const genericRuns = useAgentRuns(
     selectedItem?.workflowId || rawWorkflowData?.id,
     selectedItem?.workflowInstanceId || selectedItem?.processId,
     undefined,
     {
       enabled: hasGenericAgents,
-      expectActivityId:
-        String(selectedItem?.stageType || '') === 'AGENT'
-          ? selectedItem?.activityId
-          : null,
-      expectRun: String(selectedItem?.stageType || '') === 'AGENT',
+      expectActivityId: isRunCardType(selectedItem?.stageType)
+        ? selectedItem?.activityId
+        : null,
+      expectRun: isRunCardType(selectedItem?.stageType),
     },
   )
   useRefreshOnStepChange(selectedItem)

@@ -1,46 +1,63 @@
 import type { Node } from '@xyflow/react'
 import { useLingui } from '@lingui/react/macro'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEdges, useNodes, useReactFlow } from '@xyflow/react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import type { PromptAgentStep } from '@/api/v6/promptAgentPrompts'
 import type { Option } from '@/types/option'
-import {
-  getPromptAgentPrompt,
-  type PromptAgentStep,
-  savePromptAgentPrompt,
-} from '@/api/v6/promptAgentPrompts'
-import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import InputSelect from '@/components/base/inputs/InputSelect'
-import InputTextarea from '@/components/base/inputs/InputTextarea'
-import showToast from '@/components/base/toast/showToast'
+import InputSwitch from '@/components/base/inputs/InputSwitch'
 import useWorkflowStore from '@/pages/workflows/stores/useWorkflowStore'
+import type { AgentNodeSettings } from '../../utils/agentNode'
+import PanelCard from '../panel-shell/PanelCard'
+import AgentFormMappingEditor from './common/AgentFormMappingEditor'
 import ConnectionsRouting from './common/ConnectionsRouting'
 import SettingsSection from './common/SettingsSection'
+import PromptAgentPromptCard from './PromptAgentPromptCard'
 
 /** Saved on the node as `promptAgent` and written to the workflow JSON block settings as is. */
 export interface PromptAgentSettings {
-  /** Answer -> next block. `when` "*" is the failure route (every other answer). */
+  /** Answer -> request form fields, in the Agent node's form mapping shape. */
+  form?: FormSettings
+  /** Answer -> next block: `when` SUCCEEDED is the Success route, "*" the Failure route. */
   routes?: { to: string; when: string }[]
   /** Which prompt of the table to use: `classification` or `ocr_to_json`. */
   step?: string
 }
 
-/** The labels the classification prompt answers with, and the OCR to JSON result. */
-const OUTCOMES: Record<PromptAgentStep, string[]> = {
-  classification: [
-    'INVOICE',
-    'CREDIT_NOTE',
-    'STATEMENT',
-    'TERMS',
-    'BOL',
-    'PACKING_LIST',
-    'BLANK',
-    'OTHER',
-  ],
-  ocr_to_json: ['SUCCEEDED'],
-}
+type FormSettings = NonNullable<AgentNodeSettings['form']>
+
+/** `*` is the Failure route: every answer that is not a success, and a failed run. */
 const FAILURE = '*'
+
+const text = (title: string) => ({ title, type: 'string' })
+/** What each step answers (saved on the ticket), for the "fill request fields" mapping. */
+const OUTPUT_SCHEMA: Record<PromptAgentStep, unknown> = {
+  classification: {
+    properties: {
+      'classification': {
+        properties: {
+          documentType: text('Document type'),
+          reason: text('Reason'),
+        },
+        title: 'Classification',
+        type: 'object',
+      },
+      'Classification Status': text('Classification Status'),
+      'ERROR CODE': text('ERROR CODE'),
+      'finished_at': text('Finished at'),
+    },
+    type: 'object',
+  },
+  ocr_to_json: {
+    properties: {
+      'ERROR CODE': text('ERROR CODE'),
+      'Extraction Status': text('Extraction Status'),
+      'finished_at': text('Finished at'),
+    },
+    type: 'object',
+  },
+}
 
 export default function PromptAgentNodeSettings({
   node: initialNode,
@@ -52,10 +69,10 @@ export default function PromptAgentNodeSettings({
   const liveNodes = useNodes()
   const edges = useEdges()
   const workflowId = useWorkflowStore((s) => s.workflowId)
-  const queryClient = useQueryClient()
   const [openSetup, setOpenSetup] = useState(true)
   const [openPrompt, setOpenPrompt] = useState(true)
   const [openRoutes, setOpenRoutes] = useState(true)
+  const workflowFormId = useWorkflowStore((s) => s.form)
 
   const currentNode =
     liveNodes.find((n) => n.id === initialNode?.id) ?? initialNode
@@ -107,45 +124,8 @@ export default function PromptAgentNodeSettings({
     { id: 'ocr_to_json', name: t`OCR to JSON` },
   ]
 
-  // ---- Prompt (saved in the prompt table for this workflow and step) ----
   const savedWorkflowId =
     workflowId && String(workflowId) !== 'new' ? String(workflowId) : null
-  const promptQuery = useQuery({
-    enabled: Boolean(savedWorkflowId && step),
-    queryKey: ['prompt-agent-prompt', savedWorkflowId, step],
-    staleTime: 0,
-    queryFn: () =>
-      getPromptAgentPrompt(String(savedWorkflowId), step as PromptAgentStep),
-  })
-  const savedPrompt = promptQuery.data?.prompt ?? ''
-  const [draft, setDraft] = useState('')
-  const [saving, setSaving] = useState(false)
-  useEffect(() => {
-    setDraft(savedPrompt)
-  }, [savedPrompt])
-  const changed = draft !== savedPrompt
-
-  const savePrompt = async () => {
-    if (!savedWorkflowId || !step) return
-    setSaving(true)
-    try {
-      await savePromptAgentPrompt(savedWorkflowId, step, draft)
-      await queryClient.invalidateQueries({
-        queryKey: ['prompt-agent-prompt', savedWorkflowId, step],
-      })
-      showToast({ message: t`Prompt saved.`, variant: 'success' })
-    } catch (error) {
-      showToast({
-        message:
-          error instanceof Error
-            ? error.message
-            : t`Could not save the prompt.`,
-        variant: 'error',
-      })
-    } finally {
-      setSaving(false)
-    }
-  }
 
   // ---- Outcome routes ----
   const targets: Option[] = edges
@@ -171,10 +151,28 @@ export default function PromptAgentNodeSettings({
     save({ routes: to ? [...others, { to, when }] : others })
   }
 
-  let promptStatus = t`No prompt saved yet`
-  if (promptQuery.isLoading) promptStatus = t`Loading...`
-  else if (changed) promptStatus = t`Not saved yet`
-  else if (savedPrompt) promptStatus = t`Saved`
+  // Both steps: Success and Failure. Classification succeeds only for an invoice.
+  const routeRows = [
+    {
+      hint:
+        step === 'ocr_to_json'
+          ? t`The invoice fields were read`
+          : t`The file is an invoice`,
+      label: t`Success`,
+      when: 'SUCCEEDED',
+    },
+    {
+      hint:
+        step === 'ocr_to_json'
+          ? t`The fields could not be read`
+          : t`Any other document type, or the run failed`,
+      label: t`Failure`,
+      when: FAILURE,
+    },
+  ]
+
+  const mappingOn = Boolean(settings.form)
+  const setForm = (form: FormSettings | undefined) => save({ form })
 
   return (
     <div className='flex h-full flex-col'>
@@ -186,10 +184,12 @@ export default function PromptAgentNodeSettings({
           variant='premium'
           onToggle={() => setOpenSetup((v) => !v)}
         >
-          <div className='rounded-xl bg-surface p-4 shadow-sm'>
+          <PanelCard
+            description={t`Classification finds the document type. OCR to JSON reads the invoice fields.`}
+            title={t`Which prompt runs here?`}
+          >
             <InputSelect
-              description={t`Classification finds the document type. OCR to JSON reads the invoice fields.`}
-              label={t`Prompt agent step`}
+              aria-label={t`Prompt agent step`}
               options={stepOptions}
               placeholder={t`Choose a step`}
               value={stepOptions.find((o) => o.id === step) ?? null}
@@ -198,7 +198,49 @@ export default function PromptAgentNodeSettings({
                 chooseStep(o ? (String(o.id) as PromptAgentStep) : undefined)
               }
             />
-          </div>
+          </PanelCard>
+
+          {step ? (
+            <PanelCard
+              description={t`Fills request fields from the step's answer, like an agent step.`}
+              title={t`Output mapping`}
+              action={
+                <InputSwitch
+                  aria-label={t`Write results to a form`}
+                  checked={mappingOn}
+                  disabled={!workflowFormId && !mappingOn}
+                  onChange={(checked) =>
+                    setForm(
+                      checked
+                        ? {
+                            formId: String(workflowFormId || ''),
+                            mapping: [],
+                            skipCalculated: true,
+                          }
+                        : undefined,
+                    )
+                  }
+                />
+              }
+            >
+              {mappingOn ? (
+                <AgentFormMappingEditor
+                  node={currentNode}
+                  source={{
+                    form: settings.form,
+                    outputSchema: OUTPUT_SCHEMA[step],
+                    setForm,
+                  }}
+                />
+              ) : (
+                <p className='text-12 text-wf-muted'>
+                  {workflowFormId
+                    ? t`Off. Turn it on to fill fields such as Classification Status or Finished at.`
+                    : t`The workflow has no form yet.`}
+                </p>
+              )}
+            </PanelCard>
+          ) : null}
         </SettingsSection>
 
         {step ? (
@@ -209,44 +251,7 @@ export default function PromptAgentNodeSettings({
             variant='premium'
             onToggle={() => setOpenPrompt((v) => !v)}
           >
-            <div className='space-y-3 rounded-xl bg-surface p-4 shadow-sm'>
-              {savedWorkflowId ? (
-                <>
-                  <InputTextarea
-                    description={t`Used for this workflow only. The file's text is sent after it.`}
-                    disabled={promptQuery.isLoading}
-                    label={t`Prompt text`}
-                    maxRows={18}
-                    minRows={8}
-                    placeholder={t`Write the instructions for this step...`}
-                    value={draft}
-                    autosize
-                    onChange={setDraft}
-                  />
-                  {promptQuery.isError ? (
-                    <p className='text-12 text-red-11'>
-                      {promptQuery.error instanceof Error
-                        ? promptQuery.error.message
-                        : t`Could not load the prompt.`}
-                    </p>
-                  ) : null}
-                  <div className='flex items-center justify-between'>
-                    <span className='text-11 text-gray-9'>{promptStatus}</span>
-                    <Button
-                      disabled={!changed || !draft.trim()}
-                      label={t`Save prompt`}
-                      loading={saving}
-                      size='sm'
-                      onClick={savePrompt}
-                    />
-                  </div>
-                </>
-              ) : (
-                <p className='rounded-lg bg-orange-2 px-3 py-2 text-12 text-orange-11'>
-                  {t`Save the workflow first, then add the prompt here.`}
-                </p>
-              )}
-            </div>
+            <PromptAgentPromptCard step={step} workflowId={savedWorkflowId} />
           </SettingsSection>
         ) : null}
 
@@ -258,65 +263,58 @@ export default function PromptAgentNodeSettings({
             variant='premium'
             onToggle={() => setOpenRoutes((v) => !v)}
           >
-            <div className='space-y-3 rounded-xl bg-surface p-3.5 shadow-sm'>
-              <div className='flex items-start gap-2.5'>
-                <Icon
-                  className='mt-0.5 h-4 w-4 stroke-[2] text-primary-10'
-                  name='lucide:route'
-                />
-                <span className='text-11 leading-tight text-gray-9'>
-                  {t`Pick the next step for each result. Connect this step to the next steps on the canvas first.`}
-                </span>
-              </div>
-
+            <PanelCard
+              description={t`Pick the next step for each result. Connect this step to the next steps on the canvas first.`}
+              title={t`Outcome routes`}
+            >
               {targets.length === 0 ? (
-                <p className='rounded-lg bg-orange-2 px-3 py-2 text-12 text-orange-11'>
+                <p className='rounded-lg bg-wf-warning-bg px-3 py-2 text-12 text-wf-warning'>
                   {t`This step has no outgoing routes yet. Connect it to the next step on the canvas.`}
                 </p>
               ) : null}
-
-              <div className='space-y-2'>
-                {OUTCOMES[step].map((outcome) => (
+              <div className='flex flex-col gap-2'>
+                {routeRows.map((row) => (
                   <div
                     className='grid grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] items-center gap-2'
-                    key={outcome}
+                    key={row.when}
                   >
-                    <span className='truncate text-12 font-medium text-gray-12'>
-                      {outcome}
-                    </span>
+                    <div className='flex min-w-0 items-start gap-2'>
+                      <Icon
+                        className={
+                          row.when === FAILURE
+                            ? 'mt-0.5 size-4 shrink-0 text-wf-error'
+                            : 'mt-0.5 size-4 shrink-0 text-wf-success'
+                        }
+                        name={
+                          row.when === FAILURE
+                            ? 'lucide:circle-x'
+                            : 'lucide:circle-check'
+                        }
+                      />
+                      <div className='min-w-0'>
+                        <div className='truncate text-13 font-medium text-wf-ink'>
+                          {row.label}
+                        </div>
+                        <div className='truncate text-11 text-wf-muted'>
+                          {row.hint}
+                        </div>
+                      </div>
+                    </div>
                     <InputSelect
+                      aria-label={row.label}
                       options={targets}
                       placeholder={t`Select route...`}
                       rightSectionIcon='lucide:chevrons-up-down'
-                      value={routeFor(outcome)}
+                      value={routeFor(row.when)}
                       clearable
                       onChange={(o) =>
-                        setRoute(outcome, o?.id ? String(o.id) : undefined)
+                        setRoute(row.when, o?.id ? String(o.id) : undefined)
                       }
                     />
                   </div>
                 ))}
               </div>
-
-              <div className='space-y-1.5 border-t border-gray-3 pt-3'>
-                <div className='text-12 font-medium text-gray-12'>
-                  {t`Failure route`}
-                </div>
-                <InputSelect
-                  options={targets}
-                  placeholder={t`Select route...`}
-                  rightSectionIcon='lucide:chevrons-up-down'
-                  value={routeFor(FAILURE)}
-                  clearable
-                  onChange={(o) =>
-                    setRoute(FAILURE, o?.id ? String(o.id) : undefined)
-                  }
-                />
-                <p className='text-11 text-gray-9'>
-                  {t`Used when the run fails, or when a result has no route above.`}
-                </p>
-              </div>
-            </div>
+            </PanelCard>
           </SettingsSection>
         ) : null}
 

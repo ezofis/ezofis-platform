@@ -19,13 +19,17 @@ namespace SaaSApp.Workflow.Infrastructure.Services;
 /// The answer is saved on the ticket (agent data validation, type <c>PROMPT_AGENT</c>) in the shape the FTP step reads:
 /// <c>{ "classification": { "documentType": … } }</c> for <c>classification</c> and
 /// <c>{ "Extraction Status": …, "extraction": { "invoiceHeader": …, "lineItems": … } }</c> for <c>ocr_to_json</c>.
-/// The ticket then moves along the route whose <c>when</c> holds the answer (the label, or SUCCEEDED / FAILED).
+/// The ticket then moves along the Success route (<c>when</c> SUCCEEDED: an INVOICE, or invoice fields read) or the Failure route
+/// (<c>when</c> <c>*</c>: any other document type, or a failed run).
 /// </para>
 /// </summary>
 public sealed class WorkflowPromptAgentStepService : IWorkflowPromptAgentStepService
 {
     public const string ClassificationStep = "classification";
     public const string OcrToJsonStep = "ocr_to_json";
+    public const string InvoiceLabel = "INVOICE";
+    public const string Succeeded = "SUCCEEDED";
+    public const string FailedOutcome = "FAILED";
 
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = null };
 
@@ -38,6 +42,13 @@ public sealed class WorkflowPromptAgentStepService : IWorkflowPromptAgentStepSer
     private readonly IDynamicTableRepository _attachments;
     private readonly AgentsChatOptions _agentsChat;
     private readonly ILogger<WorkflowPromptAgentStepService> _logger;
+    private readonly IAgentOutputMapper? _mapper;
+    private readonly IAgentTicketSummaryWriter? _summaryWriter;
+    private readonly IAgentStepEnvironment? _env;
+    private readonly TimeProvider _time;
+
+    /// <summary>The agent name on the ticket card (summary row) of a Prompt agent step.</summary>
+    public const string SummarySlug = "prompt_agent";
 
     public WorkflowPromptAgentStepService(
         IHttpClientFactory httpClientFactory,
@@ -48,8 +59,16 @@ public sealed class WorkflowPromptAgentStepService : IWorkflowPromptAgentStepSer
         IWorkflowJsonStorageService workflowJson,
         IDynamicTableRepository attachments,
         IOptions<AgentsChatOptions> agentsChat,
-        ILogger<WorkflowPromptAgentStepService> logger)
+        ILogger<WorkflowPromptAgentStepService> logger,
+        IAgentOutputMapper? mapper = null,
+        IAgentTicketSummaryWriter? summaryWriter = null,
+        IAgentStepEnvironment? env = null,
+        TimeProvider? time = null)
     {
+        _mapper = mapper;
+        _summaryWriter = summaryWriter;
+        _env = env;
+        _time = time ?? TimeProvider.System;
         _httpClientFactory = httpClientFactory;
         _repository = repository;
         _mediator = mediator;
@@ -93,6 +112,9 @@ public sealed class WorkflowPromptAgentStepService : IWorkflowPromptAgentStepSer
         await ReportAsync(hangfireJobId, $"{WorkflowPromptAgentStep.StatusLabel} ({promptStep}) started", cancellationToken);
 
         var filePath = await LatestFilePathAsync(args, cancellationToken);
+        await ReportAsync(hangfireJobId, filePath == null
+            ? $"{WorkflowPromptAgentStep.StatusLabel} ({promptStep}): the ticket has no file; the prompt runs without document text"
+            : $"{WorkflowPromptAgentStep.StatusLabel} ({promptStep}): reading {Path.GetFileName(filePath)} and asking the model", cancellationToken);
         var body = BuildChatBody(args, promptStep, filePath);
         var (result, callError) = await CallAgentAsync(chatUrl, body, args, cancellationToken);
 
@@ -103,14 +125,29 @@ public sealed class WorkflowPromptAgentStepService : IWorkflowPromptAgentStepSer
             : null;
 
         var (saved, outcome, comment) = BuildAnswer(promptStep, status, error, answerJson);
+        saved = AgentStepService.WithFinishedAt(saved, _time.GetUtcNow());
+        var succeeded = string.Equals(outcome, Succeeded, StringComparison.OrdinalIgnoreCase);
+        // The card shows what was found (e.g. CREDIT_NOTE); routing uses SUCCEEDED / FAILED.
+        var cardOutcome = TryGet(saved, "classification", out var cls) && ReadString(cls, "documentType") is { Length: > 0 } docType
+            ? docType
+            : outcome;
+        _logger.LogInformation(
+            "Prompt agent step {Step} ({PromptStep}) for {InstanceId}: {Outcome}, model {Model}, {OcrChars} OCR characters, {Ms} ms.",
+            step.Name, promptStep, args.InstanceId, outcome,
+            callError == null ? ReadString(result, "model") : null,
+            callError == null && TryGet(result, "ocr_chars", out var oc) && oc.TryGetInt32(out var ocn) ? ocn : 0,
+            callError == null && TryGet(result, "ms", out var msv) && msv.TryGetInt32(out var msn) ? msn : 0);
+        await ReportAsync(hangfireJobId, $"{WorkflowPromptAgentStep.StatusLabel} ({promptStep}) answered {outcome}", cancellationToken);
         await SaveAnswerAsync(args, step, saved, cancellationToken);
+        await SaveSummaryAsync(args, step, activityId, succeeded, cardOutcome, comment, cancellationToken);
+        var author = await CommentAuthorAsync(args, cancellationToken);
 
         // Where to go: the route for this answer; with no routes set, the step's only (or first) action.
         var actions = WorkflowStepActionsHelper.ParseActions(step.ActionsJson)
             .Where(item => !string.IsNullOrWhiteSpace(item.ProceedAction))
             .ToList();
         if (actions.Count == 0)
-            throw new InvalidOperationException($"The step '{step.Name}' has no action to move the ticket on.");
+            await StopAsync(args, author, comment, $"the step '{step.Name}' has no next step to move the ticket to", cancellationToken);
 
         var targetId = settings.TargetFor(outcome);
         var action = targetId != null
@@ -119,10 +156,14 @@ public sealed class WorkflowPromptAgentStepService : IWorkflowPromptAgentStepSer
         if (action == null)
         {
             if (settings.Routes.Count > 0 || actions.Count > 1)
-                throw new InvalidOperationException(
-                    $"{WorkflowPromptAgentStep.StatusLabel}: no route for the answer '{outcome}' on the step '{step.Name}'. {comment}");
+                await StopAsync(args, author, comment,
+                    $"no {(succeeded ? "Success" : "Failure")} route is set. Set it in the step's Guardrails tab (Outcome routes), then retry the job", cancellationToken);
             action = actions[0];
         }
+
+        var map = await MapAsync(args, activityId, settings, saved, cancellationToken);
+        if (map is { Warnings.Count: > 0 })
+            comment += "\nForm notes:" + string.Concat(map.Warnings.Take(10).Select(w => $"\n- {w.Path}: {w.Message}"));
 
         var moved = await _mediator.Send(
             new MoveToNextStepCommand(
@@ -133,7 +174,13 @@ public sealed class WorkflowPromptAgentStepService : IWorkflowPromptAgentStepSer
                 ActivityUserId: args.UserId,
                 FormId: args.FormId ?? workflow.FormId,
                 EndWorkflow: false,
-                TargetActivityId: action.ToBlockId),
+                TargetActivityId: action.ToBlockId,
+                FormDataFields: map?.FormDataFields,
+                FormLineItemsJson: map?.FormLineItemsJson,
+                SubmittedFormDataJson: map?.MailboxFormDataJson,
+                CommentCreatedBy: author,
+                CommentAuthorName: author == null ? null : AgentStepService.AuthorName,
+                KeepComment: true),
             cancellationToken);
         if (!moved.Success)
             throw new InvalidOperationException(moved.Message ?? "Move-next after the Prompt agent failed.");
@@ -164,7 +211,9 @@ public sealed class WorkflowPromptAgentStepService : IWorkflowPromptAgentStepSer
             var comment = ok && label != null
                 ? $"Prompt agent: {documentType}{(string.IsNullOrWhiteSpace(reason) ? "" : $" ({reason})")}"
                 : $"Prompt agent failed: {error ?? "No label in the answer."}";
-            return (saved, documentType, comment);
+            // Routing: an invoice is a success; every other type, or a failed run, is a failure.
+            var routeOutcome = string.Equals(documentType, InvoiceLabel, StringComparison.OrdinalIgnoreCase) ? Succeeded : FailedOutcome;
+            return (saved, routeOutcome, comment);
         }
 
         JsonElement? header = null;
@@ -190,6 +239,92 @@ public sealed class WorkflowPromptAgentStepService : IWorkflowPromptAgentStepSer
             ? $"Prompt agent: extracted {(lines is { } l ? l.GetArrayLength() : 0)} line item(s)."
             : $"Prompt agent failed: {error ?? "No invoice_header or line_items in the answer."}";
         return (answer, extractionStatus, note);
+    }
+
+    /// <summary>The answer as form values, by the step's "Fill request fields" mapping (<c>settings.promptAgent.form</c>); null without one.</summary>
+    private async Task<AgentMapResult?> MapAsync(
+        WorkflowPromptAgentStepJobArgs args, string activityId, WorkflowPromptAgentJson.PromptAgentSettings settings, JsonElement saved,
+        CancellationToken cancellationToken)
+    {
+        if (_mapper == null || settings.Form is not { Mapping.Count: > 0 } form)
+            return null;
+        try
+        {
+            return await _mapper.BuildAsync(new AgentMapRequest
+            {
+                WorkflowId = args.WorkflowId,
+                InstanceId = args.InstanceId,
+                ActivityId = activityId,
+                Settings = new AgentNodeSettings { AgentSlug = SummarySlug, Form = form },
+                Output = saved,
+                RunId = $"prompt-{args.InstanceId:N}-{activityId}",
+                IsRerun = false,
+            }, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Prompt agent: the answer for {InstanceId} could not be mapped to the form.", args.InstanceId);
+            return null;
+        }
+    }
+
+    /// <summary>The ticket card of the step (the same summary row the Agent Builder steps write).</summary>
+    private async Task SaveSummaryAsync(
+        WorkflowPromptAgentStepJobArgs args, WorkflowStep step, string activityId, bool succeeded, string outcome, string comment,
+        CancellationToken cancellationToken)
+    {
+        if (_summaryWriter == null)
+            return;
+        try
+        {
+            var now = _time.GetUtcNow();
+            var insight = comment.StartsWith("Prompt agent: ", StringComparison.Ordinal) ? comment["Prompt agent: ".Length..] : comment;
+            await _summaryWriter.UpsertAsync(new AgentTicketSummaryRow(
+                args.InstanceId, activityId, args.WorkflowId, step.Name, SummarySlug, 1, Guid.Empty,
+                succeeded ? AgentRunStatuses.Succeeded : AgentRunStatuses.Failed,
+                outcome, insight.Length > 120 ? insight[..117] + "..." : insight,
+                null, null, null, null, null, null, now, now), cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Prompt agent: the ticket card for {InstanceId} could not be saved.", args.InstanceId);
+        }
+    }
+
+    /// <summary>The "AI Agent" author of the step's comments, or null for the job user.</summary>
+    private async Task<Guid?> CommentAuthorAsync(WorkflowPromptAgentStepJobArgs args, CancellationToken cancellationToken)
+    {
+        if (_env == null)
+            return null;
+        try
+        {
+            return await _env.ResolveCommentAuthorAsync(args.TenantId, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Prompt agent: no AI Agent comment author for tenant {TenantId}.", args.TenantId);
+            return null;
+        }
+    }
+
+    /// <summary>The ticket cannot move on: says why on the ticket, then fails the job (it can be retried after the fix).</summary>
+    private async Task StopAsync(
+        WorkflowPromptAgentStepJobArgs args, Guid? author, string comment, string reason, CancellationToken cancellationToken)
+    {
+        var text = $"{comment}\nThe ticket stays on this step: {reason}.";
+        if (_env != null)
+        {
+            try
+            {
+                await _env.AddCommentAsync(args.WorkflowId, args.InstanceId, text, author ?? args.UserId, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Prompt agent: the stop comment for {InstanceId} could not be saved.", args.InstanceId);
+            }
+        }
+
+        throw new InvalidOperationException($"{WorkflowPromptAgentStep.StatusLabel}: {reason}. {comment}");
     }
 
     internal static string BuildChatBody(WorkflowPromptAgentStepJobArgs args, string promptStep, string? filePath) =>

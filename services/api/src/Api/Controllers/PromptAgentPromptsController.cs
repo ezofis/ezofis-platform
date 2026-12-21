@@ -44,6 +44,12 @@ public sealed class PromptAgentPromptsController : ControllerBase
 
     public sealed record SavePromptAgentPromptRequest(string? Prompt, string? Model);
 
+    public sealed record PromptAgentPromptTextDto(string Text, int Chars);
+
+    public sealed record ImprovePromptAgentPromptRequest(string? Prompt, string? Request);
+
+    private const long MaxFileBytes = 20 * 1024 * 1024;
+
     /// <summary>The saved prompt of this workflow step; an empty prompt when none is saved yet.</summary>
     [HttpGet]
     [ProducesResponseType(typeof(PromptAgentPromptDto), StatusCodes.Status200OK)]
@@ -87,7 +93,15 @@ public sealed class PromptAgentPromptsController : ControllerBase
             cancellationToken);
     }
 
-    private async Task<IActionResult> SendAsync(Func<Task<HttpResponseMessage>> send, CancellationToken cancellationToken)
+    private Task<IActionResult> SendAsync(Func<Task<HttpResponseMessage>> send, CancellationToken cancellationToken) =>
+        SendAsync(send, root => new PromptAgentPromptDto(
+            root.TryGetProperty("step", out var s) ? s.GetString() ?? "" : "",
+            root.TryGetProperty("prompt", out var p) ? p.GetString() ?? "" : "",
+            root.TryGetProperty("model", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() : null),
+            "The prompt could not be loaded or saved.", cancellationToken);
+
+    private async Task<IActionResult> SendAsync(
+        Func<Task<HttpResponseMessage>> send, Func<JsonElement, object> map, string failed, CancellationToken cancellationToken)
     {
         try
         {
@@ -99,14 +113,11 @@ public sealed class PromptAgentPromptsController : ControllerBase
             {
                 var error = root.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String
                     ? e.GetString()
-                    : "The prompt could not be loaded or saved.";
+                    : failed;
                 return StatusCode((int)response.StatusCode >= 500 ? StatusCodes.Status502BadGateway : StatusCodes.Status400BadRequest, new { error });
             }
 
-            return Ok(new PromptAgentPromptDto(
-                root.TryGetProperty("step", out var s) ? s.GetString() ?? "" : "",
-                root.TryGetProperty("prompt", out var p) ? p.GetString() ?? "" : "",
-                root.TryGetProperty("model", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() : null));
+            return Ok(map(root));
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException && !cancellationToken.IsCancellationRequested)
         {
@@ -115,14 +126,74 @@ public sealed class PromptAgentPromptsController : ControllerBase
         }
     }
 
+    /// <summary>Reads the text of a prompt file (text, Word, PDF or image) so it can be shown in the prompt box. Nothing is saved.</summary>
+    [HttpPost("from-file")]
+    [RequestSizeLimit(MaxFileBytes + 1024 * 1024)]
+    [ProducesResponseType(typeof(PromptAgentPromptTextDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> FromFile(Guid workflowId, string step, IFormFile? file, CancellationToken cancellationToken)
+    {
+        if (Check(step) is { } bad)
+            return bad;
+        if (file == null || file.Length == 0)
+            return BadRequest(new { error = "Choose a file." });
+        if (file.Length > MaxFileBytes)
+            return BadRequest(new { error = "The file is too big (20 MB at most)." });
+        var url = AgentUrl("/from-file");
+        if (url == null)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "The agents service is not configured." });
+
+        return await SendAsync(
+            async () =>
+            {
+                using var form = new MultipartFormDataContent();
+                var content = new StreamContent(file.OpenReadStream());
+                if (!string.IsNullOrWhiteSpace(file.ContentType))
+                    content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(file.ContentType);
+                form.Add(content, "file", Path.GetFileName(file.FileName));
+                return await _httpClientFactory.CreateClient(nameof(PromptAgentPromptsController)).PostAsync(url, form, cancellationToken);
+            },
+            root => new PromptAgentPromptTextDto(
+                root.TryGetProperty("text", out var t) ? t.GetString() ?? "" : "",
+                root.TryGetProperty("chars", out var c) && c.TryGetInt32(out var n) ? n : 0),
+            "The text of the file could not be read.",
+            cancellationToken);
+    }
+
+    /// <summary>Asks EZOFIS AI to change the prompt as requested and returns the new text. Nothing is saved.</summary>
+    [HttpPost("improve")]
+    [ProducesResponseType(typeof(PromptAgentPromptDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Improve(
+        Guid workflowId, string step, [FromBody] ImprovePromptAgentPromptRequest? body, CancellationToken cancellationToken)
+    {
+        if (Check(step) is { } bad)
+            return bad;
+        if (string.IsNullOrWhiteSpace(body?.Request))
+            return BadRequest(new { error = "Say what to change." });
+        var url = AgentUrl("/improve");
+        if (url == null)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "The agents service is not configured." });
+
+        var payload = new { prompt = body.Prompt ?? "", request = body.Request.Trim(), step = step.ToLowerInvariant() };
+        return await SendAsync(
+            () => _httpClientFactory.CreateClient(nameof(PromptAgentPromptsController)).PostAsJsonAsync(url, payload, cancellationToken),
+            root => new PromptAgentPromptDto(
+                step.ToLowerInvariant(),
+                root.TryGetProperty("prompt", out var p) ? p.GetString() ?? "" : "",
+                null),
+            "EZOFIS AI could not change the prompt.",
+            cancellationToken);
+    }
+
     private IActionResult? Check(string step) =>
         Steps.Contains(step, StringComparer.OrdinalIgnoreCase)
             ? null
             : BadRequest(new { error = "The step must be classification or ocr_to_json." });
 
-    private string? AgentUrl()
+    private string? AgentUrl(string suffix = "")
     {
-        var url = _agents.ResolveServiceUrl(AgentPath);
+        var url = _agents.ResolveServiceUrl(AgentPath + suffix);
         return string.IsNullOrWhiteSpace(url) ? null : url;
     }
 

@@ -52,6 +52,17 @@ export const collectForms = (
   return out
 }
 
+/**
+ * For a step that is not an Agent Builder agent (e.g. the Prompt agent): its own
+ * form settings and a fixed output schema instead of the agent version's.
+ */
+export interface MappingSource {
+  form: FormSettings | undefined
+  /** JSON schema of the step's answer, read like an agent's output schema. */
+  outputSchema: unknown
+  setForm: (form: FormSettings | undefined) => void
+}
+
 type FormSettings = NonNullable<AgentNodeSettings['form']>
 
 /**
@@ -59,9 +70,23 @@ type FormSettings = NonNullable<AgentNodeSettings['form']>
  * agent output fills which field. Stored as the node's `form` settings
  * (unchanged format), so existing workflows keep working.
  */
-export default function AgentFormMappingEditor({ node }: { node: Node }) {
+export default function AgentFormMappingEditor({
+  node,
+  source,
+}: {
+  node: Node
+  source?: MappingSource
+}) {
   const { t } = useLingui()
-  const { agent, update, versionId } = useAgentNode(node)
+  const agentNode = useAgentNode(node)
+  const agent: AgentNodeSettings = source
+    ? ({ form: source.form } as AgentNodeSettings)
+    : agentNode.agent
+  const versionId = source ? null : agentNode.versionId
+  const update = (fn: (prev: AgentNodeSettings) => AgentNodeSettings): void => {
+    if (!source) return agentNode.update(fn)
+    source.setForm(fn(agent).form ?? undefined)
+  }
   const workflowFormId = useWorkflowStore((s) => s.form)
   const formId = agent.form?.formId || ''
   const form = agent.form
@@ -94,10 +119,10 @@ export default function AgentFormMappingEditor({ node }: { node: Node }) {
   const outputs = useMemo(
     () =>
       withAgentExtras(
-        flattenOutput(outputQuery.data),
+        flattenOutput(source ? source.outputSchema : outputQuery.data),
         schema?.agentFields || [],
       ),
-    [outputQuery.data, schema],
+    [outputQuery.data, schema, source],
   )
 
   const setForm = (patch: Partial<FormSettings>) =>
