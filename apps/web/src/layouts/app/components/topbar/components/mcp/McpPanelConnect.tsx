@@ -319,11 +319,14 @@ function PopupKey({
           </div>
         </div>
       ) : (
-        <div className='flex flex-wrap items-center gap-2'>
+        <div className='flex flex-wrap items-center justify-between gap-2'>
           <InputSegmentedControl
-            className='min-w-0 flex-1'
             options={scopes}
             value={scope}
+            className={cn(
+              'max-w-full shrink-0',
+              scopes.length > 1 ? 'w-[240px]' : 'w-[120px]',
+            )}
             onChange={(o) =>
               setScope(scopes.find((s) => s.id === o.id) ?? scopes[0])
             }
@@ -332,7 +335,7 @@ function PopupKey({
             icon='lucide:key-round'
             label={t`Create key`}
             loading={busy}
-            size='sm'
+            size='lg'
             onClick={() => void create()}
           />
         </div>
