@@ -18,6 +18,7 @@ import useAgentDraftEditor from '../../hooks/useAgentDraftEditor'
 import useAgentWorkflowCopy from '../../hooks/useAgentWorkflowCopy'
 import { useSamplePreviewOn } from '../../stores/useSamplePreviewStore'
 import useWorkflowStore from '../../stores/useWorkflowStore'
+import { agentMastersQuery } from '../../utils/agentMasters'
 import {
   defaultApResult,
   extractFormControls,
@@ -41,7 +42,7 @@ import AgentChecksSection from './common/AgentChecksSection'
 import AgentInputsMappingSection from './common/AgentInputsMappingSection'
 import AgentInstructionSection from './common/AgentInstructionSection'
 import AgentKnowledgeEditor from './common/AgentKnowledgeEditor'
-import AgentMasterFormsSection from './common/AgentMasterFormsSection'
+import AgentMastersTable from './common/AgentMastersTable'
 import { type LoadStatus } from './common/AgentReadOnlySections'
 import AgentSaveBar from './common/AgentSaveBar'
 import AgentScopeSection from './common/AgentScopeSection'
@@ -493,6 +494,7 @@ export default function AgentNodeSettingsPanel({
       onSkills={(skills) => editor.edit((prev) => ({ ...prev, skills }))}
     />
   )
+  const { data: masters = [] } = useQuery(agentMastersQuery(agent.agentSlug))
   const knowledgeSections = (
     <>
       <AgentKnowledgeEditor
@@ -503,18 +505,19 @@ export default function AgentNodeSettingsPanel({
       />
       <AgentTablesEditor
         disabledReason={editReason}
+        masterCount={masters.length}
         slug={agent.agentSlug}
         status={loadStatus}
+        masters={
+          <AgentMastersTable
+            agent={agent}
+            slug={agent.agentSlug}
+            update={update}
+          />
+        }
         onRetry={editor.retry}
       />
     </>
-  )
-  const masterFormsSection = (
-    <AgentMasterFormsSection
-      agent={agent}
-      slug={agent.agentSlug}
-      update={update}
-    />
   )
   const checksSection = (
     <AgentChecksSection
@@ -797,7 +800,6 @@ export default function AgentNodeSettingsPanel({
         {activeTab === 'tools' && (
           <>
             {knowledgeSections}
-            {masterFormsSection}
             <AgentToolsSection slug={agent.agentSlug} />
             {previewOn && <McpServersPreview />}
             {previewOn && <ToolPermissionsPreview />}
@@ -903,7 +905,6 @@ export default function AgentNodeSettingsPanel({
         {skillsSection}
 
         {knowledgeSections}
-        {masterFormsSection}
         {checksSection}
         <AgentToolsSection slug={agent.agentSlug} />
 
