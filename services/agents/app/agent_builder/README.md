@@ -359,6 +359,18 @@ An optional entry may have `instructions`: what the model is told, only in a run
 master, and is null in a run that does not have it. A field the model answers only with a certain master may have `for_source: <entry>` and
 `otherwise: <CEL value>`: a run without that master does not ask the model for it, and the platform fills in the value.
 
+A master can also be read live from a connected system (QuickBooks first) with a **connected-system tool** of the agent
+(`connector_tools`, code `connected.py`, model `definition/connectors.py`):
+`{name, label, system: QUICKBOOKS, action: find_purchase_order, master: po_master, connection_id}`. It is not a function of its own for
+the model: for each run `resolve_connector_tools` (right after the workflow step's `record_sources`, so the agent's tool wins) points the
+master at the connection (`connector_id`, `entity: purchase_order`, `key_fields: ["PO Number"]`) and adds a short "Read live from
+QuickBooks" note to the instructions. `find_record` then asks the API (`POST /api/connector/{id}/records/lookup`, allow-listed in
+`contracts/service-routes.json`), which answers with the standard PO field names (PO Number, Supplier, PO Amount, PO Line Item, ...), so the
+instructions and checks do not change. One match field only; the model's spelling of the key is fixed (`po_number` -> `PO Number`). Read
+only: the master has no form or table, so word search (`search_records`) and the sandbox `add_record` are switched off for it, and AP
+Invoice's "did it try to add the PO" check stays off. A tool without a connection (an agent released to another tenant) leaves the master
+as it is. A connection that does not answer is a plain error for the model; the run goes on. Tests: `test_connector_tools.py`.
+
 ### `search_records` (a master by words)
 A `records` entry may have `text_search: {instructions: ...}`, together with the tool `search_records`. `find_record` needs an exact value;
 this one takes `words` (up to 40) and is meant for a list such as a chart of accounts. The tool and those instructions are there only when

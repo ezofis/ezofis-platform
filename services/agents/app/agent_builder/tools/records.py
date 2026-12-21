@@ -1,7 +1,8 @@
 """``find_record``: read entries of the tenant's own masters (a PO master, a vendor list, a goods-receipt list...).
 
-A master is a form, or a table of Settings > Tables when the workflow step chose one (``table_id``). The answer has the same shape for both,
-so an agent's instructions and checks do not depend on where the master is kept.
+A master is a form, or a table of Settings > Tables when the workflow step chose one (``table_id``), or a connected system (QuickBooks, ...)
+when the agent has a connected-system tool for it (``connector_id``, see ``agent_builder/connected.py``). The answer has the same shape for
+all three, so an agent's instructions and checks do not depend on where the master is kept.
 
 Generic and read only. The agent's definition lists the forms it may read under ``records`` (a name the model uses, the form, optional
 ``key_fields`` to search on and ``fields`` to return); the model can name only those, never a form or a table of its own. A search is an
@@ -100,6 +101,41 @@ async def _table_records(ctx: ToolContext, src: Any, match: dict[str, Any], limi
     return [_row_view(columns, row_id, data) for row_id, data in rows[:limit]], len(rows) > limit
 
 
+async def _connection_records(ctx: ToolContext, src: Any, match: dict[str, Any], limit: int) -> tuple[list[dict[str, Any]], bool]:
+    """Matching records of a master read live from a connected system, with the standard field names, and whether there are more.
+
+    One match field, one of the tool's key fields (the model may write ``po_number`` for "PO Number"). The connected system is only read."""
+    name = src.name
+    if len(match) != 1:
+        raise ToolError(f"source {name!r} is read live from a connected system: match exactly one field, e.g. {{{src.key_fields[0]!r}: \"1001\"}}"
+                        if src.key_fields else f"source {name!r} is read live from a connected system: match exactly one field")
+    (field_name, value), = match.items()
+    key_field = str(field_name).strip()
+    if src.key_fields:
+        key_field = next((k for k in src.key_fields if norm(k) == norm(field_name)), "")
+        if not key_field:
+            raise _search_refusal(name, src.key_fields)
+    services = ctx.services
+    lookup = getattr(services, "connector_records", None)
+    tenant_id = getattr(services, "tenant_id", None) or getattr(ctx.repo, "tenant_id", None)
+    if lookup is None or not tenant_id:
+        raise ToolError(f"source {name!r} is read live from a connected system, which cannot be reached in this run")
+    try:
+        answer = await lookup(tenant_id=str(tenant_id), connector_id=src.connector_id, entity=src.entity, key_field=key_field,
+                              value=str(value).strip(), limit=limit + 1)
+    except Exception:  # noqa: BLE001 - the model gets a plain reason; the transport's message can carry addresses
+        answer = None
+    if not isinstance(answer, dict):
+        raise ToolError(f"source {name!r}: the connected system did not answer; try again later or send the document to review")
+    if answer.get("error"):
+        raise ToolError(f"source {name!r}: {str(answer['error'])[:300]}")
+    rows = [r for r in (answer.get("records") or []) if isinstance(r, dict)]
+    allowed = {norm(f) for f in src.fields}
+    if allowed:
+        rows = [{k: v for k, v in r.items() if norm(k) in allowed} for r in rows]
+    return rows[:limit], len(rows) > limit
+
+
 def _row_view(columns: list[dict[str, Any]], row_id: str, data: dict[str, Any]) -> dict[str, Any]:
     """One row as ``{label: value}`` with its ``record_id``; empty values are left out and list columns become rows under their labels."""
     out: dict[str, Any] = {"record_id": row_id}
@@ -133,7 +169,7 @@ async def find_record(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         if isinstance(value, (dict, list, bool)) or value is None or str(value).strip() == "":
             raise ToolError(f"match[{field_name!r}] must be a single text or number value")
 
-    read = _table_records if src.table_id else _form_records
+    read = _connection_records if src.connector_id else _table_records if src.table_id else _form_records
     records, more = await read(ctx, src, match, limit)
     result: dict[str, Any] = {"source": name, "found": bool(records), "count": len(records), "more": more, "records": records}
     while records and len(json.dumps(result, ensure_ascii=False, default=str)) > MAX_RESULT_CHARS:
@@ -164,8 +200,8 @@ PARAMETERS = {
 RECORD_TOOLS = [
     Tool(
         "find_record",
-        "Find entries in one of this agent's masters (e.g. a PO master or a vendor list) by exact field values. Returns the entries "
-        "with the master's field labels (grid fields as rows), or found=false. Read only.",
+        "Find entries in one of this agent's masters (e.g. a PO master or a vendor list; a form, a table or a connected system) by exact "
+        "field values. Returns the entries with the master's field labels (grid fields as rows), or found=false. Read only.",
         PARAMETERS,
         find_record,
         20,

@@ -122,7 +122,7 @@ def resolve_optional_records(definition: AgentDefinition) -> AgentDefinition:
     optional = [r for r in (definition.records or []) if r.optional]
     if not optional:
         return definition
-    present = [r for r in optional if r.form or r.form_id or r.table_id]
+    present = [r for r in optional if r.form or r.form_id or r.table_id or r.connector_id]
     missing = [r for r in optional if r not in present]
     data = definition.to_dict()
     lines = ["## Optional master forms in this run"]

@@ -1849,6 +1849,26 @@ class EzofisClient:
             logger.warning("ezofis_create_user_error", extra={"error_type": type(exc).__name__})
             return {"ok": False, "error_type": type(exc).__name__, "detail": str(exc)[:300]}
 
+    async def lookup_connector_records(
+        self, *, tenant_id: str, connector_id: str, entity: str, key_field: str, value: str, limit: int
+    ) -> dict[str, Any]:
+        """Standard records from a connected system (API record sources, ``POST /connector/{id}/records/lookup``). Read only.
+
+        The answer: ``{"entity", "found", "count", "records": [...]}`` with the standard field names, or ``{"error": ...}``.
+        """
+        if not self._live_enabled():
+            return {"error": "connected systems cannot be read in this environment"}
+        answer = await self._post_json(
+            f"/connector/{connector_id}/records/lookup",
+            tenant_id=tenant_id,
+            body={"entity": entity, "keyField": key_field, "value": value, "limit": limit},
+        )
+        if answer is None:
+            return {"error": "the connection was not found or could not be reached"}
+        if not isinstance(answer, dict):
+            return {"error": "the connection gave an answer that is not a record list"}
+        return answer
+
     async def _post_json(self, path: str, *, tenant_id: str, body: dict[str, Any]) -> Any:
         try:
             headers = await self._auth_headers(tenant_id)
