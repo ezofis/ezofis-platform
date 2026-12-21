@@ -17,7 +17,8 @@ const Avatar = ({
 }: Props) => {
   return (
     <Base
-      alt={imageLabel}
+      // Only for a picture: with initials Mantine copies alt into a title, which shows the browser's tooltip.
+      alt={image ? imageLabel : undefined}
       className={className}
       size={size}
       src={image}

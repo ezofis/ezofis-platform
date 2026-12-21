@@ -9,6 +9,7 @@ import {
 } from '@tanstack/react-table'
 import { useEffect, useMemo, useState } from 'react'
 import type { SearchState } from '@/components/base/data-table/types'
+import { DEFAULT_PAGE_SIZE } from '@/components/base/pagination/constants'
 
 export const settingsTableDefaultColumn = {
   enableColumnFilter: true,
@@ -69,7 +70,9 @@ export const settingsTableSearchModel = {
   getFilteredRowModel: getFilteredRowModel(),
 }
 
-export function useSettingsTablePagination(initialPageSize = 10) {
+export function useSettingsTablePagination(
+  initialPageSize = DEFAULT_PAGE_SIZE,
+) {
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
     pageSize: initialPageSize,

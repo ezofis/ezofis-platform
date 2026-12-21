@@ -18,6 +18,7 @@ import ConfirmDialog from '@/components/base/ConfirmDialog'
 import DataTable from '@/components/base/data-table/DataTable'
 import Icon from '@/components/base/icon/Icon'
 import InputSelect from '@/components/base/inputs/InputSelect'
+import { DEFAULT_PAGE_SIZE } from '@/components/base/pagination/constants'
 import Pagination from '@/components/base/pagination/Pagination'
 import { getFileIcon } from '@/pages/requests/components/request/components/sections/attachment/Attachments'
 import type {
@@ -543,7 +544,7 @@ export function DocumentsListView({
   )
 
   const currentPage = filePage?.page || 1
-  const pageSize = filePage?.pageSize || 50
+  const pageSize = filePage?.pageSize || DEFAULT_PAGE_SIZE
   const apiTotalCount = Number(filePage?.totalCount ?? 0)
   const isBusy = loading || loadingPage || refreshing
   const hasActiveQuery =

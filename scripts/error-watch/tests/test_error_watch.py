@@ -192,6 +192,15 @@ def test_match_rules_pick_the_code_and_fall_back_to_unclassified():
     assert ew.match_entry(entries, "agents", "NpgsqlException", "/api/forms/:id")["code"] == "UNCLASSIFIED"
 
 
+def test_full_database_from_the_api_is_db001_not_api002():
+    catalog, _, _ = cfg()
+    entries = catalog["entries"]
+    assert ew.match_entry(entries, "api", "DatabaseConnectionsFull", "/api/notifications")["code"] == "DB-001"
+    # Real query errors of the same exception types stay API-002.
+    assert ew.match_entry(entries, "api", "PostgresException", "/api/notifications")["code"] == "API-002"
+    assert ew.match_entry(entries, "api", "NpgsqlException", "/api/forms/:id")["code"] == "API-002"
+
+
 def test_validate_rejects_bad_match_rules():
     catalog, routing, targets = cfg()
     catalog["entries"][1]["match"] = [{"colour": "red"}, {"type": "("}]

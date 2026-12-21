@@ -175,8 +175,8 @@ export default function PromptAgentNodeSettings({
   const setForm = (form: FormSettings | undefined) => save({ form })
 
   return (
-    <div className='flex h-full flex-col'>
-      <div className='flex-1 space-y-4 overflow-y-auto p-4'>
+    <div className='flex flex-col gap-4'>
+      <>
         <SettingsSection
           icon='lucide:settings-2'
           isOpen={openSetup}
@@ -251,7 +251,11 @@ export default function PromptAgentNodeSettings({
             variant='premium'
             onToggle={() => setOpenPrompt((v) => !v)}
           >
-            <PromptAgentPromptCard step={step} workflowId={savedWorkflowId} />
+            <PromptAgentPromptCard
+              nodeId={String(currentNode?.id || '')}
+              step={step}
+              workflowId={savedWorkflowId}
+            />
           </SettingsSection>
         ) : null}
 
@@ -318,10 +322,12 @@ export default function PromptAgentNodeSettings({
           </SettingsSection>
         ) : null}
 
+        {/* Success / Failure above decide the next step, so the generic route rows are left out. */}
         <ConnectionsRouting
           node={currentNode as Parameters<typeof ConnectionsRouting>[0]['node']}
+          parts={{ dataIntegration: true, requestPage: true, routing: false }}
         />
-      </div>
+      </>
     </div>
   )
 }

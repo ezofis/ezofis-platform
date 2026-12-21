@@ -19,6 +19,7 @@ import cn from '@/utils/cn'
 import type { TenantJob } from './api'
 import { getSandboxJob, createSandbox as startCreateSandbox } from './api'
 import AppSetupPrompt from './AppSetupPrompt'
+import { useApSetupCheck } from './apSetupCheck'
 import { isSetupPostponed, setupModeOf } from './firstSetup'
 import PushAllDialog from './PushAllDialog'
 import PushToAppDialog from './PushToAppDialog'
@@ -871,9 +872,12 @@ const SandboxOverlays = () => {
   const dmsStarted = useDmsSetupStore((s) => s.isSetupStarted)
   const dmsDone = useDmsSetupStore((s) => s.isSetupCompleted)
   const dmsLaunchedFor = useRef('')
+  const apCheck = useApSetupCheck()
   useEffect(() => {
     if (setupMode !== 'required') return
     if (chosenSetup !== 'dms' || String(configuration) !== '0') return
+    // A DMS folder or AP workflow that already exists means there is nothing to set up.
+    if (!apCheck.checked || apCheck.configured) return
     if (dmsStarted || dmsDone || !status) return
     if (dmsLaunchedFor.current === status.tenantId) return
     dmsLaunchedFor.current = status.tenantId
@@ -886,6 +890,8 @@ const SandboxOverlays = () => {
     dmsStarted,
     dmsDone,
     status?.tenantId,
+    apCheck.checked,
+    apCheck.configured,
   ])
 
   // Onboarding picked "start in Sandbox": create (or open) the sandbox from the App, then start the chosen setup

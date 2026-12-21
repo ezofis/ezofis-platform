@@ -10,6 +10,7 @@ import useWorkflowStore from '../../stores/useWorkflowStore'
 import BuilderConfirm from './BuilderConfirm'
 import LoadingLine from './LoadingLine'
 import showNotConnected from './showNotConnected'
+import useStepAiOverride from './stepAiOverride'
 import useApplyAnswer from './useApplyAnswer'
 import useAssistantChat, { type ChatTurn } from './useAssistantChat'
 
@@ -67,8 +68,19 @@ export default function StepAiBox<TabId extends string>({
     if (box) box.scrollTo({ behavior: 'smooth', top: box.scrollHeight })
   }, [turns.length, lastDone])
 
+  const override = useStepAiOverride((s) =>
+    stepId ? s.handlers[stepId] : undefined,
+  )
+  const [overrideBusy, setOverrideBusy] = useState(false)
   const send = () => {
     if (!draft.trim()) return
+    if (override) {
+      // The step handles the request itself (e.g. the Prompt agent rewrites its prompt).
+      setOverrideBusy(true)
+      void override(draft.trim()).finally(() => setOverrideBusy(false))
+      setDraft('')
+      return
+    }
     chat.ask(draft.trim())
     setDraft('')
   }
@@ -181,7 +193,7 @@ export default function StepAiBox<TabId extends string>({
               ariaLabel={t`Send`}
               className='bg-wf-brand text-white hover:bg-wf-brand/90 disabled:bg-wf-brand/35 disabled:text-white'
               color='primary'
-              disabled={!draft.trim()}
+              disabled={!draft.trim() || overrideBusy}
               icon='lucide:arrow-up'
               size='sm'
               tooltip={t`Send`}
@@ -189,6 +201,11 @@ export default function StepAiBox<TabId extends string>({
               variant='solid'
             />
           </form>
+          {overrideBusy ? (
+            <LoadingLine
+              steps={[t`Reading the prompt...`, t`Writing the changes...`]}
+            />
+          ) : null}
         </div>
       )}
     </section>

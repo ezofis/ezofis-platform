@@ -94,7 +94,7 @@ export const SandboxBanner = () => {
               <div className='sbx-about-ft'>
                 <span>{t`Open it any time from your profile menu.`}</span>
                 <a
-                  href='https://help.ezofis.com/'
+                  href='https://docs.ezofis.com/'
                   rel='noopener noreferrer'
                   target='_blank'
                 >

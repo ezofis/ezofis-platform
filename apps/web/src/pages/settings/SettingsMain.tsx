@@ -121,6 +121,9 @@ const PLATFORM_SETTINGS_KEYS = [
   'monitoring',
 ]
 
+/** Cards kept in the code but not shown: these pages are reached from the sidebar (Agents, Tables). */
+const HIDDEN_SETTINGS_CARDS = ['agent-builder', 'tables']
+
 /** Its own section: where you test (Sandbox) and what you pay for (License & Subscription). */
 const SUBSCRIPTION_SETTINGS_KEYS = ['license', 'sandbox']
 
@@ -600,6 +603,9 @@ function SettingsLanding({
           isAdmin ||
           isAnyPermissionVisible(['api-playground'], sessionPermissions)
         )
+      // Hidden, not removed: Agents and Tables have their own sidebar entries now. The pages still open from their
+      // addresses (/agents/settings, /settings?page=tables); to show the cards again, drop this line.
+      if (HIDDEN_SETTINGS_CARDS.includes(item.key)) return false
       // Only where the Agents module is on and the person can see agents.
       if (item.key === 'agent-builder' && !showAgentBuilder) return false
       if (item.key === 'monitoring' && !showMonitoring) return false

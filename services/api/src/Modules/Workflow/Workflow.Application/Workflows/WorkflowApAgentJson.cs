@@ -9,6 +9,33 @@ namespace SaaSApp.Workflow.Application.Workflows;
 /// </summary>
 public static class WorkflowApAgentJson
 {
+    /// <summary>True when any block is an AP AGENT step (block type <c>AP_AGENT</c>, or <c>settings.apAgent</c>).</summary>
+    public static bool HasApAgentBlock(string? workflowJson)
+    {
+        if (string.IsNullOrWhiteSpace(workflowJson))
+            return false;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(workflowJson);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !TryGetArray(doc.RootElement, out var blocks, "Blocks", "blocks"))
+                return false;
+
+            foreach (var block in blocks.EnumerateArray())
+            {
+                if (block.ValueKind == JsonValueKind.Object && IsApAgentBlock(block))
+                    return true;
+            }
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// Returns the first non-empty <c>apAgent.connectorId</c> found on any block.
     /// </summary>

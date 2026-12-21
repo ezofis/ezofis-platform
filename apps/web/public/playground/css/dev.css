@@ -272,3 +272,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .chart .bar i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--err); border-radius: 0 0 0 0; }
 .chart-labels { display: flex; justify-content: space-around; gap: 4px; padding: 6px 16px 14px; font-size: 11px; color: var(--muted); }
 .chart-labels span { flex: 1; max-width: 44px; text-align: center; white-space: nowrap; overflow: visible; }
+
+/* The app's tooltip (dev-shell.js titleTooltips), in place of the browser's. */
+.dv-tip { position: fixed; z-index: 1000; max-width: 320px; padding: 4px 8px; border-radius: 4px; background: var(--text); color: #fff; font-size: 12px; line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; }
+.dv-tip::after { content: ""; position: absolute; left: var(--arrow, 50%); top: 100%; width: 0; height: 0; margin-left: -6px; border: 6px solid transparent; border-top-color: var(--text); }
+.dv-tip.below::after { top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: var(--text); }

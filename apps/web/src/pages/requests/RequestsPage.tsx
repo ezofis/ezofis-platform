@@ -14,6 +14,7 @@ import workflowsApiV6, {
   type WorkflowOptionItem,
 } from '@/api/v6/workflows'
 import Icon from '@/components/base/icon/Icon'
+import { DEFAULT_PAGE_SIZE } from '@/components/base/pagination/constants'
 import showToast from '@/components/base/toast/showToast'
 import PageEmptyState from '@/components/common/PageEmptyState'
 import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
@@ -466,7 +467,9 @@ const RequestsPage = () => {
   const navigate = useNavigate()
 
   const [page, setPage] = useState(storedState?.page ?? 1)
-  const [pageSize, setPageSize] = useState(storedState?.pageSize ?? 100)
+  const [pageSize, setPageSize] = useState(
+    storedState?.pageSize ?? DEFAULT_PAGE_SIZE,
+  )
   const [groupBy, setGroupBy] = useState<string[]>(storedState?.groupBy ?? [])
   const listTotalsRef = useRef<{
     closed: number | null

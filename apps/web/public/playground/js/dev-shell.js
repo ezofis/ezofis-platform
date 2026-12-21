@@ -359,4 +359,59 @@
         llmsUrl: llmsUrl,
         openApiUrl: openApiUrl
     };
+
+    /**
+     * The app's tooltip, not the browser's, for any element with a title (same as TitleTooltips in the app):
+     * the title is moved to data-app-title while the pointer rests on it and put back when it leaves.
+     */
+    (function titleTooltips() {
+        const HELD = 'data-app-title';
+        let current = null;
+        let tip = null;
+        let timer = 0;
+        function release() {
+            clearTimeout(timer);
+            if (current) {
+                const held = current.getAttribute(HELD);
+                if (held !== null && !current.hasAttribute('title')) current.setAttribute('title', held);
+                current.removeAttribute(HELD);
+            }
+            current = null;
+            if (tip) { tip.remove(); tip = null; }
+        }
+        function show(element, text) {
+            tip = document.createElement('div');
+            tip.className = 'dv-tip';
+            tip.setAttribute('role', 'tooltip');
+            tip.textContent = text;
+            document.body.appendChild(tip);
+            const r = element.getBoundingClientRect();
+            const t = tip.getBoundingClientRect();
+            const left = Math.min(Math.max(8, r.left + r.width / 2 - t.width / 2), window.innerWidth - t.width - 8);
+            const above = r.top - t.height - 8;
+            tip.classList.toggle('below', above < 8);
+            tip.style.left = left + 'px';
+            tip.style.top = (above < 8 ? r.bottom + 8 : above) + 'px';
+            tip.style.setProperty('--arrow', (r.left + r.width / 2 - left) + 'px');
+        }
+        document.addEventListener('pointerover', (event) => {
+            if (event.pointerType === 'touch') return;
+            const element = event.target instanceof Element ? event.target.closest('[title], [' + HELD + ']') : null;
+            if (element === current) return;
+            release();
+            if (!element || element.tagName === 'IFRAME') return;
+            const text = (element.getAttribute('title') || '').trim();
+            if (!text) return;
+            element.setAttribute(HELD, element.getAttribute('title'));
+            element.removeAttribute('title');
+            current = element;
+            timer = setTimeout(() => { if (current === element && element.isConnected) show(element, text); }, 300);
+        }, true);
+        document.addEventListener('pointerout', (event) => {
+            if (current && !(event.relatedTarget instanceof Node && current.contains(event.relatedTarget))) release();
+        }, true);
+        ['pointerdown', 'keydown'].forEach((type) => document.addEventListener(type, release, true));
+        window.addEventListener('scroll', release, true);
+        window.addEventListener('blur', release);
+    })();
 })();

@@ -88,7 +88,7 @@ const Topbar = () => {
                 variant='ghost'
                 onClick={() =>
                   globalThis.open(
-                    'https://help.ezofis.com/',
+                    'https://docs.ezofis.com/',
                     '_blank',
                     'noopener',
                   )

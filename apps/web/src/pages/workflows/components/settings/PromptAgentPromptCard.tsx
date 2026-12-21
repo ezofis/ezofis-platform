@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   getPromptAgentPrompt,
   improvePromptAgentPrompt,
@@ -9,10 +9,9 @@ import {
   savePromptAgentPrompt,
 } from '@/api/v6/promptAgentPrompts'
 import Button from '@/components/base/button/Button'
-import InputText from '@/components/base/inputs/InputText'
 import showToast from '@/components/base/toast/showToast'
-import AiBrandIcon from '@/components/common/AiBrandIcon'
 import { estimateTokens } from '../../utils/agentDraftModel'
+import useStepAiOverride from '../ask-ai/stepAiOverride'
 import PanelCard from '../panel-shell/PanelCard'
 import StepTag from '../panel-shell/StepTag'
 import AgentLongText from './common/AgentLongText'
@@ -32,9 +31,12 @@ const messageOf = (error: unknown, fallback: string) =>
  * by EZOFIS AI; it is stored in the prompt table only when Save prompt is used.
  */
 export default function PromptAgentPromptCard({
+  nodeId,
   step,
   workflowId,
 }: {
+  /** The step's node id: the panel's EZOFIS AI box rewrites this prompt. */
+  nodeId: string
   step: PromptAgentStep
   /** The saved workflow's id; null while the workflow is new. */
   workflowId: string | null
@@ -59,8 +61,6 @@ export default function PromptAgentPromptCard({
   const [editing, setEditing] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [reading, setReading] = useState(false)
-  const [ask, setAsk] = useState('')
-  const [asking, setAsking] = useState(false)
   const [proposal, setProposal] = useState<string | null>(null)
 
   const savePrompt = async () => {
@@ -110,22 +110,35 @@ export default function PromptAgentPromptCard({
     }
   }
 
-  const askAi = async () => {
-    if (!workflowId || !ask.trim()) return
-    setAsking(true)
-    try {
-      setProposal(
-        await improvePromptAgentPrompt(workflowId, step, draft, ask.trim()),
-      )
-    } catch (error) {
-      showToast({
-        message: messageOf(error, t`EZOFIS AI could not change the prompt.`),
-        variant: 'error',
-      })
-    } finally {
-      setAsking(false)
-    }
-  }
+  // The panel's "Ask AI to change this step" box rewrites the prompt; the change shows below as a diff.
+  const draftRef = useRef(draft)
+  draftRef.current = draft
+  const askAi = useCallback(
+    async (request: string) => {
+      if (!workflowId) return
+      try {
+        setProposal(
+          await improvePromptAgentPrompt(
+            workflowId,
+            step,
+            draftRef.current,
+            request,
+          ),
+        )
+      } catch (error) {
+        showToast({
+          message: messageOf(error, t`EZOFIS AI could not change the prompt.`),
+          variant: 'error',
+        })
+      }
+    },
+    [step, t, workflowId],
+  )
+  const setOverride = useStepAiOverride((s) => s.set)
+  useEffect(() => {
+    setOverride(nodeId, askAi)
+    return () => setOverride(nodeId)
+  }, [askAi, nodeId, setOverride])
 
   if (!workflowId) {
     return (
@@ -199,7 +212,7 @@ export default function PromptAgentPromptCard({
               <span className='font-sans text-wf-muted'>
                 {promptQuery.isLoading
                   ? t`Loading...`
-                  : t`No prompt yet. Click Edit to write or paste one, upload a file, or ask EZOFIS AI below.`}
+                  : t`No prompt yet. Click Edit to write or paste one, upload a file, or ask EZOFIS AI above.`}
               </span>
             )}
           </div>
@@ -235,37 +248,10 @@ export default function PromptAgentPromptCard({
           </div>
         )}
 
-        <div className='flex flex-col gap-2 rounded-[10px] border border-wf-brand/30 bg-wf-brand-tint p-2.5'>
-          <div className='flex items-center gap-1.5 text-12 font-semibold text-wf-brand-deep'>
-            <AiBrandIcon className='size-3.5' />
-            {t`Ask EZOFIS AI to change the prompt`}
-          </div>
-          <div className='flex items-center gap-2'>
-            <div className='min-w-0 flex-1'>
-              <InputText
-                aria-label={t`What should EZOFIS AI change?`}
-                disabled={asking}
-                placeholder={t`e.g. "Treat delivery notes as BOL"`}
-                value={ask}
-                onChange={setAsk}
-                onKeyDown={(e: { key: string }) => {
-                  if (e.key === 'Enter') void askAi()
-                }}
-              />
-            </div>
-            <Button
-              disabled={!ask.trim() || asking}
-              label={asking ? t`Working...` : t`Ask`}
-              size='sm'
-              onClick={() => void askAi()}
-            />
-          </div>
-        </div>
-
         {proposal !== null ? (
           <div className='flex flex-col gap-2' data-testid='prompt-agent-diff'>
             <span className='text-12 font-semibold text-wf-label'>
-              {t`Suggested changes`}
+              {t`EZOFIS AI suggests these changes`}
             </span>
             <AgentTextDiff after={proposal} before={draft} />
             <div className='flex gap-2'>
@@ -275,7 +261,6 @@ export default function PromptAgentPromptCard({
                 onClick={() => {
                   setDraft(proposal)
                   setProposal(null)
-                  setAsk('')
                 }}
               />
               <Button

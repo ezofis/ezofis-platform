@@ -4,6 +4,7 @@ import { useState } from 'react'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import { AnimateFadeIn } from '@/components/common/animations'
+import { useApSetupCheck } from '@/features/sandbox/apSetupCheck'
 import { isSetupPostponed } from '@/features/sandbox/firstSetup'
 import {
   startFirstSetup,
@@ -29,6 +30,8 @@ const SetupCallout = () => {
   const navigate = useNavigate()
   const isSetupStarted = setupStore((state) => state.isSetupStarted)
   const offer = useApSetupOffer()
+  // Not when AP or a DMS folder already exists here (the setup stays in the menus).
+  const apCheck = useApSetupCheck()
   const configuration = authUserStore((s) => s.session?.configuration)
   const tenantId = authUserStore((s) => s.session?.tenantId)
   const userId = authUserStore((s) => s.session?.id)
@@ -45,7 +48,13 @@ const SetupCallout = () => {
     setHiddenFor((h) => [...h, key])
   }
 
-  if (!offer || !isSetupPostponed(configuration) || isSetupStarted || hidden)
+  if (
+    !offer ||
+    !isSetupPostponed(configuration) ||
+    isSetupStarted ||
+    hidden ||
+    apCheck.configured
+  )
     return null
 
   return (

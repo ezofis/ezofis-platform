@@ -92,7 +92,7 @@ export default function FolderRetention({
     onPageChange,
     onPageSizeChange,
     onPaginationChange,
-  } = useSettingsTablePagination(10)
+  } = useSettingsTablePagination()
 
   /** Drag-and-drop within the shown page: put that page back into the full run order and save it. */
   const saveOrder = (pageRows: RetentionPolicy[]) => {

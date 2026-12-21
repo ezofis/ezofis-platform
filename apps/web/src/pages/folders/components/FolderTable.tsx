@@ -20,6 +20,7 @@ import Icon from '@/components/base/icon/Icon'
 import Menu from '@/components/base/menu/Menu'
 import MenuDivider from '@/components/base/menu/MenuDivider'
 import MenuItem from '@/components/base/menu/MenuItem'
+import { DEFAULT_PAGE_SIZE } from '@/components/base/pagination/constants'
 import Pagination from '@/components/base/pagination/Pagination'
 import { getFileIcon } from '@/pages/requests/components/request/components/sections/attachment/Attachments'
 import cn from '@/utils/cn'
@@ -720,7 +721,7 @@ export default function FolderTableDataTableSplit({
   const [loadingArchived, setLoadingArchived] = useState<boolean>(false)
 
   const fetchArchivedFileList = useCallback(
-    async (targetPage = 1, targetPageSize = 50) => {
+    async (targetPage = 1, targetPageSize = DEFAULT_PAGE_SIZE) => {
       if (!repositoryId) return
       // Only fetch when the left-tree selection is a scoped browse folder.
       // Intermediate / repository nodes must not call /items.
@@ -818,7 +819,10 @@ export default function FolderTableDataTableSplit({
   const handleFilePageChange = useCallback(
     (page: number, cursor?: string | null) => {
       if (showingArchivedList || fileCategory === 'archived') {
-        void fetchArchivedFileList(page, activeDisplayFilePage?.pageSize || 50)
+        void fetchArchivedFileList(
+          page,
+          activeDisplayFilePage?.pageSize || DEFAULT_PAGE_SIZE,
+        )
       } else {
         onPageChange?.(page, cursor)
       }
@@ -852,7 +856,7 @@ export default function FolderTableDataTableSplit({
     if (showingArchivedList || fileCategory === 'archived') {
       void fetchArchivedFileList(
         activeDisplayFilePage?.page || 1,
-        activeDisplayFilePage?.pageSize || 50,
+        activeDisplayFilePage?.pageSize || DEFAULT_PAGE_SIZE,
       )
     }
     onReload?.()
@@ -1596,7 +1600,7 @@ function FileDataTableSection({
   })
 
   const currentPage = filePage?.page || 1
-  const pageSize = filePage?.pageSize || 50
+  const pageSize = filePage?.pageSize || DEFAULT_PAGE_SIZE
   const apiTotalCount = Number(filePage?.totalCount ?? 0)
   const isStagedCategory = fileCategory === 'staged'
   const totalCount = isStagedCategory

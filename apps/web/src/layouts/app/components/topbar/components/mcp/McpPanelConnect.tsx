@@ -175,23 +175,6 @@ export default function McpPanelConnect({
               text={mcpToolSnippet(tool.id, url, useKey)}
               iconOnly
             />
-            <div className='flex items-center gap-2 rounded-md border border-gray-3 bg-gray-1 py-1 pr-1 pl-3 font-mono text-12'>
-              <span className='flex min-w-0 flex-1 items-baseline gap-2'>
-                <span className='font-sans text-11 text-gray-10'>{t`Server`}</span>
-                <span className='min-w-0 flex-1 truncate'>{url}</span>
-              </span>
-              <IconButton
-                ariaLabel={t`Copy`}
-                color='gray'
-                icon='lucide:copy'
-                size='sm'
-                tooltip={t`Copy`}
-                variant='ghost'
-                onClick={() =>
-                  void copyText(url, t`Copied.`, t`Copy did not work.`)
-                }
-              />
-            </div>
           </div>
         )}
       </Step>
@@ -336,11 +319,14 @@ function PopupKey({
           </div>
         </div>
       ) : (
-        <div className='flex flex-wrap items-center gap-2'>
+        <div className='flex flex-wrap items-center justify-between gap-2'>
           <InputSegmentedControl
-            className='min-w-0 flex-1'
             options={scopes}
             value={scope}
+            className={cn(
+              'max-w-full shrink-0',
+              scopes.length > 1 ? 'w-[240px]' : 'w-[120px]',
+            )}
             onChange={(o) =>
               setScope(scopes.find((s) => s.id === o.id) ?? scopes[0])
             }
@@ -349,7 +335,7 @@ function PopupKey({
             icon='lucide:key-round'
             label={t`Create key`}
             loading={busy}
-            size='sm'
+            size='lg'
             onClick={() => void create()}
           />
         </div>

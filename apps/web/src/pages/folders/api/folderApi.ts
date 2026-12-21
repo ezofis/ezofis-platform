@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_SIZE } from '@/components/base/pagination/constants'
 import type { BreadcrumbItem } from '../components/Breadcrumbs'
 import type {
   AiSummaryData,
@@ -306,7 +307,7 @@ const isBrowseLeafNode = (
 const nodePrefix = 'repo-node:'
 const defaultPage = 1
 const defaultGroupPageSize = 100
-const defaultItemPageSize = 50
+const defaultItemPageSize = DEFAULT_PAGE_SIZE
 
 const throwIfCanceled = (result: { canceled?: boolean }) => {
   if (!result.canceled) return

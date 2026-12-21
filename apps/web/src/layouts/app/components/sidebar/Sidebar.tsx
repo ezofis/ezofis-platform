@@ -19,8 +19,10 @@ const Sidebar = () => {
   // EZOFIS platform staff only: the API decides, so a customer's admin never sees this entry.
   const { isStaff } = useStaffAccess()
   const licensePending = useLicensePending()
-  // Hidden until the server reports features.agents_module for this account.
-  const { visible: showAgents } = useAgentsModule()
+  // Hidden until the server reports features.agents_module for this account, and the person may see agents
+  // (the same rule the Settings › Agent Builder card used); the role permission is checked below.
+  const agentsModule = useAgentsModule()
+  const showAgents = agentsModule.visible && agentsModule.can('view')
 
   const menus: Menus = [
     {
@@ -38,11 +40,19 @@ const Sidebar = () => {
           route: '/requests',
         },
         ...(showAgents
-          ? [{ icon: 'lucide:bot', label: t`Agents`, route: '/agents' }]
+          ? [
+              {
+                icon: 'lucide:bot',
+                label: t`Agents`,
+                permissionKey: 'agent-builder',
+                route: '/agents',
+              },
+            ]
           : []),
         {
           icon: 'lucide:table-2',
           label: t`Tables`,
+          permissionKey: 'table-configuration',
           route: '/tables',
         },
         {
