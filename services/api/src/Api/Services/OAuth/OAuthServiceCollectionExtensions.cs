@@ -15,6 +15,7 @@ public static class OAuthServiceCollectionExtensions
             ?? configuration.GetConnectionString("DefaultConnection")
             ?? throw new InvalidOperationException("Catalog connection string is not configured.")));
         services.AddScoped<IOAuthPeople, OAuthPeople>();
+        services.AddScoped<IOAuthEnvironments, OAuthEnvironments>();
         services.AddScoped(sp => new OAuthService(
             sp.GetRequiredService<IOAuthStore>(),
             sp.GetRequiredService<IOAuthPeople>(),

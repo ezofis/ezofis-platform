@@ -90,6 +90,104 @@ describe('OAuth consent', () => {
     })
   })
 
+  const paired = {
+    ...details,
+    default_tenant_id: 'sb',
+    environment: 'live',
+    environments: [
+      {
+        blocked: null,
+        environment: 'live',
+        organization: 'Example Org',
+        scopes: ['mcp-read'],
+        tenant_id: 'app',
+        toolsets: ['account'],
+      },
+      {
+        blocked: null,
+        environment: 'sandbox',
+        organization: 'Example Org - SB',
+        scopes: ['mcp-read', 'mcp'],
+        tenant_id: 'sb',
+        toolsets: ['account', 'documents'],
+      },
+    ],
+  }
+
+  const approveWith = async () => {
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByTestId('oauth-approve'))
+  }
+
+  it('offers the App or the Sandbox, starting with the Sandbox', async () => {
+    post.mockImplementation((url: string) =>
+      Promise.resolve({
+        data: url.endsWith('details')
+          ? paired
+          : { redirect_url: 'http://127.0.0.1:5173/cb?code=x' },
+      }),
+    )
+    const redirect = show()
+    await screen.findByTestId('oauth-approve')
+
+    const text = screen.getByTestId('oauth-consent').textContent
+    expect(text).toContain('Example Org - SB (Sandbox)')
+    expect(text).toContain('account, documents')
+    expect(screen.queryByTestId('oauth-live-warning')).toBeNull()
+
+    fireEvent.click(screen.getByText('Read and write'))
+    await approveWith()
+    await waitFor(() => expect(redirect).toHaveBeenCalled())
+    expect(post.mock.calls[1]![1]).toMatchObject({
+      granted_scope: 'mcp',
+      tenant_id: 'sb',
+    })
+  })
+
+  it('warns when the App (Live) is chosen and connects that one', async () => {
+    post.mockImplementation((url: string) =>
+      Promise.resolve({
+        data: url.endsWith('details')
+          ? paired
+          : { redirect_url: 'http://127.0.0.1:5173/cb?code=x' },
+      }),
+    )
+    const redirect = show()
+    await screen.findByTestId('oauth-approve')
+
+    fireEvent.click(screen.getByText('App (Live)'))
+    expect(screen.getByTestId('oauth-consent').textContent).toContain(
+      'Example Org (Live)',
+    )
+    expect(screen.getByTestId('oauth-live-warning')).toBeTruthy()
+    // The App allows read only here.
+    expect(screen.queryByText('Read and write')).toBeNull()
+
+    await approveWith()
+    await waitFor(() => expect(redirect).toHaveBeenCalled())
+    expect(post.mock.calls[1]![1]).toMatchObject({
+      granted_scope: 'mcp-read',
+      tenant_id: 'app',
+    })
+  })
+
+  it('shows no choice and sends no organization without a pair', async () => {
+    post.mockImplementation((url: string) =>
+      Promise.resolve({
+        data: url.endsWith('details')
+          ? details
+          : { redirect_url: 'http://127.0.0.1:5173/cb?code=x' },
+      }),
+    )
+    const redirect = show()
+    await screen.findByTestId('oauth-approve')
+    expect(screen.queryByText('App (Live)')).toBeNull()
+
+    await approveWith()
+    await waitFor(() => expect(redirect).toHaveBeenCalled())
+    expect(post.mock.calls[1]![1].tenant_id).toBeUndefined()
+  })
+
   it('shows a refused request without any way to approve', async () => {
     post.mockRejectedValue({
       response: { data: { error_description: 'Not registered.' } },
