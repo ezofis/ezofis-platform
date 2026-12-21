@@ -1,8 +1,9 @@
 """``find_record``: read entries of the tenant's own masters (a PO master, a vendor list, a goods-receipt list...).
 
-A master is a form, or a table of Settings > Tables when the workflow step chose one (``table_id``), or a connected system (QuickBooks, ...)
+A master is a form, or a table of Settings > Tables when the workflow step chose one (``table_id``), or one of the agent's own tables
+(``lookup_table``, its Tables list), or a connected system (QuickBooks, ...)
 when the agent has a connected-system tool for it (``connector_id``, see ``agent_builder/connected.py``). The answer has the same shape for
-all three, so an agent's instructions and checks do not depend on where the master is kept.
+all of them, so an agent's instructions and checks do not depend on where the master is kept.
 
 Generic and read only. The agent's definition lists the forms it may read under ``records`` (a name the model uses, the form, optional
 ``key_fields`` to search on and ``fields`` to return); the model can name only those, never a form or a table of its own. A search is an
@@ -101,6 +102,44 @@ async def _table_records(ctx: ToolContext, src: Any, match: dict[str, Any], limi
     return [_row_view(columns, row_id, data) for row_id, data in rows[:limit]], len(rows) > limit
 
 
+def _same(value: Any) -> str:
+    """A cell as a match compares it: trimmed, case ignored (punctuation kept: M-1042 is not M1042)."""
+    return "" if value is None else str(value).strip().casefold()
+
+
+async def _agent_table_records(ctx: ToolContext, src: Any, match: dict[str, Any], limit: int) -> tuple[list[dict[str, Any]], bool]:
+    """Matching rows of one of the agent's own tables, at the revision this run uses for it, and whether there are more.
+
+    Each row is ``{column: value}`` with a ``record_id`` made of its key columns. Matching is exact (trimmed, case ignored), as for a form."""
+    name, table = src.name, src.lookup_table
+    pin = (ctx.tables or {}).get(table)
+    listed = await ctx.repo.list_lookup_rows(ctx.agent_id, table, revision=pin)
+    if listed is None:
+        raise ToolError(f"source {name!r}: the agent's table {table!r} does not exist or has no data yet")
+    rows = [r for r in listed["rows"] if isinstance(r, dict)]
+    columns = list(dict.fromkeys(k for r in rows[:50] for k in r))
+    by_name = {norm(c): c for c in columns}
+    key_columns = list(listed.get("key_columns") or [])
+    key_fields = {norm(k) for k in src.key_fields}
+    pairs = []
+    for field_name, value in match.items():
+        column = by_name.get(norm(field_name))
+        if column is None:
+            raise ToolError(f"source {name!r} has no field {field_name!r}; its fields are: {columns[:40]}")
+        if key_fields and norm(column) not in key_fields:
+            raise _search_refusal(name, src.key_fields)
+        pairs.append((column, _same(value)))
+    found = [r for r in rows if all(_same(r.get(c)) == v for c, v in pairs)]
+    allowed = {norm(f) for f in src.fields}
+
+    def view(row: dict[str, Any]) -> dict[str, Any]:
+        out: dict[str, Any] = {"record_id": " | ".join(str(row.get(k, "")).strip() for k in key_columns) or None}
+        out.update({k: v for k, v in row.items() if v not in (None, "") and (not allowed or norm(k) in allowed)})
+        return out
+
+    return [view(r) for r in found[:limit]], len(found) > limit
+
+
 async def _connection_records(ctx: ToolContext, src: Any, match: dict[str, Any], limit: int) -> tuple[list[dict[str, Any]], bool]:
     """Matching records of a master read live from a connected system, with the standard field names, and whether there are more.
 
@@ -169,7 +208,8 @@ async def find_record(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         if isinstance(value, (dict, list, bool)) or value is None or str(value).strip() == "":
             raise ToolError(f"match[{field_name!r}] must be a single text or number value")
 
-    read = _connection_records if src.connector_id else _table_records if src.table_id else _form_records
+    read = (_connection_records if src.connector_id else _table_records if src.table_id
+            else _agent_table_records if src.lookup_table else _form_records)
     records, more = await read(ctx, src, match, limit)
     result: dict[str, Any] = {"source": name, "found": bool(records), "count": len(records), "more": more, "records": records}
     while records and len(json.dumps(result, ensure_ascii=False, default=str)) > MAX_RESULT_CHARS:

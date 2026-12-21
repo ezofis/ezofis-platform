@@ -182,6 +182,10 @@ class RecordSource(_Strict):
     ``table_id``: a table of Settings > Tables read in place of a form. Normally set for one run by the workflow step
     (``record_sources: {"po_master": "table:<id>"}``); ``find_record`` then answers in the same shape as for a form.
 
+    ``lookup_table``: one of this agent's own tables (its Tables list, read by ``lookup`` too) read in place of a form, at the revision the
+    run uses for it. Set for one run by the workflow step (``record_sources: {"matter_master": "agent:<table name>"}``). The table travels
+    with the agent, so a released copy keeps it.
+
     ``connector_id`` + ``entity``: read from a connected system (QuickBooks, ...) through the API's record sources. Set for one run by
     a connected-system tool of the agent (``connector_tools``, see ``connected.resolve_connector_tools``), never stored by hand.
     """
@@ -191,6 +195,7 @@ class RecordSource(_Strict):
     form: Optional[str] = None
     form_id: Optional[str] = None
     table_id: Optional[str] = None
+    lookup_table: Optional[str] = None
     connector_id: Optional[str] = None
     entity: Optional[str] = None
     key_fields: list[str] = Field(default_factory=list)
@@ -213,11 +218,12 @@ class RecordSource(_Strict):
         self.form = (self.form or "").strip() or None
         self.form_id = (self.form_id or "").strip() or None
         self.table_id = (self.table_id or "").strip() or None
+        self.lookup_table = (self.lookup_table or "").strip() or None
         self.connector_id = (self.connector_id or "").strip() or None
         self.entity = (self.entity or "").strip() or None
         if bool(self.connector_id) != bool(self.entity):
             raise ValueError("a master read from a connected system needs both 'connector_id' and 'entity'")
-        if self.connector_id and (self.form or self.form_id or self.table_id):
+        if self.connector_id and (self.form or self.form_id or self.table_id or self.lookup_table):
             raise ValueError("a master read from a connected system has no form or table")
         if self.optional is False:
             self.optional = None
@@ -226,7 +232,9 @@ class RecordSource(_Strict):
             raise ValueError("'instructions' are for a master with 'optional: true'; put the others in the agent's instructions")
         if self.table_id and (self.form or self.form_id):
             raise ValueError("give either a master form ('form' or 'form_id') or a table ('table_id'), not both")
-        if not self.form and not self.form_id and not self.table_id and not self.connector_id and not self.optional:
+        if self.lookup_table and (self.form or self.form_id or self.table_id):
+            raise ValueError("give one place to read the master from: a form, a table ('table_id') or one of the agent's tables ('lookup_table')")
+        if not self.form and not self.form_id and not self.table_id and not self.lookup_table and not self.connector_id and not self.optional:
             raise ValueError("give the master form as 'form' (its name) or 'form_id' (or mark it 'optional: true' to let each workflow choose it)")
         return self
 

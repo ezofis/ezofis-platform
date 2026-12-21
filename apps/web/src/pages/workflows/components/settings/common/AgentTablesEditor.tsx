@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   type ReactNode,
   useCallback,
@@ -15,6 +15,7 @@ import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import { DATA_TABLES_KEY } from '@/pages/settings/components/tables/tableHelpers'
 import cn from '@/utils/cn'
+import { agentOwnTablesQuery } from '../../../utils/agentMasters'
 import { type LoadStatus, StatusNote } from './AgentReadOnlySections'
 import { AgentEmpty } from './AgentStates'
 import AgentTableEditor from './AgentTableEditor'
@@ -100,6 +101,7 @@ export default function AgentTablesEditor({
 
   // Only the newest load may set the state (an identical request cancels the one before it).
   const newest = useRef(0)
+  const queryClient = useQueryClient()
   const load = useCallback(async () => {
     const mine = ++newest.current
     try {
@@ -107,10 +109,14 @@ export default function AgentTablesEditor({
       if (mine !== newest.current) return
       setOverview(next)
       setFailed(false)
+      // A master's "Read from" lists these tables too.
+      void queryClient.invalidateQueries({
+        queryKey: agentOwnTablesQuery(slug).queryKey,
+      })
     } catch {
       if (mine === newest.current) setFailed(true)
     }
-  }, [slug])
+  }, [queryClient, slug])
   useEffect(() => {
     if (isOpen && !overview && status === 'ready') void load()
   }, [isOpen, overview, load, status])

@@ -25,6 +25,17 @@ vi.mock('@/api/v6/agentRecords', () => ({
     },
   ]),
 }))
+vi.mock('@/api/v6/agentData', () => ({
+  agentDataApi: {
+    overview: vi.fn().mockResolvedValue({
+      tables: [
+        { name: 'table-4-matters', rows: 3 },
+        { missing: true, name: 'not-filled-yet', rows: 0 },
+        { name: 'empty', rows: 0 },
+      ],
+    }),
+  },
+}))
 vi.mock('@/api/form/queries', () => ({
   getMasterFormsQueryOptions: () => ({
     queryKey: ['master-forms'],
@@ -86,6 +97,7 @@ const show = async (recordSources?: Record<string, string>) => {
     />,
   )
   await screen.findByText(/PO table \|/)
+  await screen.findByText(/table-4-matters \|/)
   return () => agent
 }
 
@@ -123,15 +135,35 @@ describe('masters of an agent step, as rows of the Tables list', () => {
     expect(screen.queryByText('Master data')).toBeNull()
   })
 
-  it('offers tables only: no SLA tables and no master forms', async () => {
+  it("offers the agent's own tables first, then Settings tables: no SLA tables, no empty ones, no master forms", async () => {
     await show()
-    expect(offered()).toEqual(['PO table | Table · 12 rows · Manual'])
+    expect(offered()).toEqual([
+      "table-4-matters | This agent's table · 3 rows",
+      'PO table | Table · 12 rows · Manual',
+    ])
+  })
+
+  it("saves one of the agent's own tables as agent:<name>, and says when it is gone", async () => {
+    const agent = await show()
+    fireEvent.click(screen.getByText(/table-4-matters \|/))
+    expect(agent().recordSources).toEqual({
+      po_master: 'agent:table-4-matters',
+    })
+    cleanup()
+    await show({ po_master: 'agent:table-4-matters' })
+    expect(screen.getByTestId('value').textContent).toBe('table-4-matters')
+    cleanup()
+    await show({ po_master: 'agent:deleted-table' })
+    expect(screen.getByTestId('value').textContent).toBe(
+      'This table is no longer in this agent',
+    )
   })
 
   it('keeps a master form the step already uses, by name', async () => {
     await show({ po_master: FORM.toUpperCase() })
     await screen.findByText(/Old PO form \|/)
     expect(offered()).toEqual([
+      "table-4-matters | This agent's table · 3 rows",
       'PO table | Table · 12 rows · Manual',
       'Old PO form | Master form',
     ])

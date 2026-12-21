@@ -1,3 +1,4 @@
+import { agentDataApi } from '@/api/v6/agentData'
 import { fetchAgentMasters } from '@/api/v6/agentRecords'
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -6,6 +7,26 @@ const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const TABLE_PREFIX = 'table:'
 
 export const tableSource = (tableId: string) => `${TABLE_PREFIX}${tableId}`
+
+/** One of the agent's own tables (its Tables list), by name: the agents service reads it at the revision the run uses. */
+const AGENT_TABLE_PREFIX = 'agent:'
+
+export const agentTableSource = (name: string) => `${AGENT_TABLE_PREFIX}${name}`
+
+/** The name of the agent's own table a saved master reads, or null. */
+export const sourceAgentTable = (source: unknown): null | string => {
+  const text = String(source ?? '').trim()
+  return text.toLowerCase().startsWith(AGENT_TABLE_PREFIX)
+    ? text.slice(AGENT_TABLE_PREFIX.length)
+    : null
+}
+
+/** The agent's own tables (Tables list), for a master's "Read from"; refreshed when the Tables card adds or saves one. */
+export const agentOwnTablesQuery = (slug: string) => ({
+  enabled: !!slug,
+  queryKey: ['agent-builder', 'own-tables', slug],
+  queryFn: async () => (await agentDataApi.overview(slug)).tables,
+})
 
 /** The table id of a saved master, or null when it names a master form. */
 export const sourceTableId = (source: unknown): null | string => {

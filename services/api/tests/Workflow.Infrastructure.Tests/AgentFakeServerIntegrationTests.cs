@@ -233,6 +233,14 @@ public sealed class AgentFakeServerIntegrationTests
         });
         Assert.Equal(form, JsonNode.Parse(handler.Body!)!["overrides"]?["record_sources"]?["po_master"]?.GetValue<string>());
 
+        // One of the agent's own tables goes through unchanged: the agents service reads it.
+        await client.StartAsync(new AgentRunRequest
+        {
+            AgentSlug = "a", Inputs = JsonSerializer.SerializeToElement(new { }),
+            RecordSources = new Dictionary<string, string> { ["matter_master"] = "agent:table-4-matters" },
+        });
+        Assert.Equal("agent:table-4-matters", JsonNode.Parse(handler.Body!)!["overrides"]?["record_sources"]?["matter_master"]?.GetValue<string>());
+
         await client.StartAsync(new AgentRunRequest { AgentSlug = "a", Inputs = JsonSerializer.SerializeToElement(new { }) });
         Assert.Null(JsonNode.Parse(handler.Body!)!["overrides"]?["record_sources"]);
     }

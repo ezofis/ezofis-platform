@@ -2,7 +2,8 @@
 
 ``{"node_note": "<=1000 chars appended to the instructions", "validator_severity": {"<id>": "error|warn"}, "ocr": "auto|off",
 "record_sources": {"<source name>": "<form id>" or "table:<table id>"}}``.
-``record_sources`` points one of the definition's master forms (``records``) at another form of the tenant, or at a table of Settings > Tables, for this run, so each
+``record_sources`` points one of the definition's master forms (``records``) at another form of the tenant, at a table of Settings > Tables, or
+(``agent:<table name>``) at one of the agent's own tables, for this run, so each
 workflow node can use its own master (a PO master per workflow) with the same agent version. Only names the definition declares.
 ``ocr`` decides whether images and scanned PDF pages are read through the OCR service (default ``auto``). A severity may TIGHTEN a
 validator (warn -> error); loosening one that is ``error`` in the definition is refused unless the definition sets
@@ -11,6 +12,7 @@ validator (warn -> error); loosening one that is ``error`` in the definition is 
 """
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Any, Optional
 
@@ -19,6 +21,9 @@ from app.agent_builder.docprep.ocr import OCR_MODES
 
 NOTE_MAX = 1000
 TABLE_PREFIX = "table:"  # the same reference workflows save for an SLA table (SlaDataTable in the API)
+AGENT_TABLE_PREFIX = "agent:"  # one of the agent's own tables (its Tables list), by name
+AGENT_TABLE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")  # the names the web gives a new table (tableNameFrom)
+SOURCE_HINT = "a form id, table:<table id> or agent:<table name>"
 
 
 def validate_overrides(definition: AgentDefinition, overrides: Optional[dict[str, Any]]) -> dict[str, Any]:
@@ -66,9 +71,9 @@ def validate_overrides(definition: AgentDefinition, overrides: Optional[dict[str
 
 
 def _record_sources(definition: AgentDefinition, sources: Any) -> dict[str, str]:
-    """Source name -> form id or ``table:<table id>`` (canonical), for names the definition declares in ``records``."""
+    """Source name -> form id, ``table:<table id>`` or ``agent:<table name>`` (canonical), for names the definition declares in ``records``."""
     if not isinstance(sources, dict):
-        raise ValueError("overrides.record_sources must be an object of master name -> form id or table:<table id>")
+        raise ValueError(f"overrides.record_sources must be an object of master name -> {SOURCE_HINT}")
     known = {r.name for r in (definition.records or [])}
     out: dict[str, str] = {}
     for name, source_id in sources.items():
@@ -77,12 +82,17 @@ def _record_sources(definition: AgentDefinition, sources: Any) -> dict[str, str]
         try:
             out[name] = _source_ref(str(source_id))
         except ValueError:
-            raise ValueError(f"overrides.record_sources.{name} must be a form id or table:<table id>") from None
+            raise ValueError(f"overrides.record_sources.{name} must be {SOURCE_HINT}") from None
     return out
 
 
 def _source_ref(value: str) -> str:
     text = value.strip()
+    if text.lower().startswith(AGENT_TABLE_PREFIX):
+        name = text[len(AGENT_TABLE_PREFIX):].strip()
+        if not AGENT_TABLE_NAME_RE.match(name):
+            raise ValueError("not a table name")
+        return AGENT_TABLE_PREFIX + name
     if text.lower().startswith(TABLE_PREFIX):
         return TABLE_PREFIX + str(uuid.UUID(text[len(TABLE_PREFIX):]))
     return str(uuid.UUID(text))
@@ -90,7 +100,9 @@ def _source_ref(value: str) -> str:
 
 def _with_source(record: dict[str, Any], ref: str) -> dict[str, Any]:
     """The ``records`` entry reading the chosen form or table instead of its own."""
-    kept = {k: v for k, v in record.items() if k not in ("form", "form_id", "table_id")}
+    kept = {k: v for k, v in record.items() if k not in ("form", "form_id", "table_id", "lookup_table")}
+    if ref.startswith(AGENT_TABLE_PREFIX):
+        return {**kept, "lookup_table": ref[len(AGENT_TABLE_PREFIX):]}
     if ref.startswith(TABLE_PREFIX):
         return {**kept, "table_id": ref[len(TABLE_PREFIX):]}
     return {**kept, "form_id": ref}
@@ -122,7 +134,7 @@ def resolve_optional_records(definition: AgentDefinition) -> AgentDefinition:
     optional = [r for r in (definition.records or []) if r.optional]
     if not optional:
         return definition
-    present = [r for r in optional if r.form or r.form_id or r.table_id or r.connector_id]
+    present = [r for r in optional if r.form or r.form_id or r.table_id or r.lookup_table or r.connector_id]
     missing = [r for r in optional if r not in present]
     data = definition.to_dict()
     lines = ["## Optional master forms in this run"]
