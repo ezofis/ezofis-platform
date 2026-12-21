@@ -1,5 +1,6 @@
 import { plural } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   ArrowLeft,
   CheckCircle2,
@@ -484,6 +485,7 @@ export function DocumentDetailsView({
   onBack,
   onCompareVersions,
   onDecline,
+  onDocumentSaved,
   onMetadataEditOpened,
   onMetadataSaved,
   onOpenRelatedDocument,
@@ -531,6 +533,8 @@ export function DocumentDetailsView({
   /** Compare two versions of this file (earlier first). Omit to hide Version History. */
   onCompareVersions?: (payload: { leftId: string; rightId: string }) => void
   onDecline?: (reason: string) => Promise<void> | void
+  /** The edited file was saved (usually as a new version); lets the caller refresh its listing. */
+  onDocumentSaved?: () => void
   onEdit?: () => void
   /** The auto-opened metadata edit mode was entered. */
   onMetadataEditOpened?: () => void
@@ -547,6 +551,7 @@ export function DocumentDetailsView({
   onWorkflow?: () => void
 }) {
   const { t } = useLingui()
+  const queryClient = useQueryClient()
   const initialSignatureFields =
     initialSignatureFieldsProp ?? EMPTY_SIGNATURE_FIELDS
   const initialFieldsKey = useMemo(
@@ -1976,6 +1981,12 @@ export function DocumentDetailsView({
       const savedItemId = String(responsePayload?.itemId || id).trim()
       const savedFileName = String(responsePayload?.fileName || fileName).trim()
       const savedVersion = responsePayload?.fileVersion
+
+      // The folder list and Version History show the new version without a manual refresh.
+      onDocumentSaved?.()
+      void queryClient.invalidateQueries({
+        queryKey: ['repository-item-versions', repositoryId],
+      })
 
       showToast({
         autoClose: 10000,
