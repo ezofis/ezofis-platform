@@ -8,6 +8,7 @@ import { PostHogErrorBoundary, PostHogProvider } from '@posthog/react'
 import { GoogleOAuthProvider } from '@react-oauth/google'
 import { StrictMode } from 'react'
 import ReactDOM from 'react-dom/client'
+import TitleTooltips from '@/components/base/TitleTooltips'
 import '@/lib/web-vitals/report'
 import Toasts from '@/components/base/toast/Toasts'
 import { redirectToClassicIfNeeded } from '@/lib/classic-gateway'
@@ -92,6 +93,7 @@ if (rootElement && !rootElement.innerHTML && !leavingForClassic) {
                   >
                     <ThemeSync />
                     <Toasts />
+                    <TitleTooltips />
                     <TanstackQueryProvider>
                       <TanstackRouterProvider />
                     </TanstackQueryProvider>
