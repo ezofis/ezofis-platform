@@ -127,7 +127,11 @@ export default function useAssigneeMethods({
       key: 'isUserEnabled',
       summary: userNames ? userNames : t`the people you pick`,
       title: t`Specific people`,
-      setEnabled: (on) => updateNodeData('isUserEnabled', on),
+      setEnabled: (on) => {
+        updateNodeData('isUserEnabled', on)
+        // Removing the method also drops who was picked, so they are not saved with the step.
+        if (!on) updateNodeData('selectedUsers', [])
+      },
     },
     isStart
       ? {
@@ -161,7 +165,11 @@ export default function useAssigneeMethods({
       key: 'isGroupEnabled',
       summary: groupNames ? t`everyone in ${groupNames}` : t`a group`,
       title: t`A group`,
-      setEnabled: (on) => updateNodeData('isGroupEnabled', on),
+      setEnabled: (on) => {
+        updateNodeData('isGroupEnabled', on)
+        // Removing the method also drops who was picked, so they are not saved with the step.
+        if (!on) updateNodeData('selectedGroups', [])
+      },
     },
     {
       description: t`Their direct manager, from the org chart`,
