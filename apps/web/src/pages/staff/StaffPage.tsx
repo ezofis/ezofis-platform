@@ -9,6 +9,8 @@ import cn from '@/utils/cn'
 import AgentReleasesSection from './agent-releases/AgentReleasesSection'
 import AiGatewaySection from './ai-gateway/AiGatewaySection'
 import LicenseCenterSection from './license/LicenseCenterSection'
+import TemplateEditorPage from './templates/TemplateEditorPage'
+import TemplatesSection from './templates/TemplatesSection'
 import DeleteTenantPanel from './tenants/DeleteTenantPanel'
 import TenantsSection from './tenants/TenantsSection'
 
@@ -22,13 +24,17 @@ const sectionComponents: Record<string, ComponentType> = {
   'ai-gateway': AiGatewaySection,
   'delete-tenants': DeleteTenantPanel,
   'license': LicenseCenterSection,
+  'templates': TemplatesSection,
   'tenants': TenantsSection,
 }
 
 const StaffPage = () => {
   const { t } = useLingui()
   const navigate = useNavigate()
-  const search = useSearch({ strict: false }) as { section?: string }
+  const search = useSearch({ strict: false }) as {
+    edit?: string
+    section?: string
+  }
   const { isLoading, isStaff, sections } = useStaffAccess()
   const licensePending = useLicensePending()
 
@@ -46,6 +52,10 @@ const StaffPage = () => {
       </div>
     )
   }
+
+  // The template editor is a page of its own, without the console's chrome.
+  if (search.section === 'templates' && search.edit)
+    return <TemplateEditorPage />
 
   const current = available.find((s) => s.id === search.section) ?? available[0]
   const Section = sectionComponents[current.id]
@@ -83,7 +93,15 @@ const StaffPage = () => {
             </button>
           ))}
         </nav>
-        <div className='min-w-0 flex-1 overflow-auto'>
+        <div
+          className={cn(
+            'min-w-0 flex-1',
+            // Templates keeps its header and tabs fixed and scrolls only the table.
+            current.id === 'templates'
+              ? 'flex flex-col overflow-hidden'
+              : 'overflow-auto',
+          )}
+        >
           <Section />
         </div>
       </div>

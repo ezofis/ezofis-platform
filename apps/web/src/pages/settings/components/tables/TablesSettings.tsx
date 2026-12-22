@@ -25,6 +25,7 @@ import Pagination from '@/components/base/pagination/Pagination'
 import showToast from '@/components/base/toast/showToast'
 import CustomFilter from '@/components/common/CustomFilter'
 import NewBuilderMenu from '@/components/common/NewBuilderMenu'
+import ModuleTemplatesView from '@/components/common/templates/ModuleTemplatesView'
 import { formatDatetime } from '@/utils/dayjs'
 import SettingsPageHeader from '../SettingsPageHeader'
 import TableCreate from './TableCreate'
@@ -679,6 +680,7 @@ export default function TablesSettings({ onBack }: { onBack: () => void }) {
   if (view.kind === 'create') {
     return (
       <TableCreate
+        startManual={view.manual}
         onBackToSettings={onBack}
         onCancel={toList}
         onSaved={toList}
@@ -698,11 +700,21 @@ export default function TablesSettings({ onBack }: { onBack: () => void }) {
   }
 
   return (
-    <TablesList
-      mode='manage'
-      onBack={onBack}
-      onCreate={(manual) => setView({ kind: 'create', manual })}
-      onEdit={(id) => setView({ id, kind: 'edit' })}
-    />
+    <ModuleTemplatesView
+      module='tables'
+      padded
+      onNew={{
+        ai: () => setView({ kind: 'create' }),
+        manual: () => setView({ kind: 'create', manual: true }),
+      }}
+      onOpenCopy={(id) => setView({ id, kind: 'edit' })}
+    >
+      <TablesList
+        mode='manage'
+        onBack={onBack}
+        onCreate={(manual) => setView({ kind: 'create', manual })}
+        onEdit={(id) => setView({ id, kind: 'edit' })}
+      />
+    </ModuleTemplatesView>
   )
 }

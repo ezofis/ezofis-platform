@@ -219,6 +219,16 @@ const PageTitle = () => {
       )
     }
 
+    // Staff console › Templates › Create / Edit template (the page sets the trail through the settings topbar store).
+    if (routeId === '/_app/staff' && settingsBreadcrumbs.length > 1) {
+      return (
+        <SettingsBreadcrumbs
+          items={settingsBreadcrumbs}
+          onNavigate={settingsNavigate}
+        />
+      )
+    }
+
     if (isReportDetailRoute && reportDetail?.name) {
       return (
         <SettingsBreadcrumbs

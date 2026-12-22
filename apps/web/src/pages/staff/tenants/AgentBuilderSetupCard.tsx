@@ -23,7 +23,6 @@ const AgentBuilderSetupCard = ({ tenantId }: Props) => {
 
   const install = useMutation({
     mutationFn: () => installAgentBuilderStarters(tenantId),
-    onSuccess: setInstalled,
     onError: (e: AxiosError) =>
       showToast({
         message: getV6ApiErrorMessage(
@@ -32,6 +31,7 @@ const AgentBuilderSetupCard = ({ tenantId }: Props) => {
         ),
         variant: 'error',
       }),
+    onSuccess: setInstalled,
   })
 
   return (
