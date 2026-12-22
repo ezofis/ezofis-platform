@@ -314,8 +314,83 @@ def repos_route(method, path, qs, body):
         return 200, {'requested': len(body['fileIds']), 'succeeded': len(body['fileIds']), 'failed': 0, 'files': [{'fileId': f, 'succeeded': True} for f in body['fileIds']]}
     return None
 
+# ---- Agents (Agent Builder "Try it") and MCP settings, shaped on the dev.ezofis.com answers of 22 Dec 2026. Fake data. ----
+AGENTS = [
+  {'slug': 'invoice-check', 'name': 'Invoice check', 'description': 'Reads an invoice and decides whether it can be paid, with the reasons.', 'kind': 'decide', 'status': 'active', 'currentVersion': 6, 'currentVersionId': 'v-inv-6', 'icon': 'file-search', 'display': {'tabTitle': 'Invoice'}, 'managed': False},
+  {'slug': 'rfq-qualify', 'name': 'RFQ Qualify', 'description': 'Qualifies an incoming request for quote: qualify, disqualify or needs review.', 'kind': 'decide', 'status': 'active', 'currentVersion': 3, 'currentVersionId': 'v-rfq-3', 'icon': 'file-search', 'display': {}, 'managed': True},
+  {'slug': 'leave-chat', 'name': 'Leave request chat', 'description': 'Fills the leave request form from a conversation.', 'kind': 'chat', 'status': 'active', 'currentVersion': 1, 'currentVersionId': 'v-chat-1', 'icon': 'sparkles', 'display': {}, 'managed': False},
+]
+AGENT_SUMMARY = {
+  'v-inv-6': {'inputs': {'accepts_files': True, 'documents': True, 'fields': []}, 'output_schema': {'type': 'object', 'properties': {
+      'decision': {'type': 'string', 'x-display': {'label': 'Decision', 'order': 1, 'headline': True, 'format': 'status'}},
+      'amount': {'type': 'number', 'x-display': {'label': 'Invoice amount', 'order': 2}},
+      'flags': {'type': 'array', 'items': {'type': 'string'}, 'x-display': {'label': 'Flags', 'order': 3}},
+      'ai_insight': {'type': 'string', 'x-display': {'label': 'AI insight', 'hidden': True}}}}},
+  'v-rfq-3': {'inputs': {'accepts_files': True, 'documents': True, 'fields': ['email']}, 'output_schema': {'type': 'object', 'properties': {'decision': {'type': 'string', 'x-display': {'label': 'Decision', 'order': 1, 'headline': True}}}}},
+}
+MCP = {'settings': {'enabled': False, 'platform_enabled': True, 'acknowledged_by': None, 'acknowledged_at': None,
+          'roles': [{'id': 'r-admin', 'name': 'Admin', 'allowed': True}, {'id': 'r-user', 'name': 'User', 'allowed': False}],
+          'toolsets': ['account', 'agents', 'requests', 'documents', 'workflow_design', 'forms', 'portals', 'sign', 'connectors', 'reports', 'admin'],
+          'toolsets_allowed': ['account', 'agents', 'requests', 'documents', 'workflow_design', 'forms', 'portals', 'sign', 'connectors', 'reports', 'admin'],
+          'read_only_keys': False, 'key_max_days': 90},
+       'admin': True, 'keys': [{'id': 'k-old', 'tenantId': 't1', 'email': 'student.lawyer@example.com', 'keyHint': 'pg_05c…2f2e', 'keyLabel': 'Playground', 'scope': 'read', 'createdAtUtc': '2026-12-08T11:45:57Z', 'expiresAtUtc': '2027-01-07T11:45:57Z', 'isActive': True, 'isExpired': False, 'lastUsedAtUtc': None}],
+       'puts': [], 'agentStatus': {'enabled': True, 'tenantAllowed': True, 'features': {'agentNode': True, 'testRun': True}, 'permissions': ['view', 'create', 'edit']},
+       'tries': {}, 'slow': False}
+def try_answer(slug, session, turn, status='done', message=''):
+    a = next(x for x in AGENTS if x['slug'] == slug)
+    base = {'session': session, 'turn': turn, 'status': status, 'follow_up_allowed': status != 'running', 'expires_in_minutes': 30,
+            'ran': {'target': 'published', 'version': {'id': a['currentVersionId'], 'number': a['currentVersion'], 'state': 'published'},
+                    'label': f"Running the published version ({a['currentVersion']}), live. This is a test: no ticket is created."}}
+    if status == 'running': return {'try': {**base, 'summary': '', 'output': None, 'checks': [], 'steps': []}}
+    return {'try': {**base, 'summary': 'The invoice can be paid: it matches the purchase order.' if turn == 1 else f'Follow-up answered: {message}',
+        'output': {'decision': 'approve', 'amount': 949.2, 'flags': ['po_matched', 'vendor_known'], 'ai_insight': 'hidden insight', 'debug': {'x': 1}},
+        'checks': [{'text': 'The invoice total matches the lines.', 'ok': True, 'severity': 'error'}, {'text': 'The due date is in the past.', 'ok': False, 'severity': 'warning'}],
+        'steps': ['Read the invoice.', 'Matched it to PO-30005.', 'Decided: approve.']}}
+def agents_route(method, path, qs, body):
+    if not (path.startswith('/agent-builder') or path.startswith('/mcp') or path.startswith('/playground')): return None
+    if path == '/agent-builder/status': return 200, MCP['agentStatus']
+    if path == '/agent-builder/agents' and method == 'GET': return 200, {'agents': AGENTS if qs.get('status') == 'published' else AGENTS}
+    m = re.match(r'^/agent-builder/agent-versions/([\w-]+)/summary$', path)
+    if m: return (200, {'summary': {'version_id': m.group(1), 'state': 'published', **AGENT_SUMMARY[m.group(1)]}}) if m.group(1) in AGENT_SUMMARY else (404, {'error': 'not found'})
+    if path == '/agent-builder/test-files' and method == 'POST':
+        names = re.findall(r'name="files"; filename="([^"]+)"', (body or {}).get('__multipart', ''))
+        return 200, {'files': [{'name': n, 'blobPath': f'test-files/t1/{n}'} for n in names]}
+    m = re.match(r'^/agent-builder/agents/([\w-]+)/draft/try(?:/([\w-]+))?(/turns)?$', path)
+    if m:
+        slug, session, turns = m.groups()
+        if not session and method == 'POST':
+            if not (body or {}).get('message') and not (body or {}).get('fields') and not (body or {}).get('files'): return 422, {'error': 'invalid', 'detail': 'Write a message.'}
+            sid = f's-{len(MCP["tries"]) + 1}'; MCP['tries'][sid] = {'slug': slug, 'turn': 1, 'bodies': [body], 'ended': False, 'reads': 0}
+            return 200, try_answer(slug, sid, 1, 'running' if MCP['slow'] else 'done')
+        t = MCP['tries'].get(session)
+        if not t or t['ended']: return 404, {'error': 'session_expired'}
+        if method == 'DELETE': t['ended'] = True; return 200, {'ended': True}
+        if turns and method == 'POST': t['turn'] += 1; t['bodies'].append(body); return 200, try_answer(slug, session, t['turn'], message=(body or {}).get('message', ''))
+        if method == 'GET': t['reads'] += 1; return 200, try_answer(slug, session, t['turn'], 'running' if t['reads'] < 2 else 'done')
+    if path == '/playground/mcp':
+        s = MCP['settings']; on = s['enabled']
+        return 200, {'environment': 'live', 'platformEnabled': True, 'organizationEnabled': on, 'canUse': on, 'readOnlyKeys': s['read_only_keys'], 'keysAllowed': True, 'ready': on, 'serverUrl': 'https://mcp.ezofis.com/mcp' if on else None, 'signIn': False}
+    if path == '/mcp/settings':
+        if not MCP['admin']: return 403, {'error': 'forbidden'}
+        if method == 'PUT':
+            MCP['puts'].append(body)
+            if body.get('enabled') and not MCP['settings']['enabled'] and not body.get('acknowledge_notice'): return 400, {'error': 'notice_not_acknowledged'}
+            s = MCP['settings']; s.update(enabled=body['enabled'], read_only_keys=body.get('read_only_keys', False), toolsets_allowed=body.get('toolsets_allowed', s['toolsets_allowed']))
+            if body.get('acknowledge_notice'): s.update(acknowledged_by='Student Lawyer', acknowledged_at='2026-12-22T09:00:00Z')
+        return 200, MCP['settings']
+    if path == '/playground/keys' and method == 'GET': return 200, {'totalKeys': len(MCP['keys']), 'keys': MCP['keys'], 'keysAllowed': True}
+    if path == '/playground/keys' and method == 'POST':
+        k = {'id': f'k-{len(MCP["keys"]) + 1}', 'keyHint': 'ezm_ab…9f', 'keyLabel': body['name'], 'scope': body['scope'], 'createdAtUtc': '2026-12-22T09:00:00Z', 'expiresAtUtc': '2027-01-21T09:00:00Z', 'isActive': True, 'isExpired': False, 'lastUsedAtUtc': None, '_days': body['daysValid']}
+        MCP['keys'].append(k); return 200, {'apiKey': 'ezm_FAKE_SECRET_FOR_TESTS_ONLY', 'id': k['id']}
+    m = re.match(r'^/playground/keys/([\w-]+)$', path)
+    if m and method == 'DELETE': MCP['keys'] = [k for k in MCP['keys'] if k['id'] != m.group(1)]; return 204, None
+    return 404, {'error': 'not found'}
+
 def handle(method, path, qs, body):
     if path == '/branding': STATE['calls'].append((method, path, qs, body)); return 404, {'error': 'Not found'}  # V6 has no tenant-branding GET yet
+    r = agents_route(method, path, qs, body)
+    if r is not None:
+        STATE['calls'].append((method, path, qs, body)); return r
     r = repos_route(method, path, qs, body)
     if r is not None:
         STATE['calls'].append((method, path, qs, body)); return r

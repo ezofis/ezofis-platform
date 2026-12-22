@@ -28,6 +28,21 @@ Source: WORKFLOW_API_FULL_REFERENCE_1 (26 Oct 2026, 8 pages; adds §5.7 file vie
   - **Start:** POST /Workflows/{id}/start/json { context: "", envType: "live", formData keyed by id, stagedFiles }. When extra attachments are added, multipart /start (file, formData, fileIds) is used instead. The optional comment is posted to the new ticket.
 - **Hidden everywhere:** OCR text and tenant / instance / storage / repository IDs.
 
+## 6.3.0 — Agents (Try it) and MCP connections
+Agents (`src/agents.js`, contract `contracts/agent-builder/evaluation-api.md`, "Try it"):
+
+| Call | Used for |
+|---|---|
+| `GET /api/agent-builder/status` | Agents switched on; `permissions` (Try it needs `create`) |
+| `GET /api/agent-builder/agents?status=published` | The list (`slug`, `name`, `description`, `kind`, `currentVersion`, `currentVersionId`, `managed`) |
+| `GET /api/agent-builder/agent-versions/{id}/summary` | What the version reads (`inputs.fields`, `inputs.accepts_files`) and `output_schema` (`x-display` labels) |
+| `POST /api/agent-builder/test-files` | Sample files (multipart `files`) → `[{name, blobPath}]` |
+| `POST /api/agent-builder/agents/{slug}/draft/try` | Turn 1 with `target: "published"` |
+| `POST …/draft/try/{session}/turns`, `GET …/draft/try/{session}` | Follow-ups; reading a turn that answered `running` (every 3 s) |
+| `DELETE …/draft/try/{session}` | Ends the session when the page closes or on New test |
+
+MCP (`src/mcp.js`, the web's `apps/web/src/api/v6/mcp.ts`): `GET /api/playground/mcp` (status, anyone), `GET`/`PUT /api/mcp/settings` (admins; the app sends the saved roles back unchanged), `GET`/`POST /api/playground/keys`, `DELETE /api/playground/keys/{id}` (scopes `mcp` and `mcp-read` only).
+
 ## v0.4.3 — workflow tabs and button colours
 - **Per-workflow tabs** come from `workflowJson.settings.general.requestTabs` [{ id, label, nodeIds }], the same way the web inbox builds them:
   - A tab with nodeIds lists POST /workflows/by-activity { workflowId, activityIds, pageNumber, pageSize }. Its count comes from POST /Workflows/by-activity/counts { workflowId, activityIds }, summed over the tab's nodes.

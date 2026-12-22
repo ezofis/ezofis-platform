@@ -16,8 +16,8 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // keep in step with apk-shell/build_apk.py and Settings (Play needs a higher versionCode for every upload)
-        versionCode 41
-        versionName "6.2.1"
+        versionCode 42
+        versionName "6.3.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

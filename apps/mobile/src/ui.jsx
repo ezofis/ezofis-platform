@@ -5,6 +5,7 @@ import { useStore, actionKind } from './store.jsx';
 import { USER } from './data.js';
 import { useSignOut } from './signOut.js';
 import { apiBusy } from './api.js';
+import { openHelp } from './help.js';
 import { t } from './i18n.js';
 import markColor from './assets/mark-color.png';
 import lockup from './assets/lockup-color.png';
@@ -31,6 +32,8 @@ const P = {
   send: 'M4 12l16-8-6 16-2-6z', logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11', help: 'M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9a2.5 2.5 0 114 2c-1 .7-1.5 1.2-1.5 2.5M12 17v.5',
   shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z', swap: 'M7 7h12l-3-3M17 17H5l3 3', building: 'M4 21V9l8-5 8 5v12M9 21v-6h6v6', hash: 'M5 9h14M5 15h14M10 4L8 20M16 4l-2 16',
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z',
+  agent: 'M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8zM18.5 14l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9zM6 15l.7 1.6 1.6.7-1.6.7L6 19.6l-.7-1.6L3.7 17.3l1.6-.7z',
+  ext: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5',
   phone: 'M7 2h10a1 1 0 011 1v18a1 1 0 01-1 1H7a1 1 0 01-1-1V3a1 1 0 011-1zM11 18h2',
 };
 
@@ -71,7 +74,7 @@ export const useSplit = () => useMedia('(min-width: 960px)');
 // Side menu (phones): opened from ☰ on top-level pages or by swiping right. Tablets keep the rail.
 export const MenuCtx = createContext(null);
 export const useMenu = () => useContext(MenuCtx);
-export const MENU_ROOTS = ['/app/home', '/app/dashboard', '/app/inbox', '/app/folders', '/app/settings', '/app/notifications', '/app/sign', '/app/new', '/app/ask'];
+export const MENU_ROOTS = ['/app/home', '/app/dashboard', '/app/inbox', '/app/folders', '/app/settings', '/app/notifications', '/app/sign', '/app/new', '/app/ask', '/app/agents'];
 
 // Same name the Settings card shows: profile name, else the email's name part, else the sample user.
 export function displayName(me, session) {
@@ -194,6 +197,7 @@ export function SideMenu({ open, onClose }) {
     { to: '/app/inbox', icon: 'inbox', label: t('Inbox'), badge: inbox },
     { to: '/app/new', icon: 'plus', label: t('New request') },
     hasFolders ? { to: '/app/folders', icon: 'folder', label: t('Folders') } : null,
+    live ? { to: '/app/agents', icon: 'agent', label: t('Agents') } : null,
   ].filter(Boolean);
   const [confirmOut, setConfirmOut] = useState(false);
   const signOut = useSignOut();
@@ -227,6 +231,9 @@ export function SideMenu({ open, onClose }) {
         </div>
         <div className="drawer-list">{items.map(item)}</div>
         <div className="drawer-foot">
+          <button type="button" className="drawer-item" onClick={() => { onClose(); openHelp(); }} aria-label={t('Help & docs, opens docs.ezofis.com')}>
+            <Icon name="help" size={22} stroke={1.8} /><span className="grow">{t('Help & docs')}</span><Icon name="ext" size={16} />
+          </button>
           <button type="button" className="drawer-item signout" onClick={() => setConfirmOut(true)}>
             <Icon name="logout" size={22} stroke={1.8} /><span className="grow">{t('Sign out')}</span>
           </button>
@@ -247,7 +254,7 @@ export function Rail() {
   const nav = useNavigate();
   const loc = useLocation();
   const { requests, unread, live, inboxCount, hasFolders } = useStore();
-  const items = [...TABS.slice(0, 4).filter((t) => hasFolders || t.icon !== 'folder'), { to: '/app/notifications', icon: 'bell', label: 'Alerts' }, TABS[4]];
+  const items = [...TABS.slice(0, 4).filter((t) => hasFolders || t.icon !== 'folder'), ...(live ? [{ to: '/app/agents', icon: 'agent', label: 'Agents' }] : []), { to: '/app/notifications', icon: 'bell', label: 'Alerts' }, TABS[4]];
   return (
     <nav className="rail" aria-label={t('Main')}>
       <img src={markColor} alt="EZOFIS" className="rail-logo" />
