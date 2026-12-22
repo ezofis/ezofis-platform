@@ -122,6 +122,7 @@ from app.table_agent.api import router as table_agent_router
 from app.agents.chat_agent import ChatAgent
 from app.catalog.store import CatalogConflictError, CatalogStore, CatalogStoreUnavailableError
 from app.catalog.tenant_llm import apply_tenant_agent_llm, fallback_override_chain, restore_runtime_llm
+from app.catalog.connect import FALLBACK as CATALOG_FALLBACK, catalog_state, connect_catalog_pool
 from app.catalog.url import catalog_pool_kwargs, normalize_catalog_url
 from app.ap_skills.store import ApStoreUnavailableError
 from app.ap_skills.types import ApRunInProgressError
@@ -386,22 +387,22 @@ async def lifespan(app: FastAPI):
     catalog_db = db_pool
     catalog_url = (settings.catalog_database_url or "").strip()
     if catalog_url:
-        try:
-            catalog_pool = await asyncpg.create_pool(
+        # A brief hiccup during a restart must not leave the service on the orchestrator DB (no tenants, no tenant
+        # model choices) until the next restart: retry a few times (app/catalog/connect.py).
+        catalog_pool = await connect_catalog_pool(
+            lambda: asyncpg.create_pool(
                 normalize_catalog_url(catalog_url),
                 min_size=settings.database_pool_min_size,
                 max_size=settings.database_pool_max_size,
                 **catalog_pool_kwargs(catalog_url),
-            )
+            ),
+            attempts=settings.catalog_connect_attempts,
+            retry_s=settings.catalog_connect_retry_s,
+        )
+        if catalog_pool is not None:
             catalog_db = catalog_pool
             logger.info("catalog_db_connected")
-        except Exception as exc:
-            logger.warning(
-                "catalog_db_connect_failed",
-                extra={"error_type": type(exc).__name__},
-            )
-            catalog_pool = None
-            catalog_db = db_pool
+    app.state.catalog_state = catalog_state(bool(catalog_url), catalog_pool)
 
     catalog_store = CatalogStore(catalog_db)
     set_runtime_presets(None)
@@ -905,12 +906,16 @@ if _report_agent_v2_app is not None:
 
 
 @app.get("/health")
-async def health() -> dict:
+async def health(request: Request) -> dict:
     settings = get_settings()
     email = (settings.ezofis_login_email or "").strip()
     password = (settings.ezofis_login_password or "").strip()
+    catalog = getattr(request.app.state, "catalog_state", None)
     return {
-        "status": "ok",
+        # "degraded" (still HTTP 200, so the container is not restarted in a loop) when the catalog DB could not be
+        # reached at startup: tenant lists are empty and tenants' model choices are ignored. error-watch alerts on it.
+        "status": "degraded" if catalog == CATALOG_FALLBACK else "ok",
+        "catalog": catalog,
         "ezofis_api_base": (settings.ezofis_api_base or "").rstrip("/"),
         "ezofis_env": settings.ezofis_env,
         "ezofis_login_configured": bool(email and password),
