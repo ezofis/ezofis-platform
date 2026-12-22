@@ -2,7 +2,7 @@ import type { TemplateModule } from '@/api/v6/templates'
 import authUserStore from '@/stores/authUserStore'
 import {
   isPermissionVisible,
-  isTenantAdminRole,
+  isAdminRole,
 } from '@/utils/sessionPermissions'
 
 /** What the + in the filter bar does: `ai` is set only where the module has an AI builder as well as the manual one. */
@@ -31,7 +31,7 @@ export const useCanCreateInModule = (
   agentsCanCreate = false,
 ): boolean => {
   const session = authUserStore((state) => state.session)
-  if (isTenantAdminRole(session?.role)) return true
+  if (isAdminRole(session?.role)) return true
   if (module === 'agents') return agentsCanCreate
   return isPermissionVisible(
     CREATE_PERMISSION_KEY[module],
