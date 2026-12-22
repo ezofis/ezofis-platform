@@ -20,6 +20,7 @@ import { AgentEmpty } from './AgentStates'
 import AgentTableEditor from './AgentTableEditor'
 import AgentWriteAccess from './AgentWriteAccess'
 import DynamicTableRows from './DynamicTableRows'
+import { GRID_CELL } from './GridInsert'
 import NewAgentTable from './NewAgentTable'
 import { type NewField } from './NewFieldGrid'
 import SettingCard from './SettingCard'
@@ -56,10 +57,13 @@ interface Props {
   /** The agent's field tables: listed first and edited right there. */
   fields?: AgentFieldTables
   masterCount?: number
-  /** The masters a workflow step chooses a source for (``AgentMastersTable``), shown first; ``masterCount`` of them. */
-  masters?: ReactNode
   /** Load state of the agent itself: an error is shown, never an empty list. */
   status?: LoadStatus
+  /**
+   * The masters a workflow step chooses a source for (``AgentMastersTable``), shown first; ``masterCount`` of them. Gets the
+   * agent's own tables as more rows of the same grid, so the step shows one list.
+   */
+  masters?: (rows: ReactNode) => ReactNode
   /** A table was added, saved or removed: that saves the agent too. */
   onChanged?: () => void
   onRetry?: () => void
@@ -163,6 +167,173 @@ export default function AgentTablesEditor({
           },
         ]
       : tables
+  // With masters, the agent's own tables are more rows of the masters' grid: one list.
+  const grid = masterCount > 0 && Boolean(masters)
+  const ownTables = (
+    <>
+      {fieldTables.map((group) => (
+        <TableItem
+          asRow={grid}
+          badge={t`Field`}
+          isOpen={openFields.includes(group)}
+          key={group}
+          name={group || t`Fields`}
+          note={fieldCount(fields?.counts?.[group])}
+          testId={group ? `agent-fields-table-${group}` : 'agent-fields-table'}
+          onToggle={() =>
+            setOpenFields((open) =>
+              open.includes(group)
+                ? open.filter((g) => g !== group)
+                : [...open, group],
+            )
+          }
+        >
+          {fields?.sheet(group)}
+        </TableItem>
+      ))}
+      {shared.map((tb) => (
+        <TableItem
+          asRow={grid}
+          badge={t`Dynamic`}
+          isNew={created === tb.name}
+          isOpen={openTable === tb.name}
+          key={tb.name}
+          name={tb.title ?? tb.name}
+          testId={`agent-dynamic-table-${tb.name}`}
+          meta={
+            tb.missing
+              ? undefined
+              : (() => {
+                  const info = sharedInfo(tb.tableId)
+                  return info ? summary(info, { part: 'detail' }) : undefined
+                })()
+          }
+          note={
+            tb.missing
+              ? t`No longer in Settings`
+              : (() => {
+                  const info = sharedInfo(tb.tableId)
+                  return info ? summary(info, { part: 'count' }) : undefined
+                })()
+          }
+          onToggle={() =>
+            setOpenTable((open) => (open === tb.name ? null : tb.name))
+          }
+        >
+          <SharedTable
+            disabled={disabled}
+            slug={slug}
+            table={tb}
+            onRemove={() => {
+              setOpenTable(null)
+              void dynamic?.unlink(tb.name)
+            }}
+            onSetKey={async (key) => dynamic?.setWriteKey(tb.name, key)}
+          />
+        </TableItem>
+      ))}
+      {listed.map((tb) =>
+        'missing' in tb && tb.missing ? (
+          <TableItem
+            asRow={grid}
+            badge={t`Lookup`}
+            isNew={created === tb.name}
+            isOpen={openTable === tb.name}
+            key={tb.name}
+            name={tb.name}
+            note={t`No data yet`}
+            testId={`agent-table-${tb.name}`}
+            onToggle={() =>
+              setOpenTable((open) => (open === tb.name ? null : tb.name))
+            }
+          >
+            <div className='flex flex-col items-start gap-2 p-3'>
+              <p className='text-12 text-gray-11'>{t`The agent uses this table, but it has no rows yet. Add the data to use the agent.`}</p>
+              <Button
+                data-testid={`table-fill-${tb.name}`}
+                disabled={disabled}
+                icon='lucide:plus'
+                label={t`Add the data`}
+                size='xs'
+                onClick={() => {
+                  setNewName(tb.name)
+                  setCreating(true)
+                  setOpenTable(null)
+                }}
+              />
+            </div>
+          </TableItem>
+        ) : (
+          <TableItem
+            asRow={grid}
+            badge={tb.template ? t`Policy` : t`Lookup`}
+            isNew={created === tb.name}
+            isOpen={openTable === tb.name}
+            key={tb.name}
+            meta={lookupMeta(tb)}
+            name={tb.name}
+            note={lookupCount(tb.rows)}
+            testId={`agent-table-${tb.name}`}
+            onToggle={() =>
+              setOpenTable((open) => (open === tb.name ? null : tb.name))
+            }
+          >
+            {(actions) => (
+              <>
+                <AgentTableEditor
+                  actionsSlot={actions}
+                  disabled={disabled}
+                  gated={overview?.save.evaluation_gate}
+                  name={tb.name}
+                  slug={slug}
+                  otherTables={tables
+                    .filter((x) => x.name !== tb.name)
+                    .map((x) => x.name)}
+                  onChanged={() => {
+                    void load()
+                    onChanged?.()
+                  }}
+                  onClose={() => setOpenTable(null)}
+                  onLoadFailed={(failed) =>
+                    setBroken((now) =>
+                      failed
+                        ? now.includes(tb.name)
+                          ? now
+                          : [...now, tb.name]
+                        : now.includes(tb.name)
+                          ? now.filter((x) => x !== tb.name)
+                          : now,
+                    )
+                  }
+                />
+                {dynamic && !broken.includes(tb.name) ? (
+                  <TurnIntoDynamic
+                    disabled={disabled}
+                    name={tb.name}
+                    slug={slug}
+                    link={(table, reuse) =>
+                      dynamic.link(
+                        table,
+                        tables
+                          .map((x) => x.name)
+                          .filter((x) => !(reuse && x === tb.name)),
+                      )
+                    }
+                    onDone={(note) => {
+                      setKept(note)
+                      setOpenTable(null)
+                      void load()
+                      onChanged?.()
+                    }}
+                  />
+                ) : null}
+              </>
+            )}
+          </TableItem>
+        ),
+      )}
+    </>
+  )
   return (
     <SettingsSection
       icon='lucide:table-2'
@@ -260,33 +431,12 @@ export default function AgentTablesEditor({
                       void load()
                       onChanged?.()
                       setCreated(name)
-                      setOpenTable(name)
+                      // In the one list a new table is a closed row marked New; alone it opens to fill.
+                      if (!grid) setOpenTable(name)
                     }}
                   />
                 </div>
               ) : null}
-              {masterCount > 0 ? masters : null}
-              {fieldTables.map((group) => (
-                <TableItem
-                  badge={t`Field`}
-                  isOpen={openFields.includes(group)}
-                  key={group}
-                  name={group || t`Fields`}
-                  note={fieldCount(fields?.counts?.[group])}
-                  testId={
-                    group ? `agent-fields-table-${group}` : 'agent-fields-table'
-                  }
-                  onToggle={() =>
-                    setOpenFields((open) =>
-                      open.includes(group)
-                        ? open.filter((g) => g !== group)
-                        : [...open, group],
-                    )
-                  }
-                >
-                  {fields?.sheet(group)}
-                </TableItem>
-              ))}
               {overview && tableCount === 0 && !creating ? (
                 <AgentEmpty icon='lucide:table'>{t`This agent has no tables yet. Add the details it gives back, or a list it looks things up in.`}</AgentEmpty>
               ) : null}
@@ -295,149 +445,7 @@ export default function AgentTablesEditor({
                   {kept}
                 </p>
               ) : null}
-              {shared.map((tb) => (
-                <TableItem
-                  badge={t`Dynamic`}
-                  isOpen={openTable === tb.name}
-                  key={tb.name}
-                  name={tb.title ?? tb.name}
-                  testId={`agent-dynamic-table-${tb.name}`}
-                  meta={
-                    tb.missing
-                      ? undefined
-                      : (() => {
-                          const info = sharedInfo(tb.tableId)
-                          return info
-                            ? summary(info, { part: 'detail' })
-                            : undefined
-                        })()
-                  }
-                  note={
-                    tb.missing
-                      ? t`No longer in Settings`
-                      : (() => {
-                          const info = sharedInfo(tb.tableId)
-                          return info
-                            ? summary(info, { part: 'count' })
-                            : undefined
-                        })()
-                  }
-                  onToggle={() =>
-                    setOpenTable((open) => (open === tb.name ? null : tb.name))
-                  }
-                >
-                  <SharedTable
-                    disabled={disabled}
-                    slug={slug}
-                    table={tb}
-                    onRemove={() => {
-                      setOpenTable(null)
-                      void dynamic?.unlink(tb.name)
-                    }}
-                    onSetKey={async (key) => dynamic?.setWriteKey(tb.name, key)}
-                  />
-                </TableItem>
-              ))}
-              {listed.map((tb) =>
-                'missing' in tb && tb.missing ? (
-                  <TableItem
-                    badge={t`Lookup`}
-                    isOpen={openTable === tb.name}
-                    key={tb.name}
-                    name={tb.name}
-                    note={t`No data yet`}
-                    testId={`agent-table-${tb.name}`}
-                    onToggle={() =>
-                      setOpenTable((open) =>
-                        open === tb.name ? null : tb.name,
-                      )
-                    }
-                  >
-                    <div className='flex flex-col items-start gap-2 p-3'>
-                      <p className='text-12 text-gray-11'>{t`The agent uses this table, but it has no rows yet. Add the data to use the agent.`}</p>
-                      <Button
-                        data-testid={`table-fill-${tb.name}`}
-                        disabled={disabled}
-                        icon='lucide:plus'
-                        label={t`Add the data`}
-                        size='xs'
-                        onClick={() => {
-                          setNewName(tb.name)
-                          setCreating(true)
-                          setOpenTable(null)
-                        }}
-                      />
-                    </div>
-                  </TableItem>
-                ) : (
-                  <TableItem
-                    badge={tb.template ? t`Policy` : t`Lookup`}
-                    isOpen={openTable === tb.name}
-                    key={tb.name}
-                    meta={lookupMeta(tb)}
-                    name={tb.name}
-                    note={lookupCount(tb.rows)}
-                    testId={`agent-table-${tb.name}`}
-                    onToggle={() =>
-                      setOpenTable((open) =>
-                        open === tb.name ? null : tb.name,
-                      )
-                    }
-                  >
-                    {(actions) => (
-                      <>
-                        <AgentTableEditor
-                          actionsSlot={actions}
-                          disabled={disabled}
-                          gated={overview?.save.evaluation_gate}
-                          name={tb.name}
-                          slug={slug}
-                          otherTables={tables
-                            .filter((x) => x.name !== tb.name)
-                            .map((x) => x.name)}
-                          onChanged={() => {
-                            void load()
-                            onChanged?.()
-                          }}
-                          onClose={() => setOpenTable(null)}
-                          onLoadFailed={(failed) =>
-                            setBroken((now) =>
-                              failed
-                                ? now.includes(tb.name)
-                                  ? now
-                                  : [...now, tb.name]
-                                : now.includes(tb.name)
-                                  ? now.filter((x) => x !== tb.name)
-                                  : now,
-                            )
-                          }
-                        />
-                        {dynamic && !broken.includes(tb.name) ? (
-                          <TurnIntoDynamic
-                            disabled={disabled}
-                            name={tb.name}
-                            slug={slug}
-                            link={(table, reuse) =>
-                              dynamic.link(
-                                table,
-                                tables
-                                  .map((x) => x.name)
-                                  .filter((x) => !(reuse && x === tb.name)),
-                              )
-                            }
-                            onDone={(note) => {
-                              setKept(note)
-                              setOpenTable(null)
-                              void load()
-                              onChanged?.()
-                            }}
-                          />
-                        ) : null}
-                      </>
-                    )}
-                  </TableItem>
-                ),
-              )}
+              {grid ? masters?.(ownTables) : ownTables}
             </SettingCard>
           </>
         )}
@@ -494,8 +502,10 @@ function SharedTable({
 
 /** One table of the list: its name and kind; opens in place. */
 function TableItem({
+  asRow = false,
   badge,
   children,
+  isNew = false,
   isOpen,
   meta,
   name,
@@ -503,9 +513,13 @@ function TableItem({
   testId,
   onToggle,
 }: {
+  /** A row of the masters' grid (three cells) instead of a box of its own. */
+  asRow?: boolean
   badge: string
   /** A function gets the spot in the header (beside the count) where the open table puts its own actions. */
   children: ((actions: HTMLElement | null) => ReactNode) | ReactNode
+  /** Just created: marked New until the list is reloaded another way. */
+  isNew?: boolean
   isOpen: boolean
   /** Next to the name: what else matters (revision, source, a draft). */
   meta?: string
@@ -515,7 +529,71 @@ function TableItem({
   testId: string
   onToggle: () => void
 }) {
+  const { t } = useLingui()
   const [actions, setActions] = useState<HTMLElement | null>(null)
+  const content = typeof children === 'function' ? children(actions) : children
+  if (asRow)
+    return (
+      <>
+        <tr
+          className={cn(
+            'transition-colors hover:bg-gray-1',
+            isOpen && 'bg-primary-2',
+          )}
+        >
+          <td className={`${GRID_CELL} px-3 py-2 align-middle`}>
+            <button
+              aria-expanded={isOpen}
+              className='flex w-full min-w-0 items-center gap-2 text-left active:scale-[0.99]'
+              data-testid={testId}
+              type='button'
+              onClick={onToggle}
+            >
+              <Icon
+                className='size-4 shrink-0 text-gray-9'
+                name={isOpen ? 'lucide:chevron-down' : 'lucide:chevron-right'}
+              />
+              <span className='min-w-0 truncate font-medium text-gray-12'>
+                {name}
+              </span>
+              <span className='shrink-0 rounded-full bg-primary-3 px-2 py-0.5 text-11 text-primary-11'>
+                {badge}
+              </span>
+            </button>
+          </td>
+          <td
+            className={`${GRID_CELL} px-3 py-2 align-middle text-12 text-gray-10`}
+          >
+            <span className='line-clamp-2'>{meta}</span>
+          </td>
+          <td
+            className={`${GRID_CELL} px-3 py-2 align-middle text-12 text-gray-10`}
+          >
+            <span className='flex items-center justify-between gap-2'>
+              <span className='flex min-w-0 items-center gap-2'>
+                <span className='truncate'>{note}</span>
+                {isNew ? (
+                  <span
+                    className='shrink-0 rounded-full bg-green-3 px-2 py-0.5 text-11 text-green-11'
+                    data-testid={`${testId}-new`}
+                  >{t`New`}</span>
+                ) : null}
+              </span>
+              {isOpen && typeof children === 'function' ? (
+                <span className='flex shrink-0 items-center' ref={setActions} />
+              ) : null}
+            </span>
+          </td>
+        </tr>
+        {isOpen ? (
+          <tr>
+            <td className={`${GRID_CELL} animate-in fade-in p-3`} colSpan={3}>
+              {content}
+            </td>
+          </tr>
+        ) : null}
+      </>
+    )
   return (
     <div
       className={cn(
@@ -557,7 +635,7 @@ function TableItem({
       </div>
       {isOpen ? (
         <div className='animate-in fade-in border-t border-gray-3 p-3'>
-          {typeof children === 'function' ? children(actions) : children}
+          {content}
         </div>
       ) : null}
     </div>

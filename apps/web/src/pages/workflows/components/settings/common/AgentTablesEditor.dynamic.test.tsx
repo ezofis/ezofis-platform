@@ -185,9 +185,13 @@ describe('masters of a workflow step in the Tables list', () => {
     renderWithProviders(
       <AgentTablesEditor
         masterCount={2}
-        masters={<div data-testid='masters-rows'>rows</div>}
         slug='toy'
         status='ready'
+        masters={(rows) => (
+          <table>
+            <tbody data-testid='masters-rows'>{rows}</tbody>
+          </table>
+        )}
       />,
     )
     fireEvent.click(screen.getByText('Tables'))
@@ -195,6 +199,40 @@ describe('masters of a workflow step in the Tables list', () => {
     await waitFor(() => expect(agentDataApi.overview).toHaveBeenCalled())
     await waitFor(() => expect(screen.getByTestId('table-new')).toBeTruthy())
     expect(screen.queryByText(/This agent has no tables yet/)).toBeNull()
+  })
+
+  it("shows the agent's own tables as rows of the masters' grid, closed until clicked", async () => {
+    vi.mocked(agentDataApi.overview).mockResolvedValueOnce({
+      rulebooks: [],
+      save: { evaluation_gate: false },
+      tables: [
+        {
+          declared: true,
+          has_draft: false,
+          name: 'matters',
+          revisions: 1,
+          rows: 3,
+          template: null,
+        },
+      ],
+    } as unknown as Awaited<ReturnType<typeof agentDataApi.overview>>)
+    renderWithProviders(
+      <AgentTablesEditor
+        masterCount={1}
+        slug='toy'
+        status='ready'
+        masters={(rows) => (
+          <table>
+            <tbody data-testid='masters-rows'>{rows}</tbody>
+          </table>
+        )}
+      />,
+    )
+    fireEvent.click(screen.getByText('Tables'))
+    const row = await screen.findByTestId('agent-table-matters')
+    expect(screen.getByTestId('masters-rows').contains(row)).toBe(true)
+    expect(row.getAttribute('aria-expanded')).toBe('false')
+    expect(row.closest('tr')?.textContent).toContain('3 rows')
   })
 
   it('still says there are no tables when the agent reads no master', async () => {

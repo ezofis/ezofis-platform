@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import type { Option } from '@/types/option'
@@ -25,6 +26,8 @@ import useDataTableSummary from './useDataTableSummary'
 interface Props {
   agent: AgentNodeSettings
   slug: string
+  /** The agent's own tables, as more rows of this grid after the masters. */
+  rows?: ReactNode
   update: (patch: (prev: AgentNodeSettings) => AgentNodeSettings) => void
 }
 
@@ -33,7 +36,12 @@ interface Props {
  * the table of Settings > Tables it reads from. A master form that an earlier version of the step chose stays listed, so
  * it keeps its name. Nothing when the agent reads none. Empty = the agent's own form.
  */
-export default function AgentMastersTable({ agent, slug, update }: Props) {
+export default function AgentMastersTable({
+  agent,
+  rows,
+  slug,
+  update,
+}: Props) {
   const { t } = useLingui()
   const summary = useDataTableSummary()
   const { data: masters = [] } = useQuery(agentMastersQuery(slug))
@@ -46,7 +54,7 @@ export default function AgentMastersTable({ agent, slug, update }: Props) {
     queryFn: listDataTables,
     queryKey: ['data-tables'],
   })
-  if (!masters.length) return null
+  if (!masters.length && !rows) return null
 
   const chosenForms = new Set(
     Object.values(agent.recordSources ?? {}).map((x) =>
@@ -151,6 +159,7 @@ export default function AgentMastersTable({ agent, slug, update }: Props) {
             </tr>
           )
         })}
+        {rows}
       </tbody>
     </table>
   )
