@@ -48,8 +48,14 @@ export default function useAssigneeMethods({
   userOptions,
 }: HumanTaskSectionProps): AssigneeMethod[] {
   const { t } = useLingui()
+  // A person saved by id only (a workflow made from a template) comes back as "User <id>"; show the real name from the users list.
   const selectedUsers: Option[] = Array.isArray(nodeData.selectedUsers)
-    ? nodeData.selectedUsers
+    ? nodeData.selectedUsers.map((u: Option) => {
+        const known = userOptions.find((o) => String(o.id) === String(u.id))
+        return known && (!u.name || String(u.name) === `User ${u.id}`)
+          ? { ...u, name: known.name }
+          : u
+      })
     : []
   const selectedGroups: Option[] = Array.isArray(nodeData.selectedGroups)
     ? nodeData.selectedGroups
