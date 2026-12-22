@@ -1,14 +1,17 @@
 import type { Node } from '@xyflow/react'
 import { useLingui } from '@lingui/react/macro'
+import { useQueries } from '@tanstack/react-query'
 import { useReactFlow } from '@xyflow/react'
+import { useState } from 'react'
 import type { Option } from '@/types/option'
-import IconButton from '@/components/base/button/IconButton'
-import Icon from '@/components/base/icon/Icon'
-import InputSelect from '@/components/base/inputs/InputSelect'
-import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
+import {
+  listMailboxRecentSenders,
+  tuneEmailCategory,
+} from '@/api/v6/emailIntake'
+import Button from '@/components/base/button/Button'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
 import InputText from '@/components/base/inputs/InputText'
-import cn from '@/utils/cn'
+import Combobox from '@/components/base/inputs/select/Combobox'
 import PanelCard from '../../panel-shell/PanelCard'
 import PlainWords from '../../panel-shell/PlainWords'
 
@@ -26,8 +29,6 @@ export type EmailCondOp =
 
 /** Fields that can use the AI `about` operator. */
 const AI_FIELDS: EmailCondField[] = ['subject', 'body']
-
-export type EmailMatchMode = 'all' | 'any'
 
 type Data = Record<string, unknown>
 
@@ -98,14 +99,83 @@ const legacyFields = (conds: EmailCondition[]): Data => {
   }
 }
 
-/** "Which emails to pick up?" and "Keep attachments" on the Gmail / Outlook step, saved on the step. */
-export default function EmailConditionsCard({ node }: { node: Node }) {
+/**
+ * A category the user made on this step (id `custom:…`). Prepared in the background like WatchFox's custom types: until
+ * it is `ready`, the filter asks whether the email is about its description.
+ */
+interface CustomCategory {
+  description: string
+  id: string
+  label: string
+  status: 'failed' | 'preparing' | 'ready'
+  error?: string
+  excludes?: { question: string; threshold: number }[]
+  question?: string
+  threshold?: number
+}
+
+const NEW_CATEGORY = 'newcat|'
+
+/** A condition typed or picked in the search box: `new|field|op|value`. */
+const NEW = 'new|'
+const COND = 'cond:'
+
+/** "from: @acme.com" → field from, text "@acme.com"; text without a field word → field null. */
+const parseSearch = (
+  search: string,
+): { field: EmailCondField | null; text: string } => {
+  const m = search.match(
+    /^\s*(from|to|subject|body|attachment name|attachment)\s*:?\s*(.*)$/i,
+  )
+  if (!m) return { field: null, text: search.trim() }
+  const word = m[1].toLowerCase()
+  const field: EmailCondField =
+    word === 'attachment name'
+      ? 'attname'
+      : word === 'attachment'
+        ? 'attach'
+        : (word as EmailCondField)
+  return { field, text: m[2].trim() }
+}
+
+/**
+ * "Email categories" on the Gmail / Outlook step: one search box for everything that decides which emails are
+ * picked up. Categories (AI, EZOFIS Decide), the mailbox's recent senders as suggestions, and any typed value
+ * ("from: @acme.com", "subject: INV", "body is about a quote") become chips. All chips must match. Saved on the step
+ * as `emailCategories` and `emailConditions`; "Keep attachments" stays below.
+ */
+export default function EmailConditionsCard({
+  connectorIds = [],
+  node,
+}: {
+  connectorIds?: string[]
+  node: Node
+}) {
   const { t } = useLingui()
   const { setNodes } = useReactFlow()
+  const [search, setSearch] = useState('')
+  const [draft, setDraft] = useState<null | {
+    description: string
+    label: string
+  }>(null)
   const data = (node.data || {}) as Data
   const conds = readEmailConditions(data)
-  const match: EmailMatchMode = data.emailMatchMode === 'any' ? 'any' : 'all'
   const keepAttachments = data.keepAttachments !== false
+
+  const senderQueries = useQueries({
+    queries: connectorIds.map((id) => ({
+      queryKey: ['email-intake', 'recent-senders', id],
+      retry: false,
+      staleTime: 5 * 60 * 1000,
+      queryFn: () => listMailboxRecentSenders(id),
+    })),
+  })
+  const senders = [...new Set(senderQueries.flatMap((q) => q.data ?? []))]
+  const domains = [
+    ...new Set(
+      senders.map((a) => `@${a.split('@')[1]}`).filter((d) => d.length > 1),
+    ),
+  ]
 
   const patch = (next: Data) =>
     setNodes((nodes) =>
@@ -113,67 +183,28 @@ export default function EmailConditionsCard({ node }: { node: Node }) {
         n.id === node.id ? { ...n, data: { ...n.data, ...next } } : n,
       ),
     )
-  const saveConds = (next: EmailCondition[]) =>
-    patch({ emailConditions: next, ...legacyFields(next) })
-  const update = (id: string, change: Partial<EmailCondition>) =>
-    saveConds(conds.map((c) => (c.id === id ? { ...c, ...change } : c)))
 
-  const fieldOptions: { id: EmailCondField; name: string }[] = [
-    { id: 'subject', name: t`Subject` },
-    { id: 'from', name: t`From` },
-    { id: 'to', name: t`To` },
-    { id: 'body', name: t`Body text` },
-    { id: 'attach', name: t`Attachment type` },
-    { id: 'attname', name: t`Attachment name` },
-  ]
-  const textOps: { id: EmailCondOp; name: string }[] = [
-    { id: 'contains', name: t`contains` },
-    { id: 'not_contains', name: t`doesn't contain` },
-    { id: 'is', name: t`is exactly` },
-    { id: 'starts', name: t`starts with` },
-    { id: 'ends', name: t`ends with` },
-  ]
-  const attachOps: { id: EmailCondOp; name: string }[] = [
-    { id: 'is', name: t`is` },
-    { id: 'is_not', name: t`is not` },
-  ]
-  const attachOptions = ATTACH_TYPES.map((id) => ({
-    id,
-    name: id === 'Any file' ? t`Any file` : id,
-  }))
-  const placeholders: Partial<Record<EmailCondField, string>> = {
-    attname: t`e.g. INV-`,
-    body: t`e.g. PO number`,
-    from: t`e.g. @supplier.com`,
-    subject: t`e.g. Request`,
-    to: t`e.g. ap@`,
+  const fieldNames: Record<EmailCondField, string> = {
+    attach: t`Attachment`,
+    attname: t`Attachment name`,
+    body: t`Body`,
+    from: t`From`,
+    subject: t`Subject`,
+    to: t`To`,
   }
-  const modes: { id: EmailMatchMode; label: string }[] = [
-    { id: 'all', label: t`All conditions` },
-    { id: 'any', label: t`Any condition` },
-  ]
-
-  const aiOps: { id: EmailCondOp; name: string }[] = [
-    { id: 'about', name: t`is about (AI)` },
-    ...textOps,
-  ]
-  const opsOf = (field: EmailCondField) =>
-    field === 'attach' ? attachOps : AI_FIELDS.includes(field) ? aiOps : textOps
-  const phrase = (c: EmailCondition) => {
-    const field = fieldOptions.find((o) => o.id === c.field)?.name ?? ''
-    const op = opsOf(c.field).find((o) => o.id === c.op)?.name ?? c.op
-    const value =
-      c.field === 'attach'
-        ? (attachOptions.find((o) => o.id === c.value)?.name ?? c.value)
-        : `“${c.value.trim() || '…'}”`
-    return `${field.toLowerCase()} ${op} ${value}`
+  const opNames: Record<EmailCondOp, string> = {
+    about: t`is about (AI)`,
+    contains: t`contains`,
+    ends: t`ends with`,
+    is: t`is`,
+    is_not: t`is not`,
+    not_contains: t`doesn't contain`,
+    starts: t`starts with`,
   }
-  const joined = conds
-    .map(phrase)
-    .join(match === 'all' ? ` ${t`and`} ` : ` ${t`or`} `)
-  const summary = conds.length
-    ? t`Pick up emails where ${joined}.`
-    : t`Every new email starts a request.`
+  const phrase = (c: Pick<EmailCondition, 'field' | 'op' | 'value'>) =>
+    c.field === 'attach'
+      ? `${fieldNames.attach} ${opNames[c.op]} ${c.value === 'Any file' ? t`any file` : c.value}`
+      : `${fieldNames[c.field]} ${opNames[c.op]} “${c.value}”`
 
   const categoryOptions: Option[] = [
     {
@@ -207,160 +238,281 @@ export default function EmailConditionsCard({ node }: { node: Node }) {
       name: t`Job application`,
     },
   ]
+  const customs = (
+    Array.isArray(data.emailCustomCategories) ? data.emailCustomCategories : []
+  ) as CustomCategory[]
+  const customName = (c: CustomCategory) =>
+    c.status === 'preparing'
+      ? `${c.label} · ${t`preparing…`}`
+      : c.status === 'failed'
+        ? `${c.label} · ${t`not prepared`}`
+        : c.label
+  categoryOptions.push(
+    ...customs.map((c) => ({ id: c.id, name: customName(c) })),
+  )
+  const categoryIds = categoryOptions.map((o) => String(o.id))
   const categories = Array.isArray(data.emailCategories)
-    ? (data.emailCategories as string[])
+    ? (data.emailCategories as string[]).filter((id) =>
+        categoryIds.includes(id),
+      )
     : []
+
+  const newOption = (
+    field: EmailCondField,
+    op: EmailCondOp,
+    value: string,
+    description?: string,
+  ): Option => ({
+    description,
+    id: `${NEW}${field}|${op}|${value}`,
+    name: phrase({ field, op, value }),
+  })
+
+  // What the dropdown offers for the current search.
+  const { field, text } = parseSearch(search)
+  const q = text.toLowerCase()
+  const options: Option[] = []
+  if (!field)
+    options.push(
+      ...categoryOptions
+        .filter((o) => !q || o.name.toLowerCase().includes(q))
+        .map((o) => ({ id: o.id, name: o.name })),
+    )
+  if (
+    !field &&
+    text &&
+    !categoryOptions.some((o) => o.name.toLowerCase() === q)
+  )
+    options.push({
+      id: `${NEW_CATEGORY}${text}`,
+      name: t`+ New category “${text}”`,
+    })
+  if (!field || field === 'from') {
+    const suggested = [...senders, ...domains]
+      .filter((a) => !q || a.includes(q))
+      .slice(0, 8)
+    options.push(...suggested.map((a) => newOption('from', 'contains', a)))
+  }
+  // Attachment types only when asked for ("attachment").
+  if (field === 'attach')
+    options.push(
+      ...ATTACH_TYPES.filter((a) => !q || a.toLowerCase().includes(q)).map(
+        (a) => newOption('attach', 'is', a),
+      ),
+    )
+  if (text) {
+    const typed: [EmailCondField, EmailCondOp][] = field
+      ? field === 'attach'
+        ? []
+        : AI_FIELDS.includes(field)
+          ? [
+              [field, 'contains'],
+              [field, 'about'],
+            ]
+          : [[field, 'contains']]
+      : [
+          ['from', 'contains'],
+          ['to', 'contains'],
+          ['subject', 'contains'],
+          ['subject', 'about'],
+          ['body', 'contains'],
+          ['body', 'about'],
+          ['attname', 'contains'],
+        ]
+    for (const [f, op] of typed)
+      if (!options.some((o) => o.id === `${NEW}${f}|${op}|${text}`))
+        options.push(newOption(f, op, text))
+  }
+
+  const value: Option[] = [
+    ...categoryOptions.filter((o) => categories.includes(String(o.id))),
+    ...conds
+      .filter((c) => c.value.trim())
+      .map((c) => ({ id: `${COND}${c.id}`, name: phrase(c) })),
+  ]
+
+  const onChange = (selected: Option[]) => {
+    const ids = selected.map((o) => String(o.id))
+    const fresh = ids.find((id) => id.startsWith(NEW_CATEGORY))
+    if (fresh) {
+      setDraft({ description: '', label: fresh.slice(NEW_CATEGORY.length) })
+      setSearch('')
+      return
+    }
+    const nextCategories = ids.filter((id) => categoryIds.includes(id))
+    const kept = conds.filter((c) => ids.includes(`${COND}${c.id}`))
+    const added = ids
+      .filter((id) => id.startsWith(NEW))
+      .map((id, i) => {
+        const [, f, op, ...rest] = id.split('|')
+        return {
+          field: f as EmailCondField,
+          id: `c${Date.now()}${i}`,
+          op: op as EmailCondOp,
+          value: rest.join('|'),
+        }
+      })
+      .filter(
+        (n) =>
+          !kept.some(
+            (c) =>
+              c.field === n.field &&
+              c.op === n.op &&
+              c.value.toLowerCase() === n.value.toLowerCase(),
+          ),
+      )
+    const nextConds = [...kept, ...added]
+    patch({
+      emailCategories: nextCategories,
+      emailConditions: nextConds,
+      // A removed custom category is forgotten.
+      emailCustomCategories: customs.filter((c) =>
+        nextCategories.includes(c.id),
+      ),
+      // No All/Any switch: every chip must match.
+      emailMatchMode: 'all',
+      ...legacyFields(nextConds),
+    })
+    setSearch('')
+  }
+
+  /** Updates one custom category on the step, whatever else changed meanwhile (tuning ends after ~30 s). */
+  const patchCustom = (id: string, change: Partial<CustomCategory>) =>
+    setNodes((nodes) =>
+      nodes.map((n) => {
+        if (n.id !== node.id) return n
+        const list = (
+          Array.isArray(n.data?.emailCustomCategories)
+            ? n.data.emailCustomCategories
+            : []
+        ) as CustomCategory[]
+        return {
+          ...n,
+          data: {
+            ...n.data,
+            emailCustomCategories: list.map((c) =>
+              c.id === id ? { ...c, ...change } : c,
+            ),
+          },
+        }
+      }),
+    )
+
+  const createCategory = () => {
+    if (!draft) return
+    const label = draft.label.trim()
+    const description = draft.description.trim()
+    const slug = label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+    const id = `custom:${slug || 'category'}-${Date.now().toString(36)}`
+    patch({
+      emailCategories: [...categories, id],
+      emailCustomCategories: [
+        ...customs,
+        {
+          description,
+          id,
+          label,
+          status: 'preparing',
+        } satisfies CustomCategory,
+      ],
+      emailMatchMode: 'all',
+    })
+    setDraft(null)
+    tuneEmailCategory(label, description)
+      .then((tuned) =>
+        patchCustom(id, {
+          error: undefined,
+          excludes: tuned.excludes,
+          question: tuned.question,
+          status: 'ready',
+          threshold: tuned.threshold,
+        }),
+      )
+      .catch((error: Error) =>
+        patchCustom(id, { error: error.message, status: 'failed' }),
+      )
+  }
+
   const categoryNames = categoryOptions
     .filter((o) => categories.includes(String(o.id)))
     .map((o) => o.name)
-    .join(', ')
-  const categorySummary = categories.length
-    ? t`Pick up only emails that are: ${categoryNames}.`
-    : t`No category check — every email that matches the conditions is picked up.`
-
-  const addCondition = () =>
-    saveConds([
-      ...conds,
-      { field: 'subject', id: `c${Date.now()}`, op: 'contains', value: '' },
-    ])
+    .join(` ${t`or`} `)
+  const joined = conds
+    .filter((c) => c.value.trim())
+    .map(phrase)
+    .join(` ${t`and`} `)
+  const summary =
+    categories.length && joined
+      ? t`Pick up only ${categoryNames} emails where ${joined}.`
+      : categories.length
+        ? t`Pick up only ${categoryNames} emails.`
+        : joined
+          ? t`Pick up emails where ${joined}.`
+          : t`Every new email starts a request.`
 
   return (
     <>
       <PanelCard
-        description={t`Only matching emails are read. Each one starts a request and moves on to the next step connected on the canvas.`}
-        title={t`Which emails to pick up?`}
-      >
-        <div className='flex flex-wrap items-center gap-2.5'>
-          <span className='text-12 font-medium text-gray-11'>
-            {t`Pick up emails that match`}
-          </span>
-          <div
-            aria-label={t`Match mode`}
-            className='flex gap-1 rounded-lg bg-gray-2 p-0.5'
-            role='radiogroup'
-          >
-            {modes.map((mode) => (
-              <button
-                aria-checked={mode.id === match}
-                key={mode.id}
-                role='radio'
-                type='button'
-                className={cn(
-                  'h-7.5 rounded-md px-3 text-12 font-semibold transition-colors duration-150 active:scale-[0.98]',
-                  mode.id === match
-                    ? 'bg-surface text-gray-13 shadow-sm'
-                    : 'text-gray-10 hover:text-gray-13',
-                )}
-                onClick={() => patch({ emailMatchMode: mode.id })}
-              >
-                {mode.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className='flex flex-col gap-2'>
-          {conds.map((c) => (
-            <div
-              className='animate-in fade-in slide-in-from-top-1 grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1.2fr)_36px] items-center gap-1.5 duration-150'
-              key={c.id}
-            >
-              <InputSelect
-                aria-label={t`Email part`}
-                options={fieldOptions}
-                value={fieldOptions.find((o) => o.id === c.field) ?? null}
-                onChange={(option) => {
-                  if (!option) return
-                  const field = option.id as EmailCondField
-                  const toAttach = field === 'attach'
-                  const wasAttach = c.field === 'attach'
-                  const loseAi = c.op === 'about' && !AI_FIELDS.includes(field)
-                  update(c.id, {
-                    field,
-                    ...(toAttach !== wasAttach
-                      ? {
-                          op: toAttach ? 'is' : 'contains',
-                          value: toAttach ? 'PDF' : '',
-                        }
-                      : loseAi
-                        ? { op: 'contains' }
-                        : {}),
-                  })
-                }}
-              />
-              <InputSelect
-                aria-label={t`Condition`}
-                options={opsOf(c.field)}
-                value={opsOf(c.field).find((o) => o.id === c.op) ?? null}
-                onChange={(option) =>
-                  option && update(c.id, { op: option.id as EmailCondOp })
-                }
-              />
-              {c.field === 'attach' ? (
-                <InputSelect
-                  aria-label={t`Attachment type`}
-                  options={attachOptions}
-                  value={attachOptions.find((o) => o.id === c.value) ?? null}
-                  onChange={(option) =>
-                    option && update(c.id, { value: String(option.id) })
-                  }
-                />
-              ) : (
-                <InputText
-                  aria-label={t`Value`}
-                  value={c.value}
-                  placeholder={
-                    c.op === 'about'
-                      ? t`e.g. a quote request`
-                      : placeholders[c.field]
-                  }
-                  onChange={(value) => update(c.id, { value })}
-                />
-              )}
-              <IconButton
-                ariaLabel={t`Remove condition`}
-                color='gray'
-                icon='lucide:x'
-                variant='ghost'
-                onClick={() => saveConds(conds.filter((x) => x.id !== c.id))}
-              />
-            </div>
-          ))}
-          {conds.length === 0 && (
-            <div className='rounded-lg border border-dashed border-gray-5 p-3 text-center text-12 text-gray-10'>
-              {t`No conditions — every new email starts a request.`}
-            </div>
-          )}
-        </div>
-
-        <button
-          className='flex h-10 items-center justify-center gap-1.5 rounded-lg border border-dashed border-gray-6 bg-surface text-13 font-semibold text-primary-9 transition-colors duration-150 hover:border-primary-7 hover:bg-primary-1 active:scale-[0.99]'
-          type='button'
-          onClick={addCondition}
-        >
-          <Icon className='size-4' name='lucide:plus' />
-          {t`Add condition`}
-        </button>
-
-        <PlainWords>{summary}</PlainWords>
-      </PanelCard>
-
-      <PanelCard
-        description={t`AI reads the subject and the mail content and picks up only emails of these categories. Leave empty to skip this check.`}
+        description={t`Choose categories (AI reads the subject and the mail content), senders, words or attachments. Type "from:", "to:", "subject:" or "body:" to narrow it down; anything you type can be added. All of them must match. Leave empty to pick up every email.`}
         title={t`Email categories`}
       >
-        <InputSelectMultiple
-          aria-label={t`Email categories`}
-          options={categoryOptions}
-          placeholder={t`Search and select categories...`}
-          value={categoryOptions.filter((o) => categories.includes(String(o.id)))}
+        <Combobox
+          aria-label={t`Email categories and conditions`}
+          options={options}
+          placeholder={t`Search categories, senders or type a word...`}
+          search={search}
+          searchPlaceholder={t`e.g. invoice, from: @supplier.com, subject: INV`}
+          value={value}
+          variant='multiple'
           clearable
           searchable
-          onChange={(value) =>
-            patch({ emailCategories: (value || []).map((o) => o.id) })
-          }
+          onChange={onChange}
+          onSearch={setSearch}
         />
-        <PlainWords>{categorySummary}</PlainWords>
+        {draft && (
+          <div className='flex flex-col gap-2 rounded-lg border border-gray-5 bg-gray-1 p-3'>
+            <span className='text-13 font-semibold text-gray-13'>
+              {t`New category`}
+            </span>
+            <InputText
+              aria-label={t`Category name`}
+              placeholder={t`e.g. Delivery delay`}
+              value={draft.label}
+              onChange={(label) => setDraft({ ...draft, label })}
+            />
+            <InputText
+              aria-label={t`What counts as this category`}
+              placeholder={t`Describe it in a sentence, e.g. A customer says their order has not arrived yet.`}
+              value={draft.description}
+              autoFocus
+              onChange={(description) => setDraft({ ...draft, description })}
+            />
+            <span className='text-12 text-gray-10'>
+              {t`AI writes sample emails and learns this category in about half a minute. Until then it checks the mail against your description.`}
+            </span>
+            <div className='flex justify-end gap-2'>
+              <Button
+                color='gray'
+                label={t`Cancel`}
+                size='md'
+                variant='ghost'
+                onClick={() => setDraft(null)}
+              />
+              <Button
+                label={t`Create category`}
+                size='md'
+                disabled={
+                  !draft.label.trim() || draft.description.trim().length < 10
+                }
+                onClick={createCategory}
+              />
+            </div>
+          </div>
+        )}
+        <PlainWords>{summary}</PlainWords>
       </PanelCard>
 
       <section className='animate-in fade-in flex shrink-0 items-center gap-4 rounded-xl border border-wf-line bg-surface p-4 duration-200'>

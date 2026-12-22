@@ -21,7 +21,7 @@ public class EmailFilterRulesTests
     }
 
     [Fact]
-    public void Read_takes_conditions_mode_and_known_categories()
+    public void Read_takes_conditions_and_known_categories_and_always_matches_all()
     {
         var filter = EmailFilterRules.Read(Json("""
             "emailMatchMode":"any",
@@ -29,7 +29,7 @@ public class EmailFilterRulesTests
             "emailCategories":["invoice","invoice","unknown","enquiry"]
             """));
 
-        Assert.False(filter.MatchAll);
+        Assert.True(filter.MatchAll); // an old "any" is ignored: every condition must match
         var only = Assert.Single(filter.Conditions); // the empty value is dropped
         Assert.Equal("about", only.Op);
         Assert.Equal(["invoice", "enquiry"], filter.Categories);
@@ -130,5 +130,45 @@ public class EmailFilterRulesTests
         var scores = new Dictionary<string, double> { ["cond:c1"] = 0.1, ["cat:invoice"] = 0.9 };
 
         Assert.False(EmailFilterRules.Decide(filter, null, scores).PickUp);
+    }
+
+    [Fact]
+    public void Custom_category_uses_its_tuned_question_threshold_and_excludes()
+    {
+        var filter = EmailFilterRules.Read(Json("""
+            "emailCategories":["custom:delay","custom:other"],
+            "emailCustomCategories":[{"id":"custom:delay","label":"Delivery delay","description":"A customer says the order has not arrived.",
+              "question":"Is the customer saying an order has not arrived?","threshold":0.42,
+              "excludes":[{"question":"Is this an automatic reply?","threshold":0.6}]}]
+            """));
+
+        Assert.Equal(["custom:delay"], filter.Categories); // "custom:other" has no definition
+        var questions = EmailFilterRules.Questions(filter, true);
+        Assert.Equal("Is the customer saying an order has not arrived?", questions.Single(q => q.Id == "cat:custom:delay").Text);
+        Assert.Equal("Is this an automatic reply?", questions.Single(q => q.Id == "cat:custom:delay:x0").Text);
+
+        var picked = EmailFilterRules.Decide(filter, true, new Dictionary<string, double> { ["cat:custom:delay"] = 0.45 });
+        Assert.True(picked.PickUp);
+        Assert.Equal("Delivery delay", picked.Category);
+        Assert.False(EmailFilterRules.Decide(filter, true, new Dictionary<string, double> { ["cat:custom:delay"] = 0.4 }).PickUp);
+        Assert.False(EmailFilterRules.Decide(filter, true, new Dictionary<string, double>
+        {
+            ["cat:custom:delay"] = 0.9,
+            ["cat:custom:delay:x0"] = 0.7,
+        }).PickUp);
+    }
+
+    [Fact]
+    public void Custom_category_not_tuned_yet_asks_about_its_description_at_half()
+    {
+        var filter = EmailFilterRules.Read(Json("""
+            "emailCategories":["custom:delay"],
+            "emailCustomCategories":[{"id":"custom:delay","label":"Delivery delay","description":"A customer says the order has not arrived."}]
+            """));
+
+        var question = Assert.Single(EmailFilterRules.Questions(filter, true));
+        Assert.Equal("Is this email about: A customer says the order has not arrived?", question.Text);
+        Assert.True(EmailFilterRules.Decide(filter, true, new Dictionary<string, double> { ["cat:custom:delay"] = 0.5 }).PickUp);
+        Assert.False(EmailFilterRules.Decide(filter, true, new Dictionary<string, double> { ["cat:custom:delay"] = 0.49 }).PickUp);
     }
 }

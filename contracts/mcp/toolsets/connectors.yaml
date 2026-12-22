@@ -262,6 +262,9 @@ routes:
   - route: POST /api/email-ingest/outlook/lifecycle/{tenantId}/{mailboxId}
     include: false
     reason: Inbound call from a mail provider or webhook sender (anonymous, own secret)
+  - route: POST /api/email-ingest/categories/tune
+    include: false
+    reason: Prepares a custom email category for the workflow email settings screen; slow (about 30 s) and costs AI calls
   - route: POST /api/email-ingest/watchfox
     include: false
     reason: Inbound call from a mail provider or webhook sender (anonymous, own secret)
