@@ -6,11 +6,21 @@ namespace SaaSApp.Workflow.Infrastructure.Services;
 /// <param name="Op"><c>contains</c>, <c>not_contains</c>, <c>is</c>, <c>starts</c>, <c>ends</c>, <c>is_not</c> (attachment type) or <c>about</c> (AI).</param>
 public sealed record EmailFilterCondition(string Id, string Field, string Op, string Value);
 
-/// <summary>The step's conditions (All / Any) and the AI categories. Empty = every email is picked up.</summary>
-public sealed record EmailFilter(bool MatchAll, IReadOnlyList<EmailFilterCondition> Conditions, IReadOnlyList<string> Categories)
+/// <summary>
+/// The step's conditions and the AI categories. Empty = every email is picked up. <paramref name="Custom"/>: the step's
+/// own categories (id <c>custom:…</c>), tuned like WatchFox's custom types.
+/// </summary>
+public sealed record EmailFilter(
+    bool MatchAll,
+    IReadOnlyList<EmailFilterCondition> Conditions,
+    IReadOnlyList<string> Categories,
+    IReadOnlyDictionary<string, EmailCategorySpec>? Custom = null)
 {
     public bool IsEmpty => Conditions.Count == 0 && Categories.Count == 0;
 }
+
+/// <summary>One category: the yes/no question asked to Laya, the score from which it counts, and exclusion questions.</summary>
+public sealed record EmailCategorySpec(string Label, string Question, double Threshold, IReadOnlyList<(string Question, double Threshold)> Excludes);
 
 /// <summary>What the rules look at in one email. <paramref name="Body"/> is plain text.</summary>
 public sealed record EmailFacts(string? From, string? To, string? Subject, string? Body, IReadOnlyList<string> AttachmentNames);
@@ -32,32 +42,36 @@ public static class EmailFilterRules
     /// <summary>Above this a Laya "is about" condition counts as true.</summary>
     public const double AboutThreshold = 0.5;
 
-    private sealed record Preset(string Label, string Question, double Threshold, (string Question, double Threshold)[] Excludes);
+    /// <summary>Id prefix of the step's own categories.</summary>
+    public const string CustomPrefix = "custom:";
+
+    /// <summary>Threshold of a custom category that is not tuned yet (or whose tuning failed).</summary>
+    public const double UntunedThreshold = 0.5;
 
     // Questions and thresholds tuned on real emails by WatchFox (Watchfax/watchfox/presets.py).
-    private static readonly Dictionary<string, Preset> Presets = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, EmailCategorySpec> Presets = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["invoice"] = new("Invoice",
+        ["invoice"] = new EmailCategorySpec("Invoice",
             "Is the sender sending us invoices: A bill or invoice asking for payment?", 0.556, []),
-        ["enquiry"] = new("Enquiry",
+        ["enquiry"] = new EmailCategorySpec("Enquiry",
             "Is the sender asking us to give a quote or price for work, for example from attached specifications, drawings or a survey?", 0.38,
             [("Is this email an unsolicited marketing message, newsletter, advertisement or automated notification?", 0.5),
              ("Is this an invoice, bill, receipt or payment notice?", 0.6),
              ("Is the sender trying to sell us something or promote their own services?", 0.6)]),
-        ["purchase_order"] = new("Purchase order",
+        ["purchase_order"] = new EmailCategorySpec("Purchase order",
             "Would an employee file this email under 'Purchase orders' (An order placed for goods or services)?", 0.611,
             [("Is this a reminder, confirmation, statement or notice about something that already happened?", 0.5),
              ("Is this a meeting invitation, calendar item or scheduling message?", 0.4),
              ("Is this an invoice, bill, receipt or payment notice?", 0.6)]),
-        ["support"] = new("Support",
+        ["support"] = new EmailCategorySpec("Support",
             "Does the sender write about someone reporting a problem or asking for help with something they already use, and is it the reason for the email?", 0.53,
             [("Is the sender asking for a refund, replacement, compensation or credit?", 0.4),
              ("Is the sender asking us to give a quote or price?", 0.4),
              ("Is this an invoice, bill, receipt or payment notice?", 0.4)]),
-        ["claim"] = new("Claim",
+        ["claim"] = new EmailCategorySpec("Claim",
             "Is this email about: Someone claiming a refund, a replacement, compensation or a warranty repair?", 0.274,
             [("Is this email an unsolicited marketing message, newsletter, advertisement or automated notification?", 0.4)]),
-        ["job_application"] = new("Job application",
+        ["job_application"] = new EmailCategorySpec("Job application",
             "Is this email about: A resume or application for a job?", 0.609, []),
     };
 
@@ -94,7 +108,7 @@ public static class EmailFilterRules
         {
             if (Get(block, "settings") is not JsonObject s)
                 continue;
-            if (Get(s, "emailConditions") is JsonArray || Get(s, "emailCategories") is JsonArray)
+            if (Get(s, "emailConditions") is JsonArray || Get(s, "emailCategories") is JsonArray || Get(s, "emailCustomCategories") is JsonArray)
             {
                 settings = s;
                 break;
@@ -118,19 +132,56 @@ public static class EmailFilterRules
             }
         }
 
+        var custom = ReadCustom(settings);
         var categories = new List<string>();
         if (Get(settings, "emailCategories") is JsonArray cats)
         {
             foreach (var c in cats)
             {
                 var id = c?.GetValueKind() == System.Text.Json.JsonValueKind.String ? c.GetValue<string>().Trim() : null;
-                if (!string.IsNullOrEmpty(id) && Presets.ContainsKey(id) && !categories.Contains(id, StringComparer.OrdinalIgnoreCase))
+                if (!string.IsNullOrEmpty(id) && (Presets.ContainsKey(id) || custom.ContainsKey(id))
+                    && !categories.Contains(id, StringComparer.OrdinalIgnoreCase))
                     categories.Add(id);
             }
         }
 
         // Every condition must match: the step has no All/Any switch (an old saved "emailMatchMode" is ignored).
-        return new EmailFilter(true, conditions, categories);
+        return new EmailFilter(true, conditions, categories, custom);
+    }
+
+    /// <summary>
+    /// The step's own categories: <c>{ id: "custom:…", label, description, question?, threshold?, excludes?: [{question, threshold}] }</c>.
+    /// Without a tuned question (tuning not finished or failed) it asks whether the email is about the description.
+    /// </summary>
+    private static Dictionary<string, EmailCategorySpec> ReadCustom(JsonObject settings)
+    {
+        var list = new Dictionary<string, EmailCategorySpec>(StringComparer.OrdinalIgnoreCase);
+        if (Get(settings, "emailCustomCategories") is not JsonArray rows)
+            return list;
+        foreach (var row in rows.OfType<JsonObject>())
+        {
+            var id = Text(row, "id").Trim();
+            var label = Text(row, "label").Trim();
+            if (!id.StartsWith(CustomPrefix, StringComparison.OrdinalIgnoreCase) || label.Length == 0 || list.ContainsKey(id))
+                continue;
+            var description = Text(row, "description").Trim();
+            var question = Text(row, "question").Trim();
+            var threshold = Number(row, "threshold");
+            var excludes = new List<(string, double)>();
+            if (question.Length > 0 && Get(row, "excludes") is JsonArray xs)
+            {
+                foreach (var x in xs.OfType<JsonObject>())
+                {
+                    var q = Text(x, "question").Trim();
+                    if (q.Length > 0)
+                        excludes.Add((q, Number(x, "threshold") ?? 0.5));
+                }
+            }
+            list[id] = question.Length > 0
+                ? new EmailCategorySpec(label, question, threshold ?? UntunedThreshold, excludes)
+                : new EmailCategorySpec(label, $"Is this email about: {(description.Length > 0 ? description : label).TrimEnd('.', '?')}?", UntunedThreshold, []);
+        }
+        return list;
     }
 
     /// <summary>
@@ -172,9 +223,9 @@ public static class EmailFilterRules
 
         foreach (var id in filter.Categories)
         {
-            var preset = Presets[id];
+            var preset = Spec(filter, id);
             list.Add(new LayaQuestion($"cat:{id}", preset.Question, false));
-            for (var i = 0; i < preset.Excludes.Length; i++)
+            for (var i = 0; i < preset.Excludes.Count; i++)
                 list.Add(new LayaQuestion($"cat:{id}:x{i}", preset.Excludes[i].Question, false));
         }
         return list;
@@ -194,7 +245,7 @@ public static class EmailFilterRules
         var bestScore = 0.0;
         foreach (var id in filter.Categories)
         {
-            var preset = Presets[id];
+            var preset = Spec(filter, id);
             var score = Score(scores, $"cat:{id}");
             if (score < preset.Threshold)
                 continue;
@@ -207,13 +258,16 @@ public static class EmailFilterRules
 
         if (best == null)
         {
-            var names = string.Join(", ", filter.Categories.Select(c => Presets[c].Label));
+            var names = string.Join(", ", filter.Categories.Select(c => Spec(filter, c).Label));
             return new EmailFilterDecision(false, $"the email is not one of the chosen categories ({names})", null);
         }
 
-        var label = Presets[best].Label;
+        var label = Spec(filter, best).Label;
         return new EmailFilterDecision(true, $"category {label} ({bestScore:0.00})", label);
     }
+
+    private static EmailCategorySpec Spec(EmailFilter filter, string id) =>
+        filter.Custom != null && filter.Custom.TryGetValue(id, out var custom) ? custom : Presets[id];
 
     public static bool IsAi(EmailFilterCondition c) => string.Equals(c.Op, OpAbout, StringComparison.OrdinalIgnoreCase);
 
@@ -293,6 +347,11 @@ public static class EmailFilterRules
         }
         return null;
     }
+
+    private static double? Number(JsonNode? node, string name) =>
+        Get(node, name) is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.Number && v.TryGetValue<double>(out var d)
+            ? Math.Clamp(d, 0, 1)
+            : null;
 
     private static string Text(JsonNode? node, string name) =>
         Get(node, name) is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.String

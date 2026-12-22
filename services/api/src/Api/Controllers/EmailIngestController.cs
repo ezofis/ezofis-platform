@@ -772,6 +772,34 @@ public sealed class EmailIngestController : ControllerBase
                 .ReprocessAsync(tenantId, workflowId, folder, CurrentUserId, cancellationToken)
         });
 
+    /// <summary>Request body of <see cref="TuneEmailCategory"/>.</summary>
+    public sealed record TuneEmailCategoryRequest(string? Label, string? Description);
+
+    /// <summary>
+    /// Prepares a custom email category for the Gmail / Outlook step (about half a minute): sample emails are written and
+    /// scored, and the best question, threshold and exclusions are returned. Nothing is saved; the step saves the result.
+    /// </summary>
+    [HttpPost("categories/tune")]
+    public async Task<IActionResult> TuneEmailCategory([FromBody] TuneEmailCategoryRequest body, CancellationToken cancellationToken)
+    {
+        var label = (body?.Label ?? string.Empty).Trim();
+        var description = (body?.Description ?? string.Empty).Trim();
+        if (label.Length is 0 or > 60 || description.Length is < 10 or > 500)
+            return BadRequest(new { error = "Give the category a name (up to 60 characters) and describe it in a sentence (10 to 500 characters)." });
+
+        var tenant = _services.GetRequiredService<ITenantContext>().TenantId;
+        var classifier = _services.GetRequiredService<SaaSApp.Workflow.Infrastructure.Services.ILayaEmailClassifier>();
+        try
+        {
+            var result = await classifier.TuneCategoryAsync(label, description, tenant, cancellationToken);
+            return Ok(result);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
     /// <summary>Email Intake mailboxes (Mail Connect), optionally for one workflow.</summary>
     [HttpGet("intake/mailboxes")]
     [ProducesResponseType(typeof(IReadOnlyList<EmailIngestMailboxDto>), StatusCodes.Status200OK)]

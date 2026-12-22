@@ -1638,6 +1638,10 @@ msgstr ""
 msgid "+ HTTP call"
 msgstr ""
 
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:288
+msgid "+ New category “{text}”"
+msgstr ""
+
 #: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:146
 msgid "+ New rule set"
 msgstr ""
@@ -1985,7 +1989,7 @@ msgstr ""
 msgid "A 6-digit verification code has been sent to {targetEmail}."
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:185
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:211
 msgid "A bill or invoice asking for payment."
 msgstr ""
 
@@ -2164,7 +2168,7 @@ msgstr ""
 msgid "A real ticket"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:205
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:231
 msgid "A refund, replacement, compensation or warranty claim."
 msgstr ""
 
@@ -2196,7 +2200,7 @@ msgstr ""
 msgid "A required setting"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:210
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:236
 msgid "A resume or application for a job."
 msgstr ""
 
@@ -3897,6 +3901,10 @@ msgstr ""
 msgid "AI Workflow Builder"
 msgstr ""
 
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:494
+msgid "AI writes sample emails and learns this category in about half a minute. Until then it checks the mail against your description."
+msgstr ""
+
 #: src/pages/folders/components/AiSummaryView.tsx:290
 msgid "AI-generated document analysis"
 msgstr "Analyse de documents générée par l'IA"
@@ -4440,7 +4448,7 @@ msgstr ""
 msgid "An option was built."
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:195
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:221
 msgid "An order placed for goods or services."
 msgstr ""
 
@@ -4508,7 +4516,7 @@ msgstr ""
 
 #: src/pages/settings/components/Folders/FolderRetentionPolicyWizard.tsx:302
 #: src/pages/settings/components/Folders/retention/ConditionsCell.tsx:35
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:329
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:446
 #: src/pages/workflows/components/settings/email/EmailStepPreviews.tsx:100
 #: src/pages/workflows/components/settings/manual-user/AssigneePicker.tsx:63
 msgid "and"
@@ -4575,7 +4583,7 @@ msgstr "N'importe lequel"
 msgid "Any condition can match"
 msgstr "N'importe quelle condition peut correspondre"
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:180
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:206
 msgid "any file"
 msgstr ""
 
@@ -5310,12 +5318,12 @@ msgstr ""
 
 #: src/pages/portal/components/PortalDetail.tsx:371
 #: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:2294
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:162
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:188
 #: src/pages/workflows/components/settings/EmailTicketSettings.tsx:119
 msgid "Attachment"
 msgstr "Pièce jointe"
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:163
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:189
 #: src/pages/workflows/components/settings/email/EmailStepPreviews.tsx:60
 msgid "Attachment name"
 msgstr ""
@@ -5920,7 +5928,7 @@ msgid "Board Reports"
 msgstr ""
 
 #: src/pages/workflows/components/settings/common/AgentHttpToolDialog.tsx:225
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:164
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:190
 #: src/pages/workflows/components/settings/email/EmailStepPreviews.tsx:392
 msgid "Body"
 msgstr ""
@@ -6568,6 +6576,7 @@ msgstr ""
 #: src/pages/workflows/components/settings/common/TurnIntoDynamic.tsx:84
 #: src/pages/workflows/components/settings/document-designer/documentImport/DocumentImportCard.tsx:60
 #: src/pages/workflows/components/settings/document-designer/templateLibrary/PdfTemplateDialogs.tsx:144
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:499
 #: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:384
 #: src/pages/workflows/components/settings/KanbanViewSettingsSection.tsx:278
 #: src/pages/workflows/components/settings/MailboxConnectGuide.tsx:262
@@ -6681,6 +6690,10 @@ msgstr "Catégorie"
 #: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:243
 #~ msgid "Category (AI)"
 #~ msgstr ""
+
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:481
+msgid "Category name"
+msgstr ""
 
 #: src/pages/workflows/components/settings/common/AgentVariantRuleForm.tsx:317
 msgid "Category of the new lines"
@@ -7403,7 +7416,7 @@ msgstr ""
 msgid "Choose both dates."
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:342
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:459
 msgid "Choose categories (AI reads the subject and the mail content), senders, words or attachments. Type \"from:\", \"to:\", \"subject:\" or \"body:\" to narrow it down; anything you type can be added. All of them must match. Leave empty to pick up every email."
 msgstr ""
 
@@ -7711,7 +7724,7 @@ msgstr ""
 msgid "City"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:207
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:233
 msgid "Claim"
 msgstr ""
 
@@ -8995,7 +9008,7 @@ msgstr "Contacter le fournisseur"
 msgid "Contact vendor for estimated delivery schedule on remaining backordered quantities."
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:171
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:197
 #: src/pages/workflows/components/settings/email/EmailStepPreviews.tsx:67
 msgid "contains"
 msgstr ""
@@ -9879,6 +9892,10 @@ msgstr "Créez des portails personnalisés avec des méthodes de connexion et de
 #: src/pages/settings/SettingsMain.tsx:472
 msgid "Create branded portals, configure login methods, and connect workflows."
 msgstr "Créez des portails personnalisés, configurez les méthodes de connexion et connectez les flux de travail."
+
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:505
+msgid "Create category"
+msgstr ""
 
 #: src/pages/agents/new/CopyPanel.tsx:72
 msgid "Create copy"
@@ -11231,6 +11248,10 @@ msgstr "Hiérarchie des départements et des activités"
 msgid "Deployments"
 msgstr ""
 
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:488
+msgid "Describe it in a sentence, e.g. A customer says their order has not arrived yet."
+msgstr ""
+
 #: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:84
 msgid "Describe it or attach a file, and I will fill the form for you."
 msgstr ""
@@ -11878,7 +11899,7 @@ msgstr "Les documents seront présentés lorsque :"
 msgid "Does not apply"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:175
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:201
 #: src/pages/workflows/components/settings/email/EmailStepPreviews.tsx:70
 msgid "doesn't contain"
 msgstr ""
@@ -12467,6 +12488,10 @@ msgstr "par ex. CT-908"
 msgid "e.g. Customer Quote"
 msgstr ""
 
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:482
+msgid "e.g. Delivery delay"
+msgstr ""
+
 #: src/pages/settings/components/Folders/FolderRetentionPolicyWizard.tsx:365
 msgid "e.g. Expired Contracts Retention"
 msgstr "par ex. Conservation des contrats expirés"
@@ -12483,7 +12508,7 @@ msgstr ""
 #~ msgid "e.g. INV-"
 #~ msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:350
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:467
 msgid "e.g. invoice, from: @supplier.com, subject: INV"
 msgstr ""
 
@@ -12942,11 +12967,11 @@ msgstr ""
 msgid "Email and password"
 msgstr "E-mail et mot de passe"
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:343
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:460
 msgid "Email categories"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:346
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:463
 msgid "Email categories and conditions"
 msgstr ""
 
@@ -13165,7 +13190,7 @@ msgstr ""
 msgid "Ends on"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:172
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:198
 msgid "ends with"
 msgstr ""
 
@@ -13178,7 +13203,7 @@ msgstr "Se termine par"
 msgid "Enough for the cover pages and key terms of most contracts. Fastest."
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:192
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:218
 msgid "Enquiry"
 msgstr ""
 
@@ -13720,7 +13745,7 @@ msgstr ""
 msgid "Every new email in these mailboxes can start a request. Add as many as you need."
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:337
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:454
 #: src/pages/workflows/components/settings/email/EmailStepPreviews.tsx:103
 msgid "Every new email starts a request."
 msgstr ""
@@ -15933,7 +15958,7 @@ msgstr ""
 #: src/pages/folders/components/DocumentDetailsView.tsx:1329
 #: src/pages/settings/components/Folders/StorageSwitchDialog.tsx:162
 #: src/pages/workflows/components/settings/AgentRunsView.tsx:261
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:165
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:191
 #: src/pages/workflows/components/settings/email/EmailStepPreviews.tsx:56
 #: src/pages/workflows/components/settings/EmailActivityReport.tsx:288
 #: src/pages/workflows/components/settings/EmailActivityReport.tsx:381
@@ -17982,7 +18007,7 @@ msgstr "Invité"
 #: src/pages/dashboard/workflows/shared/components/Header.tsx:2229
 #: src/pages/portal/components/PortalWizard.tsx:368
 #: src/pages/settings/components/plan-billing/InvoicesTable.tsx:126
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:187
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:213
 msgid "Invoice"
 msgstr "Facture"
 
@@ -18153,12 +18178,12 @@ msgstr ""
 msgid "IP address"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:173
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:199
 #: src/pages/workflows/components/settings/email/EmailStepPreviews.tsx:68
 msgid "is"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:170
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:196
 msgid "is about (AI)"
 msgstr ""
 
@@ -18179,7 +18204,7 @@ msgstr "Est vide"
 msgid "Is it ready to publish?"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:174
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:200
 msgid "is not"
 msgstr ""
 
@@ -18418,7 +18443,7 @@ msgstr ""
 msgid "January"
 msgstr "Janvier"
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:212
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:238
 msgid "Job application"
 msgstr ""
 
@@ -18475,8 +18500,8 @@ msgstr ""
 msgid "Keep at least one type while a mailbox is connected."
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:364
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:371
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:521
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:528
 #: src/pages/workflows/components/settings/email/EmailStepPreviews.tsx:209
 #: src/pages/workflows/components/settings/email/EmailStepPreviews.tsx:216
 msgid "Keep attachments"
@@ -21573,6 +21598,10 @@ msgstr ""
 msgid "New alert rule"
 msgstr ""
 
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:478
+msgid "New category"
+msgstr ""
+
 #: src/pages/staff/license/KeyTable.tsx:119
 msgid "New code"
 msgstr ""
@@ -23397,6 +23426,10 @@ msgstr "Pas maintenant"
 msgid "Not on the form"
 msgstr ""
 
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:248
+msgid "not prepared"
+msgstr ""
+
 #: src/pages/portal/components/PortalSubmissionDetails.tsx:261
 msgid "Not provided"
 msgstr ""
@@ -24555,7 +24588,7 @@ msgstr ""
 #: src/pages/requests/components/request/components/newrequest/DocumentFormUpload.tsx:410
 #: src/pages/settings/components/Folders/FolderRetentionPolicyWizard.tsx:302
 #: src/pages/settings/components/Folders/retention/ConditionsCell.tsx:35
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:325
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:442
 #: src/pages/workflows/components/settings/email/EmailStepPreviews.tsx:100
 #: src/pages/workflows/components/settings/manual-user/RouteReviewSwitches.tsx:94
 msgid "or"
@@ -25619,16 +25652,16 @@ msgstr ""
 msgid "Pick up emails that match"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:336
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:453
 #: src/pages/workflows/components/settings/email/EmailStepPreviews.tsx:102
 msgid "Pick up emails where {joined}."
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:332
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:449
 msgid "Pick up only {categoryNames} emails where {joined}."
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:334
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:451
 msgid "Pick up only {categoryNames} emails."
 msgstr ""
 
@@ -26677,6 +26710,10 @@ msgstr ""
 msgid "Preparing your request..."
 msgstr "Préparation de votre demande..."
 
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:246
+msgid "preparing…"
+msgstr ""
+
 #: src/pages/requests/components/request/components/newrequest/poFlow/steps/Step1TemplateUpload.tsx:128
 msgid "Preparing..."
 msgstr "Préparation..."
@@ -27143,7 +27180,7 @@ msgid "Publishing"
 msgstr ""
 
 #: src/pages/workflows/components/settings/common/DataSyncPreviews.tsx:19
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:197
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:223
 msgid "Purchase order"
 msgstr ""
 
@@ -30862,7 +30899,7 @@ msgstr "Recherche par nom de document, numéro de référence ou mots-clés..."
 msgid "Search by name or metadata..."
 msgstr "Rechercher par nom ou métadonnées..."
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:348
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:465
 msgid "Search categories, senders or type a word..."
 msgstr ""
 
@@ -33476,7 +33513,7 @@ msgstr ""
 msgid "Someone"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:190
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:216
 msgid "Someone asking for a quote, price or proposal."
 msgstr ""
 
@@ -33510,7 +33547,7 @@ msgstr ""
 msgid "Someone fills in the form"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:200
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:226
 msgid "Someone reporting a problem or asking for help."
 msgstr ""
 
@@ -33907,7 +33944,7 @@ msgstr ""
 msgid "Starts this workflow"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:176
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:202
 #: src/pages/workflows/components/settings/email/EmailStepPreviews.tsx:69
 msgid "starts with"
 msgstr ""
@@ -34175,7 +34212,7 @@ msgstr "Stockez les documents du dossier dans Microsoft OneDrive."
 msgid "Store invoice documents on your Windows share, NAS, SFTP or FTP server."
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:367
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:524
 #: src/pages/workflows/components/settings/email/EmailStepPreviews.tsx:212
 msgid "Store PDFs and images with the request so agents can read them."
 msgstr ""
@@ -34264,7 +34301,7 @@ msgid "Sub-process of {parentRequestNo} ({workflowName})"
 msgstr ""
 
 #: src/pages/report-builder/components/steps/ScheduleStep.tsx:166
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:166
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:192
 #: src/pages/workflows/components/settings/email/EmailStepPreviews.tsx:55
 #: src/pages/workflows/components/settings/email/EmailStepPreviews.tsx:390
 #: src/pages/workflows/components/settings/EmailActivityReport.tsx:289
@@ -34512,7 +34549,7 @@ msgstr "Fournisseurs"
 msgid "Suppliers to Chase"
 msgstr "Fournisseurs à relancer"
 
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:202
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:228
 msgid "Support"
 msgstr ""
 
@@ -37516,7 +37553,7 @@ msgstr ""
 #: src/pages/folders/components/DocumentDetailsView.tsx:1334
 #: src/pages/settings/components/Folders/StorageSwitchDialog.tsx:167
 #: src/pages/workflows/components/settings/AgentRunsView.tsx:268
-#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:167
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:193
 #: src/pages/workflows/components/settings/email/EmailStepPreviews.tsx:57
 #: src/pages/workflows/components/settings/EmailActivityReport.tsx:388
 msgid "To"
@@ -40442,6 +40479,10 @@ msgstr ""
 
 #: src/pages/staff/agent-releases/AgentReleasesSection.tsx:292
 msgid "What clients read about this agent in their Agents list. Your own notes on the source agent are not shown to them."
+msgstr ""
+
+#: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:487
+msgid "What counts as this category"
 msgstr ""
 
 #: src/pages/workflows/components/settings/common/AgentDataSaveBar.tsx:48

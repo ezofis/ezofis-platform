@@ -727,6 +727,9 @@ export const importWorkflow = (
         ...(Array.isArray(block.settings?.emailCategories) && {
           emailCategories: block.settings.emailCategories,
         }),
+        ...(Array.isArray(block.settings?.emailCustomCategories) && {
+          emailCustomCategories: block.settings.emailCustomCategories,
+        }),
         ...(block.settings?.emailMatchMode && {
           emailMatchMode: block.settings.emailMatchMode,
         }),

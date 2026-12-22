@@ -4,8 +4,13 @@ import { useQueries } from '@tanstack/react-query'
 import { useReactFlow } from '@xyflow/react'
 import { useState } from 'react'
 import type { Option } from '@/types/option'
-import { listMailboxRecentSenders } from '@/api/v6/emailIntake'
+import {
+  listMailboxRecentSenders,
+  tuneEmailCategory,
+} from '@/api/v6/emailIntake'
+import Button from '@/components/base/button/Button'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
+import InputText from '@/components/base/inputs/InputText'
 import Combobox from '@/components/base/inputs/select/Combobox'
 import PanelCard from '../../panel-shell/PanelCard'
 import PlainWords from '../../panel-shell/PlainWords'
@@ -94,6 +99,23 @@ const legacyFields = (conds: EmailCondition[]): Data => {
   }
 }
 
+/**
+ * A category the user made on this step (id `custom:…`). Prepared in the background like WatchFox's custom types: until
+ * it is `ready`, the filter asks whether the email is about its description.
+ */
+interface CustomCategory {
+  description: string
+  id: string
+  label: string
+  status: 'failed' | 'preparing' | 'ready'
+  error?: string
+  excludes?: { question: string; threshold: number }[]
+  question?: string
+  threshold?: number
+}
+
+const NEW_CATEGORY = 'newcat|'
+
 /** A condition typed or picked in the search box: `new|field|op|value`. */
 const NEW = 'new|'
 const COND = 'cond:'
@@ -132,6 +154,10 @@ export default function EmailConditionsCard({
   const { t } = useLingui()
   const { setNodes } = useReactFlow()
   const [search, setSearch] = useState('')
+  const [draft, setDraft] = useState<null | {
+    description: string
+    label: string
+  }>(null)
   const data = (node.data || {}) as Data
   const conds = readEmailConditions(data)
   const keepAttachments = data.keepAttachments !== false
@@ -212,6 +238,18 @@ export default function EmailConditionsCard({
       name: t`Job application`,
     },
   ]
+  const customs = (
+    Array.isArray(data.emailCustomCategories) ? data.emailCustomCategories : []
+  ) as CustomCategory[]
+  const customName = (c: CustomCategory) =>
+    c.status === 'preparing'
+      ? `${c.label} · ${t`preparing…`}`
+      : c.status === 'failed'
+        ? `${c.label} · ${t`not prepared`}`
+        : c.label
+  categoryOptions.push(
+    ...customs.map((c) => ({ id: c.id, name: customName(c) })),
+  )
   const categoryIds = categoryOptions.map((o) => String(o.id))
   const categories = Array.isArray(data.emailCategories)
     ? (data.emailCategories as string[]).filter((id) =>
@@ -240,6 +278,15 @@ export default function EmailConditionsCard({
         .filter((o) => !q || o.name.toLowerCase().includes(q))
         .map((o) => ({ id: o.id, name: o.name })),
     )
+  if (
+    !field &&
+    text &&
+    !categoryOptions.some((o) => o.name.toLowerCase() === q)
+  )
+    options.push({
+      id: `${NEW_CATEGORY}${text}`,
+      name: t`+ New category “${text}”`,
+    })
   if (!field || field === 'from') {
     const suggested = [...senders, ...domains]
       .filter((a) => !q || a.includes(q))
@@ -286,6 +333,12 @@ export default function EmailConditionsCard({
 
   const onChange = (selected: Option[]) => {
     const ids = selected.map((o) => String(o.id))
+    const fresh = ids.find((id) => id.startsWith(NEW_CATEGORY))
+    if (fresh) {
+      setDraft({ description: '', label: fresh.slice(NEW_CATEGORY.length) })
+      setSearch('')
+      return
+    }
     const nextCategories = ids.filter((id) => categoryIds.includes(id))
     const kept = conds.filter((c) => ids.includes(`${COND}${c.id}`))
     const added = ids
@@ -312,11 +365,75 @@ export default function EmailConditionsCard({
     patch({
       emailCategories: nextCategories,
       emailConditions: nextConds,
+      // A removed custom category is forgotten.
+      emailCustomCategories: customs.filter((c) =>
+        nextCategories.includes(c.id),
+      ),
       // No All/Any switch: every chip must match.
       emailMatchMode: 'all',
       ...legacyFields(nextConds),
     })
     setSearch('')
+  }
+
+  /** Updates one custom category on the step, whatever else changed meanwhile (tuning ends after ~30 s). */
+  const patchCustom = (id: string, change: Partial<CustomCategory>) =>
+    setNodes((nodes) =>
+      nodes.map((n) => {
+        if (n.id !== node.id) return n
+        const list = (
+          Array.isArray(n.data?.emailCustomCategories)
+            ? n.data.emailCustomCategories
+            : []
+        ) as CustomCategory[]
+        return {
+          ...n,
+          data: {
+            ...n.data,
+            emailCustomCategories: list.map((c) =>
+              c.id === id ? { ...c, ...change } : c,
+            ),
+          },
+        }
+      }),
+    )
+
+  const createCategory = () => {
+    if (!draft) return
+    const label = draft.label.trim()
+    const description = draft.description.trim()
+    const slug = label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+    const id = `custom:${slug || 'category'}-${Date.now().toString(36)}`
+    patch({
+      emailCategories: [...categories, id],
+      emailCustomCategories: [
+        ...customs,
+        {
+          description,
+          id,
+          label,
+          status: 'preparing',
+        } satisfies CustomCategory,
+      ],
+      emailMatchMode: 'all',
+    })
+    setDraft(null)
+    tuneEmailCategory(label, description)
+      .then((tuned) =>
+        patchCustom(id, {
+          error: undefined,
+          excludes: tuned.excludes,
+          question: tuned.question,
+          status: 'ready',
+          threshold: tuned.threshold,
+        }),
+      )
+      .catch((error: Error) =>
+        patchCustom(id, { error: error.message, status: 'failed' }),
+      )
   }
 
   const categoryNames = categoryOptions
@@ -355,6 +472,46 @@ export default function EmailConditionsCard({
           onChange={onChange}
           onSearch={setSearch}
         />
+        {draft && (
+          <div className='flex flex-col gap-2 rounded-lg border border-gray-5 bg-gray-1 p-3'>
+            <span className='text-13 font-semibold text-gray-13'>
+              {t`New category`}
+            </span>
+            <InputText
+              aria-label={t`Category name`}
+              placeholder={t`e.g. Delivery delay`}
+              value={draft.label}
+              onChange={(label) => setDraft({ ...draft, label })}
+            />
+            <InputText
+              aria-label={t`What counts as this category`}
+              placeholder={t`Describe it in a sentence, e.g. A customer says their order has not arrived yet.`}
+              value={draft.description}
+              autoFocus
+              onChange={(description) => setDraft({ ...draft, description })}
+            />
+            <span className='text-12 text-gray-10'>
+              {t`AI writes sample emails and learns this category in about half a minute. Until then it checks the mail against your description.`}
+            </span>
+            <div className='flex justify-end gap-2'>
+              <Button
+                color='gray'
+                label={t`Cancel`}
+                size='md'
+                variant='ghost'
+                onClick={() => setDraft(null)}
+              />
+              <Button
+                label={t`Create category`}
+                size='md'
+                disabled={
+                  !draft.label.trim() || draft.description.trim().length < 10
+                }
+                onClick={createCategory}
+              />
+            </div>
+          </div>
+        )}
         <PlainWords>{summary}</PlainWords>
       </PanelCard>
 

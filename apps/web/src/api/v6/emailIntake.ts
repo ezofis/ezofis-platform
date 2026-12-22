@@ -234,3 +234,23 @@ export const listMailboxRecentSenders = async (
   }
   return [...seen]
 }
+
+/** A custom email category after tuning: the question, threshold and exclusions the email filter uses. */
+export interface TunedEmailCategory {
+  excludes: { question: string; threshold: number }[]
+  question: string
+  threshold: number
+  report?: { caught?: number; false_alarms_after?: number; missed?: number }
+}
+
+/** Prepares a custom email category (POST /email-ingest/categories/tune, about half a minute). Nothing is saved. */
+export const tuneEmailCategory = (label: string, description: string) =>
+  request<TunedEmailCategory>(
+    {
+      data: { description, label },
+      method: 'POST',
+      timeout: 200 * 1000,
+      url: `${BASE_URL}/categories/tune`,
+    },
+    'Could not prepare the category.',
+  )
