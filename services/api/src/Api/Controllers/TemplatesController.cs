@@ -93,6 +93,7 @@ public sealed class TemplatesController : ControllerBase
     {
         var chosen = body?.Name?.Trim();
         _agentSlugs = body?.Agents;
+        _itemNames = body?.Names;
         _chosenName = string.IsNullOrEmpty(chosen) ? null : (chosen.Length > 120 ? chosen[..120] : chosen);
         if (!TemplateModules.IsKnown(module))
             return NotFound(new { error = "Unknown module." });
@@ -237,6 +238,36 @@ public sealed class TemplatesController : ControllerBase
         catch (JsonException) { return null; }
     }
 
+    /// <summary>What "Use template" will create, read from the saved design: the item itself, then the agents, start form and start folder it brings.</summary>
+    [HttpGet("{module}/{id}/plan")]
+    public async Task<IActionResult> Plan(string module, string id, CancellationToken cancellationToken)
+    {
+        if (!TemplateModules.IsKnown(module))
+            return NotFound(new { error = "Unknown module." });
+        if (!await _access.CanCreateAsync(module, User, cancellationToken))
+            return Forbidden();
+        var row = await FindRowAsync(module, id, cancellationToken);
+        var template = row != null ? SystemTemplateStore.ToCard(row) : null;
+        if (template == null)
+            return NotFound(new { error = "Template not found." });
+
+        var items = new List<PlanItem> { new("main", module.ToLowerInvariant().TrimEnd('s'), template.Title) };
+        if (string.Equals(module, TemplateModules.Workflows, StringComparison.OrdinalIgnoreCase)
+            && row != null && SystemTemplateStore.Definition(row)?["linked"] is JsonObject linked)
+        {
+            if (linked["form"] is not null)
+                items.Add(new("form", "form", template.Title));
+            if (linked["folder"] is not null)
+                items.Add(new("folder", "folder", template.Title));
+            foreach (var (slug, node) in linked["agents"] as JsonObject ?? [])
+            {
+                var def = node is JsonValue v && v.TryGetValue<string>(out var raw) ? JsonNode.Parse(raw) : node;
+                items.Add(new($"agent:{slug}", "agent", def?["name"]?.GetValue<string>() ?? slug));
+            }
+        }
+        return Ok(new { items });
+    }
+
     /// <summary>The agents a workflow template's steps run, as saved with the template, so the web app can import a copy of each before the workflow is made.</summary>
     [HttpGet("workflows/{id}/agents")]
     public async Task<IActionResult> WorkflowAgents(string id, CancellationToken cancellationToken)
@@ -368,7 +399,8 @@ public sealed class TemplatesController : ControllerBase
             {
                 for (var n = 1; n <= CopyAttempts && start["formId"] is null; n++)
                 {
-                    var formName = n == 1 ? name : $"{name} ({n})";
+                    var formBase = ItemName("form", name);
+                    var formName = n == 1 ? formBase : $"{formBase} ({n})";
                     try
                     {
                         var madeForm = await _forms.CreateAsync(new FormDesignCreateRequest(formName, (string?)null), ct);
@@ -399,7 +431,7 @@ public sealed class TemplatesController : ControllerBase
                     try
                     {
                         var created = await _folders.CreateRepositoryAsync(
-                            new CreateRepositoryRequest(n == 1 ? name : $"{name} ({n})", null, StorageProviderCode: "EZOFIS", Fields: fields), tenantId.Value, UserId(), ct);
+                            new CreateRepositoryRequest(n == 1 ? ItemName("folder", name) : $"{ItemName("folder", name)} ({n})", null, StorageProviderCode: "EZOFIS", Fields: fields), tenantId.Value, UserId(), ct);
                         start["repositoryId"] = created.RepositoryId.ToString("D");
                     }
                     catch (Npgsql.PostgresException ex) when (ex is { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation, ConstraintName: "UX_Repositories_TenantId_Name" })
@@ -498,6 +530,13 @@ public sealed class TemplatesController : ControllerBase
     // The name the person typed in the "Use template" step; null keeps the default "<title> (My Copy)".
     private string? _chosenName;
     private Dictionary<string, string>? _agentSlugs;
+    // Names typed for the start form and folder a workflow brings ("form", "folder"); missing ones are named like the workflow.
+    private Dictionary<string, string>? _itemNames;
+
+    private string ItemName(string key, string fallback) =>
+        _itemNames is not null && _itemNames.TryGetValue(key, out var n) && !string.IsNullOrWhiteSpace(n)
+            ? (n.Trim().Length > 120 ? n.Trim()[..120] : n.Trim())
+            : fallback;
 
     private string CopyName(string title, int attempt) =>
         _chosenName is { } name
@@ -516,7 +555,9 @@ public sealed class TemplatesController : ControllerBase
     public sealed record UseTemplateResult(string Id, bool? Published = null, string? Note = null);
 
     /// <summary>Optional body of the use call: the name for the new copy.</summary>
-    public sealed record UseTemplateRequest(string? Name, Dictionary<string, string>? Agents = null);
+    public sealed record UseTemplateRequest(string? Name, Dictionary<string, string>? Agents = null, Dictionary<string, string>? Names = null);
+
+    public sealed record PlanItem(string Key, string Kind, string Name);
 
     private sealed class TemplateCopyException(string message) : Exception(message);
 }

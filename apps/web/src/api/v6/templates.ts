@@ -36,10 +36,31 @@ export const listSystemTemplates = async (
   return Array.isArray(data) ? data : []
 }
 
-/** Makes an editable copy and returns its id (an agent's id is its slug). */
+export type TemplatePlanItem = {
+  key: string
+  kind: 'agent' | 'folder' | 'form' | 'table' | 'workflow'
+  name: string
+}
+
+/** What using the template will create, read from its saved design: the item itself, then the agents, form and folder it brings. */
+export const getTemplatePlan = async (
+  template: SystemTemplate,
+): Promise<TemplatePlanItem[]> => {
+  const { data } = await axiosV6.get<{ items: TemplatePlanItem[] }>(
+    `/templates/${template.module}/${encodeURIComponent(template.id)}/plan`,
+    { headers: tenantHeaders() },
+  )
+  return data?.items ?? []
+}
+
+/**
+ * Makes an editable copy and returns its id (an agent's id is its slug).
+ * `names` renames what comes with it: "form", "folder" and "agent:<slug>".
+ */
 export const createFromTemplate = async (
   template: SystemTemplate,
   name?: string,
+  names?: Record<string, string>,
 ): Promise<string> => {
   if (template.module === 'agents') {
     const wanted = name || `${template.title} (My Copy)`
@@ -63,14 +84,24 @@ export const createFromTemplate = async (
         const label = String(a.definition.name || a.slug)
         agents[a.slug] = await importAgentCopy(
           a.definition,
-          `${wanted} - ${label}`,
+          names?.[`agent:${a.slug}`]?.trim() || `${wanted} - ${label}`,
         )
       }
     }
   }
   const { data } = await axiosV6.post<{ id: string }>(
     `/templates/${template.module}/${encodeURIComponent(template.id)}/use`,
-    name || agents ? { agents, name } : undefined,
+    name || agents || names
+      ? {
+          agents,
+          name,
+          names: names
+            ? Object.fromEntries(
+                Object.entries(names).filter(([k]) => !k.startsWith('agent:')),
+              )
+            : undefined,
+        }
+      : undefined,
     { headers: tenantHeaders() },
   )
   return data.id

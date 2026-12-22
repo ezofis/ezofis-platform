@@ -59,8 +59,11 @@ const TemplateGallery = ({ module, onCopied, onGoMine, onNew }: Props) => {
     queryFn: () => listSystemTemplates(module),
   })
   const use = useMutation({
-    mutationFn: (v: { name: string; template: SystemTemplate }) =>
-      createFromTemplate(v.template, v.name),
+    mutationFn: (v: {
+      name: string
+      names?: Record<string, string>
+      template: SystemTemplate
+    }) => createFromTemplate(v.template, v.name, v.names),
     onError: (e) => {
       setBuilding(null)
       const body = (e as { response?: { data?: { error?: string } } })?.response
@@ -203,12 +206,12 @@ const TemplateGallery = ({ module, onCopied, onGoMine, onNew }: Props) => {
         <UseTemplateDialog
           template={confirm}
           onCancel={() => setConfirm(null)}
-          onConfirm={(name) => {
+          onConfirm={(name, names) => {
             const tpl = confirm
             setConfirm(null)
             setMadeId(null)
             setBuilding({ name, template: tpl })
-            use.mutate({ name, template: tpl })
+            use.mutate({ name, names, template: tpl })
           }}
         />
       ) : null}

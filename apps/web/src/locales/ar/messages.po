@@ -138,12 +138,12 @@ msgid "(you)"
 msgstr ""
 
 #. placeholder {0}: selectedGroups.length
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:149
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:159
 msgid "{0, plural, other {# groups} one {# group}}"
 msgstr ""
 
 #. placeholder {0}: selectedUsers.length
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:115
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:121
 msgid "{0, plural, other {# people} one {# person}}"
 msgstr ""
 
@@ -1598,7 +1598,7 @@ msgstr ""
 msgid "+ Add condition"
 msgstr "+ إضافة شرط"
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:258
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:272
 msgid "+ Add coordinator"
 msgstr ""
 
@@ -1610,11 +1610,11 @@ msgstr ""
 msgid "+ Add field"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:141
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:151
 msgid "+ Add group"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:107
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:113
 msgid "+ Add person"
 msgstr ""
 
@@ -1898,7 +1898,7 @@ msgstr "دقة 100%"
 msgid "10s"
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:426
+#: src/pages/staff/templates/TemplateEditorPage.tsx:428
 msgid "12 test cases"
 msgstr ""
 
@@ -1997,7 +1997,7 @@ msgstr ""
 msgid "6.1 days"
 msgstr "6.1 أيام"
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:426
+#: src/pages/staff/templates/TemplateEditorPage.tsx:428
 msgid "9 fields"
 msgstr ""
 
@@ -2061,7 +2061,7 @@ msgstr ""
 msgid "A delivery note has no invoice number or amounts. The agent marks it as a non-invoice for review."
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:578
+#: src/pages/staff/templates/TemplateEditorPage.tsx:582
 msgid "A design is already saved for this template."
 msgstr ""
 
@@ -2107,11 +2107,11 @@ msgstr ""
 msgid "A found PO has its number"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:156
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:166
 msgid "a group"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:157
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:167
 msgid "A group"
 msgstr ""
 
@@ -3173,7 +3173,7 @@ msgid "Add skill"
 msgstr ""
 
 #: src/pages/settings/components/tables/TableEntriesGrid.tsx:954
-#: src/pages/staff/templates/TemplateEditorPage.tsx:400
+#: src/pages/staff/templates/TemplateEditorPage.tsx:402
 msgid "Add step"
 msgstr ""
 
@@ -3785,6 +3785,7 @@ msgstr ""
 msgid "AI"
 msgstr ""
 
+#: src/components/common/templates/UseTemplateDialog.tsx:47
 #: src/components/common/templates/useTemplatePlan.ts:41
 #: src/pages/settings/components/audit-logs/AuditEventDialog.tsx:173
 #: src/pages/settings/components/audit-logs/AuditLogs.tsx:575
@@ -3827,7 +3828,7 @@ msgid "AI analyzes document content and structures to identify types and metadat
 msgstr "يقوم الذكاء الاصطناعي بتحليل محتوى المستند وهياكله لتحديد الأنواع والبيانات الوصفية."
 
 #: src/components/common/NewBuilderMenu.tsx:27
-#: src/components/common/templates/TemplateGallery.tsx:129
+#: src/components/common/templates/TemplateGallery.tsx:132
 msgid "AI builder"
 msgstr ""
 
@@ -4697,7 +4698,7 @@ msgstr ""
 msgid "Any other document type, or the run failed"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:134
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:144
 msgid "Any portal user"
 msgstr ""
 
@@ -4709,11 +4710,11 @@ msgstr ""
 msgid "Any row"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:133
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:143
 msgid "any signed-in portal user"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:128
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:138
 msgid "Any signed-in portal user can start this workflow"
 msgstr ""
 
@@ -5736,7 +5737,7 @@ msgstr "في انتظار التحقق"
 #: src/pages/settings/components/SettingsSetupHeader.tsx:53
 #: src/pages/settings/components/SettingsWizardLayout.tsx:380
 #: src/pages/staff/templates/TemplateDraftBar.tsx:73
-#: src/pages/staff/templates/TemplateEditorPage.tsx:641
+#: src/pages/staff/templates/TemplateEditorPage.tsx:645
 #: src/pages/workflows/components/build-with-code/BuildWithCodePanel.tsx:215
 #: src/pages/workflows/components/settings/common/AgentRulesEditor.tsx:211
 #: src/pages/workflows/components/settings/MailboxConnectGuide.tsx:262
@@ -5919,7 +5920,7 @@ msgstr ""
 msgid "Backup user per workflow"
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:423
+#: src/pages/staff/templates/TemplateEditorPage.tsx:425
 msgid "Badge"
 msgstr ""
 
@@ -6259,7 +6260,7 @@ msgstr ""
 msgid "Build a custom report from any of your organization's data domains."
 msgstr "إنشاء تقرير مخصص من أي من مجالات بيانات مؤسستك."
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:515
+#: src/pages/staff/templates/TemplateEditorPage.tsx:519
 msgid "Build a new one"
 msgstr ""
 
@@ -6622,7 +6623,7 @@ msgid "Can't use your app? Email me a code"
 msgstr ""
 
 #: src/components/common/templates/BuildingDialog.tsx:319
-#: src/components/common/templates/UseTemplateDialog.tsx:121
+#: src/components/common/templates/UseTemplateDialog.tsx:202
 #: src/features/license/ApplyLicenseKeyDialog.tsx:97
 #: src/features/sandbox/PushAllDialog.tsx:321
 #: src/features/sandbox/PushToAppDialog.tsx:179
@@ -6713,7 +6714,7 @@ msgstr ""
 #: src/pages/staff/license/KeyTable.tsx:186
 #: src/pages/staff/license/LicenseCenterSection.tsx:163
 #: src/pages/staff/license/LicenseCenterSection.tsx:312
-#: src/pages/staff/templates/TemplateEditorPage.tsx:630
+#: src/pages/staff/templates/TemplateEditorPage.tsx:634
 #: src/pages/staff/templates/TemplatesSection.tsx:352
 #: src/pages/upgrade/CheckoutSuccessPage.tsx:284
 #: src/pages/workflows/components/ask-ai/BuilderConfirm.tsx:84
@@ -6838,7 +6839,7 @@ msgstr ""
 msgid "Catch up on missed mail when you resume"
 msgstr ""
 
-#: src/components/common/templates/TemplateGallery.tsx:141
+#: src/components/common/templates/TemplateGallery.tsx:144
 #: src/pages/reports/components/UserActivityModal.tsx:212
 #: src/pages/reports/components/UserActivityModal.tsx:225
 #: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5511
@@ -6850,7 +6851,7 @@ msgstr ""
 #: src/pages/settings/components/AuditMonitoring.tsx:344
 #: src/pages/settings/components/RolesPermissions.tsx:875
 #: src/pages/settings/components/RolesPermissions.tsx:1573
-#: src/pages/staff/templates/TemplateEditorPage.tsx:367
+#: src/pages/staff/templates/TemplateEditorPage.tsx:369
 #: src/pages/staff/templates/TemplatesSection.tsx:247
 #: src/pages/workflows/components/settings/common/AgentRulesEditor.tsx:94
 msgid "Category"
@@ -7408,7 +7409,7 @@ msgstr ""
 msgid "Choose a field"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:186
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:200
 msgid "Choose a field from the form"
 msgstr ""
 
@@ -7546,7 +7547,7 @@ msgstr ""
 msgid "Choose an agent under Basic Setup first."
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:236
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:250
 msgid "Choose an earlier step"
 msgstr ""
 
@@ -7653,7 +7654,7 @@ msgid "Choose how users sign in to this portal"
 msgstr "اختر كيفية تسجيل دخول المستخدمين إلى هذه البوابة"
 
 #: src/pages/requests/components/workflow-request/chat/NextQuestion.tsx:114
-#: src/pages/staff/templates/TemplateEditorPage.tsx:549
+#: src/pages/staff/templates/TemplateEditorPage.tsx:553
 msgid "Choose one"
 msgstr ""
 
@@ -8440,7 +8441,7 @@ msgstr ""
 msgid "Column Width (px)"
 msgstr "عرض العمود (بكسل)"
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:213
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:227
 msgid "Column with the person"
 msgstr ""
 
@@ -8458,7 +8459,7 @@ msgstr "أعمدة"
 #: src/components/common/templates/useTemplatePlan.ts:235
 #: src/pages/settings/components/tables/TableWizard.tsx:91
 #: src/pages/settings/components/tables/TableWizard.tsx:695
-#: src/pages/staff/templates/TemplateEditorPage.tsx:406
+#: src/pages/staff/templates/TemplateEditorPage.tsx:408
 #: src/pages/workflows/components/settings/document-designer/DesignerProperties.tsx:1487
 msgid "Columns"
 msgstr ""
@@ -9468,7 +9469,7 @@ msgstr ""
 
 #: src/pages/folders/components/Upload/Upload.tsx:5662
 #: src/pages/folders/components/Upload/Upload.tsx:5664
-#: src/pages/staff/templates/TemplateEditorPage.tsx:604
+#: src/pages/staff/templates/TemplateEditorPage.tsx:608
 msgid "Copy JSON"
 msgstr "نسخ JSON"
 
@@ -9714,7 +9715,7 @@ msgstr ""
 #~ msgid "Could not load the keys."
 #~ msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:561
+#: src/pages/staff/templates/TemplateEditorPage.tsx:565
 msgid "Could not load the list."
 msgstr ""
 
@@ -9771,7 +9772,7 @@ msgstr ""
 msgid "Could not load your workflows."
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:264
+#: src/pages/staff/templates/TemplateEditorPage.tsx:266
 msgid "Could not open the saved design. Opening a blank builder."
 msgstr ""
 
@@ -9783,7 +9784,7 @@ msgstr ""
 msgid "Could not read that file."
 msgstr "لا يمكن قراءة هذا الملف."
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:283
+#: src/pages/staff/templates/TemplateEditorPage.tsx:285
 msgid "Could not read the design."
 msgstr ""
 
@@ -9870,7 +9871,7 @@ msgstr ""
 msgid "Could not save the table"
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:206
+#: src/pages/staff/templates/TemplateEditorPage.tsx:208
 #: src/pages/staff/templates/TemplatesSection.tsx:80
 msgid "Could not save the template"
 msgstr ""
@@ -10135,7 +10136,7 @@ msgstr "أنشئ بوابات بعلامتك التجارية مع طرق تسج
 msgid "Create branded portals, configure login methods, and connect workflows."
 msgstr "أنشئ بوابات بعلامتك التجارية، وقم بتكوين طرق تسجيل الدخول، واربط مهام سير العمل."
 
-#: src/components/common/templates/UseTemplateDialog.tsx:130
+#: src/components/common/templates/UseTemplateDialog.tsx:211
 #: src/pages/agents/new/CopyPanel.tsx:72
 msgid "Create copy"
 msgstr ""
@@ -10244,7 +10245,7 @@ msgstr "إنشاء جدول بعدد {0} من الحقول"
 msgid "Create table with {0} rows"
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:161
+#: src/pages/staff/templates/TemplateEditorPage.tsx:163
 #: src/pages/staff/templates/TemplatesSection.tsx:172
 msgid "Create template"
 msgstr ""
@@ -11670,7 +11671,7 @@ msgstr ""
 #: src/pages/settings/components/tables/TableChatBuilder.tsx:949
 #: src/pages/settings/components/tables/TablesSettings.tsx:302
 #: src/pages/settings/components/tables/TableWizard.tsx:528
-#: src/pages/staff/templates/TemplateEditorPage.tsx:358
+#: src/pages/staff/templates/TemplateEditorPage.tsx:360
 #: src/pages/workflows/components/settings/common/AgentFormulaToolDialog.tsx:156
 #: src/pages/workflows/components/settings/common/AgentTextList.tsx:187
 #: src/pages/workflows/components/settings/common/AgentToolInputs.tsx:53
@@ -11704,7 +11705,7 @@ msgstr "قم بإلغاء تحديد الكل"
 msgid "Deselect request"
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:453
+#: src/pages/staff/templates/TemplateEditorPage.tsx:455
 #: src/pages/staff/templates/TemplatesSection.tsx:249
 msgid "Design"
 msgstr ""
@@ -11721,7 +11722,7 @@ msgstr ""
 msgid "Design documents once and use them in any workflow's Document Generator block."
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:595
+#: src/pages/staff/templates/TemplateEditorPage.tsx:599
 msgid "Design JSON"
 msgstr ""
 
@@ -11729,7 +11730,7 @@ msgstr ""
 msgid "Design quote, invoice and letter templates for workflow documents."
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:470
+#: src/pages/staff/templates/TemplateEditorPage.tsx:472
 msgid "Design ready"
 msgstr ""
 
@@ -12967,7 +12968,7 @@ msgstr ""
 msgid "Earlier drafts"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:234
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:248
 msgid "Earlier step"
 msgstr ""
 
@@ -13004,7 +13005,7 @@ msgstr ""
 #: src/pages/settings/components/RolesPermissions.tsx:1866
 #: src/pages/settings/components/tables/TablesSettings.tsx:236
 #: src/pages/settings/components/tables/TableWizard.tsx:976
-#: src/pages/staff/templates/TemplateEditorPage.tsx:482
+#: src/pages/staff/templates/TemplateEditorPage.tsx:484
 #: src/pages/staff/templates/TemplatesSection.tsx:314
 #: src/pages/workflows/components/settings/common/AgentInstructionSection.tsx:127
 #: src/pages/workflows/components/settings/common/AgentVariantRules.tsx:132
@@ -13180,7 +13181,7 @@ msgstr ""
 msgid "Edit Table"
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:161
+#: src/pages/staff/templates/TemplateEditorPage.tsx:163
 msgid "Edit template"
 msgstr ""
 
@@ -14122,11 +14123,11 @@ msgstr ""
 msgid "Every workflow on the latest version gets the change."
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:156
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:166
 msgid "everyone in {groupNames}"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:151
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:161
 msgid "Everyone in the group gets it"
 msgstr ""
 
@@ -14167,7 +14168,7 @@ msgstr ""
 msgid "Exact Invoice Number string similarity."
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:598
+#: src/pages/staff/templates/TemplateEditorPage.tsx:602
 msgid "Exactly what is stored with the template."
 msgstr ""
 
@@ -15571,7 +15572,7 @@ msgstr "جاري إنهاء استيراد السجلات..."
 msgid "Finalizing Results..."
 msgstr "جاري إنهاء النتائج..."
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:368
+#: src/pages/staff/templates/TemplateEditorPage.tsx:370
 msgid "Finance"
 msgstr ""
 
@@ -15597,7 +15598,7 @@ msgstr "البحث عن الوثائق ذات الصلة"
 msgid "Find the customer's App tenant by name, email or Tenant ID. A sandbox is not registered: it inherits its App tenant's license."
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:219
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:233
 msgid "Find the person in a table column"
 msgstr ""
 
@@ -15819,7 +15820,7 @@ msgstr "أمر مرن"
 msgid "Flow"
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:409
+#: src/pages/staff/templates/TemplateEditorPage.tsx:411
 msgid "Flow steps"
 msgstr ""
 
@@ -15827,6 +15828,7 @@ msgstr ""
 msgid "Flows after"
 msgstr ""
 
+#: src/components/common/templates/UseTemplateDialog.tsx:48
 #: src/components/common/templates/useTemplatePlan.ts:53
 #: src/components/common/templates/useTemplatePlan.ts:82
 #: src/features/sandbox/PushToAppDialog.tsx:50
@@ -15979,7 +15981,7 @@ msgstr "تم حفظ سياسة أمان المجلد بنجاح."
 msgid "Folder Security Setup"
 msgstr "إعداد أمان المجلد"
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:408
+#: src/pages/staff/templates/TemplateEditorPage.tsx:410
 msgid "Folder structure"
 msgstr ""
 
@@ -16179,6 +16181,7 @@ msgstr "نسيت كلمة المرور؟"
 msgid "Forgot your password?"
 msgstr ""
 
+#: src/components/common/templates/UseTemplateDialog.tsx:49
 #: src/components/common/templates/useTemplatePlan.ts:43
 #: src/components/common/templates/useTemplatePlan.ts:54
 #: src/features/sandbox/PushToAppDialog.tsx:51
@@ -16235,7 +16238,7 @@ msgid "Form Entries"
 msgstr "إدخالات النموذج"
 
 #: src/pages/workflows/components/settings/common/AgentMappingGrid.tsx:96
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:184
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:198
 msgid "Form field"
 msgstr ""
 
@@ -17232,7 +17235,7 @@ msgstr ""
 msgid "Hidden in View"
 msgstr "مخفي في العرض"
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:442
+#: src/pages/staff/templates/TemplateEditorPage.tsx:444
 msgid "Hidden templates stay here but are not in the customers' gallery."
 msgstr ""
 
@@ -17670,7 +17673,7 @@ msgstr ""
 msgid "I'm an admin"
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:376
+#: src/pages/staff/templates/TemplateEditorPage.tsx:378
 msgid "Icon"
 msgstr ""
 
@@ -18089,7 +18092,7 @@ msgid "Included"
 msgstr ""
 
 #: src/components/common/templates/TemplateCard.tsx:75
-#: src/pages/staff/templates/TemplateEditorPage.tsx:416
+#: src/pages/staff/templates/TemplateEditorPage.tsx:418
 msgid "Includes"
 msgstr ""
 
@@ -18751,7 +18754,7 @@ msgstr ""
 msgid "It is ready to use. Your copy is yours to change."
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:473
+#: src/pages/staff/templates/TemplateEditorPage.tsx:475
 msgid "It is stored with the template when you click Save."
 msgstr ""
 
@@ -18923,7 +18926,7 @@ msgstr "المسمى الوظيفي"
 msgid "JSON"
 msgstr "JSON"
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:609
+#: src/pages/staff/templates/TemplateEditorPage.tsx:613
 msgid "JSON copied"
 msgstr ""
 
@@ -20453,7 +20456,7 @@ msgstr ""
 msgid "Look through the structure"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:227
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:241
 msgid "Look up in a table"
 msgstr ""
 
@@ -20668,7 +20671,7 @@ msgid "Manual"
 msgstr "يدوي"
 
 #: src/components/common/NewBuilderMenu.tsx:23
-#: src/components/common/templates/TemplateGallery.tsx:125
+#: src/components/common/templates/TemplateGallery.tsx:128
 msgid "Manual builder"
 msgstr ""
 
@@ -20878,7 +20881,7 @@ msgstr "بيانات المزامنة الرئيسية"
 msgid "Master table column"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:214
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:228
 msgid "Master table column name"
 msgstr ""
 
@@ -21823,6 +21826,10 @@ msgstr "غ/م"
 msgid "N/A (No value needed)"
 msgstr "غير متوفر (لا توجد قيمة مطلوبة)"
 
+#: src/components/common/templates/UseTemplateDialog.tsx:125
+msgid "name"
+msgstr ""
+
 #: src/pages/agents/detail/overview/ManageAgent.tsx:181
 #: src/pages/agents/evaluation/EvalCases.tsx:233
 #: src/pages/agents/list/AgentsListPage.tsx:135
@@ -21906,7 +21913,7 @@ msgstr "اسم الحقل {0}"
 msgid "Name of the result tab on the request page."
 msgstr ""
 
-#: src/components/common/templates/UseTemplateDialog.tsx:49
+#: src/components/common/templates/UseTemplateDialog.tsx:89
 msgid "Name of your copy"
 msgstr ""
 
@@ -22412,7 +22419,7 @@ msgstr ""
 #: src/pages/requests/components/workflow-request/WorkflowFormRenderer.tsx:1294
 #: src/pages/settings/components/audit-logs/AuditEventDialog.tsx:216
 #: src/pages/settings/components/Folders/AiFolderBuilderWorkspace.tsx:782
-#: src/pages/staff/templates/TemplateEditorPage.tsx:648
+#: src/pages/staff/templates/TemplateEditorPage.tsx:652
 #: src/pages/workflows/components/build-with-code/BuildWithCodePanel.tsx:224
 msgid "Next"
 msgstr "التالي"
@@ -23647,7 +23654,7 @@ msgstr ""
 msgid "No templates found"
 msgstr ""
 
-#: src/components/common/templates/TemplateGallery.tsx:185
+#: src/components/common/templates/TemplateGallery.tsx:188
 #: src/pages/agents/new/TemplateGallery.tsx:225
 msgid "No templates match"
 msgstr ""
@@ -23836,8 +23843,8 @@ msgstr ""
 msgid "None open"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:116
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:150
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:122
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:160
 msgid "None picked yet"
 msgstr ""
 
@@ -24573,7 +24580,7 @@ msgstr ""
 msgid "On the bucket's Permissions tab, grant {gcpEzofisEmail} the Storage Object Admin role, then click Test and connect."
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:318
+#: src/pages/staff/templates/TemplateEditorPage.tsx:320
 #: src/pages/staff/templates/TemplatesSection.tsx:248
 msgid "On the card"
 msgstr ""
@@ -24846,7 +24853,7 @@ msgstr ""
 #~ msgid "Open Audit & Monitoring"
 #~ msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:526
+#: src/pages/staff/templates/TemplateEditorPage.tsx:530
 msgid "Open builder"
 msgstr ""
 
@@ -25115,7 +25122,7 @@ msgstr ""
 msgid "Opens in your live App: choose a plan, add billing details, review and activate."
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:518
+#: src/pages/staff/templates/TemplateEditorPage.tsx:522
 msgid "Opens the builder. Build it, then click Save template there: the design comes back here."
 msgstr ""
 
@@ -26083,7 +26090,7 @@ msgstr ""
 msgid "Permits & Licences"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:207
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:221
 msgid "Person named in the form"
 msgstr ""
 
@@ -26162,7 +26169,7 @@ msgstr ""
 msgid "Pick a time between {0} and {1}."
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:544
+#: src/pages/staff/templates/TemplateEditorPage.tsx:548
 msgid "Pick an existing item. Its design is copied; the item is not changed."
 msgstr ""
 
@@ -26234,7 +26241,7 @@ msgstr ""
 msgid "Pick one. You can change it later."
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:117
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:123
 msgid "Pick people by name"
 msgstr ""
 
@@ -27929,7 +27936,7 @@ msgstr ""
 msgid "Purchase orders that invoices are matched to."
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:352
+#: src/pages/staff/templates/TemplateEditorPage.tsx:354
 msgid "Purchase Request"
 msgstr ""
 
@@ -28292,7 +28299,7 @@ msgstr ""
 msgid "Read from"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:199
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:213
 msgid "Read from a form field when the request arrives"
 msgstr ""
 
@@ -29143,7 +29150,7 @@ msgstr ""
 msgid "Remove condition"
 msgstr "إزالة الشرط"
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:490
+#: src/pages/staff/templates/TemplateEditorPage.tsx:492
 msgid "Remove design"
 msgstr ""
 
@@ -29209,7 +29216,7 @@ msgstr ""
 msgid "Remove rule"
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:581
+#: src/pages/staff/templates/TemplateEditorPage.tsx:585
 msgid "Remove saved design"
 msgstr ""
 
@@ -31074,7 +31081,7 @@ msgstr ""
 #: src/pages/settings/components/pdf-templates/PdfTemplatesSettings.tsx:508
 #: src/pages/settings/components/SettingsWizardLayout.tsx:147
 #: src/pages/settings/components/tables/TableEntriesGrid.tsx:1042
-#: src/pages/staff/templates/TemplateEditorPage.tsx:658
+#: src/pages/staff/templates/TemplateEditorPage.tsx:662
 #: src/pages/workflows/components/header/BuilderHeader.tsx:516
 #: src/pages/workflows/components/settings/common/AgentConnectedToolForm.tsx:350
 #: src/pages/workflows/components/settings/common/AgentDataSaveBar.tsx:64
@@ -31425,7 +31432,7 @@ msgstr ""
 msgid "Saved channel"
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:124
+#: src/pages/staff/templates/TemplateEditorPage.tsx:126
 msgid "Saved design removed."
 msgstr ""
 
@@ -31662,7 +31669,7 @@ msgstr "المبيعات ومعالجة الطلبات (SD)"
 #: src/pages/settings/components/SettingsSearchInput.tsx:21
 #: src/pages/settings/components/SettingsSearchInput.tsx:53
 #: src/pages/settings/components/SettingsSearchInput.tsx:101
-#: src/pages/staff/templates/TemplateEditorPage.tsx:550
+#: src/pages/staff/templates/TemplateEditorPage.tsx:554
 #: src/pages/workflows/components/settings/common/AgentVariantRuleForm.tsx:287
 #: src/pages/workflows/components/settings/common/AgentVariantRuleForm.tsx:289
 #: src/pages/workflows/components/settings/common/OptionChipPicker.tsx:79
@@ -31852,7 +31859,7 @@ msgid "Search forms..."
 msgstr "بحث forms..."
 
 #: src/pages/settings/components/Folders/DmsSettings.tsx:3100
-#: src/pages/staff/templates/TemplateEditorPage.tsx:378
+#: src/pages/staff/templates/TemplateEditorPage.tsx:380
 msgid "Search icons"
 msgstr "أيقونات البحث"
 
@@ -32201,7 +32208,7 @@ msgstr ""
 msgid "Select a field"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:82
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:88
 msgid "Select a field to assign this stage."
 msgstr ""
 
@@ -33252,7 +33259,7 @@ msgid "settings applied"
 msgstr ""
 
 #: src/components/common/templates/TemplatePreview.tsx:154
-#: src/components/common/templates/UseTemplateDialog.tsx:90
+#: src/components/common/templates/UseTemplateDialog.tsx:171
 msgid "Settings applied for you"
 msgstr ""
 
@@ -33711,7 +33718,7 @@ msgstr ""
 msgid "Show this button"
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:439
+#: src/pages/staff/templates/TemplateEditorPage.tsx:441
 msgid "Show to customers"
 msgstr ""
 
@@ -33825,7 +33832,7 @@ msgstr ""
 msgid "Shown in this order in the report"
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:401
+#: src/pages/staff/templates/TemplateEditorPage.tsx:403
 msgid "Shown on the card one after another, in this order."
 msgstr ""
 
@@ -34591,7 +34598,7 @@ msgstr "المصدر: أمر الشراء الرئيسي (ERP/بيانات Excel
 msgid "Source: SAP (HANA Cloud)"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:123
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:129
 msgid "Specific people"
 msgstr ""
 
@@ -34605,7 +34612,7 @@ msgstr ""
 
 #: src/layouts/app/components/sidebar/Sidebar.tsx:91
 #: src/pages/staff/StaffPage.tsx:68
-#: src/pages/staff/templates/TemplateEditorPage.tsx:159
+#: src/pages/staff/templates/TemplateEditorPage.tsx:161
 msgid "Staff console"
 msgstr ""
 
@@ -35072,7 +35079,7 @@ msgstr "الخطوة 5"
 msgid "Step action"
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:402
+#: src/pages/staff/templates/TemplateEditorPage.tsx:404
 #: src/pages/workflows/components/panel-shell/NodePanelShell.tsx:337
 #: src/pages/workflows/components/settings/common/AgentFormulaSteps.tsx:69
 msgid "Step name"
@@ -35770,6 +35777,7 @@ msgstr ""
 msgid "Tab title"
 msgstr ""
 
+#: src/components/common/templates/UseTemplateDialog.tsx:50
 #: src/components/common/templates/useTemplatePlan.ts:46
 #: src/components/common/templates/useTemplatePlan.ts:55
 #: src/features/sandbox/PushToAppDialog.tsx:52
@@ -36082,7 +36090,7 @@ msgstr ""
 msgid "Template deleted."
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:310
+#: src/pages/staff/templates/TemplateEditorPage.tsx:312
 msgid "Template details"
 msgstr ""
 
@@ -36120,12 +36128,12 @@ msgstr ""
 msgid "Template saved to the Document Generator block."
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:217
+#: src/pages/staff/templates/TemplateEditorPage.tsx:219
 msgid "Template saved."
 msgstr ""
 
 #: src/components/common/templates/ModuleTabs.tsx:36
-#: src/pages/staff/templates/TemplateEditorPage.tsx:160
+#: src/pages/staff/templates/TemplateEditorPage.tsx:162
 #: src/pages/staff/templates/TemplatesSection.tsx:168
 msgid "Templates"
 msgstr ""
@@ -36737,7 +36745,7 @@ msgstr ""
 msgid "The content in this area changed."
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:270
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:284
 msgid "The coordinators set in Workflow settings"
 msgstr ""
 
@@ -37199,27 +37207,27 @@ msgstr ""
 msgid "The passwords don't match. Try again."
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:206
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:220
 msgid "the people in a form field (not chosen yet)"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:205
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:219
 msgid "the people in the form field \"{fieldName}\""
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:122
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:128
 msgid "the people you pick"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:226
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:240
 msgid "the person in a master table column (not set yet)"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:225
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:239
 msgid "the person in the master table column \"{masterColumn}\""
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:171
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:185
 msgid "The person who started the request"
 msgstr ""
 
@@ -37355,11 +37363,11 @@ msgstr ""
 msgid "The request's inputs could not be prepared: {reason}"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:176
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:190
 msgid "the requester"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:177
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:191
 msgid "The requester"
 msgstr ""
 
@@ -37367,12 +37375,12 @@ msgstr ""
 msgid "The requester, everyone assigned, group members and whoever acted on it."
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:166
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:180
 msgid "the requester's manager"
 msgstr ""
 
 #: src/pages/workflows/components/ask-ai/useStepFixes.ts:79
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:167
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:181
 msgid "The requester's manager"
 msgstr ""
 
@@ -37453,7 +37461,7 @@ msgstr ""
 msgid "The same in every client, for every version"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:244
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:258
 msgid "The same person who handled that step"
 msgstr ""
 
@@ -37469,15 +37477,15 @@ msgstr "تُنسخ الصفوف المحفوظة إلى الإعدادات > ا�
 #~ msgid "The selected field can contain one or more email addresses."
 #~ msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:83
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:89
 msgid "The selected field has no email addresses in its options."
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:81
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:87
 msgid "The selected field is no longer available on the form."
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:84
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:90
 msgid "The selected field type is not supported. Choose a select, choice or email field."
 msgstr ""
 
@@ -37705,11 +37713,11 @@ msgstr "لا يحتوي المصنف على أوراق."
 msgid "The workflow changed after this answer. Ask again to get a fresh suggestion."
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:275
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:289
 msgid "the workflow coordinators"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:276
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:290
 msgid "The workflow coordinators"
 msgstr ""
 
@@ -37729,7 +37737,7 @@ msgstr ""
 msgid "The working days and hours deadlines count in."
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:161
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:175
 msgid "Their direct manager, from the org chart"
 msgstr ""
 
@@ -38217,7 +38225,7 @@ msgstr ""
 msgid "This makes a copy of {name} for this workflow only. Changes you make to the copy will not affect other workflows. You can go back to the shared agent at any time."
 msgstr ""
 
-#: src/components/common/templates/UseTemplateDialog.tsx:114
+#: src/components/common/templates/UseTemplateDialog.tsx:195
 msgid "This makes an editable copy of your own. The template stays as it is."
 msgstr ""
 
@@ -38651,11 +38659,11 @@ msgstr "المنطقة الزمنية"
 msgid "Tip: double-click the text on the page to type straight into it."
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:351
+#: src/pages/staff/templates/TemplateEditorPage.tsx:353
 msgid "Title"
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:307
+#: src/pages/staff/templates/TemplateEditorPage.tsx:309
 msgid "Title, description and category"
 msgstr ""
 
@@ -39063,7 +39071,7 @@ msgstr ""
 msgid "Try a different keyword, another folder, or switch off one of the invoice conditions."
 msgstr "جرّب كلمة رئيسية مختلفة، أو مجلدًا آخر، أو قم بإيقاف تشغيل أحد شروط الفاتورة."
 
-#: src/components/common/templates/TemplateGallery.tsx:183
+#: src/components/common/templates/TemplateGallery.tsx:186
 msgid "Try a different search or category."
 msgstr ""
 
@@ -39085,7 +39093,7 @@ msgstr ""
 msgid "Try after connecting"
 msgstr ""
 
-#: src/components/common/templates/TemplateGallery.tsx:174
+#: src/components/common/templates/TemplateGallery.tsx:177
 #: src/features/sandbox/PushAllDialog.tsx:202
 #: src/pages/agents/detail/AgentDetailPage.tsx:401
 #: src/pages/agents/detail/GateBar.tsx:75
@@ -39101,7 +39109,7 @@ msgstr ""
 #: src/pages/settings/components/mcp/McpOrganizationSettings.tsx:82
 #: src/pages/settings/components/mcp/McpOrgKeys.tsx:83
 #: src/pages/settings/components/tables/TableChatBuilder.tsx:835
-#: src/pages/staff/templates/TemplateEditorPage.tsx:564
+#: src/pages/staff/templates/TemplateEditorPage.tsx:568
 #: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:182
 #: src/pages/workflows/components/settings/common/AgentChecksSection.tsx:38
 #: src/pages/workflows/components/settings/common/AgentReadOnlySections.tsx:54
@@ -40367,7 +40375,7 @@ msgstr ""
 msgid "Use one delegate for all workflows"
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:541
+#: src/pages/staff/templates/TemplateEditorPage.tsx:545
 msgid "Use one you already built"
 msgstr ""
 
@@ -40440,7 +40448,7 @@ msgstr ""
 msgid "Use this template"
 msgstr ""
 
-#: src/components/common/templates/UseTemplateDialog.tsx:41
+#: src/components/common/templates/UseTemplateDialog.tsx:81
 msgid "Use this template?"
 msgstr ""
 
@@ -41110,7 +41118,7 @@ msgstr ""
 msgid "Views"
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:326
+#: src/pages/staff/templates/TemplateEditorPage.tsx:328
 #: src/pages/workflows/components/settings/document-designer/DesignerProperties.tsx:1025
 msgid "Visibility"
 msgstr ""
@@ -41338,11 +41346,11 @@ msgstr ""
 msgid "We could not create the agent. Nothing was changed."
 msgstr ""
 
-#: src/components/common/templates/TemplateGallery.tsx:70
+#: src/components/common/templates/TemplateGallery.tsx:73
 msgid "We could not create your copy. Nothing was changed."
 msgstr ""
 
-#: src/components/common/templates/TemplateGallery.tsx:168
+#: src/components/common/templates/TemplateGallery.tsx:171
 #: src/pages/agents/new/TemplateGallery.tsx:142
 msgid "We could not load the templates. Nothing was changed. Try again in a moment."
 msgstr ""
@@ -41671,11 +41679,11 @@ msgstr ""
 msgid "What clients read about this agent in their Agents list. Your own notes on the source agent are not shown to them."
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:456
+#: src/pages/staff/templates/TemplateEditorPage.tsx:458
 msgid "What customers get when they use this template. Without a design they get an empty copy."
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:315
+#: src/pages/staff/templates/TemplateEditorPage.tsx:317
 msgid "What customers see on the card"
 msgstr ""
 
@@ -41705,7 +41713,7 @@ msgid "What form shall we create?"
 msgstr "ما هو الشكل الذي يجب أن نخلقه؟"
 
 #: src/components/common/templates/TemplatePreview.tsx:125
-#: src/components/common/templates/UseTemplateDialog.tsx:57
+#: src/components/common/templates/UseTemplateDialog.tsx:97
 msgid "What gets created"
 msgstr ""
 
@@ -41898,7 +41906,7 @@ msgstr ""
 msgid "What the skill covers"
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:360
+#: src/pages/staff/templates/TemplateEditorPage.tsx:362
 msgid "What the template does, in one or two sentences"
 msgstr ""
 
@@ -42219,7 +42227,7 @@ msgstr ""
 msgid "Who can connect"
 msgstr ""
 
-#: src/pages/staff/templates/TemplateEditorPage.tsx:323
+#: src/pages/staff/templates/TemplateEditorPage.tsx:325
 msgid "Who can see it and how to design it"
 msgstr ""
 
@@ -42285,15 +42293,15 @@ msgstr ""
 msgid "Who will be away"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:250
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:264
 msgid "whoever acted on \"{actedStepName}\""
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:252
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:266
 msgid "Whoever acted on an earlier step"
 msgstr ""
 
-#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:251
+#: src/pages/workflows/components/settings/manual-user/useAssigneeMethods.tsx:265
 msgid "whoever acted on an earlier step (not chosen yet)"
 msgstr ""
 
@@ -42399,6 +42407,7 @@ msgstr ""
 msgid "Work Orders"
 msgstr ""
 
+#: src/components/common/templates/UseTemplateDialog.tsx:51
 #: src/components/common/templates/useTemplatePlan.ts:56
 #: src/features/sandbox/PushToAppDialog.tsx:53
 #: src/pages/agents/use/AddToWorkflow.tsx:151
@@ -43158,7 +43167,7 @@ msgstr ""
 msgid "Your copy is ready, with {tables} sample tables and {cases} test cases. Try it, then run the evaluation."
 msgstr ""
 
-#: src/components/common/templates/TemplateGallery.tsx:223
+#: src/components/common/templates/TemplateGallery.tsx:226
 msgid "Your copy is ready."
 msgstr ""
 
