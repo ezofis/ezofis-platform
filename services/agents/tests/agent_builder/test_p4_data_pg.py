@@ -200,6 +200,30 @@ async def test_delete_and_rename_table_keep_history(c, pool):
     assert "price-book" not in [x["name"] for x in (await c.get(base() + "/overview", headers=h)).json()["tables"]]
 
 
+@pytest.mark.parametrize("listed_in", ["rulebooks", "resources"])
+async def test_delete_rule_set_leaves_the_list_and_keeps_history(c, pool, listed_in):
+    d = agent_def()
+    d[listed_in] = [{"name": "test", "revision": "latest-active", **({"kind": "rulebook"} if listed_in == "resources" else {})}]
+    await make_live(pool, definition_dict=d)
+    h = hdr()
+    for name in ("test", "kept"):
+        assert (await c.post(base() + "/rules", json={"name": name, "rows": []}, headers=h)).status_code == 200
+
+    async def listed():
+        return [x["name"] for x in (await c.get(base() + "/overview", headers=h)).json()["rule_sets"]]
+
+    assert await listed() == ["kept", "test"]
+    assert (await c.delete(base() + "/rules/test", headers=h)).status_code == 422  # etag required
+    assert (await c.delete(base() + "/rules/test", headers={**h, "If-Match": "r9"})).status_code == 409
+    gone = await c.delete(base() + "/rules/test", headers={**h, "If-Match": "r1"})
+    assert gone.status_code == 200 and gone.json()["removed"] is True and gone.json()["agent"]["changed"] is True
+    assert await listed() == ["kept"]
+    assert (await c.get(base() + "/rules/test/history", headers=h)).status_code == 200  # revisions kept
+    # the name can be used again
+    assert (await c.post(base() + "/rules", json={"name": "test", "rows": []}, headers=h)).status_code == 200
+    assert await listed() == ["kept", "test"]
+
+
 async def test_gate_on_keeps_a_draft_revision_until_published(c, pool):
     await make_live(pool, definition_dict=agent_def())
     await mk_table(c)
