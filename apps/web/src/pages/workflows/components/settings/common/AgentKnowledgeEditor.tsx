@@ -18,6 +18,8 @@ interface Props {
   disabledReason?: string
   /** Load state of the agent itself: an error is shown, never an empty list. */
   status?: LoadStatus
+  /** A rule set was removed: that saves the agent too. */
+  onChanged?: () => void
   onRetry?: () => void
 }
 
@@ -26,6 +28,7 @@ export default function AgentKnowledgeEditor({
   disabledReason,
   slug,
   status = 'ready',
+  onChanged,
   onRetry,
 }: Props) {
   const { t } = useLingui()
@@ -98,6 +101,11 @@ export default function AgentKnowledgeEditor({
                 slug={slug}
                 onChanged={() => void load()}
                 onClose={() => setOpenRules(null)}
+                onRemoved={() => {
+                  setOpenRules(null)
+                  void load()
+                  onChanged?.()
+                }}
               />
             ) : (
               <>

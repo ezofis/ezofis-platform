@@ -311,6 +311,13 @@ export const agentDataApi = {
       axiosV6.post(dataUrl(slug, 'tables'), body),
     ),
 
+  deleteRules: (slug: string, name: string, etag: string) =>
+    call<{ removed: boolean }>(() =>
+      axiosV6.delete(dataUrl(slug, `rules/${enc(name)}`), {
+        headers: { 'If-Match': etag },
+      }),
+    ),
+
   deleteTable: (slug: string, name: string, etag: string) =>
     call<{ removed: boolean }>(() =>
       axiosV6.delete(dataUrl(slug, `tables/${enc(name)}`), {

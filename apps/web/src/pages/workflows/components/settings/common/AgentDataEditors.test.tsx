@@ -8,6 +8,7 @@ import { renderWithProviders } from '@/test-utils/renderWithProviders'
 const api = vi.hoisted(() => ({
   createRules: vi.fn(),
   createTable: vi.fn(),
+  deleteRules: vi.fn(),
   diff: vi.fn(),
   history: vi.fn(),
   overview: vi.fn(),
@@ -551,6 +552,64 @@ describe('knowledge section', () => {
       ['R1', 'block'],
       ['R2', 'info'],
     ])
+  })
+
+  const openTestRules = async (onChanged = vi.fn()) => {
+    const listed = {
+      declared: true,
+      has_draft: true,
+      name: 'test',
+      revisions: 1,
+      rows: 0,
+    }
+    api.overview
+      .mockResolvedValueOnce(overview({ rule_sets: [listed] }))
+      .mockResolvedValue(overview())
+    api.getRules.mockResolvedValue({
+      etag: 'r1',
+      has_draft: true,
+      name: 'test',
+      revision: 1,
+      row_count: 0,
+      rows: [],
+      uploaded: false,
+      uses: { declared: true, pinned_revision: null },
+    })
+    renderWithProviders(
+      <AgentKnowledgeEditor slug='toy' onChanged={onChanged} />,
+    )
+    fireEvent.click(screen.getByText('Knowledge'))
+    fireEvent.click(await screen.findByTestId('agent-rules-test'))
+    fireEvent.click(await screen.findByTestId('rules-remove'))
+    await screen.findByText('Remove test?')
+    return onChanged
+  }
+
+  it('removes a rule set only after confirming, then shows the list without it', async () => {
+    api.deleteRules.mockResolvedValue({ removed: true })
+    const onChanged = await openTestRules()
+    expect(api.deleteRules).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    expect(await screen.findByText('No rule sets yet.')).toBeTruthy()
+    expect(api.deleteRules).toHaveBeenCalledWith('toy', 'test', 'r1')
+    expect(onChanged).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the rule set when the removal is cancelled', async () => {
+    const onChanged = await openTestRules()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByText('Remove test?')).toBeNull())
+    expect(api.deleteRules).not.toHaveBeenCalled()
+    expect(onChanged).not.toHaveBeenCalled()
+  })
+
+  it('keeps the rule set open and says so when someone else saved first', async () => {
+    api.deleteRules.mockRejectedValue(new AgentConflictError())
+    const onChanged = await openTestRules()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    expect(await screen.findByText(/someone else/i)).toBeTruthy()
+    expect(screen.getByTestId('agent-rules-editor-test')).toBeTruthy()
+    expect(onChanged).not.toHaveBeenCalled()
   })
 
   it('a rule set the agent names but has no rules for opens New rule set with its name', async () => {

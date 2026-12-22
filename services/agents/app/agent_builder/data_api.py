@@ -242,6 +242,12 @@ async def _set_declared(repo: Any, agent: dict[str, Any], collection: str, name:
     key = "rulebooks" if collection == "rules" else "resources"
     cur = [dict(x) for x in (raw.get(key) or [])]
     exists = any(x.get("name") == name for x in cur)
+    if collection == "rules" and not present and not new_name:
+        # A rule set may also (or only) be listed as a resource of kind rulebook: removing it clears both places.
+        resources = list(raw.get("resources") or [])
+        left = [x for x in resources if not (x.get("name") == name and x.get("kind") == "rulebook")]
+        if len(left) < len(resources):
+            raw["resources"], exists = left, True
     tools = list(raw.get("tools") or ["submit_output"])
     if collection == "documents" and present and "search_memory" not in tools:
         raw["tools"] = [*tools, "search_memory"]
@@ -457,7 +463,7 @@ async def data_overview(tenant_id: str, slug: str, actor: Actor = Depends(get_ac
         if kind in ("table", "catalog") and (name in declared["tables"] or not (newest.get("meta") or {}).get("removed")):
             tpl = _template_of(live or newest)
             tables.append({**entry, "declared": name in declared["tables"], "template": tpl["id"] if tpl else None})
-        elif kind == "rulebook":
+        elif kind == "rulebook" and (name in declared["rulebooks"] or name in declared["tables"] or not (newest.get("meta") or {}).get("removed")):
             rules.append({**entry, "declared": name in declared["rulebooks"] or name in declared["tables"]})
         if any(r.get("source_file_ref") != "editor" for r in revs) or kind == "document":
             docs.append({"name": name, "kind": kind, "live_revision": entry["live_revision"], "revisions": len(revs), "newest": _revision_view(newest),
@@ -722,13 +728,16 @@ async def rules_ops(tenant_id: str, slug: str, name: str, request: Request, acto
 
 @router.delete(BASE + "/rules/{name}")
 async def rules_delete(tenant_id: str, slug: str, name: str, request: Request, actor: Actor = Depends(get_actor), repo: Any = Depends(get_repo)) -> dict[str, Any]:
+    """Remove the rule set from the agent (a Save of the agent definition). Its revisions are kept, so rolling the agent back restores it."""
     agent = await _agent(repo, slug)
-    newest = await DataRepository(repo).newest_number(str(agent["id"]), name)
-    if newest == 0:
-        raise HTTPException(status_code=404, detail="Rule set not found.")
+    data = DataRepository(repo)
+    await _load_rules(data, str(agent["id"]), name)  # 404 when it is not a rule set
+    newest = await data.newest_number(str(agent["id"]), name)
     if _expected(request, None) != newest:
         raise _stale(newest)
-    return {"removed": True, "agent": await _set_declared(repo, agent, "rules", name, present=False, new_name=None, actor=actor), "kept_revisions": newest}
+    out = await _set_declared(repo, agent, "rules", name, present=False, new_name=None, actor=actor)
+    await data.mark_removed(str(agent["id"]), name)
+    return {"removed": True, "agent": out, "kept_revisions": newest}
 
 
 # -------------------------------------------------------------------------------------------- history, diff, rollback

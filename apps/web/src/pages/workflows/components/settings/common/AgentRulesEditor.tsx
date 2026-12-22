@@ -9,6 +9,7 @@ import {
 } from '@/api/v6/agentData'
 import { AgentConflictError } from '@/api/v6/agentDraft'
 import Button from '@/components/base/button/Button'
+import ConfirmDialog from '@/components/base/ConfirmDialog'
 import {
   issueIndex,
   sameRows,
@@ -27,6 +28,8 @@ interface Props {
   gated?: boolean
   onChanged: () => void
   onClose: () => void
+  /** The rule set was removed from the agent: that saves the agent too. */
+  onRemoved: () => void
 }
 
 const RULE_FIELDS = [
@@ -63,6 +66,7 @@ export default function AgentRulesEditor({
   slug,
   onChanged,
   onClose,
+  onRemoved,
 }: Props) {
   const { t } = useLingui()
   const [model, setModel] = useState<RulesModel | null>(null)
@@ -72,6 +76,8 @@ export default function AgentRulesEditor({
   const [failed, setFailed] = useState(false)
   const [history, setHistory] = useState(false)
   const [paste, setPaste] = useState(false)
+  const [remove, setRemove] = useState(false)
+  const [removing, setRemoving] = useState(false)
 
   const adopt = useCallback((m: RulesModel) => {
     setModel(m)
@@ -178,6 +184,23 @@ export default function AgentRulesEditor({
     }
   }
 
+  const doRemove = async () => {
+    if (!model) return
+    setRemoving(true)
+    try {
+      await agentDataApi.deleteRules(slug, name, model.etag)
+      onRemoved()
+    } catch (e) {
+      if (e instanceof AgentConflictError) setState({ kind: 'conflict' })
+      else if (e instanceof AgentDataIssues)
+        setState({ issues: e.issues, kind: 'invalid' })
+      else setState({ kind: 'error' })
+    } finally {
+      setRemoving(false)
+      setRemove(false)
+    }
+  }
+
   if (failed)
     return (
       <p
@@ -206,13 +229,24 @@ export default function AgentRulesEditor({
               : ''}
           </div>
         </div>
-        <Button
-          color='gray'
-          label={t`Back`}
-          size='xs'
-          variant='ghost'
-          onClick={onClose}
-        />
+        <div className='flex shrink-0 items-center gap-1'>
+          <Button
+            color='red'
+            data-testid='rules-remove'
+            disabled={disabled}
+            label={t`Remove from agent`}
+            size='xs'
+            variant='ghost'
+            onClick={() => setRemove(true)}
+          />
+          <Button
+            color='gray'
+            label={t`Back`}
+            size='xs'
+            variant='ghost'
+            onClick={onClose}
+          />
+        </div>
       </div>
       <Button
         color='gray'
@@ -281,6 +315,17 @@ export default function AgentRulesEditor({
           onChanged()
         }}
         onClose={() => setHistory(false)}
+      />
+      <ConfirmDialog
+        cancelLabel={t`Cancel`}
+        confirmLabel={t`Remove`}
+        description={t`The agent stops using this rule set. Its revisions are kept, so the agent can be rolled back.`}
+        isConfirming={removing}
+        opened={remove}
+        title={t`Remove ${name}?`}
+        variant='danger'
+        onCancel={() => setRemove(false)}
+        onConfirm={() => void doRemove()}
       />
     </div>
   )
