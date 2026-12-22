@@ -2,13 +2,16 @@ import type { Table as TanstackTable } from '@tanstack/react-table'
 import { useLingui } from '@lingui/react/macro'
 import IconButton from '@/components/base/button/IconButton'
 import TableColumns from '@/components/base/data-table/actions/TableColumns'
-import TableExport from '@/components/base/data-table/actions/TableExport'
+import TableExport, {
+  type ExportSheet,
+} from '@/components/base/data-table/actions/TableExport'
 import TableSort from '@/components/base/data-table/actions/TableSort'
 import cn from '@/utils/cn'
 
 /** Compact Sort / Columns / Export / Refresh icons for a filter bar. */
 export default function TableTools<TData>({
   exportName,
+  extraSheets,
   isRefreshing,
   loadAllRows,
   refreshLabel,
@@ -23,6 +26,7 @@ export default function TableTools<TData>({
   /** Only Refresh and Export (in that order): no Sort or Columns buttons. */
   simple?: boolean
   table: TanstackTable<TData>
+  extraSheets?: (records: unknown[]) => ExportSheet[]
   loadAllRows?: () => Promise<unknown[]>
   onHistory?: () => void
   onRefresh: () => void
@@ -50,6 +54,7 @@ export default function TableTools<TData>({
         </>
       )}
       <TableExport
+        extraSheets={extraSheets as (records: TData[]) => ExportSheet[]}
         fileName={exportName}
         loadAllRows={loadAllRows as (() => Promise<TData[]>) | undefined}
         table={table}

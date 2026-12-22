@@ -102,7 +102,7 @@ const Integrations = () => {
           : erpSettings.system === 'QuickBooks'
             ? erpSettings.account || t`Not configured`
             : erpSettings.skipPoMaster && !erpSettings.templateUploaded
-              ? t`Import later`
+              ? t`Skipped`
               : erpSettings.importMethod === 'import'
                 ? erpSettings.selectedFormName || t`Not configured`
                 : erpSettings.uploadedTemplate?.name ||

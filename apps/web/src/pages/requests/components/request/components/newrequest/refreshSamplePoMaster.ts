@@ -5,6 +5,7 @@ import {
   updateDataTableRow,
 } from '@/api/v6/dataTables'
 import {
+  apResultPoIsLive,
   apResultPoMasterFormId,
   apResultPoTableId,
   extractBlocks,
@@ -177,7 +178,8 @@ const poMasterOf = (workflow: any): { id?: string; name?: string } | null => {
   const agentBlock = blocks.find(isApResultAgentBlock)
   if (agentBlock) {
     // A table is not a form: never fall back to a form that happens to be named "PO Master".
-    if (apResultPoTableId(agentBlock)) return null
+    if (apResultPoTableId(agentBlock) || apResultPoIsLive(agentBlock))
+      return null
     const id = apResultPoMasterFormId(agentBlock)
     return id ? { id } : { name: 'PO Master' }
   }

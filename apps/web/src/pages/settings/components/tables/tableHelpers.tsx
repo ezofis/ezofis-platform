@@ -185,6 +185,17 @@ export const toNestedRows = (value: unknown): DataTableNestedRows => {
   return []
 }
 
+/** A table column's own columns; without a set list, the names its lines use. */
+export const innerColumns = (
+  column: DataTableColumn,
+  rows: { values: object }[],
+): DataTableColumn[] =>
+  column.columns?.length
+    ? column.columns
+    : [...new Set(rows.flatMap((row) => Object.keys(row.values)))].map(
+        (key) => ({ key, label: key, required: false, type: 'TEXT' }),
+      )
+
 /** Auto sync choices. NEW adds the source's new records as they appear; the others refresh every row. */
 export const SYNC_INTERVALS = [
   {

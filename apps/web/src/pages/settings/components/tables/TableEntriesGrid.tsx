@@ -12,26 +12,31 @@ import {
   type DataTableRowValue,
   updateDataTableRow,
 } from '@/api/v6/dataTables'
+import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import ConfirmDialog from '@/components/base/ConfirmDialog'
 import EmptyState from '@/components/base/EmptyState'
 import Icon from '@/components/base/icon/Icon'
 import InputCheckbox from '@/components/base/inputs/InputCheckbox'
+import InputText from '@/components/base/inputs/InputText'
 import Menu from '@/components/base/menu/Menu'
 import MenuItem from '@/components/base/menu/MenuItem'
 import Modal from '@/components/base/Modal'
 import showToast from '@/components/base/toast/showToast'
 import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
+import NestedImportStrip from './NestedImportStrip'
 import SlaStepsField, { newStep, slaStepsProblem } from './SlaStepsField'
 import TableCellInput from './TableCellInput'
 import { columnTypeIcon, columnTypeLabel, newId } from './tableChat'
 import {
   COLUMN_TYPE_OPTIONS,
+  innerColumns,
   isSyncedSource,
   toNestedRows,
 } from './tableHelpers'
+import { exportRowsFile, mergeRows } from './tableRowsFile'
 
 export type TableEntriesGridHandle = {
   /** Adds an empty row after the last one and puts the cursor in it. */
@@ -64,6 +69,14 @@ const isEmpty = (value: DataTableRowValue | undefined) =>
   value === undefined ||
   (Array.isArray(value) ? value.length === 0 : String(value).trim() === '')
 
+/** Whether a value of the row holds the text (given in lower case). */
+const holdsText = (row: DataTableRow, needle: string) =>
+  Object.values(row.values).some((value) =>
+    String(value ?? '')
+      .toLowerCase()
+      .includes(needle),
+  )
+
 /** A row inside a cell, as a row of the grid. */
 const toNestedRow = (values: Values): DataTableRow => ({
   id: newId(),
@@ -73,16 +86,6 @@ const toNestedRow = (values: Values): DataTableRow => ({
 })
 
 /** The columns inside a Table column, else those its rows already have. */
-const innerColumns = (
-  column: DataTableColumn,
-  rows: DataTableRow[],
-): DataTableColumn[] =>
-  column.columns?.length
-    ? column.columns
-    : [...new Set(rows.flatMap((row) => Object.keys(row.values)))].map(
-        (key) => ({ key, label: key, required: false, type: 'TEXT' }),
-      )
-
 const missingColumns = (columns: DataTableColumn[], values: Values) =>
   columns.filter(
     (column) =>
@@ -126,6 +129,7 @@ export default function TableEntriesGrid({
   ref,
   rows,
   rowSize,
+  search = '',
   visibleColumns,
   onColumnsChange,
   onDelete,
@@ -139,6 +143,8 @@ export default function TableEntriesGrid({
   ref?: React.Ref<TableEntriesGridHandle>
   rows: DataTableRow[]
   rowSize: RowSize
+  /** Only rows holding this text are shown. */
+  search?: string
   /** Shown columns in order: column keys, "__modifiedAt" and "__modifiedBy". */
   visibleColumns: string[]
   /** Saves the table with changed columns; false when it could not be saved. */
@@ -179,6 +185,9 @@ export default function TableEntriesGrid({
     showErrors: boolean
   }>(null)
   const nestedRef = useRef<TableEntriesGridHandle>(null)
+  const [nestedSearch, setNestedSearch] = useState('')
+  const [isSearching, setIsSearching] = useState(false)
+  const [isImporting, setIsImporting] = useState(false)
   const latestNested = useRef(nested)
   latestNested.current = nested
   const changeNested = (change: (rows: DataTableRow[]) => DataTableRow[]) =>
@@ -364,27 +373,69 @@ export default function TableEntriesGrid({
   const canEditNested =
     nested && newRows.some((row) => row.id === nested.rowId) ? canAdd : canEdit
   const isSteps = isSla && nested?.column.key === 'sla_steps'
+  const nestedError = nested ? errors[nested.rowId] : undefined
+  // A required field still empty is a warning; a save that failed is an error.
+  const isNestedIncomplete = nested
+    ? missingColumns(columns, {
+        ...rows.find((row) => row.id === nested.rowId)?.values,
+        ...edits[nested.rowId],
+      }).length > 0
+    : false
+  const nestedNeedle = nestedSearch.trim().toLowerCase()
+  const rowCount = nested?.rows.length ?? 0
+  const matchCount =
+    nested?.rows.filter((row) => holdsText(row, nestedNeedle)).length ?? 0
   const closeNested = () => {
     popupRowId.current = null
     setNested(null)
+    setNestedSearch('')
+    setIsSearching(false)
+    setIsImporting(false)
   }
-  const saveNested = async () => {
-    // The row being typed in comes first.
-    if (!((await nestedRef.current?.saveAll()) ?? true)) return
+  // The popup saves as it goes, like the table: a finished line goes to its row at once.
+  const savedNested = useRef<DataTableRow[] | null>(null)
+  useEffect(() => {
+    const before = savedNested.current
+    savedNested.current = nested?.rows ?? null
+    if (!nested || !before || before === nested.rows) return
+    // Steps are typed straight into the list, so they are saved when the popup closes.
+    if (!canEditNested || isSteps) return
+    const { column, rowId } = nested
+    const rowsIn = nested.rows.map((row) => row.values) as DataTableNestedRows
+    setCell(rowId, column.key, rowsIn)
+    // A row not yet in the table is added when the popup closes, with all its lines.
+    if (!newRows.some((row) => row.id === rowId))
+      void saveRow(rowId, { [column.key]: rowsIn })
+    // Only a change of the lines saves.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nested?.rows])
+
+  /** Saves what is left and closes. A line that cannot be saved is pointed out once; closing again leaves it out. */
+  const finishNested = async () => {
+    if (!nested || !canEditNested) {
+      closeNested()
+      return
+    }
+    // The line being typed in comes first.
+    const complete = (await nestedRef.current?.saveAll()) ?? true
     // Its result is in the next render.
     await new Promise((resolve) => window.setTimeout(resolve))
     const current = latestNested.current
     if (!current) return
     const rowsIn = current.rows.map((row) => row.values) as DataTableNestedRows
     const problem = isSteps ? slaStepsProblem(rowsIn) : null
-    if (problem) {
+    if ((!complete || problem) && !current.showErrors) {
       setNested({ ...current, showErrors: true })
-      showToast({ message: i18n._(problem), variant: 'error' })
+      if (problem) showToast({ message: i18n._(problem), variant: 'error' })
       return
     }
     const { column, rowId } = current
-    setCell(rowId, column.key, rowsIn)
+    const isNewRow = latest.current.newRows.some((row) => row.id === rowId)
     closeNested()
+    if (problem || !(isSteps || isNewRow)) return
+    // A new row nothing was added to stays unsaved.
+    if (!rowsIn.length && isNewRow) return
+    setCell(rowId, column.key, rowsIn)
     void saveRow(rowId, { [column.key]: rowsIn })
   }
 
@@ -455,7 +506,12 @@ export default function TableEntriesGrid({
   const positionOf = (key: string) =>
     columns.findIndex((column) => column.key === key)
 
-  const items: Array<{ id: string; row: DataTableRow | null }> = rows.map(
+  const needle = search.trim().toLowerCase()
+  // A row with something still to save stays in sight.
+  const shownRows = needle
+    ? rows.filter((row) => edits[row.id] || holdsText(row, needle))
+    : rows
+  const items: Array<{ id: string; row: DataTableRow | null }> = shownRows.map(
     (row) => ({ id: row.id, row }),
   )
   for (const { afterId, id } of newRows) {
@@ -534,7 +590,8 @@ export default function TableEntriesGrid({
       )}
       onClick={onClick}
     >
-      <Icon className='size-3' name='lucide:plus' />
+      {/* Fills the circle, so both scale together when the page is zoomed out. */}
+      <Icon className='size-full p-0.5' name='lucide:plus' />
     </button>
   )
 
@@ -575,7 +632,9 @@ export default function TableEntriesGrid({
                           selectedCount > 0 && selectedCount < rows.length
                         }
                         onChange={(checked) =>
-                          setSelected(checked ? rows.map((row) => row.id) : [])
+                          setSelected(
+                            checked ? shownRows.map((row) => row.id) : [],
+                          )
                         }
                       />
                     ) : null}
@@ -735,7 +794,8 @@ export default function TableEntriesGrid({
               const values: Values = { ...row?.values, ...edits[id] }
               const isNew = !row
               const editable = isNew ? canAdd : canEdit
-              const error = errors[id]
+              // A row whose popup is open shows its problem there, not behind it.
+              const error = nested?.rowId === id ? undefined : errors[id]
               const isSaving = savingIds.includes(id)
               const isSelected = selected.includes(id)
               const missingKeys = error
@@ -903,7 +963,9 @@ export default function TableEntriesGrid({
                 name='lucide:loader-circle'
               />
             ) : isNested ? (
-              <p className='text-13 text-gray-11'>{t`No entries yet`}</p>
+              <p className='text-13 text-gray-11'>
+                {needle ? t`No rows match your search` : t`No entries yet`}
+              </p>
             ) : (
               <EmptyState
                 icon={synced ? 'lucide:refresh-cw' : 'lucide:table-2'}
@@ -928,7 +990,7 @@ export default function TableEntriesGrid({
         closeOnInteractOutside={false}
         opened={Boolean(nested)}
         width={1200}
-        onClose={closeNested}
+        onClose={() => void finishNested()}
       >
         {nested ? (
           <div className='flex h-[80vh] flex-col'>
@@ -942,25 +1004,125 @@ export default function TableEntriesGrid({
                 icon='lucide:x'
                 size='sm'
                 variant='ghost'
-                onClick={closeNested}
+                onClick={() => void finishNested()}
               />
             </div>
-            <div className='flex min-h-0 flex-1 flex-col gap-3 p-5'>
-              {canEditNested ? (
-                <div className='flex shrink-0 justify-end'>
-                  <Button
-                    disabled={!isSteps && !nestedColumns.length}
-                    icon='lucide:plus'
-                    label={isSteps ? t`Add step` : t`Add row`}
-                    onClick={() => {
-                      if (isSteps)
-                        changeNested((all) => [...all, toNestedRow(newStep())])
-                      else nestedRef.current?.addRow()
-                    }}
-                  />
+            <div className='flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 pt-3 pb-5'>
+              {canEditNested || !isSteps ? (
+                <div className='flex shrink-0 items-center justify-end gap-2'>
+                  <p className='mr-auto text-13 text-gray-11' role='status'>
+                    {nestedNeedle
+                      ? t`${matchCount} of ${rowCount} rows`
+                      : t`Rows: ${rowCount}`}
+                    {savingIds.includes(nested.rowId) ? (
+                      <span className='ml-2 text-gray-9'>{t`Saving...`}</span>
+                    ) : null}
+                  </p>
+                  {isSteps ? null : isSearching || nestedSearch ? (
+                    <div className='w-64'>
+                      <InputText
+                        aria-label={t`Search rows`}
+                        classNames={{ input: 'h-8 min-h-8' }}
+                        leftSection={<Icon name='lucide:search' />}
+                        placeholder={t`Search rows`}
+                        value={nestedSearch}
+                        autoFocus
+                        clearable
+                        onBlur={() => setIsSearching(false)}
+                        onChange={setNestedSearch}
+                      />
+                    </div>
+                  ) : (
+                    <IconButton
+                      ariaLabel={t`Search rows`}
+                      color='gray'
+                      icon='lucide:search'
+                      tooltip={t`Search rows`}
+                      variant='outline'
+                      onClick={() => setIsSearching(true)}
+                    />
+                  )}
+                  {!isSteps ? (
+                    <IconButton
+                      ariaLabel={t`Export`}
+                      color='gray'
+                      disabled={!nestedColumns.length}
+                      icon='lucide:download'
+                      tooltip={t`Export`}
+                      variant='outline'
+                      onClick={() =>
+                        void exportRowsFile(
+                          nestedColumns,
+                          nested.rows.map((row) => row.values),
+                          nested.column.label,
+                        )
+                      }
+                    />
+                  ) : null}
+                  {!isSteps && canEditNested ? (
+                    <>
+                      <IconButton
+                        ariaLabel={t`Import`}
+                        color='gray'
+                        disabled={!nestedColumns.length}
+                        icon='lucide:upload'
+                        tooltip={t`Import`}
+                        variant='outline'
+                        onClick={() => setIsImporting((open) => !open)}
+                      />
+                    </>
+                  ) : null}
+                  {canEditNested ? (
+                    <IconButton
+                      ariaLabel={isSteps ? t`Add step` : t`Add row`}
+                      disabled={!isSteps && !nestedColumns.length}
+                      icon='lucide:plus'
+                      tooltip={isSteps ? t`Add step` : t`Add row`}
+                      onClick={() => {
+                        if (isSteps)
+                          changeNested((all) => [
+                            ...all,
+                            toNestedRow(newStep()),
+                          ])
+                        else {
+                          setNestedSearch('')
+                          nestedRef.current?.addRow()
+                        }
+                      }}
+                    />
+                  ) : null}
                 </div>
               ) : null}
-              <div className='min-h-0 flex-1'>
+              {nestedError ? (
+                <Alert
+                  className='shrink-0'
+                  text={nestedError}
+                  variant={isNestedIncomplete ? 'orange' : 'red'}
+                />
+              ) : null}
+              {isImporting && canEditNested && !isSteps ? (
+                <NestedImportStrip
+                  columns={nestedColumns}
+                  dropdownZIndex={ABOVE_MODAL}
+                  name={nested.column.label}
+                  rowCount={rowCount}
+                  onClose={() => setIsImporting(false)}
+                  onImport={(imported, mode, matchKey) => {
+                    setNestedSearch('')
+                    setIsImporting(false)
+                    changeNested((all) =>
+                      mergeRows(all, imported, mode, matchKey, toNestedRow),
+                    )
+                    const count = imported.length
+                    showToast({
+                      message: t`Rows imported: ${count}`,
+                      variant: 'info',
+                    })
+                  }}
+                />
+              ) : null}
+              {/* Keeps a few rows in sight when zoomed in; the popup scrolls instead. */}
+              <div className='min-h-40 flex-1'>
                 {isSteps && canEditNested ? (
                   <SlaStepsField
                     dropdownZIndex={ABOVE_MODAL}
@@ -980,6 +1142,7 @@ export default function TableEntriesGrid({
                     ref={nestedRef}
                     rows={nested.rows}
                     rowSize='default'
+                    search={nestedSearch}
                     visibleColumns={nestedColumns.map(({ key }) => key)}
                     isNested
                     model={{
@@ -1031,17 +1194,6 @@ export default function TableEntriesGrid({
                 )}
               </div>
             </div>
-            {canEditNested ? (
-              <div className='flex shrink-0 justify-end gap-2 border-t border-gray-4 px-5 py-3'>
-                <Button
-                  color='gray'
-                  label={t`Cancel`}
-                  variant='outline'
-                  onClick={closeNested}
-                />
-                <Button label={t`Save`} onClick={() => void saveNested()} />
-              </div>
-            ) : null}
           </div>
         ) : null}
       </Modal>

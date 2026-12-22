@@ -36,6 +36,20 @@ export const sourceTableId = (source: unknown): null | string => {
     : null
 }
 
+/** A connected system (QuickBooks) the PO master is read from live, by the tenant's connection id. */
+const CONNECTOR_PREFIX = 'connector:'
+
+export const connectorSource = (connectorId: string) =>
+  `${CONNECTOR_PREFIX}${connectorId}`
+
+/** The connection id of a saved master read live, or null. */
+export const sourceConnectorId = (source: unknown): null | string => {
+  const text = String(source ?? '').trim()
+  return text.toLowerCase().startsWith(CONNECTOR_PREFIX)
+    ? text.slice(CONNECTOR_PREFIX.length)
+    : null
+}
+
 export interface MasterFormItem {
   name: string
   formId?: number | string

@@ -13,6 +13,8 @@ declare module '@tanstack/react-table' {
     headerClassName?: string
     label?: string
     showMenu?: boolean
+    /** Left out of TableExport (an internal column, not data). */
+    skipExport?: boolean
   }
 }
 

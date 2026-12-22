@@ -69,7 +69,7 @@ const ErpSystem = () => {
   const inSandbox = useSandboxStore(
     (state) => state.status?.environment === 'sandbox',
   )
-  // Sandbox "Skip for now": the workflow is created without PO data; demo data or a file can be added later.
+  // Sandbox "Skip for now" (in the step footer): the workflow is created without a PO table.
   const sandboxSkipped =
     inSandbox &&
     Boolean(erpSettings.skipPoMaster) &&
@@ -505,9 +505,10 @@ const ErpSystem = () => {
         {/* Master Data Options: sandbox only (demo data or upload). The App has one way, so its upload area shows
             directly below, without a card to pick first. */}
         {inSandbox && (
-          <div className='grid grid-cols-1 gap-3 sm:grid-cols-3'>
+          <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
             <AnimateSlideUp delay={0.15}>
               <BrandCard
+                badge={t`Recommended`}
                 checked={erpSettings.system === 'PREDEFINED'}
                 description={t`Try the platform with sample invoices and records.`}
                 icon='tabler:database-search'
@@ -568,35 +569,6 @@ const ErpSystem = () => {
                       })
                     },
                   )
-                }}
-              />
-            </AnimateSlideUp>
-            <AnimateSlideUp delay={0.25}>
-              <BrandCard
-                checked={sandboxSkipped}
-                connected={sandboxSkipped}
-                description={t`Start without data and add it later.`}
-                icon='tabler:player-skip-forward'
-                name={t`Skip for now`}
-                value='SKIP_PO_MASTER'
-                onClick={() => {
-                  requestSwitch('SKIP_PO_MASTER', t`Skip for now`, () => {
-                    const current = setupStore.getState().erpSettings
-                    setErpSettings({
-                      ...current,
-                      account: '',
-                      connectorId: '',
-                      importMethod: 'upload',
-                      isConnected: false,
-                      isConnecting: false,
-                      isParsingTemplate: false,
-                      skipPoMaster: true,
-                      system: 'FILE_BASED_IMPORT',
-                      templateUploaded: false,
-                      uploadedTemplate: null,
-                      wantsFileBasedImport: true,
-                    })
-                  })
                 }}
               />
             </AnimateSlideUp>
@@ -707,7 +679,7 @@ const ErpSystem = () => {
                     erpSettings.system === 'FILE_BASED_IMPORT' &&
                     !erpSettings.skipPoMaster && (
                       <p className='mt-4 border-t border-gray-3 pt-3 text-12/4 text-gray-10'>
-                        {t`No file yet? Use Skip for now below and import it later from the PO master data page.`}
+                        {t`No file yet? Use Skip for now below. No PO table is created.`}
                       </p>
                     )}
                 </div>
@@ -1021,72 +993,70 @@ const ErpSystem = () => {
         )}
       </div>
 
-      {/* QuickBooks is no longer offered: the AP Invoice agent reads purchase orders from a table. A setup that already
-          uses it still shows its connection. */}
-      {erpSettings.system === 'QuickBooks' && (
-        <>
-          <OrDivider />
-          <div>
-            {' '}
-            <AnimateSlideUp delay={0.2}>
-              <SectionHeader
-                description={t`Connect your provider to automate data matching.`}
-                title={t`Direct Integration`}
-              />
-            </AnimateSlideUp>
-            <div className='grid grid-cols-1 gap-3'>
-              {items.map((item, index) => {
-                const AnimationComponent =
-                  animationVariants[index % animationVariants.length]
-                return (
-                  <AnimationComponent
-                    delay={0.25 + index * 0.08}
-                    key={item.value}
-                  >
-                    <BrandCard
-                      logo={item.logo}
-                      name={item.name}
-                      value={item.value}
-                      checked={
-                        erpSettings.system === item.value &&
-                        erpSettings.system !== 'FILE_BASED_IMPORT'
-                      }
-                      connected={
-                        erpSettings.system === item.value &&
-                        erpSettings.system !== 'FILE_BASED_IMPORT' &&
-                        erpSettings.isConnected
-                      }
-                      description={
-                        erpSettings.system === item.value &&
-                        erpSettings.isConnected &&
-                        erpSettings.account
-                          ? erpSettings.account
-                          : item.value === 'QuickBooks'
-                            ? t`Connect your QuickBooks account to sync PO and invoice data automatically.`
-                            : item.description
-                      }
-                      onClick={() =>
-                        requestSwitch(item.value, item.name, () => {
-                          const current = setupStore.getState().erpSettings
-                          setErpSettings({
-                            ...current,
-                            account: '',
-                            connectorId: '',
-                            isConnected: false,
-                            isConnecting: false,
-                            system: item.value,
-                            wantsFileBasedImport: false,
-                          })
+      {/* With QuickBooks, purchase orders are read live by the AP Agent; the file and demo choices fill a table that the
+          AP Invoice agent reads. */}
+      <>
+        <OrDivider />
+        <div>
+          {' '}
+          <AnimateSlideUp delay={0.2}>
+            <SectionHeader
+              description={t`Connect your provider to automate data matching.`}
+              title={t`Direct Integration`}
+            />
+          </AnimateSlideUp>
+          <div className='grid grid-cols-1 gap-3'>
+            {items.map((item, index) => {
+              const AnimationComponent =
+                animationVariants[index % animationVariants.length]
+              return (
+                <AnimationComponent
+                  delay={0.25 + index * 0.08}
+                  key={item.value}
+                >
+                  <BrandCard
+                    logo={item.logo}
+                    name={item.name}
+                    value={item.value}
+                    checked={
+                      erpSettings.system === item.value &&
+                      erpSettings.system !== 'FILE_BASED_IMPORT'
+                    }
+                    connected={
+                      erpSettings.system === item.value &&
+                      erpSettings.system !== 'FILE_BASED_IMPORT' &&
+                      erpSettings.isConnected
+                    }
+                    description={
+                      erpSettings.system === item.value &&
+                      erpSettings.isConnected &&
+                      erpSettings.account
+                        ? erpSettings.account
+                        : item.value === 'QuickBooks'
+                          ? t`Connect your QuickBooks account to sync PO and invoice data automatically.`
+                          : item.description
+                    }
+                    onClick={() =>
+                      requestSwitch(item.value, item.name, () => {
+                        const current = setupStore.getState().erpSettings
+                        setErpSettings({
+                          ...current,
+                          account: '',
+                          connectorId: '',
+                          isConnected: false,
+                          isConnecting: false,
+                          system: item.value,
+                          wantsFileBasedImport: false,
                         })
-                      }
-                    />
-                  </AnimationComponent>
-                )
-              })}
-            </div>
+                      })
+                    }
+                  />
+                </AnimationComponent>
+              )
+            })}
           </div>
-        </>
-      )}
+        </div>
+      </>
     </div>
   )
 }

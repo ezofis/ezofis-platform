@@ -55,6 +55,9 @@ describe('poTableColumns', () => {
     expect(COLUMNS.filter((c) => c.required).map((c) => c.label)).toEqual([
       'PO Number',
     ])
+    expect(COLUMNS.filter((c) => c.isKey).map((c) => c.label)).toEqual([
+      'PO Number',
+    ])
     const lines = COLUMNS.at(-1)
     expect(lines?.type).toBe('TABLE')
     expect(lines?.columns?.every((c) => c.sourceField === c.label)).toBe(true)

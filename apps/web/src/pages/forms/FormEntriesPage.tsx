@@ -3789,7 +3789,7 @@ const FormEntriesPage = () => {
 
       {/* 2. MAIN LAYOUT (filter bar, then table + pagination in one card) */}
       <div className='relative flex flex-1 overflow-hidden'>
-        <div className='flex flex-1 flex-col gap-3 overflow-hidden bg-surface-muted/50 px-6 py-4'>
+        <div className='flex flex-1 flex-col gap-4 overflow-hidden bg-surface-muted/50 px-6 py-4'>
           <CustomFilter
             activeFilters={activeFilters}
             searchPlaceholder={t`Search entries...`}

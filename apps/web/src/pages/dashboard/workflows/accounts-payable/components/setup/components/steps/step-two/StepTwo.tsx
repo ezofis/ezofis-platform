@@ -23,9 +23,8 @@ const StepTwo = () => {
   const erpSettings = setupStore((state) => state.erpSettings)
   const setErpSettings = setupStore((state) => state.setErpSettings)
   const session = authUserStore((state) => state.session)
-  // The customer may not have the PO master file at setup time: they can skip it and import it later from the PO master
-  // entries page (an invoice upload then points them there). The App skips from the footer, the Sandbox from its own
-  // "Skip for now" card next to demo data and upload, and can load the demo data later from New Request.
+  // The customer may not have the PO master file at setup time: they can skip it, from the footer, in the App and the
+  // Sandbox. Skipping creates no PO table.
   const inSandbox = useSandboxStore(
     (state) => state.status?.environment === 'sandbox',
   )
@@ -129,11 +128,11 @@ const StepTwo = () => {
 
   const isPoMasterSkipped =
     Boolean(erpSettings.skipPoMaster) && !erpSettings.templateUploaded
+  // The Sandbox starts on demo data, which counts as connected, and can still be skipped.
   const canSkipPoMaster =
-    !inSandbox &&
     !isOAuthErp &&
     !isPoMasterSkipped &&
-    !erpSettings.isConnected &&
+    (!erpSettings.isConnected || erpSettings.system === 'PREDEFINED') &&
     !erpSettings.templateUploaded &&
     !erpSettings.isParsingTemplate
   // QuickBooks picked in the App: a clear way back to the PO master file (upload it, or skip and import it later).
@@ -154,6 +153,8 @@ const StepTwo = () => {
   const skipPoMaster = () => {
     setErpSettings({
       ...erpSettings,
+      account: '',
+      connectorId: '',
       importMethod: 'upload',
       isConnected: false,
       isConnecting: false,
@@ -183,15 +184,9 @@ const StepTwo = () => {
         variant: 'green' as const,
       }
     }
-    if (isPoMasterSkipped && inSandbox) {
-      return {
-        text: t`PO master data skipped. The workflow is created without data. Add demo data or your own file later from New Request or the PO master data page.`,
-        variant: 'primary' as const,
-      }
-    }
     if (isPoMasterSkipped) {
       return {
-        text: t`PO master import skipped. You can import it later from the PO master data page. Invoices are matched to purchase orders once it is added.`,
+        text: t`PO master data skipped. No PO table is created, so invoices can't be matched to purchase orders. To add them later, create a table and choose it in the workflow's AP step.`,
         variant: 'primary' as const,
       }
     }
@@ -201,7 +196,7 @@ const StepTwo = () => {
       !erpSettings.isParsingTemplate
     ) {
       // In the App the hint under the upload area already says the file can be skipped.
-      if (canSkipPoMaster) return null
+      if (canSkipPoMaster && !inSandbox) return null
       return {
         text: t`A PO master file is required to continue. Upload your CSV or Excel file above.`,
         variant: 'primary' as const,

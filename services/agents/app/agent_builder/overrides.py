@@ -22,8 +22,11 @@ from app.agent_builder.docprep.ocr import OCR_MODES
 NOTE_MAX = 1000
 TABLE_PREFIX = "table:"  # the same reference workflows save for an SLA table (SlaDataTable in the API)
 AGENT_TABLE_PREFIX = "agent:"  # one of the agent's own tables (its Tables list), by name
+CONNECTOR_PREFIX = "connector:"  # a connected system (QuickBooks), by the tenant's connection id: read live, never written
+# The masters a connection can serve: name -> (record entity, the fields it may be searched by).
+CONNECTOR_MASTERS = {"po_master": ("purchase_order", ("PO Number",))}
 AGENT_TABLE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")  # the names the web gives a new table (tableNameFrom)
-SOURCE_HINT = "a form id, table:<table id> or agent:<table name>"
+SOURCE_HINT = "a form id, table:<table id> or agent:<table name> (the PO master also takes connector:<connection id>)"
 
 
 def validate_overrides(definition: AgentDefinition, overrides: Optional[dict[str, Any]]) -> dict[str, Any]:
@@ -83,6 +86,8 @@ def _record_sources(definition: AgentDefinition, sources: Any) -> dict[str, str]
             out[name] = _source_ref(str(source_id))
         except ValueError:
             raise ValueError(f"overrides.record_sources.{name} must be {SOURCE_HINT}") from None
+        if out[name].startswith(CONNECTOR_PREFIX) and name not in CONNECTOR_MASTERS:
+            raise ValueError(f"overrides.record_sources.{name} cannot be read from a connected system")
     return out
 
 
@@ -93,14 +98,19 @@ def _source_ref(value: str) -> str:
         if not AGENT_TABLE_NAME_RE.match(name):
             raise ValueError("not a table name")
         return AGENT_TABLE_PREFIX + name
+    if text.lower().startswith(CONNECTOR_PREFIX):
+        return CONNECTOR_PREFIX + str(uuid.UUID(text[len(CONNECTOR_PREFIX):]))
     if text.lower().startswith(TABLE_PREFIX):
         return TABLE_PREFIX + str(uuid.UUID(text[len(TABLE_PREFIX):]))
     return str(uuid.UUID(text))
 
 
 def _with_source(record: dict[str, Any], ref: str) -> dict[str, Any]:
-    """The ``records`` entry reading the chosen form or table instead of its own."""
+    """The ``records`` entry reading the chosen form, table or connection instead of its own."""
     kept = {k: v for k, v in record.items() if k not in ("form", "form_id", "table_id", "lookup_table")}
+    if ref.startswith(CONNECTOR_PREFIX):
+        entity, key_fields = CONNECTOR_MASTERS[record["name"]]
+        return {**kept, "connector_id": ref[len(CONNECTOR_PREFIX):], "entity": entity, "key_fields": list(key_fields)}
     if ref.startswith(AGENT_TABLE_PREFIX):
         return {**kept, "lookup_table": ref[len(AGENT_TABLE_PREFIX):]}
     if ref.startswith(TABLE_PREFIX):
@@ -121,6 +131,14 @@ def apply_overrides(definition: AgentDefinition, overrides: dict[str, Any]) -> A
     sources = overrides.get("record_sources") or {}
     if sources:
         data["records"] = [_with_source(r, sources[r["name"]]) if r.get("name") in sources else r for r in data.get("records", [])]
+        live = [name for name, ref in sources.items() if ref.startswith(CONNECTOR_PREFIX)]
+        if live:
+            lines = ["## Read live from a connected system"]
+            for name in live:
+                keys = " or ".join(f'"{k}"' for k in CONNECTOR_MASTERS[name][1])
+                lines.append(f"- `{name}` is read live (find_record source `{name}`). Search it only by {keys}, with the value exactly as "
+                             "printed on the document. Nothing can be added to it.")
+            data["instructions"] = data["instructions"].rstrip() + "\n\n" + "\n".join(lines)
     return AgentDefinition.model_validate(data)
 
 

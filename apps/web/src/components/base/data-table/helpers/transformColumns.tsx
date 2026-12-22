@@ -64,6 +64,8 @@ export default function transformColumns(
       className: 'px-2',
       label: 'Group',
       showMenu: true,
+      // Only groups rows on screen; it holds no data of its own.
+      skipExport: true,
     },
     size: 200,
     cell: ({ row }) => {
