@@ -88,6 +88,8 @@ const TemplateEditorPage = () => {
   const [step, setStep] = useState(0)
   const [form, setForm] = useState<null | TemplateForm>(null)
   const [designItem, setDesignItem] = useState<null | Option>(null)
+  // The saved design was removed here: do not read it back while the list still says it exists.
+  const [designRemoved, setDesignRemoved] = useState(false)
   const pickable = PICKABLE.includes(module)
 
   const list = useQuery({
@@ -108,7 +110,7 @@ const TemplateEditorPage = () => {
   })
   // A template that already has a design: show it, and let the builder open with it.
   useEffect(() => {
-    if (!editKey || !hasDesign || pending) return
+    if (!editKey || !hasDesign || pending || designRemoved) return
     let alive = true
     void getStaffTemplateDefinition(module, editKey).then((d) => {
       if (alive && d) setPending((cur) => cur ?? d)
@@ -116,7 +118,7 @@ const TemplateEditorPage = () => {
     return () => {
       alive = false
     }
-  }, [editKey, hasDesign, module, pending])
+  }, [editKey, hasDesign, module, pending, designRemoved])
   const clearDesign = useMutation({
     mutationFn: () => clearStaffTemplateDefinition(module, editKey ?? ''),
     onSuccess: () => {
@@ -492,6 +494,8 @@ const TemplateEditorPage = () => {
                               onClick={() => {
                                 setPending(undefined)
                                 setDesignItem(null)
+                                setDesignRemoved(true)
+                                if (hasDesign) clearDesign.mutate()
                               }}
                             />
                           </div>
@@ -573,7 +577,7 @@ const TemplateEditorPage = () => {
                       </div>
                     )}
 
-                    {hasDesign && !pending && (
+                    {hasDesign && !pending && !designRemoved && (
                       <div className='flex items-center justify-between gap-3 border-t border-gray-4 pt-3 text-13 text-gray-11'>
                         <span>{t`A design is already saved for this template.`}</span>
                         <Button
