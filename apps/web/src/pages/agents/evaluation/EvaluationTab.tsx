@@ -21,6 +21,7 @@ import cn from '@/utils/cn'
 import type { AgentTabProps } from '../detail/tabs'
 import useAgentsModule from '../useAgentsModule'
 import EvalCases from './EvalCases'
+import EvalGuide from './EvalGuide'
 import EvalMeters from './EvalMeters'
 import EvalResults from './EvalResults'
 import { isRunning, progressPercent } from './evaluationModel'
@@ -167,58 +168,23 @@ export default function EvaluationTab({ slug }: AgentTabProps) {
 
   return (
     <div className='space-y-5' data-testid='evaluation-tab'>
-      {/* Gate: the meters against the pass rules (from publish-readiness). */}
-      <section aria-label={t`Pass rules`} className='space-y-2'>
-        {readiness.isLoading ? (
-          <Skeleton className='h-24' />
-        ) : readiness.isError || !readiness.data ? (
-          <div className='flex items-center gap-2 text-13 text-gray-11'>
-            <span>{t`Could not load the pass rules.`}</span>
-            <Button
-              color='gray'
-              label={t`Try again`}
-              size='xs'
-              variant='outline'
-              onClick={() => void readiness.refetch()}
-            />
-          </div>
-        ) : (
-          <>
-            <div className='flex items-center gap-2'>
-              <Icon
-                className={cn(
-                  'size-4 shrink-0',
-                  readiness.data.state === 'blocked'
-                    ? 'text-red-11'
-                    : 'text-green-11',
-                )}
-                name={
-                  readiness.data.state === 'blocked'
-                    ? 'lucide:circle-alert'
-                    : 'lucide:circle-check'
-                }
-              />
-              <p
-                data-state={readiness.data.state}
-                data-testid='eval-gate'
-                className={cn(
-                  'text-14 font-semibold',
-                  readiness.data.state === 'blocked'
-                    ? 'text-red-11'
-                    : 'text-green-11',
-                )}
-              >
-                {readiness.data.headline}
-              </p>
-            </div>
-            <EvalMeters readiness={readiness.data} />
-            <p className='text-12 text-gray-10'>
-              {t`The pass rules are set by an administrator in the Agent Builder settings.`}
-            </p>
-          </>
-        )}
-      </section>
+      <EvalGuide
+        cases={readiness.data?.meters?.cases.count ?? estimateCases}
+        minimum={readiness.data?.meters?.cases.minimum ?? 5}
+        passed={Boolean(readiness.data) && readiness.data?.state !== 'blocked'}
+        ran={Boolean(evaluation)}
+        running={running}
+      />
 
+      {canEdit ? (
+        <EvalCases
+          canEdit={canEdit}
+          canRun={!running && !start.isPending}
+          slug={slug}
+          onRunCase={(caseId) => run({ cases: [caseId] })}
+          onRunSet={(setId) => run({ sets: [setId] })}
+        />
+      ) : null}
       {/* Run */}
       <section
         aria-label={t`Run the evaluation`}
@@ -380,15 +346,57 @@ export default function EvaluationTab({ slug }: AgentTabProps) {
         ) : null}
       </section>
 
-      {canEdit ? (
-        <EvalCases
-          canEdit={canEdit}
-          canRun={!running && !start.isPending}
-          slug={slug}
-          onRunCase={(caseId) => run({ cases: [caseId] })}
-          onRunSet={(setId) => run({ sets: [setId] })}
-        />
-      ) : null}
+      {/* Gate: the meters against the pass rules (from publish-readiness). */}
+      <section aria-label={t`Pass rules`} className='space-y-2'>
+        {readiness.isLoading ? (
+          <Skeleton className='h-24' />
+        ) : readiness.isError || !readiness.data ? (
+          <div className='flex items-center gap-2 text-13 text-gray-11'>
+            <span>{t`Could not load the pass rules.`}</span>
+            <Button
+              color='gray'
+              label={t`Try again`}
+              size='xs'
+              variant='outline'
+              onClick={() => void readiness.refetch()}
+            />
+          </div>
+        ) : (
+          <>
+            <div className='flex items-center gap-2'>
+              <Icon
+                className={cn(
+                  'size-4 shrink-0',
+                  readiness.data.state === 'blocked'
+                    ? 'text-red-11'
+                    : 'text-green-11',
+                )}
+                name={
+                  readiness.data.state === 'blocked'
+                    ? 'lucide:circle-alert'
+                    : 'lucide:circle-check'
+                }
+              />
+              <p
+                data-state={readiness.data.state}
+                data-testid='eval-gate'
+                className={cn(
+                  'text-14 font-semibold',
+                  readiness.data.state === 'blocked'
+                    ? 'text-red-11'
+                    : 'text-green-11',
+                )}
+              >
+                {readiness.data.headline}
+              </p>
+            </div>
+            <EvalMeters readiness={readiness.data} />
+            <p className='text-12 text-gray-10'>
+              {t`The pass rules are set by an administrator in the Agent Builder settings.`}
+            </p>
+          </>
+        )}
+      </section>
     </div>
   )
 }

@@ -724,7 +724,7 @@ msgstr ""
 msgid "{enabledCount} enabled"
 msgstr "{enabledKiraan} enabled"
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:138
+#: src/pages/agents/evaluation/EvaluationTab.tsx:139
 msgid "{estimateCases, plural, other {# cases} one {# case}}"
 msgstr ""
 
@@ -1260,7 +1260,7 @@ msgstr ""
 msgid "{runningText} running now"
 msgstr ""
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:346
+#: src/pages/agents/evaluation/EvaluationTab.tsx:312
 msgid "{runsDone} of {runsTotal} runs done"
 msgstr ""
 
@@ -2302,6 +2302,10 @@ msgstr ""
 msgid "A test case with this name is already in the set. Choose another name."
 msgstr ""
 
+#: src/pages/agents/evaluation/EvalGuide.tsx:23
+msgid "A test set is a named group of examples, like “Everyday invoices”. Type a name in the box below and press Create."
+msgstr ""
+
 #: src/pages/agents/evaluation/useEvalErrorText.ts:17
 msgid "A test set with this name already exists."
 msgstr ""
@@ -2318,7 +2322,7 @@ msgstr ""
 msgid "A web address"
 msgstr ""
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:269
+#: src/pages/agents/evaluation/EvaluationTab.tsx:235
 msgid "about {estimateTokens} tokens (administrators only)"
 msgstr ""
 
@@ -2859,7 +2863,7 @@ msgstr "Tambah kad"
 msgid "Add cards to group workflow stages into Kanban columns. If no cards are saved, Requests shows one column per stage."
 msgstr "Tambah kad untuk mengumpulkan peringkat aliran kerja ke dalam lajur Kanban. Jika tiada kad disimpan, Permintaan memaparkan satu lajur bagi setiap peringkat."
 
-#: src/pages/agents/evaluation/EvalCases.tsx:279
+#: src/pages/agents/evaluation/EvalCases.tsx:280
 msgid "Add case"
 msgstr ""
 
@@ -3197,9 +3201,9 @@ msgstr ""
 msgid "Add test case"
 msgstr ""
 
-#: src/pages/agents/detail/GateBar.tsx:65
-#~ msgid "Add test cases"
-#~ msgstr ""
+#: src/pages/agents/evaluation/EvalGuide.tsx:32
+msgid "Add test cases"
+msgstr ""
 
 #: src/pages/workflows/components/settings/document-designer/DesignerProperties.tsx:1415
 msgid "Add text"
@@ -6643,7 +6647,7 @@ msgstr ""
 #: src/pages/agents/detail/overview/ManageAgent.tsx:198
 #: src/pages/agents/detail/overview/ManageAgent.tsx:233
 #: src/pages/agents/detail/overview/ManageAgent.tsx:258
-#: src/pages/agents/evaluation/EvalCases.tsx:286
+#: src/pages/agents/evaluation/EvalCases.tsx:287
 #: src/pages/agents/evaluation/EvalImport.tsx:242
 #: src/pages/agents/new/BlankForm.tsx:169
 #: src/pages/agents/new/CopyPanel.tsx:64
@@ -7224,6 +7228,10 @@ msgstr ""
 
 #: src/constants/pageGuides.ts:187
 msgid "Check who has access and what they can do, then save the policy."
+msgstr ""
+
+#: src/pages/agents/evaluation/EvalGuide.tsx:55
+msgid "Check your agent before you publish it"
 msgstr ""
 
 #: src/pages/workflows/components/settings/common/AgentTableEditor.tsx:176
@@ -9735,7 +9743,7 @@ msgstr ""
 msgid "Could not load the MCP settings."
 msgstr ""
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:176
+#: src/pages/agents/evaluation/EvaluationTab.tsx:355
 msgid "Could not load the pass rules."
 msgstr ""
 
@@ -10041,7 +10049,7 @@ msgstr ""
 msgid "Court Filings"
 msgstr ""
 
-#: src/pages/agents/evaluation/EvalCases.tsx:472
+#: src/pages/agents/evaluation/EvalCases.tsx:483
 #: src/pages/settings/components/RoleActionChips.tsx:7
 #: src/pages/staff/license/LicenseCenterSection.tsx:169
 #: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:174
@@ -11080,8 +11088,8 @@ msgstr ""
 
 #: src/pages/agents/detail/editor-tabs/FieldsTable.tsx:299
 #: src/pages/agents/detail/overview/ManageAgent.tsx:167
-#: src/pages/agents/evaluation/EvalCases.tsx:390
-#: src/pages/agents/evaluation/EvalCases.tsx:412
+#: src/pages/agents/evaluation/EvalCases.tsx:391
+#: src/pages/agents/evaluation/EvalCases.tsx:413
 #: src/pages/folders/components/DocumentsListView.tsx:1144
 #: src/pages/folders/components/DocumentsListView.tsx:1160
 #: src/pages/folders/components/FolderTable.tsx:571
@@ -11440,7 +11448,7 @@ msgstr "Padamkan tandatangan ini?"
 msgid "Delete this template?"
 msgstr ""
 
-#: src/pages/agents/evaluation/EvalCases.tsx:408
+#: src/pages/agents/evaluation/EvalCases.tsx:409
 msgid "Delete this test case?"
 msgstr ""
 
@@ -11943,6 +11951,10 @@ msgstr ""
 
 #: src/pages/workflows/components/settings/common/AgentFormMappingEditor.tsx:290
 msgid "Do not write fields the form calculates"
+msgstr ""
+
+#: src/pages/agents/evaluation/EvalGuide.tsx:92
+msgid "Do this now"
 msgstr ""
 
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:2263
@@ -12907,6 +12919,10 @@ msgstr ""
 msgid "Each agent comes pre-configured with extraction fields, guardrails, and lookup tables. Use a template to customize your own copy."
 msgstr ""
 
+#: src/pages/agents/evaluation/EvalGuide.tsx:30
+msgid "Each case is one example and the answer you expect. Add {left} more (you need {minimum} in total, you have {cases})."
+msgstr ""
+
 #: src/pages/settings/components/Folders/FolderRetentionPolicyWizard.tsx:313
 msgid "Each document waits for an admin's approval first."
 msgstr ""
@@ -12992,7 +13008,7 @@ msgstr ""
 msgid "Earlier step"
 msgstr ""
 
-#: src/pages/agents/evaluation/EvalCases.tsx:381
+#: src/pages/agents/evaluation/EvalCases.tsx:382
 #: src/pages/dashboard/components/DashboardAiBuilder.tsx:798
 #: src/pages/dashboard/components/DashboardAiBuilder.tsx:877
 #: src/pages/dashboard/components/DashboardAiBuilder.tsx:902
@@ -14306,15 +14322,15 @@ msgstr ""
 msgid "Expected answer (JSON)"
 msgstr ""
 
-#: src/pages/agents/evaluation/EvalCases.tsx:258
+#: src/pages/agents/evaluation/EvalCases.tsx:259
 msgid "Expected decision"
 msgstr ""
 
-#: src/pages/agents/evaluation/EvalCases.tsx:360
+#: src/pages/agents/evaluation/EvalCases.tsx:361
 msgid "Expected form fields: {filled}"
 msgstr ""
 
-#: src/pages/agents/evaluation/EvalCases.tsx:358
+#: src/pages/agents/evaluation/EvalCases.tsx:359
 msgid "Expects: {decision}"
 msgstr ""
 
@@ -15275,7 +15291,7 @@ msgstr "medan"
 #: src/components/common/templates/useTemplatePlan.ts:204
 #: src/pages/agents/detail/editor-tabs/FieldsTable.tsx:154
 #: src/pages/agents/detail/editor-tabs/FieldsTable.tsx:482
-#: src/pages/agents/evaluation/EvalCases.tsx:244
+#: src/pages/agents/evaluation/EvalCases.tsx:245
 #: src/pages/folders/components/Upload/Upload.tsx:1398
 #: src/pages/report-builder/components/ReportBuilderWizard.tsx:78
 #: src/pages/reports/components/ReportKpiCards.tsx:37
@@ -16103,9 +16119,13 @@ msgstr ""
 msgid "For developers"
 msgstr ""
 
-#: src/pages/agents/evaluation/EvalCases.tsx:464
-msgid "For example \"Everyday requests\""
+#: src/pages/agents/evaluation/EvalCases.tsx:475
+msgid "For example \"Everyday invoices\""
 msgstr ""
+
+#: src/pages/agents/evaluation/EvalCases.tsx:464
+#~ msgid "For example \"Everyday requests\""
+#~ msgstr ""
 
 #: src/pages/workflows/components/settings/common/AgentConnectedToolForm.tsx:306
 msgid "For example 1001"
@@ -16617,7 +16637,7 @@ msgstr ""
 msgid "Getting sensitive field suggestions from the AI agent…"
 msgstr ""
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:334
+#: src/pages/agents/evaluation/EvaluationTab.tsx:300
 msgid "Getting the test cases ready"
 msgstr ""
 
@@ -16656,6 +16676,10 @@ msgstr ""
 
 #: src/pages/agents/use/UseItTab.tsx:47
 msgid "Give the agent an input and read its answer. Nothing is sent and no workflow starts."
+msgstr ""
+
+#: src/pages/agents/evaluation/EvalGuide.tsx:58
+msgid "Give the agent some examples where you already know the right answer. If it gets enough of them right, you can publish it."
 msgstr ""
 
 #: src/constants/pageGuides.ts:16
@@ -17435,7 +17459,7 @@ msgstr "tahan"
 msgid "Hold balance or keep PO open. Track remaining units under backorder until the supplemental shipment and invoice arrive."
 msgstr ""
 
-#: src/pages/agents/evaluation/EvalCases.tsx:352
+#: src/pages/agents/evaluation/EvalCases.tsx:353
 msgid "Holdout (admins only)"
 msgstr ""
 
@@ -17586,6 +17610,10 @@ msgstr ""
 
 #: src/pages/workflows/components/settings/common/AgentFormulaSteps.tsx:192
 msgid "How to apply"
+msgstr ""
+
+#: src/pages/agents/evaluation/EvalGuide.tsx:50
+msgid "How to evaluate"
 msgstr ""
 
 #: src/pages/settings/components/tables/SourcePicker.tsx:392
@@ -17914,13 +17942,13 @@ msgstr ""
 msgid "Import your records via CSV or Excel."
 msgstr "Import rekod anda melalui CSV atau Excel."
 
-#: src/pages/agents/evaluation/EvalCases.tsx:349
+#: src/pages/agents/evaluation/EvalCases.tsx:350
 #: src/pages/agents/evaluation/EvalImport.tsx:194
 #: src/pages/agents/evaluation/EvalResults.tsx:87
 msgid "Important"
 msgstr ""
 
-#: src/pages/agents/evaluation/EvalCases.tsx:265
+#: src/pages/agents/evaluation/EvalCases.tsx:266
 #: src/pages/agents/try/TrySaveCase.tsx:118
 msgid "Important case (it must always be right)"
 msgstr ""
@@ -18982,7 +19010,7 @@ msgstr ""
 msgid "Kanban View"
 msgstr "Paparan Kanban"
 
-#: src/pages/agents/evaluation/EvalCases.tsx:419
+#: src/pages/agents/evaluation/EvalCases.tsx:420
 #: src/pages/portal/components/PortalShell.tsx:410
 #: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:412
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:689
@@ -20582,6 +20610,10 @@ msgstr ""
 msgid "Make a copy"
 msgstr ""
 
+#: src/pages/agents/evaluation/EvalGuide.tsx:25
+msgid "Make a test set"
+msgstr ""
+
 #: src/pages/workflows/components/settings/WebhookOnlyPanel.tsx:149
 msgid "Make new key"
 msgstr ""
@@ -21226,7 +21258,7 @@ msgstr "Menu"
 msgid "Menus will appear here once navigation items are available."
 msgstr "Menu akan muncul di sini setelah item navigasi tersedia."
 
-#: src/pages/agents/evaluation/EvalCases.tsx:235
+#: src/pages/agents/evaluation/EvalCases.tsx:236
 #: src/pages/agents/try/TryItTab.tsx:410
 #: src/pages/folders/components/SignRequestAssignForm.tsx:444
 #: src/pages/report-builder/components/steps/ScheduleStep.tsx:172
@@ -21863,7 +21895,7 @@ msgid "name"
 msgstr ""
 
 #: src/pages/agents/detail/overview/ManageAgent.tsx:181
-#: src/pages/agents/evaluation/EvalCases.tsx:233
+#: src/pages/agents/evaluation/EvalCases.tsx:234
 #: src/pages/agents/list/AgentsListPage.tsx:135
 #: src/pages/agents/list/AgentsListPage.tsx:463
 #: src/pages/agents/new/BlankForm.tsx:119
@@ -22019,6 +22051,10 @@ msgstr ""
 
 #: src/pages/settings/components/tables/TableWizard.tsx:70
 msgid "Name your table"
+msgstr ""
+
+#: src/pages/agents/evaluation/EvalCases.tsx:474
+msgid "Name your test set"
 msgstr ""
 
 #: src/pages/report-builder/components/ReportBuilderWizard.tsx:75
@@ -22397,8 +22433,8 @@ msgid "New Table"
 msgstr ""
 
 #: src/pages/agents/evaluation/EvalCases.tsx:463
-msgid "New test set"
-msgstr ""
+#~ msgid "New test set"
+#~ msgstr ""
 
 #: src/pages/requests/components/AllWorkflowsInbox.tsx:584
 msgid "New today"
@@ -22960,7 +22996,7 @@ msgstr ""
 msgid "No entries yet"
 msgstr ""
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:374
+#: src/pages/agents/evaluation/EvaluationTab.tsx:340
 msgid "No evaluation has run yet."
 msgstr ""
 
@@ -22976,7 +23012,7 @@ msgstr ""
 msgid "No expected decision"
 msgstr ""
 
-#: src/pages/agents/evaluation/EvalCases.tsx:361
+#: src/pages/agents/evaluation/EvalCases.tsx:362
 msgid "No expected decision yet"
 msgstr ""
 
@@ -23704,8 +23740,8 @@ msgid "No tenants."
 msgstr ""
 
 #: src/pages/agents/evaluation/EvalCases.tsx:105
-msgid "No test sets yet. Create one, then add cases: a case is an input and the decision a person expects. You can also save a run from Try it as a case."
-msgstr ""
+#~ msgid "No test sets yet. Create one, then add cases: a case is an input and the decision a person expects. You can also save a run from Try it as a case."
+#~ msgstr ""
 
 #: src/pages/workflows/components/settings/PromptAgentPromptCard.tsx:94
 msgid "No text was found in the file."
@@ -24054,6 +24090,10 @@ msgstr "bukan sekarang"
 msgid "Not on the form"
 msgstr ""
 
+#: src/pages/agents/evaluation/EvalGuide.tsx:40
+msgid "Not passed yet. Check the results below, fix the agent, then run again."
+msgstr ""
+
 #: src/pages/portal/components/PortalSubmissionDetails.tsx:261
 msgid "Not provided"
 msgstr ""
@@ -24215,7 +24255,7 @@ msgstr ""
 msgid "Note on the added lines"
 msgstr ""
 
-#: src/pages/agents/evaluation/EvalCases.tsx:268
+#: src/pages/agents/evaluation/EvalCases.tsx:269
 #: src/pages/staff/agent-releases/AgentReleasesSection.tsx:473
 #: src/pages/workflows/components/settings/document-designer/DocumentTemplateDesigner.tsx:403
 msgid "Notes"
@@ -24665,7 +24705,7 @@ msgstr ""
 msgid "One per line or separated by commas. Up to 10."
 msgstr ""
 
-#: src/pages/agents/evaluation/EvalCases.tsx:243
+#: src/pages/agents/evaluation/EvalCases.tsx:244
 msgid "One per line, for example \"amount: 450\"."
 msgstr ""
 
@@ -24767,7 +24807,7 @@ msgstr ""
 msgid "Only some steps"
 msgstr ""
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:355
+#: src/pages/agents/evaluation/EvaluationTab.tsx:321
 msgid "Only some test cases ran, so this run does not count for publishing. Run all cases before you publish."
 msgstr ""
 
@@ -25664,7 +25704,7 @@ msgstr ""
 msgid "Party"
 msgstr ""
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:171
+#: src/pages/agents/evaluation/EvaluationTab.tsx:350
 #: src/pages/settings/components/AgentBuilderSettings.tsx:156
 #: src/pages/settings/components/AgentBuilderSettings.tsx:157
 msgid "Pass rules"
@@ -27428,6 +27468,10 @@ msgstr "Menyediakan..."
 msgid "Press"
 msgstr "Tekan"
 
+#: src/pages/agents/evaluation/EvalGuide.tsx:41
+msgid "Press “Run all cases”. The agent answers every example and we compare it with what you expected."
+msgstr ""
+
 #: src/pages/folders/components/ShareView.tsx:277
 #: src/pages/requests/components/request/components/newrequest/PortalSharePanel.tsx:240
 msgid "Press Enter to add this email"
@@ -27760,7 +27804,7 @@ msgstr ""
 msgid "Profit Center"
 msgstr "Pusat Untung"
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:339
+#: src/pages/agents/evaluation/EvaluationTab.tsx:305
 #: src/pages/portal/components/PortalProgressCard.tsx:62
 msgid "Progress"
 msgstr "Kemajuan"
@@ -27908,11 +27952,11 @@ msgstr ""
 msgid "Published to"
 msgstr ""
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:158
+#: src/pages/agents/evaluation/EvaluationTab.tsx:159
 msgid "Published version"
 msgstr ""
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:318
+#: src/pages/agents/evaluation/EvaluationTab.tsx:284
 msgid "Published version {versionNumber}"
 msgstr ""
 
@@ -30753,7 +30797,7 @@ msgstr ""
 msgid "Run again"
 msgstr ""
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:243
+#: src/pages/agents/evaluation/EvaluationTab.tsx:209
 #: src/pages/agents/try/TryItTab.tsx:515
 #: src/pages/agents/try/TryItTab.tsx:742
 msgid "Run all cases"
@@ -30797,7 +30841,8 @@ msgid "Run the built-in test cases and fix any field that fails."
 msgstr ""
 
 #: src/pages/agents/detail/GateBar.tsx:55
-#: src/pages/agents/evaluation/EvaluationTab.tsx:224
+#: src/pages/agents/evaluation/EvalGuide.tsx:43
+#: src/pages/agents/evaluation/EvaluationTab.tsx:190
 msgid "Run the evaluation"
 msgstr ""
 
@@ -30817,7 +30862,7 @@ msgstr ""
 msgid "Run the tool"
 msgstr ""
 
-#: src/pages/agents/evaluation/EvalCases.tsx:371
+#: src/pages/agents/evaluation/EvalCases.tsx:372
 msgid "Run this case"
 msgstr ""
 
@@ -30855,11 +30900,15 @@ msgstr ""
 msgid "Running report..."
 msgstr ""
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:333
+#: src/pages/agents/evaluation/EvaluationTab.tsx:299
 msgid "Running test {currentRun} of {runsTotal}"
 msgstr ""
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:164
+#: src/pages/agents/evaluation/EvalGuide.tsx:38
+msgid "Running the test cases. This can take a minute."
+msgstr ""
+
+#: src/pages/agents/evaluation/EvaluationTab.tsx:165
 msgid "Running the test cases..."
 msgstr ""
 
@@ -31181,7 +31230,7 @@ msgstr ""
 msgid "Save Branding"
 msgstr "Simpan Penjenamaan"
 
-#: src/pages/agents/evaluation/EvalCases.tsx:279
+#: src/pages/agents/evaluation/EvalCases.tsx:280
 #: src/pages/forms/FormEntriesPage.tsx:3658
 #: src/pages/settings/components/delegation/DelegationWizard.tsx:379
 #: src/pages/settings/components/plan-billing/PaidBillingDetails.tsx:330
@@ -35151,7 +35200,7 @@ msgstr ""
 msgid "Still opening... this is taking longer than expected. Check the browser console / the document editor below for details."
 msgstr "Masih dibuka... ini mengambil masa lebih lama daripada jangkaan. Semak konsol penyemak imbas / editor dokumen di bawah untuk mendapatkan butiran."
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:256
+#: src/pages/agents/evaluation/EvaluationTab.tsx:222
 #: src/pages/agents/try/TryItTab.tsx:459
 msgid "Stop"
 msgstr ""
@@ -36503,7 +36552,7 @@ msgstr "Ejen memanggil jadual ini {name}."
 msgid "The agent can call this one address, on the hosts you allow, with the values it hands over. Passwords and keys are never typed here: pick one that is saved in the connector settings."
 msgstr ""
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:363
+#: src/pages/agents/evaluation/EvaluationTab.tsx:329
 msgid "The agent changed after this evaluation ran, so it no longer counts for publishing. Run it again."
 msgstr ""
 
@@ -36584,6 +36633,10 @@ msgstr ""
 
 #: src/pages/workflows/components/settings/common/AgentTextList.tsx:58
 msgid "The agent opens it only when it needs it."
+msgstr ""
+
+#: src/pages/agents/evaluation/EvalGuide.tsx:36
+msgid "The agent passed. You can publish it now."
 msgstr ""
 
 #: src/pages/agents/use/UseResult.tsx:43
@@ -36876,24 +36929,24 @@ msgstr ""
 msgid "The end date is before the start date."
 msgstr ""
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:327
+#: src/pages/agents/evaluation/EvaluationTab.tsx:293
 msgid "The evaluation"
 msgstr ""
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:162
+#: src/pages/agents/evaluation/EvaluationTab.tsx:163
 msgid "The evaluation finished."
 msgstr ""
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:368
+#: src/pages/agents/evaluation/EvaluationTab.tsx:334
 msgid "The evaluation reached the token cap (administrators only)."
 msgstr ""
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:163
-#: src/pages/agents/evaluation/EvaluationTab.tsx:165
+#: src/pages/agents/evaluation/EvaluationTab.tsx:164
+#: src/pages/agents/evaluation/EvaluationTab.tsx:166
 msgid "The evaluation stopped before it finished. Nothing was published. Run it again."
 msgstr ""
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:161
+#: src/pages/agents/evaluation/EvaluationTab.tsx:162
 msgid "The evaluation was stopped. Nothing was published. Run it again."
 msgstr ""
 
@@ -37224,7 +37277,7 @@ msgstr ""
 msgid "The pages built from the document replace the current design. You can undo this with Ctrl+Z."
 msgstr ""
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:216
+#: src/pages/agents/evaluation/EvaluationTab.tsx:395
 msgid "The pass rules are set by an administrator in the Agent Builder settings."
 msgstr ""
 
@@ -37944,7 +37997,7 @@ msgstr ""
 msgid "This agent has no instructions or skills to set here. It works from the settings on Setup."
 msgstr ""
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:281
+#: src/pages/agents/evaluation/EvaluationTab.tsx:247
 msgid "This agent has no published version yet."
 msgstr ""
 
@@ -39135,7 +39188,7 @@ msgstr ""
 #: src/features/sandbox/PushAllDialog.tsx:202
 #: src/pages/agents/detail/AgentDetailPage.tsx:401
 #: src/pages/agents/detail/GateBar.tsx:75
-#: src/pages/agents/evaluation/EvaluationTab.tsx:179
+#: src/pages/agents/evaluation/EvaluationTab.tsx:358
 #: src/pages/agents/list/AgentsListPage.tsx:390
 #: src/pages/agents/new/TemplateGallery.tsx:148
 #: src/pages/agents/use/AddToWorkflow.tsx:141
@@ -40693,7 +40746,7 @@ msgstr ""
 msgid "Users who can view unredacted files"
 msgstr ""
 
-#: src/pages/agents/evaluation/EvalCases.tsx:354
+#: src/pages/agents/evaluation/EvalCases.tsx:355
 msgid "Uses files"
 msgstr ""
 
@@ -40951,7 +41004,7 @@ msgstr ""
 #~ msgid "Version {version} (draft)"
 #~ msgstr ""
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:319
+#: src/pages/agents/evaluation/EvaluationTab.tsx:285
 msgid "Version {versionNumber}"
 msgstr ""
 
@@ -41663,11 +41716,11 @@ msgstr ""
 #~ msgid "What a good answer looks like. Checks change the agent for every workflow that uses it. Making a warning stricter for one step is set in that workflow step."
 #~ msgstr ""
 
-#: src/pages/agents/evaluation/EvalCases.tsx:257
+#: src/pages/agents/evaluation/EvalCases.tsx:258
 msgid "What a person expects the agent to decide, for example \"approve\"."
 msgstr ""
 
-#: src/pages/agents/evaluation/EvalCases.tsx:237
+#: src/pages/agents/evaluation/EvalCases.tsx:238
 msgid "What a person would send to the agent."
 msgstr ""
 
@@ -42691,7 +42744,7 @@ msgstr ""
 msgid "Write a message, or add a file, then press Run."
 msgstr ""
 
-#: src/pages/agents/evaluation/EvalCases.tsx:252
+#: src/pages/agents/evaluation/EvalCases.tsx:253
 msgid "Write each field as \"name: value\"."
 msgstr ""
 
@@ -42903,7 +42956,7 @@ msgstr ""
 msgid "You can see the documents here. Adding and removing them arrives next."
 msgstr ""
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:276
+#: src/pages/agents/evaluation/EvaluationTab.tsx:242
 msgid "You can see the results, not the test cases. Running an evaluation needs permission to edit this agent."
 msgstr ""
 
@@ -43011,6 +43064,10 @@ msgstr ""
 msgid "You get your own copy to change. The template stays as it is, and you can delete the copy at any time."
 msgstr ""
 
+#: src/pages/agents/evaluation/EvalGuide.tsx:29
+msgid "You have {cases} test cases. That is enough."
+msgstr ""
+
 #: src/components/common/LeaveGuardDialog.tsx:50
 msgid "You have {changeCount} unsaved changes on this screen. If you don't save, they'll be lost."
 msgstr ""
@@ -43033,6 +43090,10 @@ msgstr ""
 
 #: src/pages/settings/components/mcp/McpMyKeys.tsx:282
 msgid "You have no MCP keys yet."
+msgstr ""
+
+#: src/pages/agents/evaluation/EvalCases.tsx:105
+msgid "You have no test sets yet. Start by giving your first one a name below, for example “Everyday invoices”. After that you add examples to it. A case is one example plus the answer you expect. You can also save a run from Try it as a case."
 msgstr ""
 
 #: src/pages/agents/try/TryItTab.tsx:199
@@ -43230,7 +43291,7 @@ msgstr ""
 msgid "Your data, users and settings are kept."
 msgstr ""
 
-#: src/pages/agents/evaluation/EvaluationTab.tsx:157
+#: src/pages/agents/evaluation/EvaluationTab.tsx:158
 msgid "Your draft"
 msgstr ""
 
