@@ -308,6 +308,7 @@ public sealed class TemplatesController : ControllerBase
                 foreach (var (oldSlug, newSlug) in _agentSlugs ?? [])
                     text = text.Replace($"\"{oldSlug}\"", $"\"{newSlug}\"", StringComparison.Ordinal);
                 text = await LinkStartAsync(def, text, workflowId, ct);
+                text = ClearForeignConnectors(text);
                 await _workflowJson.SaveWorkflowJsonAsync(workflowId, text, ct);
                 return await PublishWorkflowAsync(workflowId, copy, ct);
             case TemplateModules.Forms:
@@ -315,6 +316,34 @@ public sealed class TemplatesController : ControllerBase
             default:
                 return copy;
         }
+    }
+
+    /// <summary>
+    /// Mailbox and master-data connectors belong to the tenant that built the template, so a copy must not name them
+    /// (saving it would fail with "connector not found"). They are cleared; the user connects their own.
+    /// </summary>
+    private static string ClearForeignConnectors(string text)
+    {
+        if (JsonNode.Parse(text) is not JsonObject root)
+            return text;
+        static JsonObject? Child(JsonNode? node, string name) =>
+            (node as JsonObject)?.FirstOrDefault(p => string.Equals(p.Key, name, StringComparison.OrdinalIgnoreCase)).Value as JsonObject;
+        static void Clear(JsonObject? obj, params string[] names)
+        {
+            if (obj is null)
+                return;
+            foreach (var key in obj.Select(p => p.Key).Where(k => names.Contains(k, StringComparer.OrdinalIgnoreCase)).ToList())
+                obj[key] = null;
+        }
+        foreach (var block in (root["blocks"] as JsonArray)?.OfType<JsonObject>() ?? [])
+        {
+            var settings = Child(block, "settings");
+            Clear(Child(settings, "mailInitiate"), "connectorId");
+            Clear(Child(settings, "poMaster"), "masterConnectorId");
+        }
+        Clear(Child(root, "settings") is { } rs ? Child(rs, "poMaster") : null, "masterConnectorId");
+        Clear(root, "emailConnectorId");
+        return root.ToJsonString();
     }
 
     /// <summary>
