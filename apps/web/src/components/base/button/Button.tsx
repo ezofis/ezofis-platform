@@ -87,11 +87,7 @@ const Button = forwardRef<HTMLButtonElement, Props>(
                 {leftSection}
               </span>
             ) : icon ? (
-              <Icon
-                // Lowercase text sits about 1px below the middle of its line, so a lone icon next to a label is nudged to match.
-                className={cn('-ml-1', label && 'translate-y-px', iconClass)}
-                name={icon}
-              />
+              <Icon className={cn('-ml-1', iconClass)} name={icon} />
             ) : null}
             {label && <span className={labelClass}>{label}</span>}
             {suffixIcon && (

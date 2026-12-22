@@ -55,8 +55,11 @@ export const poTableColumns = (masterFormPayload: {
     .filter((field) => field.label?.trim())
     .map((field) => {
       const column = columnOf(field.label ?? '', field.type)
-      if (!isGrid(field.type))
-        return { ...column, required: column.label === PO_NUMBER }
+      if (!isGrid(field.type)) {
+        // Unique: a PO imported again updates its row, and the lines sheet is linked by it.
+        const isPoNumber = column.label === PO_NUMBER
+        return { ...column, isKey: isPoNumber, required: isPoNumber }
+      }
       return {
         ...column,
         columns: withSourceFields(

@@ -15,6 +15,7 @@ import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import ApColumnMapping from '@/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-two/components/ApColumnMapping'
 import requestStore from '@/pages/requests/stores/useRequestStore'
 import {
+  apResultPoIsLive,
   apResultPoMasterFormId,
   apResultPoTableId,
   isApResultAgentBlock,
@@ -98,10 +99,12 @@ export default function PoSetupFlowPage({ formId, onClose }: Props) {
   const agentPoMasterId = apResultPoMasterFormId(agentBlock) || undefined
   // This page imports into a form. With the PO master in a table there is none: never fall back to the invoice form.
   const poTableId = formId ? null : apResultPoTableId(agentBlock)
-  const masterFormId = poTableId
-    ? undefined
-    : formId ||
-      (apAgentBlock?.settings?.apAgent?.formId ?? agentPoMasterId ?? wFormId)
+  const poIsLive = !formId && apResultPoIsLive(agentBlock)
+  const masterFormId =
+    poTableId || poIsLive
+      ? undefined
+      : formId ||
+        (apAgentBlock?.settings?.apAgent?.formId ?? agentPoMasterId ?? wFormId)
 
   console.log('Workflow JSON:', rawWorkflowData?.workflowJson)
 
@@ -833,6 +836,18 @@ export default function PoSetupFlowPage({ formId, onClose }: Props) {
     }
     startPipeline(file)
   }
+
+  if (poIsLive)
+    return (
+      <div className='flex h-full w-full flex-1 flex-col items-center justify-center gap-4 bg-surface-muted p-6 text-center'>
+        <p className='max-w-md text-13 text-gray-11'>
+          {t`Purchase orders are read live from QuickBooks, so there is nothing to import here.`}
+        </p>
+        <Button variant='outline' onClick={onClose}>
+          {t`Close`}
+        </Button>
+      </div>
+    )
 
   if (poTableId)
     return <PoMasterInTable tableId={poTableId} onClose={onClose} />

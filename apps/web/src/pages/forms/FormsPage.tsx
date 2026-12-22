@@ -754,7 +754,7 @@ const FormsPage = () => {
           }}
           onSearchChange={() => {}}
         />
-        <div className='mt-2 min-h-0 flex-1 overflow-hidden'>
+        <div className='mt-4 min-h-0 flex-1 overflow-hidden'>
           <Table
             isLoading={isPending}
             isRefetching={isFetching || isRefetching}

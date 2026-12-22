@@ -17399,10 +17399,6 @@ msgstr ""
 msgid "Import JSON"
 msgstr ""
 
-#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/components/Integrations.tsx:105
-msgid "Import later"
-msgstr ""
-
 #: src/pages/requests/components/buttons/UploadPoButton.tsx:14
 #: src/pages/requests/components/InboxList.tsx:2214
 msgid "Import PO Data"
@@ -22404,10 +22400,6 @@ msgstr ""
 msgid "No file needed"
 msgstr ""
 
-#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-two/components/ErpSystem.tsx:710
-msgid "No file yet? Use Skip for now below and import it later from the PO master data page."
-msgstr ""
-
 #: src/pages/requests/components/workflow-request/components/AttachmentsPanel.tsx:207
 msgid "No files added yet"
 msgstr "لم تتم إضافة أي ملفات حتى الآن"
@@ -26383,10 +26375,6 @@ msgstr "بيانات PO الرئيسية"
 msgid "PO master data needs to be set up first"
 msgstr ""
 
-#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-two/StepTwo.tsx:188
-msgid "PO master data skipped. The workflow is created without data. Add demo data or your own file later from New Request or the PO master data page."
-msgstr ""
-
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-two/components/ErpSystem.tsx:630
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoSetupFlowPage.tsx:1120
 msgid "PO Master File"
@@ -26395,10 +26383,6 @@ msgstr "ملف PO الرئيسي"
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-two/components/ErpSystem.tsx:718
 msgid "PO Master file received"
 msgstr "تم استلام ملف PO الرئيسي"
-
-#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-two/StepTwo.tsx:194
-msgid "PO master import skipped. You can import it later from the PO master data page. Invoices are matched to purchase orders once it is added."
-msgstr ""
 
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoSetupFlowPage.tsx:1880
 msgid "PO master imported"
@@ -42234,3 +42218,130 @@ msgstr "تكبير"
 #: src/pages/workflows/components/settings/document-designer/DocumentTemplateDesigner.tsx:922
 msgid "Zoom out"
 msgstr "تصغير"
+
+#: src/pages/agents/new/StartOptions.tsx:75
+#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-two/components/ErpSystem.tsx:511
+#: src/pages/settings/components/Folders/StorageSwitchDialog.tsx:90
+#: src/pages/sign-in/components/SignInForm.tsx:1309
+msgid "Recommended"
+msgstr "موصى به"
+
+#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/Steps.tsx
+msgid "Finish setup later"
+msgstr ""
+
+#: src/pages/settings/components/tables/TableEntriesGrid.tsx
+msgid "No rows match your search"
+msgstr ""
+
+#: src/pages/settings/components/tables/TableEntriesGrid.tsx
+msgid "No rows found. The first line of the file must hold the column names."
+msgstr ""
+
+#: src/pages/settings/components/tables/TableEntriesGrid.tsx
+msgid "Rows added: {count}"
+msgstr ""
+
+#: src/pages/settings/components/tables/TableEntriesGrid.tsx
+msgid "Could not read the file."
+msgstr ""
+
+#: src/pages/settings/components/tables/TableEntriesGrid.tsx
+msgid "{matchCount} of {rowCount} rows"
+msgstr ""
+
+#: src/pages/settings/components/tables/TableEntriesGrid.tsx
+msgid "Rows: {rowCount}"
+msgstr ""
+
+#: src/pages/settings/components/tables/NestedImportStrip.tsx
+msgid "Choose file"
+msgstr ""
+
+#: src/pages/settings/components/tables/NestedImportStrip.tsx
+msgid "Cancel import"
+msgstr ""
+
+#: src/pages/settings/components/tables/NestedImportStrip.tsx
+msgid "Match on"
+msgstr ""
+
+#: src/pages/settings/components/tables/NestedImportStrip.tsx
+msgid "Current rows removed: {rowCount}"
+msgstr ""
+
+#: src/pages/settings/components/tables/NestedImportStrip.tsx
+msgid "Rows imported: {count}"
+msgstr ""
+
+#: src/pages/settings/components/tables/NestedImportStrip.tsx
+msgid "No column names in {pickedName} match this table. Use the column names in the template."
+msgstr ""
+
+#: src/pages/settings/components/tables/NestedImportStrip.tsx
+msgid "{pickedName} has no rows. Fill in the template and choose it again."
+msgstr ""
+
+#: src/pages/settings/components/tables/NestedImportStrip.tsx
+msgid "{pickedName} could not be read. Choose an Excel or CSV file."
+msgstr ""
+
+#: src/pages/settings/components/tables/NestedImportStrip.tsx
+msgid "Replace all"
+msgstr ""
+
+#: src/pages/settings/components/tables/NestedImportStrip.tsx
+msgid "Update matching"
+msgstr ""
+
+#: src/pages/settings/components/tables/NestedImportStrip.tsx
+msgid "Import from Excel or CSV"
+msgstr ""
+
+#: src/pages/settings/components/tables/NestedImportStrip.tsx
+msgid "Rows found: {found}"
+msgstr ""
+
+#: src/pages/settings/components/tables/NestedImportStrip.tsx
+msgid "The first line holds the column names."
+msgstr ""
+
+#: src/pages/settings/components/tables/NestedImportStrip.tsx
+msgid "Change file"
+msgstr ""
+
+#: src/pages/settings/components/tables/NestedImportStrip.tsx
+msgid "Import 1 row"
+msgstr ""
+
+#: src/pages/settings/components/tables/NestedImportStrip.tsx
+msgid "Import {found} rows"
+msgstr ""
+
+#: src/pages/settings/components/tables/NestedImportStrip.tsx
+msgid "Keeps the current rows"
+msgstr ""
+
+#: src/pages/settings/components/tables/NestedImportStrip.tsx
+msgid "The table is empty now"
+msgstr ""
+
+#: src/pages/settings/components/tables/NestedImportStrip.tsx
+msgid "Same {matchLabel} is updated, others added"
+msgstr ""
+
+#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-two/StepTwo.tsx
+msgid "PO master data skipped. No PO table is created, so invoices can't be matched to purchase orders. To add them later, create a table and choose it in the workflow's AP step."
+msgstr ""
+
+#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-two/components/ErpSystem.tsx
+msgid "No file yet? Use Skip for now below. No PO table is created."
+msgstr ""
+
+#: src/pages/workflows/components/settings/common/AgentMastersTable.tsx
+msgid "QuickBooks (read live)"
+msgstr ""
+
+#: src/pages/requests/components/request/components/newrequest/poFlow/PoSetupFlowPage.tsx
+msgid "Purchase orders are read live from QuickBooks, so there is nothing to import here."
+msgstr ""

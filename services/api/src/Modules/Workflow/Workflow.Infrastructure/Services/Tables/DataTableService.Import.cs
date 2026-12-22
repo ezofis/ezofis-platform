@@ -113,6 +113,11 @@ public sealed partial class DataTableService
                 || string.Equals(n.Trim(), wantedName, StringComparison.OrdinalIgnoreCase));
             if (sheetName is null)
                 continue;
+
+            // A sheet left blank (the template's) has nothing to link.
+            file.Position = 0;
+            if (!TabularFileReader.Open(file, fileName, sheetName).Rows.Any())
+                continue;
             if (keys.Count == 0)
                 throw new ArgumentException(
                     $"The \"{column.Label}\" sheet is linked to the main sheet by the Unique column, but this table has none. Turn on Unique for a column first.");

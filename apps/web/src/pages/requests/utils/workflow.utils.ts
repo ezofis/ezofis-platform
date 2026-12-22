@@ -1,5 +1,8 @@
 import { t } from '@lingui/macro'
-import { sourceTableId } from '@/pages/workflows/utils/agentMasters'
+import {
+  sourceConnectorId,
+  sourceTableId,
+} from '@/pages/workflows/utils/agentMasters'
 import { isShowFormOnInitiate } from '@/pages/workflows/utils/showFormOnInitiate'
 import type { ActionButton } from '../types'
 import { getStageReadOnlyFieldIds } from './stageFormAccess'
@@ -363,12 +366,18 @@ const apResultPoMaster = (block: unknown): string => {
 /**
  * The PO master form id of an AP Invoice agent step (its "Master data"
  * setting), or '' when the block is not one, has none chosen, or keeps its PO
- * master in a table (see apResultPoTableId).
+ * master in a table (see apResultPoTableId) or a connected system.
  */
 export const apResultPoMasterFormId = (block: unknown): string => {
   const source = apResultPoMaster(block)
-  return sourceTableId(source) === null ? source : ''
+  return sourceTableId(source) === null && sourceConnectorId(source) === null
+    ? source
+    : ''
 }
+
+/** Whether an AP Invoice agent step reads its purchase orders live from a connected system (QuickBooks). */
+export const apResultPoIsLive = (block: unknown): boolean =>
+  sourceConnectorId(apResultPoMaster(block)) !== null
 
 /** The table (Settings > Tables) an AP Invoice agent step keeps its PO master in, or null. */
 export const apResultPoTableId = (block: unknown): null | string =>

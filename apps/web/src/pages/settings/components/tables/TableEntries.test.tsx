@@ -239,9 +239,11 @@ it('opens an empty popup with a row to fill in', async () => {
   await start()
   fireEvent.click(screen.getByText('Add rows'))
   const item = await screen.findByLabelText('Item')
-  expect(screen.getByText('Add row')).toBeTruthy()
+  expect(screen.getByLabelText('Add row')).toBeTruthy()
   fireEvent.change(item, { target: { value: 'Bolt' } })
-  fireEvent.click(screen.getByText('Save'))
+  // No Save button: leaving the line saves it, with the popup still open.
+  expect(screen.queryByText('Save')).toBeNull()
+  fireEvent.blur(item)
   await waitFor(() =>
     expect(mocks.updateRow).toHaveBeenCalledWith(
       't1',
@@ -249,6 +251,9 @@ it('opens an empty popup with a row to fill in', async () => {
       expect.objectContaining({ lines: [{ item: 'Bolt' }] }),
     ),
   )
+  expect(screen.getByLabelText('Item')).toBeTruthy()
+  fireEvent.click(screen.getByLabelText('Close'))
+  await waitFor(() => expect(screen.queryByLabelText('Item')).toBeNull())
 })
 
 it('tells how many rows a running import has loaded', async () => {

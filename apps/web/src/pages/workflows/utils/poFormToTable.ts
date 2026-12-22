@@ -127,7 +127,12 @@ export const poEntriesToTable = (fields: MasterField[], entries: Entry[]) => {
         panels: [{ fields: [field as never] }],
       })
       return {
-        column: { ...column, label: uniqueLabel(column.label, taken) },
+        // Not Unique: entries already there may share a PO number, and each must be copied.
+        column: {
+          ...column,
+          isKey: false,
+          label: uniqueLabel(column.label, taken),
+        },
         field,
       }
     })

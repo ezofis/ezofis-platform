@@ -45,10 +45,13 @@ const lineItemColumns = (columns: DataTableColumn[]) =>
 
 /**
  * A blank .xlsx to fill in and upload: sheet "Data" has the table's column names in its first row. Each line-item
- * column gets a sheet of its own, named after it, with the Unique column(s) to say which row a line belongs to,
- * then the line's own columns.
+ * column gets a sheet of its own, named after it, with the Unique column(s) (else the first column) to say which row
+ * a line belongs to, then the line's own columns.
  */
-const downloadTemplate = async (columns: DataTableColumn[]) => {
+const downloadTemplate = async (
+  columns: DataTableColumn[],
+  tableName: string,
+) => {
   const XLSX = await import('xlsx')
   const book = XLSX.utils.book_new()
   const addSheet = (name: string, headers: string[]) => {
@@ -62,27 +65,35 @@ const downloadTemplate = async (columns: DataTableColumn[]) => {
     'Data',
     columns.filter((column) => column.type !== 'TABLE').map((c) => c.label),
   )
-  const links = uniqueColumns(columns).map((column) => column.label)
-  if (links.length) {
-    for (const column of lineItemColumns(columns)) {
-      addSheet(sheetNameFor(column.label), [
-        ...links,
-        ...(column.columns ?? []).map((inner) => inner.label),
-      ])
-    }
+  // Lines say which row they belong to by the Unique column; a table without one shows its first column, and filled
+  // lines ask for Unique to be turned on when uploaded.
+  const unique = uniqueColumns(columns)
+  const links = (
+    unique.length
+      ? unique
+      : columns.filter((column) => column.type !== 'TABLE').slice(0, 1)
+  ).map((column) => column.label)
+  for (const column of lineItemColumns(columns)) {
+    addSheet(sheetNameFor(column.label), [
+      ...links,
+      ...(column.columns ?? []).map((inner) => inner.label),
+    ])
   }
-  XLSX.writeFile(book, 'table-import-template.xlsx')
+  const name = tableName.replaceAll(/[\\/:*?"<>|]/g, ' ').trim() || 'table'
+  XLSX.writeFile(book, `${name} template.xlsx`)
 }
 
 export default function ImportPanel({
   canReplace,
   columns,
   tableId,
+  tableName,
   onImported,
 }: {
   canReplace: boolean
   columns: DataTableColumn[]
   tableId: string
+  tableName: string
   onImported: () => Promise<void> | void
 }) {
   const { i18n, t } = useLingui()
@@ -378,7 +389,7 @@ export default function ImportPanel({
                     className='inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-13 font-medium text-primary-11 transition-colors hover:bg-primary-3 active:scale-[0.97]'
                     title={t`A blank Excel file with this table's column names. Fill it in and upload it here.`}
                     type='button'
-                    onClick={() => void downloadTemplate(columns)}
+                    onClick={() => void downloadTemplate(columns, tableName)}
                   >
                     <Icon className='size-4' name='lucide:download' />
                     {t`Download template`}

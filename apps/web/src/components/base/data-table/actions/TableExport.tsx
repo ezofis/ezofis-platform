@@ -35,6 +35,11 @@ export interface ExportSheet {
   data: string[][]
   headers: string[]
   name: string
+  /**
+   * The main sheet's column these rows belong to: it shows these short values (one per record) instead, and the sheet
+   * is left out when that column is not exported.
+   */
+  summary?: { header: string; values: string[] }
 }
 type ColumnScope = 'visible' | 'all'
 type FileFormat = 'csv' | 'excel'
@@ -80,6 +85,8 @@ const isExportableColumn = <TData,>(
   column: ReturnType<TanstackTable<TData>['getAllLeafColumns']>[number],
 ) => {
   if (SKIP_COLUMN_IDS.has(column.id)) return false
+  const meta = column.columnDef.meta
+  if (meta?.skipExport) return false
   const header = column.columnDef.header
   if (header === '' || header === undefined) {
     const metaLabel = (column.columnDef.meta as { label?: string } | undefined)
@@ -254,6 +261,7 @@ const TableExport = <TData,>({
   table,
 }: Props<TData>) => {
   const [isExporting, setIsExporting] = useState(false)
+  const [isOpen, setIsOpen] = useState(false)
   const [columnScope, setColumnScope] = useState<ColumnScope>('all')
   const [rowScope, setRowScope] = useState<RowScope>('all')
   const [fileFormat, setFileFormat] = useState<FileFormat>('excel')
@@ -308,12 +316,23 @@ const TableExport = <TData,>({
         return
       }
 
+      const extras = (
+        fileFormat === 'excel' ? (extraSheets?.(records) ?? []) : []
+      ).filter(
+        (extra) => !extra.summary || headers.includes(extra.summary.header),
+      )
+      for (const { summary } of extras) {
+        if (!summary) continue
+        const at = headers.indexOf(summary.header)
+        data.forEach((line, index) => (line[at] = summary.values[index]))
+      }
+
       const sheet = XLSX.utils.aoa_to_sheet([headers, ...data])
       const workbook = XLSX.utils.book_new()
       XLSX.utils.book_append_sheet(workbook, sheet, 'Data')
-      if (fileFormat === 'excel' && extraSheets) {
+      if (extras.length) {
         const usedNames = new Set(['data'])
-        for (const extra of extraSheets(records)) {
+        for (const extra of extras) {
           XLSX.utils.book_append_sheet(
             workbook,
             XLSX.utils.aoa_to_sheet([extra.headers, ...extra.data]),
@@ -360,6 +379,8 @@ const TableExport = <TData,>({
         )
       }
 
+      // The file is on its way; a failed or empty export keeps the choices open.
+      setIsOpen(false)
       showToast({
         id: EXPORT_TOAST_ID,
         message: `${rowCount} ${rowCount === 1 ? 'row' : 'rows'} exported.`,
@@ -383,9 +404,11 @@ const TableExport = <TData,>({
     <Menu
       className='px-2 pt-3'
       closeOnItemClick={false}
+      opened={isOpen}
       position='bottom-end'
       target={trigger}
       width={200}
+      onChange={setIsOpen}
     >
       <MenuLabel>Columns to export</MenuLabel>
       <MenuItem
@@ -433,10 +456,8 @@ const TableExport = <TData,>({
 
       <Button
         className='mb-px w-full justify-center text-13'
-        color='gray'
         disabled={!canDownloadSelected || isExporting}
         loading={isExporting}
-        variant='subtle'
         label={
           isExporting ? (
             <>

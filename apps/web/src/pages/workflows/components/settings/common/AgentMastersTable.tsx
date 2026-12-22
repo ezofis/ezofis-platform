@@ -16,6 +16,7 @@ import {
   masterLabel,
   shortDescription,
   sourceAgentTable,
+  sourceConnectorId,
   sourceTableId,
   tableSource,
 } from '../../../utils/agentMasters'
@@ -103,6 +104,8 @@ export default function AgentMastersTable({
       (o) => String(o.id).toLowerCase() === chosen.toLowerCase(),
     )
     if (found) return found
+    if (sourceConnectorId(chosen) !== null)
+      return { id: chosen, name: t`QuickBooks (read live)` }
     const isTableGone = sourceTableId(chosen) !== null && tables.isSuccess
     const isOwnGone = sourceAgentTable(chosen) !== null && own.isSuccess
     return {

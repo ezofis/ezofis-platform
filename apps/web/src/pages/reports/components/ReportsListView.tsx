@@ -349,7 +349,7 @@ const ReportsListView = ({
       )}
 
       <div className='flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-muted/50 p-4'>
-        <div className='mb-3'>
+        <div className='mb-4'>
           <CustomFilter
             searchPlaceholder={t`Search reports...`}
             searchQuery={search}

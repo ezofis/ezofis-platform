@@ -50,6 +50,7 @@ import {
   toNestedRows,
 } from './tableHelpers'
 import TableHistory from './TableHistory'
+import { tableSheets } from './tableRowsFile'
 import TableTools from './TableTools'
 
 /** The change history button is hidden for now; set to true to bring it back. */
@@ -433,6 +434,15 @@ export default function TableEntries({
     ]
   }, [rowsQuery.data])
 
+  // In Excel, each table column's lines go to a sheet of their own.
+  const extraSheets = (records: unknown[]) =>
+    tableSheets(
+      model?.columns ?? [],
+      records as Record<string, DataTableRowValue>[],
+      (record, key) => record[cellId(key)],
+      (count) => (count === 1 ? t`1 row` : t`${count} rows`),
+    )
+
   const loadAllRows = async () => {
     const all: DataTableRow[] = []
     for (let next = 1; ; next++) {
@@ -577,6 +587,7 @@ export default function TableEntries({
                 canReplace={Boolean(permissions?.canDelete)}
                 columns={model.columns}
                 tableId={tableId}
+                tableName={model.name}
                 onImported={async () => {
                   setImporting(false)
                   await refreshAll()
@@ -587,7 +598,7 @@ export default function TableEntries({
         </AnimatePresence>
 
         {importing ? null : (
-          <div className='mb-3'>
+          <div className='mb-4'>
             <CustomFilter
               activeFilters={filterValues}
               filters={filters}
@@ -608,6 +619,7 @@ export default function TableEntries({
                 <>
                   <TableTools
                     exportName={model?.name || 'table'}
+                    extraSheets={extraSheets}
                     isRefreshing={rowsQuery.isFetching}
                     loadAllRows={loadAllRows}
                     refreshLabel={t`Refresh`}

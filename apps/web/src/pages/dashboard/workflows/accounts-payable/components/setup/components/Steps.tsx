@@ -257,14 +257,16 @@ const Steps = () => {
           </div>
 
           <div className='flex items-center gap-4'>
-            {/* Every workspace can put the setup off, an App without a sandbox included. */}
-            <Button
-              color='gray'
-              label={t`Do it later`}
-              loading={postponing}
-              variant='outline'
-              onClick={doItLater}
-            />
+            {/* Below xl the step list, which holds this button, is hidden. */}
+            <div className='xl:hidden'>
+              <Button
+                color='gray'
+                label={t`Finish setup later`}
+                loading={postponing}
+                variant='outline'
+                onClick={doItLater}
+              />
+            </div>
             <div className='flex flex-col items-end gap-1'>
               <span
                 className={cn(
@@ -288,13 +290,27 @@ const Steps = () => {
       </AnimateSlideRight>
       <div className='grid min-h-0 flex-1 grid-cols-1 gap-0 xl:grid-cols-[290px_1fr]'>
         <AnimateSlideUp className='h-full' delay={0.2}>
-          <div className='hidden h-full border-r border-gray-3 bg-gray-1/30 pt-3 pr-2 pb-3 pl-3.5 xl:block'>
-            <Stepper
-              active={step}
-              orientation='vertical'
-              steps={formattedSteps}
-              setActive={setStep}
-            />
+          <div className='hidden h-full border-r border-gray-3 bg-gray-1/30 pt-3 pr-2 pb-3 pl-3.5 xl:flex xl:flex-col'>
+            <div className='min-h-0 flex-1 overflow-y-auto'>
+              <Stepper
+                active={step}
+                orientation='vertical'
+                steps={formattedSteps}
+                setActive={setStep}
+              />
+            </div>
+            {/* Every workspace can put the setup off, an App without a sandbox included. It leaves the whole
+                setup, so it sits under the steps, away from a step's own buttons. */}
+            <div className='flex flex-col border-t border-gray-3 pt-3'>
+              <Button
+                color='gray'
+                icon='tabler:clock'
+                label={t`Finish setup later`}
+                loading={postponing}
+                variant='ghost'
+                onClick={doItLater}
+              />
+            </div>
           </div>
         </AnimateSlideUp>
 

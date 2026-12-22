@@ -45,7 +45,10 @@ import { resolvePredefinedFieldKey } from '@/pages/requests/components/request/c
 import { LINE_ITEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/lineItemSchema'
 import { SYSTEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/templateSchema'
 import requestStore from '@/pages/requests/stores/useRequestStore'
-import { tableSource } from '@/pages/workflows/utils/agentMasters'
+import {
+  connectorSource,
+  tableSource,
+} from '@/pages/workflows/utils/agentMasters'
 import {
   applyMailboxTicketDefaults,
   linkMailboxToMailWorkflows,
@@ -545,10 +548,10 @@ const StepFour = () => {
       : null
 
     try {
-      // The AP step runs the AP Invoice agent. Only a setup already connected to QuickBooks keeps the old AP AGENT
-      // (it reads purchase orders live). Checked first, so a tenant without the agent is left without half a setup.
+      // The AP step runs the AP Invoice agent; with QuickBooks it reads purchase orders live. Only a QuickBooks setup
+      // in a workspace without the agent keeps the old AP AGENT. Checked first, so nothing is left half set up.
       const usesQuickBooks = isQuickBooksErp(erpSettings.system)
-      const agentSlug = usesQuickBooks ? null : await apInvoiceAgentSlug()
+      const agentSlug = await apInvoiceAgentSlug()
       if (!usesQuickBooks && !agentSlug) {
         watchFoxTab?.close()
         showToast({
@@ -654,31 +657,33 @@ const StepFour = () => {
         return
       }
 
-      // 3. Create the PO master table. Not with QuickBooks: its purchase orders live in QuickBooks (the workflow points at
-      // the connector instead, see applyQuickBooksPoMaster). A PO master form left by an earlier setup stays in use, with
+      // 3. Create the PO master table. Not with QuickBooks: its purchase orders live in QuickBooks (the workflow step points
+      // at the connection instead). A PO master form left by an earlier setup stays in use, with
       // the purchase orders it has.
       const usesPoTable = !usesQuickBooks && !existingMasterFormId
       const poMasterName = masterFormPayload.settings.general.name
       const existingPoTable = usesPoTable
         ? await findTableByName(poMasterName)
         : undefined
-      const poTableId = usesPoTable
-        ? (existingPoTable?.id ??
-          (await createPoMasterTable(
-            poMasterName,
-            poTableColumns(masterFormPayload),
-          )))
-        : ''
+      // "Skip for now" creates no table; one left by an earlier run stays in use.
+      const skippedPoData =
+        !!erpSettings.skipPoMaster && !erpSettings.templateUploaded
+      let poTableId = existingPoTable?.id ?? ''
+      if (usesPoTable && !existingPoTable && !skippedPoData) {
+        poTableId = await createPoMasterTable(
+          poMasterName,
+          poTableColumns(masterFormPayload),
+        )
+      }
       const masterFormId: string | number = usesQuickBooks
         ? ''
         : existingMasterFormId
 
-      // 3.5. Upload Master File (PO Master.xlsx or custom file). Skipped when the customer has no PO master file yet
-      // (App only): they import it later from the PO master entries page, and no demo data goes into their App.
+      // 3.5. Upload Master File (PO Master.xlsx or custom file). Skipped with "Skip for now": no demo data goes in.
       // Also skipped when an earlier run already loaded it into the existing master form.
       const poMasterSkipped =
         usesQuickBooks ||
-        (!!erpSettings.skipPoMaster && !erpSettings.templateUploaded) ||
+        skippedPoData ||
         !!existingPoTable?.rowCount ||
         (!!existingMasterFormId &&
           (await formHasEntries(String(existingMasterFormId))))
@@ -762,7 +767,13 @@ const StepFour = () => {
             agentSlug,
             formId,
             formPayload,
-            poMaster: usesPoTable ? tableSource(poTableId) : masterFormId,
+            // Empty when skipped: the step then names no PO master.
+            poMaster:
+              usesQuickBooks && erpSettings.connectorId
+                ? connectorSource(erpSettings.connectorId)
+                : poTableId
+                  ? tableSource(poTableId)
+                  : masterFormId,
           })
         : apAgentPayload
       let createdWorkflowId: string | number = existingWorkflowId
@@ -971,7 +982,7 @@ const StepFour = () => {
               title={getErpName()}
               subtitle={
                 erpSettings.skipPoMaster && !erpSettings.templateUploaded
-                  ? 'Import it later'
+                  ? 'No PO table'
                   : 'Connected & Verified'
               }
             />

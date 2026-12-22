@@ -74,6 +74,15 @@ public sealed class DataTableLineItemSheetTests
         Assert.Contains("Unique", ex.Message);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_line_item_sheet_left_blank_is_ignored(bool unique)
+    {
+        using var file = Workbook(("Data", [["PO Number"], ["PO-1"]]), ("Line Item", [["PO Number", "Item", "Qty"]]));
+        Assert.Null(DataTableService.LoadLineItems(Table(unique), file, "po.xlsx"));
+    }
+
     private static MemoryStream Workbook(params (string Name, string[][] Rows)[] sheets)
     {
         var stream = new MemoryStream();

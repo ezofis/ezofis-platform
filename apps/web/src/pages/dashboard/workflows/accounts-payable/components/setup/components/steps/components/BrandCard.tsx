@@ -4,6 +4,7 @@ import Skeleton from '@/components/base/Skeleton'
 import cn from '@/utils/cn'
 
 interface Props {
+  badge?: string
   checked: boolean
   name: string
   value: string
@@ -17,6 +18,7 @@ interface Props {
 }
 
 const BrandCard = ({
+  badge,
   checked,
   connected,
   description,
@@ -77,16 +79,23 @@ const BrandCard = ({
           ) : null}
         </div>
         <div className='min-w-0 flex-1'>
-          <div
-            className={cn(
-              'truncate text-14/5 font-medium transition-colors',
-              titleClass,
+          <div className='flex flex-wrap items-center gap-x-2 gap-y-1'>
+            <div
+              className={cn(
+                'truncate text-14/5 font-medium transition-colors',
+                titleClass,
+              )}
+            >
+              {name}
+            </div>
+            {badge && (
+              <span className='rounded-full bg-primary-2 px-2 py-0.5 text-11 font-medium text-primary-11'>
+                {badge}
+              </span>
             )}
-          >
-            {name}
           </div>
           {description && (
-            <p className='mt-0.5 line-clamp-2 text-12/4.5 text-pretty text-gray-10'>
+            <p className='mt-0.5 line-clamp-3 text-12/4.5 text-pretty text-gray-10'>
               {description}
             </p>
           )}
