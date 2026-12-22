@@ -39,7 +39,7 @@ public sealed class TemplateCreateAccess : ITemplateCreateAccess
     {
         if (!TemplateModules.IsKnown(module) || user.Identity?.IsAuthenticated != true)
             return false;
-        if (AgentBuilderAuthorizer.IsTenantAdmin(user))
+        if (AgentBuilderAuthorizer.IsAdmin(user))
             return true;
         if (string.Equals(module, TemplateModules.Agents, StringComparison.OrdinalIgnoreCase))
             return await _agents.HasAsync(AgentActions.Create, cancellationToken);
