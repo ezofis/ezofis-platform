@@ -13795,7 +13795,7 @@
         "tags": [
           "EmailIngest"
         ],
-        "summary": "Prepares a custom email category for the Gmail / Outlook step (about half a minute): sample emails are written and\nscored, and the best question, threshold and exclusions are returned. Nothing is saved; the step saves the result.",
+        "summary": "Prepares a custom email category for the Gmail / Outlook step (about half a minute): sample emails are written and\r\nscored, and the best question, threshold and exclusions are returned. Nothing is saved; the step saves the result.",
         "parameters": [
           {
             "name": "X-Tenant-Id",
