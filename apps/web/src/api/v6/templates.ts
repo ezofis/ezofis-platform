@@ -1,6 +1,8 @@
 import authUserStore from '@/stores/authUserStore'
 import { axiosV6 } from '../axios'
+import { agentBuilderApi } from './agentBuilder'
 import { createAgent, importAgent } from './agentLifecycle'
+import { publishAgentVersion } from './agentReadiness'
 
 export type SystemTemplate = {
   badge?: null | string
@@ -85,6 +87,7 @@ export const createFromTemplate = async (
         agents[a.slug] = await importAgentCopy(
           a.definition,
           names?.[`agent:${a.slug}`]?.trim() || `${wanted} - ${label}`,
+          true,
         )
       }
     }
@@ -107,10 +110,27 @@ export const createFromTemplate = async (
   return data.id
 }
 
+/**
+ * Publishes the copy's draft so the workflow's agent step can pick it from the list of published agents. If the publish gate
+ * refuses (for example it asks for an evaluation first) the copy stays a draft and the step still points at it.
+ */
+const publishCopy = async (slug: string) => {
+  try {
+    const versions = await agentBuilderApi.listVersions(slug)
+    const draft = versions
+      .filter((v) => v.state !== 'published')
+      .sort((a, b) => b.number - a.number)[0]
+    if (draft) await publishAgentVersion(draft.id)
+  } catch {
+    // Left as a draft.
+  }
+}
+
 /** Imports an agent definition as a new agent named "wanted" (a number is added when the name is taken) and returns its slug. */
 const importAgentCopy = async (
   design: Record<string, unknown>,
   wanted: string,
+  publish = false,
 ): Promise<string> => {
   for (let n = 1; n <= 6; n++) {
     const label = n === 1 ? wanted : `${wanted} ${n}`
@@ -125,6 +145,7 @@ const importAgentCopy = async (
       const created = await importAgent(
         JSON.stringify({ ...design, agent: slug, name: label }),
       )
+      if (publish) await publishCopy(created.slug)
       return created.slug
     } catch (e) {
       const status = (e as { response?: { status?: number } })?.response?.status
