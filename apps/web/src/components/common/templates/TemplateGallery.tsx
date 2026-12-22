@@ -2,6 +2,7 @@ import { useLingui } from '@lingui/react/macro'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import {
+  type BuildStep,
   createFromTemplate,
   listSystemTemplates,
   type SystemTemplate,
@@ -52,6 +53,7 @@ const TemplateGallery = ({ module, onCopied, onGoMine, onNew }: Props) => {
     template: SystemTemplate
   }>(null)
   const [madeId, setMadeId] = useState<null | string>(null)
+  const [buildSteps, setBuildSteps] = useState<BuildStep[]>([])
 
   const templates = useQuery({
     queryKey: templatesQueryKey(module),
@@ -63,7 +65,7 @@ const TemplateGallery = ({ module, onCopied, onGoMine, onNew }: Props) => {
       name: string
       names?: Record<string, string>
       template: SystemTemplate
-    }) => createFromTemplate(v.template, v.name, v.names),
+    }) => createFromTemplate(v.template, v.name, v.names, setBuildSteps),
     onError: (e) => {
       setBuilding(null)
       const body = (e as { response?: { data?: { error?: string } } })?.response
@@ -210,6 +212,7 @@ const TemplateGallery = ({ module, onCopied, onGoMine, onNew }: Props) => {
             const tpl = confirm
             setConfirm(null)
             setMadeId(null)
+            setBuildSteps([])
             setBuilding({ name, template: tpl })
             use.mutate({ name, names, template: tpl })
           }}
@@ -219,6 +222,7 @@ const TemplateGallery = ({ module, onCopied, onGoMine, onNew }: Props) => {
         <BuildingDialog
           done={madeId !== null}
           name={building.name}
+          steps={buildSteps}
           template={building.template}
           onCancel={() => setBuilding(null)}
           onGoMine={() => {

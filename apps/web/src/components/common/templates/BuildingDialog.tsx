@@ -1,17 +1,22 @@
 import { useLingui } from '@lingui/react/macro'
 import { motion } from 'framer-motion'
-import { useEffect, useRef, useState } from 'react'
-import type { SystemTemplate, TemplateModule } from '@/api/v6/templates'
+import { useEffect, useState } from 'react'
+import type {
+  BuildStep,
+  SystemTemplate,
+  TemplateModule,
+} from '@/api/v6/templates'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import Modal from '@/components/base/Modal'
 import cn from '@/utils/cn'
-import { useTemplatePlan } from './useTemplatePlan'
 
 interface Props {
-  /** The copy is made: finish the steps, then offer where to go. */
+  /** The copy is made: show the result and offer where to go. */
   done: boolean
   name: string
+  /** The real steps, reported while the copy is made. */
+  steps: BuildStep[]
   template: SystemTemplate
   onCancel: () => void
   /** Back to the module's own "My ..." list. */
@@ -20,116 +25,61 @@ interface Props {
   onOpen: () => void
 }
 
-/** "Building …": the steps tick off while the copy is made, then everything completes. */
+/** "Building …": the real steps of making the copy, each ticking off when it finishes. */
 const BuildingDialog = ({
   done,
   name,
+  steps,
   template,
   onCancel,
   onGoMine,
   onOpen,
 }: Props) => {
   const { t } = useLingui()
-  const { steps: flow, settings } = useTemplatePlan(template)
-  const labels: Record<TemplateModule, string[]> = {
-    agents: [
-      t`Creating the agent`,
-      t`Adding extraction fields`,
-      t`Setting guardrails`,
-      t`Adding test cases`,
-      t`Saving as draft`,
-    ],
-    folders: [
-      t`Creating the folder hierarchy`,
-      t`Configuring auto-indexing`,
-      t`Applying retention rules`,
-      t`Setting permissions`,
-      t`Publishing`,
-    ],
-    forms: [
-      t`Creating the form`,
-      t`Adding the fields`,
-      t`Applying validation rules`,
-      t`Linking the submissions table`,
-      t`Publishing`,
-    ],
-    tables: [
-      t`Creating the table`,
-      t`Adding the columns`,
-      t`Setting the key column`,
-      t`Adding starter rows`,
-      t`Publishing`,
-    ],
-    workflows: [
-      t`Creating the workflow`,
-      t`Adding the steps`,
-      t`Linking agents and tables`,
-      t`Setting up approvals`,
-      t`Publishing`,
-    ],
+  const typeName: Record<TemplateModule, string> = {
+    agents: t`agent`,
+    folders: t`folder`,
+    forms: t`form`,
+    tables: t`table`,
+    workflows: t`workflow`,
   }
-  const steps = labels[template.module]
-
-  // What each step did: the folder's paths first, then the template's settings spread over the steps.
-  const details = (i: number): string[] => {
-    const own =
-      template.module === 'folders' && i === 0
-        ? [name, ...flow].map(
-            (_, k, arr) => '/' + [name, ...arr.slice(1, k + 1)].join('/'),
-          )
-        : []
-    const lines = [
-      ...own,
-      ...settings
-        .filter((_, k) => k % steps.length === i)
-        .map(([x, y]) => `${x}: ${y}`),
-    ]
-    return lines.length > 0 ? lines : [t`Saved`]
+  const labelOf = (x: BuildStep) => {
+    const what = x.name
+    const kind = typeName[template.module]
+    if (x.kind === 'agent-copy') return t`Copying the agent “${what}”`
+    if (x.kind === 'agent-publish') return t`Publishing the agent “${what}”`
+    if (template.module === 'workflows')
+      return t`Creating the workflow “${what}” with its start form and folder`
+    return t`Creating the ${kind} “${what}”`
   }
 
-  // Same rhythm as the templates hub: a step runs, its lines appear one by one, then it ticks green.
-  const [current, setCurrent] = useState(-1)
-  const [shown, setShown] = useState<number[]>(() => steps.map(() => 0))
-  const [times, setTimes] = useState<number[]>([])
-  const [open, setOpen] = useState<number[]>([])
-  const [total, setTotal] = useState<null | number>(null)
-  const doneRef = useRef(done)
-  doneRef.current = done
-  const started = useRef(Date.now())
-  const allDone = total !== null
-
+  // A step that is running counts up, so a long one (publishing an agent can take a while) never looks stuck.
+  const [now, setNow] = useState(Date.now())
+  const [startedAt, setStartedAt] = useState<Record<string, number>>({})
   useEffect(() => {
-    let alive = true
-    const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
-    const run = async () => {
-      await sleep(700)
-      for (let i = 0; i < steps.length && alive; i++) {
-        const t0 = Date.now()
-        setCurrent(i)
-        const lines = details(i)
-        for (let k = 1; k <= lines.length && alive; k++) {
-          await sleep(380 + Math.random() * 320)
-          if (alive) setShown((p) => p.map((v, j) => (j === i ? k : v)))
-        }
-        await sleep(450)
-        // The last step waits for the real result.
-        while (i === steps.length - 1 && !doneRef.current && alive) {
-          await new Promise((r) => setTimeout(r, 150))
-        }
-        if (!alive) return
-        setTimes((p) => [...p, (Date.now() - t0) / 1000])
-        setCurrent(i + 1)
-      }
-      if (alive) setTotal((Date.now() - started.current) / 1000)
-    }
-    void run()
-    return () => {
-      alive = false
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const timer = setInterval(() => setNow(Date.now()), 500)
+    return () => clearInterval(timer)
   }, [])
+  useEffect(() => {
+    setStartedAt((prev) => {
+      const next = { ...prev }
+      for (const x of steps)
+        if (x.state === 'run' && next[x.id] === undefined)
+          next[x.id] = Date.now()
+      return next
+    })
+  }, [steps])
+  const total = steps.reduce((sum, x) => sum + (x.seconds ?? 0), 0)
+  const totalText = total.toFixed(1)
+  const count = steps.length
+  const finished = steps.filter(
+    (x) => x.state === 'done' || x.state === 'skipped',
+  )
+  const allDone = done && finished.length === steps.length
+  const currentIndex = steps.findIndex((x) => x.state === 'run')
+  const position = currentIndex + 1
 
-  const percent = Math.round((times.length / steps.length) * 100)
+  const percent = Math.round((finished.length / steps.length) * 100)
   const goLabel: Record<TemplateModule, string> = {
     agents: t`Go to My Agents`,
     folders: t`Go to My Folders`,
@@ -175,10 +125,10 @@ const BuildingDialog = ({
             </h3>
             <p className='text-13 text-gray-10'>
               {allDone
-                ? `${steps.length} ${t`steps done in`} ${total.toFixed(1)}s · ${t`tap a step to see its details`}`
-                : current < 0
+                ? t`${count} steps done in ${totalText}s`
+                : currentIndex < 0
                   ? t`Reading the template…`
-                  : `${t`Step`} ${Math.min(current + 1, steps.length)} / ${steps.length} · ${steps[Math.min(current, steps.length - 1)]}…`}
+                  : t`Step ${position} of ${count}`}
             </p>
           </div>
         </div>
@@ -191,27 +141,22 @@ const BuildingDialog = ({
         </div>
 
         <ol className='max-h-[50vh] overflow-y-auto px-6 py-4'>
-          {steps.map((label, i) => {
-            const state =
-              i < times.length ? 'done' : i === current ? 'run' : 'todo'
-            const lines = details(i).slice(0, shown[i])
-            const showLines =
-              (state === 'run' && lines.length > 0) ||
-              (state === 'done' && open.includes(i))
+          {steps.map((step) => {
+            const label = labelOf(step)
+            const state = step.state === 'skipped' ? 'done' : step.state
+            const seconds =
+              step.seconds ??
+              (step.state === 'run' && startedAt[step.id]
+                ? Math.max(0, (now - startedAt[step.id]) / 1000)
+                : undefined)
+            const note = step.note
             return (
               <li
-                key={label}
+                key={step.id}
                 className={cn(
                   'grid grid-cols-[22px_minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 py-2',
                   state === 'todo' ? 'text-gray-9' : 'text-gray-13',
-                  state === 'done' && 'cursor-pointer',
                 )}
-                onClick={() =>
-                  state === 'done' &&
-                  setOpen((o) =>
-                    o.includes(i) ? o.filter((x) => x !== i) : [...o, i],
-                  )
-                }
               >
                 <span className='mt-0.5 flex size-5 items-center justify-center'>
                   {state === 'done' ? (
@@ -257,22 +202,12 @@ const BuildingDialog = ({
                   <span className='text-14 font-semibold'>{label}</span>
                 )}
                 <span className='font-mono text-12 text-gray-10'>
-                  {state === 'done' ? `${times[i].toFixed(1)}s` : ''}
+                  {seconds === undefined ? '' : `${seconds.toFixed(1)}s`}
                 </span>
-                {showLines ? (
-                  <ul className='col-span-2 col-start-2 mt-1 space-y-0.5 border-l-2 border-gray-3 pl-2.5 font-mono text-12 text-gray-10'>
-                    {lines.map((d) => (
-                      <motion.li
-                        animate={{ opacity: 1 }}
-                        className='truncate'
-                        initial={{ opacity: 0 }}
-                        key={d}
-                        title={d}
-                      >
-                        › {d}
-                      </motion.li>
-                    ))}
-                  </ul>
+                {note ? (
+                  <p className='text-warning-11 col-span-2 col-start-2 text-12'>
+                    {t`Left as a draft: ${note}`}
+                  </p>
                 ) : null}
               </li>
             )

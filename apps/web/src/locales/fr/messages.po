@@ -633,6 +633,10 @@ msgstr ""
 msgid "{count} selected"
 msgstr ""
 
+#: src/components/common/templates/BuildingDialog.tsx:128
+msgid "{count} steps done in {totalText}s"
+msgstr ""
+
 #: src/pages/workflows/components/ask-ai/AskAiBar.tsx:185
 msgid "{count} to fix"
 msgstr ""
@@ -3429,28 +3433,28 @@ msgid "Adding {recordCount} records to the master form..."
 msgstr ""
 
 #: src/components/common/templates/BuildingDialog.tsx:37
-msgid "Adding extraction fields"
-msgstr ""
+#~ msgid "Adding extraction fields"
+#~ msgstr ""
 
 #: src/components/common/templates/BuildingDialog.tsx:60
-msgid "Adding starter rows"
-msgstr ""
+#~ msgid "Adding starter rows"
+#~ msgstr ""
 
 #: src/components/common/templates/BuildingDialog.tsx:39
-msgid "Adding test cases"
-msgstr ""
+#~ msgid "Adding test cases"
+#~ msgstr ""
 
 #: src/components/common/templates/BuildingDialog.tsx:58
-msgid "Adding the columns"
-msgstr ""
+#~ msgid "Adding the columns"
+#~ msgstr ""
 
 #: src/components/common/templates/BuildingDialog.tsx:51
-msgid "Adding the fields"
-msgstr ""
+#~ msgid "Adding the fields"
+#~ msgstr ""
 
 #: src/components/common/templates/BuildingDialog.tsx:65
-msgid "Adding the steps"
-msgstr ""
+#~ msgid "Adding the steps"
+#~ msgstr ""
 
 #: src/pages/settings/components/Folders/FolderRetentionPolicyWizard.tsx:553
 msgid "Additional conditions"
@@ -3599,6 +3603,10 @@ msgstr ""
 #: src/pages/settings/components/Folders/retention/RetentionSections.tsx:530
 #: src/pages/settings/components/Folders/retention/RetentionSections.tsx:532
 msgid "Age"
+msgstr ""
+
+#: src/components/common/templates/BuildingDialog.tsx:40
+msgid "agent"
 msgstr ""
 
 #: src/components/common/templates/useTemplatePlan.ts:52
@@ -3828,7 +3836,7 @@ msgid "AI analyzes document content and structures to identify types and metadat
 msgstr "L'IA analyse le contenu et la structure des documents pour identifier les types et les métadonnées."
 
 #: src/components/common/NewBuilderMenu.tsx:27
-#: src/components/common/templates/TemplateGallery.tsx:132
+#: src/components/common/templates/TemplateGallery.tsx:134
 msgid "AI builder"
 msgstr ""
 
@@ -4920,12 +4928,12 @@ msgid "Apply your reviewed settings to create this folder."
 msgstr ""
 
 #: src/components/common/templates/BuildingDialog.tsx:45
-msgid "Applying retention rules"
-msgstr ""
+#~ msgid "Applying retention rules"
+#~ msgstr ""
 
 #: src/components/common/templates/BuildingDialog.tsx:52
-msgid "Applying validation rules"
-msgstr ""
+#~ msgid "Applying validation rules"
+#~ msgstr ""
 
 #: src/pages/workflows/components/ask-ai/AskAiBar.tsx:695
 #: src/pages/workflows/components/ask-ai/StepAiBox.tsx:302
@@ -6313,7 +6321,7 @@ msgstr ""
 msgid "Build, test and publish agents that your workflows can use."
 msgstr ""
 
-#: src/components/common/templates/BuildingDialog.tsx:174
+#: src/components/common/templates/BuildingDialog.tsx:124
 msgid "Building"
 msgstr ""
 
@@ -6622,7 +6630,7 @@ msgstr ""
 msgid "Can't use your app? Email me a code"
 msgstr ""
 
-#: src/components/common/templates/BuildingDialog.tsx:319
+#: src/components/common/templates/BuildingDialog.tsx:254
 #: src/components/common/templates/UseTemplateDialog.tsx:202
 #: src/features/license/ApplyLicenseKeyDialog.tsx:97
 #: src/features/sandbox/PushAllDialog.tsx:321
@@ -6839,7 +6847,7 @@ msgstr ""
 msgid "Catch up on missed mail when you resume"
 msgstr ""
 
-#: src/components/common/templates/TemplateGallery.tsx:144
+#: src/components/common/templates/TemplateGallery.tsx:146
 #: src/pages/reports/components/UserActivityModal.tsx:212
 #: src/pages/reports/components/UserActivityModal.tsx:225
 #: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5511
@@ -8807,8 +8815,8 @@ msgstr ""
 #~ msgstr ""
 
 #: src/components/common/templates/BuildingDialog.tsx:44
-msgid "Configuring auto-indexing"
-msgstr ""
+#~ msgid "Configuring auto-indexing"
+#~ msgstr ""
 
 #: src/pages/requests/components/request/components/newrequest/poFlow/components/PoLaunchModal.tsx:78
 #: src/pages/workflows/components/ask-ai/BuilderConfirm.tsx:75
@@ -9532,6 +9540,10 @@ msgstr ""
 #: src/pages/settings/components/PortalConfiguration.tsx:1703
 msgid "Copy URL"
 msgstr "Copier l'URL"
+
+#: src/components/common/templates/BuildingDialog.tsx:49
+msgid "Copying the agent “{what}”"
+msgstr ""
 
 #: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6335
 msgid "Corporate legal invoices are checked for compliance against corporate billing guidelines, valid client matter IDs, and active legal budgets."
@@ -10367,17 +10379,21 @@ msgstr ""
 msgid "Creating sandbox…"
 msgstr ""
 
-#: src/components/common/templates/BuildingDialog.tsx:36
-msgid "Creating the agent"
+#: src/components/common/templates/BuildingDialog.tsx:53
+msgid "Creating the {kind} “{what}”"
 msgstr ""
+
+#: src/components/common/templates/BuildingDialog.tsx:36
+#~ msgid "Creating the agent"
+#~ msgstr ""
 
 #: src/components/common/templates/BuildingDialog.tsx:43
-msgid "Creating the folder hierarchy"
-msgstr ""
+#~ msgid "Creating the folder hierarchy"
+#~ msgstr ""
 
 #: src/components/common/templates/BuildingDialog.tsx:50
-msgid "Creating the form"
-msgstr ""
+#~ msgid "Creating the form"
+#~ msgstr ""
 
 #: src/features/sandbox/SandboxOverlays.tsx:475
 msgid "Creating the sandbox failed"
@@ -10388,11 +10404,15 @@ msgid "Creating the sandbox failed. Nothing was changed in your App."
 msgstr ""
 
 #: src/components/common/templates/BuildingDialog.tsx:57
-msgid "Creating the table"
-msgstr ""
+#~ msgid "Creating the table"
+#~ msgstr ""
 
 #: src/components/common/templates/BuildingDialog.tsx:64
-msgid "Creating the workflow"
+#~ msgid "Creating the workflow"
+#~ msgstr ""
+
+#: src/components/common/templates/BuildingDialog.tsx:52
+msgid "Creating the workflow “{what}” with its start form and folder"
 msgstr ""
 
 #: src/features/sandbox/PushAllDialog.tsx:108
@@ -15828,6 +15848,10 @@ msgstr ""
 msgid "Flows after"
 msgstr ""
 
+#: src/components/common/templates/BuildingDialog.tsx:41
+msgid "folder"
+msgstr ""
+
 #: src/components/common/templates/UseTemplateDialog.tsx:48
 #: src/components/common/templates/useTemplatePlan.ts:53
 #: src/components/common/templates/useTemplatePlan.ts:82
@@ -16179,6 +16203,10 @@ msgstr "Mot de passe oublié ?"
 
 #: src/pages/forgot-password/components/ForgotPasswordForm.tsx:57
 msgid "Forgot your password?"
+msgstr ""
+
+#: src/components/common/templates/BuildingDialog.tsx:42
+msgid "form"
 msgstr ""
 
 #: src/components/common/templates/UseTemplateDialog.tsx:49
@@ -16767,23 +16795,23 @@ msgstr ""
 msgid "Go to Inbox"
 msgstr "Accédez à la boîte de réception"
 
-#: src/components/common/templates/BuildingDialog.tsx:134
+#: src/components/common/templates/BuildingDialog.tsx:84
 msgid "Go to My Agents"
 msgstr ""
 
-#: src/components/common/templates/BuildingDialog.tsx:135
+#: src/components/common/templates/BuildingDialog.tsx:85
 msgid "Go to My Folders"
 msgstr ""
 
-#: src/components/common/templates/BuildingDialog.tsx:136
+#: src/components/common/templates/BuildingDialog.tsx:86
 msgid "Go to My Forms"
 msgstr ""
 
-#: src/components/common/templates/BuildingDialog.tsx:137
+#: src/components/common/templates/BuildingDialog.tsx:87
 msgid "Go to My Tables"
 msgstr ""
 
-#: src/components/common/templates/BuildingDialog.tsx:138
+#: src/components/common/templates/BuildingDialog.tsx:88
 msgid "Go to My Workflows"
 msgstr ""
 
@@ -18750,7 +18778,7 @@ msgstr ""
 msgid "It is not in your workflow list yet. Save it now, or leave and lose the steps you added."
 msgstr ""
 
-#: src/components/common/templates/BuildingDialog.tsx:292
+#: src/components/common/templates/BuildingDialog.tsx:227
 msgid "It is ready to use. Your copy is yours to change."
 msgstr ""
 
@@ -19582,6 +19610,10 @@ msgstr ""
 msgid "Left alone (No Action)"
 msgstr ""
 
+#: src/components/common/templates/BuildingDialog.tsx:209
+msgid "Left as a draft: {note}"
+msgstr ""
+
 #: src/pages/workflows/components/settings/document-designer/DesignerProperties.tsx:453
 msgid "Left edge"
 msgstr ""
@@ -19930,8 +19962,8 @@ msgid "Linked {title} to this document"
 msgstr "Lié {title} à ce document"
 
 #: src/components/common/templates/BuildingDialog.tsx:66
-msgid "Linking agents and tables"
-msgstr ""
+#~ msgid "Linking agents and tables"
+#~ msgstr ""
 
 #: src/pages/workflows/components/settings/MailboxConnectedDialog.tsx:67
 msgid "Linking the mailbox to this workflow. This takes a few seconds."
@@ -19942,8 +19974,8 @@ msgid "Linking the mailbox..."
 msgstr ""
 
 #: src/components/common/templates/BuildingDialog.tsx:53
-msgid "Linking the submissions table"
-msgstr ""
+#~ msgid "Linking the submissions table"
+#~ msgstr ""
 
 #: src/pages/settings/components/tables/TableChatGrid.tsx:319
 msgid "List"
@@ -20671,7 +20703,7 @@ msgid "Manual"
 msgstr "Manuel"
 
 #: src/components/common/NewBuilderMenu.tsx:23
-#: src/components/common/templates/TemplateGallery.tsx:128
+#: src/components/common/templates/TemplateGallery.tsx:130
 msgid "Manual builder"
 msgstr ""
 
@@ -23654,7 +23686,7 @@ msgstr ""
 msgid "No templates found"
 msgstr ""
 
-#: src/components/common/templates/TemplateGallery.tsx:188
+#: src/components/common/templates/TemplateGallery.tsx:190
 #: src/pages/agents/new/TemplateGallery.tsx:225
 msgid "No templates match"
 msgstr ""
@@ -24923,7 +24955,7 @@ msgstr ""
 msgid "Open Invoices"
 msgstr "Factures ouvertes"
 
-#: src/components/common/templates/BuildingDialog.tsx:310
+#: src/components/common/templates/BuildingDialog.tsx:245
 msgid "Open it"
 msgstr ""
 
@@ -27884,13 +27916,13 @@ msgstr ""
 msgid "Published version {versionNumber}"
 msgstr ""
 
-#: src/components/common/templates/BuildingDialog.tsx:47
-#: src/components/common/templates/BuildingDialog.tsx:54
-#: src/components/common/templates/BuildingDialog.tsx:61
-#: src/components/common/templates/BuildingDialog.tsx:68
 #: src/pages/settings/components/AgentBuilderSettings.tsx:130
 #: src/pages/settings/components/AgentBuilderSettings.tsx:131
 msgid "Publishing"
+msgstr ""
+
+#: src/components/common/templates/BuildingDialog.tsx:50
+msgid "Publishing the agent “{what}”"
 msgstr ""
 
 #: src/components/common/templates/useTemplatePlan.ts:280
@@ -28426,7 +28458,7 @@ msgstr ""
 msgid "Reading the prompt..."
 msgstr ""
 
-#: src/components/common/templates/BuildingDialog.tsx:180
+#: src/components/common/templates/BuildingDialog.tsx:130
 msgid "Reading the template…"
 msgstr ""
 
@@ -31354,7 +31386,6 @@ msgstr ""
 msgid "Save your changes first, then ask EZOFIS AI again."
 msgstr ""
 
-#: src/components/common/templates/BuildingDialog.tsx:87
 #: src/pages/folders/components/Upload/Upload.tsx:5417
 #: src/pages/requests/components/request/components/generic-overview/QuoteLineItemsTable.tsx:1519
 #: src/pages/staff/templates/TemplatesSection.tsx:287
@@ -31514,8 +31545,8 @@ msgid "Saves the agent's answer for the Accounts Payable screens: Decision Detai
 msgstr ""
 
 #: src/components/common/templates/BuildingDialog.tsx:40
-msgid "Saving as draft"
-msgstr ""
+#~ msgid "Saving as draft"
+#~ msgstr ""
 
 #: src/pages/portal/components/PortalShell.tsx:448
 msgid "Saving draft…"
@@ -33209,20 +33240,20 @@ msgid "Set your brand name and primary colors. The preview shows how buttons, li
 msgstr ""
 
 #: src/components/common/templates/BuildingDialog.tsx:38
-msgid "Setting guardrails"
-msgstr ""
+#~ msgid "Setting guardrails"
+#~ msgstr ""
 
 #: src/components/common/templates/BuildingDialog.tsx:46
-msgid "Setting permissions"
-msgstr ""
+#~ msgid "Setting permissions"
+#~ msgstr ""
 
 #: src/components/common/templates/BuildingDialog.tsx:59
-msgid "Setting the key column"
-msgstr ""
+#~ msgid "Setting the key column"
+#~ msgstr ""
 
 #: src/components/common/templates/BuildingDialog.tsx:67
-msgid "Setting up approvals"
-msgstr ""
+#~ msgid "Setting up approvals"
+#~ msgstr ""
 
 #: src/pages/portal/components/PortalWizard.tsx:660
 #: src/pages/portal/components/PortalWizard.tsx:689
@@ -35015,7 +35046,6 @@ msgstr ""
 msgid "Stay in sandbox"
 msgstr ""
 
-#: src/components/common/templates/BuildingDialog.tsx:181
 #: src/pages/workflows/components/ask-ai/AskAiBar.tsx:78
 #: src/pages/workflows/components/panel-shell/NewStepCard.tsx:54
 #: src/pages/workflows/components/PropertiesPanel.tsx:812
@@ -35029,6 +35059,10 @@ msgstr ""
 #. placeholder {1}: steps.length
 #: src/pages/requests/components/request/components/ActionPrompts.tsx:149
 msgid "Step {0} of {1}"
+msgstr ""
+
+#: src/components/common/templates/BuildingDialog.tsx:131
+msgid "Step {position} of {count}"
 msgstr ""
 
 #: src/pages/workflows/components/build-with-code/BuildWithCodePanel.tsx:180
@@ -35097,8 +35131,8 @@ msgid "Steps"
 msgstr ""
 
 #: src/components/common/templates/BuildingDialog.tsx:178
-msgid "steps done in"
-msgstr ""
+#~ msgid "steps done in"
+#~ msgstr ""
 
 #: src/components/common/templates/TemplatePreview.tsx:82
 msgid "steps to finish"
@@ -35777,6 +35811,10 @@ msgstr ""
 msgid "Tab title"
 msgstr ""
 
+#: src/components/common/templates/BuildingDialog.tsx:43
+msgid "table"
+msgstr ""
+
 #: src/components/common/templates/UseTemplateDialog.tsx:50
 #: src/components/common/templates/useTemplatePlan.ts:46
 #: src/components/common/templates/useTemplatePlan.ts:55
@@ -35957,8 +35995,8 @@ msgid "Talk to Sales"
 msgstr "Contacter le service commercial"
 
 #: src/components/common/templates/BuildingDialog.tsx:178
-msgid "tap a step to see its details"
-msgstr ""
+#~ msgid "tap a step to see its details"
+#~ msgstr ""
 
 #: src/pages/requests/components/workflow-request/components/TableFieldRenderer.tsx:4230
 msgid "Tap to add the details"
@@ -39071,7 +39109,7 @@ msgstr ""
 msgid "Try a different keyword, another folder, or switch off one of the invoice conditions."
 msgstr "Essayez un autre mot-clé, un autre dossier ou désactivez l'une des conditions de facturation."
 
-#: src/components/common/templates/TemplateGallery.tsx:186
+#: src/components/common/templates/TemplateGallery.tsx:188
 msgid "Try a different search or category."
 msgstr ""
 
@@ -39093,7 +39131,7 @@ msgstr ""
 msgid "Try after connecting"
 msgstr ""
 
-#: src/components/common/templates/TemplateGallery.tsx:177
+#: src/components/common/templates/TemplateGallery.tsx:179
 #: src/features/sandbox/PushAllDialog.tsx:202
 #: src/pages/agents/detail/AgentDetailPage.tsx:401
 #: src/pages/agents/detail/GateBar.tsx:75
@@ -41346,11 +41384,11 @@ msgstr ""
 msgid "We could not create the agent. Nothing was changed."
 msgstr ""
 
-#: src/components/common/templates/TemplateGallery.tsx:73
+#: src/components/common/templates/TemplateGallery.tsx:75
 msgid "We could not create your copy. Nothing was changed."
 msgstr ""
 
-#: src/components/common/templates/TemplateGallery.tsx:171
+#: src/components/common/templates/TemplateGallery.tsx:173
 #: src/pages/agents/new/TemplateGallery.tsx:142
 msgid "We could not load the templates. Nothing was changed. Try again in a moment."
 msgstr ""
@@ -42407,6 +42445,10 @@ msgstr ""
 msgid "Work Orders"
 msgstr ""
 
+#: src/components/common/templates/BuildingDialog.tsx:44
+msgid "workflow"
+msgstr ""
+
 #: src/components/common/templates/UseTemplateDialog.tsx:51
 #: src/components/common/templates/useTemplatePlan.ts:56
 #: src/features/sandbox/PushToAppDialog.tsx:53
@@ -43099,7 +43141,7 @@ msgstr ""
 msgid "Your agent edits"
 msgstr ""
 
-#: src/components/common/templates/BuildingDialog.tsx:141
+#: src/components/common/templates/BuildingDialog.tsx:91
 msgid "Your agent is ready"
 msgstr ""
 
@@ -43167,7 +43209,7 @@ msgstr ""
 msgid "Your copy is ready, with {tables} sample tables and {cases} test cases. Try it, then run the evaluation."
 msgstr ""
 
-#: src/components/common/templates/TemplateGallery.tsx:226
+#: src/components/common/templates/TemplateGallery.tsx:230
 msgid "Your copy is ready."
 msgstr ""
 
@@ -43196,11 +43238,11 @@ msgstr ""
 msgid "Your drafts"
 msgstr ""
 
-#: src/components/common/templates/BuildingDialog.tsx:142
+#: src/components/common/templates/BuildingDialog.tsx:92
 msgid "Your folder is ready"
 msgstr ""
 
-#: src/components/common/templates/BuildingDialog.tsx:143
+#: src/components/common/templates/BuildingDialog.tsx:93
 msgid "Your form is ready"
 msgstr ""
 
@@ -43423,7 +43465,7 @@ msgstr ""
 msgid "your table"
 msgstr ""
 
-#: src/components/common/templates/BuildingDialog.tsx:144
+#: src/components/common/templates/BuildingDialog.tsx:94
 msgid "Your table is ready"
 msgstr ""
 
@@ -43451,7 +43493,7 @@ msgstr ""
 msgid "Your work is saved in"
 msgstr ""
 
-#: src/components/common/templates/BuildingDialog.tsx:145
+#: src/components/common/templates/BuildingDialog.tsx:95
 msgid "Your workflow is ready"
 msgstr ""
 

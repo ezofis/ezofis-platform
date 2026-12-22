@@ -55,57 +55,124 @@ export const getTemplatePlan = async (
   return data?.items ?? []
 }
 
+/** One real step of making a copy, reported while it runs. */
+export type BuildStep = {
+  id: string
+  kind: 'agent-copy' | 'agent-publish' | 'main'
+  /** What the step works on: an agent's name, or the copy's name for the main step. */
+  name: string
+  /** Why a step did not finish its job (an agent left as a draft). */
+  note?: string
+  seconds?: number
+  state: 'done' | 'run' | 'skipped' | 'todo'
+}
+
 /**
  * Makes an editable copy and returns its id (an agent's id is its slug).
  * `names` renames what comes with it: "form", "folder" and "agent:<slug>".
+ * `onSteps` gets the real steps (an agent is copied, then published, then the workflow is made) each time one changes.
  */
 export const createFromTemplate = async (
   template: SystemTemplate,
   name?: string,
   names?: Record<string, string>,
+  onSteps?: (steps: BuildStep[]) => void,
 ): Promise<string> => {
+  const copyName = name || `${template.title} (My Copy)`
+  let steps: BuildStep[] = [
+    { id: 'main', kind: 'main', name: copyName, state: 'todo' },
+  ]
+  const report = () => onSteps?.(steps.map((x) => ({ ...x })))
+  const mark = (id: string, patch: Partial<BuildStep>) => {
+    steps = steps.map((x) => (x.id === id ? { ...x, ...patch } : x))
+    report()
+  }
+  const timed = async <T>(id: string, work: () => Promise<T>): Promise<T> => {
+    const t0 = Date.now()
+    mark(id, { state: 'run' })
+    const out = await work()
+    mark(id, { seconds: (Date.now() - t0) / 1000, state: 'done' })
+    return out
+  }
+  report()
+
   if (template.module === 'agents') {
-    const wanted = name || `${template.title} (My Copy)`
     const design = await getAgentTemplateDesign(template.id)
-    if (design) return importAgentCopy(design, wanted)
-    const created = await createAgent({
-      accepts: 'both',
-      name: wanted,
-      purpose: template.description,
+    return timed('main', async () => {
+      if (design) return importAgentCopy(design, copyName)
+      const created = await createAgent({
+        accepts: 'both',
+        name: copyName,
+        purpose: template.description,
+      })
+      return created.slug
     })
-    return created.slug
   }
   // A workflow's agents are imported first, as copies named after the workflow, and the workflow's steps are pointed at them.
   let agents: Record<string, string> | undefined
   if (template.module === 'workflows') {
-    const wanted = name || `${template.title} (My Copy)`
     const saved = await getWorkflowTemplateAgents(template.id)
     if (saved.length) {
+      steps = [
+        ...saved.flatMap((a) => {
+          const label = String(a.definition.name || a.slug)
+          return [
+            {
+              id: `copy:${a.slug}`,
+              kind: 'agent-copy' as const,
+              name:
+                names?.[`agent:${a.slug}`]?.trim() || `${copyName} - ${label}`,
+              state: 'todo' as const,
+            },
+            {
+              id: `publish:${a.slug}`,
+              kind: 'agent-publish' as const,
+              name:
+                names?.[`agent:${a.slug}`]?.trim() || `${copyName} - ${label}`,
+              state: 'todo' as const,
+            },
+          ]
+        }),
+        ...steps,
+      ]
+      report()
       agents = {}
       for (const a of saved) {
-        const label = String(a.definition.name || a.slug)
-        agents[a.slug] = await importAgentCopy(
-          a.definition,
-          names?.[`agent:${a.slug}`]?.trim() || `${wanted} - ${label}`,
-          true,
+        const wanted =
+          steps.find((x) => x.id === `copy:${a.slug}`)?.name ?? a.slug
+        const slug = await timed(`copy:${a.slug}`, () =>
+          importAgentCopy(a.definition, wanted),
         )
+        agents[a.slug] = slug
+        const t0 = Date.now()
+        mark(`publish:${a.slug}`, { state: 'run' })
+        const problem = await publishCopy(slug)
+        mark(`publish:${a.slug}`, {
+          note: problem ?? undefined,
+          seconds: (Date.now() - t0) / 1000,
+          state: problem ? 'skipped' : 'done',
+        })
       }
     }
   }
-  const { data } = await axiosV6.post<{ id: string }>(
-    `/templates/${template.module}/${encodeURIComponent(template.id)}/use`,
-    name || agents || names
-      ? {
-          agents,
-          name,
-          names: names
-            ? Object.fromEntries(
-                Object.entries(names).filter(([k]) => !k.startsWith('agent:')),
-              )
-            : undefined,
-        }
-      : undefined,
-    { headers: tenantHeaders() },
+  const { data } = await timed('main', () =>
+    axiosV6.post<{ id: string }>(
+      `/templates/${template.module}/${encodeURIComponent(template.id)}/use`,
+      name || agents || names
+        ? {
+            agents,
+            name,
+            names: names
+              ? Object.fromEntries(
+                  Object.entries(names).filter(
+                    ([k]) => !k.startsWith('agent:'),
+                  ),
+                )
+              : undefined,
+          }
+        : undefined,
+      { headers: tenantHeaders() },
+    ),
   )
   return data.id
 }
@@ -114,15 +181,18 @@ export const createFromTemplate = async (
  * Publishes the copy's draft so the workflow's agent step can pick it from the list of published agents. If the publish gate
  * refuses (for example it asks for an evaluation first) the copy stays a draft and the step still points at it.
  */
-const publishCopy = async (slug: string) => {
+const publishCopy = async (slug: string): Promise<null | string> => {
   try {
     const versions = await agentBuilderApi.listVersions(slug)
     const draft = versions
       .filter((v) => v.state !== 'published')
       .sort((a, b) => b.number - a.number)[0]
     if (draft) await publishAgentVersion(draft.id)
-  } catch {
-    // Left as a draft.
+    return null
+  } catch (e) {
+    const data = (e as { response?: { data?: { error?: string } } })?.response
+      ?.data
+    return data?.error ?? 'It could not be published.'
   }
 }
 
@@ -130,7 +200,6 @@ const publishCopy = async (slug: string) => {
 const importAgentCopy = async (
   design: Record<string, unknown>,
   wanted: string,
-  publish = false,
 ): Promise<string> => {
   for (let n = 1; n <= 6; n++) {
     const label = n === 1 ? wanted : `${wanted} ${n}`
@@ -145,7 +214,6 @@ const importAgentCopy = async (
       const created = await importAgent(
         JSON.stringify({ ...design, agent: slug, name: label }),
       )
-      if (publish) await publishCopy(created.slug)
       return created.slug
     } catch (e) {
       const status = (e as { response?: { status?: number } })?.response?.status
