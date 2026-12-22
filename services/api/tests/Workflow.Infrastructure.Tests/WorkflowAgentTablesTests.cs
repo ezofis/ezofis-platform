@@ -36,6 +36,15 @@ public class WorkflowAgentTablesTests
         Assert.Empty(WorkflowAgentTables.TablesRead(null));
     }
 
+    [Fact]
+    public void A_step_reading_one_of_the_agents_own_tables_uses_no_table_of_Settings()
+    {
+        var json = "{\"blocks\":[" + Step("a1", "AP Invoice", "agent:table-4-matters") + "]}";
+
+        Assert.Empty(WorkflowAgentTables.TablesRead(json));
+        Assert.Empty(WorkflowAgentTables.StepsReading(json, Table));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("not json")]

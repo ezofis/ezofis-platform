@@ -118,7 +118,7 @@ def test_the_ap_invoice_step_can_choose_tables_for_both_masters():
 
 @pytest.mark.parametrize("bad", ["table:", "table:PO Master", f"list:{TABLE}"])
 def test_a_broken_table_reference_is_refused(bad):
-    with pytest.raises(ValueError, match="must be a form id or table"):
+    with pytest.raises(ValueError, match="must be a form id, table:<table id> or agent:<table name>"):
         validate_overrides(builtin_definition("ap-invoice"), {"record_sources": {"po_master": bad}})
 
 

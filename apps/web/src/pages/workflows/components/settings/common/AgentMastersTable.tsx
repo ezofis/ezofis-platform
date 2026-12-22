@@ -9,10 +9,13 @@ import InputSelect from '@/components/base/inputs/InputSelect'
 import Tooltip from '@/components/base/Tooltip'
 import {
   agentMastersQuery,
+  agentOwnTablesQuery,
+  agentTableSource,
   masterFormGuid,
   type MasterFormItem,
   masterLabel,
   shortDescription,
+  sourceAgentTable,
   sourceTableId,
   tableSource,
 } from '../../../utils/agentMasters'
@@ -54,6 +57,10 @@ export default function AgentMastersTable({
     queryFn: listDataTables,
     queryKey: ['data-tables'],
   })
+  const own = useQuery({
+    ...agentOwnTablesQuery(slug),
+    enabled: masters.length > 0,
+  })
   if (!masters.length && !rows) return null
 
   const chosenForms = new Set(
@@ -63,6 +70,17 @@ export default function AgentMastersTable({
   )
   // SLA tables hold time limit rules, never a master.
   const options: Option[] = [
+    // The agent's own tables first: they travel with the agent.
+    ...(own.data ?? [])
+      .filter((x) => !x.missing && x.rows > 0)
+      .map((x) => {
+        const rows = x.rows
+        return {
+          description: t`This agent's table · ${rows} rows`,
+          id: agentTableSource(x.name),
+          name: x.name,
+        }
+      }),
     ...(tables.data ?? [])
       .filter((x) => x.sourceType !== 'SLA')
       .map((x) => ({
@@ -86,9 +104,14 @@ export default function AgentMastersTable({
     )
     if (found) return found
     const isTableGone = sourceTableId(chosen) !== null && tables.isSuccess
+    const isOwnGone = sourceAgentTable(chosen) !== null && own.isSuccess
     return {
       id: chosen,
-      name: isTableGone ? t`This table is no longer available` : chosen,
+      name: isTableGone
+        ? t`This table is no longer available`
+        : isOwnGone
+          ? t`This table is no longer in this agent`
+          : chosen,
     }
   }
 

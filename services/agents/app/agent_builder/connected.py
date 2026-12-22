@@ -22,7 +22,7 @@ from app.agent_builder.definition import AgentDefinition
 ConnectorRecords = Callable[..., Awaitable[dict[str, Any]]]
 
 # What a master loses when it is read from a connection: its own form or table.
-_NOT_FOR_A_CONNECTION = ("form", "form_id", "table_id")
+_NOT_FOR_A_CONNECTION = ("form", "form_id", "table_id", "lookup_table")
 
 
 def resolve_connector_tools(definition: AgentDefinition) -> AgentDefinition:
