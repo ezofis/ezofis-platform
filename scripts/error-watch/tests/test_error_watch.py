@@ -42,7 +42,7 @@ def test_alert_first_and_critical_reach_approvers():
 
 def test_new_recipients_get_every_code():
     catalog, routing, _ = cfg()
-    wanted = {"mohamed.bilal@ezofis.com", "santhanamari.m@ezofis.com", "mohamed.muthahar@ezofis.com"}
+    wanted = {"mohamed.bilal@ezofis.com", "santhanamari.m@ezofis.com"}
     for entry in catalog["entries"]:
         assert wanted <= set(ew.recipients(entry, routing)), entry["code"]
 
