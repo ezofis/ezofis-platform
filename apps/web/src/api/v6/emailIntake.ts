@@ -205,3 +205,32 @@ export const disconnectEmailIntakeMailbox = (mailboxId: string) =>
     { method: 'DELETE', url: `${BASE_URL}/mailboxes/${mailboxId}` },
     'Could not disconnect the mailbox.',
   )
+
+interface MailMessageList {
+  items?: { from?: null | string }[]
+}
+
+/**
+ * Sender addresses of the mailbox's most recent mails (GET /connector/{id}/mail/messages), for the email step's
+ * suggestions. Returns plain addresses, newest first, without duplicates.
+ */
+export const listMailboxRecentSenders = async (
+  connectorId: string,
+  maxResults = 50,
+): Promise<string[]> => {
+  const list = await request<MailMessageList>(
+    {
+      method: 'GET',
+      params: { maxResults },
+      url: `/connector/${connectorId}/mail/messages`,
+    },
+    'Could not read the mailbox.',
+  )
+  const seen = new Set<string>()
+  for (const item of list.items ?? []) {
+    const raw = String(item.from || '')
+    const address = (raw.match(/<([^>]+)>/)?.[1] ?? raw).trim().toLowerCase()
+    if (address.includes('@')) seen.add(address)
+  }
+  return [...seen]
+}

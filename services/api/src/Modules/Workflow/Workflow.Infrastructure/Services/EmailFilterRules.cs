@@ -129,8 +129,8 @@ public static class EmailFilterRules
             }
         }
 
-        var matchAll = !string.Equals(Text(settings, "emailMatchMode"), "any", StringComparison.OrdinalIgnoreCase);
-        return new EmailFilter(matchAll, conditions, categories);
+        // Every condition must match: the step has no All/Any switch (an old saved "emailMatchMode" is ignored).
+        return new EmailFilter(true, conditions, categories);
     }
 
     /// <summary>

@@ -21,7 +21,7 @@ public class EmailFilterRulesTests
     }
 
     [Fact]
-    public void Read_takes_conditions_mode_and_known_categories()
+    public void Read_takes_conditions_and_known_categories_and_always_matches_all()
     {
         var filter = EmailFilterRules.Read(Json("""
             "emailMatchMode":"any",
@@ -29,7 +29,7 @@ public class EmailFilterRulesTests
             "emailCategories":["invoice","invoice","unknown","enquiry"]
             """));
 
-        Assert.False(filter.MatchAll);
+        Assert.True(filter.MatchAll); // an old "any" is ignored: every condition must match
         var only = Assert.Single(filter.Conditions); // the empty value is dropped
         Assert.Equal("about", only.Op);
         Assert.Equal(["invoice", "enquiry"], filter.Categories);
