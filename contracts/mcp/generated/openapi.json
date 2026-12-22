@@ -13790,6 +13790,49 @@
         }
       }
     },
+    "/api/email-ingest/categories/tune": {
+      "post": {
+        "tags": [
+          "EmailIngest"
+        ],
+        "summary": "Prepares a custom email category for the Gmail / Outlook step (about half a minute): sample emails are written and\nscored, and the best question, threshold and exclusions are returned. Nothing is saved; the step saves the result.",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TuneEmailCategoryRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TuneEmailCategoryRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/TuneEmailCategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/email-ingest/mailboxes": {
       "get": {
         "tags": [
@@ -65134,6 +65177,21 @@
         ],
         "type": "integer",
         "format": "int32"
+      },
+      "TuneEmailCategoryRequest": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Request body of M:SaaSApp.Api.Controllers.EmailIngestController.TuneEmailCategory(SaaSApp.Api.Controllers.EmailIngestController.TuneEmailCategoryRequest,System.Threading.CancellationToken)."
       },
       "UpdateAgentRequest": {
         "type": "object",
