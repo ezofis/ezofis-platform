@@ -16,7 +16,6 @@ people:
   arun:        { name: Arun,       email: arun@ezofis.com }
   bilal:       { name: Bilal,      email: mohamed.bilal@ezofis.com }
   santhanamari: { name: Santhanamari, email: santhanamari.m@ezofis.com }
-  muthahar:    { name: Muthahar,   email: mohamed.muthahar@ezofis.com }
 
 # Approvers decide Alert-first problems. They are also copied on every critical problem.
 approvers: [seth683, arasutl, Raja-ezofis]
@@ -35,26 +34,26 @@ areas:
 
 # Extra people for one specific problem code, on top of its area and the approvers.
 also_notify:
-  WEB-001:      [arun, bilal, santhanamari, muthahar]
-  API-001:      [arun, bilal, santhanamari, muthahar]
-  API-002:      [bilal, santhanamari, muthahar]
-  AGENT-001:    [bilal, santhanamari, muthahar]
-  VIEW-001:     [arun, bilal, santhanamari, muthahar]
-  VIEW-002:     [arun, bilal, santhanamari, muthahar]
-  OCR-001:      [arun, bilal, santhanamari, muthahar]
-  DEP-001:      [arun, bilal, santhanamari, muthahar]
-  CI-001:       [arun, bilal, santhanamari, muthahar]
-  AUTH-001:     [arun, bilal, santhanamari, muthahar]
-  DB-001:       [arun, bilal, santhanamari, muthahar]
-  WEB-010:      [bilal, santhanamari, muthahar]
-  UNCLASSIFIED: [arun, bilal, santhanamari, muthahar]
+  WEB-001:      [arun, bilal, santhanamari]
+  API-001:      [arun, bilal, santhanamari]
+  API-002:      [bilal, santhanamari]
+  AGENT-001:    [bilal, santhanamari]
+  VIEW-001:     [arun, bilal, santhanamari]
+  VIEW-002:     [arun, bilal, santhanamari]
+  OCR-001:      [arun, bilal, santhanamari]
+  DEP-001:      [arun, bilal, santhanamari]
+  CI-001:       [arun, bilal, santhanamari]
+  AUTH-001:     [arun, bilal, santhanamari]
+  DB-001:       [arun, bilal, santhanamari]
+  WEB-010:      [bilal, santhanamari]
+  UNCLASSIFIED: [arun, bilal, santhanamari]
 
 # People taken off one specific problem code, even if their area or the approvers list would include them.
 skip_notify:
   DB-001: [seth683]
 
 # Daily digest goes to these people (morning, one email).
-digest: [seth683, arasutl, Raja-ezofis, arun, bilal, santhanamari, muthahar]
+digest: [seth683, arasutl, Raja-ezofis, arun, bilal, santhanamari]
 
 limits:
   realert_hours: 24        # an unresolved problem is emailed again after this long, at most
