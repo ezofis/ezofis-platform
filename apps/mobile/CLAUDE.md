@@ -17,7 +17,7 @@ tests/e2e/run_all.sh              # mock end-to-end checks (Playwright + Python)
 python3 apk-shell/build_apk.py dist-single/index.html apk-shell/ic_launcher.png /tmp/u.apk && \
 python3 apk-shell/sign_v2.py /tmp/u.apk EZOFIS-Mobile-test.apk apk-shell     # SDK-free test APK
 ```
-Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py` (`manifest_xml`). The current version is 41 / 6.2.1 (Android) and 6.2.1 (iOS, build number from the TestFlight workflow; minimum iOS 15.0).
+Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py` (`manifest_xml`). The current version is 42 / 6.3.0 (Android) and 6.3.0 (iOS, build number from the TestFlight workflow; minimum iOS 15.0).
 
 ## Code map
 - `src/api.js`: `API_BASE` (`https://dev.ezofis.com/api` for every build, store releases included, since 6.2.1, unless `VITE_API_BASE` is set; local dev uses `/api` through the Vite proxy; `WEB_HOST` is the matching web address shown in messages), sign-in (`loggedFrom: "MOBILE"`, 2FA, tenants), session storage, `authed()` (Bearer + `X-Tenant-Id`). Refresh tokens (API `EzofisAuth:RefreshTokens`): a mobile sign-in may return one; `refreshSession()` swaps it for a new pair shortly before the access token ends or on a 401 (one at a time; the request is retried once), and Sign out revokes it. Without one the session ends with the 1-day access token. A refused refresh or a 401 that can't be refreshed dispatches `SESSION_EXPIRED` (→ Welcome back).
@@ -32,6 +32,7 @@ Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py
 - `src/i18n.js` + `src/locales/{ar,hi,fr}.js`: app languages (English, Arabic right to left, Hindi, French). `t('English text', vars)` with the English text as key; Settings → Language; `<html lang dir>`. Server content (workflow / form / folder names, action labels) is never translated. How to add or review texts: `docs/translations.md`.
 - `src/store.jsx`: app state. `live` = signed in, otherwise sample data from `src/data.js`. `bumpLive()` refreshes live screens.
 - `src/repo.js`: repository (Folders) client `repoApi`: browse tree, items query, metadata/delete, staged files (index list, save, export, delete), bulk upload jobs (tracked on the device per tenant). `docApi` (MOBILE_APP_REPOSITORY_API): intelligent upload (classify → OCR → stage → archive), AI summary + `parseSummary`, share / revoke / shared with me, sign requests and signing.
+- `src/help.js`: `HELP_URL` (`https://docs.ezofis.com/`, the web's Help link) and `openHelp()`, used by the side menu (Help & docs), Settings and the signed-out screens.
 - `src/notifications.js`: server notifications (MOBILE_APP_NOTIFICATIONS_API: GET /api/notifications, PATCH …/read, DELETE …), `relTime` for the `minutesAgo(N)` codes, `toItem`. The store's `notifs` is the server list when signed in (`refreshNotifs`, `markRead`, `removeNotif`).
 - `src/background.js` + `public/runners/inbox.js`: background inbox check with `@capacitor/background-runner` (Android WorkManager, about every 15 minutes, also while the app is closed). The app passes the session and the requests already shown; the runner posts a phone notification for new ones. No-op on the web and in the SDK-free test APK.
 - `src/LiveWatcher.jsx`: auto-refresh poller (45 s while open, 2 min in the background). Adds new requests to in-app notifications and sends a phone notification.
@@ -46,7 +47,9 @@ Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py
   - `MetaForm.jsx`: repository metadata form from the field definitions (GET /repositories/{id}): typed controls, predefined / unique / master options with cascades, required, read-only, tables. Used by Review & export and Intelligent upload (Edit details is web-only);
   - `DocActions.jsx`: Share sheet and Request signatures sheet (not used in the app now: the file menu keeps only Delete, sharing is the share icon at the top), signature status, To sign list (`/app/sign`), signing screen with signature pad (`/app/sign/:id`), intelligent upload, Shared with me;
   - `AskAiChat.jsx`: Ask EZOFIS AI chat (Repository Assistant API, `src/assistant.js`); `AskAi.jsx`: the sample-data ask sheet used by the Assistant page;
-  - `More.jsx`: Notifications, Settings;
+  - `More.jsx`: Notifications, Settings (Connections → MCP connections; Help and support → Help & docs);
+  - `Agents.jsx`: Agents (`/app/agents`, side menu and rail, signed in only): the organization's published agents and Try it (`/app/agents/:slug`) on the published version, through `src/agents.js` (Agent Builder API, `contracts/agent-builder/evaluation-api.md`): message, the fields the agent reads, up to 5 sample files (`test-files`), follow-ups, polling while a turn runs, the session ends when the page closes. No creating, editing, publishing or saving test cases (web only). Chat agents are tried on the web (they need a form). Answers use the output schema's `x-display` labels; technical keys (`debug`, ids) are left out;
+  - `Mcp.jsx`: Settings → MCP connections (`/app/settings/mcp`), through `src/mcp.js` (the web's Settings > MCP API): status for everyone (`/playground/mcp`), the organization switch with the AI-provider notice, toolsets and read-only keys for admins (`/mcp/settings`; roles are kept and set on the web), setup snippets, and My MCP keys (create, shown once, revoke). A new key's secret is never stored;
   - `Onboarding.jsx`: splash, signed-out screens (Welcome for a new phone; Welcome back when `lastLogin` in `api.js` remembers the last account: email, organization, name and sign-in method, never a token or password), login (starts from `?via=google|microsoft` or `?continue=1`), 2FA. A session that ends goes to Welcome back.
 - `apk-shell/`: hand-written DEX/manifest/arsc builder plus APK v2 signer, for test APKs without the Android SDK.
   - Classes: `MainActivity` (WebView) and `FileChooserClient`, which handles file upload (`onShowFileChooser`) and the notification bridge (`onJsPrompt`).
@@ -69,7 +72,7 @@ Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py
 ## UI conventions
 - **Theme:** purple `#643094` / `#8300E6`, teal `#0A7C89`. Fonts: Poppins for body text, `var(--head)` for headings. Tokens are in `src/styles.css`.
 - **Layout:**
-  - Phones: side menu (`SideMenu` in `ui.jsx`): ☰ on the top-level pages (`MENU_ROOTS`) or swipe right; detail pages keep Back. No bottom tabs. Menu: Assistant, Dashboard, Inbox, New request, Folders; bell and Settings in the header; Sign out (confirmed, `useSignOut` in `signOut.js`) at the bottom.
+  - Phones: side menu (`SideMenu` in `ui.jsx`): ☰ on the top-level pages (`MENU_ROOTS`) or swipe right; detail pages keep Back. No bottom tabs. Menu: Assistant, Dashboard, Inbox, New request, Folders, Agents; bell and Settings in the header; Help & docs (docs.ezofis.com) and Sign out (confirmed, `useSignOut` in `signOut.js`) at the bottom.
   - Every signed-in page except the assistant shows ✨ (`AssistantBtn`) in its top bar to go back to the assistant.
   - 768 px and up: navigation rail.
   - 960 px and up: split view.

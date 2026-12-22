@@ -10,6 +10,7 @@ import { Icon, Sheet, TopBar } from '../ui.jsx';
 import { USER } from '../data.js';
 import { authed, loadSession, clearSession } from '../api.js';
 import { useSignOut } from '../signOut.js';
+import { HELP_URL, openHelp as openDocs } from '../help.js';
 
 // Organization brand for Settings. GET /api/branding (tenant from X-Tenant-Id) is what the web app calls for the tenant's
 // branding; brandingJson carries `logo` (data URL or link) and `brandName`. Until the API answers, the name and a monogram show.
@@ -88,11 +89,10 @@ export function Notifications() {
   );
 }
 
-const HELP_URL = 'https://help.ezofis.com';
 
 export function Settings() {
   const nav = useNavigate();
-  const { platformPref, setPlatform, platform, showToast, me, syncSession } = useStore();
+  const { platformPref, setPlatform, platform, showToast, me, syncSession, live } = useStore();
   const [perm, setPerm] = useState('unsupported');
   const [phoneOn, setPhoneOn] = useState(phonePref());
   const [auto, setAuto] = useState(autoRefreshOn());
@@ -112,8 +112,8 @@ export function Settings() {
   const language = useLang();
   const [session] = useState(() => loadSession());
   const brand = useTenantBrand(session);
-  // Help center opens in the phone's browser (Capacitor hands window.open with _blank to the system browser)
-  const openHelp = () => { try { window.open(HELP_URL, '_blank', 'noopener'); } catch (e) { showToast(t('Open {url} in your browser', { url: HELP_URL })); } };
+  // Help & docs (docs.ezofis.com) opens in the phone's browser
+  const openHelp = () => { if (!openDocs()) showToast(t('Open {url} in your browser', { url: HELP_URL })); };
   const signOut = useSignOut();
   const name = me && me.displayName ? me.displayName : session ? session.email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : USER.name;
   return (
@@ -142,10 +142,21 @@ export function Settings() {
           <div className="setting-row"><span className="ic"><Icon name="bell" size={20} /></span><span className="tx">{t('Phone notifications')}<small>{phoneSub}</small></span><button type="button" role="switch" aria-checked={phoneActive} aria-label={t('Phone notifications')} className="switch" onClick={togglePhone} /></div>
           <div className="setting-row"><span className="ic"><Icon name="refresh" size={20} /></span><span className="tx">{t('Auto-refresh')}<small>{auto ? t('Checks for new requests every 45 seconds') : t('Off · pull to refresh manually')}</small></span><button type="button" role="switch" aria-checked={auto} aria-label={t('Auto-refresh')} className="switch" onClick={() => { setAutoRefresh(!auto); setAuto(!auto); }} /></div>
           <button type="button" className="setting-row" onClick={() => setLang(true)}><span className="ic"><Icon name="globe" size={20} /></span><span className="tx">{t('Language')}<small>{langInfo(language).name}</small></span><Icon name="chevR" size={18} color="#5E5873" /></button>
-          <button type="button" className="setting-row" onClick={openHelp}><span className="ic"><Icon name="help" size={20} /></span><span className="tx">{t('Help center')}<small>{t('Guides for inbox, folders and uploads')}</small></span><Icon name="chevR" size={18} color="#5E5873" /></button>
+        </div>
+        {live ? (
+          <>
+            <div className="sec-label">{t('Connections')}</div>
+            <div>
+              <button type="button" className="setting-row" onClick={() => nav('/app/settings/mcp')}><span className="ic"><Icon name="grid" size={20} /></span><span className="tx">{t('MCP connections')}<small>{t('Use EZOFIS from Claude Code, Codex or GitHub Copilot')}</small></span><Icon name="chevR" size={18} color="#5E5873" /></button>
+            </div>
+          </>
+        ) : null}
+        <div className="sec-label">{t('Help and support')}</div>
+        <div>
+          <button type="button" className="setting-row" onClick={openHelp}><span className="ic"><Icon name="help" size={20} /></span><span className="tx">{t('Help & docs')}<small>{t('Guides and documentation on docs.ezofis.com')}</small></span><Icon name="ext" size={18} color="#5E5873" /></button>
           <button type="button" className="setting-row" onClick={signOut}><span className="ic" style={{ background: 'var(--tint-r)', color: 'var(--bad)' }}><Icon name="logout" size={20} /></span><span className="tx" style={{ color: 'var(--bad)' }}>{t('Sign out')}</span></button>
         </div>
-        <p className="muted" style={{ fontSize: 12, textAlign: 'center', marginTop: 10 }}>EZOFIS Mobile · V6 · 6.2.1</p>
+        <p className="muted" style={{ fontSize: 12, textAlign: 'center', marginTop: 10 }}>EZOFIS Mobile · V6 · 6.3.0</p>
       </div>
       <Sheet open={lang} onClose={() => setLang(false)} title={t('Choose the app language')}>
         <div className="sheet-list">{LANGUAGES.map((l) => <button key={l.code} type="button" lang={l.code} dir={l.dir || 'ltr'} className={'opt' + (l.code === language ? ' on' : '')} onClick={() => { setAppLang(l.code); setLang(false); }}>{l.name}{l.code !== 'en' ? <small className="opt-sub" lang="en" dir="ltr">{l.english}</small> : null}</button>)}</div>

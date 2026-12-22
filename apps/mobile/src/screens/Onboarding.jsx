@@ -12,6 +12,7 @@ import markWhite from '../assets/mark-white.png';
 import markColor from '../assets/mark-color.png';
 import lockupWhite from '../assets/lockup-white.png';
 import lockup from '../assets/lockup-color.png';
+import { openHelp } from '../help.js';
 
 export function Splash() {
   const nav = useNavigate();
@@ -62,8 +63,6 @@ const WELCOME_LINES = [
   ['Approve on the go', 'Your inbox comes with you: check the form, files and AI insights, then act.'],
   ['File it with AI', 'Scan or upload a document. EZOFIS reads the details and files it in the right folder.'],
 ];
-const HELP_URL = 'https://help.ezofis.com';
-const openHelp = () => { try { window.open(HELP_URL, '_blank', 'noopener'); } catch (e) { /* no browser */ } };
 
 export function Welcome() {
   const [last, setLast] = useState(() => lastLogin());
@@ -96,7 +95,7 @@ function WelcomeNew() {
         ) : null}
         <button type="button" className="btn primary" onClick={() => nav('/login')}>{t('Continue with email')}</button>
       </div>
-      <div className="wl-foot"><button type="button" className="text-btn" onClick={openHelp}>{t('Help center')}</button></div>
+      <div className="wl-foot"><button type="button" className="text-btn" onClick={openHelp}>{t('Help & docs')}</button></div>
     </div>
   );
 }
@@ -119,7 +118,7 @@ function WelcomeBack({ last, onOther }) {
         </button>
         <button type="button" className="text-btn wl-other" onClick={onOther}>{t('Use a different account')}</button>
       </div>
-      <div className="wl-foot"><button type="button" className="text-btn" onClick={openHelp}>{t('Help center')}</button></div>
+      <div className="wl-foot"><button type="button" className="text-btn" onClick={openHelp}>{t('Help & docs')}</button></div>
     </div>
   );
 }

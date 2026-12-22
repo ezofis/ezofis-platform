@@ -14,6 +14,8 @@ import NewRequest from './screens/NewRequest.jsx';
 import AskAiChat from './screens/AskAiChat.jsx';
 import { LiveFolders, LiveRepo, LiveUpload, LiveReview } from './screens/LiveFolders.jsx';
 import { ToSign, SignDoc } from './screens/DocActions.jsx';
+import { Agents, AgentTry } from './screens/Agents.jsx';
+import Mcp from './screens/Mcp.jsx';
 
 // Signed in → EZOFIS repository API screens; "Explore" → sample-data screens.
 function ByMode({ live: Live, sample: Sample }) { const { live } = useStore(); return live ? <Live /> : <Sample />; }
@@ -105,6 +107,9 @@ function AppRoutes() {
         <Route path="review/edit" element={<EditMeta />} />
         <Route path="notifications" element={<Notifications />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="settings/mcp" element={<Mcp />} />
+        <Route path="agents" element={<Agents />} />
+        <Route path="agents/:slug" element={<AgentTry />} />
         <Route path="*" element={<Navigate to="/app/home" replace />} />
       </Routes>
     </Shell>
