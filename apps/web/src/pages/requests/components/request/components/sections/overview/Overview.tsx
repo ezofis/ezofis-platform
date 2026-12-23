@@ -47,6 +47,7 @@ import {
 } from '@/pages/requests/utils/appliedSuggestions'
 import { resolveDaysUntilDue } from '@/pages/requests/utils/dueDays'
 import { extractDueDate as extractInboxDueDate } from '@/pages/requests/utils/inboxItemDisplay'
+import { supplierCardStatus } from '@/pages/requests/utils/supplierCard'
 import {
   getCanonicalFieldLabel,
   localizeRequestFieldLabel,
@@ -4570,6 +4571,11 @@ const Overview = (props: any) => {
       selectedItem?.decision,
   )
   const skipSupplierVerification = isDuplicateInvoice || isNonInvoice
+  // The agent's own vendor-master check (EZOFIS table or QuickBooks) fills the card; Verify stays for tickets it did not check.
+  const supplierCard = supplierCardStatus(
+    resolvedAgentData?.supplier_validation,
+    supplierCheckState.status,
+  )
 
   let previewContent = null
   if (previewUrl) {
@@ -4909,7 +4915,7 @@ const Overview = (props: any) => {
                         />
                       )
                     })()}
-                    {supplierCheckState.status === 'not_run' && (
+                    {supplierCard === 'not_run' && (
                       <AnalysisCard
                         align='left'
                         icon={Wand2}
@@ -4947,7 +4953,7 @@ const Overview = (props: any) => {
                         }}
                       />
                     )}
-                    {supplierCheckState.status === 'pending' && (
+                    {supplierCard === 'pending' && (
                       <AnalysisCard
                         align='left'
                         icon={Wand2}
@@ -4969,7 +4975,7 @@ const Overview = (props: any) => {
                         }
                       />
                     )}
-                    {supplierCheckState.status === 'complete' && (
+                    {supplierCard === 'complete' && (
                       <AnalysisCard
                         align='left'
                         icon={Store}
