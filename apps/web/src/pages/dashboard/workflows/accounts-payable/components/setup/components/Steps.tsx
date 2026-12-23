@@ -14,7 +14,7 @@ import {
 } from '@/components/common/animations'
 import {
   laterLandingPath,
-  postponeFirstSetup,
+  skipFirstSetup,
 } from '@/features/sandbox/firstSetupActions'
 import setupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
 import { LINE_ITEM_TEMPLATE_COLUMNS } from '@/pages/requests/components/request/components/newrequest/poFlow/utils/lineItemSchema'
@@ -186,7 +186,7 @@ const Steps = () => {
   const [postponing, setPostponing] = useState(false)
   const doItLater = async () => {
     setPostponing(true)
-    const error = await postponeFirstSetup()
+    const error = await skipFirstSetup()
     setPostponing(false)
     if (error) {
       showToast({ message: error, variant: 'error' })

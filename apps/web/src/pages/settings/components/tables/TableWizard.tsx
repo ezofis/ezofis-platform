@@ -52,6 +52,7 @@ import {
   suggestSourceField,
 } from './tableHelpers'
 import TableInnerColumns from './TableInnerColumns'
+import { isNameTaken, useActiveTables } from './tableNames'
 
 const DETAILS_STEP = 0
 const SOURCE_STEP = 1
@@ -199,6 +200,15 @@ export default function TableWizard({
     fieldsFor !== sourceKey &&
     !(tableQuery.data && getSourceKey(tableQuery.data.source) === sourceKey)
 
+  // Only a new or changed name is checked: tables that already share one can still be edited.
+  const activeTables = useActiveTables()
+  const nameTakenError =
+    !isSaving &&
+    name.trim() !== (tableQuery.data?.name ?? '').trim() &&
+    isNameTaken(activeTables, name, tableId)
+      ? t`A table with this name already exists. Enter a different name.`
+      : ''
+
   const stepError = (step: number): null | string => {
     if (step === SOURCE_STEP) {
       if (useUpload) return uploadFile ? null : t`Choose an Excel or CSV file.`
@@ -206,6 +216,7 @@ export default function TableWizard({
       return missing ? i18n._(missing) : null
     }
     if (step === DETAILS_STEP && !name.trim()) return t`Enter a table name.`
+    if (step === DETAILS_STEP && nameTakenError) return nameTakenError
     if (step === COLUMNS_STEP) {
       if (columnsOutdated) return t`Reading fields from the source…`
       const named = keptColumns.filter((column) => column.label.trim())
@@ -494,11 +505,15 @@ export default function TableWizard({
           <AnimateFadeIn className='flex flex-col gap-5' key='step-details'>
             <InputText
               classNames={INFO_HINT_CLASSNAMES}
-              error={showErrors && !name.trim() ? t`Enter a table name.` : ''}
               label={t`Table Name`}
               placeholder={t`e.g. PO master, Vendor list`}
               value={name}
               required
+              error={
+                showErrors && !name.trim()
+                  ? t`Enter a table name.`
+                  : nameTakenError
+              }
               onChange={setName}
             />
             <InputTextarea

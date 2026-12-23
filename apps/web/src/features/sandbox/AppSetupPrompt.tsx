@@ -13,7 +13,7 @@ import { useApSetupCheck } from './apSetupCheck'
 import { setupModeOf, shouldAskFirstSetup } from './firstSetup'
 import {
   laterLandingPath,
-  postponeFirstSetup,
+  skipFirstSetup,
   startFirstSetup,
 } from './firstSetupActions'
 import { flag, PENDING_SETUP_KEY, takePendingSetup } from './startInSandbox'
@@ -63,7 +63,7 @@ const AppSetupPrompt = () => {
     if (busy) return
     setBusy('later')
     takePendingSetup()
-    const error = await postponeFirstSetup()
+    const error = await skipFirstSetup()
     setBusy(null)
     if (error) {
       showToast({ message: error, variant: 'error' })

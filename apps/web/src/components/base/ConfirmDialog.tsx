@@ -45,7 +45,7 @@ export default function ConfirmDialog({
           </div>
           <div className='min-w-0 flex-1'>
             <h3 className='text-15 font-semibold text-gray-13'>{title}</h3>
-            <p className='mt-1.5 text-13 leading-relaxed text-gray-11'>
+            <p className='mt-1.5 text-13 leading-relaxed break-words whitespace-pre-line text-gray-11'>
               {description}
             </p>
           </div>

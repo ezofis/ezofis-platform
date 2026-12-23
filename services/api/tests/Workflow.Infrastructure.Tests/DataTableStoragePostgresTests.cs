@@ -608,6 +608,13 @@ public sealed class DataTableStoragePostgresTests(ITestOutputHelper output)
             Assert.Equal("Prices", restored.Name);
             Assert.Equal(1, (await service.ListRowsAsync(Tenant, User, table.Id, new DataTableRowQuery(1, 50, null, null, false)))!.Total);
             Assert.Null(await service.RestoreAsync(Tenant, User, table.Id)); // not deleted any more
+
+            // Permanent delete: only a deleted table, only for its manager, and then there is nothing to restore.
+            Assert.False(await service.PurgeAsync(Tenant, User, table.Id));
+            Assert.True(await service.DeleteAsync(Tenant, User, table.Id, force: true));
+            Assert.False(await service.PurgeAsync(Tenant, stranger, table.Id));
+            Assert.True(await service.PurgeAsync(Tenant, User, table.Id));
+            Assert.Null(await service.RestoreAsync(Tenant, User, table.Id));
             Assert.Equal(["Other"], (await service.ListDeletedAsync(Tenant, User)).Select(d => d.Name));
 
             var log = (await service.ListChangesAsync(Tenant, User, table.Id, null, 1, 50))!;

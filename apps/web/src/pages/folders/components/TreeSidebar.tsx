@@ -41,7 +41,8 @@ export function TreeSidebar({
         className,
       )}
     >
-      <div className='shrink-0 px-3 pt-4 pb-2'>
+      {/* Same height and border as ExplorerLocationBar, so both headers line up. */}
+      <div className='flex h-12 shrink-0 items-center border-b border-gray-3 px-3 *:w-full'>
         <InputText
           placeholder={t`Search folders`}
           value={query}
@@ -57,7 +58,7 @@ export function TreeSidebar({
           onChange={(value: string) => setQuery(value)}
         />
       </div>
-      <div className='ez-scrollbar min-h-0 flex-1 overflow-y-auto px-3 pb-4'>
+      <div className='ez-scrollbar min-h-0 flex-1 overflow-y-auto px-3 pt-2 pb-4'>
         <div className='space-y-1'>
           {visibleTree.map((node) => (
             <TreeItem

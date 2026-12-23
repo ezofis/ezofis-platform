@@ -86,11 +86,11 @@ describe('applyEmailAgentSettings', () => {
     expect(startOf(payload).settings.externalAccountEmail).toBe('')
   })
 
-  it('does not touch the START block for direct upload', () => {
+  it('leaves the START block alone for another provider', () => {
     const template = startOf(freshPayload())
     const payload = applyEmailAgentSettings(freshPayload(), {
       connectorId: '',
-      provider: '',
+      provider: 'imap',
     })
     const start = startOf(payload)
     expect(start.icon).toBe(template.icon)
@@ -99,12 +99,30 @@ describe('applyEmailAgentSettings', () => {
     expect(start.settings.mailInitiate.connectorType).toBe('')
   })
 
+  it('makes a manual upload start a user-only start with no mail', () => {
+    const payload = applyEmailAgentSettings(freshPayload(), {
+      provider: 'DIRECT_UPLOAD',
+    })
+    const start = startOf(payload)
+    expect(start.icon).toBe('lucide:user')
+    expect(start.settings).toMatchObject({
+      initiateBy: ['USER'],
+      initiateMode: 'MANUAL',
+      label: 'Manual User',
+      toolType: 'manual_user',
+    })
+    expect(start.settings).not.toHaveProperty('mailInitiate')
+  })
+
   it('does not link a provider that has no connector yet', () => {
     const payload = applyEmailAgentSettings(freshPayload(), {
       connectorId: '',
       provider: 'outlook',
     })
-    expect(startOf(payload).settings.mailInitiate.connectorType).toBe('')
+    const start = startOf(payload)
+    expect(start.settings.toolType).toBe('outlook')
+    expect(start.settings.mailInitiate.connectorId).toBe('')
+    expect(start.settings.connectorId).toBe(0)
   })
 })
 

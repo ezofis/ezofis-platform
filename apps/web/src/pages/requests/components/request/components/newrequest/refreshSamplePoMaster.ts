@@ -11,6 +11,7 @@ import {
   extractBlocks,
   isApResultAgentBlock,
 } from '@/pages/requests/utils/workflow.utils'
+import { isDeletedTable } from '@/pages/settings/components/tables/tableLinks'
 
 /**
  * Quick Try samples without a printed PO date get their PO date from the
@@ -215,7 +216,10 @@ const poMasterOf = (workflow: any): { id?: string; name?: string } | null => {
 
 /** Resolves the PO Master form id, by id when it is a form, else by name. */
 const resolveFormId = async (master: { id?: string; name?: string }) => {
-  const forms = listOf((await formApi.listAllForms(1, 500, '', [])).data)
+  const { data, error } = await formApi.listAllForms(1, 500, '', [])
+  // A failed lookup is not "no such form": the caller must not report a missing PO source for it.
+  if (error) throw new Error(String(error))
+  const forms = listOf(data)
   const byId = master.id && forms.find((f) => String(f?.id) === master.id)
   if (byId) return String(byId.id)
   const wanted = compact(master.name || 'PO Master')
@@ -228,24 +232,42 @@ const poTableIdOf = (workflow: unknown) =>
 
 /** Where the workflow's purchase orders are: a master form, or a table of Settings > Tables. */
 export type PoMasterPlace =
-  | { formId: string; tableId?: undefined }
-  | { formId?: undefined; tableId: string }
+  | { formId: string; isMissing?: false; tableId?: undefined }
+  | { formId?: undefined; isMissing?: false; tableId: string }
+  /** Nothing is linked: no PO table, no QuickBooks and no PO Master form. */
+  | { formId?: undefined; isMissing: true; tableId?: undefined }
 
 /**
- * The workflow's PO Master (form or table) and whether it has no entries yet, so an invoice cannot be matched. Null when there is
- * nothing to check (QuickBooks / SAP master, form or table not found) or the check fails: callers then never block on it.
+ * The workflow's PO Master (form or table) and whether it has no entries yet, so an invoice cannot be matched. An AP
+ * Invoice step with nothing linked (the setup's "Skip for now") counts as empty and missing. Null when there is nothing
+ * to check (QuickBooks / SAP master, a chosen form that is not found) or the check fails: callers then never block on it.
  */
 export const checkPoMasterEmpty = async (
   workflow: any,
 ): Promise<(PoMasterPlace & { isEmpty: boolean }) | null> => {
   try {
     const tableId = poTableIdOf(workflow)
-    if (tableId)
-      return { isEmpty: (await getDataTable(tableId)).rowCount === 0, tableId }
+    if (tableId) {
+      try {
+        const { rowCount } = await getDataTable(tableId)
+        return { isEmpty: rowCount === 0, tableId }
+      } catch {
+        // A deleted table the step still names is the same as nothing linked.
+        return (await isDeletedTable(tableId))
+          ? { isEmpty: true, isMissing: true }
+          : null
+      }
+    }
     const master = poMasterOf(workflow)
     if (!master) return null
     const formId = await resolveFormId(master)
-    if (!formId) return null
+    if (!formId) {
+      const agentBlock = extractBlocks(workflow).find(isApResultAgentBlock)
+      // The step names no source at all (a chosen form that was not found has an id).
+      return agentBlock && !master.id
+        ? { isEmpty: true, isMissing: true }
+        : null
+    }
     const { data, error } = await formApi.getFormEntries(formId, 1, 1, false)
     if (error) return null
     return { formId, isEmpty: listOf(data).length === 0 }

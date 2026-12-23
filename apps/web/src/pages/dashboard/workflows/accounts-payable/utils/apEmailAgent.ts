@@ -10,16 +10,18 @@ type MailProvider = 'gmail' | 'outlook'
 
 const MAIL_PROVIDERS: Record<
   MailProvider,
-  { connectorType: string; icon: string; toolType: string }
+  { connectorType: string; icon: string; label: string; toolType: string }
 > = {
   gmail: {
     connectorType: 'GMAIL',
     icon: 'logos:google-gmail',
+    label: 'Gmail',
     toolType: 'gmail',
   },
   outlook: {
     connectorType: 'OUTLOOK',
     icon: 'vscode-icons:file-type-outlook',
+    label: 'Outlook',
     toolType: 'outlook',
   },
 }
@@ -50,8 +52,9 @@ export const mailProviderOf = (provider?: string): MailProvider | null => {
 }
 
 /**
- * Writes the connected mailbox into the workflow's START block the way the builder saves a Gmail or Outlook trigger.
- * Without a connected Gmail / Outlook mailbox the block is left as the template has it.
+ * Writes the setup's mail choice into the workflow's START block the way the builder saves it. The template is a Gmail
+ * start: manual upload turns it into a "Manual User" start (users only, no mail), Gmail / Outlook into that trigger,
+ * with the mailbox when one is connected. Any other choice (IMAP) leaves the block as the template has it.
  */
 export const applyEmailAgentSettings = <T>(
   workflowPayload: T,
@@ -69,16 +72,37 @@ export const applyEmailAgentSettings = <T>(
     if (block?.type !== 'START') continue
     if (!block.settings) block.settings = {}
 
+    if (emailSettings.provider === 'DIRECT_UPLOAD') {
+      const { mailInitiate: _mail, toolType: _tool, ...rest } = block.settings
+      block.icon = 'lucide:user'
+      block.settings = {
+        ...rest,
+        initiateBy: ['USER'],
+        initiateMode: 'MANUAL',
+        label: 'Manual User',
+        toolType: 'manual_user',
+      }
+      continue
+    }
+
     block.settings.mailInitiate = {
       connectorId: '',
       connectorType: '',
       ...block.settings.mailInitiate,
     }
-    if (!provider || !connectorId) continue
+    if (!provider) continue
 
-    const { connectorType, icon, toolType } = MAIL_PROVIDERS[provider]
-    const account = emailSettings.account || ''
+    const { connectorType, icon, label, toolType } = MAIL_PROVIDERS[provider]
     block.icon = icon
+    block.settings = {
+      ...block.settings,
+      label,
+      mailInitiate: { ...block.settings.mailInitiate, connectorType },
+      toolType,
+    }
+    if (!connectorId) continue
+
+    const account = emailSettings.account || ''
     block.settings = {
       ...block.settings,
       account,
@@ -92,7 +116,6 @@ export const applyEmailAgentSettings = <T>(
         connectorId: '',
         connectorType,
       },
-      toolType,
     }
   }
 

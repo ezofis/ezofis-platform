@@ -25,6 +25,10 @@ msgstr ""
 msgid ", so you can pick up where you left off."
 msgstr ""
 
+#: src/pages/requests/components/request/components/newrequest/PoImportModal.tsx:190
+msgid ".xlsx or .xls"
+msgstr ""
+
 #: src/components/common/share/SharePeopleList.tsx:350
 msgid "· {available} of {total} licences available"
 msgstr ""
@@ -41,13 +45,29 @@ msgstr ""
 msgid "· No licences left ({total} of {total} used)"
 msgstr ""
 
+#: src/pages/settings/components/tables/TablesSettings.tsx:742
+msgid ""
+"\"{deletingName}\" is linked in:\n"
+"{usedBy}\n"
+"\n"
+"Deleting it removes the link from these workflow steps. Forms and agents will stop finding it. You can restore the table from this list, but you will need to link it again."
+msgstr ""
+
+#: src/pages/settings/components/tables/TablesSettings.tsx:743
+msgid ""
+"\"{deletingName}\" is linked in:\n"
+"{usedBy}\n"
+"\n"
+"They will stop finding it if you delete it. Its rows are kept and you can restore it from this list."
+msgstr ""
+
 #: src/pages/settings/components/pdf-templates/PdfTemplatesSettings.tsx:528
 msgid "“{deletingName}” is removed from the list. Workflows that already use a copy of it keep working."
 msgstr ""
 
 #: src/pages/settings/components/tables/TablesSettings.tsx:646
-msgid "\"{deletingName}\" is used by {usedBy}. They will stop finding it if you delete it. Its rows are kept and you can restore it from this list."
-msgstr ""
+#~ msgid "\"{deletingName}\" is used by {usedBy}. They will stop finding it if you delete it. Its rows are kept and you can restore it from this list."
+#~ msgstr ""
 
 #: src/pages/monitoring/MonitoringAlerts.tsx:191
 msgid "\"{deletingName}\" stops alerting. Alerts it already fired stay in the list."
@@ -77,6 +97,10 @@ msgstr ""
 
 #: src/pages/settings/components/Folders/retention/RetentionSections.tsx:605
 msgid "\"{name}\" and its file will be removed for good. This cannot be undone, and the document cannot be restored afterwards."
+msgstr ""
+
+#: src/pages/settings/components/tables/TablesSettings.tsx:724
+msgid "\"{purgingName}\" and its rows ({purgingRows}) will be removed for good. This cannot be undone, and the table cannot be restored."
 msgstr ""
 
 #: src/features/sandbox/SandboxOverlays.tsx:240
@@ -439,7 +463,7 @@ msgid "{0} Plan"
 msgstr ""
 
 #. placeholder {0}: doc.fileName
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:155
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:160
 msgid "{0} preview"
 msgstr "معاينة {0}"
 
@@ -582,7 +606,7 @@ msgstr ""
 msgid "{columnCount, plural, other {# columns} one {# column}} · {rowCount, plural, other {# rows} one {# row}}"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:688
+#: src/pages/settings/components/tables/TableWizard.tsx:703
 msgid "{columnCount} columns"
 msgstr ""
 
@@ -614,6 +638,7 @@ msgstr ""
 msgid "{count} on"
 msgstr ""
 
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:805
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoMasterInTable.tsx:35
 msgid "{count} purchase orders imported."
 msgstr ""
@@ -785,7 +810,7 @@ msgstr ""
 msgid "{fileName} uploaded ({fileSizeLabel})."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:1009
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:1018
 msgid "{fileRows} rows from {fileName} will be added"
 msgstr ""
 
@@ -941,7 +966,7 @@ msgstr ""
 msgid "{mappedCount}/{0} fields mapped"
 msgstr "{mappedCount}/{0} حقول مرتبطة"
 
-#: src/pages/settings/components/tables/TableWizard.tsx:687
+#: src/pages/settings/components/tables/TableWizard.tsx:702
 msgid "{mappedCount}/{columnCount} mapped"
 msgstr ""
 
@@ -1315,7 +1340,7 @@ msgstr ""
 msgid "{selectedCount} selected"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:685
+#: src/pages/settings/components/tables/TableWizard.tsx:700
 msgid "{selectedCount}/{columnCount} selected"
 msgstr ""
 
@@ -2067,7 +2092,7 @@ msgstr ""
 msgid "A date with a time"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:691
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:696
 msgid "A delivery note has no invoice number or amounts. The agent marks it as a non-invoice for review."
 msgstr ""
 
@@ -2145,7 +2170,7 @@ msgstr ""
 msgid "A master form table in EZOFIS"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1027
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1110
 msgid "A maximum of 5 files can be processed at once. Only the first 5 will be processed."
 msgstr "يمكن معالجة 5 ملفات كحد أقصى دفعة واحدة. سيتم معالجة أول 5 فقط."
 
@@ -2165,7 +2190,7 @@ msgstr ""
 msgid "A number"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:702
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:707
 msgid "A packing list has no invoice number or amounts. The agent marks it as a non-invoice for review."
 msgstr ""
 
@@ -2205,7 +2230,7 @@ msgstr ""
 msgid "A PO number already in the list updates that record"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:573
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:578
 msgid "A quantity on the invoice does not match the purchase order or the receipt. One or more lines are short or over."
 msgstr ""
 
@@ -2280,6 +2305,25 @@ msgstr ""
 
 #: src/pages/workflows/components/settings/document-designer/DesignerProperties.tsx:973
 msgid "A static table prints only its header. Map it to a workflow table field to fill its rows."
+msgstr ""
+
+#: src/pages/settings/components/tables/RestoreRenameModal.tsx:38
+msgid "A table named \"{name}\" already exists. Give this one a different name to restore it."
+msgstr ""
+
+#: src/pages/requests/components/request/components/newrequest/PoImportModal.tsx:134
+msgid "A table named \"PO Master\" already exists. Enter a different name."
+msgstr ""
+
+#: src/pages/requests/components/request/components/newrequest/PoImportModal.tsx:137
+#: src/pages/settings/components/tables/RestoreRenameModal.tsx:42
+msgid "A table with this name already exists."
+msgstr ""
+
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:412
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:954
+#: src/pages/settings/components/tables/TableWizard.tsx:209
+msgid "A table with this name already exists. Enter a different name."
 msgstr ""
 
 #: src/pages/form-builder/helpers/masterSources.ts:40
@@ -2390,7 +2434,7 @@ msgstr "الصيغ المقبولة: CSV، XLSX"
 #: src/pages/settings/components/mcp/McpOrgKeys.tsx:99
 #: src/pages/settings/components/RolesPermissions.tsx:878
 #: src/pages/settings/components/RolesPermissions.tsx:1596
-#: src/pages/settings/components/tables/TableWizard.tsx:96
+#: src/pages/settings/components/tables/TableWizard.tsx:97
 #: src/pages/workflows/components/settings/manual-user/FieldAccessGrid.tsx:123
 #: src/pages/workflows/components/settings/manual-user/FormFieldAccessTable.tsx:188
 #: src/pages/workflows/components/settings/manual-user/StageFormAccessSection.tsx:146
@@ -2514,7 +2558,7 @@ msgstr ""
 #: src/pages/agents/list/AgentsListPage.tsx:220
 #: src/pages/dashboard/workflows/shared/components/Header.tsx:2236
 #: src/pages/forms/FormEntriesPage.tsx:2631
-#: src/pages/forms/FormsPage.tsx:337
+#: src/pages/forms/FormsPage.tsx:338
 #: src/pages/reports/components/ReportsListView.tsx:275
 #: src/pages/reports/components/UserActivityModal.tsx:198
 #: src/pages/requests/components/columns/useDynamicColumns.tsx:2374
@@ -2527,9 +2571,9 @@ msgstr ""
 #: src/pages/settings/components/Menus.tsx:416
 #: src/pages/settings/components/plan-billing/InvoicesTable.tsx:184
 #: src/pages/settings/components/RolesPermissions.tsx:1249
-#: src/pages/settings/components/tables/TablesSettings.tsx:358
+#: src/pages/settings/components/tables/TablesSettings.tsx:422
 #: src/pages/workflows/components/settings/ManualUserSettingsPanel.tsx:645
-#: src/pages/workflows/components/Table.tsx:244
+#: src/pages/workflows/components/Table.tsx:245
 msgid "Actions"
 msgstr "الإجراءات"
 
@@ -2581,8 +2625,8 @@ msgstr ""
 #: src/pages/settings/components/ManageUser.tsx:1450
 #: src/pages/settings/components/ManageUser.tsx:2605
 #: src/pages/settings/components/RolesPermissions.tsx:1816
-#: src/pages/settings/components/tables/TablesSettings.tsx:291
-#: src/pages/settings/components/tables/TablesSettings.tsx:294
+#: src/pages/settings/components/tables/TablesSettings.tsx:355
+#: src/pages/settings/components/tables/TablesSettings.tsx:358
 msgid "Active"
 msgstr "نشط"
 
@@ -2626,7 +2670,7 @@ msgstr "الفعلي مقابل المتوقع"
 #: src/pages/requests/components/workflow-request/components/FieldRenderer.tsx:348
 #: src/pages/requests/components/workflow-request/components/FieldRenderer.tsx:578
 #: src/pages/settings/components/Folders/PiiUnredactedAccessSection.tsx:299
-#: src/pages/settings/components/tables/TableWizard.tsx:952
+#: src/pages/settings/components/tables/TableWizard.tsx:967
 #: src/pages/staff/license/CustomerDetail.tsx:236
 #: src/pages/workflows/components/panel-shell/NodePanelShell.tsx:68
 msgid "Add"
@@ -2638,7 +2682,7 @@ msgstr "إضافة"
 msgid "Add \"{query}\""
 msgstr "إضافة \"{query}\""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:91
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:92
 msgid "Add 5 sample rows"
 msgstr ""
 
@@ -2665,7 +2709,7 @@ msgstr ""
 msgid "Add a custom check"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:952
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:961
 msgid "Add a description"
 msgstr ""
 
@@ -2737,7 +2781,7 @@ msgstr "إضافة موقع بالاسم والبريد الإلكتروني. س
 msgid "Add a Slack alert when rejected"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:92
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:93
 msgid "Add a status column"
 msgstr ""
 
@@ -2798,8 +2842,8 @@ msgstr ""
 msgid "Add an entity (legal company), then register its App tenant as a deployment."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:867
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:871
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:872
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:876
 msgid "Add an Excel or CSV file"
 msgstr ""
 
@@ -2811,8 +2855,8 @@ msgstr ""
 msgid "Add approval steps and conditions"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:409
-#: src/pages/settings/components/tables/TableWizard.tsx:215
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:414
+#: src/pages/settings/components/tables/TableWizard.tsx:226
 msgid "Add at least one column."
 msgstr ""
 
@@ -2866,8 +2910,8 @@ msgstr ""
 #: src/pages/requests/components/workflow-request/components/TableFieldRenderer.tsx:4387
 #: src/pages/settings/components/tables/TableChatGrid.tsx:163
 #: src/pages/settings/components/tables/TableInnerColumns.tsx:93
-#: src/pages/settings/components/tables/TableWizard.tsx:716
-#: src/pages/settings/components/tables/TableWizard.tsx:937
+#: src/pages/settings/components/tables/TableWizard.tsx:731
+#: src/pages/settings/components/tables/TableWizard.tsx:952
 #: src/pages/workflows/components/settings/common/AgentDataGrid.tsx:185
 #: src/pages/workflows/components/settings/common/AgentDataGrid.tsx:268
 #: src/pages/workflows/components/settings/common/NewAgentTable.tsx:406
@@ -2912,7 +2956,7 @@ msgstr "إضافة اتصال"
 msgid "Add custom option"
 msgstr "إضافة خيار مخصص"
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1256
+#: src/pages/requests/components/request/components/newrequest/PoSourceNotice.tsx:55
 msgid "Add demo PO data to try the sample invoices, or import your own PO file."
 msgstr ""
 
@@ -3101,6 +3145,10 @@ msgstr "إضافة سياسة"
 msgid "Add Portal"
 msgstr "إضافة البوابة"
 
+#: src/pages/requests/components/request/components/newrequest/PoSourceNotice.tsx:82
+msgid "Add purchase orders"
+msgstr ""
+
 #: src/pages/workflows/components/settings/ListReportButtonsSettingsSection.tsx:99
 msgid "Add report button"
 msgstr ""
@@ -3138,7 +3186,7 @@ msgstr "إضافة صف"
 msgid "Add rows"
 msgstr ""
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:614
+#: src/pages/settings/components/tables/TablesSettings.tsx:687
 msgid "Add rows by hand or sync them from a connection, then use them in your forms."
 msgstr ""
 
@@ -3246,7 +3294,7 @@ msgstr ""
 msgid "Add the server to {appName}, then test the connection."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:698
+#: src/pages/settings/components/tables/TableWizard.tsx:713
 msgid "Add the table's columns. Drag to reorder."
 msgstr ""
 
@@ -3262,7 +3310,7 @@ msgstr ""
 msgid "Add them to approval steps"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:1015
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:1024
 msgid "Add these rows to the table"
 msgstr ""
 
@@ -3325,7 +3373,7 @@ msgstr ""
 msgid "Add User"
 msgstr "إضافة مستخدم"
 
-#: src/pages/settings/components/tables/TableWizard.tsx:1045
+#: src/pages/settings/components/tables/TableWizard.tsx:1060
 msgid "Add user or group"
 msgstr ""
 
@@ -3356,6 +3404,10 @@ msgstr ""
 
 #: src/constants/pageGuides.ts:131
 msgid "Add your logo and favicon"
+msgstr ""
+
+#: src/pages/requests/components/request/components/newrequest/PoImportModal.tsx:113
+msgid "Add your purchase orders"
 msgstr ""
 
 #: src/pages/requests/components/request/components/ActionPrompts.tsx:123
@@ -3476,7 +3528,7 @@ msgstr ""
 msgid "Admin contact email"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:92
+#: src/pages/settings/components/tables/TableWizard.tsx:93
 msgid "Admins and the table's creator can always do everything. Add users or groups below and choose whether they can view, add, edit or delete rows."
 msgstr ""
 
@@ -3702,6 +3754,7 @@ msgstr "وكلاء"
 #: src/pages/agents/list/AgentsListPage.tsx:555
 #: src/pages/agents/new/NewAgentPage.tsx:56
 #: src/pages/settings/components/mcp/useMcpLabels.ts:12
+#: src/pages/settings/components/tables/TablesSettings.tsx:558
 msgid "Agents"
 msgstr ""
 
@@ -3829,7 +3882,7 @@ msgstr ""
 msgid "AI drafts a description of what this dashboard should show from the folder or workflow data. Edit it in your own words, or select Regenerate, then continue to the designer."
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:721
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:726
 msgid "AI EXTRACTION"
 msgstr "الاستخراج بالذكاء الاصطناعي"
 
@@ -3971,7 +4024,7 @@ msgstr "تحليل المستندات التي تم إنشاؤها بواسطة 
 msgid "AI-generated insights"
 msgstr "رؤى مولّدة بالذكاء الاصطناعي"
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:722
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:727
 msgid "AI-powered extraction in seconds"
 msgstr "استخراج مدعوم بالذكاء الاصطناعي في ثوانٍ"
 
@@ -4490,11 +4543,15 @@ msgstr "حدث خطأ: {0}"
 msgid "An evaluation of this agent is already running."
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:647
+#: src/pages/requests/components/request/components/newrequest/PoImportModal.tsx:147
+msgid "An Excel file with one purchase order per row on the first sheet, and order lines on the second. PO Number is required."
+msgstr ""
+
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:652
 msgid "An invoice from Northvale Bearings for PO 92001. The agent checks it against the PO master."
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:658
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:663
 msgid "An invoice from Silverbrook Metals for PO 92002. The agent checks it against the PO master."
 msgstr ""
 
@@ -4510,7 +4567,7 @@ msgstr ""
 #~ msgid "An order placed for goods or services."
 #~ msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:420
+#: src/pages/settings/components/tables/TableWizard.tsx:431
 msgid "An SLA table's columns are ready-made, so workflows can read its rules. There is nothing to change here."
 msgstr ""
 
@@ -4519,7 +4576,7 @@ msgstr ""
 msgid "Analysis"
 msgstr "التحليل"
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:735
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:740
 msgid "ANALYTICS"
 msgstr "التحليلات"
 
@@ -4544,7 +4601,7 @@ msgstr "جاري تحليل الملف وربط الحقول..."
 msgid "Analyzing invoice…"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1145
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1228
 msgid "Analyzing Invoice..."
 msgstr "جاري تحليل الفاتورة..."
 
@@ -4552,7 +4609,7 @@ msgstr "جاري تحليل الفاتورة..."
 msgid "Analyzing spatial layout"
 msgstr "جاري تحليل التخطيط المكاني"
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1154
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1237
 msgid "Analyzing Supplier..."
 msgstr "جاري تحليل المورد..."
 
@@ -4703,7 +4760,7 @@ msgid "AP agent"
 msgstr "وكيل AP"
 
 #: src/pages/requests/components/request/components/newrequest/DocumentFormUpload.tsx:158
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1233
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1316
 msgid "AP Agent"
 msgstr "وكيل الحسابات الدائنة"
 
@@ -5050,7 +5107,7 @@ msgstr ""
 msgid "Are you sure you want to delete \"{0}\"? This action cannot be undone."
 msgstr "هل أنت متأكد أنك تريد حذف \"{0}\"؟ لا يمكن التراجع عن هذا الإجراء."
 
-#: src/pages/forms/FormsPage.tsx:623
+#: src/pages/forms/FormsPage.tsx:634
 msgid "Are you sure you want to delete \"{deletingFormName}\"? This action is permanent and cannot be undone."
 msgstr ""
 
@@ -5058,7 +5115,7 @@ msgstr ""
 msgid "Are you sure you want to delete \"{deletingReportName}\"? This action is permanent and cannot be undone."
 msgstr ""
 
-#: src/pages/workflows/components/Table.tsx:740
+#: src/pages/workflows/components/Table.tsx:749
 msgid "Are you sure you want to delete \"{deletingWorkflowName}\"? This action is permanent and cannot be undone."
 msgstr ""
 
@@ -5165,7 +5222,7 @@ msgstr ""
 msgid "Ask EZOFIS AI to add a step, connect an app, or explain this workflow…"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:895
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:900
 msgid "Ask for a change…"
 msgstr ""
 
@@ -5228,11 +5285,11 @@ msgstr ""
 msgid "Asset Maintenance"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:81
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:82
 msgid "Asset register"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:82
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:83
 msgid "Asset register with asset name, serial number, assigned to, purchase date and warranty end date"
 msgstr ""
 
@@ -5284,7 +5341,7 @@ msgstr "المستخدمون والمجموعات المعينة ({0})"
 msgid "Assignee"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:712
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:717
 msgid "Assistant"
 msgstr ""
 
@@ -5834,7 +5891,7 @@ msgid "Background"
 msgstr ""
 
 #: src/pages/requests/components/request/components/Header.tsx:1784
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:530
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:535
 msgid "Backorder"
 msgstr "طلب متأخر"
 
@@ -6134,7 +6191,7 @@ msgstr ""
 #: src/pages/folders/components/Upload/Upload.tsx:4784
 #: src/pages/forms/components/GenericFormImportModal.tsx:548
 #: src/pages/requests/components/request/components/newrequest/DocumentFormUpload.tsx:381
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1352
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1415
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoSetupFlowPage.tsx:1052
 #: src/pages/requests/components/request/components/newrequest/poFlow/steps/Step1TemplateUpload.tsx:167
 #: src/pages/requests/components/workflow-request/components/CompactDropzone.tsx:72
@@ -6178,7 +6235,7 @@ msgstr ""
 msgid "Build a custom report from any of your organization's data domains."
 msgstr "إنشاء تقرير مخصص من أي من مجالات بيانات مؤسستك."
 
-#: src/pages/settings/components/tables/TableWizard.tsx:432
+#: src/pages/settings/components/tables/TableWizard.tsx:443
 msgid "Build a table by hand or sync it from an external connection."
 msgstr ""
 
@@ -6193,8 +6250,8 @@ msgstr ""
 #: src/pages/forms/components/AiFormBuilder.tsx:212
 #: src/pages/report-builder/components/steps/SourceSelectionSection.tsx:296
 #: src/pages/report-builder/components/steps/SourceStep.tsx:583
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:541
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:693
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:546
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:698
 #: src/pages/workflows/components/AiWorkflowBuilder.tsx:222
 msgid "Build Manually"
 msgstr "بناء يدويا"
@@ -6573,7 +6630,7 @@ msgstr ""
 #: src/pages/forms/FormEntriesPage.tsx:3649
 #: src/pages/forms/FormEntriesPage.tsx:3730
 #: src/pages/forms/FormEntriesPage.tsx:3752
-#: src/pages/forms/FormsPage.tsx:621
+#: src/pages/forms/FormsPage.tsx:632
 #: src/pages/monitoring/MonitoringAlerts.tsx:442
 #: src/pages/my-account/components/color-preference/ColorPreference.tsx:1070
 #: src/pages/my-account/components/profile/components/PhotoCropDialog.tsx:213
@@ -6590,6 +6647,7 @@ msgstr ""
 #: src/pages/requests/components/request/components/generic-overview/AttachmentSplitView.tsx:320
 #: src/pages/requests/components/request/components/newrequest/poFlow/components/EditFieldMappings.tsx:661
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoSetupFlowPage.tsx:1805
+#: src/pages/requests/components/request/components/newrequest/PoImportModal.tsx:228
 #: src/pages/requests/components/request/components/sections/overview/RelatedDocumentsFinder.tsx:1166
 #: src/pages/requests/components/request/ForwardPopover.tsx:192
 #: src/pages/requests/components/workflow-request/components/FieldRenderer.tsx:357
@@ -6609,12 +6667,14 @@ msgstr ""
 #: src/pages/settings/components/mcp/McpRevokeButton.tsx:54
 #: src/pages/settings/components/plan-billing/PaidBillingDetails.tsx:323
 #: src/pages/settings/components/plan-billing/PaymentProgress.tsx:198
+#: src/pages/settings/components/tables/RestoreRenameModal.tsx:52
 #: src/pages/settings/components/tables/SourcePicker.tsx:494
 #: src/pages/settings/components/tables/TableChatConnect.tsx:161
 #: src/pages/settings/components/tables/TableEntries.tsx:736
 #: src/pages/settings/components/tables/TableEntriesGrid.tsx:697
 #: src/pages/settings/components/tables/TableEntriesGrid.tsx:1202
-#: src/pages/settings/components/tables/TablesSettings.tsx:638
+#: src/pages/settings/components/tables/TablesSettings.tsx:722
+#: src/pages/settings/components/tables/TablesSettings.tsx:733
 #: src/pages/staff/license/CustomerDetail.tsx:230
 #: src/pages/staff/license/CustomerDetail.tsx:277
 #: src/pages/staff/license/GenerateKeyModal.tsx:409
@@ -6651,7 +6711,7 @@ msgstr ""
 #: src/pages/workflows/components/settings/MailboxConnectGuide.tsx:262
 #: src/pages/workflows/components/settings/PromptAgentPromptCard.tsx:234
 #: src/pages/workflows/components/settings/WebhookOnlyPanel.tsx:142
-#: src/pages/workflows/components/Table.tsx:738
+#: src/pages/workflows/components/Table.tsx:747
 #: src/pages/workflows/components/WorkflowSettings.tsx:1066
 msgid "Cancel"
 msgstr "إلغاء"
@@ -7354,6 +7414,10 @@ msgstr ""
 msgid "Choose a match key. Tap the key icon on a row."
 msgstr ""
 
+#: src/pages/settings/components/tables/RestoreRenameModal.tsx:35
+msgid "Choose a new name"
+msgstr ""
+
 #: src/pages/forgot-password/components/NewPasswordForm.tsx:88
 msgid "Choose a password you haven't used before."
 msgstr ""
@@ -7451,12 +7515,16 @@ msgstr ""
 msgid "Choose an earlier step"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:312
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:314
 msgid "Choose an Excel (.xlsx) or CSV file up to 500 MB."
 msgstr ""
 
+#: src/pages/requests/components/request/components/newrequest/PoImportModal.tsx:78
+msgid "Choose an Excel file (.xlsx or .xls)."
+msgstr ""
+
 #: src/pages/settings/components/tables/ImportPanel.tsx:181
-#: src/pages/settings/components/tables/TableWizard.tsx:204
+#: src/pages/settings/components/tables/TableWizard.tsx:214
 msgid "Choose an Excel or CSV file."
 msgstr ""
 
@@ -7468,7 +7536,7 @@ msgstr ""
 msgid "Choose another file"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:413
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:418
 msgid "Choose at least one field of the connection."
 msgstr ""
 
@@ -7508,7 +7576,7 @@ msgid "Choose columns"
 msgstr "اختيار الأعمدة"
 
 #: src/pages/report-builder/components/ReportBuilderWizard.tsx:82
-#: src/pages/settings/components/tables/TableWizard.tsx:72
+#: src/pages/settings/components/tables/TableWizard.tsx:73
 msgid "Choose data source"
 msgstr ""
 
@@ -7601,7 +7669,7 @@ msgstr ""
 msgid "Choose the {destName} connection to use."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:84
+#: src/pages/settings/components/tables/TableWizard.tsx:85
 msgid "Choose the columns"
 msgstr ""
 
@@ -7616,7 +7684,7 @@ msgid "Choose the country."
 msgstr ""
 
 #: src/constants/pageGuides.ts:158
-#: src/pages/settings/components/tables/TableWizard.tsx:75
+#: src/pages/settings/components/tables/TableWizard.tsx:76
 msgid "Choose the data source"
 msgstr ""
 
@@ -7709,7 +7777,7 @@ msgstr ""
 msgid "Choose where the files are stored. Use the built-in secure storage, or connect a cloud provider such as OneDrive or Google Drive to keep documents in your own account."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:74
+#: src/pages/settings/components/tables/TableWizard.tsx:75
 msgid "Choose where the table's rows come from: enter them by hand, or keep them in step with a connection such as QuickBooks, OneDrive or SAP. You can still add and edit rows in a synced table; a sync only refreshes the rows that came from the source."
 msgstr ""
 
@@ -7852,8 +7920,8 @@ msgstr ""
 msgid "Claude, Cursor, Copilot…"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:621
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:632
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:626
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:637
 msgid "Clean PO match."
 msgstr ""
 
@@ -7970,7 +8038,7 @@ msgstr ""
 msgid "Click an agent to see its runs in the Audit log"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1389
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1454
 msgid "Click any preview to process"
 msgstr "انقر على أي معاينة للمعالجة"
 
@@ -8010,6 +8078,10 @@ msgstr ""
 #: src/pages/folders/components/DocumentSigningPage.tsx:1971
 msgid "Click the document to mark one or more places for {0}, then Send."
 msgstr "انقر فوق المستند لوضع علامة على مكان واحد أو أكثر لـ {0}، ثم إرسال."
+
+#: src/pages/requests/components/request/components/newrequest/PoImportModal.tsx:190
+msgid "Click to choose another file"
+msgstr ""
 
 #: src/pages/workflows/components/nodes/CustomNode.tsx:37
 msgid "Click to configure"
@@ -8110,6 +8182,7 @@ msgstr ""
 #: src/pages/requests/components/request/components/Header.tsx:1090
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoMasterInTable.tsx:108
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoSetupFlowPage.tsx:847
+#: src/pages/requests/components/request/components/newrequest/PoImportModal.tsx:120
 #: src/pages/requests/components/request/components/sections/attachment/Attachments.tsx:767
 #: src/pages/requests/components/request/components/sections/comment/Comments.tsx:192
 #: src/pages/requests/components/request/components/sections/overview/RelatedDocumentsFinder.tsx:826
@@ -8236,7 +8309,7 @@ msgstr ""
 msgid "Coding assistants you connected by signing in. Disconnect any you do not use."
 msgstr ""
 
-#: src/pages/folders/components/TreeSidebar.tsx:146
+#: src/pages/folders/components/TreeSidebar.tsx:147
 msgid "Collapse"
 msgstr "طي"
 
@@ -8311,7 +8384,7 @@ msgstr "ربط الأعمدة"
 #: src/pages/settings/components/tables/TableEntriesGrid.tsx:671
 #: src/pages/settings/components/tables/TableEntriesGrid.tsx:727
 #: src/pages/settings/components/tables/TableInnerColumns.tsx:121
-#: src/pages/settings/components/tables/TableWizard.tsx:744
+#: src/pages/settings/components/tables/TableWizard.tsx:759
 msgid "Column name"
 msgstr ""
 
@@ -8358,13 +8431,13 @@ msgstr ""
 msgid "columns"
 msgstr "أعمدة"
 
-#: src/pages/settings/components/tables/TableWizard.tsx:87
-#: src/pages/settings/components/tables/TableWizard.tsx:672
+#: src/pages/settings/components/tables/TableWizard.tsx:88
+#: src/pages/settings/components/tables/TableWizard.tsx:687
 #: src/pages/workflows/components/settings/document-designer/DesignerProperties.tsx:1487
 msgid "Columns"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:81
+#: src/pages/settings/components/tables/TableWizard.tsx:82
 msgid "Columns & mapping"
 msgstr ""
 
@@ -8488,8 +8561,8 @@ msgstr ""
 msgid "Complete \"Configure a workflow\" first"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:492
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:610
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:497
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:615
 msgid "Complete document match."
 msgstr "تطابق كامل للمستند."
 
@@ -8758,7 +8831,7 @@ msgstr ""
 
 #: src/pages/oauth/ConsentPage.tsx:213
 #: src/pages/settings/components/mcp/McpSettings.tsx:145
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:802
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:807
 #: src/pages/workflows/components/build-with-code/BuildWithCodePanel.tsx:65
 msgid "Connect"
 msgstr ""
@@ -8797,8 +8870,8 @@ msgstr ""
 msgid "Connect & watch"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:876
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:880
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:881
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:885
 #: src/pages/settings/components/tables/TableChatConnect.tsx:111
 #: src/pages/settings/components/tables/TableChatConnect.tsx:129
 msgid "Connect a data source"
@@ -8884,8 +8957,12 @@ msgstr ""
 msgid "Connect Outlook"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:640
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:643
+#: src/pages/requests/components/request/components/newrequest/PoSourceNotice.tsx:73
+msgid "Connect QuickBooks"
+msgstr ""
+
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:645
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:648
 msgid "Connect QuickBooks, OneDrive or Google Sheets"
 msgstr ""
 
@@ -8991,13 +9068,13 @@ msgstr ""
 msgid "Connected systems"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:375
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:377
 msgid "Connected to {name}: {rowCount} records. I used {usedCount} of its {fieldCount} fields; click “Choose fields” above the table for more. The rows arrive when you create the table."
 msgstr ""
 
 #: src/pages/forms/FormEntriesPage.tsx:2571
 #: src/pages/forms/FormEntriesPage.tsx:2575
-#: src/pages/forms/FormsPage.tsx:254
+#: src/pages/forms/FormsPage.tsx:255
 msgid "Connected workflows"
 msgstr ""
 
@@ -9005,7 +9082,7 @@ msgstr ""
 msgid "Connected Workflows"
 msgstr ""
 
-#: src/pages/forms/FormsPage.tsx:258
+#: src/pages/forms/FormsPage.tsx:259
 msgid "Connected workflows ({connected})"
 msgstr ""
 
@@ -9214,7 +9291,7 @@ msgstr ""
 msgid "Continue with Microsoft"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:820
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:825
 msgid "Continue without connecting"
 msgstr ""
 
@@ -9491,7 +9568,8 @@ msgstr ""
 msgid "Could not create your App. Please try again."
 msgstr ""
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:102
+#: src/pages/settings/components/tables/TablesSettings.tsx:119
+#: src/pages/settings/components/tables/TablesSettings.tsx:138
 msgid "Could not delete table"
 msgstr ""
 
@@ -9524,6 +9602,7 @@ msgstr "تعذر إنشاء تكوين المجلد. حاول مرة أخرى."
 msgid "Could not get AI suggestions."
 msgstr ""
 
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:814
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoMasterInTable.tsx:44
 msgid "Could not import the file."
 msgstr ""
@@ -9660,7 +9739,7 @@ msgstr ""
 
 #: src/pages/settings/components/tables/ImportPanel.tsx:219
 #: src/pages/settings/components/tables/TableChatConnect.tsx:99
-#: src/pages/settings/components/tables/TableWizard.tsx:392
+#: src/pages/settings/components/tables/TableWizard.tsx:403
 msgid "Could not read the source fields."
 msgstr ""
 
@@ -9680,7 +9759,7 @@ msgstr ""
 msgid "Could not reset"
 msgstr ""
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:122
+#: src/pages/settings/components/tables/TablesSettings.tsx:171
 msgid "Could not restore the table."
 msgstr ""
 
@@ -9724,8 +9803,8 @@ msgstr ""
 msgid "Could not save the share"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:490
-#: src/pages/settings/components/tables/TableWizard.tsx:314
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:495
+#: src/pages/settings/components/tables/TableWizard.tsx:325
 msgid "Could not save the table"
 msgstr ""
 
@@ -10085,8 +10164,8 @@ msgstr ""
 msgid "Create signature request"
 msgstr "إنشاء طلب التوقيع"
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:1022
-#: src/pages/settings/components/tables/TableWizard.tsx:438
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:1031
+#: src/pages/settings/components/tables/TableWizard.tsx:449
 #: src/pages/workflows/components/settings/common/NewAgentTable.tsx:623
 msgid "Create table"
 msgstr ""
@@ -10167,8 +10246,8 @@ msgid "Created “{name}”."
 msgstr ""
 
 #: src/pages/forms/FormEntriesPage.tsx:2609
-#: src/pages/forms/FormsPage.tsx:309
-#: src/pages/workflows/components/Table.tsx:216
+#: src/pages/forms/FormsPage.tsx:310
+#: src/pages/workflows/components/Table.tsx:217
 msgid "Created At"
 msgstr "إنشاءd At"
 
@@ -10180,21 +10259,21 @@ msgstr "تم إنشاؤها بواسطة"
 #: src/pages/folders/components/FolderTable.tsx:521
 #: src/pages/forms/FormEntriesPage.tsx:2602
 #: src/pages/forms/FormEntriesPage.tsx:3836
-#: src/pages/forms/FormsPage.tsx:303
-#: src/pages/forms/FormsPage.tsx:692
+#: src/pages/forms/FormsPage.tsx:304
+#: src/pages/forms/FormsPage.tsx:703
 #: src/pages/settings/components/Folders/DmsSettings.tsx:2818
 #: src/pages/settings/components/Folders/DmsSettings.tsx:4681
 #: src/pages/settings/components/Folders/DmsSettings.tsx:4683
 #: src/pages/settings/components/pdf-templates/PdfTemplatesSettings.tsx:293
-#: src/pages/workflows/components/Table.tsx:210
-#: src/pages/workflows/components/Table.tsx:629
+#: src/pages/workflows/components/Table.tsx:211
+#: src/pages/workflows/components/Table.tsx:638
 msgid "Created By"
 msgstr "إنشاءd By"
 
 #: src/pages/forms/FormEntriesPage.tsx:3844
-#: src/pages/forms/FormsPage.tsx:703
+#: src/pages/forms/FormsPage.tsx:714
 #: src/pages/settings/components/AuditMonitoring.tsx:361
-#: src/pages/workflows/components/Table.tsx:640
+#: src/pages/workflows/components/Table.tsx:649
 msgid "Created Date"
 msgstr "إنشاءd التاريخ"
 
@@ -10897,8 +10976,8 @@ msgstr ""
 #: src/pages/folders/components/StagedFileDeleteButton.tsx:98
 #: src/pages/folders/components/StagedFileDeleteButton.tsx:112
 #: src/pages/folders/components/Upload/Upload.tsx:5743
-#: src/pages/forms/FormsPage.tsx:406
-#: src/pages/forms/FormsPage.tsx:622
+#: src/pages/forms/FormsPage.tsx:407
+#: src/pages/forms/FormsPage.tsx:633
 #: src/pages/monitoring/MonitoringAlerts.tsx:190
 #: src/pages/monitoring/MonitoringAlerts.tsx:645
 #: src/pages/portal/components/PortalDraftLanding.tsx:169
@@ -10927,8 +11006,8 @@ msgstr ""
 #: src/pages/settings/components/RolesPermissions.tsx:681
 #: src/pages/settings/components/RolesPermissions.tsx:1873
 #: src/pages/settings/components/tables/TableEntriesGrid.tsx:613
-#: src/pages/settings/components/tables/TablesSettings.tsx:241
-#: src/pages/settings/components/tables/TableWizard.tsx:954
+#: src/pages/settings/components/tables/TablesSettings.tsx:305
+#: src/pages/settings/components/tables/TableWizard.tsx:969
 #: src/pages/workflows/components/settings/common/AgentChecksEditor.tsx:273
 #: src/pages/workflows/components/settings/common/AgentTextList.tsx:256
 #: src/pages/workflows/components/settings/common/AgentTextList.tsx:364
@@ -10939,12 +11018,12 @@ msgstr ""
 #: src/pages/workflows/components/settings/document-designer/DesignerProperties.tsx:285
 #: src/pages/workflows/components/settings/document-designer/DesignerProperties.tsx:289
 #: src/pages/workflows/components/settings/document-designer/DesignerSidebar.tsx:333
-#: src/pages/workflows/components/Table.tsx:279
-#: src/pages/workflows/components/Table.tsx:739
+#: src/pages/workflows/components/Table.tsx:280
+#: src/pages/workflows/components/Table.tsx:748
 msgid "Delete"
 msgstr "حذف"
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:647
+#: src/pages/settings/components/tables/TablesSettings.tsx:744
 msgid "Delete \"{deletingName}\" and all of its rows? Forms that look up values from it will stop finding them. You can restore it from this list."
 msgstr ""
 
@@ -10989,7 +11068,7 @@ msgstr ""
 msgid "Delete another"
 msgstr ""
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:639
+#: src/pages/settings/components/tables/TablesSettings.tsx:734
 msgid "Delete anyway"
 msgstr ""
 
@@ -11048,7 +11127,7 @@ msgstr ""
 msgid "Delete for good"
 msgstr ""
 
-#: src/pages/forms/FormsPage.tsx:626
+#: src/pages/forms/FormsPage.tsx:637
 msgid "Delete Form"
 msgstr "Delete نموذج"
 
@@ -11076,6 +11155,9 @@ msgstr ""
 #: src/pages/settings/components/Folders/retention/RetentionDocumentPreview.tsx:112
 #: src/pages/settings/components/Folders/retention/RetentionSections.tsx:749
 #: src/pages/settings/components/Folders/retention/RetentionSections.tsx:798
+#: src/pages/settings/components/tables/TablesSettings.tsx:291
+#: src/pages/settings/components/tables/TablesSettings.tsx:723
+#: src/pages/settings/components/tables/TablesSettings.tsx:727
 msgid "Delete permanently"
 msgstr ""
 
@@ -11168,7 +11250,7 @@ msgstr ""
 msgid "Delete step"
 msgstr ""
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:642
+#: src/pages/settings/components/tables/TablesSettings.tsx:737
 msgid "Delete Table"
 msgstr ""
 
@@ -11254,7 +11336,7 @@ msgstr ""
 msgid "Delete User"
 msgstr "حذف المستخدم"
 
-#: src/pages/workflows/components/Table.tsx:743
+#: src/pages/workflows/components/Table.tsx:752
 msgid "Delete Workflow"
 msgstr ""
 
@@ -11303,7 +11385,7 @@ msgstr ""
 msgid "Deleting old files..."
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:687
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:692
 msgid "Delivery note, not an invoice."
 msgstr ""
 
@@ -11315,11 +11397,11 @@ msgstr ""
 msgid "Demo data selected. This data will be used for invoice processing."
 msgstr "تم تحديد بيانات تجريبية. ستُستخدم هذه البيانات لمعالجة الفواتير."
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:783
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:855
 msgid "Demo PO data added. You can now try the sample invoices."
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:782
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:854
 msgid "Demo PO data is being added. Try again in a moment."
 msgstr ""
 
@@ -11401,7 +11483,7 @@ msgstr "صف الغرض من هذه المجموعة..."
 msgid "Describe the table in plain words, such as what it tracks and the columns it needs, or pick a sample prompt. You can also attach a file or connect a source. AI drafts the table, which you can edit before saving."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:619
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:624
 msgid "Describe the table you want to create..."
 msgstr ""
 
@@ -11451,7 +11533,7 @@ msgid "Describe your form"
 msgstr ""
 
 #: src/constants/pageGuides.ts:253
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:616
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:621
 msgid "Describe your table"
 msgstr ""
 
@@ -11461,7 +11543,7 @@ msgstr ""
 
 #: src/pages/agents/list/AgentsListPage.tsx:175
 #: src/pages/forms/components/SlaFormDialog.tsx:76
-#: src/pages/forms/FormsPage.tsx:291
+#: src/pages/forms/FormsPage.tsx:292
 #: src/pages/report-builder/components/steps/DetailsStep.tsx:96
 #: src/pages/requests/components/request/components/generic-overview/QuoteLineItemsTable.tsx:1332
 #: src/pages/requests/components/request/components/generic-overview/QuoteLineItemsTable.tsx:1353
@@ -11493,14 +11575,14 @@ msgstr ""
 #: src/pages/settings/components/RolesPermissions.tsx:1256
 #: src/pages/settings/components/RolesPermissions.tsx:1749
 #: src/pages/settings/components/RolesPermissions.tsx:1751
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:949
-#: src/pages/settings/components/tables/TablesSettings.tsx:301
-#: src/pages/settings/components/tables/TableWizard.tsx:505
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:958
+#: src/pages/settings/components/tables/TablesSettings.tsx:365
+#: src/pages/settings/components/tables/TableWizard.tsx:520
 #: src/pages/workflows/components/settings/common/AgentFormulaToolDialog.tsx:156
 #: src/pages/workflows/components/settings/common/AgentTextList.tsx:187
 #: src/pages/workflows/components/settings/common/AgentToolInputs.tsx:53
 #: src/pages/workflows/components/settings/document-designer/templateLibrary/PdfTemplateDialogs.tsx:40
-#: src/pages/workflows/components/Table.tsx:204
+#: src/pages/workflows/components/Table.tsx:205
 #: src/pages/workflows/components/WorkflowSettings.tsx:614
 msgid "Description"
 msgstr "الوصف"
@@ -11558,7 +11640,7 @@ msgstr ""
 #: src/pages/settings/components/Folders/retention/RetentionDocumentPreview.tsx:275
 #: src/pages/settings/components/Folders/retention/RetentionSections.tsx:667
 #: src/pages/settings/components/Folders/retention/RetentionSections.tsx:669
-#: src/pages/settings/components/tables/TableWizard.tsx:69
+#: src/pages/settings/components/tables/TableWizard.tsx:70
 #: src/pages/workflows/components/settings/common/run-panel/AgentRunTrace.tsx:99
 msgid "Details"
 msgstr "التفاصيل"
@@ -11585,7 +11667,7 @@ msgstr "الكلمات المفتاحية المكتشفة:"
 msgid "Detecting lines, boxes, tables and images"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:321
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:323
 msgid "Detecting the type of each column"
 msgstr ""
 
@@ -11659,7 +11741,7 @@ msgstr ""
 msgid "Discard this row"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:1001
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:1010
 #: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:419
 #: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:429
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:696
@@ -12051,7 +12133,7 @@ msgstr ""
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:2604
 #: src/pages/settings/components/Folders/AiFolderBuilderWorkspace.tsx:778
 #: src/pages/settings/components/mcp/McpMyKeys.tsx:189
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:1051
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:1060
 #: src/pages/staff/license/GenerateKeyModal.tsx:194
 #: src/pages/staff/license/IssuedCode.tsx:63
 #: src/pages/workflows/components/ask-ai/BuilderConfirm.tsx:39
@@ -12086,7 +12168,7 @@ msgstr ""
 msgid "Done, next"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:291
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:293
 msgid "Done."
 msgstr ""
 
@@ -12183,6 +12265,7 @@ msgid "Download Table Template"
 msgstr ""
 
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoMasterInTable.tsx:114
+#: src/pages/requests/components/request/components/newrequest/PoImportModal.tsx:154
 #: src/pages/settings/components/tables/ImportPanel.tsx:395
 #: src/pages/settings/components/tables/NestedImportStrip.tsx:147
 msgid "Download template"
@@ -12217,7 +12300,7 @@ msgstr "DPO"
 #: src/pages/agents/detail/AgentDetailPage.tsx:210
 #: src/pages/agents/list/AgentsListPage.tsx:86
 #: src/pages/agents/use/WhereUsedList.tsx:77
-#: src/pages/forms/FormsPage.tsx:685
+#: src/pages/forms/FormsPage.tsx:696
 #: src/pages/portal/components/PortalDraftLanding.tsx:158
 #: src/pages/portal/components/PortalShell.tsx:440
 #: src/pages/portal/components/PortalShell.tsx:462
@@ -12230,7 +12313,7 @@ msgstr "DPO"
 #: src/pages/settings/components/ManageUser.tsx:2609
 #: src/pages/settings/components/PortalConfiguration.tsx:500
 #: src/pages/workflows/components/header/BuilderHeader.tsx:423
-#: src/pages/workflows/components/Table.tsx:622
+#: src/pages/workflows/components/Table.tsx:631
 #: src/pages/workflows/components/WorkflowSettings.tsx:424
 msgid "Draft"
 msgstr "مسودة"
@@ -12298,7 +12381,7 @@ msgid "Drag and drop documents here, or click to browse. Ezofis AI will classify
 msgstr "اسحب المستندات وأفلتها هنا، أو انقر للاستعراض. سيقوم Ezofis AI بتصنيفها وتوجيهها تلقائياً."
 
 #: src/pages/settings/components/tables/ImportPanel.tsx:385
-#: src/pages/settings/components/tables/TableWizard.tsx:484
+#: src/pages/settings/components/tables/TableWizard.tsx:495
 msgid "Drag and drop the file here, or click to browse."
 msgstr ""
 
@@ -12386,7 +12469,7 @@ msgstr ""
 #: src/pages/folders/components/EmptyFolderUploadDropzone.tsx:118
 #: src/pages/forms/components/GenericFormImportModal.tsx:546
 #: src/pages/requests/components/request/components/newrequest/DocumentFormUpload.tsx:378
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1351
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1414
 msgid "Drop your file here, or"
 msgstr "أفلت ملفك هنا، أو"
 
@@ -12397,6 +12480,10 @@ msgstr ""
 #: src/pages/requests/components/request/components/newrequest/poFlow/steps/Step1TemplateUpload.tsx:162
 msgid "Drop your PO file here, or"
 msgstr "أفلت ملف أمر الشراء هنا، أو"
+
+#: src/pages/requests/components/request/components/newrequest/PoImportModal.tsx:187
+msgid "Drop your PO file here, or browse"
+msgstr ""
 
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoSetupFlowPage.tsx:1050
 msgid "Drop your PO master file here, or"
@@ -12537,7 +12624,7 @@ msgid "Dynamic: a shared table from Settings that people and systems keep up to 
 msgstr "ديناميكي: جدول مشترك من الإعدادات يحدّثه الأشخاص والأنظمة."
 
 #: src/pages/settings/components/tables/ImportPanel.tsx:123
-#: src/pages/settings/components/tables/TableWizard.tsx:589
+#: src/pages/settings/components/tables/TableWizard.tsx:604
 msgid "e.g. {sample}"
 msgstr ""
 
@@ -12647,7 +12734,7 @@ msgstr ""
 msgid "e.g. PDA Preparation"
 msgstr "مثل: إعداد PDA"
 
-#: src/pages/settings/components/tables/TableWizard.tsx:499
+#: src/pages/settings/components/tables/TableWizard.tsx:509
 msgid "e.g. PO master, Vendor list"
 msgstr ""
 
@@ -12656,7 +12743,7 @@ msgstr ""
 #~ msgstr ""
 
 #: src/pages/settings/components/tables/TableChatGrid.tsx:463
-#: src/pages/settings/components/tables/TableWizard.tsx:813
+#: src/pages/settings/components/tables/TableWizard.tsx:828
 msgid "e.g. PO Number"
 msgstr ""
 
@@ -12786,7 +12873,7 @@ msgstr ""
 #: src/pages/dashboard/DashboardPage.tsx:447
 #: src/pages/dashboard/DashboardPage.tsx:452
 #: src/pages/forms/FormEntriesPage.tsx:2656
-#: src/pages/forms/FormsPage.tsx:389
+#: src/pages/forms/FormsPage.tsx:390
 #: src/pages/monitoring/MonitoringAlerts.tsx:639
 #: src/pages/reports/components/RowActionsMenu.tsx:29
 #: src/pages/requests/components/request/components/generic-overview/AttachmentEditAction.tsx:218
@@ -12808,15 +12895,15 @@ msgstr ""
 #: src/pages/settings/components/PortalConfiguration.tsx:598
 #: src/pages/settings/components/RoleActionChips.tsx:9
 #: src/pages/settings/components/RolesPermissions.tsx:1866
-#: src/pages/settings/components/tables/TablesSettings.tsx:235
-#: src/pages/settings/components/tables/TableWizard.tsx:953
+#: src/pages/settings/components/tables/TablesSettings.tsx:299
+#: src/pages/settings/components/tables/TableWizard.tsx:968
 #: src/pages/workflows/components/settings/common/AgentInstructionSection.tsx:127
 #: src/pages/workflows/components/settings/common/AgentVariantRules.tsx:132
 #: src/pages/workflows/components/settings/document-designer/DocumentTemplateDesigner.tsx:1031
 #: src/pages/workflows/components/settings/manual-user/FormFieldAccessTable.tsx:159
 #: src/pages/workflows/components/settings/manual-user/StageFormAccessSection.tsx:73
 #: src/pages/workflows/components/settings/PromptAgentPromptCard.tsx:181
-#: src/pages/workflows/components/Table.tsx:262
+#: src/pages/workflows/components/Table.tsx:263
 msgid "Edit"
 msgstr "تعديل"
 
@@ -12979,8 +13066,8 @@ msgstr ""
 msgid "Edit table"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:433
-#: src/pages/settings/components/tables/TableWizard.tsx:443
+#: src/pages/settings/components/tables/TableWizard.tsx:444
+#: src/pages/settings/components/tables/TableWizard.tsx:454
 msgid "Edit Table"
 msgstr ""
 
@@ -13164,11 +13251,11 @@ msgstr ""
 #~ msgid "Embeddings"
 #~ msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:85
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:86
 msgid "Employee directory"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:86
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:87
 msgid "Employee directory with employee name, employee ID, department, manager, work email and joining date"
 msgstr ""
 
@@ -13366,9 +13453,9 @@ msgstr ""
 msgid "Enter a password for each selected user."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:407
-#: src/pages/settings/components/tables/TableWizard.tsx:208
-#: src/pages/settings/components/tables/TableWizard.tsx:497
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:410
+#: src/pages/settings/components/tables/TableWizard.tsx:218
+#: src/pages/settings/components/tables/TableWizard.tsx:514
 msgid "Enter a table name."
 msgstr ""
 
@@ -13630,9 +13717,9 @@ msgid "Entity supplying goods"
 msgstr "الجهة الموردة للسلع"
 
 #: src/pages/forms/FormEntriesPage.tsx:3902
-#: src/pages/forms/FormsPage.tsx:369
+#: src/pages/forms/FormsPage.tsx:370
 #: src/pages/settings/components/tables/TableEntries.tsx:713
-#: src/pages/settings/components/tables/TablesSettings.tsx:384
+#: src/pages/settings/components/tables/TablesSettings.tsx:448
 #: src/pages/workflows/components/settings/common/DynamicTableRows.tsx:149
 msgid "Entries"
 msgstr "الإدخالات"
@@ -13711,7 +13798,7 @@ msgstr ""
 msgid "Error Severity"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1188
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1271
 msgid "Error starting workflow"
 msgstr "خطأ في بدء سير العمل"
 
@@ -13830,8 +13917,8 @@ msgstr ""
 msgid "Every client"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:411
-#: src/pages/settings/components/tables/TableWizard.tsx:217
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:416
+#: src/pages/settings/components/tables/TableWizard.tsx:228
 msgid "Every column needs a name."
 msgstr ""
 
@@ -13851,11 +13938,11 @@ msgstr ""
 msgid "Every hour"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:614
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:619
 msgid "Every invoice line matches PO 90002. Nothing is missing, extra, or priced differently."
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:496
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:501
 msgid "Every invoice line matches the purchase order and the goods receipt. Nothing is missing, extra, or priced differently."
 msgstr ""
 
@@ -13989,7 +14076,7 @@ msgstr ""
 msgid "Excel (.xlsx) or CSV, up to 500 MB. The first row must be the column names. To import line items, turn on Unique for a column first."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:482
+#: src/pages/settings/components/tables/TableWizard.tsx:493
 msgid "Excel (.xlsx) or CSV, up to 500 MB. The first sheet is used; its first row must be the column names."
 msgstr ""
 
@@ -14043,7 +14130,7 @@ msgstr ""
 
 #: src/features/setup-guide/SetupGuide.tsx:182
 #: src/features/setup-guide/SetupGuide.tsx:183
-#: src/pages/folders/components/TreeSidebar.tsx:146
+#: src/pages/folders/components/TreeSidebar.tsx:147
 msgid "Expand"
 msgstr "توسيع"
 
@@ -14373,7 +14460,7 @@ msgstr ""
 msgid "EZOFIS Agent"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:720
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:725
 #: src/pages/workflows/components/ask-ai/AskAiBar.tsx:371
 #: src/pages/workflows/components/ask-ai/StepAiBox.tsx:101
 #: src/pages/workflows/components/ask-ai/useAssistantAnswer.ts:205
@@ -14587,7 +14674,7 @@ msgstr ""
 msgid "Failed to delete folder"
 msgstr "فشل حذف المجلد"
 
-#: src/pages/forms/FormsPage.tsx:641
+#: src/pages/forms/FormsPage.tsx:652
 msgid "Failed to delete form"
 msgstr "فشل to delete form"
 
@@ -14595,7 +14682,7 @@ msgstr "فشل to delete form"
 msgid "Failed to delete report"
 msgstr "فشل حذف التقرير"
 
-#: src/pages/workflows/components/Table.tsx:761
+#: src/pages/workflows/components/Table.tsx:770
 msgid "Failed to delete workflow"
 msgstr ""
 
@@ -14694,11 +14781,11 @@ msgstr "فشل تحميل الدور"
 msgid "Failed to load role permissions"
 msgstr "فشل تحميل أذونات الدور"
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1219
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1302
 msgid "Failed to load sample document."
 msgstr "فشل تحميل مستند العينة."
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:501
+#: src/pages/settings/components/tables/TablesSettings.tsx:574
 msgid "Failed to load tables."
 msgstr ""
 
@@ -15121,7 +15208,7 @@ msgstr "استيراد الملف وتحليله"
 msgid "File is too large. Max size is 10 GB."
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:745
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:750
 msgid "File is too large. Max size is 50MB."
 msgstr "الملف كبير جدًا. الحد الأقصى للحجم هو 50 ميجابايت."
 
@@ -15400,7 +15487,7 @@ msgstr ""
 msgid "Finding the best place for it in {tableName}"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:320
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:322
 msgid "Finding the columns"
 msgstr ""
 
@@ -15418,6 +15505,8 @@ msgstr ""
 
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/Steps.tsx:264
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/Steps.tsx:308
+#: src/pages/dashboard/workflows/document-repository/components/Steps.tsx:158
+#: src/pages/dashboard/workflows/document-repository/components/Steps.tsx:201
 msgid "Finish setup later"
 msgstr ""
 
@@ -15983,7 +16072,7 @@ msgstr "تكوين النماذج"
 msgid "Form Data"
 msgstr ""
 
-#: src/pages/forms/FormsPage.tsx:646
+#: src/pages/forms/FormsPage.tsx:657
 msgid "Form deleted successfully"
 msgstr "نموذج deleted successfully"
 
@@ -16075,10 +16164,11 @@ msgstr ""
 #: src/layouts/app/components/topbar/components/PageTitle.tsx:86
 #: src/pages/forms/components/AiFormBuilder.tsx:112
 #: src/pages/forms/components/Table.tsx:58
-#: src/pages/forms/FormsPage.tsx:112
+#: src/pages/forms/FormsPage.tsx:113
 #: src/pages/search/SearchPage.tsx:343
 #: src/pages/settings/components/mcp/useMcpLabels.ts:15
 #: src/pages/settings/components/SettingsBreadcrumbs.tsx:32
+#: src/pages/settings/components/tables/TablesSettings.tsx:559
 #: src/pages/settings/SettingsMain.tsx:464
 #: src/pages/workflows/components/settings/FormsConditionEditor.tsx:90
 msgid "Forms"
@@ -16223,8 +16313,8 @@ msgstr "تحكم كامل للمستخدم"
 msgid "Fullscreen"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:497
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:615
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:502
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:620
 msgid "Fully Matched"
 msgstr "مطابقة كاملة"
 
@@ -16417,7 +16507,7 @@ msgstr ""
 msgid "Give the rule a name."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:65
+#: src/pages/settings/components/tables/TableWizard.tsx:66
 msgid "Give the table a clear name. Form lookup fields list tables by this name."
 msgstr ""
 
@@ -16531,8 +16621,8 @@ msgid "Go to Inbox"
 msgstr "الانتقال إلى الوارد"
 
 #: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1272
-msgid "Go to PO master data"
-msgstr ""
+#~ msgid "Go to PO master data"
+#~ msgstr ""
 
 #: src/pages/upgrade/CheckoutSuccessPage.tsx:301
 msgid "Go to workspace"
@@ -16692,8 +16782,8 @@ msgstr "إجمالي قيمة العملة"
 #: src/pages/settings/components/GroupManagement.tsx:403
 #: src/pages/settings/components/GroupManagement.tsx:405
 #: src/pages/settings/components/tables/SlaStepsField.tsx:131
-#: src/pages/settings/components/tables/TableWizard.tsx:1008
-#: src/pages/settings/components/tables/TableWizard.tsx:1022
+#: src/pages/settings/components/tables/TableWizard.tsx:1023
+#: src/pages/settings/components/tables/TableWizard.tsx:1037
 msgid "Group"
 msgstr "المجموعة"
 
@@ -16813,11 +16903,11 @@ msgstr "تم التحقق من الإرشادات"
 msgid "Hand over workflow requests to backup users for specific dates and workflows."
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:519
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:524
 msgid "Handwritten"
 msgstr "مكتوب بخط اليد"
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:515
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:520
 msgid "Handwritten Invoice"
 msgstr "فاتورة مكتوبة بخط اليد"
 
@@ -17355,7 +17445,7 @@ msgstr ""
 msgid "I agree to the <0>Terms and Conditions</0> and <1>Privacy Policy</1>."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:240
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:242
 msgid "I can fill this table straight from {name}. Choose your connection and the records to use, then click “Use this data”."
 msgstr ""
 
@@ -17371,7 +17461,7 @@ msgstr ""
 msgid "I have read this notice and my organization allows these tools."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:331
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:333
 msgid "I read {rowCount} rows and set up {columnCount} columns. Check the types, then give the table a name."
 msgstr ""
 
@@ -17383,7 +17473,7 @@ msgstr ""
 msgid "I understand the {files} files will not be moved to {to}. They will be permanently deleted from {from}."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:399
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:401
 msgid "I undid the last change."
 msgstr ""
 
@@ -17523,6 +17613,10 @@ msgstr ""
 msgid "Import an Excel file with the purchase orders on the first sheet and their lines on the second, or open the table to add them by hand."
 msgstr ""
 
+#: src/pages/requests/components/request/components/newrequest/PoImportModal.tsx:234
+msgid "Import and continue"
+msgstr ""
+
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoSetupFlowPage.tsx:2077
 msgid "Import another file"
 msgstr ""
@@ -17660,6 +17754,10 @@ msgstr ""
 
 #: src/pages/settings/components/tables/ImportPanel.tsx:601
 msgid "Importing: {soFar} rows so far. You can close this; the import goes on."
+msgstr ""
+
+#: src/pages/requests/components/request/components/newrequest/PoImportModal.tsx:222
+msgid "Importing. This can take a moment."
 msgstr ""
 
 #: src/pages/requests/components/workflow-request/components/TableFieldRenderer.tsx:3536
@@ -17805,9 +17903,9 @@ msgstr ""
 #: src/pages/settings/components/ManageUser.tsx:1448
 #: src/pages/settings/components/ManageUser.tsx:2610
 #: src/pages/settings/components/RolesPermissions.tsx:1816
-#: src/pages/settings/components/tables/TablesSettings.tsx:291
-#: src/pages/settings/components/tables/TablesSettings.tsx:296
-#: src/pages/settings/components/tables/TablesSettings.tsx:447
+#: src/pages/settings/components/tables/TablesSettings.tsx:355
+#: src/pages/settings/components/tables/TablesSettings.tsx:360
+#: src/pages/settings/components/tables/TablesSettings.tsx:511
 msgid "Inactive"
 msgstr "غير نشط"
 
@@ -17938,7 +18036,7 @@ msgstr "جاري تهيئة الرفع..."
 msgid "Initiate - {childName}"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1089
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1172
 #: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:424
 #: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:460
 msgid "Initiating..."
@@ -17993,7 +18091,7 @@ msgstr ""
 msgid "Insights"
 msgstr "رؤى"
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:736
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:741
 msgid "Insights into your liabilities."
 msgstr "رؤى حول التزاماتك."
 
@@ -18037,7 +18135,7 @@ msgstr ""
 msgid "Instance / System Number"
 msgstr "المثيل / رقم النظام"
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:723
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:728
 msgid "Instant Processing"
 msgstr "معالجة فورية"
 
@@ -18087,7 +18185,7 @@ msgstr "اندماج"
 msgid "Integrations"
 msgstr "التكامل"
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:728
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:733
 msgid "INTELLIGENCE"
 msgstr "الذكاء"
 
@@ -18095,7 +18193,7 @@ msgstr "الذكاء"
 msgid "Intelligence Profile"
 msgstr "الملف الاستخباراتي"
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1232
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1315
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoSetupFlowPage.tsx:884
 msgid "Intelligent"
 msgstr "ذكي"
@@ -18134,7 +18232,7 @@ msgid "Invalid file type. Please upload a PDF or Image."
 msgstr "نوع ملف غير صالح. يرجى رفع PDF أو صورة."
 
 #: src/pages/folders/components/Upload/Upload.tsx:3242
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:748
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:753
 msgid "Invalid file type. Please upload a supported document."
 msgstr "نوع الملف غير صالح. يرجى تحميل وثيقة معتمدة."
 
@@ -18188,7 +18286,7 @@ msgstr "مدعو"
 msgid "Invoice"
 msgstr "الفاتورة"
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:177
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:182
 msgid "INVOICE"
 msgstr "فاتورة"
 
@@ -18226,7 +18324,7 @@ msgstr "ستُقرأ رسائل الفواتير من هذا البريد الو
 msgid "Invoice Error"
 msgstr "خطأ في الفاتورة"
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:580
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:585
 msgid "Invoice exceeds PO value."
 msgstr "تتجاوز الفاتورة قيمة أمر الشراء."
 
@@ -18307,7 +18405,7 @@ msgstr ""
 msgid "Invoice Value"
 msgstr "قيمة الفاتورة"
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:547
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:552
 msgid "Invoice value reduced."
 msgstr "تم تقليل قيمة الفاتورة."
 
@@ -18331,8 +18429,16 @@ msgstr ""
 msgid "Invoices are automatically matched with purchase orders and goods receipt notes for accuracy."
 msgstr "تُطابق الفواتير تلقائياً مع أوامر الشراء وإشعارات استلام البضائع لضمان الدقة."
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1257
+#: src/pages/requests/components/request/components/newrequest/PoSourceNotice.tsx:56
 msgid "Invoices are checked against your purchase orders. Import your PO master file or add entries, then upload the invoice again."
+msgstr ""
+
+#: src/pages/requests/components/request/components/newrequest/PoSourceNotice.tsx:53
+msgid "Invoices are matched to purchase orders. Ask your admin to link a PO table or QuickBooks."
+msgstr ""
+
+#: src/pages/requests/components/request/components/newrequest/PoSourceNotice.tsx:52
+msgid "Invoices are matched to purchase orders. Set up a PO table from your file, or connect QuickBooks."
 msgstr ""
 
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-three/components/OnPremSharePanel.tsx:364
@@ -19146,7 +19252,7 @@ msgstr ""
 msgid "Last sync failed: {lastSyncError}"
 msgstr ""
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:326
+#: src/pages/settings/components/tables/TablesSettings.tsx:390
 msgid "Last Synced"
 msgstr ""
 
@@ -19565,7 +19671,7 @@ msgstr ""
 msgid "Line spacing"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:574
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:579
 msgid "Line Variance"
 msgstr "تباين السطر"
 
@@ -19590,6 +19696,14 @@ msgstr ""
 msgid "Link"
 msgstr "رابط"
 
+#: src/pages/requests/components/request/components/newrequest/PoSourceNotice.tsx:46
+msgid "Link a PO table or QuickBooks first"
+msgstr ""
+
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1451
+msgid "Link a PO table or QuickBooks to try the sample invoices."
+msgstr ""
+
 #: src/features/sandbox/SandboxOverlays.tsx:332
 #: src/features/sandbox/SandboxOverlays.tsx:424
 msgid "Link App and Sandbox"
@@ -19603,7 +19717,7 @@ msgstr "تم نسخ الرابط"
 msgid "Link fields to values"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:729
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:734
 msgid "Link invoices to POs with precision."
 msgstr "اربط الفواتير بأوامر الشراء بدقة."
 
@@ -20256,7 +20370,7 @@ msgstr ""
 #~ msgid "Make this a key column, so a row is never added twice"
 #~ msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:874
+#: src/pages/settings/components/tables/TableWizard.tsx:889
 msgid "Make this column unique, so a row is never added twice"
 msgstr ""
 
@@ -20324,7 +20438,7 @@ msgstr ""
 #~ msgid "Managed by EZOFIS. This agent is provided and updated by EZOFIS for every customer. Change how it works for this workflow here: a note for this step, master forms, check severity and outcome routes."
 #~ msgstr ""
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:521
+#: src/pages/settings/components/tables/TablesSettings.tsx:594
 msgid "Managed by me"
 msgstr ""
 
@@ -20385,7 +20499,7 @@ msgid "Map and import"
 msgstr ""
 
 #: src/pages/settings/components/tables/ImportPanel.tsx:248
-#: src/pages/settings/components/tables/TableWizard.tsx:219
+#: src/pages/settings/components/tables/TableWizard.tsx:230
 msgid "Map at least one column to a source field."
 msgstr ""
 
@@ -20401,7 +20515,7 @@ msgstr "ربط الأعمدة"
 msgid "Map columns to preview data"
 msgstr "اربط الأعمدة لمعاينة البيانات"
 
-#: src/pages/settings/components/tables/TableWizard.tsx:697
+#: src/pages/settings/components/tables/TableWizard.tsx:712
 msgid "Map each column to a source field. Drag to reorder."
 msgstr ""
 
@@ -20878,7 +20992,7 @@ msgstr "ستظهر القوائم هنا بمجرد توفر عناصر التن
 #: src/pages/agents/try/TryItTab.tsx:410
 #: src/pages/folders/components/SignRequestAssignForm.tsx:444
 #: src/pages/report-builder/components/steps/ScheduleStep.tsx:172
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:891
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:896
 #: src/pages/workflows/components/nodes/useStepKindLabels.ts:16
 #: src/pages/workflows/components/settings/common/AgentCheckForm.tsx:89
 #: src/pages/workflows/components/settings/common/run-panel/AgentRunPanel.tsx:119
@@ -21082,30 +21196,30 @@ msgid "Modified"
 msgstr "تم التعديل"
 
 #: src/pages/forms/FormEntriesPage.tsx:2621
-#: src/pages/forms/FormsPage.tsx:323
+#: src/pages/forms/FormsPage.tsx:324
 #: src/pages/reports/components/ReportsListView.tsx:188
 #: src/pages/settings/components/tables/TableEntries.tsx:409
 #: src/pages/settings/components/tables/TableEntriesGrid.tsx:772
-#: src/pages/settings/components/tables/TablesSettings.tsx:338
-#: src/pages/workflows/components/Table.tsx:230
+#: src/pages/settings/components/tables/TablesSettings.tsx:402
+#: src/pages/workflows/components/Table.tsx:231
 msgid "Modified At"
 msgstr "تم التعديل في"
 
 #: src/pages/forms/FormEntriesPage.tsx:2615
-#: src/pages/forms/FormsPage.tsx:316
-#: src/pages/forms/FormsPage.tsx:697
+#: src/pages/forms/FormsPage.tsx:317
+#: src/pages/forms/FormsPage.tsx:708
 #: src/pages/reports/components/ReportsListView.tsx:194
 #: src/pages/settings/components/pdf-templates/PdfTemplatesSettings.tsx:295
 #: src/pages/settings/components/tables/TableEntries.tsx:416
 #: src/pages/settings/components/tables/TableEntriesGrid.tsx:777
-#: src/pages/settings/components/tables/TablesSettings.tsx:346
-#: src/pages/workflows/components/Table.tsx:223
-#: src/pages/workflows/components/Table.tsx:634
+#: src/pages/settings/components/tables/TablesSettings.tsx:410
+#: src/pages/workflows/components/Table.tsx:224
+#: src/pages/workflows/components/Table.tsx:643
 msgid "Modified By"
 msgstr "تم التعديل بواسطة"
 
-#: src/pages/forms/FormsPage.tsx:708
-#: src/pages/workflows/components/Table.tsx:645
+#: src/pages/forms/FormsPage.tsx:719
+#: src/pages/workflows/components/Table.tsx:654
 msgid "Modified Date"
 msgstr "Modified التاريخ"
 
@@ -21212,7 +21326,7 @@ msgstr ""
 msgid "More than one form"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:562
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:567
 msgid "More than one line price differs from the purchase order. Compare each line before you approve."
 msgstr ""
 
@@ -21398,7 +21512,7 @@ msgstr ""
 msgid "Multiple conditions set on field ({0})."
 msgstr "تم تعيين شروط متعددة في الحقل ({0})."
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:558
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:563
 msgid "Multiple pricing differences."
 msgstr "فروقات متعددة في الأسعار."
 
@@ -21478,8 +21592,8 @@ msgstr "غير متوفر (لا توجد قيمة مطلوبة)"
 #: src/pages/folders/components/FolderTable.tsx:481
 #: src/pages/folders/components/FolderTable.tsx:1364
 #: src/pages/forms/FormEntriesPage.tsx:3827
-#: src/pages/forms/FormsPage.tsx:218
-#: src/pages/forms/FormsPage.tsx:675
+#: src/pages/forms/FormsPage.tsx:219
+#: src/pages/forms/FormsPage.tsx:686
 #: src/pages/monitoring/MonitoringAlerts.tsx:328
 #: src/pages/oauth/ConnectedApps.tsx:59
 #: src/pages/reports/components/ReportsListView.tsx:153
@@ -21497,7 +21611,7 @@ msgstr "غير متوفر (لا توجد قيمة مطلوبة)"
 #: src/pages/settings/components/PortalConfiguration.tsx:489
 #: src/pages/settings/components/PortalConfiguration.tsx:737
 #: src/pages/settings/components/RolesPermissions.tsx:1934
-#: src/pages/settings/components/tables/TablesSettings.tsx:254
+#: src/pages/settings/components/tables/TablesSettings.tsx:318
 #: src/pages/staff/license/LicenseCenterSection.tsx:139
 #: src/pages/workflows/components/settings/common/AgentCheckForm.tsx:77
 #: src/pages/workflows/components/settings/common/AgentFormulaToolDialog.tsx:138
@@ -21508,13 +21622,13 @@ msgstr "غير متوفر (لا توجد قيمة مطلوبة)"
 #: src/pages/workflows/components/settings/common/AgentVariantRuleForm.tsx:149
 #: src/pages/workflows/components/settings/common/run-panel/AgentSaveTestCase.tsx:102
 #: src/pages/workflows/components/settings/document-designer/DesignerProperties.tsx:319
-#: src/pages/workflows/components/Table.tsx:168
-#: src/pages/workflows/components/Table.tsx:612
+#: src/pages/workflows/components/Table.tsx:169
+#: src/pages/workflows/components/Table.tsx:621
 msgid "Name"
 msgstr "الاسم"
 
 #: src/pages/settings/components/Folders/DmsSettings.tsx:402
-#: src/pages/settings/components/tables/TableWizard.tsx:63
+#: src/pages/settings/components/tables/TableWizard.tsx:64
 msgid "Name & description"
 msgstr "الاسم والوصف"
 
@@ -21555,7 +21669,7 @@ msgstr ""
 msgid "Name the agent and say in a sentence what it should do, then choose how it works and what it reads. You can test and change everything before anyone uses it. Nothing goes live until it passes its evaluation."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:83
+#: src/pages/settings/components/tables/TableWizard.tsx:84
 msgid "Name the columns the way your team uses them and set their type. For a connection or a file, every field is listed and ticked: untick the ones you don't need."
 msgstr ""
 
@@ -21619,7 +21733,8 @@ msgstr ""
 msgid "Name your retention policy"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:66
+#: src/pages/requests/components/request/components/newrequest/PoImportModal.tsx:132
+#: src/pages/settings/components/tables/TableWizard.tsx:67
 msgid "Name your table"
 msgstr ""
 
@@ -21850,9 +21965,9 @@ msgstr ""
 msgid "New Field"
 msgstr ""
 
-#: src/pages/forms/FormsPage.tsx:720
-#: src/pages/forms/FormsPage.tsx:732
-#: src/pages/forms/FormsPage.tsx:736
+#: src/pages/forms/FormsPage.tsx:731
+#: src/pages/forms/FormsPage.tsx:743
+#: src/pages/forms/FormsPage.tsx:747
 msgid "New Form"
 msgstr "جديد نموذج"
 
@@ -21860,8 +21975,8 @@ msgstr "جديد نموذج"
 msgid "New image area"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:648
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:659
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:653
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:664
 msgid "New Invoice"
 msgstr ""
 
@@ -21914,8 +22029,8 @@ msgstr "تقرير جديد"
 msgid "New request"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:966
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1088
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1049
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1171
 #: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:422
 #: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:423
 msgid "New Request"
@@ -21968,8 +22083,8 @@ msgstr ""
 msgid "New Submission Only"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:643
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:654
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:648
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:659
 msgid "New supplier invoice."
 msgstr ""
 
@@ -21981,12 +22096,12 @@ msgstr "علامة تبويب جديدة"
 msgid "New table"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:509
 #: src/pages/settings/components/tables/TableChatBuilder.tsx:514
-#: src/pages/settings/components/tables/TablesSettings.tsx:561
-#: src/pages/settings/components/tables/TablesSettings.tsx:565
-#: src/pages/settings/components/tables/TableWizard.tsx:433
-#: src/pages/settings/components/tables/TableWizard.tsx:443
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:519
+#: src/pages/settings/components/tables/TablesSettings.tsx:634
+#: src/pages/settings/components/tables/TablesSettings.tsx:638
+#: src/pages/settings/components/tables/TableWizard.tsx:444
+#: src/pages/settings/components/tables/TableWizard.tsx:454
 msgid "New Table"
 msgstr ""
 
@@ -22018,9 +22133,9 @@ msgstr ""
 msgid "New webhook key"
 msgstr ""
 
-#: src/pages/workflows/components/Table.tsx:658
-#: src/pages/workflows/components/Table.tsx:670
-#: src/pages/workflows/components/Table.tsx:674
+#: src/pages/workflows/components/Table.tsx:667
+#: src/pages/workflows/components/Table.tsx:679
+#: src/pages/workflows/components/Table.tsx:683
 msgid "New Workflow"
 msgstr "جديد سير العمل"
 
@@ -22643,7 +22758,7 @@ msgstr "لم تتم إضافة أي عوامل تصفية. سيتضمن هذا �
 msgid "No folder security policies found. Click 'Add Policy' to configure access rules."
 msgstr "لم يتم العثور على سياسات أمان المجلد. انقر فوق \"إضافة سياسة\" لتكوين قواعد الوصول."
 
-#: src/pages/folders/components/TreeSidebar.tsx:75
+#: src/pages/folders/components/TreeSidebar.tsx:76
 msgid "No folders found"
 msgstr ""
 
@@ -23265,11 +23380,11 @@ msgstr "لا توجد بيانات جدول متاحة."
 msgid "No table rows added yet."
 msgstr ""
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:615
+#: src/pages/settings/components/tables/TablesSettings.tsx:688
 msgid "No tables are shared with you yet."
 msgstr ""
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:597
+#: src/pages/settings/components/tables/TablesSettings.tsx:670
 msgid "No tables yet"
 msgstr ""
 
@@ -23368,7 +23483,7 @@ msgid "No users yet"
 msgstr "لا يوجد مستخدمين حتى الآن"
 
 #: src/pages/folders/components/Upload/Upload.tsx:3243
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:749
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:754
 msgid "No valid files selected."
 msgstr "لم يتم تحديد ملفات صالحة."
 
@@ -23447,8 +23562,8 @@ msgstr ""
 msgid "Nobody will get this task yet."
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:692
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:703
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:697
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:708
 msgid "Non-Invoice"
 msgstr ""
 
@@ -23618,7 +23733,7 @@ msgstr ""
 
 #: src/pages/requests/components/request/components/newrequest/poFlow/steps/Step3PreviewConfirm.tsx:95
 #: src/pages/settings/components/tables/TableInnerColumns.tsx:128
-#: src/pages/settings/components/tables/TableWizard.tsx:823
+#: src/pages/settings/components/tables/TableWizard.tsx:838
 msgid "Not mapped"
 msgstr "غير مرتبط"
 
@@ -24296,7 +24411,7 @@ msgstr ""
 msgid "Only {similarityPercent}% of the content matches."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:1071
+#: src/pages/settings/components/tables/TableWizard.tsx:1086
 msgid "Only Admins and you can use this table. Add users or groups to share it."
 msgstr ""
 
@@ -24418,7 +24533,7 @@ msgstr ""
 msgid "Only when (optional)"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:985
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:994
 msgid "Only you and admins"
 msgstr ""
 
@@ -24883,7 +24998,7 @@ msgid "Or paste the cases"
 msgstr ""
 
 #: src/pages/forms/components/AiFormBuilder.tsx:205
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:686
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:691
 #: src/pages/workflows/components/AiWorkflowBuilder.tsx:215
 msgid "Or prefer to build from scratch?"
 msgstr "أو تفضل البناء من الصفر؟"
@@ -25041,7 +25156,7 @@ msgstr ""
 msgid "Outstanding payables by supplier"
 msgstr "الذمم الدائنة المستحقة حسب المورد"
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:585
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:590
 msgid "Overcharged"
 msgstr "مبالغ فيه"
 
@@ -25108,7 +25223,7 @@ msgstr ""
 msgid "p. {page}"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:698
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:703
 msgid "Packing list, not an invoice."
 msgstr ""
 
@@ -25340,7 +25455,7 @@ msgstr ""
 msgid "Paste the request's address or id"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:222
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:224
 #: src/pages/workflows/components/settings/common/AgentDataPasteDialog.tsx:41
 msgid "Pasted cells"
 msgstr ""
@@ -25377,7 +25492,7 @@ msgstr ""
 msgid "Payables (Invoices & Disbursements)"
 msgstr "الحسابات الدائنة (الفواتير والمدفوعات)"
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:737
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:742
 msgid "Payables Overview"
 msgstr "نظرة عامة على الدائنين"
 
@@ -25535,7 +25650,7 @@ msgstr "قيد الانتظار"
 msgid "Pending classification"
 msgstr "في انتظار التصنيف"
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:525
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:530
 msgid "Pending delivery items."
 msgstr "بنود التسليم المعلقة."
 
@@ -25614,8 +25729,8 @@ msgstr ""
 msgid "Percent discount"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:481
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:599
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:486
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:604
 msgid "Perfect PO validation."
 msgstr "تحقق مثالي من أمر الشراء."
 
@@ -26538,7 +26653,7 @@ msgstr "يرجى الانتظار لحظة"
 msgid "Please wait while we extract data..."
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1337
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1400
 msgid "Please wait while we process your document"
 msgstr "يرجى الانتظار أثناء معالجة مستندك"
 
@@ -26579,6 +26694,7 @@ msgid "PO Date"
 msgstr ""
 
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoMasterInTable.tsx:71
+#: src/pages/requests/components/request/components/newrequest/PoImportModal.tsx:195
 msgid "PO file"
 msgstr ""
 
@@ -26616,7 +26732,7 @@ msgstr "بنود أمر الشراء"
 msgid "PO Line Items & Backorder Reconciliation"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:77
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:78
 msgid "PO master"
 msgstr ""
 
@@ -26629,7 +26745,7 @@ msgstr "بو ماستر"
 msgid "PO Master Data"
 msgstr "بيانات PO الرئيسية"
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1252
+#: src/pages/requests/components/request/components/newrequest/PoSourceNotice.tsx:47
 msgid "PO master data needs to be set up first"
 msgstr ""
 
@@ -26654,7 +26770,7 @@ msgstr ""
 msgid "PO Master Update"
 msgstr "تحديث PO الرئيسي"
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:78
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:79
 msgid "PO master with PO number, vendor, order date, total amount and status"
 msgstr ""
 
@@ -26666,13 +26782,13 @@ msgstr "مطابقة أمر الشراء"
 msgid "PO Matching Analysis"
 msgstr "تحليل مطابقة أمر الشراء"
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:670
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:681
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:675
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:686
 msgid "PO Not Found"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:665
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:676
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:670
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:681
 msgid "PO not in PO master."
 msgstr ""
 
@@ -26708,10 +26824,10 @@ msgstr "قيمة أمر الشراء"
 msgid "PO VALUE"
 msgstr "قيمة أمر الشراء"
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:486
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:604
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:626
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:637
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:491
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:609
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:631
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:642
 msgid "PO Verified"
 msgstr "تم التحقق من PO"
 
@@ -26935,6 +27051,7 @@ msgid "Prefix"
 msgstr ""
 
 #: src/pages/requests/components/request/components/newrequest/poFlow/components/FlowProgress.tsx:14
+#: src/pages/requests/components/request/components/newrequest/PoImportModal.tsx:145
 msgid "Prepare your file"
 msgstr "جهّز ملفك"
 
@@ -27109,7 +27226,7 @@ msgstr ""
 msgid "Price table"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:563
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:568
 msgid "Price Variance"
 msgstr "تباين السعر"
 
@@ -27216,7 +27333,7 @@ msgid "Processing"
 msgstr "قيد المعالجة"
 
 #. placeholder {0}: uploadProgressText.fileName
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1336
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1399
 msgid "Processing \"{0}\""
 msgstr "جاري معالجة «{0}»"
 
@@ -27402,11 +27519,11 @@ msgstr ""
 
 #: src/components/common/ReportStatusBadge.tsx:21
 #: src/pages/agents/use/WhereUsedList.tsx:77
-#: src/pages/forms/FormsPage.tsx:684
+#: src/pages/forms/FormsPage.tsx:695
 #: src/pages/reports/components/ReportsListView.tsx:331
 #: src/pages/settings/components/license/LicenseRecentResources.tsx:456
 #: src/pages/workflows/components/header/BuilderHeader.tsx:423
-#: src/pages/workflows/components/Table.tsx:621
+#: src/pages/workflows/components/Table.tsx:630
 #: src/pages/workflows/components/WorkflowSettings.tsx:425
 msgid "Published"
 msgstr "منشور"
@@ -27576,7 +27693,7 @@ msgstr "كمية"
 msgid "Quantity (Inv / PO)"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:569
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:574
 msgid "Quantity line discrepancy."
 msgstr "تناقض في سطر الكمية."
 
@@ -27631,7 +27748,7 @@ msgstr "تلميح سريع"
 msgid "Quick ideas:"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1384
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1447
 msgid "Quick Try"
 msgstr "تجربة سريعة"
 
@@ -27925,7 +28042,7 @@ msgstr ""
 msgid "Readable"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:319
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:321
 msgid "Reading {shownName}"
 msgstr ""
 
@@ -27937,8 +28054,8 @@ msgstr ""
 msgid "Reading document content..."
 msgstr "جارٍ قراءة محتوى المستند..."
 
-#: src/pages/settings/components/tables/TableWizard.tsx:210
-#: src/pages/settings/components/tables/TableWizard.tsx:726
+#: src/pages/settings/components/tables/TableWizard.tsx:221
+#: src/pages/settings/components/tables/TableWizard.tsx:741
 msgid "Reading fields from the source…"
 msgstr ""
 
@@ -28074,7 +28191,7 @@ msgstr ""
 #~ msgid "Ready-made agents from EZOFIS with rules and test cases. Recommended."
 #~ msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:693
+#: src/pages/settings/components/tables/TableWizard.tsx:708
 msgid "Ready-made for time limit rules, so they can't be changed. Add the rules as entries after you create the table."
 msgstr ""
 
@@ -28312,7 +28429,7 @@ msgstr "رقم المستند المرجعي"
 #: src/pages/folders/components/FolderFilterBar.tsx:768
 #: src/pages/folders/components/SignRequestAssignForm.tsx:473
 #: src/pages/forms/FormEntriesPage.tsx:3804
-#: src/pages/forms/FormsPage.tsx:667
+#: src/pages/forms/FormsPage.tsx:678
 #: src/pages/monitoring/MonitoringPage.tsx:251
 #: src/pages/portal/components/PortalHome.tsx:684
 #: src/pages/portal/components/PortalHome.tsx:723
@@ -28337,13 +28454,13 @@ msgstr "رقم المستند المرجعي"
 #: src/pages/settings/components/PortalConfiguration.tsx:725
 #: src/pages/settings/components/RolesPermissions.tsx:1922
 #: src/pages/settings/components/tables/TableEntries.tsx:625
-#: src/pages/settings/components/tables/TablesSettings.tsx:549
+#: src/pages/settings/components/tables/TablesSettings.tsx:622
 #: src/pages/settings/components/tables/TableTools.tsx:37
 #: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:182
 #: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:184
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:399
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:401
-#: src/pages/workflows/components/Table.tsx:604
+#: src/pages/workflows/components/Table.tsx:613
 msgid "Refresh"
 msgstr "تحديث"
 
@@ -28515,7 +28632,7 @@ msgid "Reload"
 msgstr ""
 
 #: src/pages/agents/detail/editor-tabs/FieldsTable.tsx:278
-#: src/pages/settings/components/tables/TableWizard.tsx:706
+#: src/pages/settings/components/tables/TableWizard.tsx:721
 msgid "Reload fields"
 msgstr ""
 
@@ -28617,7 +28734,7 @@ msgid "Remove {title}"
 msgstr ""
 
 #: src/components/common/share/SharePeopleList.tsx:361
-#: src/pages/settings/components/tables/TableWizard.tsx:1113
+#: src/pages/settings/components/tables/TableWizard.tsx:1128
 msgid "Remove access"
 msgstr ""
 
@@ -28638,8 +28755,8 @@ msgstr ""
 #: src/pages/settings/components/tables/TableEntriesGrid.tsx:742
 #: src/pages/settings/components/tables/TableEntriesGrid.tsx:747
 #: src/pages/settings/components/tables/TableInnerColumns.tsx:163
-#: src/pages/settings/components/tables/TableWizard.tsx:790
-#: src/pages/settings/components/tables/TableWizard.tsx:898
+#: src/pages/settings/components/tables/TableWizard.tsx:805
+#: src/pages/settings/components/tables/TableWizard.tsx:913
 #: src/pages/workflows/components/settings/common/AgentDataGrid.tsx:225
 #: src/pages/workflows/components/settings/common/AgentMappingGrid.tsx:208
 #: src/pages/workflows/components/settings/common/AgentMappingTable.tsx:265
@@ -28782,7 +28899,7 @@ msgid "Remove workflow"
 msgstr ""
 
 #: src/pages/folders/compare/compareLabels.ts:10
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:777
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:782
 #: src/pages/workflows/components/settings/common/AgentVersionsPanel.tsx:188
 msgid "Removed"
 msgstr ""
@@ -29221,7 +29338,7 @@ msgstr ""
 #: src/pages/settings/components/tables/SlaStepsField.tsx:186
 #: src/pages/settings/components/tables/SlaStepsField.tsx:228
 #: src/pages/settings/components/tables/SlaStepsField.tsx:244
-#: src/pages/settings/components/tables/TableWizard.tsx:816
+#: src/pages/settings/components/tables/TableWizard.tsx:831
 #: src/pages/workflows/components/settings/common/AgentFormulaToolDialog.tsx:171
 #: src/pages/workflows/components/settings/common/AgentHttpToolDialog.tsx:380
 #: src/pages/workflows/components/settings/common/AgentToolInputs.tsx:65
@@ -29379,7 +29496,8 @@ msgstr ""
 #: src/pages/settings/components/Folders/DmsSettings.tsx:4726
 #: src/pages/settings/components/Folders/retention/RetentionDocumentPreview.tsx:106
 #: src/pages/settings/components/Folders/retention/RetentionSections.tsx:738
-#: src/pages/settings/components/tables/TablesSettings.tsx:228
+#: src/pages/settings/components/tables/RestoreRenameModal.tsx:58
+#: src/pages/settings/components/tables/TablesSettings.tsx:285
 msgid "Restore"
 msgstr "يعيد"
 
@@ -30009,7 +30127,7 @@ msgstr "صفوف"
 
 #: src/pages/reports/components/OverviewTab.tsx:875
 #: src/pages/reports/components/OverviewTab.tsx:1280
-#: src/pages/settings/components/tables/TablesSettings.tsx:319
+#: src/pages/settings/components/tables/TablesSettings.tsx:383
 msgid "Rows"
 msgstr "صفوف"
 
@@ -30471,7 +30589,7 @@ msgstr ""
 #~ msgid "Sample files"
 #~ msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1388
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1453
 msgid "Sample invoices match the demo PO data. Add it above to try them."
 msgstr ""
 
@@ -30641,7 +30759,7 @@ msgstr "حفظ العلامة التجارية"
 #: src/pages/forms/FormEntriesPage.tsx:3658
 #: src/pages/settings/components/delegation/DelegationWizard.tsx:379
 #: src/pages/settings/components/plan-billing/PaidBillingDetails.tsx:330
-#: src/pages/settings/components/tables/TableWizard.tsx:438
+#: src/pages/settings/components/tables/TableWizard.tsx:449
 #: src/pages/staff/ai-gateway/SettingsTab.tsx:201
 msgid "Save changes"
 msgstr ""
@@ -31047,7 +31165,7 @@ msgstr "مسح رمز الاستجابة السريعة لتحديد"
 msgid "Scanned documents are not read yet. A scanned file is reported as needing OCR and the request goes to review."
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:514
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:519
 msgid "Scanned handwritten bill."
 msgstr "فاتورة ممسوحة مكتوبة بخط اليد."
 
@@ -31296,7 +31414,7 @@ msgstr "البحث في حقول المجلد..."
 msgid "Search folder..."
 msgstr "مجلد البحث..."
 
-#: src/pages/folders/components/TreeSidebar.tsx:46
+#: src/pages/folders/components/TreeSidebar.tsx:47
 msgid "Search folders"
 msgstr ""
 
@@ -31310,7 +31428,7 @@ msgstr "البحث في المجلدات..."
 msgid "Search for people to share with"
 msgstr "ابحث عن الأشخاص للمشاركة معهم"
 
-#: src/pages/forms/FormsPage.tsx:658
+#: src/pages/forms/FormsPage.tsx:669
 msgid "Search forms..."
 msgstr "بحث forms..."
 
@@ -31357,12 +31475,12 @@ msgstr ""
 
 #: src/pages/agents/list/AgentsListPage.tsx:448
 #: src/pages/forms/FormEntriesPage.tsx:3830
-#: src/pages/forms/FormsPage.tsx:678
+#: src/pages/forms/FormsPage.tsx:689
 #: src/pages/settings/components/GroupManagement.tsx:632
 #: src/pages/settings/components/ManageUser.tsx:1600
 #: src/pages/settings/components/PortalConfiguration.tsx:744
 #: src/pages/settings/components/RolesPermissions.tsx:1941
-#: src/pages/workflows/components/Table.tsx:615
+#: src/pages/workflows/components/Table.tsx:624
 msgid "Search name..."
 msgstr "البحث بالاسم..."
 
@@ -31442,7 +31560,7 @@ msgstr "بحث supplier..."
 msgid "Search suppliers..."
 msgstr "بحث suppliers..."
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:509
+#: src/pages/settings/components/tables/TablesSettings.tsx:582
 msgid "Search tables..."
 msgstr ""
 
@@ -31476,7 +31594,7 @@ msgstr "نوع البحث"
 msgid "Search users"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:1048
+#: src/pages/settings/components/tables/TableWizard.tsx:1063
 msgid "Search users and groups…"
 msgstr ""
 
@@ -31492,7 +31610,7 @@ msgstr ""
 msgid "Search workflows"
 msgstr ""
 
-#: src/pages/workflows/components/Table.tsx:595
+#: src/pages/workflows/components/Table.tsx:604
 msgid "Search workflows..."
 msgstr "بحث workflows..."
 
@@ -31793,7 +31911,7 @@ msgstr "حدد تكاملاً"
 msgid "Select at least one field to redact, or turn PII redaction off."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:214
+#: src/pages/settings/components/tables/TableWizard.tsx:225
 msgid "Select at least one field."
 msgstr ""
 
@@ -32159,8 +32277,8 @@ msgstr "التصنيف الدلالي"
 #: src/pages/portal/components/PortalWizardChat.tsx:298
 #: src/pages/requests/components/workflow-request/chat/ConversationalFill.tsx:227
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:2220
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:550
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:649
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:555
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:654
 #: src/pages/workflows/components/AiWorkflowBuilder.tsx:180
 #: src/pages/workflows/components/ask-ai/AskAiBar.tsx:431
 #: src/pages/workflows/components/ask-ai/AskAiBar.tsx:436
@@ -32594,6 +32712,10 @@ msgstr "قم بإعداد المجلدات بحقول مخصصة وتخزين و
 msgid "Set up now"
 msgstr ""
 
+#: src/pages/requests/components/request/components/newrequest/PoSourceNotice.tsx:66
+msgid "Set up PO table"
+msgstr ""
+
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/WelcomeMessage.tsx:21
 msgid "Set Up Your AP Automation"
 msgstr "قم بإعداد أتمتة AP الخاصة بك"
@@ -32647,7 +32769,7 @@ msgstr "جاري الإعداد..."
 #: src/pages/settings/components/SettingsPageHeader.tsx:51
 #: src/pages/settings/components/SettingsSetupHeader.tsx:41
 #: src/pages/settings/components/SettingsWizardLayout.tsx:218
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:518
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:523
 #: src/pages/settings/components/tables/TableEntries.tsx:474
 #: src/pages/settings/hooks/useSettingsOriginBreadcrumbs.ts:25
 #: src/pages/settings/SettingsMain.tsx:667
@@ -32784,7 +32906,7 @@ msgstr "تم إلغاء المشاركة"
 #~ msgid "Share the portal link"
 #~ msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:93
+#: src/pages/settings/components/tables/TableWizard.tsx:94
 msgid "Share the table"
 msgstr ""
 
@@ -32826,12 +32948,12 @@ msgstr ""
 msgid "Shared successfully"
 msgstr "تمت المشاركة بنجاح"
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:985
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:994
 msgid "Shared with {shareCount}"
 msgstr ""
 
 #: src/pages/reports/components/ReportsListView.tsx:335
-#: src/pages/settings/components/tables/TablesSettings.tsx:522
+#: src/pages/settings/components/tables/TablesSettings.tsx:595
 msgid "Shared with me"
 msgstr "تمت مشاركتها معي"
 
@@ -32849,7 +32971,7 @@ msgstr ""
 
 #: src/pages/report-builder/components/steps/DetailsStep.tsx:110
 #: src/pages/reports/components/ReportsListView.tsx:381
-#: src/pages/settings/components/tables/TablesSettings.tsx:519
+#: src/pages/settings/components/tables/TablesSettings.tsx:592
 msgid "Sharing"
 msgstr "المشاركة"
 
@@ -33703,7 +33825,7 @@ msgstr ""
 
 #: src/pages/settings/components/tables/tableHelpers.tsx:67
 #: src/pages/workflows/components/nodes/CustomNode.tsx:218
-#: src/pages/workflows/components/Table.tsx:134
+#: src/pages/workflows/components/Table.tsx:135
 #: src/pages/workflows/components/WorkflowSlaReportModal.tsx:178
 #: src/pages/workflows/components/WorkflowSlaReportModal.tsx:459
 #: src/pages/workflows/components/WorkflowSlaReportModal.tsx:525
@@ -33744,7 +33866,7 @@ msgstr ""
 msgid "Slowest 5% of runs (seconds)"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:730
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:735
 msgid "Smart PO Matching"
 msgstr "مطابقة PO ذكية"
 
@@ -33796,7 +33918,7 @@ msgstr "حذف ناعم"
 msgid "Software Licences"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:529
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:534
 msgid "Some billed items have not been delivered yet. The invoice quantity is waiting on a later shipment."
 msgstr ""
 
@@ -33908,7 +34030,7 @@ msgid "Something went wrong. Nothing was changed in your App. Try again."
 msgstr ""
 
 #: src/pages/forms/components/AiFormBuilder.tsx:104
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:209
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:211
 #: src/pages/workflows/components/AiWorkflowBuilder.tsx:100
 msgid "Something went wrong. Please try again."
 msgstr "حدث خطأ ما. يرجى المحاولة مرة أخرى."
@@ -33929,8 +34051,8 @@ msgstr "ترتيب الفرز *"
 #: src/pages/reports/components/ReportsListView.tsx:172
 #: src/pages/reports/components/ReportsListView.tsx:223
 #: src/pages/reports/components/ReportsListView.tsx:386
-#: src/pages/settings/components/tables/TablesSettings.tsx:527
-#: src/pages/settings/components/tables/TableWizard.tsx:78
+#: src/pages/settings/components/tables/TablesSettings.tsx:600
+#: src/pages/settings/components/tables/TableWizard.tsx:79
 #: src/pages/workflows/components/settings/common/AgentInputsMappingSection.tsx:119
 msgid "Source"
 msgstr "المصدر"
@@ -33940,7 +34062,7 @@ msgid "Source agent"
 msgstr ""
 
 #: src/pages/settings/components/tables/ImportPanel.tsx:508
-#: src/pages/settings/components/tables/TableWizard.tsx:745
+#: src/pages/settings/components/tables/TableWizard.tsx:760
 msgid "Source field"
 msgstr ""
 
@@ -33962,7 +34084,7 @@ msgstr ""
 
 #: src/pages/reports/components/ReportsListView.tsx:180
 #: src/pages/reports/components/ReportsListView.tsx:231
-#: src/pages/settings/components/tables/TablesSettings.tsx:311
+#: src/pages/settings/components/tables/TablesSettings.tsx:375
 msgid "Source Type"
 msgstr "نوع المصدر"
 
@@ -34052,9 +34174,9 @@ msgstr "الجدول الزمني القياسي لاتفاقية مستوى ا�
 
 #: src/pages/agents/new/StartOptions.tsx:93
 #: src/pages/portal/components/PortalDraftLanding.tsx:234
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:967
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:975
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1089
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1050
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1058
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1172
 #: src/pages/workflows/components/ask-ai/AskAiBar.tsx:83
 #: src/pages/workflows/components/ask-ai/AskAiBar.tsx:213
 #: src/pages/workflows/components/nodes/useStepKindLabels.ts:17
@@ -34116,8 +34238,8 @@ msgstr ""
 msgid "Start from a template such as invoice approval and adjust the steps, approvers and rules."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:632
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:635
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:637
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:640
 msgid "Start from an Excel or CSV file"
 msgstr ""
 
@@ -34299,8 +34421,8 @@ msgstr "اتجاه الائتمان الثابت لـ {selectedMonth}"
 #: src/pages/dashboard/workflows/shared/components/Header.tsx:1107
 #: src/pages/dashboard/workflows/shared/components/Header.tsx:2234
 #: src/pages/folders/components/DocumentDetailsView.tsx:1349
-#: src/pages/forms/FormsPage.tsx:278
-#: src/pages/forms/FormsPage.tsx:682
+#: src/pages/forms/FormsPage.tsx:279
+#: src/pages/forms/FormsPage.tsx:693
 #: src/pages/monitoring/MonitoringAlerts.tsx:473
 #: src/pages/monitoring/MonitoringPage.tsx:720
 #: src/pages/monitoring/MonitoringPage.tsx:1145
@@ -34327,11 +34449,11 @@ msgstr "اتجاه الائتمان الثابت لـ {selectedMonth}"
 #: src/pages/settings/components/plan-billing/InvoicesTable.tsx:167
 #: src/pages/settings/components/RolesPermissions.tsx:1795
 #: src/pages/settings/components/RolesPermissions.tsx:1800
-#: src/pages/settings/components/tables/TablesSettings.tsx:287
+#: src/pages/settings/components/tables/TablesSettings.tsx:351
 #: src/pages/staff/license/KeyTable.tsx:79
 #: src/pages/staff/license/LicenseCenterSection.tsx:374
-#: src/pages/workflows/components/Table.tsx:189
-#: src/pages/workflows/components/Table.tsx:619
+#: src/pages/workflows/components/Table.tsx:190
+#: src/pages/workflows/components/Table.tsx:628
 #: src/pages/workflows/components/WorkflowSettings.tsx:623
 #: src/pages/workflows/components/WorkflowSlaReportModal.tsx:180
 #: src/pages/workflows/components/WorkflowSlaReportModal.tsx:460
@@ -34554,7 +34676,7 @@ msgstr "استراتيجية"
 msgid "Streamline your Accounts Payable with intelligent PO matching, automated invoice routing, and seamless integrations."
 msgstr "قم بتبسيط حسابات الدفع الخاصة بك من خلال مطابقة أوامر الشراء الذكية، والتوجيه الآلي للفواتير، والتكامل السلس."
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1236
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1319
 msgid "Streamline your Accounts Payable. Automatically process invoices, match Purchase Orders, and gain complete visibility."
 msgstr "بسّط الحسابات الدائنة. عالج الفواتير تلقائياً وطابق أوامر الشراء واحصل على رؤية كاملة."
 
@@ -34699,7 +34821,7 @@ msgstr ""
 msgid "Suggest from field names"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:93
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:94
 msgid "Suggest more columns"
 msgstr ""
 
@@ -34774,7 +34896,7 @@ msgstr "عنوان المورد"
 msgid "Supplier address isn't our Bill-To"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:508
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:513
 msgid "Supplier Conflict"
 msgstr "تعارض المورد"
 
@@ -34782,7 +34904,7 @@ msgstr "تعارض المورد"
 msgid "Supplier Details"
 msgstr "تفاصيل المورد"
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:503
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:508
 msgid "Supplier details differ."
 msgstr "تفاصيل المورد مختلفة."
 
@@ -34903,7 +35025,7 @@ msgstr ""
 msgid "Supports PDF, Word, Excel, PowerPoint, Images & Documents · Max 10 MB"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1355
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1418
 msgid "Supports PDF, Word, Excel, PowerPoint, Images & Documents · Max 50 MB"
 msgstr "يدعم ملفات PDF وWord وExcel وPowerPoint والصور والمستندات · بحد أقصى 50 ميجابايت"
 
@@ -34978,7 +35100,7 @@ msgstr ""
 msgid "Sync document fields, PO master, and vendor records via SAP NetWeaver RFC / OData."
 msgstr "مزامنة حقول المستندات وبيانات أوامر الشراء الرئيسية وسجلات البائعين عبر SAP NetWeaver RFC / OData."
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:141
+#: src/pages/settings/components/tables/TablesSettings.tsx:197
 msgid "Sync failed"
 msgstr ""
 
@@ -35003,8 +35125,8 @@ msgid "Sync Master Form data with corresponding folder fields."
 msgstr "مزامنة بيانات النموذج الرئيسي مع حقول المجلدات المقابلة."
 
 #: src/pages/settings/components/tables/TableEntries.tsx:501
-#: src/pages/settings/components/tables/TablesSettings.tsx:365
-#: src/pages/settings/components/tables/TablesSettings.tsx:371
+#: src/pages/settings/components/tables/TablesSettings.tsx:429
+#: src/pages/settings/components/tables/TablesSettings.tsx:435
 msgid "Sync now"
 msgstr ""
 
@@ -35020,7 +35142,7 @@ msgstr "المزامنة مع مجلدات OneDrive الموجودة"
 msgid "synced {when}"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:997
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:1006
 msgid "Synced from {connectedName}"
 msgstr ""
 
@@ -35124,8 +35246,8 @@ msgstr ""
 msgid "Table"
 msgstr "جدول"
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:208
-#: src/pages/settings/components/tables/TablesSettings.tsx:216
+#: src/pages/settings/components/tables/TablesSettings.tsx:264
+#: src/pages/settings/components/tables/TablesSettings.tsx:272
 msgid "Table actions"
 msgstr ""
 
@@ -35148,17 +35270,17 @@ msgstr ""
 msgid "Table Configuration"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:482
-#: src/pages/settings/components/tables/TableWizard.tsx:307
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:487
+#: src/pages/settings/components/tables/TableWizard.tsx:318
 msgid "Table created"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:481
-#: src/pages/settings/components/tables/TableWizard.tsx:304
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:486
+#: src/pages/settings/components/tables/TableWizard.tsx:315
 msgid "Table created with {imported} rows"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:479
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:484
 msgid "Table created. Its rows are still loading."
 msgstr ""
 
@@ -35166,7 +35288,7 @@ msgstr ""
 msgid "Table Data"
 msgstr ""
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:107
+#: src/pages/settings/components/tables/TablesSettings.tsx:124
 msgid "Table deleted. It stays in the list as Inactive until you restore it."
 msgstr ""
 
@@ -35186,30 +35308,36 @@ msgstr ""
 msgid "Table name"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:935
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:938
-#: src/pages/settings/components/tables/TableWizard.tsx:498
+#: src/pages/requests/components/request/components/newrequest/PoImportModal.tsx:138
+#: src/pages/settings/components/tables/RestoreRenameModal.tsx:43
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:940
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:943
+#: src/pages/settings/components/tables/TableWizard.tsx:508
 msgid "Table Name"
 msgstr ""
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:126
+#: src/pages/settings/components/tables/TablesSettings.tsx:143
+msgid "Table permanently deleted."
+msgstr ""
+
+#: src/pages/settings/components/tables/TablesSettings.tsx:180
 msgid "Table restored"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:306
+#: src/pages/settings/components/tables/TableWizard.tsx:317
 msgid "Table saved"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:303
+#: src/pages/settings/components/tables/TableWizard.tsx:314
 msgid "Table saved with {imported} rows"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:300
+#: src/pages/settings/components/tables/TableWizard.tsx:311
 msgid "Table saved. Its rows are still loading."
 msgstr ""
 
 #: src/pages/settings/components/tables/TableEntries.tsx:351
-#: src/pages/settings/components/tables/TablesSettings.tsx:138
+#: src/pages/settings/components/tables/TablesSettings.tsx:194
 msgid "Table synced"
 msgstr ""
 
@@ -35234,11 +35362,11 @@ msgstr ""
 #: src/layouts/app/components/sidebar/Sidebar.tsx:54
 #: src/pages/agents/detail/overview/ImportNewVersion.tsx:107
 #: src/pages/agents/detail/tabs.ts:40
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:519
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:524
 #: src/pages/settings/components/tables/TableEntries.tsx:475
-#: src/pages/settings/components/tables/TablesSettings.tsx:494
-#: src/pages/settings/components/tables/TablesSettings.tsx:623
-#: src/pages/settings/components/tables/TableWizard.tsx:437
+#: src/pages/settings/components/tables/TablesSettings.tsx:567
+#: src/pages/settings/components/tables/TablesSettings.tsx:696
+#: src/pages/settings/components/tables/TableWizard.tsx:448
 #: src/pages/workflows/components/settings/common/AgentReadOnlySections.tsx:129
 #: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx:347
 #: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx:369
@@ -35682,7 +35810,7 @@ msgstr ""
 msgid "That is not valid JSON."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:227
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:229
 msgid "That message is too long. Shorten it, or use an Excel or CSV file."
 msgstr ""
 
@@ -36194,7 +36322,7 @@ msgstr ""
 msgid "The file could not be opened."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:326
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:328
 msgid "The file has no columns."
 msgstr ""
 
@@ -36302,35 +36430,35 @@ msgstr ""
 msgid "The invoice fields were read"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:485
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:490
 msgid "The invoice matches its purchase order. Supplier, amounts, and line items all agree, so this sample is a clean pass."
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:603
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:608
 msgid "The invoice matches PO 90001. Supplier, amount, and line items all agree, so this sample is a clean pass."
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:625
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:630
 msgid "The invoice matches PO 90003: supplier, amount, and line items agree."
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:636
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:641
 msgid "The invoice matches PO 90004: supplier, amount, and line items agree."
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:669
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:674
 msgid "The invoice quotes PO 98203, which is not in the PO master, so it cannot be matched and goes to review."
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:680
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:685
 msgid "The invoice quotes PO 98204, which is not in the PO master, so it cannot be matched and goes to review."
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:584
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:589
 msgid "The invoice total is higher than the purchase order. The billed amount is above the agreed value."
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:551
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:556
 msgid "The invoice total is lower than the purchase order. A price or quantity was billed for less than was agreed."
 msgstr ""
 
@@ -36527,6 +36655,10 @@ msgstr ""
 
 #: src/pages/workflows/utils/poFormToTable.ts:140
 msgid "The PO master form has no PO Number field."
+msgstr ""
+
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:796
+msgid "The PO table could not be set up."
 msgstr ""
 
 #: src/pages/settings/components/Folders/FolderRetention.tsx:426
@@ -36870,7 +37002,7 @@ msgstr ""
 msgid "The subscription ends on {endDate}."
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:507
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:512
 msgid "The supplier on the invoice is not the supplier on the purchase order. Check the vendor name, tax ID, or address before you approve."
 msgstr ""
 
@@ -36899,11 +37031,11 @@ msgstr ""
 msgid "The table is empty now"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:473
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:478
 msgid "The table was created, but its rows could not be added. {rowsError}"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:468
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:473
 msgid "The table was created, but its rows could not be read. {reason}"
 msgstr ""
 
@@ -36991,7 +37123,7 @@ msgstr ""
 msgid "The value to look up, for example category. The step gives found (yes / no) and row (the columns)."
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:540
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:545
 msgid "The vendor on the invoice cannot be confirmed against the known supplier record. The name or identity does not match."
 msgstr ""
 
@@ -37253,7 +37385,7 @@ msgstr "هذه المنطقة موقعة بالفعل."
 msgid "This area is only for EZOFIS platform staff."
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:518
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:523
 msgid "This bill was written by hand and then scanned. The sample shows how the agent still reads the amounts and lines from the image."
 msgstr ""
 
@@ -38377,7 +38509,7 @@ msgstr ""
 #: src/pages/settings/components/mcp/McpMyKeys.tsx:275
 #: src/pages/settings/components/mcp/McpOrganizationSettings.tsx:82
 #: src/pages/settings/components/mcp/McpOrgKeys.tsx:83
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:835
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:840
 #: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:182
 #: src/pages/workflows/components/settings/common/AgentChecksSection.tsx:38
 #: src/pages/workflows/components/settings/common/AgentReadOnlySections.tsx:54
@@ -38574,7 +38706,7 @@ msgstr "التحقق بخطوتين"
 #: src/pages/settings/components/Folders/DmsSettings.tsx:5574
 #: src/pages/settings/components/Menus.tsx:397
 #: src/pages/settings/components/tables/TableChatGrid.tsx:472
-#: src/pages/settings/components/tables/TableWizard.tsx:746
+#: src/pages/settings/components/tables/TableWizard.tsx:761
 #: src/pages/staff/license/KeyTable.tsx:77
 #: src/pages/staff/tenants/DeleteTenantPanel.tsx:271
 #: src/pages/staff/tenants/RecentTenantsTable.tsx:72
@@ -38870,7 +39002,7 @@ msgstr "غير مخصص"
 msgid "Uncollectible"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:552
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:557
 msgid "Undercharged"
 msgstr "ناقص"
 
@@ -38887,7 +39019,7 @@ msgstr "تراجع"
 msgid "Undo (Ctrl+Z)"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:790
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:795
 msgid "Undo this change"
 msgstr ""
 
@@ -38895,8 +39027,8 @@ msgstr ""
 msgid "Unfinished requests go back to the original assignee."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:755
-#: src/pages/settings/components/tables/TableWizard.tsx:879
+#: src/pages/settings/components/tables/TableWizard.tsx:770
+#: src/pages/settings/components/tables/TableWizard.tsx:894
 msgid "Unique"
 msgstr ""
 
@@ -38908,11 +39040,11 @@ msgstr ""
 msgid "Unique PO Identifier"
 msgstr "معرف أمر الشراء الفريد"
 
-#: src/pages/settings/components/tables/TableWizard.tsx:753
+#: src/pages/settings/components/tables/TableWizard.tsx:768
 msgid "Unique: no two rows can share this column's value. Import updates the row with the same value."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:873
+#: src/pages/settings/components/tables/TableWizard.tsx:888
 msgid "Unique: no two rows can share this value. Import updates the row with the same value."
 msgstr ""
 
@@ -38970,7 +39102,7 @@ msgstr "مستخدم غير معروف"
 msgid "Unlimited credits under the Fair Usage Policy. Always needs approval."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:1010
+#: src/pages/settings/components/tables/TableWizard.tsx:1025
 msgid "Unnamed group"
 msgstr ""
 
@@ -39026,7 +39158,7 @@ msgstr ""
 msgid "Unsupported file type. Please upload a CSV or XLSX file."
 msgstr "نوع ملف غير مدعوم. يرجى رفع ملف CSV أو XLSX."
 
-#: src/pages/settings/components/tables/TableWizard.tsx:695
+#: src/pages/settings/components/tables/TableWizard.tsx:710
 msgid "Untick the fields you don't need. Drag to reorder."
 msgstr ""
 
@@ -39047,8 +39179,8 @@ msgstr "بدون عنوان Field"
 msgid "Untitled folder"
 msgstr "مجلد بدون عنوان"
 
-#: src/pages/forms/FormsPage.tsx:222
-#: src/pages/forms/FormsPage.tsx:598
+#: src/pages/forms/FormsPage.tsx:223
+#: src/pages/forms/FormsPage.tsx:609
 msgid "Untitled Form"
 msgstr "بدون عنوان نموذج"
 
@@ -39292,7 +39424,7 @@ msgid "Upload documents securely, assign metadata, and organize files within you
 msgstr "ارفع المستندات بأمان، وعيّن البيانات الوصفية، ونظّم الملفات داخل مستودعك للبحث والإدارة بكفاءة."
 
 #: src/pages/settings/components/tables/ImportPanel.tsx:386
-#: src/pages/settings/components/tables/TableWizard.tsx:485
+#: src/pages/settings/components/tables/TableWizard.tsx:496
 #: src/pages/workflows/components/settings/common/NewAgentTable.tsx:338
 msgid "Upload Excel or CSV"
 msgstr ""
@@ -39329,9 +39461,13 @@ msgstr "رفع الملفات"
 msgid "Upload image"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1290
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1353
 msgid "Upload invoice"
 msgstr "رفع فاتورة"
+
+#: src/pages/requests/components/request/components/newrequest/PoImportModal.tsx:161
+msgid "Upload it"
+msgstr ""
 
 #: src/pages/settings/components/Folders/FolderSecurityPolicyWizard.tsx:79
 msgid "Upload new files"
@@ -39444,12 +39580,12 @@ msgstr ""
 
 #. placeholder {0}: uploadProgressText.current
 #. placeholder {1}: uploadProgressText.total
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1328
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1391
 msgid "Uploading & Processing ({0}/{1})..."
 msgstr "جاري الرفع والمعالجة ({0}/{1})..."
 
 #: src/pages/requests/components/request/components/newrequest/DocumentFormUpload.tsx:355
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1329
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1392
 msgid "Uploading & Processing..."
 msgstr "جاري الرفع والمعالجة..."
 
@@ -39567,8 +39703,8 @@ msgstr ""
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-two/components/ErpSystem.tsx:95
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-two/components/ErpSystem.tsx:515
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-two/components/ErpSystem.tsx:521
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1264
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoSetupFlowPage.tsx:953
+#: src/pages/requests/components/request/components/newrequest/PoSourceNotice.tsx:93
 msgid "Use demo data"
 msgstr "استخدام بيانات تجريبية"
 
@@ -39753,9 +39889,9 @@ msgstr ""
 #: src/pages/settings/components/RolesPermissions.tsx:2186
 #: src/pages/settings/components/RolesPermissions.tsx:2188
 #: src/pages/settings/components/tables/SlaStepsField.tsx:130
-#: src/pages/settings/components/tables/TableWizard.tsx:1003
-#: src/pages/settings/components/tables/TableWizard.tsx:1003
-#: src/pages/settings/components/tables/TableWizard.tsx:1025
+#: src/pages/settings/components/tables/TableWizard.tsx:1018
+#: src/pages/settings/components/tables/TableWizard.tsx:1018
+#: src/pages/settings/components/tables/TableWizard.tsx:1040
 msgid "User"
 msgstr "المستخدم"
 
@@ -39799,7 +39935,7 @@ msgstr "إدارة المستخدمين"
 msgid "User name"
 msgstr "اسم المستخدم"
 
-#: src/pages/settings/components/tables/TableWizard.tsx:1076
+#: src/pages/settings/components/tables/TableWizard.tsx:1091
 msgid "User or group"
 msgstr ""
 
@@ -40006,7 +40142,7 @@ msgstr "البائع"
 msgid "Vendor / Account Number"
 msgstr "رقم البائع / الحساب"
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:541
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:546
 msgid "Vendor Check"
 msgstr "فحص البائع"
 
@@ -40022,7 +40158,7 @@ msgstr ""
 msgid "Vendor email (from the request)"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:536
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:541
 msgid "Vendor identity mismatch."
 msgstr "عدم تطابق هوية البائع."
 
@@ -40030,11 +40166,11 @@ msgstr "عدم تطابق هوية البائع."
 msgid "Vendor invoices folder"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:73
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:74
 msgid "Vendor list"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:74
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:75
 msgid "Vendor list with vendor name, vendor code, contact email, payment terms and credit limit"
 msgstr ""
 
@@ -40209,7 +40345,7 @@ msgstr ""
 #: src/pages/settings/components/Folders/FolderSecurityPolicyWizard.tsx:76
 #: src/pages/settings/components/plan-billing/SubscribedBilling.tsx:314
 #: src/pages/settings/components/RoleActionChips.tsx:12
-#: src/pages/settings/components/tables/TableWizard.tsx:951
+#: src/pages/settings/components/tables/TableWizard.tsx:966
 #: src/pages/workflows/components/settings/common/run-panel/AgentRunHistory.tsx:68
 #: src/pages/workflows/components/settings/manual-user/FormFieldAccessTable.tsx:158
 msgid "View"
@@ -40223,8 +40359,8 @@ msgstr "عرض {remainingCount} من الاقتراحات الإضافية"
 #~ msgid "View activity logs, security events, and configuration change history."
 #~ msgstr "اعرض سجلات النشاط وأحداث الأمان وسجل تغييرات التكوين."
 
-#: src/pages/workflows/components/Table.tsx:143
-#: src/pages/workflows/components/Table.tsx:148
+#: src/pages/workflows/components/Table.tsx:144
+#: src/pages/workflows/components/Table.tsx:149
 msgid "View Agent Activity"
 msgstr ""
 
@@ -41032,7 +41168,7 @@ msgstr ""
 msgid "What should this step do?"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:597
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:602
 msgid "What table shall we create?"
 msgstr ""
 
@@ -41136,7 +41272,7 @@ msgstr ""
 msgid "What this SLA form is used for"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:506
+#: src/pages/settings/components/tables/TableWizard.tsx:521
 msgid "What this table holds and where it's used"
 msgstr ""
 
@@ -41437,8 +41573,8 @@ msgstr ""
 msgid "Who can they forward it to?"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:1038
-#: src/pages/settings/components/tables/TableWizard.tsx:90
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:1047
+#: src/pages/settings/components/tables/TableWizard.tsx:91
 msgid "Who can use it"
 msgstr ""
 
@@ -41611,7 +41747,7 @@ msgstr ""
 #: src/pages/forms/components/SlaUsageDialog.tsx:68
 #: src/pages/report-builder/components/steps/SourceSelectionSection.tsx:177
 #: src/pages/report-builder/components/steps/SourceStep.tsx:92
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1135
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1218
 #: src/pages/settings/components/audit-logs/AuditEventDialog.tsx:114
 #: src/pages/settings/components/audit-logs/AuditEventDialog.tsx:145
 #: src/pages/settings/components/delegation/DelegationWizard.tsx:300
@@ -41662,7 +41798,7 @@ msgstr ""
 msgid "Workflow connector: runs another workflow for the request."
 msgstr ""
 
-#: src/pages/workflows/components/Table.tsx:766
+#: src/pages/workflows/components/Table.tsx:775
 msgid "Workflow deleted successfully"
 msgstr ""
 
@@ -41693,7 +41829,7 @@ msgstr ""
 msgid "Workflow form"
 msgstr ""
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1014
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1097
 msgid "Workflow ID is missing. Cannot start workflow."
 msgstr "معرف سير العمل مفقود. لا يمكن بدء سير العمل."
 
@@ -41722,11 +41858,11 @@ msgstr ""
 msgid "Workflow stages"
 msgstr "مراحل سير العمل"
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:890
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:973
 msgid "Workflow started but did not return a valid instanceId or apAgentJobId."
 msgstr "بدأ سير العمل لكنه لم يُرجع instanceId أو apAgentJobId صالحاً."
 
-#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:880
+#: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:963
 msgid "Workflow started but did not return any data."
 msgstr "بدأ سير العمل لكنه لم يُرجع أي بيانات."
 
@@ -41758,9 +41894,10 @@ msgstr ""
 #: src/pages/settings/components/PortalConfiguration.tsx:1457
 #: src/pages/settings/components/PortalConfiguration.tsx:1687
 #: src/pages/settings/components/SettingsBreadcrumbs.tsx:35
+#: src/pages/settings/components/tables/TablesSettings.tsx:560
 #: src/pages/settings/SettingsMain.tsx:472
 #: src/pages/workflows/components/AiWorkflowBuilder.tsx:109
-#: src/pages/workflows/components/Table.tsx:719
+#: src/pages/workflows/components/Table.tsx:728
 #: src/pages/workflows/WorkflowsPage.tsx:13
 msgid "Workflows"
 msgstr "مهام سير العمل"
@@ -41942,7 +42079,7 @@ msgstr ""
 
 #: src/pages/reports/components/ReportsListView.tsx:449
 #: src/pages/settings/components/tables/TableEntries.tsx:737
-#: src/pages/settings/components/tables/TablesSettings.tsx:639
+#: src/pages/settings/components/tables/TablesSettings.tsx:734
 msgid "Yes, Delete"
 msgstr "نعم, Delete"
 
@@ -41983,7 +42120,7 @@ msgstr ""
 msgid "You always have full access to forms you create. Each person can be in one list only."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:1041
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:1050
 msgid "You and Admins always can."
 msgstr ""
 
@@ -42391,6 +42528,10 @@ msgstr ""
 msgid "Your image is too large. Please upload an image smaller than 5 MB."
 msgstr ""
 
+#: src/pages/requests/components/request/components/newrequest/PoImportModal.tsx:116
+msgid "Your invoices are matched against these."
+msgstr ""
+
 #: src/pages/workflows/components/settings/MailboxConnectStep.tsx:93
 msgid "Your IT admin may need to approve EZOFIS once. Send them this message first, so Microsoft doesn't block you."
 msgstr ""
@@ -42594,7 +42735,7 @@ msgstr "تم إرسال توقيعك بنجاح. يمكنك إغلاق هذه ا
 msgid "Your skills: {mySkills}"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableChatBuilder.tsx:268
+#: src/pages/settings/components/tables/TableChatBuilder.tsx:270
 msgid "your table"
 msgstr ""
 
