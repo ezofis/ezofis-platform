@@ -40,6 +40,10 @@ Agents (`src/agents.js`, contract `contracts/agent-builder/evaluation-api.md`, "
 | `POST /api/agent-builder/agents/{slug}/draft/try` | Turn 1 with `target: "published"` |
 | `POST …/draft/try/{session}/turns`, `GET …/draft/try/{session}` | Follow-ups; reading a turn that answered `running` (every 3 s) |
 | `DELETE …/draft/try/{session}` | Ends the session when the page closes or on New test |
+| `POST …/draft/try/{session}/save-case` | Save as test case (`edit`): name, turn, the right answer as `{decision}`, important |
+| `GET /api/agent-builder/agents/{slug}/test-sets` | How many test cases the agent has (`edit`) |
+| `POST …/evaluations` (`version_id` = the published version), `GET …/evaluations?limit=1`, `GET …/evaluations/{id}`, `POST …/evaluations/{id}/cancel` | Run all cases: start, the last run, progress every 3 s, Stop |
+| `GET …/evaluations/{id}/cases/{case_id}` | Why one case passed or failed |
 
 MCP (`src/mcp.js`, the web's `apps/web/src/api/v6/mcp.ts`): `GET /api/playground/mcp` (status, anyone), `GET`/`PUT /api/mcp/settings` (admins; the app sends the saved roles back unchanged), `GET`/`POST /api/playground/keys`, `DELETE /api/playground/keys/{id}` (scopes `mcp` and `mcp-read` only).
 

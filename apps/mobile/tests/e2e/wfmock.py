@@ -335,7 +335,7 @@ MCP = {'settings': {'enabled': False, 'platform_enabled': True, 'acknowledged_by
           'read_only_keys': False, 'key_max_days': 90},
        'admin': True, 'keys': [{'id': 'k-old', 'tenantId': 't1', 'email': 'student.lawyer@example.com', 'keyHint': 'pg_05c…2f2e', 'keyLabel': 'Playground', 'scope': 'read', 'createdAtUtc': '2026-12-08T11:45:57Z', 'expiresAtUtc': '2027-01-07T11:45:57Z', 'isActive': True, 'isExpired': False, 'lastUsedAtUtc': None}],
        'puts': [], 'agentStatus': {'enabled': True, 'tenantAllowed': True, 'features': {'agentNode': True, 'testRun': True}, 'permissions': ['view', 'create', 'edit']},
-       'tries': {}, 'slow': False}
+       'tries': {}, 'slow': False, 'agentAdmin': True, 'saved': [], 'evals': [], 'evalStarts': [], 'noCases': False}
 def try_answer(slug, session, turn, status='done', message=''):
     a = next(x for x in AGENTS if x['slug'] == slug)
     base = {'session': session, 'turn': turn, 'status': status, 'follow_up_allowed': status != 'running', 'expires_in_minutes': 30,
@@ -343,9 +343,24 @@ def try_answer(slug, session, turn, status='done', message=''):
                     'label': f"Running the published version ({a['currentVersion']}), live. This is a test: no ticket is created."}}
     if status == 'running': return {'try': {**base, 'summary': '', 'output': None, 'checks': [], 'steps': []}}
     return {'try': {**base, 'summary': 'The invoice can be paid: it matches the purchase order.' if turn == 1 else f'Follow-up answered: {message}',
-        'output': {'decision': 'approve', 'amount': 949.2, 'flags': ['po_matched', 'vendor_known'], 'ai_insight': 'hidden insight', 'debug': {'x': 1}},
+        'output': {'decision': 'approve', 'amount': 949.2, 'flags': ['po_matched', 'vendor_known'], 'ai_insight': 'hidden insight', 'debug': {'x': 1},
+                   'po': {'found': False, 'lines': [], 'total_is_gross': False}, 'invoice': {'lines': [{'description': 'Office chair', 'qty': 2, 'amount': 400}, {'description': 'Desk lamp', 'qty': 1, 'amount': 149.2}], 'vendorName': 'Example Supply Co', 'vendor_address': None, 'documentType': 'INVOICE'},
+                   'extra': '{"pages": 2, "empty": []}', 'notes': ''},
         'checks': [{'text': 'The invoice total matches the lines.', 'ok': True, 'severity': 'error'}, {'text': 'The due date is in the past.', 'ok': False, 'severity': 'warning'}],
-        'steps': ['Read the invoice.', 'Matched it to PO-30005.', 'Decided: approve.']}}
+        'steps': ['Read the invoice.', 'Matched it to PO-30005.', 'Decided: approve.'],
+        **({'admin': {'run_id': 'run-fake-0001', 'tokens_in': 15279, 'tokens_out': 636, 'ms': 9700, 'model': 'tenant_default:fake-model', 'version': a['currentVersion'],
+                      'limits': {'token_budget': 120000, 'max_tool_rounds': 10, 'timeout_s': 300, 'temperature': 0}}} if MCP['agentAdmin'] else {})}}
+EVAL_CASES = [
+  {'case_id': 'c-1', 'name': 'Three chairs', 'important': True, 'result': 'right', 'runs': 1, 'runs_right': 1, 'why_short': 'Decided approve, as expected.'},
+  {'case_id': 'c-2', 'name': 'Large desk order', 'important': False, 'result': 'different', 'runs': 1, 'runs_right': 0, 'why_short': 'It answered approve where you expected reject.'},
+]
+def evaluation(e):
+    out = {'id': e['id'], 'state': e['state'], 'progress': {'done': e['done'], 'total': 2}, 'version': {'id': 'v-inv-6', 'number': 6, 'state': 'published'},
+           'started_at': '2026-12-23T09:00:00Z', 'finished_at': None if e['state'] == 'running' else '2026-12-23T09:01:00Z', 'out_of_date': False, 'partial': False, 'meters': None, 'cases': []}
+    if e['state'] != 'running':
+        out['meters'] = {'correct_decisions': {'value': 0.5, 'threshold': 0.9, 'ok': False}, 'important_cases': {'value': 1.0, 'threshold': 1.0, 'ok': True, 'count': 1}, 'cases': {'count': 2, 'minimum': 5, 'ok': False}}
+        out['cases'] = EVAL_CASES
+    return {'evaluation': out}
 def agents_route(method, path, qs, body):
     if not (path.startswith('/agent-builder') or path.startswith('/mcp') or path.startswith('/playground')): return None
     if path == '/agent-builder/status': return 200, MCP['agentStatus']
@@ -367,6 +382,31 @@ def agents_route(method, path, qs, body):
         if method == 'DELETE': t['ended'] = True; return 200, {'ended': True}
         if turns and method == 'POST': t['turn'] += 1; t['bodies'].append(body); return 200, try_answer(slug, session, t['turn'], message=(body or {}).get('message', ''))
         if method == 'GET': t['reads'] += 1; return 200, try_answer(slug, session, t['turn'], 'running' if t['reads'] < 2 else 'done')
+    m = re.match(r'^/agent-builder/agents/([\w-]+)/draft/try/([\w-]+)/save-case$', path)
+    if m and method == 'POST':
+        MCP['saved'].append(body)
+        if any(c['name'] == body.get('name') for c in MCP['saved'][:-1]): MCP['saved'].pop(); return 409, {'error': 'case_exists'}
+        return 201, {'test_set': {'id': 'set-1', 'name': 'Saved from Try it', 'created': len(MCP['saved']) == 1}, 'case': {'id': f'c-s{len(MCP["saved"])}', 'name': body.get('name'), 'inputs': {}, 'expected': body.get('expected'), 'important': body.get('important', False)}}
+    m = re.match(r'^/agent-builder/agents/([\w-]+)/test-sets$', path)
+    if m: return 200, {'agent': m.group(1), 'test_sets': [{'id': 'set-1', 'name': 'Saved from Try it', 'description': '', 'case_count': 2 + len(MCP['saved']), 'cases': []}] if not MCP['noCases'] else []}
+    m = re.match(r'^/agent-builder/agents/([\w-]+)/evaluations(?:/([\w-]+))?(/cancel|/cases/([\w-]+))?$', path)
+    if m:
+        slug, eid, tail, cid = m.groups()
+        if not eid and method == 'GET': return 200, {'evaluations': [{'id': e['id'], 'state': e['state']} for e in reversed(MCP['evals'])][:int(qs.get('limit', 20))]}
+        if not eid and method == 'POST':
+            MCP['evalStarts'].append(body)
+            e = {'id': f'ev-{len(MCP["evals"]) + 1}', 'state': 'running', 'done': 0, 'reads': 0}; MCP['evals'].append(e)
+            return 202, {'evaluation': {'id': e['id'], 'state': 'running', 'progress': {'done': 0, 'total': 2}, 'partial': False}}
+        e = next((x for x in MCP['evals'] if x['id'] == eid), None)
+        if not e: return 404, {'error': 'not found'}
+        if tail == '/cancel': e['state'] = 'cancelled'; return 200, evaluation(e)
+        if cid: return 200, {'case': {'id': cid, 'name': 'Large desk order', 'important': False}, 'result': 'different', 'expected': {'decision': 'reject'}, 'got': {'decision': 'approve'},
+                             'summary': 'It answered approve where you expected reject.', 'reasons': ['It answered approve where you expected reject.'],
+                             'steps': ['Looked up the limit for the Office department.', 'Gave its answer.'], 'suggestion': {'text': 'Check the limit table: the amount is above the limit.', 'tab': 'tables'}}
+        if e['state'] == 'running':
+            e['reads'] += 1; e['done'] = min(2, e['reads'])
+            if e['reads'] >= 3: e['state'] = 'completed'
+        return 200, evaluation(e)
     if path == '/playground/mcp':
         s = MCP['settings']; on = s['enabled']
         return 200, {'environment': 'live', 'platformEnabled': True, 'organizationEnabled': on, 'canUse': on, 'readOnlyKeys': s['read_only_keys'], 'keysAllowed': True, 'ready': on, 'serverUrl': 'https://mcp.ezofis.com/mcp' if on else None, 'signIn': False}

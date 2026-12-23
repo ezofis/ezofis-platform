@@ -77,6 +77,7 @@ export default function Assistant() {
     hasFolders ? { icon: 'upload', label: t('Upload a document'), go: () => nav('/app/upload') } : null,
     { icon: 'search', label: t('Find a document'), go: findDoc },
     { icon: 'plus', label: t('Start a new request'), go: () => nav('/app/new') },
+    live ? { icon: 'agent', label: t('Try an agent'), go: () => nav('/app/ask?agent=pick') } : null,
   ];
   const byPage = {
     folders: { title: t('For your folders'), list: [
