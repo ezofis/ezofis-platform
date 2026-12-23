@@ -128,6 +128,12 @@ internal sealed class FakeEnv : IAgentStepEnvironment
     public Task<IReadOnlyList<AgentInputFile>> ListFilesAsync(Guid workflowId, Guid instanceId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<AgentInputFile>>(Files);
 
+    /// <summary>Files kept in connected storage, by repository item.</summary>
+    public Dictionary<Guid, byte[]> ConnectedFiles { get; } = new();
+
+    public Task<byte[]?> TryReadConnectedFileAsync(Guid tenantId, AgentInputFile file, long maxBytes, CancellationToken cancellationToken) =>
+        Task.FromResult(file.ItemId is { } id && ConnectedFiles.TryGetValue(id, out var b) && b.Length <= maxBytes ? b : null);
+
     public Task<byte[]?> TryReadSmallFileAsync(Guid tenantId, string blobPath, long maxBytes, CancellationToken cancellationToken) =>
         Task.FromResult(SmallFiles.TryGetValue(blobPath, out var b) && b.Length <= maxBytes ? b : null);
 

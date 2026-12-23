@@ -446,6 +446,19 @@ public sealed class AgentStepServiceTests
     }
 
     [Fact]
+    public async Task A_file_in_connected_storage_travels_as_base64_whatever_its_size()
+    {
+        var rig = Build("act_prep", null, Envelope("document-preparation.prepared"));
+        var item = Guid.NewGuid();
+        rig.Env.Files.Add(File("scan.pdf", "Invoices/scan.pdf", 5_000_000) with { RepositoryId = Guid.NewGuid(), ItemId = item });
+        rig.Env.ConnectedFiles[item] = new byte[] { 4, 5, 6 };
+        await rig.Service.ExecuteAsync(Args("act_prep"), "j");
+        var file = Assert.Single(Inputs(rig).GetProperty("files").EnumerateArray());
+        Assert.Equal(Convert.ToBase64String(new byte[] { 4, 5, 6 }), file.GetProperty("content_b64").GetString());
+        Assert.False(file.TryGetProperty("blob_path", out _));
+    }
+
+    [Fact]
     public async Task A_small_file_that_cannot_be_read_falls_back_to_its_blob_path()
     {
         var rig = Build("act_prep", null, Envelope("document-preparation.prepared"));
