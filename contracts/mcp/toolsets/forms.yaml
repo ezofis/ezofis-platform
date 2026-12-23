@@ -282,6 +282,9 @@ routes:
     confirm_facts:
       - {as: table, route: "GET /api/data-tables/{id}"}
       - {as: usage, route: "GET /api/data-tables/{id}/usage"}
+  - route: DELETE /api/data-tables/{id}/permanent
+    include: false
+    reason: Removes a deleted table and its rows for good; a person decides it on screen
   - route: GET /api/data-tables/{id}/usage
     include: true
     public: false

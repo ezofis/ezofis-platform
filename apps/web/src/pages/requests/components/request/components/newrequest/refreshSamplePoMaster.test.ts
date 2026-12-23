@@ -63,6 +63,7 @@ const setEntries = (entries: unknown[]) => {
 const tables = vi.hoisted(() => ({
   listDataTableRows: vi.fn(),
   updateDataTableRow: vi.fn(),
+  listDeletedDataTables: vi.fn(),
   getDataTable: vi.fn(() =>
     Promise.resolve({
       columns: [
@@ -354,5 +355,47 @@ describe('refreshSamplePoMasterDate', () => {
     expect(api.saveFormEntry).toHaveBeenCalledWith(FORM_ID, ENTRY_ID, {
       fields: { f4: '2026-10-16' },
     })
+  })
+})
+
+describe('checkPoMasterEmpty with nothing linked', () => {
+  beforeEach(() => {
+    api.listAllForms.mockResolvedValue({ data: [] })
+  })
+
+  it('reports an AP Invoice step with no PO source as missing', async () => {
+    expect(await checkPoMasterEmpty(apInvoiceWorkflow())).toEqual({
+      isEmpty: true,
+      isMissing: true,
+    })
+  })
+
+  it('does not report QuickBooks or a chosen form that is not found', async () => {
+    expect(
+      await checkPoMasterEmpty(apInvoiceWorkflow('connector:c-1')),
+    ).toBeNull()
+    expect(await checkPoMasterEmpty(apInvoiceWorkflow(FORM_ID))).toBeNull()
+  })
+
+  it('never blocks when the forms cannot be read', async () => {
+    api.listAllForms.mockResolvedValue({ data: null, error: 'Network Error' })
+    expect(await checkPoMasterEmpty(apInvoiceWorkflow())).toBeNull()
+  })
+})
+
+describe('checkPoMasterEmpty with a deleted table still linked', () => {
+  it('starts over, as if nothing were linked', async () => {
+    tables.getDataTable.mockRejectedValueOnce(new Error('not found'))
+    tables.listDeletedDataTables.mockResolvedValueOnce([{ id: 't-1' }])
+    expect(await checkPoMasterEmpty(apInvoiceWorkflow('table:t-1'))).toEqual({
+      isEmpty: true,
+      isMissing: true,
+    })
+  })
+
+  it('does not block when the table only failed to load', async () => {
+    tables.getDataTable.mockRejectedValueOnce(new Error('network'))
+    tables.listDeletedDataTables.mockResolvedValueOnce([])
+    expect(await checkPoMasterEmpty(apInvoiceWorkflow('table:t-1'))).toBeNull()
   })
 })

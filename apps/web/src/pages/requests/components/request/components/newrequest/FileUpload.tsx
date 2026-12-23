@@ -43,14 +43,16 @@ import ipInv3 from '@/assets/Sample Invoices/invoice-process/INV-2026-0003.pdf'
 import ipInv3Img from '@/assets/Sample Invoices/invoice-process/INV-2026-0003.png'
 import ipInv4 from '@/assets/Sample Invoices/invoice-process/INV-2026-0004.pdf'
 import ipInv4Img from '@/assets/Sample Invoices/invoice-process/INV-2026-0004.png'
-import Button from '@/components/base/button/Button'
 import showToast from '@/components/base/toast/showToast'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import useTheme from '@/hooks/useTheme'
+import { importPoWorkbook } from '@/pages/dashboard/workflows/accounts-payable/utils/poMasterTable'
 import requestStore from '@/pages/requests/stores/useRequestStore'
+import { useActiveTables } from '@/pages/settings/components/tables/tableNames'
 import authUserStore from '@/stores/authUserStore'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
+import { isAdminRole } from '@/utils/sessionPermissions'
 import Icon from '../../../../../../components/base/icon/Icon'
 import {
   AnimateEntrancePop,
@@ -58,7 +60,10 @@ import {
   AnimateSlideUp,
   AnimateStagger,
 } from '../../../../../../components/common/animations'
+import { checkPoFile, linkPoTable } from './linkPoTable'
 import { loadDemoPoMaster } from './loadDemoPoMaster'
+import PoImportModal from './PoImportModal'
+import PoSourceNotice from './PoSourceNotice'
 import { refreshSampleInvoiceDates } from './refreshSampleInvoiceDates'
 import {
   checkPoMasterEmpty,
@@ -755,25 +760,92 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
   // The PO master has no entries yet (e.g. setup finished without importing it): the form to open to import or add them.
   const navigate = useNavigate()
   const closeNewRequest = requestStore((state) => state.closeNewRequest)
-  const openNewRequest = requestStore((state) => state.openNewRequest)
   const [emptyPoMaster, setEmptyPoMaster] = useState<null | PoMasterPlace>(null)
   const [isOpeningPoMaster, setIsOpeningPoMaster] = useState(false)
-  // Sandbox setup with "Skip for now": the demo PO data can be added here, then invoices and Quick Try work.
+  // Nothing linked (setup's "Skip for now"): the PO table is made and chosen on the AP agent step from here. Saving a
+  // workflow is for admins.
+  const canLinkPo = isAdminRole(authUserStore((state) => state.session?.role))
+  const linkPo = async (newName?: string) => {
+    if (!rawWorkflow?.id) return null
+    const linked = await linkPoTable(String(rawWorkflow.id), newName)
+    if (linked.error !== undefined) {
+      showToast({ message: linked.error, variant: 'error' })
+      return null
+    }
+    const workflow = { ...rawWorkflow, workflowJson: linked.workflowJson }
+    requestStore.getState().setRawWorkflowData(workflow)
+    return { tableId: linked.tableId, workflow }
+  }
+  // The PO file is collected in a popup over this page: the table is made, linked and filled, then invoices upload.
+  const [isPoImportOpen, setIsPoImportOpen] = useState(false)
+  const activeTables = useActiveTables(
+    isPoImportOpen && !emptyPoMaster?.tableId,
+  )
+  const importPoFile = async (
+    file: File,
+    newName?: string,
+  ): Promise<string> => {
+    if (!emptyPoMaster) return ''
+    let tableId = emptyPoMaster.tableId
+    let workflow = rawWorkflow
+    if (!tableId) {
+      const invalid = await checkPoFile(file)
+      if (invalid) return invalid
+      const linked = await linkPo(newName)
+      // linkPo has already said why.
+      if (!linked) return t`The PO table could not be set up.`
+      tableId = linked.tableId
+      workflow = linked.workflow
+    }
+    try {
+      const count = await importPoWorkbook(tableId, file, 'APPEND')
+      const master = await checkPoMasterEmpty(workflow)
+      setEmptyPoMaster(master?.isEmpty ? master : null)
+      showToast({
+        message: t`${count} purchase orders imported.`,
+        variant: 'success',
+      })
+      return ''
+    } catch (error) {
+      // The table is linked by now: show it as empty, so the next try imports into it.
+      setEmptyPoMaster({ tableId })
+      return error instanceof Error
+        ? error.message
+        : t`Could not import the file.`
+    }
+  }
+  // Sandbox: the demo PO data can be added here, then invoices and Quick Try work.
   const [isLoadingDemoPo, setIsLoadingDemoPo] = useState(false)
   const addDemoPoData = async () => {
     if (!emptyPoMaster || isLoadingDemoPo) return
     setIsLoadingDemoPo(true)
-    const error = await loadDemoPoMaster(emptyPoMaster)
-    if (error) {
-      setIsLoadingDemoPo(false)
-      showToast({ message: error, variant: 'error' })
-      return
+    let place = emptyPoMaster
+    let workflow = rawWorkflow
+    if (place.isMissing) {
+      const linked = await linkPo()
+      if (!linked) {
+        setIsLoadingDemoPo(false)
+        return
+      }
+      place = { tableId: linked.tableId }
+      workflow = linked.workflow
+      setEmptyPoMaster(place)
     }
-    // The import runs in the background (Hangfire → data import): wait for the first entries, up to ~30 s.
-    let master = await checkPoMasterEmpty(rawWorkflow)
-    for (let i = 0; i < 15 && master?.isEmpty; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 2000))
-      master = await checkPoMasterEmpty(rawWorkflow)
+    // A table reused from an earlier run may already have its entries.
+    let master = await checkPoMasterEmpty(workflow)
+    if (!master || master.isEmpty) {
+      const error = await loadDemoPoMaster(place)
+      if (error) {
+        setIsLoadingDemoPo(false)
+        showToast({ message: error, variant: 'error' })
+        return
+      }
+      // The import runs in the background (Hangfire → data import): wait for the first entries, up to ~30 s.
+      master = await checkPoMasterEmpty(workflow)
+      for (let i = 0; i < 15 && master?.isEmpty; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 2000))
+        master = await checkPoMasterEmpty(workflow)
+      }
     }
     setIsLoadingDemoPo(false)
     setEmptyPoMaster(master?.isEmpty ? master : null)
@@ -786,8 +858,19 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
   }
   const goToPoMaster = async () => {
     if (!emptyPoMaster || isOpeningPoMaster) return
+    if (emptyPoMaster.isMissing) {
+      // QuickBooks is connected on the workflow's AP agent step.
+      if (!rawWorkflow?.id) return
+      setIsOpeningPoMaster(true)
+      await navigate({
+        params: { workflowId: String(rawWorkflow.id) },
+        to: '/workflow-builder/$workflowId',
+      })
+      closeNewRequest()
+      return
+    }
     if (emptyPoMaster.tableId) {
-      openNewRequest('po') // PO Setup: import a file into the table
+      setIsPoImportOpen(true)
       return
     }
     const { formId } = emptyPoMaster
@@ -1239,45 +1322,25 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
 
         {emptyPoMaster && (
           <AnimateSlideUp className='w-full max-w-3xl'>
-            <div
-              className='flex flex-wrap items-center gap-3 rounded-xl border border-primary-4 bg-primary-2 px-4 py-3'
-              role='status'
-            >
-              <Icon
-                className='size-5 shrink-0 text-primary-9'
-                name='lucide:info'
-              />
-              <div className='min-w-0 flex-1'>
-                <p className='text-13/5 font-semibold text-gray-13'>
-                  {t`PO master data needs to be set up first`}
-                </p>
-                <p className='text-12/4 text-gray-11'>
-                  {inSandbox
-                    ? t`Add demo PO data to try the sample invoices, or import your own PO file.`
-                    : t`Invoices are checked against your purchase orders. Import your PO master file or add entries, then upload the invoice again.`}
-                </p>
-              </div>
-              {inSandbox && (
-                <Button
-                  disabled={isOpeningPoMaster}
-                  icon='tabler:database-search'
-                  label={t`Use demo data`}
-                  loading={isLoadingDemoPo}
-                  onClick={() => void addDemoPoData()}
-                />
-              )}
-              <Button
-                color={inSandbox ? 'gray' : undefined}
-                disabled={isLoadingDemoPo}
-                label={t`Go to PO master data`}
-                loading={isOpeningPoMaster}
-                suffixIcon='lucide:arrow-right'
-                variant={inSandbox ? 'outline' : undefined}
-                onClick={() => void goToPoMaster()}
-              />
-            </div>
+            <PoSourceNotice
+              canLink={canLinkPo}
+              inSandbox={inSandbox}
+              isLoadingDemo={isLoadingDemoPo}
+              isMissing={Boolean(emptyPoMaster.isMissing)}
+              isOpening={isOpeningPoMaster}
+              onDemoData={() => void addDemoPoData()}
+              onOpen={() => void goToPoMaster()}
+              onSetUpTable={() => setIsPoImportOpen(true)}
+            />
           </AnimateSlideUp>
         )}
+
+        <PoImportModal
+          opened={isPoImportOpen}
+          tables={emptyPoMaster?.tableId ? [] : activeTables}
+          onClose={() => setIsPoImportOpen(false)}
+          onImport={importPoFile}
+        />
 
         {/* Upload Zone */}
         <AnimateSlideUp className='relative z-10 w-full max-w-3xl' delay={0.1}>
@@ -1384,9 +1447,11 @@ const FileUpload = ({ onClose }: { onClose?: () => void }) => {
                   <span className='font-bold uppercase'>{t`Quick Try`}</span>
                   <span className='mx-1.5 text-[var(--gray-6)]'>·</span>
                   <span className='font-medium text-[var(--gray-10)]'>
-                    {emptyPoMaster
-                      ? t`Sample invoices match the demo PO data. Add it above to try them.`
-                      : t`Click any preview to process`}
+                    {emptyPoMaster?.isMissing
+                      ? t`Link a PO table or QuickBooks to try the sample invoices.`
+                      : emptyPoMaster
+                        ? t`Sample invoices match the demo PO data. Add it above to try them.`
+                        : t`Click any preview to process`}
                   </span>
                 </p>
                 <div className='flex-1 border-t border-dashed border-[var(--gray-5)]' />

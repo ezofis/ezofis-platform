@@ -38,6 +38,9 @@ public interface IDataTableService
     /// <summary>Brings a deleted table back with its rows. Null when there is no such deleted table.</summary>
     Task<DataTableDto?> RestoreAsync(Guid tenantId, DataTableCaller caller, Guid id, CancellationToken cancellationToken = default);
 
+    /// <summary>Removes a deleted table and its rows for good. False when there is no such deleted table the caller manages.</summary>
+    Task<bool> PurgeAsync(Guid tenantId, DataTableCaller caller, Guid id, CancellationToken cancellationToken = default);
+
     /// <summary>Changes the name and/or description only. Managers only. Null when the table does not exist.</summary>
     Task<DataTableDto?> RenameAsync(Guid tenantId, DataTableCaller caller, Guid id, DataTableRenameDto request, CancellationToken cancellationToken = default);
 

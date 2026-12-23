@@ -62,6 +62,7 @@ import {
   PROVIDER_ICONS,
   SOURCE_META,
 } from './tableHelpers'
+import { isNameTaken, useActiveTables } from './tableNames'
 import { AccessStep } from './TableWizard'
 
 const MAX_MESSAGE = 4000
@@ -150,6 +151,7 @@ export default function TableChatBuilder({
   const isStarted =
     messages.length > 0 || table.columns.length > 0 || Boolean(connecting)
   const isLocked = isBusy || isCreating
+  const activeTables = useActiveTables()
 
   useEffect(() => {
     logRef.current?.scrollTo({
@@ -403,15 +405,18 @@ export default function TableChatBuilder({
       }
     })
 
+  const isNameUsed = !isLocked && isNameTaken(activeTables, table.name)
   const problem = !table.name.trim()
     ? t`Enter a table name.`
-    : !table.columns.length
-      ? t`Add at least one column.`
-      : table.columns.some((column) => !column.label.trim())
-        ? t`Every column needs a name.`
-        : table.source && !table.columns.some((column) => column.sourceField)
-          ? t`Choose at least one field of the connection.`
-          : null
+    : isNameUsed
+      ? t`A table with this name already exists. Enter a different name.`
+      : !table.columns.length
+        ? t`Add at least one column.`
+        : table.columns.some((column) => !column.label.trim())
+          ? t`Every column needs a name.`
+          : table.source && !table.columns.some((column) => column.sourceField)
+            ? t`Choose at least one field of the connection.`
+            : null
 
   const create = async (): Promise<boolean> => {
     if (isLocked) return false
@@ -931,7 +936,7 @@ export default function TableChatBuilder({
         <div className='flex flex-wrap items-start gap-4 px-6 pt-6 pb-5'>
           <div className='min-w-0 flex-1 basis-60'>
             <input
-              aria-invalid={showErrors && !table.name.trim()}
+              aria-invalid={(showErrors && !table.name.trim()) || isNameUsed}
               aria-label={t`Table Name`}
               disabled={isLocked}
               maxLength={200}
@@ -939,12 +944,16 @@ export default function TableChatBuilder({
               value={table.name}
               className={cn(
                 '-ml-2 w-full rounded-md border border-transparent bg-transparent px-2 py-0.5 text-18/7 font-semibold text-gray-12 placeholder:text-gray-10 hover:border-gray-4 focus:border-primary-9 focus:outline-none',
-                showErrors &&
-                  !table.name.trim() &&
+                ((showErrors && !table.name.trim()) || isNameUsed) &&
                   'border-red-9 hover:border-red-9',
               )}
               onChange={(event) => updateTable({ name: event.target.value })}
             />
+            {isNameUsed && (
+              <p className='text-12 text-red-11' role='alert'>
+                {t`A table with this name already exists. Enter a different name.`}
+              </p>
+            )}
             <input
               aria-label={t`Description`}
               className='mt-1 -ml-2 w-full rounded-md border border-transparent bg-transparent px-2 py-0.5 text-13 text-ellipsis text-gray-11 placeholder:text-gray-10 hover:border-gray-4 focus:border-primary-9 focus:outline-none'

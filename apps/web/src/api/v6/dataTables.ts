@@ -375,6 +375,13 @@ export const deleteDataTable = (id: string, force = false) =>
     'Could not delete the table.',
   )
 
+/** Removes a deleted table and its rows for good. */
+export const purgeDataTable = (id: string) =>
+  request<void>(
+    { method: 'DELETE', url: `${BASE_URL}/${id}/permanent` },
+    'Could not permanently delete the table.',
+  )
+
 export interface DataTableUsage {
   agents: { live: boolean; name: string; slug: string; writes: boolean }[]
   agentWriters: string[]

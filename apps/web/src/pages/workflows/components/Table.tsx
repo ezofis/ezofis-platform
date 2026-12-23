@@ -36,6 +36,7 @@ import ApSetupButton from '@/features/sandbox/ApSetupButton'
 import { useApSetupOffer } from '@/features/sandbox/firstSetupActions'
 import PushToAppMenuItem from '@/features/sandbox/PushToAppMenuItem'
 import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
+import { isBuiltInDocumentApproval } from '@/pages/dashboard/workflows/document-approval/isBuiltInDocumentApproval'
 import authUserStore from '@/stores/authUserStore'
 import { formatDatetime } from '@/utils/dayjs'
 import {
@@ -458,13 +459,21 @@ const Table = ({ onCreate, onManualCreate }: TableProps) => {
     getWorkflowListQueryOptions(payload),
   )
 
+  const hiddenCount = useMemo(
+    () =>
+      (data?.data ?? [])
+        .flatMap((cluster) => cluster.value ?? [])
+        .filter(isBuiltInDocumentApproval).length,
+    [data],
+  )
+
   const workflows = useMemo(() => {
     if (!data?.data?.length) return []
 
     const items = data.data.flatMap((cluster) =>
-      (cluster.value ?? []).map((item) =>
-        mapWorkflowBrowseItem(item, cluster.key),
-      ),
+      (cluster.value ?? [])
+        .filter((item) => !isBuiltInDocumentApproval(item))
+        .map((item) => mapWorkflowBrowseItem(item, cluster.key)),
     )
 
     if (items.length === 0) return []
@@ -720,7 +729,7 @@ const Table = ({ onCreate, onManualCreate }: TableProps) => {
         page={page}
         pageSize={pageSize}
         showPageNumbers={false}
-        totalItems={data?.meta?.totalItems || 0}
+        totalItems={Math.max(0, (data?.meta?.totalItems || 0) - hiddenCount)}
         onPageChange={setPage}
         onPageSizeChange={setPageSize}
       />
