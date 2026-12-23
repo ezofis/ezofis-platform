@@ -142,6 +142,20 @@ public sealed class AgentStepApResultTests
         Assert.Single(env.Moves);
     }
 
+    [Fact]
+    public async Task A_rerun_that_does_not_move_saves_the_new_answer_as_the_AP_result_row()
+    {
+        var (env, ap, service) = Build(
+            new AgentNodeApResult { Enabled = true, Path = "ap_result", FileDocument = true },
+            WithOutput("""{"decision":"QUALIFY","ap_result":{"decision":"Matched","scores":{"total":100}}}"""));
+        await service.RerunAsync(new AgentRerunRequest(TenantId, User, Wf, Inst, Activity));
+
+        Assert.Empty(env.Moves);
+        using var saved = JsonDocument.Parse(Assert.Single(ap.Rows).ResponseJson);
+        Assert.Equal("Matched", saved.RootElement.GetProperty("decision").GetString());
+        Assert.Single(ap.Filed);
+    }
+
     // ---- apResult.fileDocument (Phase 3b): the ticket's document is filed with the answer, as the AP agent does
 
     [Fact]

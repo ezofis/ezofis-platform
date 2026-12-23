@@ -122,6 +122,8 @@ public sealed class AgentStepService : IAgentStepService
         }
 
         await UpsertSummaryAsync(ctx, request.WorkflowId, request.InstanceId, request.ActivityId, env, cancellationToken);
+        // The AP screens read status, score and insight from the newest AP result row, so a re-run that does not move saves one too.
+        await TrySaveApResultAsync(ctx, request.TenantId, request.WorkflowId, request.InstanceId, request.UserId, env, cancellationToken);
         var mapping = new AgentRerunMapping(Array.Empty<string>(), Array.Empty<string>(), Array.Empty<AgentMapWarning>());
         if (env.Status == AgentRunStatuses.Succeeded && env.Output is { } output && ctx.Settings.Form != null && _mapper != null)
         {

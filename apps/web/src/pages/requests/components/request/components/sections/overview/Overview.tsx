@@ -52,6 +52,10 @@ import {
   localizeRequestFieldLabel,
   localizeRequestStatus,
 } from '@/pages/requests/utils/localizeRequestUi'
+import {
+  extractBlocks,
+  isApResultAgentBlock,
+} from '@/pages/requests/utils/workflow.utils'
 import { getMockDB, startSupplierVerification } from '@/services/mockBackend'
 import authUserStore from '@/stores/authUserStore'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
@@ -93,6 +97,7 @@ import {
   normalizeFieldKey,
   resolveFieldMeta,
 } from '../../../Request'
+import ApAgentRunRow from '../../agent-result/ApAgentRunRow'
 import SplitResizeHandle, {
   RIGHT_PANE_MAX,
   useRightPaneWidth,
@@ -2421,6 +2426,15 @@ const Overview = (props: any) => {
     }
     return {}
   }, [agentData, selectedItem, matchingProc])
+
+  // The Agent node that writes the invoice result, for the run row under the cards.
+  const apAgentBlock = useMemo(
+    () =>
+      extractBlocks(rawWorkflowData || selectedWorkflow).find(
+        isApResultAgentBlock,
+      ),
+    [rawWorkflowData, selectedWorkflow],
+  )
 
   const resolvedInstanceId = useMemo(() => {
     return String(
@@ -5140,6 +5154,23 @@ const Overview = (props: any) => {
                       />
                     )}
                   </div>
+                  {apAgentBlock && resolvedInstanceId && (
+                    <ApAgentRunRow
+                      activityId={apAgentBlock.id}
+                      attachments={selectedItem?.attachments || []}
+                      instanceId={resolvedInstanceId}
+                      key={resolvedInstanceId}
+                      viewOnly={viewOnly}
+                      workflowId={workflowId || selectedWorkflow?.id}
+                      nodeIsCurrent={
+                        String(selectedItem?.activityId || '') ===
+                        apAgentBlock.id
+                      }
+                      nodeName={
+                        apAgentBlock.settings?.label || t`AP Invoice agent`
+                      }
+                    />
+                  )}
                 </div>
 
                 {!activeDetailView && (
