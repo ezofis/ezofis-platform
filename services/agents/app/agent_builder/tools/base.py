@@ -51,6 +51,8 @@ class ToolContext:
     # to leave the current ticket out. None for test runs and for agents started outside a workflow.
     workflow_id: Optional[str] = None
     instance_id: Optional[str] = None
+    # One model call that decides which "mismatches" say the same thing (see ``agent_builder/same_values.py``); set by the run.
+    same_judge: Optional[Any] = None
 
     def validation_context(self) -> ValidationContext:
         async def _lookup(table: str, key: Any) -> Optional[dict[str, Any]]:

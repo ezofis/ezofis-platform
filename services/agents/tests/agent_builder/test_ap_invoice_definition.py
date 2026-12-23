@@ -33,9 +33,9 @@ COMPUTED_KEYS = {"decision", "ap_label", "ap_payment_terms", "ap_extracted", "ap
                  "ap_name_similarity", "ap_vendor_similarity", "ap_vendor_score", "ap_has_line_rows", "ap_line_average", "ap_score_raw", "ap_score", "po_decision", "ap_field_matching",
                  "ap_line_matching", "ap_po_row", "ap_terms_raw", "ap_date_order", "ap_due_from_terms", "ap_due_date", "ap_po_date", "ap_supplier_status",
                  "ap_vendor_master_status", "ap_supplier_validation", "ap_invoice_errors", "ap_missing_lines", "ap_back_order", "ap_checked_decision",
-                 "ap_duplicate_of", "ap_gl_matching", "ap_receipt_calls", "ap_receipt_lines", "ap_receipt_rows", "ap_receipt_status",
+                 "ap_duplicate_of", "ap_gl_matching", "ap_po_system", "ap_receipt_calls", "ap_receipt_lines", "ap_receipt_rows", "ap_receipt_status",
                  "ap_receipt_lowers", "ap_receipt_reason", "ap_receipt_matching", "ap_matter_status", "ap_matter_lowers", "ap_matter_reason", "ap_matter_validation"}
-TOOL_KEYS = {"searches", "gl_searches", "receipt_lookups", "matter_lookups", "po_adds"}  # filled by the platform from the run's tool calls (``from_tool``)
+TOOL_KEYS = {"searches", "gl_searches", "po_lookups", "receipt_lookups", "matter_lookups", "po_adds"}  # filled by the platform from the run's tool calls (``from_tool``)
 VALIDATORS = {"A1-NON-INVOICE-NO-LINES", "A1-LINE-HAS-CONTENT", "A1-INVOICE-HAS-NUMBER-OR-TOTAL", "A1-NO-LABEL-IN-ADDRESS",
               "A1-NO-LABEL-IN-BUYER", "A1-VENDOR-ADDRESS-NOT-BILL-TO",
               "A2-NON-INVOICE-NO-PO", "A2-NO-PO-IS-EMPTY", "A2-PO-LOOKED-UP", "A2-SANDBOX-PO-ADDED", "A2-FOUND-PO-HAS-NUMBER", "A2-PO-LINE-EXISTS", "A2-NO-PO-LINE-NO-SIMILARITY",
