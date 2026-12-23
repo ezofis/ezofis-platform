@@ -14,6 +14,7 @@ namespace SaaSApp.Workflow.Application.Connectors;
 public static class ConnectorRecordEntities
 {
     public const string PurchaseOrder = "purchase_order";
+    public const string Vendor = "vendor";
 }
 
 /// <summary>The standard fields of a purchase order (the EZOFIS PO Master form's labels).</summary>
@@ -53,6 +54,30 @@ public static class StandardPurchaseOrder
     /// <summary>What a purchase order can be looked up by, with the key fields one provider supports.</summary>
     public static ConnectorRecordEntityInfo Info(params string[] keyFields) =>
         new(ConnectorRecordEntities.PurchaseOrder, "Purchase order", keyFields, Fields, LineFields);
+}
+
+/// <summary>The standard fields of a vendor (the names the AP agent's vendor check reads: "Vendor Code", "Tax ID", "Vendor Name").</summary>
+public static class StandardVendor
+{
+    public const string VendorName = "Vendor Name";
+    public const string VendorCode = "Vendor Code";
+    public const string CompanyName = "Company Name";
+    public const string TaxId = "Tax ID";
+    public const string Address = "Address";
+    public const string Email = "Email";
+    public const string Phone = "Phone";
+    public const string Terms = "Terms";
+    public const string Currency = "Currency";
+    public const string Status = "Status";
+
+    public static readonly IReadOnlyList<string> Fields =
+    [
+        VendorName, VendorCode, CompanyName, TaxId, Address, Email, Phone, Terms, Currency, Status,
+    ];
+
+    /// <summary>What a vendor can be looked up by, with the key fields one provider supports.</summary>
+    public static ConnectorRecordEntityInfo Info(params string[] keyFields) =>
+        new(ConnectorRecordEntities.Vendor, "Vendor", keyFields, Fields, []);
 }
 
 /// <summary>One record type a connection supplies: what it can be looked up by and the standard fields it returns.</summary>

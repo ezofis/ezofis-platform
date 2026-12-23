@@ -68,7 +68,8 @@ SETTING_LIVE_TEST = "http_live_test"
 KINDS = {"http": ("http_tools", "http_tools", HttpTool, "web-service tool"), "agent": ("agent_tools", "agent_tools", AgentTool, "agent tool"),
          "connected": ("connector_tools", "connector_tools", ConnectorTool, "connected-system tool")}
 # What the connected-system tester shows of a record: the fields a PO match reads, never the whole record.
-TEST_FIELDS = ("PO Number", "Supplier", "Vendor Code", "PO Date", "PO Amount", "Currency", "PO Status")
+TEST_FIELDS = ("PO Number", "Supplier", "Vendor Name", "Vendor Code", "Tax ID", "Address", "Email", "PO Date", "PO Amount", "Currency", "PO Status",
+               "Status")
 
 
 class ToolPutBody(BaseModel):
@@ -199,7 +200,8 @@ async def registry_extras(request: Request, repo: Any, agent: dict[str, Any], d:
 def connected_systems() -> list[dict[str, Any]]:
     """The systems a connected-system tool can read and what each can do, for the editor's cards."""
     return [{"code": code, "name": name, "actions": [{"action": a, "label": CONNECTOR_ACTIONS[a].label, "entity": CONNECTOR_ACTIONS[a].entity,
-                                                       "key_fields": list(CONNECTOR_ACTIONS[a].key_fields)} for a in sorted(actions)]}
+                                                       "key_fields": list(CONNECTOR_ACTIONS[a].key_fields),
+                                                       "masters": list(CONNECTOR_ACTIONS[a].masters)} for a in sorted(actions)]}
             for code, (name, actions) in sorted(CONNECTED_SYSTEMS.items())]
 
 
@@ -216,6 +218,13 @@ async def _put(kind: str, name: str, request: Request, actor: Actor, repo: Any, 
         model.model_validate(body.tool)
     except ValidationError as exc:  # shape first, with the tool's own paths (the whole-definition check below reports the same under another prefix)
         raise _refuse(422, "invalid", issues=_issues(exc)[:30]) from None
+    if kind == "connected":
+        # Saving only: a definition saved before this check still loads (the editor then asks to pick a master that fits).
+        spec = CONNECTOR_ACTIONS.get(str(body.tool.get("action") or ""))
+        master = str(body.tool.get("master") or "")
+        if spec is not None and not spec.fits(master):
+            raise _refuse(422, "invalid", issues=[_issue(
+                "tool.master", f"'{spec.label}' can only fill {' or '.join(spec.masters)}, not {master!r}")])
     new_name = body.tool.get("name") if isinstance(body.tool.get("name"), str) else name
     tools = copy.deepcopy(head["definition"].get(key) or [])
     idx = next((i for i, t in enumerate(tools) if t.get("name") == name), None)
