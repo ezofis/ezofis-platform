@@ -99,11 +99,11 @@ public sealed class WorkflowEmailDispatcher
         if (words == false)
             return EmailFilterRules.Decide(filter, words, new Dictionary<string, double>());
 
-        var questions = EmailFilterRules.Questions(filter, words);
+        var questions = EmailFilterRules.Questions(filter, words, facts);
         var scores = questions.Count == 0
             ? new Dictionary<string, double>()
             : await _laya.ScoreAsync(facts.Subject, facts.Body, facts.From, questions, cancellationToken);
-        return EmailFilterRules.Decide(filter, words, scores);
+        return EmailFilterRules.Decide(filter, words, scores, facts);
     }
 
     /// <summary>From, To, Subject, plain-text body and attachment names of the email (body empty without an .eml).</summary>

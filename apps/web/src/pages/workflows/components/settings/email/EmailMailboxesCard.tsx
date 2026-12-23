@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getConnectionQueryOptions } from '@/api/connectorQueries'
 import {
   connectEmailIntakeMailbox,
@@ -53,6 +53,10 @@ const providerName = (provider: Provider) =>
 
 const emailKey = (email?: null | string) => (email || '').trim().toLowerCase()
 
+/** Set once a workflow got (or was offered) its mailbox automatically, so a mailbox the user removes stays removed. */
+const autoLinkKey = (workflowId: string) =>
+  `email-intake:auto-linked:${workflowId}`
+
 /** "2 min ago", "3 hours ago", in the reader's language. */
 const timeAgo = (iso: string, locale?: string) => {
   const seconds = Math.round((Date.parse(iso) - Date.now()) / 1000)
@@ -100,13 +104,19 @@ export default function EmailMailboxesCard({
     staleTime: 30 * 1000,
     queryFn: () => listEmailIntakeMailboxes(String(savedId)),
   })
-  const { data: gmailConnections } = useQuery({
+  // Also loaded when the workflow has no mailbox yet, to link the account's only connected mailbox by itself.
+  const noMailboxYet =
+    Boolean(savedId) &&
+    !isLoading &&
+    mailboxes.length === 0 &&
+    !localStorage.getItem(autoLinkKey(String(savedId)))
+  const { data: gmailConnections, isSuccess: gmailLoaded } = useQuery({
     ...getConnectionQueryOptions('gmail'),
-    enabled: adding,
+    enabled: adding || noMailboxYet,
   })
-  const { data: outlookConnections } = useQuery({
+  const { data: outlookConnections, isSuccess: outlookLoaded } = useQuery({
     ...getConnectionQueryOptions('outlook'),
-    enabled: adding,
+    enabled: adding || noMailboxYet,
   })
 
   const refresh = () => queryClient.invalidateQueries({ queryKey })
@@ -159,6 +169,26 @@ export default function EmailMailboxesCard({
       void refresh()
     },
   })
+
+  // No mailbox on this workflow yet and exactly one mailbox connected in Integrations (e.g. from the AP setup):
+  // watch it right away, so it shows under the step without "Add mailbox". With several, the user picks one.
+  const autoTried = useRef(false)
+  useEffect(() => {
+    if (!noMailboxYet || !gmailLoaded || !outlookLoaded || autoTried.current)
+      return
+    autoTried.current = true
+    localStorage.setItem(autoLinkKey(String(savedId)), '1')
+    if (fromIntegrations.length !== 1) return
+    const only = fromIntegrations[0]
+    const address = only.email
+    watch.mutate(only, {
+      onSuccess: () =>
+        showToast({
+          message: t`Watching ${address}, already connected in Integrations.`,
+          variant: 'success',
+        }),
+    })
+  }, [noMailboxYet, gmailLoaded, outlookLoaded]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const disconnect = useMutation({
     mutationFn: (mailbox: EmailIntakeMailbox) =>
