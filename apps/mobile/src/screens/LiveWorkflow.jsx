@@ -189,7 +189,7 @@ function LiveList({ selectedKey, onOpen, onFirst }) {
       </div>
       <div className="content" style={{ maxWidth: 'none' }}>
         {!state.loading && cards.length ? (
-          <div className="chips">{[['All', cards.length], ['New today', cards.filter((c) => c.isNew).length], ['Earlier', cards.filter((c) => !c.isNew && !c.completed).length]].map(([c, n]) => <button key={c} type="button" className={'chip' + (chip === c ? ' on' : '')} onClick={() => setChip(c)}>{c}<span className="chip-n">{n}</span></button>)}</div>
+          <div className="chips">{['All', 'New today', 'Earlier'].map((c) => <button key={c} type="button" className={'chip' + (chip === c ? ' on' : '')} onClick={() => setChip(c)}>{c}</button>)}</div>
         ) : null}
         {state.error ? <ErrorNote text={state.error} onRetry={() => setReload((x) => x + 1)} /> : null}
         {state.partial ? <div className="notice warn"><Icon name="warn" size={18} /><span className="grow">Some workflows didn't load. Showing what's available.</span></div> : null}
@@ -418,8 +418,8 @@ function LiveDetail({ id, embedded }) {
             </div>
             {fields.length && fields.length !== filledCount ? (
               <div className="seg mini" role="radiogroup" aria-label="Which fields to show">
-                <button type="button" role="radio" aria-checked={!showEmpty} className={!showEmpty ? 'on' : ''} onClick={() => setShowEmpty(false)}>Filled<span className="cnt">{filledCount}</span></button>
-                <button type="button" role="radio" aria-checked={showEmpty} className={showEmpty ? 'on' : ''} onClick={() => setShowEmpty(true)}>All fields<span className="cnt">{fields.length}</span></button>
+                <button type="button" role="radio" aria-checked={!showEmpty} className={!showEmpty ? 'on' : ''} onClick={() => setShowEmpty(false)}>Filled</button>
+                <button type="button" role="radio" aria-checked={showEmpty} className={showEmpty ? 'on' : ''} onClick={() => setShowEmpty(true)}>All fields</button>
               </div>
             ) : null}
             {t.rowError ? <ErrorNote text={t.rowError} onRetry={reload} /> : null}

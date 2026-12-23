@@ -58,9 +58,11 @@ async def main():
         await pg.click('.flt-h:has-text("Supplier")'); await pg.wait_for_timeout(500)
         await pg.click('.flt-field .chip:has-text("Nexus Industrial")'); await pg.click('.chip:has-text("Oldest first")'); await pg.fill('input[aria-label="Date from"]', '2026-01-01')
         await pg.screenshot(path=OUT+'r9-filter.png')
+        print('#7 no counts in the filter:', await pg.locator('.sheet .chip-n, .sheet .cnt').count() == 0)
         await pg.click('.sheet .btn.primary:has-text("Show files")'); await pg.wait_for_timeout(900)
         q=M.STATE['itemQueries'][-1]
         print('#7 query:', q['filters'], q['sortOrder'], q.get('dateFrom'), await pg.locator('.file-row').count(), '<', n0, await pg.locator('.flt-tag').count())
+        print('#7 Filter chip without a count:', await pg.locator('.flt-bar .chip-n').count() == 0)
         await pg.click('.flt-tag:has-text("Nexus") button'); await pg.wait_for_timeout(800); print('#7 remove tag:', M.STATE['itemQueries'][-1]['filters'])
         await pg.screenshot(path=OUT+'r9-filtered.png')
         # 1 no folders: Folders menu + upload hidden

@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(EzofisSocialAuthPlugin.class);
+        registerPlugin(EzofisFilesPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

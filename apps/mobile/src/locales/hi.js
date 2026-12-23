@@ -495,4 +495,12 @@ export default {
   "Stop trying {name}": "{name} आज़माना बंद करें",
   "Attach a file": "फ़ाइल जोड़ें",
   "Message {name}…": "{name} को संदेश…",
+  "Saved to Downloads › EZOFIS.": "डाउनलोड › EZOFIS में सहेजा गया।",
+  "Saved on this phone.": "इस फ़ोन पर सहेजा गया।",
+  "Saving files needs Android 10 or later in this test app.": "इस टेस्ट ऐप में फ़ाइलें सहेजने के लिए Android 10 या नया चाहिए।",
+  "Couldn't save the file. Try again.": "फ़ाइल सहेजी नहीं जा सकी। फिर से कोशिश करें।",
+  "Downloading {name}.": "{name} डाउनलोड हो रही है।",
+  "Sharing isn't available here. Download the file to share it.": "यहाँ शेयर करना उपलब्ध नहीं है। शेयर करने के लिए फ़ाइल डाउनलोड करें।",
+  "Couldn't share the file. Try again.": "फ़ाइल शेयर नहीं की जा सकी। फिर से कोशिश करें।",
+  "Open": "खोलें",
 };

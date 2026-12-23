@@ -130,7 +130,7 @@ export function LiveFolders() {
         <SharedWithMe list={shared} onOpen={(s) => setViewing({ fileName: s.fileName, repositoryId: s.sourceRepositoryId, itemId: s.sourceItemId, shareToken: s.shareToken })} />
       </div>
       {viewing ? <FileViewer file={viewing} onClose={() => setViewing(null)} /> : null}
-      {list && list.length ? <button type="button" className="fab" aria-label="Upload documents" onClick={() => nav('/app/upload')} style={{ position: 'fixed', right: 20, bottom: 'calc(var(--sab) + 100px)', margin: 0 }}><Icon name="upload" size={28} stroke={2.4} /></button> : null}
+      {list && list.length ? <button type="button" className="fab fab-corner" aria-label="Upload documents" onClick={() => nav('/app/upload')}><Icon name="upload" size={28} stroke={2.4} /></button> : null}
     </div>
   );
 }
@@ -190,10 +190,10 @@ function FilterSheet({ repoId, open, scope, value, onApply, onClose }) {
           return (
             <div key={f.sqlColumnName} className="flt-field">
               <button type="button" className="flt-h" aria-expanded={isOpen} onClick={() => { setOpenField(isOpen ? null : f.sqlColumnName); if (!isOpen) loadVals(f); }}>
-                <span className="grow"><b>{f.name}</b>{sel.length ? <small>{sel.join(', ')}</small> : <small>Any</small>}</span>{sel.length ? <span className="cnt">{sel.length}</span> : null}<Icon name="chevD" size={16} stroke={2.4} style={{ transform: isOpen ? 'rotate(180deg)' : 'none' }} />
+                <span className="grow"><b>{f.name}</b>{sel.length ? <small>{sel.join(', ')}</small> : <small>Any</small>}</span><Icon name="chevD" size={16} stroke={2.4} style={{ transform: isOpen ? 'rotate(180deg)' : 'none' }} />
               </button>
               {isOpen ? (list === null || list === undefined ? <div className="muted" style={{ fontSize: 13, padding: '6px 2px' }}><span className="spinner tiny" /> Loading values…</div>
-                : list.length ? <div className="chips wrap">{list.map((v) => <button key={v.value} type="button" className={'chip' + (sel.includes(v.value) ? ' on' : '')} aria-pressed={sel.includes(v.value)} onClick={() => toggle(f.sqlColumnName, v.value)}>{v.value}{v.count != null ? <span className="chip-n">{v.count}</span> : null}</button>)}</div>
+                : list.length ? <div className="chips wrap">{list.map((v) => <button key={v.value} type="button" className={'chip' + (sel.includes(v.value) ? ' on' : '')} aria-pressed={sel.includes(v.value)} onClick={() => toggle(f.sqlColumnName, v.value)}>{v.value}</button>)}</div>
                   : <div className="muted" style={{ fontSize: 13, padding: '6px 2px' }}>No values here.</div>) : null}
             </div>
           );
@@ -211,7 +211,7 @@ function FilterBar({ value, onOpen, onChange }) {
     ...(value.sort !== NO_FILTER.sort ? [{ k: 'sort', label: (SORTS.find((s) => s[0] === value.sort) || [])[1], off: () => onChange({ ...value, sort: NO_FILTER.sort }) }] : [])];
   return (
     <div className="flt-bar">
-      <button type="button" className={'chip' + (n ? ' on' : '')} onClick={onOpen}><Icon name="filter" size={14} stroke={2.4} />Filter{n ? <span className="chip-n">{n}</span> : null}</button>
+      <button type="button" className={'chip' + (n ? ' on' : '')} onClick={onOpen}><Icon name="filter" size={14} stroke={2.4} />Filter</button>
       {tags.map((t) => <span key={t.k} className="flt-tag">{t.label}<button type="button" aria-label={'Remove ' + t.label} onClick={t.off}><Icon name="close" size={12} stroke={2.6} /></button></span>)}
     </div>
   );
@@ -435,7 +435,7 @@ function RepoScreen() {
         {tab === 'files' ? <><FilterBar value={flt} onOpen={() => setFltOpen(true)} onChange={setFlt} /><FilesList repoId={repoId} filters={{}} opts={flt} search={search} reload={reload} onOpen={open} emptyText="No files in this folder yet. Upload some to get started." /></> : null}
         <FilterSheet key={tab + JSON.stringify(parentFilters)} repoId={repoId} open={fltOpen} scope={tab === 'files' ? {} : parentFilters} value={flt} onApply={setFlt} onClose={() => setFltOpen(false)} />
       </div>
-      {perms && perms.upload ? <button type="button" className="fab" aria-label={'Upload to ' + ((repo && repo.name) || 'this folder')} onClick={() => nav('/app/upload?repo=' + repoId)} style={{ position: 'fixed', right: 20, bottom: 'calc(var(--sab) + 28px)', margin: 0 }}><Icon name="upload" size={28} stroke={2.4} /></button> : null}
+      {perms && perms.upload ? <button type="button" className="fab fab-corner" aria-label={'Upload to ' + ((repo && repo.name) || 'this folder')} onClick={() => nav('/app/upload?repo=' + repoId)}><Icon name="upload" size={28} stroke={2.4} /></button> : null}
       {viewing ? (
         <FileViewer file={viewing} onClose={() => setViewing(null)} actions={(item, refresh) => (
           <ItemActions repoId={repoId} perms={perms} item={{ ...item, id: viewing.itemId, fileName: item.fileName || viewing.fileName }} onDeleted={() => { setViewing(null); setReload((x) => x + 1); getRepos(true); }} />

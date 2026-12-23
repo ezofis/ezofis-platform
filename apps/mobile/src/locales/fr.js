@@ -495,4 +495,12 @@ export default {
   "Stop trying {name}": "Arrêter d'essayer {name}",
   "Attach a file": "Joindre un fichier",
   "Message {name}…": "Message à {name}…",
+  "Saved to Downloads › EZOFIS.": "Enregistré dans Téléchargements › EZOFIS.",
+  "Saved on this phone.": "Enregistré sur ce téléphone.",
+  "Saving files needs Android 10 or later in this test app.": "L'enregistrement de fichiers nécessite Android 10 ou plus dans cette application de test.",
+  "Couldn't save the file. Try again.": "Impossible d'enregistrer le fichier. Réessayez.",
+  "Downloading {name}.": "Téléchargement de {name}.",
+  "Sharing isn't available here. Download the file to share it.": "Le partage n'est pas disponible ici. Téléchargez le fichier pour le partager.",
+  "Couldn't share the file. Try again.": "Impossible de partager le fichier. Réessayez.",
+  "Open": "Ouvrir",
 };
