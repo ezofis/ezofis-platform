@@ -185,7 +185,7 @@ def test_a_file_over_the_cap_becomes_an_unreadable_document_not_a_failed_run(mon
 
 def test_the_default_cap_is_100mb_and_far_above_the_body_cap():
     st = config.get_settings()
-    assert st.agent_builder_max_file_bytes == 100_000_000 > st.agent_builder_max_input_bytes * 10
+    assert st.agent_builder_max_file_bytes == 100_000_000 > st.agent_builder_max_input_bytes * 2
 
 
 def test_content_b64_still_works_for_small_files_and_the_body_cap_still_applies(monkeypatch):

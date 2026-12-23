@@ -31,6 +31,12 @@ public sealed class AgentEngineOptions
 
     /// <summary>All base64 attachments of one run together stay below this size (the agents' body cap is 5 MB).</summary>
     public long InlineBudgetBytes { get; set; } = 3_000_000;
+
+    /// <summary>Largest file read from connected storage (Google Drive, OneDrive, GCP); it can only travel inline.</summary>
+    public long ConnectedFileBytes { get; set; } = 20_000_000;
+
+    /// <summary>Most connected-storage bytes one run sends inline; the agents' request limit must take them as base64.</summary>
+    public long ConnectedBudgetBytes { get; set; } = 20_000_000;
 }
 
 /// <summary>How the engine reaches the agents service. The key is the same shared secret as <c>AiGateway:AdminKey</c> (agents <c>GATEWAY_ADMIN_KEY</c>).</summary>

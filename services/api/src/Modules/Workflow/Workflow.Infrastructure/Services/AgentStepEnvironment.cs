@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Npgsql;
+using SaaSApp.Repository.Application.Contracts;
 using SaaSApp.Catalog.Persistence;
 using SaaSApp.Catalog.Entities;
 using SaaSApp.MultiTenancy;
@@ -35,6 +36,8 @@ public sealed class AgentStepEnvironment : IAgentStepEnvironment
     private readonly ILogger<AgentStepEnvironment> _logger;
     private readonly IAgentFormStore? _forms;
     private readonly IDbContextFactory<CatalogDbContext>? _catalog;
+    private readonly IRepositoryAgentFileLinks? _storageLinks;
+    private readonly IRepositoryItemQueryService? _items;
 
     public AgentStepEnvironment(
         IWorkflowRepository repository,
@@ -47,8 +50,12 @@ public sealed class AgentStepEnvironment : IAgentStepEnvironment
         IConfiguration configuration,
         ILogger<AgentStepEnvironment> logger,
         IAgentFormStore? forms = null,
-        IDbContextFactory<CatalogDbContext>? catalog = null)
+        IDbContextFactory<CatalogDbContext>? catalog = null,
+        IRepositoryAgentFileLinks? storageLinks = null,
+        IRepositoryItemQueryService? items = null)
     {
+        _storageLinks = storageLinks;
+        _items = items;
         _catalog = catalog;
         _forms = forms;
         _repository = repository;
@@ -93,7 +100,7 @@ public sealed class AgentStepEnvironment : IAgentStepEnvironment
         var rows = await _attachments.GetAttachmentsAsync(workflowId, instanceId, cancellationToken);
         return rows
             .Where(r => !string.IsNullOrWhiteSpace(r.FilePath))
-            .Select(r => new AgentInputFile(r.Id, r.FileName ?? "attachment", r.FilePath!, r.FileSize, r.ContentType, r.CreatedAtUtc))
+            .Select(r => new AgentInputFile(r.Id, r.FileName ?? "attachment", r.FilePath!, r.FileSize, r.ContentType, r.CreatedAtUtc, r.RepositoryId, r.ItemId))
             .ToList();
     }
 
@@ -122,6 +129,42 @@ public sealed class AgentStepEnvironment : IAgentStepEnvironment
         {
             // Not fatal: the file then travels as a blob path and the agents read it themselves.
             _logger.LogWarning("Small attachment could not be read for inline sending ({Error}); sending its blob path.", ex.GetType().Name);
+            return null;
+        }
+    }
+
+    public async Task<byte[]?> TryReadConnectedFileAsync(Guid tenantId, AgentInputFile file, long maxBytes, CancellationToken cancellationToken)
+    {
+        if (_storageLinks == null || _items == null || file.RepositoryId is not { } repositoryId || file.ItemId is not { } itemId)
+            return null;
+        try
+        {
+            if (!await _storageLinks.IsOutsideEzofisAsync(tenantId, repositoryId, itemId, cancellationToken))
+                return null;
+            var content = await _items.OpenItemFileAsync(repositoryId, tenantId, itemId, cancellationToken);
+            if (content == null)
+                return null;
+            await using var stream = content.Stream;
+            using var buffer = new MemoryStream();
+            var chunk = new byte[81920];
+            int read;
+            while ((read = await stream.ReadAsync(chunk, cancellationToken)) > 0)
+            {
+                // Stop as soon as the file is over the limit: a provider's reported length is not relied on.
+                if (buffer.Length + read > maxBytes)
+                {
+                    _logger.LogWarning("Attachment {FileId} in connected storage is over {MaxBytes} bytes; it is not sent.", file.Id, maxBytes);
+                    return null;
+                }
+
+                buffer.Write(chunk, 0, read);
+            }
+
+            return buffer.ToArray();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Attachment {FileId} could not be read from connected storage.", file.Id);
             return null;
         }
     }
