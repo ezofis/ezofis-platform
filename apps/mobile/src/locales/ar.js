@@ -495,4 +495,12 @@ export default {
   "Stop trying {name}": "إيقاف تجربة {name}",
   "Attach a file": "إرفاق ملف",
   "Message {name}…": "راسل {name}…",
+  "Saved to Downloads › EZOFIS.": "تم الحفظ في التنزيلات › EZOFIS.",
+  "Saved on this phone.": "تم الحفظ على هذا الهاتف.",
+  "Saving files needs Android 10 or later in this test app.": "يتطلب حفظ الملفات Android 10 أو أحدث في تطبيق الاختبار هذا.",
+  "Couldn't save the file. Try again.": "تعذّر حفظ الملف. حاول مرة أخرى.",
+  "Downloading {name}.": "جارٍ تنزيل {name}.",
+  "Sharing isn't available here. Download the file to share it.": "المشاركة غير متاحة هنا. نزّل الملف لمشاركته.",
+  "Couldn't share the file. Try again.": "تعذّرت مشاركة الملف. حاول مرة أخرى.",
+  "Open": "فتح",
 };

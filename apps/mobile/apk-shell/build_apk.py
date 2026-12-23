@@ -103,6 +103,18 @@ def build_dex():
     T_STRA = A.t('[' + STR); T_NM = A.t(NM); T_NCH = A.t(NCH); T_NB = A.t(NB); T_MAIN = A.t(MAIN)
     S_NOTIFY, S_PERM, S_PN, S_ASK, S_DEN, S_GR, S_NS, S_CH, S_CHN, S_OK = (A.s(x) for x in ('ezofis:notify', 'ezofis:perm', 'android.permission.POST_NOTIFICATIONS',
         'ask', 'denied', 'granted', 'notification', 'ezofis', 'Workflow updates', 'ok'))
+    # ---- 'ezofis:save' (default = "name\nmime\nbase64"): writes the file to Download/EZOFIS through MediaStore (Android 10+)
+    CV, CR, URI, OS, B64 = 'Landroid/content/ContentValues;', 'Landroid/content/ContentResolver;', 'Landroid/net/Uri;', 'Ljava/io/OutputStream;', 'Landroid/util/Base64;'
+    str_idx2 = A.m(STR, 'indexOf', 'I', ['I', 'I'])
+    b64_dec = A.m(B64, 'decode', '[B', [STR, 'I'])
+    cv_init = A.m(CV, '<init>', 'V'); cv_put = A.m(CV, 'put', 'V', [STR, STR])
+    act_cr = A.m(ACTV, 'getContentResolver', CR)
+    cr_insert = A.m(CR, 'insert', URI, [URI, CV]); cr_open = A.m(CR, 'openOutputStream', OS, [URI])
+    os_write = A.m(OS, 'write', 'V', ['[B']); os_close = A.m(OS, 'close', 'V')
+    f_dl_uri = A.f('Landroid/provider/MediaStore$Downloads;', 'EXTERNAL_CONTENT_URI', URI)
+    T_CV = A.t(CV)
+    S_SAVE, S_DN, S_MT, S_RP, S_RPV, S_SAVED, S_FAILED, S_OLD = (A.s(x) for x in ('ezofis:save', '_display_name', 'mime_type', 'relative_path',
+        'Download/EZOFIS', 'saved', 'failed', 'old'))
 
     # ---- pools, sorted as the DEX format requires
     strings = sorted(A.strings, key=lambda x: x.encode('utf-16-be'))
@@ -128,6 +140,7 @@ def build_dex():
     mres = lambda a: [(a << 8) | 0x0a]
     if_eqz = lambda a, off: [(a << 8) | 0x38, off & 0xFFFF]
     sget = lambda a, ref: [(a << 8) | 0x60, I(ref)]
+    sget_obj = lambda a, ref: [(a << 8) | 0x62, I(ref)]
     const16 = lambda a, lit: [(a << 8) | 0x13, lit & 0xFFFF]
     new_arr = lambda a, size, ref: [(size << 12) | (a << 8) | 0x23, I(ref)]
     aput_obj = lambda v, arr, ix: [(v << 8) | 0x4d, (ix << 8) | arr]
@@ -188,7 +201,29 @@ def build_dex():
         iget_obj(0, 10, f_act),
         const_str(1, S_NOTIFY) + inv(VIRT, str_eq, 13, 1) + mres(2), ('nez', 2, 'NOTIFY'),
         const_str(1, S_PERM) + inv(VIRT, str_eq, 13, 1) + mres(2), ('nez', 2, 'PERM'),
+        const_str(1, S_SAVE) + inv(VIRT, str_eq, 13, 1) + mres(2), ('nez', 2, 'SAVE'),
         const4(1, 0) + ret(1),
+        ('L', 'SAVE'),
+        sget(1, f_sdk) + const16(2, 29), ('lt', 1, 2, 'SAVEOLD'),
+        const16(1, 10) + inv(VIRT, str_idx, 14, 1) + mres(2),
+        const4(3, 0) + inv(VIRT, str_sub2, 14, 3, 2) + mres_obj(6),
+        add_lit8(3, 2, 1) + inv(VIRT, str_idx2, 14, 1, 3) + mres(4),
+        inv(VIRT, str_sub2, 14, 3, 4) + mres_obj(7),
+        add_lit8(4, 4, 1) + inv(VIRT, str_sub1, 14, 4) + mres_obj(8),
+        const4(1, 0) + inv(STATIC, b64_dec, 8, 1) + mres_obj(8),
+        new_inst(9, T_CV) + inv(DIRECT, cv_init, 9),
+        const_str(1, S_DN) + inv(VIRT, cv_put, 9, 1, 6),
+        const_str(1, S_MT) + inv(VIRT, cv_put, 9, 1, 7),
+        const_str(1, S_RP) + const_str(2, S_RPV) + inv(VIRT, cv_put, 9, 1, 2),
+        inv(VIRT, act_cr, 0) + mres_obj(5),
+        sget_obj(1, f_dl_uri) + inv(VIRT, cr_insert, 5, 1, 9) + mres_obj(1),
+        ('eqz', 1, 'SAVEFAIL'),
+        inv(VIRT, cr_open, 5, 1) + mres_obj(2),
+        ('eqz', 2, 'SAVEFAIL'),
+        inv(VIRT, os_write, 2, 8) + inv(VIRT, os_close, 2),
+        done(S_SAVED),
+        ('L', 'SAVEFAIL'), done(S_FAILED),
+        ('L', 'SAVEOLD'), done(S_OLD),
         ('L', 'PERM'),
         sget(1, f_sdk) + const16(2, 33), ('lt', 1, 2, 'GRANTED'),
         const_str(3, S_PN) + inv(VIRT, act_chk, 0, 3) + mres(2), ('eqz', 2, 'GRANTED'),
@@ -323,7 +358,7 @@ T_REF, T_STR, T_DEC, T_HEX, T_BOOL = 0x01, 0x03, 0x10, 0x11, 0x12
 
 def manifest_xml(icon_id):
     S, I, H, B, R = T_STR, T_DEC, T_HEX, T_BOOL, T_REF
-    tree = ('manifest', [(None, 'package', S, PKG), ('a', 'versionCode', I, 43), ('a', 'versionName', S, '6.3.1')], [
+    tree = ('manifest', [(None, 'package', S, PKG), ('a', 'versionCode', I, 44), ('a', 'versionName', S, '6.3.2')], [
         ('uses-sdk', [('a', 'minSdkVersion', I, 24), ('a', 'targetSdkVersion', I, 34)], []),
         ('uses-permission', [('a', 'name', S, 'android.permission.INTERNET')], []),
         ('uses-permission', [('a', 'name', S, 'android.permission.POST_NOTIFICATIONS')], []),

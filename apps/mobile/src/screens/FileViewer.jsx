@@ -4,6 +4,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon, FileThumb, Sparkle } from '../ui.jsx';
 import { useStore } from '../store.jsx';
+import { saveFile, shareFile } from '../download.js';
+import { t } from '../i18n.js';
 import { wfApi, isTechnicalKey, toGuid } from '../wf.js';
 import { docApi, parseSummary, hasSummary } from '../repo.js';
 import { apiErrorMessage } from '../api.js';
@@ -205,6 +207,17 @@ function Marked({ text }) {
   return parts.map((p, i) => { const m = /^<b>(?:<u>)?([\s\S]*?)(?:<\/u>)?<\/b>$/i.exec(p); return m ? <b key={i} className="hl">{m[1]}</b> : p.replace(/<\/?[bu]>/gi, ''); });
 }
 
+// While the summary is made: one short line and a timer, never a long sentence in a button.
+function SummaryBusy() {
+  const [secs, setSecs] = useState(0);
+  useEffect(() => { const id = setInterval(() => setSecs((x) => x + 1), 1000); return () => clearInterval(id); }, []);
+  return (
+    <div className="sum-busy" role="status" aria-live="polite" data-testid="sum-busy">
+      <span className="spinner" /><span className="grow">Summarising…</span>{secs >= 3 ? <span className="sum-secs">{secs} s</span> : null}
+    </div>
+  );
+}
+
 const summaryCache = new Map();
 // `saved` is the item's SummaryJson (GET .../items/{itemId}); when present the summary shows at once, no credit used.
 function AiSummaryBody({ file, saved }) {
@@ -245,14 +258,17 @@ function AiSummaryBody({ file, saved }) {
             <section key={s.label} className="sum-sec"><div className="sum-sh"><Icon name="list" size={16} />{s.label}</div>
               {s.text ? <p className="sum-p"><Marked text={s.text} /></p> : <ul className="sum-facts">{s.items.map((f, i) => <li key={i}><Marked text={f} /></li>)}</ul>}</section>
           ))}
-          <p className="sum-note">{state.credit ? 'Generated now · 1 AI credit used. ' : 'Saved summary · no credit used. '}AI summaries can be wrong. Check the document before you act.</p>
+          <p className="sum-note">{state.credit ? '1 AI credit used' : 'Saved summary · no credit used'} · AI can be wrong, check the document.</p>
         </div>
       ) : null}
       {err ? <div className="notice bad" role="alert"><span className="grow">{err}</span></div> : null}
-      {key && !hasSummary(state) ? (
-        <button type="button" className="btn primary" disabled={busy} onClick={run}>{busy ? <><span className="spinner" />Reading the document… this can take a minute</> : <><Sparkle size={16} color="#fff" />Summarise this document</>}</button>
+      {key && !hasSummary(state) && busy ? <SummaryBusy /> : null}
+      {key && !hasSummary(state) && !busy ? (
+        <>
+          <button type="button" className="btn primary" onClick={run}><Sparkle size={16} color="#fff" />Summarise this document</button>
+          <p className="sum-hint">Uses 1 AI credit the first time.</p>
+        </>
       ) : null}
-      {key && !hasSummary(state) ? <p className="muted" style={{ margin: 0, fontSize: 12 }}>The first summary uses 1 AI credit and is saved on the document; opening it again is free.</p> : null}
       {!key && !a ? <p className="muted" style={{ margin: 0, fontSize: 13 }}>AI summary is available for files stored in EZOFIS.</p> : null}
     </div>
   );
@@ -278,6 +294,7 @@ export default function FileViewer({ file, onClose, actions }) {
   const [child, setChild] = useState(null);
   const [item, setItem] = useState(undefined);
   const [metaTick, setMetaTick] = useState(0);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!file) return undefined;
@@ -307,13 +324,18 @@ export default function FileViewer({ file, onClose, actions }) {
   }, [onClose, child]);
 
   if (!file) return null;
-  const save = () => { if (!url) return; const a = document.createElement('a'); a.href = url; a.download = file.fileName || 'file'; document.body.appendChild(a); a.click(); a.remove(); };
+  // Download and Share go through src/download.js: a plain <a download> link does nothing in the phone apps.
+  const save = async () => {
+    if (!blob || saving) return;
+    setSaving(true);
+    const r = await saveFile(blob, file.fileName || 'file');
+    setSaving(false);
+    if (r.message) showToast(r.message, r.ok ? (r.open ? { action: t('Open'), onAction: r.open, duration: 6000 } : {}) : { tone: 'bad' });
+  };
   const share = async () => {
-    try {
-      if (blob && navigator.canShare && navigator.canShare({ files: [new File([blob], file.fileName, { type: blob.type })] })) { await navigator.share({ files: [new File([blob], file.fileName, { type: blob.type })], title: file.fileName }); return; }
-      if (navigator.share) { await navigator.share({ title: file.fileName, text: file.fileName }); return; }
-      showToast("Sharing isn't available on this device yet. Download the file to share it.", { tone: 'bad' });
-    } catch (e) { /* share sheet dismissed */ }
+    if (!blob) return;
+    const r = await shareFile(blob, file.fileName || 'file');
+    if (r.message) showToast(r.message, r.ok ? {} : { tone: 'bad' });
   };
   const kind = kindOf(file.fileName, file.contentType);
   const typeLabel = { email: 'Email', msg: 'Outlook email', pdf: 'PDF', image: 'Image', docx: 'Word document', sheet: 'Spreadsheet', pptx: 'Presentation' }[kind] || file.contentType;
@@ -339,7 +361,7 @@ export default function FileViewer({ file, onClose, actions }) {
   return (
     <>
       <FileShell title={file.fileName} sub={[typeLabel, kb(file.fileSize || (blob && blob.size))].filter(Boolean).join(' · ')} onBack={onClose} backIcon={file.blob ? 'back' : 'close'}
-        onDownload={save} canDownload={!!url} onShare={share} preview={preview} meta={meta}
+        onDownload={save} canDownload={!!blob && !saving} onShare={share} preview={preview} meta={meta}
         ai={file.ai || (file.repositoryId && file.itemId && !file.shareToken) ? <AiSummaryBody file={file} saved={item && item.fields ? item.fields.SummaryJson || item.fields.summaryJson : null} /> : null} />
       {child ? <FileViewer file={child} onClose={() => setChild(null)} /> : null}
     </>

@@ -100,7 +100,7 @@ export function Folders() {
         {!list.length ? <div className="empty"><Icon name="folder" size={40} color="#CFC8DC" />{view === 'staged' ? 'No files waiting for review.' : 'No files match these filters.'}</div> : null}
       </div>
 
-      <button type="button" className="fab" aria-label={`Upload to ${folder}`} onClick={() => nav('/app/upload')} style={{ position: 'fixed', right: 20, bottom: 'calc(var(--sab) + 100px)', margin: 0 }}><Icon name="upload" size={28} stroke={2.4} /></button>
+      <button type="button" className="fab fab-corner" aria-label={`Upload to ${folder}`} onClick={() => nav('/app/upload')}><Icon name="upload" size={28} stroke={2.4} /></button>
 
       <Sheet open={!!pickerDef} onClose={() => setPicker(null)} title={pickerDef ? `${pickerDef.label} · ${folder}` : ''}>
         <div className="sheet-list">
@@ -230,7 +230,7 @@ export function Review() {
           <div key={l} className={'field-card' + (!c ? ' warn' : '')}><div className="l">{l}{showConf && c ? <span className="conf">{c}%</span> : null}</div><div className="v">{c ? v : 'Not found · tap edit to add'}</div></div>
         ))}
       </div>
-      <button type="button" className="fab" aria-label="Edit metadata" onClick={() => nav('/app/review/edit?id=' + s.id)} style={{ position: 'fixed', right: 20, bottom: 'calc(var(--sab) + 112px)', margin: 0 }}><Icon name="edit" size={26} stroke={2.2} /></button>
+      <button type="button" className="fab fab-corner" aria-label="Edit metadata" onClick={() => nav('/app/review/edit?id=' + s.id)}><Icon name="edit" size={26} stroke={2.2} /></button>
       <div className="bottombar" style={{ gridTemplateColumns: '1fr 2fr' }}>
         <button type="button" className="btn neutral" onClick={() => { skipStaged(s.id); const n = ready.find((x) => x.id !== s.id); if (n) nav('/app/review?id=' + n.id, { replace: true }); }}>Skip</button>
         <button type="button" className="btn primary" onClick={doExport}>Export to folder</button>
