@@ -33,6 +33,7 @@ from app.agent_builder import chat
 from app.agent_builder.definition import AgentDefinition, definition_from_dict
 from app.agent_builder.display import INSIGHT_MAX, resolve_display
 from app.agent_builder.connected import resolve_connector_tools
+from app.agent_builder.same_values import JUDGE_PROMPT, parse_answers
 from app.agent_builder.overrides import apply_overrides, may_add_records, resolve_optional_records, resolve_sandbox_records, resolve_text_search
 from app.agent_builder.runner.model import (
     ModelClient,
@@ -403,6 +404,7 @@ class AgentRunner:
             ctx.services = self._services(run_id, definition, usage, lineage, correlation_id)
         client = self._client_factory(resolved)
         secrets = [resolved.primary.api_key, *[f.api_key for f in resolved.fallbacks]]
+        ctx.same_judge = self._same_judge(run_id, client, p, usage, stats)
 
         system = build_system_prompt(definition, ctx.rulebooks, rb_rows, ctx.output_schema)
         user, notes = build_user_message(definition, inputs, ctx.documents, has_read_document="read_document" in definition.tools)
@@ -540,6 +542,32 @@ class AgentRunner:
                 tool_rounds += 1
                 if forced:
                     owes_reading = False
+
+    def _same_judge(self, run_id: str, client: Any, p: Any, usage: dict[str, int], stats: dict[str, int]) -> Any:
+        """The one model call ``submit_output`` may make to decide which "mismatches" say the same thing (``same_values.py``).
+        Counted in the run's usage and recorded as a step; any failure answers None, so every difference stays."""
+
+        async def judge(pairs: list[dict[str, str]]) -> Optional[list[bool]]:
+            req = ModelRequest(messages=[{"role": "system", "content": JUDGE_PROMPT},
+                                        {"role": "user", "content": json.dumps({"pairs": pairs}, ensure_ascii=False)}],
+                               max_tokens=200, timeout_s=min(p.timeout_s or 30, 30), reasoning_effort=p.reasoning_effort)
+            t0 = time.monotonic()
+            try:
+                resp: ModelResponse = await asyncio.wait_for(client.complete(req), timeout=min(p.timeout_s or 30, 30))
+            except Exception:  # noqa: BLE001 - deciding is a nicety; the differences stay
+                return None
+            stats["model_calls"] += 1
+            usage["in"] += resp.usage.prompt_tokens
+            usage["out"] += resp.usage.completion_tokens
+            usage["cached"] = usage.get("cached", 0) + resp.usage.cached_tokens
+            answers = parse_answers(resp.content, len(pairs))
+            await self.repo.add_run_step(
+                run_id, kind="model_call", tokens_in=resp.usage.prompt_tokens, tokens_out=resp.usage.completion_tokens,
+                ms=int((time.monotonic() - t0) * 1000), request={"event": "same_values", "pairs": pairs},
+                response={"content": resp.content, "same": answers, "model": resp.model})
+            return answers
+
+        return judge
 
     @staticmethod
     def _route(definition: AgentDefinition, output: dict[str, Any]) -> Optional[str]:

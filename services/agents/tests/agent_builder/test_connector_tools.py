@@ -193,6 +193,12 @@ async def test_a_record_from_the_connection_has_its_key_as_record_id():
     assert res.ok and res.content["records"][0]["record_id"] == "1001"
 
 
+async def test_the_answer_names_the_connected_system():
+    """The AP result says "QuickBooks" instead of "EZOFIS DB" when the PO came from there (ap_po_system)."""
+    res = await find(ctx_for(resolve_connector_tools(agent()), FakeConnection()), source="po_master", match={"PO Number": "1001"})
+    assert res.ok and res.content["system"] == "QuickBooks"
+
+
 async def test_a_vendor_from_the_connection_has_its_vendor_code_as_record_id():
     vendor = {"Vendor Name": "Hicks Hardware", "Vendor Code": "41", "Status": "Active"}
     tool = {"name": "quickbooks_vendors", "system": "QUICKBOOKS", "action": "find_vendor", "master": "vendor_master", "connection_id": CONN}

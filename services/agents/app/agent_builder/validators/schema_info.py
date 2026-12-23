@@ -173,7 +173,7 @@ def strip_computed_schema(schema: Any, _depth: int = 0) -> Any:
     what the MODEL is asked to produce (computed fields that read themselves stay: the model supplies the input) and what its submission is checked against. The platform fills the rest."""
     if _depth > 30 or not isinstance(schema, Mapping):
         return schema
-    out = {k: v for k, v in schema.items() if k not in ("properties", "items", "required")}
+    out = {k: v for k, v in schema.items() if k not in ("properties", "items", "required", "x-drop-if-same")}
     props = schema.get("properties")
     if isinstance(props, Mapping):
         kept = {n: strip_computed_schema(s, _depth + 1) for n, s in props.items() if not _platform_only(n, s)}

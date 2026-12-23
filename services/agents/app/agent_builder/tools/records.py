@@ -178,6 +178,17 @@ async def _connection_records(ctx: ToolContext, src: Any, match: dict[str, Any],
     return rows[:limit], len(rows) > limit
 
 
+def _connected_system(ctx: ToolContext, master: str) -> str:
+    """The display name of the connected system a master is read from ("QuickBooks"), from the agent's connected-system tool."""
+    for tool in getattr(ctx.definition, "connector_tools", None) or []:
+        if getattr(tool, "master", None) == master:
+            try:
+                return tool.system_name
+            except Exception:  # noqa: BLE001 - an unknown system: still say it was not an EZOFIS master
+                break
+    return "Connected system"
+
+
 def _connection_record_id(row: dict[str, Any], key_fields: Any) -> Optional[str]:
     """The record_id of a record read from a connected system: its code (Vendor Code) before its name, else the first key field it has."""
     keys = sorted(key_fields or [], key=lambda k: 0 if "code" in norm(k) else 1)
@@ -225,6 +236,8 @@ async def find_record(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
             else _agent_table_records if src.lookup_table else _form_records)
     records, more = await read(ctx, src, match, limit)
     result: dict[str, Any] = {"source": name, "found": bool(records), "count": len(records), "more": more, "records": records}
+    if src.connector_id:  # where the records came from, for the result's "via QuickBooks" (ap_po_system)
+        result["system"] = _connected_system(ctx, name)
     while records and len(json.dumps(result, ensure_ascii=False, default=str)) > MAX_RESULT_CHARS:
         records.pop()
         result.update(records=records, count=len(records), truncated=True, more=True)

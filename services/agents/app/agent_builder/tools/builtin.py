@@ -13,6 +13,7 @@ from app.agent_builder.contracts import ValidationIssue, rule_is_active
 from app.agent_builder.paging import fit_pages, page_ranges
 from app.agent_builder.tools import calculate as calc
 from app.agent_builder.tools.base import Tool, ToolContext, ToolError, ToolRegistry
+from app.agent_builder.same_values import drop_same
 from app.agent_builder.validators.schema_info import drop_computed_values, from_tool_fields, from_tool_source, strip_computed_schema
 
 MAX_DOC_CHARS = 20000
@@ -68,6 +69,10 @@ async def submit_output(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
         ctx.events.append({"kind": "tool_call", "request": {"event": "computed_fields_ignored"},
                            "response": {"ignored": dropped[:50], "count": len(dropped), "note": "platform-computed fields are recomputed; ignored: " + ", ".join(dropped[:10])}})
     issues = schema_issues(strip_computed_schema(ctx.output_schema), output)
+    if not issues:  # differences that are not differences (line breaks, punctuation, St/Street) are dropped before the checks read them
+        output, same = await drop_same(ctx.output_schema, output, ctx.same_judge)
+        if same:
+            ctx.events.append({"kind": "tool_call", "request": {"event": "same_values_dropped"}, "response": {"dropped": same[:20]}})
     tool_fields = from_tool_fields(ctx.output_schema)
     if tool_fields:  # what the run's tools returned, for the computed fields and validators (never the model's to send)
         output = {**output, **{name: _tool_calls(ctx, name, tool) for name, tool in tool_fields.items()}}

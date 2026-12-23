@@ -149,8 +149,7 @@ async function open(d = data()) {
 describe('connected-system tools in the Tools section', () => {
   it('lists a saved tool with its system icon, kind and the connection it reads from', async () => {
     await open(data({ connected: [SAVED] }))
-    const row = screen.getByTestId('agent-connected-quickbooks_po_master')
-    expect(row.textContent).toContain('QuickBooks purchase orders')
+    const row = screen.getByTestId('agent-connected-quickbooks')
     expect(row.textContent).toContain('Connected system')
     expect(row.textContent).toContain('Find purchase order in QuickBooks')
     expect(row.textContent).toContain(
@@ -333,7 +332,7 @@ describe('connected-system tools in the Tools section', () => {
   it('deletes a tool after the confirmation', async () => {
     await open(data({ connected: [SAVED] }))
     connected.remove.mockResolvedValue(saved)
-    const row = screen.getByTestId('agent-connected-quickbooks_po_master')
+    const row = screen.getByTestId('agent-connected-quickbooks')
     fireEvent.click(row.querySelector('button[aria-label="Delete tool"]')!)
     fireEvent.click(await screen.findByText('Delete'))
     await waitFor(() =>
@@ -343,6 +342,27 @@ describe('connected-system tools in the Tools section', () => {
         'v3-aa',
       ),
     )
+  })
+
+  it('shows one row for the system when it reads two masters, and deletes both', async () => {
+    const vendor = {
+      ...SAVED,
+      action: 'find_vendor',
+      master: 'vendor_master',
+      name: 'quickbooks_vendor_master',
+    }
+    await open(data({ connected: [SAVED, vendor] }))
+    const rows = screen.getAllByTestId(/^agent-connected-quickbooks/)
+    expect(rows).toHaveLength(1)
+    expect(rows[0].textContent).toContain('PO master, Vendor master')
+    connected.remove.mockResolvedValue(saved)
+    fireEvent.click(rows[0].querySelector('button[aria-label="Delete tool"]')!)
+    fireEvent.click(await screen.findByText('Delete'))
+    await waitFor(() => expect(connected.remove).toHaveBeenCalledTimes(2))
+    expect(connected.remove.mock.calls.map((c) => [c[1], c[2]])).toEqual([
+      ['quickbooks_po_master', 'v3-aa'],
+      ['quickbooks_vendor_master', 'v4-bb'],
+    ])
   })
 
   it('has no button on an older server that sends no connected tools', async () => {
