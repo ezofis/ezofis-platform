@@ -3,9 +3,9 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useStore } from '../store.jsx';
 import { WEB_HOST } from '../api.js';
 import { MAX_FILE_MB } from '../wf.js';
-import { agentsApi, answerRows, casesNeedingFiles, checkCounts, decisionOf, isChatAgent, tryErrorCode } from '../agents.js';
+import { agentsApi, answerRows, casesNeedingFiles, checkCounts, decisionOf, humanise, isChatAgent, tryErrorCode } from '../agents.js';
 import { t } from '../i18n.js';
-import { Icon, Pill, RefreshBtn, Sheet, Sparkle, TopBar, clip } from '../ui.jsx';
+import { Icon, Pill, RefreshBtn, Sheet, Sparkle, TopBar, clip, markAgentsSeen } from '../ui.jsx';
 
 // Agents: the organization's published agents and "Try it" on one of them (a test run on the published version: no
 // workflow, no request, nothing saved but the run record). After a run the page has three tabs, as on the web:
@@ -55,6 +55,7 @@ export function Agents() {
   const [q, setQ] = useState('');
   const shown = list.filter((a) => !q.trim() || (a.name + ' ' + a.description).toLowerCase().includes(q.trim().toLowerCase()));
   const canTry = !status || status.permissions.includes('create');
+  useEffect(() => { markAgentsSeen(); }, []);
   return (
     <div className="screen">
       <TopBar title={t('Agents')} sub={live && list.length ? t('{n} ready to try', { n: list.length }) : undefined} back right={live ? <RefreshBtn label={t('Refresh agents')} onClick={load} /> : <span />} />
@@ -64,6 +65,10 @@ export function Agents() {
         ) : (
           <>
             <p className="muted" style={{ margin: 0, fontSize: 14 }}>{t('Pick an agent and try it with your own message or file. It is only a test: no request is created.')}</p>
+            <div className="agent-hint" role="note">
+              <span className="agent-hint-ic"><Icon name="globe" size={18} /></span>
+              <span className="grow">{t('To create, edit or manage agents, use EZOFIS in a browser at {host}. The app is for trying them.', { host: WEB_HOST })}</span>
+            </div>
             {status && !status.enabled ? <div className="notice info"><Icon name="help" size={18} /><span className="grow">{t('Agents are not switched on for your organization yet.')}</span></div> : null}
             {status && status.enabled && !canTry ? <div className="notice warn"><Icon name="lock" size={18} /><span className="grow">{t('You can see the agents, but trying them needs permission. Ask your administrator.')}</span></div> : null}
             {list.length > 6 ? <input className="input" type="search" placeholder={t('Search agents')} aria-label={t('Search agents')} value={q} onChange={(e) => setQ(e.target.value)} /> : null}
@@ -102,21 +107,47 @@ const STATUS = {
   running: { tone: 'neu', label: 'Working…', icon: 'clock' },
 };
 
+/** One value of the answer: text, chips for a short list, a group of fields, or a list of items as small cards. */
+function NodeView({ node }) {
+  if (node.kind === 'text') return <span className="agent-v">{node.text}</span>;
+  if (node.kind === 'chips') return <span className="agent-chips">{node.items.map((x, i) => <span key={i} className="agent-chip">{x}</span>)}</span>;
+  if (node.kind === 'group') {
+    return (
+      <dl className="agent-group">
+        {node.fields.map((f) => {
+          const block = f.node.kind === 'group' || f.node.kind === 'items' || !f.label;
+          return (
+            <div key={f.key} className={block ? 'block' : undefined}>
+              {f.label ? <dt>{f.label}{f.node.kind === 'items' ? <span className="cnt">{f.node.items.length}</span> : null}</dt> : null}
+              <dd><NodeView node={f.node} /></dd>
+            </div>
+          );
+        })}
+      </dl>
+    );
+  }
+  return (
+    <ol className="agent-items">
+      {node.items.map((x, i) => <li key={i}><span className="agent-item-n">{i + 1}</span><NodeView node={x} /></li>)}
+    </ol>
+  );
+}
+function Field({ label, node, headline }) {
+  const count = node.kind === 'items' ? node.items.length : 0;
+  return (
+    <div className={'agent-field' + (headline ? ' hl' : '') + (node.kind === 'group' || node.kind === 'items' ? ' block' : '')}>
+      <div className="agent-field-l">{label}{count ? <span className="cnt">{count}</span> : null}</div>
+      <div className="agent-field-v"><NodeView node={node} /></div>
+    </div>
+  );
+}
+
 /** The latest answer: what the agent decided, its details, checks, steps and (admins only) the technical details. */
 function ResultView({ a, schema }) {
   const [steps, setSteps] = useState(false);
   const st = STATUS[a.status] || STATUS.done;
   const rows = a.output ? answerRows(a.output, schema) : [];
   const { passed, failed } = checkCounts(a);
-  if (a.status === 'running') {
-    return (
-      <div className="card agent-hero neu" aria-live="polite">
-        <div className="agent-hero-top"><span className="agent-hero-ic"><span className="spinner" /></span><Pill tone="neu" solid>{t(st.label)}</Pill></div>
-        <p className="agent-sum">{t('Working on it. Large files can take a few minutes. Keep this page open.')}</p>
-        {a.label ? <p className="muted agent-ran">{a.label}</p> : null}
-      </div>
-    );
-  }
   return (
     <>
       <div className={'card agent-hero ' + st.tone} aria-live="polite" data-testid="agent-result">
@@ -134,9 +165,9 @@ function ResultView({ a, schema }) {
         <section className="card agent-sec" aria-label={t('What the agent decided')}>
           <h3 className="agent-sec-h">{t('What the agent decided')}</h3>
           {rows.length ? (
-            <dl className="agent-kv">
-              {rows.map((r) => <div key={r.key} className={r.headline ? 'hl' : undefined}><dt>{r.label}</dt><dd>{r.value}</dd></div>)}
-            </dl>
+            <div className="agent-fields">
+              {rows.map((r) => <Field key={r.key} label={r.label} node={r.node} headline={r.headline} />)}
+            </div>
           ) : <p className="muted agent-none">{t('This run returned no details.')}</p>}
         </section>
       ) : null}
@@ -358,6 +389,38 @@ function CasesPanel({ slug, agent, canEdit }) {
   );
 }
 
+// While the agent runs: what it is doing, in plain words, instead of a "Sending" button.
+function Working({ phase, startedAt, files }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, []);
+  const secs = Math.max(0, Math.round((now - startedAt) / 1000));
+  const steps = [
+    files ? t('Uploading your file') : t('Sending what you wrote'),
+    t('The agent is reading it'),
+    t('Checking the details'),
+    t('Preparing the answer'),
+  ];
+  const at = phase === 'upload' ? 0 : Math.min(3, 1 + Math.floor(secs / 6));
+  return (
+    <div className="card agent-working" role="status" aria-live="polite" data-testid="agent-working">
+      <div className="agent-working-top">
+        <span className="agent-orb"><Sparkle size={22} color="#fff" /></span>
+        <div style={{ minWidth: 0 }}>
+          <div className="agent-working-t">{t('The agent is working on it')}</div>
+          <div className="muted" style={{ fontSize: 12 }}>{t('{n} s', { n: secs })}{secs > 20 ? ' · ' + t('Large files can take a few minutes. Keep this page open.') : ''}</div>
+        </div>
+      </div>
+      <ol className="agent-phases">
+        {steps.map((x, i) => (
+          <li key={i} className={i < at ? 'done' : i === at ? 'now' : ''}>
+            <span className="agent-phase-dot">{i < at ? <Icon name="check" size={14} stroke={3} /> : i === at ? <span className="spinner" /> : null}</span>{x}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 export function AgentTry() {
   const { slug } = useParams();
   const { showToast } = useStore();
@@ -368,10 +431,12 @@ export function AgentTry() {
   const [msg, setMsg] = useState('');
   const [files, setFiles] = useState([]);
   const [turns, setTurns] = useState([]); // [{ sent: {message, fields, files, fileObjs}, answer, saved }]
-  const [view, setView] = useState('result');
-  const [busy, setBusy] = useState(false);
+  const [view, setView] = useState('try'); // try | conversation | cases
+  const [work, setWork] = useState(null); // { phase: 'upload'|'run', startedAt, files }
   const [err, setErr] = useState('');
   const [saveOpen, setSaveOpen] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [more, setMore] = useState(false);
   const sessionRef = useRef('');
   const pickRef = useRef(null);
   const topRef = useRef(null);
@@ -383,7 +448,8 @@ export function AgentTry() {
 
   const lastTurn = turns.length ? turns[turns.length - 1] : null;
   const last = lastTurn ? lastTurn.answer : null;
-  const running = last && last.status === 'running';
+  const running = Boolean(last && last.status === 'running');
+  const busy = Boolean(work);
   // A slow turn answers "running": read the session every 3 seconds until it changes.
   useEffect(() => {
     if (!running || !sessionRef.current) return undefined;
@@ -412,13 +478,16 @@ export function AgentTry() {
   const send = async ({ message, fields: filled, fileObjs, follow }) => {
     if (busy || running) return false;
     if (!message && !Object.keys(filled).length && !fileObjs.length) { setErr(errorText('invalid')); return false; }
-    setBusy(true); setErr('');
+    setErr('');
+    const work0 = Date.now();
+    setWork({ phase: fileObjs.length ? 'upload' : 'run', startedAt: work0, files: fileObjs.length > 0, follow });
     try {
       const uploaded = fileObjs.length ? await agentsApi.upload(fileObjs) : [];
+      setWork((w) => (w ? { ...w, phase: 'run' } : w));
       const input = { message, fields: filled, files: uploaded };
       const answer = follow ? await agentsApi.turn(slug, sessionRef.current, input) : await agentsApi.start(slug, input);
       sessionRef.current = answer.session || sessionRef.current;
-      const turn = { sent: { message, fields: filled, files: fileObjs.map((f) => f.name), fileObjs }, answer };
+      const turn = { sent: { message, fields: filled, files: fileObjs.map((f) => f.name), fileObjs }, answer, at: work0 };
       setTurns((ts) => (follow ? [...ts, turn] : [turn]));
       return true;
     } catch (e) {
@@ -426,33 +495,29 @@ export function AgentTry() {
       if (c === 'session_expired') sessionRef.current = '';
       setErr(errorText(c));
       return false;
-    } finally { setBusy(false); }
+    } finally { setWork(null); }
   };
 
   const run = async () => {
     const filled = Object.fromEntries(Object.entries(fields).filter(([, v]) => String(v).trim()));
-    if (await send({ message: msg.trim(), fields: filled, fileObjs: files, follow: false })) { setView('result'); scrollTop(); }
+    scrollTop();
+    if (await send({ message: msg.trim(), fields: filled, fileObjs: files, follow: false })) { setView('try'); scrollTop(); }
   };
   const followUp = async () => {
     if (await send({ message: msg.trim(), fields: {}, fileObjs: [], follow: true })) setMsg('');
   };
   const endSession = () => { if (sessionRef.current) agentsApi.end(slug, sessionRef.current); sessionRef.current = ''; };
-  // Try again: the first input once more, in a new session (the old session's sample files are gone, so they are sent again).
+  // Try again: the same input once more, in a new session (the old session's sample files are gone, so they are sent again).
   const again = async () => {
     const first = turns[0];
     if (!first) return;
-    endSession();
-    if (await send({ message: first.sent.message, fields: first.sent.fields, fileObjs: first.sent.fileObjs, follow: false })) { setView('result'); scrollTop(); }
+    endSession(); scrollTop();
+    if (await send({ message: first.sent.message, fields: first.sent.fields, fileObjs: first.sent.fileObjs, follow: false })) setView('try');
   };
-  // Change the input: back to the form with the first input filled in.
-  const edit = () => {
-    const first = turns[0];
-    endSession(); setTurns([]); setErr(''); setView('result');
-    if (first) { setMsg(first.sent.message); setFields(first.sent.fields); setFiles(first.sent.fileObjs); }
-    scrollTop();
-  };
-  const restart = () => { endSession(); setTurns([]); setMsg(''); setFiles([]); setFields({}); setErr(''); setView('result'); };
+  // New test: back to an empty form.
+  const restart = () => { endSession(); setTurns([]); setMsg(''); setFiles([]); setFields({}); setErr(''); setView('try'); scrollTop(); };
   const goFollow = () => { setView('conversation'); setMsg(''); setTimeout(() => { if (followRef.current) { followRef.current.focus(); followRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }, 80); };
+  const open = (v) => { setMenu(false); if (v === 'new') restart(); else { setView(v); scrollTop(); } };
 
   const title = agent ? agent.name : t('Agent');
   if (!live) return <div className="screen"><TopBar title={t('Agents')} back="/app/agents" /><div className="content"><div className="empty">{t("Sign in to try your organization's agents.")}</div></div></div>;
@@ -470,24 +535,25 @@ export function AgentTry() {
   const chat = isChatAgent(agent);
   const fieldNames = (inputs && inputs.fields) || [];
   const acceptsFiles = Boolean(inputs && inputs.acceptsFiles);
-  const tabs = [
-    { id: 'result', label: t('Result'), short: t('Result') },
-    { id: 'conversation', label: t('Conversation'), short: t('Chat') },
-    { id: 'cases', label: t('Run all cases'), short: t('All cases') },
-  ];
+  const longDesc = agent.description.length > 90;
   const errBox = err ? <div className="notice bad" role="alert"><Icon name="warn" size={18} /><span className="grow">{err}</span></div> : null;
+  const menuItems = [
+    { id: 'try', icon: 'agent', label: t('Try it'), sub: t('Run the agent and see its answer') },
+    { id: 'conversation', icon: 'chat', label: t('Conversation'), sub: turns.length === 1 ? t('1 message in this test') : turns.length ? t('{n} messages in this test', { n: turns.length }) : t('Every message and answer of this test') },
+    { id: 'cases', icon: 'list', label: t('Run all cases'), sub: t('Run the saved test cases') },
+  ];
+  const viewTitle = view === 'conversation' ? t('Conversation') : view === 'cases' ? t('Run all cases') : '';
 
   const compose = canTry && !chat ? (
     <div className="card agent-compose" aria-label={t('Try it')}>
-      <div className="agent-hero-top"><span className="agent-hero-ic t"><Sparkle size={20} color="currentColor" /></span><span className="agent-hero-t">{t('Try it')}</span></div>
       {fieldNames.map((f) => (
         <label key={f} className="field">
-          <span className="lab">{f.replace(/[_-]+/g, ' ').replace(/^./, (c) => c.toUpperCase())}</span>
+          <span className="lab">{humanise(f)}</span>
           <input className="input" value={fields[f] || ''} onChange={(e) => setFields({ ...fields, [f]: e.target.value })} disabled={busy} />
         </label>
       ))}
       <textarea className="input" rows={4} value={msg} onChange={(e) => setMsg(e.target.value)} disabled={busy} aria-label={t('Message')}
-        placeholder={fieldNames.length ? t('Write what a person would send. The agent looks for: {list}.', { list: fieldNames.join(', ') }) : t('Write what a person would send to the agent.')} />
+        placeholder={fieldNames.length ? t('Write what a person would send. The agent looks for: {list}.', { list: fieldNames.map(humanise).join(', ') }) : t('Write what a person would send to the agent.')} />
       {acceptsFiles ? (
         <>
           {files.map((f, i) => (
@@ -502,70 +568,63 @@ export function AgentTry() {
       ) : null}
       {errBox}
       <button type="button" className="btn primary full" onClick={run} disabled={busy} data-testid="agent-run">
-        {busy ? <span className="spinner" style={{ borderTopColor: '#fff' }} /> : <Icon name="send" size={20} />}{busy ? t('Sending…') : t('Run')}
+        <Sparkle size={20} color="#fff" />{t('Run the agent')}
       </button>
     </div>
   ) : null;
 
+  const processing = (work && !work.follow) || (running && view === 'try');
   return (
     <div className="screen">
-      <TopBar title={title} sub={agent.version ? t('Version {n}', { n: agent.version }) : undefined} back="/app/agents" right={turns.length ? <button type="button" className="text-btn" onClick={restart}>{t('New test')}</button> : <span />} />
+      <TopBar title={title} sub={agent.version ? t('Version {n}', { n: agent.version }) : undefined} back="/app/agents"
+        right={<button type="button" className="icon-btn agent-menu-btn" aria-label={t('More options')} onClick={() => setMenu(true)} data-testid="agent-menu"><Icon name="more" size={22} stroke={3} /></button>} />
       <div className="content agent-try">
         <div ref={topRef} />
-        <div className="card p agent-head">
-          <span className="agent-ic"><Sparkle size={22} color="currentColor" /></span>
-          <div style={{ minWidth: 0 }}>
-            <div className="ct">{agent.name}</div>
-            {agent.description ? <p className="cb" style={{ margin: '4px 0 0' }}>{agent.description}</p> : null}
+        {view === 'try' ? (
+          <div className="agent-head-c">
+            <span className="agent-ic"><Sparkle size={20} color="currentColor" /></span>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              {agent.description ? <p className={'agent-desc' + (more ? ' open' : '')}>{agent.description}</p> : <p className="agent-desc">{t('Try this agent with your own message or file.')}</p>}
+              {longDesc ? <button type="button" className="agent-more" onClick={() => setMore(!more)}>{more ? t('Show less') : t('Show more')}</button> : null}
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="agent-view-h">
+            <button type="button" className="agent-back" onClick={() => setView('try')}><Icon name="back" size={18} />{t('Try it')}</button>
+            <h2>{viewTitle}</h2>
+          </div>
+        )}
         {!canTry ? <div className="notice warn"><Icon name="lock" size={18} /><span className="grow">{t('Trying agents needs permission. Ask your administrator.')}</span></div> : null}
         {chat ? <div className="notice warn"><Icon name="help" size={18} /><span className="grow">{t('This is a chat agent: it fills a workflow form. Try it on {host}, where you pick the form.', { host: WEB_HOST })}</span></div> : null}
 
-        <div className="seg agent-tabs" role="tablist" aria-label={t('Try it')} style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
-          {tabs.map((x) => (
-            <button key={x.id} type="button" role="tab" aria-selected={view === x.id} className={view === x.id ? 'on' : ''} onClick={() => setView(x.id)}>
-              <span className="lbl-l">{x.label}</span><span className="lbl-s">{x.short}</span>
-            </button>
-          ))}
-        </div>
-
-        {view === 'result' ? (
-          !last ? (
+        {view === 'try' ? (
+          processing ? (
+            <Working phase={work ? work.phase : 'run'} startedAt={work ? work.startedAt : (lastTurn && lastTurn.at) || Date.now()} files={work ? work.files : false} />
+          ) : !last ? (
             <>
-              <div className="notice info"><Icon name="shield" size={18} /><span className="grow">{t('This runs the published version as a test. It never touches live requests or your tables, and no request is created.')}</span></div>
               {compose}
-              {canTry && !chat ? (
-                <div className="card agent-sec agent-expect">
-                  <div className="muted" style={{ fontSize: 13 }}>{t('After a run, you will see:')}</div>
-                  <p><Icon name="chat" size={18} />{t("The agent's answer, in plain words.")}</p>
-                  <p><Icon name="checkCircle" size={18} />{t('Which checks passed and which did not.')}</p>
-                  <p><Icon name="list" size={18} />{t('The steps it took to get there.')}</p>
-                </div>
-              ) : null}
+              <p className="agent-note"><Icon name="shield" size={16} />{t('A test on the published version: no request is created and nothing live changes.')}</p>
             </>
           ) : (
             <>
               <ResultView a={last} schema={inputs && inputs.outputSchema} />
               {errBox}
-              {!running ? (
-                <div className="agent-actions">
-                  <button type="button" className="btn primary" onClick={again} disabled={busy || !canTry} data-testid="agent-again">{busy ? <span className="spinner" style={{ borderTopColor: '#fff' }} /> : <Icon name="refresh" size={18} />}{t('Try again')}</button>
-                  <button type="button" className="btn outline-grey" onClick={edit} disabled={busy}><Icon name="edit" size={18} />{t('Change input')}</button>
-                  {canFollow ? <button type="button" className="btn outline-grey" onClick={goFollow} disabled={busy}><Icon name="chat" size={18} />{t('Follow up')}</button> : null}
-                  {canEdit && sessionRef.current && last.status !== 'failed' ? (
-                    lastTurn.saved ? <span className="agent-saved"><Icon name="check" size={18} />{t('Saved as a test case')}</span>
-                      : <button type="button" className="btn outline-grey" onClick={() => setSaveOpen(true)} disabled={busy} data-testid="agent-save"><Icon name="plus" size={18} />{t('Save as test case')}</button>
-                  ) : null}
-                </div>
-              ) : null}
+              <div className="agent-actions">
+                <button type="button" className="btn primary" onClick={again} disabled={busy || !canTry} data-testid="agent-again"><Icon name="refresh" size={18} />{t('Try again')}</button>
+                {canFollow ? <button type="button" className="btn outline-grey agent-ib" onClick={goFollow} disabled={busy} aria-label={t('Follow up')} title={t('Follow up')} data-testid="agent-follow"><Icon name="chat" size={20} /></button> : null}
+                {canEdit && sessionRef.current && last.status !== 'failed' ? (
+                  <button type="button" className={'btn outline-grey agent-ib' + (lastTurn.saved ? ' saved' : '')} onClick={() => setSaveOpen(true)} disabled={busy || lastTurn.saved}
+                    aria-label={lastTurn.saved ? t('Saved as a test case') : t('Save as test case')} title={lastTurn.saved ? t('Saved as a test case') : t('Save as test case')} data-testid="agent-save"><Icon name={lastTurn.saved ? 'check' : 'plus'} size={20} /></button>
+                ) : null}
+                <button type="button" className="btn outline-grey agent-ib" onClick={restart} disabled={busy} aria-label={t('New test')} title={t('New test')} data-testid="agent-new"><Icon name="edit" size={20} /></button>
+              </div>
             </>
           )
         ) : null}
 
         {view === 'conversation' ? (
-          !turns.length ? (
-            <div className="empty"><Icon name="chat" size={36} color="#CFC8DC" />{t('Nothing has run yet. Run a test from the Result tab.')}</div>
+          !turns.length && !work ? (
+            <div className="empty"><Icon name="chat" size={36} color="#CFC8DC" />{t('Nothing has run yet. Run a test from Try it.')}</div>
           ) : (
             <>
               <ol className="agent-convo" aria-label={t('Conversation')}>
@@ -577,17 +636,18 @@ export function AgentTry() {
                       <div className="agent-reply">
                         <span className="agent-ans-h"><Sparkle size={14} />{t('The agent')}<Pill tone={st.tone}>{t(st.label)}</Pill></span>
                         <p>{x.answer.status === 'running' ? t('Working on it…') : x.answer.summary || '—'}</p>
-                        {x.answer.status !== 'running' && i === turns.length - 1 ? <button type="button" className="text-btn" onClick={() => setView('result')}>{t('See the full result')}</button> : null}
+                        {x.answer.status !== 'running' && i === turns.length - 1 ? <button type="button" className="text-btn" onClick={() => setView('try')}>{t('See the full result')}</button> : null}
                       </div>
                     </li>
                   );
                 })}
+                {work && work.follow ? <li><div className="agent-reply agent-typing" role="status"><span className="agent-dots"><i /><i /><i /></span>{t('The agent is working on it')}</div></li> : null}
               </ol>
               {errBox}
-              {canFollow ? (
+              {canFollow || (work && work.follow) ? (
                 <div className="card agent-compose agent-follow">
                   <textarea ref={followRef} className="input" rows={2} value={msg} onChange={(e) => setMsg(e.target.value)} disabled={busy} aria-label={t('Follow up')} placeholder={t('Ask a follow-up question.')} />
-                  <button type="button" className="btn primary" onClick={followUp} disabled={busy || !msg.trim()} data-testid="agent-send">{busy ? <span className="spinner" style={{ borderTopColor: '#fff' }} /> : <Icon name="send" size={18} />}{t('Send')}</button>
+                  <button type="button" className="btn primary agent-ib" onClick={followUp} disabled={busy || !msg.trim()} aria-label={t('Send')} data-testid="agent-send"><Icon name="send" size={20} /></button>
                 </div>
               ) : !running ? (
                 <div className="agent-ended"><p className="muted" style={{ margin: 0, fontSize: 13 }}>{t('This agent does not take follow-up questions.')}</p><button type="button" className="btn neutral full" onClick={restart}>{t('Start a new test')}</button></div>
@@ -598,6 +658,23 @@ export function AgentTry() {
 
         {view === 'cases' ? <CasesPanel slug={slug} agent={agent} canEdit={canEdit} /> : null}
       </div>
+      <Sheet open={menu} onClose={() => setMenu(false)} title={agent.name}>
+        <div className="agent-menu" role="menu">
+          {menuItems.map((m) => (
+            <button key={m.id} type="button" role="menuitem" className={'agent-menu-i' + (view === m.id ? ' on' : '')} onClick={() => open(m.id)}>
+              <span className="agent-menu-ic"><Icon name={m.icon} size={20} /></span>
+              <span className="agent-main"><span className="agent-n">{m.label}</span><span className="agent-d">{m.sub}</span></span>
+              {view === m.id ? <Icon name="check" size={18} /> : null}
+            </button>
+          ))}
+          {turns.length ? (
+            <button type="button" role="menuitem" className="agent-menu-i" onClick={() => open('new')}>
+              <span className="agent-menu-ic"><Icon name="edit" size={20} /></span>
+              <span className="agent-main"><span className="agent-n">{t('New test')}</span><span className="agent-d">{t('Clear this test and start again')}</span></span>
+            </button>
+          ) : null}
+        </div>
+      </Sheet>
       <SaveCaseSheet open={saveOpen} onClose={() => setSaveOpen(false)} slug={slug} session={sessionRef.current} turn={lastTurn}
         onSaved={() => setTurns((ts) => ts.map((x, i) => (i === ts.length - 1 ? { ...x, saved: true } : x)))} />
     </div>

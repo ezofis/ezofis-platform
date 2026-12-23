@@ -232,16 +232,50 @@ export const agentsApi = {
 /** Names the server lists for 422 cases_need_files. */
 export const casesNeedingFiles = (e) => (Array.isArray(rec(e && e.body).cases) ? rec(e.body).cases.map(str) : []);
 
-// ---- the agent's answer as label / value rows, using the output schema's x-display hints when there are any ----
-const humanise = (k) => { const s = str(k).replace(/[_-]+/g, ' ').trim(); return s ? s[0].toUpperCase() + s.slice(1) : k; };
-const TECH = /^(debug|trace|raw|_|run_?id|tenant|ocr)/i;
-function text(v) {
-  if (v == null || v === '') return '';
+// ---- the agent's answer as labelled rows, using the output schema's x-display hints when there are any ----
+// Values become a small tree the screen can draw: text, a list of short values (chips), a group of fields, or a list
+// of items (each a group). Empty values (null, "", [], {}) and technical keys are left out, and JSON sent as text is
+// read as JSON, so nothing like "[]" or raw braces reaches the screen.
+export const humanise = (k) => {
+  const s = str(k).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return s ? s[0].toUpperCase() + s.slice(1).toLowerCase().replace(/\b(po|id|vat|gst|iban|swift|ocr|ap|url|pdf)\b/g, (m) => m.toUpperCase()) : str(k);
+};
+const TECH = /^(debug|trace|raw|_|run_?id|tenant|ocr|blob|storage|repository_?id|instance_?id)/i;
+function parseJsonText(v) {
+  const x = v.trim();
+  if (!/^[[{]/.test(x)) return v;
+  try { return JSON.parse(x); } catch (e) { return v; }
+}
+function fmt(v) {
   if (typeof v === 'boolean') return v ? t('Yes') : t('No');
-  if (typeof v === 'number') return Number.isInteger(v) ? String(v) : String(Math.round(v * 1000) / 1000);
-  if (Array.isArray(v)) return v.map((x) => (x && typeof x === 'object' ? Object.values(x).filter((y) => y != null && typeof y !== 'object').join(' · ') : text(x))).filter(Boolean).join('\n');
-  if (typeof v === 'object') return Object.entries(v).filter(([k, x]) => !TECH.test(k) && x != null && x !== '').map(([k, x]) => `${humanise(k)}: ${typeof x === 'object' ? JSON.stringify(x) : text(x)}`).join('\n');
-  return str(v);
+  if (typeof v === 'number') return Number.isInteger(v) ? v.toLocaleString('en-US') : (Math.round(v * 1000) / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 });
+  return str(v).trim();
+}
+/** A value as a display node, or null when there is nothing to show. */
+export function toNode(v, depth = 0) {
+  if (typeof v === 'string') v = parseJsonText(v);
+  if (v == null) return null;
+  if (typeof v !== 'object') { const x = fmt(v); return x ? { kind: 'text', text: x } : null; }
+  if (Array.isArray(v)) {
+    const items = v.map((x) => toNode(x, depth + 1)).filter(Boolean);
+    if (!items.length) return null;
+    if (items.every((x) => x.kind === 'text')) return { kind: 'chips', items: items.map((x) => x.text) };
+    return { kind: 'items', items: items.map((x) => (x.kind === 'group' ? x : { kind: 'group', fields: [{ key: '0', label: '', node: x }] })) };
+  }
+  if (depth > 4) return { kind: 'text', text: JSON.stringify(v) };
+  const fields = Object.entries(v)
+    .filter(([k]) => !TECH.test(k))
+    .map(([k, x]) => ({ key: k, label: humanise(k), node: toNode(x, depth + 1) }))
+    .filter((f) => f.node);
+  return fields.length ? { kind: 'group', fields } : null;
+}
+/** Plain text for a node (tests, copy, short previews). */
+export function nodeText(n) {
+  if (!n) return '';
+  if (n.kind === 'text') return n.text;
+  if (n.kind === 'chips') return n.items.join(', ');
+  if (n.kind === 'group') return n.fields.map((f) => (f.label ? `${f.label}: ` : '') + nodeText(f.node)).join('\n');
+  return n.items.map(nodeText).join('\n');
 }
 export function answerRows(output, schema) {
   const props = rec(rec(schema).properties);
@@ -249,8 +283,9 @@ export function answerRows(output, schema) {
     .filter(([k]) => !TECH.test(k))
     .map(([k, v], i) => {
       const d = rec(rec(props[k])['x-display']);
-      return { key: k, label: str(d.label) || humanise(k), value: text(v), headline: d.headline === true, hidden: d.hidden === true, order: Number(d.order) || 100 + i, section: str(d.section) };
+      const node = toNode(v, 1);
+      return { key: k, label: str(d.label) || humanise(k), node, value: nodeText(node), headline: d.headline === true, hidden: d.hidden === true, order: Number(d.order) || 100 + i, section: str(d.section) };
     })
-    .filter((r) => !r.hidden && r.value)
+    .filter((r) => !r.hidden && r.node)
     .sort((a, b) => (b.headline - a.headline) || a.order - b.order);
 }

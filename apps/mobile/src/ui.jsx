@@ -11,7 +11,7 @@ import markColor from './assets/mark-color.png';
 import lockup from './assets/lockup-color.png';
 
 const P = {
-  back: 'M15 18l-6-6 6-6', menu: 'M4 7h16M4 12h16M4 17h10', chevR: 'M9 6l6 6-6 6', chevD: 'M6 9l6 6 6-6', close: 'M6 6l12 12M18 6L6 18',
+  back: 'M15 18l-6-6 6-6', menu: 'M4 7h16M4 12h16M4 17h10', more: 'M12 5h.01M12 12h.01M12 19h.01', chevR: 'M9 6l6 6-6 6', chevD: 'M6 9l6 6 6-6', close: 'M6 6l12 12M18 6L6 18',
   home: 'M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z',
   inbox: 'M3 13l3-8h12l3 8v6a1 1 0 01-1 1H4a1 1 0 01-1-1zM3 13h5l1.5 2.5h5L16 13h5',
   folder: 'M3 6a1 1 0 011-1h5l2 2h9a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1z',
@@ -74,6 +74,10 @@ export const useSplit = () => useMedia('(min-width: 960px)');
 // Side menu (phones): opened from ☰ on top-level pages or by swiping right. Tablets keep the rail.
 export const MenuCtx = createContext(null);
 export const useMenu = () => useContext(MenuCtx);
+// The Agents menu item shows "New" until the person opens Agents once on this device.
+const AGENTS_SEEN = 'ezofis.agentsSeen';
+export function seenAgents() { try { return localStorage.getItem(AGENTS_SEEN) === '1'; } catch (e) { return false; } }
+export function markAgentsSeen() { try { localStorage.setItem(AGENTS_SEEN, '1'); } catch (e) { /* private mode: keep showing it */ } }
 export const MENU_ROOTS = ['/app/home', '/app/dashboard', '/app/inbox', '/app/folders', '/app/settings', '/app/notifications', '/app/sign', '/app/new', '/app/ask', '/app/agents'];
 
 // Same name the Settings card shows: profile name, else the email's name part, else the sample user.
@@ -197,16 +201,19 @@ export function SideMenu({ open, onClose }) {
     { to: '/app/inbox', icon: 'inbox', label: t('Inbox'), badge: inbox },
     { to: '/app/new', icon: 'plus', label: t('New request') },
     hasFolders ? { to: '/app/folders', icon: 'folder', label: t('Folders') } : null,
-    live ? { to: '/app/agents', icon: 'agent', label: t('Agents') } : null,
+    live ? { to: '/app/agents', icon: 'agent', label: t('Agents'), feature: true } : null,
   ].filter(Boolean);
+  const agentsNew = !seenAgents();
   const [confirmOut, setConfirmOut] = useState(false);
   const signOut = useSignOut();
   const item = (it) => {
     const active = loc.pathname === it.to || (it.to !== '/app/home' && loc.pathname.startsWith(it.to + '/'));
     return (
-      <button key={it.to} type="button" className={'drawer-item' + (active ? ' active' : '')} aria-current={active ? 'page' : undefined} onClick={() => go(it.to)}>
+      <button key={it.to} type="button" className={'drawer-item' + (active ? ' active' : '') + (it.feature ? ' feature' : '')} aria-current={active ? 'page' : undefined}
+        aria-label={it.feature && agentsNew ? t('{name}, new', { name: it.label }) : undefined} onClick={() => go(it.to)}>
         <Icon name={it.icon} size={22} stroke={active ? 2.2 : 1.8} /><span className="grow">{it.label}</span>
         {it.badge ? <span className="badge">{it.badge > 99 ? '99+' : it.badge}</span> : null}
+        {it.feature && agentsNew ? <span className="new-pill">{t('New')}</span> : null}
       </button>
     );
   };

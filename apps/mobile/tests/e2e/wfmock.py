@@ -343,7 +343,9 @@ def try_answer(slug, session, turn, status='done', message=''):
                     'label': f"Running the published version ({a['currentVersion']}), live. This is a test: no ticket is created."}}
     if status == 'running': return {'try': {**base, 'summary': '', 'output': None, 'checks': [], 'steps': []}}
     return {'try': {**base, 'summary': 'The invoice can be paid: it matches the purchase order.' if turn == 1 else f'Follow-up answered: {message}',
-        'output': {'decision': 'approve', 'amount': 949.2, 'flags': ['po_matched', 'vendor_known'], 'ai_insight': 'hidden insight', 'debug': {'x': 1}},
+        'output': {'decision': 'approve', 'amount': 949.2, 'flags': ['po_matched', 'vendor_known'], 'ai_insight': 'hidden insight', 'debug': {'x': 1},
+                   'po': {'found': False, 'lines': [], 'total_is_gross': False}, 'invoice': {'lines': [{'description': 'Office chair', 'qty': 2, 'amount': 400}, {'description': 'Desk lamp', 'qty': 1, 'amount': 149.2}], 'vendorName': 'Example Supply Co', 'vendor_address': None, 'documentType': 'INVOICE'},
+                   'extra': '{"pages": 2, "empty": []}', 'notes': ''},
         'checks': [{'text': 'The invoice total matches the lines.', 'ok': True, 'severity': 'error'}, {'text': 'The due date is in the past.', 'ok': False, 'severity': 'warning'}],
         'steps': ['Read the invoice.', 'Matched it to PO-30005.', 'Decided: approve.'],
         **({'admin': {'run_id': 'run-fake-0001', 'tokens_in': 15279, 'tokens_out': 636, 'ms': 9700, 'model': 'tenant_default:fake-model', 'version': a['currentVersion'],
