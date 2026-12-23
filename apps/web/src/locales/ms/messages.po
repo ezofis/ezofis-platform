@@ -2681,7 +2681,7 @@ msgstr ""
 #~ msgid "Add a form"
 #~ msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:291
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:321
 msgid "Add a mailbox"
 msgstr ""
 
@@ -3028,7 +3028,7 @@ msgstr ""
 
 #: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:227
 #: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:252
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:232
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:262
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:448
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:473
 msgid "Add mailbox"
@@ -4006,7 +4006,7 @@ msgstr ""
 msgid "Alerts could not be loaded. Try again."
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:202
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:232
 msgid "Alerts off · connect again"
 msgstr ""
 
@@ -4333,7 +4333,7 @@ msgstr ""
 msgid "Already added to related"
 msgstr "Sudah ditambah kepada yang berkaitan"
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:303
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:333
 msgid "Already connected in integrations"
 msgstr ""
 
@@ -6646,7 +6646,7 @@ msgstr ""
 #: src/pages/workflows/components/settings/document-designer/documentImport/DocumentImportCard.tsx:60
 #: src/pages/workflows/components/settings/document-designer/templateLibrary/PdfTemplateDialogs.tsx:144
 #: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:496
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:384
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:414
 #: src/pages/workflows/components/settings/KanbanViewSettingsSection.tsx:278
 #: src/pages/workflows/components/settings/MailboxConnectGuide.tsx:262
 #: src/pages/workflows/components/settings/PromptAgentPromptCard.tsx:234
@@ -7149,7 +7149,7 @@ msgstr "Kotak semak/OMR"
 msgid "Checked {0}"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:212
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:242
 msgid "checked {ago}"
 msgstr ""
 
@@ -8131,7 +8131,7 @@ msgstr ""
 #: src/pages/workflows/components/settings/common/run-panel/AgentSaveTestCase.tsx:143
 #: src/pages/workflows/components/settings/document-designer/DocumentTemplateDesigner.tsx:1046
 #: src/pages/workflows/components/settings/document-designer/DocumentTemplateDesigner.tsx:1049
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:294
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:324
 #: src/pages/workflows/components/settings/EmailActivityReport.tsx:144
 #: src/pages/workflows/components/settings/EmailActivityReport.tsx:360
 #: src/pages/workflows/components/settings/MailboxConnectedDialog.tsx:135
@@ -8793,7 +8793,7 @@ msgstr ""
 msgid "Connect {title}"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:397
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:427
 msgid "Connect & watch"
 msgstr ""
 
@@ -8948,7 +8948,7 @@ msgstr "Sambungkan akaun QuickBooks anda untuk menyegerakkan data PO dan invois 
 msgid "Connected"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:215
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:245
 msgid "Connected · {checked}"
 msgstr ""
 
@@ -13065,7 +13065,7 @@ msgstr ""
 msgid "Email / Username"
 msgstr "E-mel / Nama pengguna"
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:372
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:402
 msgid "Email address"
 msgstr ""
 
@@ -13114,7 +13114,7 @@ msgstr "E-mel OTP"
 msgid "Email part"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:341
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:371
 msgid "Email provider"
 msgstr ""
 
@@ -13835,7 +13835,7 @@ msgstr ""
 msgid "Every column needs a name."
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:307
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:337
 msgid "Every connected mailbox is already being watched."
 msgstr ""
 
@@ -13859,7 +13859,7 @@ msgstr ""
 msgid "Every invoice line matches the purchase order and the goods receipt. Nothing is missing, extra, or priced differently."
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:222
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:252
 msgid "Every new email in these mailboxes can start a request. Add as many as you need."
 msgstr ""
 
@@ -17461,7 +17461,7 @@ msgstr ""
 msgid "Image area removed"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:367
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:397
 msgid "IMAP mailboxes are coming soon. Use Gmail or Microsoft 365 for now."
 msgstr ""
 
@@ -19636,7 +19636,7 @@ msgstr "Memautkan {title} kepada dokumen ini"
 msgid "Linking the mailbox to this workflow. This takes a few seconds."
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:428
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:458
 msgid "Linking the mailbox..."
 msgstr ""
 
@@ -19827,7 +19827,7 @@ msgstr "Memuatkan Sejarah..."
 msgid "Loading live dashboard data..."
 msgstr "Memuatkan data papan pemuka langsung..."
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:242
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:272
 msgid "Loading mailboxes..."
 msgstr ""
 
@@ -20213,13 +20213,13 @@ msgstr ""
 msgid "Mail Activity Report"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:263
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:293
 #: src/pages/workflows/components/settings/EmailActivityReport.tsx:290
 #: src/pages/workflows/components/settings/EmailActivityReport.tsx:406
 msgid "Mailbox"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:223
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:253
 #: src/pages/workflows/components/settings/ManualUserSettingsPanel.tsx:739
 msgid "Mailboxes to watch"
 msgstr ""
@@ -21631,7 +21631,7 @@ msgstr ""
 msgid "Name, email or Tenant ID"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:373
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:403
 msgid "name@your-domain.com"
 msgstr ""
 
@@ -21692,7 +21692,7 @@ msgstr ""
 #: src/pages/staff/tenants/DeleteTenantPanel.tsx:183
 #: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:884
 #: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:398
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:206
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:236
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:616
 msgid "Needs attention"
 msgstr ""
@@ -22786,7 +22786,7 @@ msgstr ""
 msgid "No mailbox starts this workflow yet"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:245
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:275
 msgid "No mailbox yet. Add one so new emails start requests."
 msgstr ""
 
@@ -23534,7 +23534,7 @@ msgstr ""
 msgid "Not changed"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:212
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:242
 msgid "not checked yet"
 msgstr ""
 
@@ -24858,7 +24858,7 @@ msgstr ""
 msgid "or click one in the left panel to add it"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:338
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:368
 msgid "Or connect a new mailbox"
 msgstr ""
 
@@ -24959,7 +24959,7 @@ msgstr ""
 msgid "Other"
 msgstr "Lain-lain"
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:359
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:389
 msgid "Other (IMAP)"
 msgstr ""
 
@@ -25368,7 +25368,7 @@ msgstr ""
 msgid "Pause or disconnect at any time"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:208
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:238
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:613
 msgid "Paused"
 msgstr ""
@@ -30789,7 +30789,7 @@ msgstr ""
 msgid "Save the workflow first. Each workflow gets its own email intake."
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:239
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:269
 msgid "Save the workflow first. Then add the mailboxes it should watch."
 msgstr ""
 
@@ -33329,7 +33329,7 @@ msgstr ""
 msgid "Sign in to your account"
 msgstr "Log masuk ke akaun anda"
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:398
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:428
 msgid "Sign in with {newProviderName}"
 msgstr ""
 
@@ -33898,7 +33898,7 @@ msgstr ""
 msgid "Something went wrong while comparing these versions."
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:116
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:126
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:183
 msgid "Something went wrong."
 msgstr ""
@@ -34467,8 +34467,8 @@ msgstr "Masih dibuka... ini mengambil masa lebih lama daripada jangkaan. Semak k
 msgid "Stop"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:273
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:276
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:303
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:306
 msgid "Stop watching"
 msgstr ""
 
@@ -36379,7 +36379,7 @@ msgstr ""
 msgid "The logs could not be loaded. Try again."
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:378
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:408
 msgid "The mailbox is also saved in Integrations, so other workflows can use it."
 msgstr ""
 
@@ -40508,7 +40508,7 @@ msgid "Warnings and holds"
 msgstr ""
 
 #: src/pages/monitoring/MonitoringAlerts.tsx:337
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:325
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:355
 msgid "Watch"
 msgstr ""
 
@@ -40530,6 +40530,14 @@ msgstr ""
 
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-one/StepOne.tsx:193
 msgid "WatchFox selected. You'll sign in to {providerLabel} through WatchFox right after you activate the workflow."
+msgstr ""
+
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:186
+#~ msgid "Watching {0}, already connected in Integrations."
+#~ msgstr ""
+
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:187
+msgid "Watching {address}, already connected in Integrations."
 msgstr ""
 
 #: src/pages/workflows/components/ask-ai/StepAiBox.tsx:108
@@ -40702,7 +40710,7 @@ msgstr ""
 msgid "We couldn't start the {0} sign-in. Please try again."
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:181
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:211
 msgid "We couldn't start the {name} sign-in. Please try again."
 msgstr ""
 
