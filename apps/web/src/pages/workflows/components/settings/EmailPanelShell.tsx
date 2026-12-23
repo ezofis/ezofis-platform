@@ -127,12 +127,7 @@ export default function EmailPanelShell({
                 onDisconnected={onMailboxDisconnected}
                 onWatched={onMailboxWatched}
               />
-              <EmailConditionsCard
-                node={node}
-                connectorIds={(mailboxes ?? []).map((m) =>
-                  String(m.connectorId),
-                )}
-              />
+              <EmailConditionsCard node={node} />
             </>
           ) : (
             <SendEmailPreview />

@@ -21,7 +21,7 @@ public class EmailFilterRulesTests
     }
 
     [Fact]
-    public void Read_takes_conditions_and_known_categories_and_always_matches_all()
+    public void Read_takes_conditions_known_categories_and_the_match_mode()
     {
         var filter = EmailFilterRules.Read(Json("""
             "emailMatchMode":"any",
@@ -29,7 +29,8 @@ public class EmailFilterRulesTests
             "emailCategories":["invoice","invoice","unknown","enquiry"]
             """));
 
-        Assert.True(filter.MatchAll); // an old "any" is ignored: every condition must match
+        Assert.False(filter.MatchAll); // "any": one condition is enough
+        Assert.True(EmailFilterRules.Read(Json("\"emailConditions\":[]")).MatchAll); // no mode saved: all
         var only = Assert.Single(filter.Conditions); // the empty value is dropped
         Assert.Equal("about", only.Op);
         Assert.Equal(["invoice", "enquiry"], filter.Categories);
@@ -84,6 +85,43 @@ public class EmailFilterRulesTests
 
         Assert.True(questions.Single(q => q.Id == "cond:c1").SubjectOnly);
         Assert.False(questions.Single(q => q.Id == "cond:c2").SubjectOnly);
+    }
+
+    [Fact]
+    public void Subject_contains_missed_by_the_words_is_asked_by_meaning()
+    {
+        var filter = new EmailFilter(true, [Cond("subject", "contains", "payment request"), Cond("from", "contains", "@vendor")], []);
+        var words = EmailFilterRules.WordResult(filter, Invoice);
+        var question = Assert.Single(EmailFilterRules.Questions(filter, words, Invoice));
+
+        Assert.Null(words);
+        Assert.Equal("cond:c1", question.Id);
+        Assert.True(question.SubjectOnly);
+        Assert.True(EmailFilterRules.Decide(filter, words, new Dictionary<string, double> { ["cond:c1"] = 0.7 }, Invoice).PickUp);
+        Assert.False(EmailFilterRules.Decide(filter, words, new Dictionary<string, double> { ["cond:c1"] = 0.2 }, Invoice).PickUp);
+        // Decide not reachable (no scores): the plain word check decides.
+        Assert.False(EmailFilterRules.Decide(filter, words, new Dictionary<string, double>(), Invoice).PickUp);
+    }
+
+    [Fact]
+    public void Contains_matched_by_the_words_needs_no_ai_and_from_never_asks_ai()
+    {
+        var matched = new EmailFilter(true, [Cond("body", "contains", "attached invoice")], []);
+        Assert.True(EmailFilterRules.WordResult(matched, Invoice));
+
+        var from = new EmailFilter(true, [Cond("from", "contains", "@gmail.com")], []);
+        Assert.False(EmailFilterRules.WordResult(from, Invoice));
+    }
+
+    [Fact]
+    public void Any_mode_uses_the_meaning_when_no_word_condition_matched()
+    {
+        var filter = new EmailFilter(false, [Cond("from", "contains", "@gmail.com"), Cond("body", "contains", "bill for payment", "c2")], []);
+        var words = EmailFilterRules.WordResult(filter, Invoice);
+
+        Assert.Null(words);
+        Assert.True(EmailFilterRules.Decide(filter, words, new Dictionary<string, double> { ["cond:c2"] = 0.8 }, Invoice).PickUp);
+        Assert.False(EmailFilterRules.Decide(filter, words, new Dictionary<string, double> { ["cond:c2"] = 0.1 }, Invoice).PickUp);
     }
 
     [Fact]

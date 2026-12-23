@@ -145,8 +145,9 @@ public static class EmailFilterRules
             }
         }
 
-        // Every condition must match: the step has no All/Any switch (an old saved "emailMatchMode" is ignored).
-        return new EmailFilter(true, conditions, categories, custom);
+        // "All conditions" unless the step says "any".
+        var matchAll = !string.Equals(Text(settings, "emailMatchMode").Trim(), "any", StringComparison.OrdinalIgnoreCase);
+        return new EmailFilter(matchAll, conditions, categories, custom);
     }
 
     /// <summary>
@@ -185,36 +186,42 @@ public static class EmailFilterRules
     }
 
     /// <summary>
-    /// Word conditions decide alone where they can: with All, one false word condition rejects; with Any, one true word condition
-    /// accepts. Returns the conditions' result, or null when the AI conditions are still needed.
+    /// Word conditions decide alone where they can: with All, one false condition rejects; with Any, one true condition
+    /// accepts. A Subject / Body "contains" that the words do not match is asked to Laya by meaning, like "is about".
+    /// Returns the conditions' result, or null when Laya is still needed.
     /// </summary>
     public static bool? WordResult(EmailFilter filter, EmailFacts facts)
     {
         if (filter.Conditions.Count == 0)
             return true;
 
-        var words = filter.Conditions.Where(c => !IsAi(c)).Select(c => MatchesWords(c, facts)).ToList();
-        var hasAi = filter.Conditions.Any(IsAi);
+        var results = filter.Conditions.Select(c => WordOutcome(c, facts)).ToList();
         if (filter.MatchAll)
         {
-            if (words.Any(w => !w))
+            if (results.Any(r => r == false))
                 return false;
-            return hasAi ? null : true;
+            return results.All(r => r == true) ? true : null;
         }
 
-        if (words.Any(w => w))
+        if (results.Any(r => r == true))
             return true;
-        return hasAi ? null : false;
+        return results.All(r => r == false) ? false : null;
     }
 
-    /// <summary>Laya questions still needed: the AI conditions (unless the words already decided) and every category.</summary>
-    public static IReadOnlyList<LayaQuestion> Questions(EmailFilter filter, bool? wordResult)
+    /// <summary>
+    /// Laya questions still needed: the AI conditions (unless the words already decided) and every category. With
+    /// <paramref name="facts"/>, a Subject / Body "contains" the words did not match is asked by meaning too.
+    /// </summary>
+    public static IReadOnlyList<LayaQuestion> Questions(EmailFilter filter, bool? wordResult, EmailFacts? facts = null)
     {
         var list = new List<LayaQuestion>();
         if (wordResult == null)
         {
-            foreach (var c in filter.Conditions.Where(IsAi))
+            foreach (var c in filter.Conditions)
             {
+                var ask = facts == null ? IsAi(c) : WordOutcome(c, facts) == null;
+                if (!ask)
+                    continue;
                 var subjectOnly = string.Equals(c.Field, "subject", StringComparison.OrdinalIgnoreCase);
                 var part = subjectOnly ? "subject" : "email";
                 list.Add(new LayaQuestion($"cond:{c.Id}", $"Is the {part} about: {c.Value}?", subjectOnly));
@@ -232,9 +239,10 @@ public static class EmailFilterRules
     }
 
     /// <summary>The final decision from the word result and Laya's scores (question id → probability of yes).</summary>
-    public static EmailFilterDecision Decide(EmailFilter filter, bool? wordResult, IReadOnlyDictionary<string, double> scores)
+    public static EmailFilterDecision Decide(
+        EmailFilter filter, bool? wordResult, IReadOnlyDictionary<string, double> scores, EmailFacts? facts = null)
     {
-        var conditionsPass = wordResult ?? AiConditionsPass(filter, scores);
+        var conditionsPass = wordResult ?? AiConditionsPass(filter, scores, facts);
         if (!conditionsPass)
             return new EmailFilterDecision(false, "the email does not match the step's conditions", null);
 
@@ -271,6 +279,21 @@ public static class EmailFilterRules
 
     public static bool IsAi(EmailFilterCondition c) => string.Equals(c.Op, OpAbout, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>A Subject / Body "contains": checked by words first, then by meaning (Laya) when the words miss.</summary>
+    public static bool IsByMeaning(EmailFilterCondition c) =>
+        string.Equals(c.Op, "contains", StringComparison.OrdinalIgnoreCase)
+        && (string.Equals(c.Field, "subject", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(c.Field, "body", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>True / false from the words, or null when Laya decides ("is about", or a "contains" the words missed).</summary>
+    private static bool? WordOutcome(EmailFilterCondition c, EmailFacts facts)
+    {
+        if (IsAi(c))
+            return null;
+        var words = MatchesWords(c, facts);
+        return words ? true : IsByMeaning(c) ? null : false;
+    }
+
     public static bool MatchesWords(EmailFilterCondition c, EmailFacts facts)
     {
         var field = c.Field.ToLowerInvariant();
@@ -299,15 +322,14 @@ public static class EmailFilterRules
         return TextMatches(c.Op, text ?? string.Empty, c.Value);
     }
 
-    private static bool AiConditionsPass(EmailFilter filter, IReadOnlyDictionary<string, double> scores)
+    private static bool AiConditionsPass(EmailFilter filter, IReadOnlyDictionary<string, double> scores, EmailFacts? facts)
     {
+        // Without facts the word conditions did not decide: with All they were all true, with Any they were all false.
         var results = filter.Conditions
-            .Select(c => IsAi(c) ? Score(scores, $"cond:{c.Id}") >= AboutThreshold : false)
+            .Select(c => (facts != null ? WordOutcome(c, facts) : IsAi(c) ? null : filter.MatchAll)
+                ?? Score(scores, $"cond:{c.Id}") >= AboutThreshold)
             .ToList();
-        // Word conditions did not decide: with All they were all true, with Any they were all false.
-        return filter.MatchAll
-            ? filter.Conditions.Select((c, i) => !IsAi(c) || results[i]).All(x => x)
-            : results.Any(x => x);
+        return filter.MatchAll ? results.All(x => x) : results.Any(x => x);
     }
 
     private static bool TextMatches(string op, string text, string value)
