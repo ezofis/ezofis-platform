@@ -278,6 +278,7 @@ export default function AgentToolsSection({ slug }: Props) {
               {editingConnected ? (
                 <AgentConnectedToolForm
                   editor={data.editor}
+                  existing={data.connected ?? []}
                   key={
                     editingConnected === 'new'
                       ? 'new-connected'
@@ -288,13 +289,8 @@ export default function AgentToolsSection({ slug }: Props) {
                   }
                   onCancel={() => setEditingConnected(null)}
                   onRefresh={ed.refresh}
-                  onSave={async (tool) => {
-                    const out = await ed.saveConnected(
-                      editingConnected === 'new'
-                        ? tool.name
-                        : editingConnected.name,
-                      tool,
-                    )
+                  onSave={async (plan) => {
+                    const out = await ed.saveConnectedPlan(plan)
                     finish(out)
                     return out
                   }}

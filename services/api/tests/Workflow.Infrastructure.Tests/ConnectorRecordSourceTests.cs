@@ -202,6 +202,68 @@ public sealed class ConnectorRecordSourceTests
         Assert.Equal(QuickBooksId, stub.Calls[0].Args[0]);
     }
 
+    private const string HicksJson = """
+        {"Id":"41","DisplayName":"Hicks Hardware","CompanyName":"Hicks Hardware Inc","Active":true,"TaxIdentifier":"XXXXXX1234",
+         "PrimaryEmailAddr":{"Address":"ap@example.com"},"PrimaryPhone":{"FreeFormNumber":"(650) 555-0100"},
+         "BillAddr":{"Line1":"42 Main St","City":"Middlefield","CountrySubDivisionCode":"CA","PostalCode":"94303"},
+         "TermRef":{"value":"3","name":"Net 30"},"CurrencyRef":{"value":"USD"}}
+        """;
+
+    [Fact]
+    public void QuickBooks_vendor_maps_to_the_standard_vendor_fields()
+    {
+        var record = QuickBooksRecordProvider.VendorToStandard(HicksJson);
+
+        Assert.Equal("Hicks Hardware", record["Vendor Name"]);
+        Assert.Equal("41", record["Vendor Code"]);
+        Assert.Equal("Hicks Hardware Inc", record["Company Name"]);
+        Assert.Equal("XXXXXX1234", record["Tax ID"]);
+        Assert.Equal("42 Main St, Middlefield, CA, 94303", record["Address"]);
+        Assert.Equal("ap@example.com", record["Email"]);
+        Assert.Equal("Net 30", record["Terms"]);
+        Assert.Equal("USD", record["Currency"]);
+        Assert.Equal("Active", record["Status"]);
+        Assert.All(StandardVendor.Fields, f => Assert.True(record.ContainsKey(f), f));
+    }
+
+    [Fact]
+    public void QuickBooks_inactive_vendor_without_details_maps_with_nulls()
+    {
+        var record = QuickBooksRecordProvider.VendorToStandard("""{"Id":"7","CompanyName":"Old Co","Active":false}""");
+
+        Assert.Equal("Old Co", record["Vendor Name"]);
+        Assert.Equal("Inactive", record["Status"]);
+        Assert.Null(record["Address"]);
+        Assert.Null(record["Tax ID"]);
+    }
+
+    [Theory]
+    [InlineData("Vendor Name", "Hicks Hardware", "Name")]
+    [InlineData("Vendor Code", "41", "Id")]
+    public async Task QuickBooks_provider_finds_a_vendor_by_name_or_code(string keyField, string value, string expectedField)
+    {
+        var (oauth, stub) = StubProxy<IConnectorOAuthService>.Create();
+        stub.Handlers[nameof(IConnectorOAuthService.FindQuickBooksVendorsAsync)] = args =>
+            Task.FromResult<IReadOnlyList<string>>((string)args[2]! == value ? [HicksJson] : []);
+        var provider = new QuickBooksRecordProvider(oauth);
+
+        var found = await provider.LookupAsync(QuickBooksId, "vendor", keyField, value, 5);
+        var missing = await provider.LookupAsync(QuickBooksId, "vendor", keyField, "nobody", 5);
+
+        Assert.Equal("Hicks Hardware", Assert.Single(found)["Vendor Name"]);
+        Assert.Empty(missing);
+        Assert.Equal(expectedField, stub.Calls[0].Args[1]);
+    }
+
+    [Fact]
+    public void QuickBooks_provider_supplies_purchase_orders_and_vendors()
+    {
+        var provider = new QuickBooksRecordProvider(StubProxy<IConnectorOAuthService>.Create().Instance);
+
+        Assert.Equal(["purchase_order", "vendor"], provider.Entities.Select(e => e.Entity));
+        Assert.Equal(["Vendor Name", "Vendor Code"], provider.Entities[1].KeyFields);
+    }
+
     private sealed class FakeProvider : IConnectorRecordProvider
     {
         public List<(string Entity, string KeyField, string Value, int Limit)> Calls { get; } = [];

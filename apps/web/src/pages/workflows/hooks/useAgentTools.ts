@@ -15,6 +15,7 @@ import {
   type ToolSettings,
   ToolsValidationError,
 } from '@/api/v6/agentTools'
+import type { ConnectedPlan } from '../utils/agentConnectedToolsModel'
 import { agentBuilderKeys } from './useAgentBuilder'
 import { agentDraftKey } from './useAgentDraftEditor'
 
@@ -129,6 +130,38 @@ export default function useAgentTools(slug: string, enabled = true) {
     (name: string) => run((etag) => connectedToolsApi.remove(slug, name, etag)),
     [run, slug],
   )
+  /**
+   * One Save of the connected-system form: deletes, then saves, one after the other, each with the version the previous
+   * call answered (one tool per master, e.g. QuickBooks for the PO master and the vendor master).
+   */
+  const saveConnectedPlan = useCallback(
+    async (plan: ConnectedPlan): Promise<ToolSaveOutcome> => {
+      let etag = query.data?.etag
+      if (!etag) return { kind: 'error' }
+      let last: ToolSaveResult | undefined
+      const next = async (result: ToolSaveResult) => {
+        last = result
+        etag = result.etag || (await agentToolsApi.get(slug)).etag
+      }
+      try {
+        for (const name of plan.removes)
+          await next(await connectedToolsApi.remove(slug, name, etag))
+        for (const { originalName, tool } of plan.saves)
+          await next(
+            await connectedToolsApi.save(slug, originalName, etag, tool),
+          )
+        await refresh()
+        return last ? { kind: 'saved', result: last } : { kind: 'error' }
+      } catch (error) {
+        await refresh()
+        if (error instanceof ToolsConflictError) return { kind: 'conflict' }
+        if (error instanceof ToolsValidationError)
+          return { issues: error.issues, kind: 'invalid' }
+        return { kind: 'error' }
+      }
+    },
+    [query.data?.etag, refresh, slug],
+  )
   const testConnected = useCallback(
     (tool: ConnectedTool, value?: string) =>
       connectedToolsApi.test(slug, tool, value),
@@ -158,6 +191,7 @@ export default function useAgentTools(slug: string, enabled = true) {
     removeConnector,
     save,
     saveConnected,
+    saveConnectedPlan,
     saveConnector,
     saveSettings,
     test,

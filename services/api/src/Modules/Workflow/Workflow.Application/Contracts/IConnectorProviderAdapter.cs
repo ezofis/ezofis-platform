@@ -131,6 +131,16 @@ public interface IConnectorProviderAdapter
         string? extraConfigJson,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Raw QBO Vendor JSON (active and inactive) by "Name" (DisplayName, then CompanyName) or "Id"; empty when none.</summary>
+    Task<IReadOnlyList<string>> FindQuickBooksVendorsRawAsync(
+        string accessToken,
+        string realmId,
+        string field,
+        string value,
+        int limit,
+        string? extraConfigJson,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Return raw SAP OData Purchase Order JSON for PO number, or null if not found.</summary>
     Task<string?> GetSapPurchaseOrderRawByNumberAsync(
         string accessToken,

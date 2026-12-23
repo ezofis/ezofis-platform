@@ -213,7 +213,7 @@ describe('connected-system tools in the Tools section', () => {
     fireEvent.change(screen.getByPlaceholderText('For example 1001'), {
       target: { value: ' 1001 ' },
     })
-    fireEvent.click(screen.getByTestId('agent-connected-test'))
+    fireEvent.click(screen.getByTestId('agent-connected-test-po_master'))
     const out = await screen.findByTestId('agent-connected-result')
     expect(connected.test.mock.calls[0][2]).toBe('1001')
     expect(out.textContent).toContain('Found')
@@ -242,7 +242,7 @@ describe('connected-system tools in the Tools section', () => {
       fireEvent.change(screen.getByPlaceholderText('For example 1001'), {
         target: { value: '9999' },
       })
-      fireEvent.click(screen.getByTestId('agent-connected-test'))
+      fireEvent.click(screen.getByTestId('agent-connected-test-po_master'))
       expect(
         (await screen.findByTestId('agent-connected-result')).textContent,
       ).toContain(says)
@@ -282,6 +282,9 @@ describe('connected-system tools in the Tools section', () => {
     })
     signIn.send.mockReturnValue(true)
     fireEvent.click(screen.getByTestId('agent-connected-add-connection'))
+    // The name is asked first (pre-filled with the system's name); Continue opens the sign-in tab.
+    expect(signIn.open).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('agent-connected-continue-sign-in'))
     await waitFor(() =>
       expect(signIn.send).toHaveBeenCalledWith(
         tab,
@@ -293,6 +296,38 @@ describe('connected-system tools in the Tools section', () => {
       providerCode: 'QUICKBOOKS',
       successRedirectUrl: '/auth',
     })
+  })
+
+  it('ticks the vendor master too and saves one tool per master on the same connection', async () => {
+    const d = data()
+    d.editor.systems![0].actions[0].masters = ['po_master']
+    d.editor.systems![0].actions.push({
+      action: 'find_vendor',
+      entity: 'vendor',
+      key_fields: ['Vendor Name', 'Vendor Code'],
+      label: 'Find vendor',
+      masters: ['vendor_master'],
+    })
+    await open(d)
+    fireEvent.click(screen.getByTestId('agent-connected-add'))
+    const form = await screen.findByTestId('agent-connected-form')
+    expect(form.textContent).toContain('Read from QuickBooks')
+    expect(form.textContent).toContain(
+      'Find vendor, by Vendor Name or Vendor Code',
+    )
+    fireEvent.click(screen.getByLabelText('Vendor master'))
+    expect(
+      screen.getByPlaceholderText('For example Hicks Hardware'),
+    ).toBeTruthy()
+    connected.save.mockResolvedValue(saved)
+    fireEvent.click(screen.getByTestId('agent-connected-save'))
+    await waitFor(() => expect(connected.save).toHaveBeenCalledTimes(2))
+    expect(
+      connected.save.mock.calls.map((c) => [c[1], c[2], c[3].action]),
+    ).toEqual([
+      ['quickbooks_po_master', 'v3-aa', 'find_purchase_order'],
+      ['quickbooks_vendor_master', 'v4-bb', 'find_vendor'],
+    ])
   })
 
   it('deletes a tool after the confirmation', async () => {

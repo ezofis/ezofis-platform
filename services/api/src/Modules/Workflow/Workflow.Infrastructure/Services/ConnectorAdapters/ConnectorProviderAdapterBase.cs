@@ -125,6 +125,10 @@ internal abstract class ConnectorProviderAdapterBase : IConnectorProviderAdapter
         string accessToken, string realmId, string poNumber, string? extraConfigJson, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException($"{ProviderCode} does not support QuickBooks purchase order lookup.");
 
+    public virtual Task<IReadOnlyList<string>> FindQuickBooksVendorsRawAsync(
+        string accessToken, string realmId, string field, string value, int limit, string? extraConfigJson, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException($"{ProviderCode} does not support QuickBooks vendor lookup.");
+
     public virtual Task<string?> GetSapPurchaseOrderRawByNumberAsync(
         string accessToken, string poNumber, string? extraConfigJson, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException($"{ProviderCode} does not support SAP purchase order lookup.");

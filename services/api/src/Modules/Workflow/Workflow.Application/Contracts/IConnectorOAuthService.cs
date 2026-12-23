@@ -110,6 +110,17 @@ public interface IConnectorOAuthService
         string poNumber,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// QuickBooks vendors (active and inactive) whose <paramref name="field"/> equals <paramref name="value"/>, as QuickBooks'
+    /// raw JSON, at most <paramref name="limit"/>. Field: "Name" (DisplayName, then CompanyName) or "Id". Read only.
+    /// </summary>
+    Task<IReadOnlyList<string>> FindQuickBooksVendorsAsync(
+        Guid connectorId,
+        string field,
+        string value,
+        int limit,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Look up SAP S/4 Purchase Order by PO number using connected XSUAA token.</summary>
     Task<ConnectorSapXsuaaPoLookupResponse> LookupSapPurchaseOrderAsync(
         Guid connectorId,

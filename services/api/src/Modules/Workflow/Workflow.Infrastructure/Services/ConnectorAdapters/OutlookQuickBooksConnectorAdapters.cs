@@ -513,6 +513,36 @@ internal sealed class QuickBooksConnectorAdapter : ConnectorProviderAdapterBase
         return arr[0].GetRawText();
     }
 
+    /// <summary>
+    /// Vendors by name (exact DisplayName, then exact CompanyName) or by Id, active and inactive, as raw JSON. Read only.
+    /// </summary>
+    public override async Task<IReadOnlyList<string>> FindQuickBooksVendorsRawAsync(
+        string accessToken,
+        string realmId,
+        string field,
+        string value,
+        int limit,
+        string? extraConfigJson,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            throw new ArgumentException("value is required.");
+        limit = Math.Clamp(limit, 1, 20);
+        var escaped = EscapeQboLiteral(value.Trim());
+        var columns = string.Equals(field, "Id", StringComparison.OrdinalIgnoreCase)
+            ? new[] { "Id" }
+            : new[] { "DisplayName", "CompanyName" };
+        foreach (var column in columns)
+        {
+            var query = $"select * from Vendor where {column} = '{escaped}' and Active IN (true, false) maxresults {limit}";
+            var root = await QueryAsync(accessToken, realmId, query, extraConfigJson, cancellationToken);
+            if (TryGetQueryArray(root, "Vendor", out var arr) && arr.GetArrayLength() > 0)
+                return arr.EnumerateArray().Take(limit).Select(v => v.GetRawText()).ToList();
+        }
+
+        return [];
+    }
+
     private static string EscapeQboLiteral(string value) => value.Replace("'", "''", StringComparison.Ordinal);
 
     private async Task<JsonElement> QueryAsync(
