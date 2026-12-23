@@ -197,11 +197,11 @@ export function SideMenu({ open, onClose }) {
   const inbox = live ? inboxCount || 0 : requests.length;
   const items = [
     { to: '/app/home', icon: 'chat', label: t('Assistant') },
+    live ? { to: '/app/agents', icon: 'agent', label: t('Agents'), feature: true } : null,
     { to: '/app/dashboard', icon: 'grid', label: t('Dashboard') },
     { to: '/app/inbox', icon: 'inbox', label: t('Inbox'), badge: inbox },
     { to: '/app/new', icon: 'plus', label: t('New request') },
     hasFolders ? { to: '/app/folders', icon: 'folder', label: t('Folders') } : null,
-    live ? { to: '/app/agents', icon: 'agent', label: t('Agents'), feature: true } : null,
   ].filter(Boolean);
   const agentsNew = !seenAgents();
   const [confirmOut, setConfirmOut] = useState(false);
@@ -261,7 +261,7 @@ export function Rail() {
   const nav = useNavigate();
   const loc = useLocation();
   const { requests, unread, live, inboxCount, hasFolders } = useStore();
-  const items = [...TABS.slice(0, 4).filter((t) => hasFolders || t.icon !== 'folder'), ...(live ? [{ to: '/app/agents', icon: 'agent', label: 'Agents' }] : []), { to: '/app/notifications', icon: 'bell', label: 'Alerts' }, TABS[4]];
+  const items = [TABS[0], ...(live ? [{ to: '/app/agents', icon: 'agent', label: 'Agents' }] : []), ...TABS.slice(1, 4).filter((t) => hasFolders || t.icon !== 'folder'), { to: '/app/notifications', icon: 'bell', label: 'Alerts' }, TABS[4]];
   return (
     <nav className="rail" aria-label={t('Main')}>
       <img src={markColor} alt="EZOFIS" className="rail-logo" />

@@ -41,7 +41,7 @@ async def main():
         await pg.goto(URL+'#/app/home'); await pg.wait_for_timeout(700); await pg.click('.menu-btn'); await pg.wait_for_timeout(400)
         items=[' '.join((await x.inner_text()).split()) for x in await pg.locator('.drawer-item').all()]
         print('MENU:', items)
-        print('MENU has Assistant + Dashboard, no Ask AI entry:', items[0] == 'Assistant' and items[1] == 'Dashboard' and not any('Ask' in i for i in items))
+        print('MENU has Assistant + Dashboard, no Ask AI entry:', items[0] == 'Assistant' and [i for i in items if not i.startswith('Agents')][1] == 'Dashboard' and not any('Ask' in i for i in items))
         print('MENU no To sign / Notifications rows, Sign out at the bottom:', not any(i.startswith(('To sign', 'Notifications', 'Settings')) for i in items[:-1]), items[-1] == 'Sign out')
         print('MENU bell + settings in the header:', await pg.locator('.drawer-tool[aria-label^="Notifications"]').count() == 1, await pg.locator('.drawer-tool[aria-label="Settings"]').count() == 1)
         await pg.click('.drawer-item.signout'); await pg.wait_for_timeout(400)

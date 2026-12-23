@@ -1031,6 +1031,37 @@ html[lang="hi"] body { font-family: 'Poppins', 'Noto Sans Devanagari', 'Kohinoor
 .agent-dots { display: inline-flex; gap: 4px; } .agent-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--purple); animation: agentDot 1.2s infinite ease-in-out; }
 .agent-dots i:nth-child(2) { animation-delay: .15s; } .agent-dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes agentDot { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+/* Ask EZOFIS AI: trying an agent in the chat */
+.ask-attach { flex: none; width: 48px; height: 48px; border: 1.5px solid var(--field); border-radius: 999px; background: #fff; color: var(--deep); display: flex; align-items: center; justify-content: center; }
+.ask-attach:disabled { opacity: .45; }
+.ask-agent-bar { background: var(--tint-p); border-radius: 12px; padding: 4px 4px 4px 10px; }
+.ask-files { display: flex; flex-wrap: wrap; gap: 6px; }
+.ask-file { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; border-radius: 999px; background: var(--chip); color: var(--deep); font-size: 12px; padding: 4px 4px 4px 10px; }
+.ask-file .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-file button { flex: none; width: 22px; height: 22px; border: 0; border-radius: 50%; background: #fff; color: var(--deep); display: flex; align-items: center; justify-content: center; }
+.ask-me-files { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; font-size: 13px; opacity: .95; }
+.ask-me-files span { display: inline-flex; align-items: center; gap: 6px; }
+.ask-agent { border-inline-start: 4px solid var(--ok); }
+.ask-agent.warn { border-inline-start-color: var(--warn, #E8A33D); } .ask-agent.bad { border-inline-start-color: var(--bad, #C62F3E); } .ask-agent.neu { border-inline-start-color: var(--line2); }
+.ask-agent-h { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--teal-dark); }
+.ask-agent-h .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-agent-sum { font-weight: 600; color: var(--ink); }
+.ask-agent-fields { border-top: 1px solid var(--line); padding-top: 10px; }
+.ask-agent-checks { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.ask-agent-checks.ok { color: var(--ok-t); } .ask-agent-checks.warn { color: var(--warn-t, #9A5B00); }
+.ask-agent-acts { display: flex; gap: 8px; align-items: center; }
+.ask-agent-acts .btn { flex: 1; min-width: 0; }
+.ask-agent-again { width: 40px; height: 40px; border-radius: 12px; border: 1.5px solid var(--line2); background: #fff; color: var(--deep); display: flex; align-items: center; justify-content: center; }
+.ask-agent-sheet { display: flex; flex-direction: column; gap: 12px; }
+.ask-intro { background: var(--tint-p); border-color: transparent; }
+.ask-intro-s { margin: 0; display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--muted); }
+.ask-intro-s svg { flex: none; margin-top: 1px; color: var(--teal-text); }
+.ask-picker { display: flex; flex-direction: column; gap: 8px; }
+.ask-pick .grow { display: flex; flex-direction: column; gap: 2px; }
+.ask-pick-n { font-weight: 600; }
+.ask-pick-d { font-size: 12px; font-weight: 400; color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.ask-sug-ic.agent { background: var(--tint-p); color: var(--purple); }
+.ask-agents-h { margin-top: 8px; }
 /* side menu: Agents stands out as a new feature */
 .drawer-item.feature { background: linear-gradient(90deg, rgba(25, 193, 212, .12), rgba(131, 0, 230, .08)); color: var(--deep); font-weight: 600; }
 .drawer-item.feature svg { color: var(--teal-text); }

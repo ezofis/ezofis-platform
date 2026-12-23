@@ -22,7 +22,7 @@ async def main():
         await pg.goto(URL+'#/app/home'); await pg.reload(); await pg.wait_for_timeout(1000)
         await pg.click('.menu-btn'); await pg.wait_for_timeout(400)
         items=[' '.join(x.split()) for x in await pg.locator('.drawer-item').all_inner_texts()]
-        print('MENU:', items, '| Agents highlighted + New:', await pg.locator('.drawer-item.feature .new-pill').count() == 1)
+        print('MENU:', items, '| Agents after Assistant:', items[1].startswith('Agents'), '| Agents highlighted + New:', await pg.locator('.drawer-item.feature .new-pill').count() == 1)
         await pg.screenshot(path=OUT+'agents-menu.png')
         await pg.click('.drawer-item:has-text("Help & docs")'); await pg.wait_for_timeout(300)
         print('MENU help → docs:', (await pg.evaluate("window.__opened"))[-1] == 'https://docs.ezofis.com/')
@@ -33,7 +33,7 @@ async def main():
         await pg.screenshot(path=OUT+'agents-list.png')
         # Try it: message + a file, answer with checks and steps
         await pg.click('.agent-card:has-text("Invoice check")'); await pg.wait_for_timeout(900)
-        t=await pg.inner_text('.screen'); print('AGENT page:', 'Invoice check' in t, 'A test on the published version' in t, 'Add a file' in t, '| desc 2 lines:', await pg.evaluate("(() => { const e = document.querySelector('.agent-desc'); return e && e.getBoundingClientRect().height <= 2 * 14 * 1.45 + 2; })()"), await pg.locator('textarea').count() == 1)
+        t=await pg.inner_text('.screen'); print('AGENT page:', 'Invoice check' in t, 'A test on the published version' in t, 'Add a file' in t, '| no description:', 'Reads an invoice' not in t and await pg.locator('.agent-desc').count() == 0, await pg.locator('textarea').count() == 1)
         await pg.click('[data-testid=agent-run]'); await pg.wait_for_timeout(300)
         print('EMPTY run refused:', 'Write a message or add a file first.' in await pg.inner_text('.screen'), not calls('/agent-builder/agents/invoice-check/draft/try', 'POST'))
         await pg.fill('textarea', 'Please check invoice INV-2026-3005 from Vertex Supply.')
@@ -86,7 +86,7 @@ async def main():
         await pg.click('.sheet-backdrop', position={'x': 10, 'y': 10}); await pg.wait_for_timeout(300)
         # New test from the menu: an empty form, the session ended
         await pg.click('[data-testid=agent-menu]'); await pg.wait_for_timeout(300); await pg.click('.agent-menu-i:has-text("New test")'); await pg.wait_for_timeout(400)
-        print('NEW test:', await pg.input_value('.agent-compose textarea') == '', M.MCP['tries']['s-2']['ended'], await pg.locator('.agent-head-c').count() == 1)
+        print('NEW test:', await pg.input_value('.agent-compose textarea') == '', M.MCP['tries']['s-2']['ended'], await pg.locator('.agent-desc').count() == 0)
         # Leaving ends the session
         await pg.goto(URL+'#/app/agents'); await pg.wait_for_timeout(700)
         # A slow turn answers "running": the page reads the session until it is done
@@ -106,6 +106,33 @@ async def main():
         await pg.goto(URL+'#/welcome'); await pg.goto(URL+'#/app/agents'); await pg.reload(); await pg.wait_for_timeout(1000)
         print('NO create permission:', 'trying them needs permission' in await pg.inner_text('.screen'))
         M.MCP['agentStatus']['permissions']=['view', 'create', 'edit']
+        # Try an agent in the EZOFIS Assistant chat
+        await pg.goto(URL+'#/app/home'); await pg.reload(); await pg.wait_for_timeout(1000)
+        await pg.click('.asst-plus'); await pg.wait_for_timeout(300)
+        await pg.click('.asst-act:has-text("Try an agent")'); await pg.wait_for_timeout(1000)
+        t=await pg.inner_text('.sheet'); print('CHAT picker:', 'Invoice check' in t and 'RFQ Qualify' in t, 'Leave request chat' not in t, 'dev.ezofis.com' in t)
+        await pg.click('.sheet .ask-pick:has-text("Invoice check")'); await pg.wait_for_timeout(700)
+        t=await pg.inner_text('.screen'); print('CHAT intro:', "You're now trying Invoice check" in t, 'Trying Invoice check' in t, await pg.locator('[data-testid=chat-agent-attach]').count() == 1)
+        n0=len(M.MCP['tries'])
+        await pg.fill('.ask-input', 'Please check invoice INV-2026-3005.')
+        await pg.set_input_files('.ask-form input[type=file]', files=[{'name': 'invoice.pdf', 'mimeType': 'application/pdf', 'buffer': M.PDF}])
+        print('CHAT file chip:', 'invoice.pdf' in await pg.inner_text('.ask-files'))
+        await pg.click('.ask-send'); await pg.wait_for_timeout(1200)
+        sid=f's-{n0+1}'; tb=M.MCP['tries'][sid]['bodies'][0]
+        t=await pg.inner_text('.screen')
+        print('CHAT run:', tb.get('message') == 'Please check invoice INV-2026-3005.' and tb.get('target') == 'published' and len(tb.get('files') or []) == 1, 'matches the purchase order' in t, 'Decision' in t and 'approve' in t, 'Checks: 1 passed, 1 failed' in t, 'invoice.pdf' in await pg.inner_text('.ask-me'), '[]' not in t)
+        await pg.screenshot(path=OUT+'chat-agent-answer.png', full_page=True)
+        await pg.click('[data-testid=chat-agent-full]'); await pg.wait_for_timeout(400)
+        t=await pg.inner_text('.sheet'); print('CHAT full result:', 'What the agent decided' in t, 'Office chair' in t, 'What the agent did, step by step (3)' in t)
+        await pg.click('.sheet-backdrop', position={'x': 10, 'y': 10}); await pg.wait_for_timeout(300)
+        await pg.fill('.ask-input', 'Why approve?'); await pg.click('.ask-send'); await pg.wait_for_timeout(1000)
+        print('CHAT follow-up:', M.MCP['tries'][sid]['bodies'][-1] == {'message': 'Why approve?'}, 'Follow-up answered: Why approve?' in await pg.inner_text('.screen'))
+        await pg.locator('[data-testid=chat-agent-again]').last.click(); await pg.wait_for_timeout(1000)
+        print('CHAT try again:', M.MCP['tries'][sid]['ended'], f's-{n0+2}' in M.MCP['tries'] and M.MCP['tries'][f's-{n0+2}']['bodies'][0].get('message') == 'Why approve?')
+        await pg.click('[data-testid=chat-agent-bar] button'); await pg.wait_for_timeout(300)
+        print('CHAT stop trying:', await pg.locator('[data-testid=chat-agent-bar]').count() == 0, M.MCP['tries'][f's-{n0+2}']['ended'], await pg.locator('[data-testid=chat-agent-pick]').count() == 1)
+        await pg.click('.ask-new'); await pg.wait_for_timeout(300)
+        print('CHAT empty lists agents:', await pg.locator('[data-testid=chat-agents] .ask-pick').count() == 2)
         # Settings: MCP connections and Help & docs
         await pg.goto(URL+'#/app/settings'); await pg.wait_for_timeout(900)
         t=await pg.inner_text('.screen'); print('SETTINGS:', 'MCP connections' in t, 'Help & docs' in t, 'docs.ezofis.com' in t, 'help.ezofis.com' not in t)

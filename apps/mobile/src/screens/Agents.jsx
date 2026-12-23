@@ -16,7 +16,7 @@ import { Icon, Pill, RefreshBtn, Sheet, Sparkle, TopBar, clip, markAgentsSeen } 
 const MAX_FILES = 5;
 let cache = null; // { tenant, list, status } for the detail page and Back
 
-function errorText(code) {
+export function errorText(code) {
   switch (code) {
     case 'forbidden': return t("You don't have permission to try this agent. Ask your administrator.");
     case 'invalid': return t('Write a message or add a file first.');
@@ -33,7 +33,7 @@ function errorText(code) {
   }
 }
 
-function useAgents() {
+export function useAgents() {
   const { live, session } = useStore();
   const tenant = session && session.tenantId;
   const fresh = cache && cache.tenant === tenant ? cache : null;
@@ -100,7 +100,7 @@ export function Agents() {
   );
 }
 
-const STATUS = {
+export const STATUS = {
   done: { tone: 'ok', label: 'Done', icon: 'checkCircle' },
   needs_review: { tone: 'warn', label: 'Needs a person', icon: 'user' },
   failed: { tone: 'bad', label: "Didn't work", icon: 'warn' },
@@ -132,7 +132,7 @@ function NodeView({ node }) {
     </ol>
   );
 }
-function Field({ label, node, headline }) {
+export function Field({ label, node, headline }) {
   const count = node.kind === 'items' ? node.items.length : 0;
   return (
     <div className={'agent-field' + (headline ? ' hl' : '') + (node.kind === 'group' || node.kind === 'items' ? ' block' : '')}>
@@ -143,7 +143,7 @@ function Field({ label, node, headline }) {
 }
 
 /** The latest answer: what the agent decided, its details, checks, steps and (admins only) the technical details. */
-function ResultView({ a, schema }) {
+export function ResultView({ a, schema }) {
   const [steps, setSteps] = useState(false);
   const st = STATUS[a.status] || STATUS.done;
   const rows = a.output ? answerRows(a.output, schema) : [];
@@ -436,7 +436,6 @@ export function AgentTry() {
   const [err, setErr] = useState('');
   const [saveOpen, setSaveOpen] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [more, setMore] = useState(false);
   const sessionRef = useRef('');
   const pickRef = useRef(null);
   const topRef = useRef(null);
@@ -535,7 +534,6 @@ export function AgentTry() {
   const chat = isChatAgent(agent);
   const fieldNames = (inputs && inputs.fields) || [];
   const acceptsFiles = Boolean(inputs && inputs.acceptsFiles);
-  const longDesc = agent.description.length > 90;
   const errBox = err ? <div className="notice bad" role="alert"><Icon name="warn" size={18} /><span className="grow">{err}</span></div> : null;
   const menuItems = [
     { id: 'try', icon: 'agent', label: t('Try it'), sub: t('Run the agent and see its answer') },
@@ -580,20 +578,12 @@ export function AgentTry() {
         right={<button type="button" className="icon-btn agent-menu-btn" aria-label={t('More options')} onClick={() => setMenu(true)} data-testid="agent-menu"><Icon name="more" size={22} stroke={3} /></button>} />
       <div className="content agent-try">
         <div ref={topRef} />
-        {view === 'try' ? (
-          <div className="agent-head-c">
-            <span className="agent-ic"><Sparkle size={20} color="currentColor" /></span>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              {agent.description ? <p className={'agent-desc' + (more ? ' open' : '')}>{agent.description}</p> : <p className="agent-desc">{t('Try this agent with your own message or file.')}</p>}
-              {longDesc ? <button type="button" className="agent-more" onClick={() => setMore(!more)}>{more ? t('Show less') : t('Show more')}</button> : null}
-            </div>
-          </div>
-        ) : (
+        {view !== 'try' ? (
           <div className="agent-view-h">
             <button type="button" className="agent-back" onClick={() => setView('try')}><Icon name="back" size={18} />{t('Try it')}</button>
             <h2>{viewTitle}</h2>
           </div>
-        )}
+        ) : null}
         {!canTry ? <div className="notice warn"><Icon name="lock" size={18} /><span className="grow">{t('Trying agents needs permission. Ask your administrator.')}</span></div> : null}
         {chat ? <div className="notice warn"><Icon name="help" size={18} /><span className="grow">{t('This is a chat agent: it fills a workflow form. Try it on {host}, where you pick the form.', { host: WEB_HOST })}</span></div> : null}
 
