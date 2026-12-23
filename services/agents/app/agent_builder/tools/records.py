@@ -16,7 +16,7 @@ timeout. A problem (unknown source, field not allowed, form missing) is a ``Tool
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, Optional
 
 from app.agent_builder.store.data_tables_repo import DataTablesRepository
 from app.agent_builder.store.records_repo import (
@@ -172,7 +172,20 @@ async def _connection_records(ctx: ToolContext, src: Any, match: dict[str, Any],
     allowed = {norm(f) for f in src.fields}
     if allowed:
         rows = [{k: v for k, v in r.items() if norm(k) in allowed} for r in rows]
+    # A record of a connected system has no EZOFIS id: its key (the PO Number, the Vendor Code) is its record_id, so the agent can name
+    # the record it used, as for a form or a table.
+    rows = [{"record_id": _connection_record_id(r, src.key_fields), **r} for r in rows]
     return rows[:limit], len(rows) > limit
+
+
+def _connection_record_id(row: dict[str, Any], key_fields: Any) -> Optional[str]:
+    """The record_id of a record read from a connected system: its code (Vendor Code) before its name, else the first key field it has."""
+    keys = sorted(key_fields or [], key=lambda k: 0 if "code" in norm(k) else 1)
+    for k in keys:
+        value = row.get(k)
+        if value not in (None, "") and not isinstance(value, (list, dict)):
+            return str(value).strip() or None
+    return None
 
 
 def _row_view(columns: list[dict[str, Any]], row_id: str, data: dict[str, Any]) -> dict[str, Any]:

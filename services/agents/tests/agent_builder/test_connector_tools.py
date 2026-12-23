@@ -187,6 +187,22 @@ async def test_finds_the_po_with_the_standard_fields_and_its_lines():
                            "value": "1001", "limit": 4}]
 
 
+async def test_a_record_from_the_connection_has_its_key_as_record_id():
+    """The AP checks need the record_id find_record returned: a QuickBooks PO has none of its own, so its PO Number is used."""
+    res = await find(ctx_for(resolve_connector_tools(agent()), FakeConnection()), source="po_master", match={"PO Number": "1001"})
+    assert res.ok and res.content["records"][0]["record_id"] == "1001"
+
+
+async def test_a_vendor_from_the_connection_has_its_vendor_code_as_record_id():
+    vendor = {"Vendor Name": "Hicks Hardware", "Vendor Code": "41", "Status": "Active"}
+    tool = {"name": "quickbooks_vendors", "system": "QUICKBOOKS", "action": "find_vendor", "master": "vendor_master", "connection_id": CONN}
+    d = definition_from_dict(definition(tools=TOOLS, records=[{"name": "vendor_master", "form": "Vendor Master"}], connector_tools=[tool]))
+    conn = FakeConnection(answer={"entity": "vendor", "found": True, "count": 1, "records": [vendor]})
+    res = await find(ctx_for(resolve_connector_tools(d), conn), source="vendor_master", match={"Vendor Name": "Hicks Hardware"})
+    assert res.ok, res.content
+    assert res.content["records"][0]["record_id"] == "41" and conn.calls[0]["entity"] == "vendor"
+
+
 async def test_the_models_spelling_of_the_key_is_fixed():
     conn = FakeConnection()
     res = await find(ctx_for(resolve_connector_tools(agent()), conn), source="po_master", match={"po_number": "1001"})
