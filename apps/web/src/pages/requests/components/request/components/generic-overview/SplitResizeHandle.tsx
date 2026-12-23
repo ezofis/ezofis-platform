@@ -121,8 +121,9 @@ const SplitResizeHandle = ({
     <div
       className={cn(
         'group/split relative z-20 shrink-0 bg-gray-1 transition-[width] duration-200 max-md:hidden',
-        // At 100 % the slider sits on the page edge: wide enough that the grip and the arrow are not cut off.
-        expanded ? 'w-6' : 'w-2',
+        // As wide as the arrow button, so neither it nor the grip covers the document's scrollbar. At 100 % it
+        // also sits on the page edge, and needs a little more so nothing is cut off.
+        expanded ? 'w-6' : 'w-5',
       )}
     >
       <div

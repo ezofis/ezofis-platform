@@ -42,6 +42,11 @@ import useInlineRequestOverview from './hooks/useInlineRequestOverview'
 import { useStableRequestKey } from './hooks/useStableRequestKey'
 import requestStore from './stores/useRequestStore'
 import {
+  inboxInstanceId,
+  type InboxQueueEntry,
+  queueNeighbours,
+} from './utils/inboxQueue'
+import {
   findRequestRow,
   loadOverviewWorkflow,
 } from './utils/requestOverviewLoader'
@@ -661,12 +666,18 @@ const RequestsPage = () => {
       }),
   })
   const { open: openInlineOverview } = inlineOverview
+  // What My Inbox listed when a request was opened from it: previous and next
+  // walk this.
+  const [allInboxQueue, setAllInboxQueue] = useState<InboxQueueEntry[]>([])
   const openFromAllWorkflows = useCallback(
-    (workflowId: string, row: Record<string, any>) => {
-      const instanceId = String(
-        row.workflowInstanceId || row.processId || row.id || '',
-      )
+    (
+      workflowId: string,
+      row: Record<string, any>,
+      queue: InboxQueueEntry[],
+    ) => {
+      const instanceId = inboxInstanceId(row)
       if (!workflowId || !instanceId) return
+      setAllInboxQueue(queue)
       void openInlineOverview({ instanceId, workflowId: String(workflowId) })
     },
     [openInlineOverview],
@@ -1333,11 +1344,19 @@ const RequestsPage = () => {
     })
   }, [flatRows, selectedItem])
 
-  const hasPrev = selectedIndex > 0
-  const hasNext = selectedIndex >= 0 && selectedIndex < flatRows.length - 1
+  const allInbox = queueNeighbours(
+    allInboxQueue,
+    selectedItem ? inboxInstanceId(selectedItem) : '',
+  )
+  const hasPrev = showAllWorkflows ? Boolean(allInbox.prev) : selectedIndex > 0
+  const hasNext = showAllWorkflows
+    ? Boolean(allInbox.next)
+    : selectedIndex >= 0 && selectedIndex < flatRows.length - 1
 
   const onPrev = () => {
-    if (hasPrev) {
+    if (showAllWorkflows) {
+      if (allInbox.prev) void openInlineOverview(allInbox.prev)
+    } else if (hasPrev) {
       const prevItem = flatRows[selectedIndex - 1]
       if (selectedWorkflow) {
         syncListTabFromItem(prevItem)
@@ -1347,7 +1366,9 @@ const RequestsPage = () => {
   }
 
   const onNext = () => {
-    if (hasNext) {
+    if (showAllWorkflows) {
+      if (allInbox.next) void openInlineOverview(allInbox.next)
+    } else if (hasNext) {
       const nextItem = flatRows[selectedIndex + 1]
       if (selectedWorkflow) {
         syncListTabFromItem(nextItem)
@@ -2290,8 +2311,8 @@ const RequestsPage = () => {
               key={selectedRequestKey}
               workflowId={selectedWorkflow?.id}
               onBack={closeRequest}
-              onNext={hasNext && !showAllWorkflows ? stableOnNext : undefined}
-              onPrev={hasPrev && !showAllWorkflows ? stableOnPrev : undefined}
+              onNext={hasNext ? stableOnNext : undefined}
+              onPrev={hasPrev ? stableOnPrev : undefined}
             />
           )}
           {!selectedItem &&
