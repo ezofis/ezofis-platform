@@ -197,6 +197,17 @@ describe('validateAgentTabSearch', () => {
 })
 
 describe('TryItTab', () => {
+  it('keeps the panels inside the window and scrolls the answer in its own box', () => {
+    renderTab()
+    const grid = screen.getByTestId('try-it-tab').firstElementChild
+    expect(grid?.className).toMatch(
+      /lg:h-\[max\(26rem,calc\(100dvh-14rem\)\)\]/,
+    )
+    const answer = screen.getByLabelText('Answer')
+    expect(answer.className).toContain('min-h-0')
+    expect(answer.querySelector('.overflow-y-auto')).not.toBeNull()
+  })
+
   it('runs the draft and shows the label, answer and checks', async () => {
     mocks.api.start.mockResolvedValue(answer())
     renderTab()

@@ -219,7 +219,11 @@ export default function TryItTab({
       data-testid='try-input-fields'
       className={cn(
         'space-y-3',
-        docked ? (last ? 'border-t border-gray-3 pt-3' : '') : 'flex-1 p-4',
+        docked
+          ? last
+            ? 'border-t border-gray-3 pt-3'
+            : ''
+          : 'ez-scrollbar min-h-0 flex-1 overflow-y-auto p-4',
       )}
     >
       {!canRun && !module.isLoading ? (
@@ -342,7 +346,7 @@ export default function TryItTab({
         className={cn(
           docked
             ? 'flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-gray-3 bg-surface'
-            : 'grid items-stretch gap-4 lg:grid-cols-2',
+            : 'grid items-stretch gap-4 lg:h-[max(26rem,calc(100dvh-14rem))] lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]',
         )}
       >
         <section
@@ -529,8 +533,7 @@ export default function TryItTab({
           />
           <div
             className={cn(
-              'flex-1 space-y-3 p-4',
-              docked && 'ez-scrollbar min-h-0 overflow-y-auto',
+              'ez-scrollbar min-h-0 flex-1 space-y-3 overflow-y-auto p-4',
             )}
           >
             {s.pending ? (
@@ -763,7 +766,7 @@ export default function TryItTab({
 }
 
 const boxClass =
-  'flex min-h-[26rem] flex-col overflow-hidden rounded-xl border border-gray-3 bg-surface'
+  'flex min-h-0 flex-col overflow-hidden rounded-xl border border-gray-3 bg-surface'
 
 /** The strip on top of a box: icon tile, a short title and one plain line. */
 function BoxHeader({
