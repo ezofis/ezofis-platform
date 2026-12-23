@@ -28042,7 +28042,7 @@
         "type": "AP_AGENT",
         "width": 362,
         "settings": {
-          "label": "AP AGENT 1",
+          "label": "AP Agent",
           "conditions": {
             "groupLogic": "ALL",
             "condition": []
