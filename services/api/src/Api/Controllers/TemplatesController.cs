@@ -116,6 +116,11 @@ public sealed class TemplatesController : ControllerBase
             };
             if (row != null)
                 copy = await ApplyDefinitionAsync(module, row, copy, cancellationToken);
+            if (_connectionsCleared > 0)
+            {
+                var connect = $"{_connectionsCleared} field(s) loaded options from the template author's connection. Open the form and choose your own connection for them.";
+                copy = copy with { Note = string.IsNullOrEmpty(copy.Note) ? connect : $"{copy.Note} {connect}" };
+            }
             return StatusCode(StatusCodes.Status201Created, copy);
         }
         catch (TemplateCopyException ex)
@@ -491,6 +496,7 @@ public sealed class TemplatesController : ControllerBase
     /// <summary>Saves the design as a published form, which also builds its entry table; a draft when that is not possible.</summary>
     private async Task<UseTemplateResult> PublishFormAsync(string formId, string json, UseTemplateResult copy, CancellationToken ct)
     {
+        json = ClearLookupConnections(json);
         try
         {
             if (JsonNode.Parse(NameTheForm(json)) is JsonObject root)
@@ -513,6 +519,50 @@ public sealed class TemplatesController : ControllerBase
         }
         await _formJson.SaveFormJsonAsync(formId, NameTheForm(json), ct);
         return copy with { Published = false, Note = "The form was created as a draft." };
+    }
+
+    // Fields in the copy whose outside-data connection was cleared; the user must pick their own.
+    private int _connectionsCleared;
+
+    /// <summary>
+    /// A field's outside data lookup names a connection that belongs to the tenant that built the template, so the copy must not keep it.
+    /// The connection id is reset to 0 (none); the service, column and sync settings stay so the user only has to choose a connection.
+    /// </summary>
+    private string ClearLookupConnections(string json)
+    {
+        JsonNode? root;
+        try { root = JsonNode.Parse(json); }
+        catch (JsonException) { return json; }
+        var before = _connectionsCleared;
+        void Walk(JsonNode? node)
+        {
+            switch (node)
+            {
+                case JsonObject obj:
+                    foreach (var (key, child) in obj.ToList())
+                    {
+                        if (string.Equals(key, "lookupSettings", StringComparison.OrdinalIgnoreCase) && child is JsonObject ls)
+                        {
+                            var idKey = ls.Select(p => p.Key).FirstOrDefault(k => string.Equals(k, "connectionId", StringComparison.OrdinalIgnoreCase));
+                            var id = idKey is null ? null : ls[idKey]?.ToString();
+                            if (idKey is not null && !string.IsNullOrWhiteSpace(id) && id != "0")
+                            {
+                                ls[idKey] = 0;
+                                _connectionsCleared++;
+                            }
+                        }
+                        else
+                            Walk(child);
+                    }
+                    break;
+                case JsonArray arr:
+                    foreach (var item in arr)
+                        Walk(item);
+                    break;
+            }
+        }
+        Walk(root);
+        return _connectionsCleared == before || root is null ? json : root.ToJsonString();
     }
 
     // The saved design carries the name it was built under; the copy shows the name it was given.

@@ -156,7 +156,7 @@ export const createFromTemplate = async (
     }
   }
   const { data } = await timed('main', () =>
-    axiosV6.post<{ id: string }>(
+    axiosV6.post<{ id: string; note?: string }>(
       `/templates/${template.module}/${encodeURIComponent(template.id)}/use`,
       name || agents || names
         ? {
@@ -174,6 +174,8 @@ export const createFromTemplate = async (
       { headers: tenantHeaders() },
     ),
   )
+  // The server says what the user still has to do (for example connect their own lookup connection); the building dialog shows it.
+  if (data.note) mark('main', { note: data.note })
   return data.id
 }
 
