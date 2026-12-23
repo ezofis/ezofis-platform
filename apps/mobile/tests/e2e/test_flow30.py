@@ -33,34 +33,68 @@ async def main():
         # Try it: message + a file, answer with checks and steps
         await pg.click('.agent-card:has-text("Invoice check")'); await pg.wait_for_timeout(900)
         t=await pg.inner_text('.screen'); print('AGENT page:', 'Invoice check' in t, 'published version as a test' in t, 'Add a file' in t, await pg.locator('textarea').count() == 1)
-        await pg.click('button:has-text("Run")'); await pg.wait_for_timeout(300)
+        await pg.click('[data-testid=agent-run]'); await pg.wait_for_timeout(300)
         print('EMPTY run refused:', 'Write a message or add a file first.' in await pg.inner_text('.screen'), not calls('/agent-builder/agents/invoice-check/draft/try', 'POST'))
         await pg.fill('textarea', 'Please check invoice INV-2026-3005 from Vertex Supply.')
         await pg.set_input_files('input[type=file]', files=[{'name': 'invoice.pdf', 'mimeType': 'application/pdf', 'buffer': M.PDF}])
         await pg.wait_for_timeout(200); print('FILE listed:', 'invoice.pdf' in await pg.inner_text('.agent-compose'))
-        await pg.click('button:has-text("Run")'); await pg.wait_for_timeout(1200)
+        await pg.click('[data-testid=agent-run]'); await pg.wait_for_timeout(1200)
         start=calls('/agent-builder/agents/invoice-check/draft/try', 'POST')[0][3]
         print('START body:', start.get('target') == 'published', start.get('message', '').startswith('Please check'), start.get('files') == [{'blob_path': 'test-files/t1/invoice.pdf', 'name': 'invoice.pdf'}], len(calls('/agent-builder/test-files', 'POST')) == 1)
         t=await pg.inner_text('.screen')
         print('ANSWER:', 'Running the published version (6)' in t, 'matches the purchase order' in t, 'Decision' in t, 'approve' in t, 'Invoice amount' in t, '949.2' in t, 'po_matched' in t,
               '| hidden/tech left out:', 'hidden insight' not in t and 'debug' not in t.lower(), '| checks:', 'The invoice total matches the lines.' in t and 'The due date is in the past.' in t, '| done pill:', 'Done' in t)
-        await pg.click('button:has-text("How it got there")'); await pg.wait_for_timeout(200); print('STEPS:', 'Matched it to PO-30005.' in await pg.inner_text('.screen'))
+        await pg.click('.agent-disc'); await pg.wait_for_timeout(200)
+        t=await pg.inner_text('.screen')
+        print('RESULT tab:', 'Checks: 1 passed, 1 failed' in t, 'What the agent did, step by step (3)' in t, 'Matched it to PO-30005.' in t, '| tabs:', [x.strip() for x in await pg.locator('.agent-tabs button').all_inner_texts()])
+        print('ADMIN facts:', 'Technical details (administrators only)' in t, 'Done in 9.7 seconds' in t, '15279 in, 636 out' in t, 'reading limit 120,000 · tool rounds 10 · timeout 300 s · temperature 0' in t, 'run-fake-0001' in t)
+        print('ACTIONS:', [x.strip() for x in await pg.locator('.agent-actions button').all_inner_texts()], '| no h-scroll:', await pg.evaluate(hs))
         await pg.screenshot(path=OUT+'agents-try-answer.png', full_page=True)
-        # Follow-up in the same session
-        print('FOLLOW-UP box:', 'FOLLOW UP' in (await pg.inner_text('.agent-compose')).upper(), await pg.locator('.agent-compose input[type=file]').count() == 0)
-        await pg.fill('textarea', 'Why approve?'); await pg.click('.agent-compose button:has-text("Send")'); await pg.wait_for_timeout(900)
-        turns=calls('/agent-builder/agents/invoice-check/draft/try/s-1/turns', 'POST'); print('TURN:', len(turns) == 1 and turns[0][3] == {'message': 'Why approve?'}, 'Follow-up answered: Why approve?' in await pg.inner_text('.screen'))
+        # Save as test case: the right answer starts as the agent's decision
+        await pg.click('[data-testid=agent-save]'); await pg.wait_for_timeout(400)
+        print('SAVE sheet:', await pg.input_value('.sheet .field:has-text("The right answer") input') == 'approve', (await pg.input_value('.sheet .field:has-text("Name") input')).startswith('Please check invoice'))
+        await pg.fill('.sheet .field:has-text("The right answer") input', 'reject'); await pg.click('.sheet .mcp-tick input')
+        await pg.screenshot(path=OUT+'agents-save-case.png')
+        await pg.click('.sheet button:has-text("Save test case")'); await pg.wait_for_timeout(800)
+        sv=M.MCP['saved'][-1]; print('SAVED:', sv['turn'] == 1 and sv['expected'] == {'decision': 'reject'} and sv['important'] is True, 'Saved as a test case' in await pg.inner_text('.agent-actions'))
+        # Conversation tab: the turns, then a follow-up in the same session
+        await pg.click('button:has-text("Follow up")'); await pg.wait_for_timeout(400)
+        print('CONVERSATION tab:', await pg.locator('.agent-tabs button.on').inner_text() in ('Conversation1', 'Chat1') or 'Conversation' in await pg.locator('.agent-tabs button.on').inner_text(), await pg.locator('.agent-convo li').count() == 1, await pg.locator('.agent-follow textarea').count() == 1)
+        await pg.fill('.agent-follow textarea', 'Why approve?'); await pg.click('[data-testid=agent-send]'); await pg.wait_for_timeout(900)
+        turns=calls('/agent-builder/agents/invoice-check/draft/try/s-1/turns', 'POST'); print('TURN:', len(turns) == 1 and turns[0][3] == {'message': 'Why approve?'}, 'Follow-up answered: Why approve?' in await pg.inner_text('.screen'), await pg.locator('.agent-convo li').count() == 2)
+        await pg.screenshot(path=OUT+'agents-conversation.png', full_page=True)
+        # Try again: a new session with the same input and file
+        await pg.click('.agent-tabs button:has-text("Result")'); await pg.wait_for_timeout(200)
+        await pg.click('[data-testid=agent-again]'); await pg.wait_for_timeout(1000)
+        st=[c for c in calls('/agent-builder/agents/invoice-check/draft/try', 'POST') if c[1] == '/agent-builder/agents/invoice-check/draft/try']
+        print('TRY AGAIN:', len(st) == 2 and st[1][3].get('message', '').startswith('Please check') and st[1][3].get('files') == start.get('files'), M.MCP['tries']['s-1']['ended'], 'Saved as a test case' not in await pg.inner_text('.screen'))
+        # Change input: back to the form, filled in
+        await pg.click('button:has-text("Change input")'); await pg.wait_for_timeout(300)
+        print('CHANGE input:', (await pg.input_value('.agent-compose textarea')).startswith('Please check'), 'invoice.pdf' in await pg.inner_text('.agent-compose'), M.MCP['tries']['s-2']['ended'])
+        # Run all cases tab: the test cases on the published version, progress, results, why
+        await pg.click('.agent-tabs button:has-text("Run all cases")'); await pg.wait_for_timeout(900)
+        t=await pg.inner_text('.screen'); print('CASES tab:', '3 cases' in t, 'published version (version 6)' in t, await pg.locator('[data-testid=agent-run-all]').count() == 1)
+        await pg.click('[data-testid=agent-run-all]'); await pg.wait_for_timeout(700)
+        print('EVAL start:', M.MCP['evalStarts'][-1] == {'version_id': 'v-inv-6'}, 'Running 0 of 2 cases' in await pg.inner_text('.screen') or 'Running 1 of 2 cases' in await pg.inner_text('.screen'))
+        await pg.screenshot(path=OUT+'agents-cases-running.png')
+        await pg.wait_for_timeout(9500)
+        t=await pg.inner_text('.screen')
+        print('EVAL done:', 'Finished' in t, '50%' in t, 'Correct decisions' in t, 'Needs 90%' in t, 'Three chairs' in t, 'Large desk order' in t, 'Right' in t, 'Different' in t, 'Run all cases again' in t)
+        await pg.screenshot(path=OUT+'agents-cases-done.png', full_page=True)
+        await pg.click('.agent-case:has-text("Large desk order")'); await pg.wait_for_timeout(600)
+        t=await pg.inner_text('.sheet'); print('WHY sheet:', 'reject' in t, 'approve' in t, 'limit table' in t, 'Expected' in t)
+        await pg.screenshot(path=OUT+'agents-case-why.png')
+        await pg.click('.sheet-backdrop', position={'x': 10, 'y': 10}); await pg.wait_for_timeout(300)
         # Leaving ends the session
-        await pg.click('button[aria-label="Back"]:visible'); await pg.wait_for_timeout(700)
-        print('LEAVE ends session:', M.MCP['tries']['s-1']['ended'], bool(calls('/agent-builder/agents/invoice-check/draft/try/s-1', 'DELETE')))
+        await pg.goto(URL+'#/app/agents'); await pg.wait_for_timeout(700)
         # A slow turn answers "running": the page reads the session until it is done
         M.MCP['slow']=True
         await pg.click('.agent-card:has-text("RFQ Qualify")'); await pg.wait_for_timeout(900)
         print('RFQ field input:', await pg.locator('.agent-compose .field input').count() == 1, 'Email' in await pg.inner_text('.agent-compose'))
-        await pg.fill('.agent-compose .field input', 'buyer@example.com'); await pg.click('button:has-text("Run")'); await pg.wait_for_timeout(700)
+        await pg.fill('.agent-compose .field input', 'buyer@example.com'); await pg.click('[data-testid=agent-run]'); await pg.wait_for_timeout(700)
         print('RUNNING shown:', 'Working on it' in await pg.inner_text('.screen'), calls('/agent-builder/agents/rfq-qualify/draft/try', 'POST')[0][3].get('fields') == {'email': 'buyer@example.com'})
         await pg.wait_for_timeout(7000)
-        print('POLLED to done:', 'matches the purchase order' in await pg.inner_text('.screen'), len(calls('/agent-builder/agents/rfq-qualify/draft/try/s-2', 'GET')) >= 2)
+        print('POLLED to done:', 'matches the purchase order' in await pg.inner_text('.screen'), len([c for c in M.STATE['calls'] if c[0] == 'GET' and c[1].startswith('/agent-builder/agents/rfq-qualify/draft/try/s-')]) >= 2)
         M.MCP['slow']=False
         # Chat agent: no composer, sends to the web
         await pg.goto(URL+'#/app/agents/leave-chat'); await pg.wait_for_timeout(900)

@@ -967,6 +967,54 @@ html[lang="hi"] body { font-family: 'Poppins', 'Noto Sans Devanagari', 'Kohinoor
 .agent-compose { background: #fff; display: flex; flex-direction: column; gap: 10px; }
 .agent-file { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 4px 0; overflow-wrap: anywhere; }
 .agent-file .grow { flex: 1; min-width: 0; }
+/* Try it, after a run: Result / Conversation / Run all cases */
+.agent-tabs { position: sticky; top: 0; z-index: 5; box-shadow: 0 2px 10px rgba(46, 23, 71, .06); }
+.agent-hero { background: #fff; display: flex; flex-direction: column; gap: 8px; border-inline-start: 4px solid var(--line2); }
+.agent-hero.ok { border-inline-start-color: var(--ok); } .agent-hero.warn { border-inline-start-color: var(--warn); } .agent-hero.bad { border-inline-start-color: var(--bad); }
+.agent-hero-top { display: flex; align-items: center; gap: 10px; }
+.agent-hero-t { flex: 1; min-width: 0; font-weight: 700; font-size: 15px; color: var(--ink); }
+.agent-hero-ic { flex: none; width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: var(--chip); color: var(--deep); }
+.agent-hero-ic.t { background: var(--tint-t); color: var(--teal-text); }
+.agent-hero.ok .agent-hero-ic { background: #E7F6EF; color: var(--ok-t); } .agent-hero.warn .agent-hero-ic { background: var(--tint-a); color: var(--warn-t); } .agent-hero.bad .agent-hero-ic { background: var(--tint-r); color: var(--bad-t); }
+.agent-hero .agent-sum { font-size: 16px; font-weight: 600; color: var(--ink); }
+.agent-sec { background: #fff; display: flex; flex-direction: column; gap: 10px; }
+.agent-sec-h { margin: 0; font-size: 14px; font-weight: 700; color: var(--ink); }
+.agent-none { margin: 0; font-size: 13px; }
+.agent-sec .agent-check { border-radius: 12px; padding: 10px 12px; }
+.agent-sec .agent-check.ok { background: #EAF7F1; } .agent-sec .agent-check.warn { background: var(--tint-a); } .agent-sec .agent-check.bad { background: var(--tint-r); }
+.agent-disc { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; padding: 0; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); text-align: start; min-height: 32px; }
+.agent-disc .grow { flex: 1; min-width: 0; }
+.agent-chev { display: inline-flex; transition: transform .15s; } .agent-chev.open { transform: rotate(180deg); }
+.agent-admin { border-radius: 14px; background: #F4F2F8; border: 1px solid var(--line2); padding: 12px 14px; font-size: 12px; color: var(--body); }
+.agent-admin-h { font-weight: 700; margin-bottom: 6px; }
+.agent-admin dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; }
+.agent-admin dt { color: var(--muted); } .agent-admin dd { margin: 0; overflow-wrap: anywhere; }
+.agent-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.agent-actions .btn { height: 48px; font-size: 14px; }
+.agent-saved { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ok-t); min-height: 48px; }
+.agent-expect { gap: 8px; } .agent-expect p { margin: 0; display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--body); } .agent-expect svg { color: var(--teal-text); flex: none; }
+.agent-convo { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.agent-convo li { display: flex; flex-direction: column; gap: 8px; }
+.agent-reply { align-self: flex-start; max-width: 88%; background: #fff; border: 1px solid var(--line); border-radius: 18px 18px 18px 4px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+.agent-reply p { margin: 0; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-reply .text-btn { align-self: flex-start; }
+.agent-follow { flex-direction: row; align-items: flex-end; }
+.agent-follow textarea { flex: 1; min-width: 0; }
+.agent-follow .btn { height: 48px; flex: none; }
+.agent-ended { display: flex; flex-direction: column; gap: 8px; align-items: stretch; text-align: center; }
+.agent-form { display: flex; flex-direction: column; gap: 12px; }
+.agent-prog { height: 8px; border-radius: 8px; background: #EAE4F3; overflow: hidden; }
+.agent-prog i { display: block; height: 100%; background: var(--grad-cta); border-radius: 8px; transition: width .3s; }
+.agent-prog-t { margin: 0; display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+.agent-meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.agent-meter { border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; background: var(--chip); }
+.agent-meter b { font-size: 22px; line-height: 1.2; } .agent-meter span { font-size: 13px; font-weight: 600; } .agent-meter small { font-size: 12px; color: var(--muted); }
+.agent-meter.ok { background: #EAF7F1; color: var(--ok-t); } .agent-meter.bad { background: var(--tint-r); color: var(--bad-t); }
+.agent-cases { display: flex; flex-direction: column; gap: 10px; }
+.agent-case { display: flex; align-items: center; gap: 12px; background: #fff; text-align: start; }
+.agent-case-dot { flex: none; width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: var(--chip); color: var(--muted); }
+.agent-case-dot.ok { background: #EAF7F1; color: var(--ok-t); } .agent-case-dot.bad { background: var(--tint-r); color: var(--bad-t); } .agent-case-dot.warn { background: var(--tint-a); color: var(--warn-t); }
+@media (max-width: 360px) { .agent-actions { grid-template-columns: 1fr; } }
 
 /* ---------- MCP connections (screens/Mcp.jsx) ---------- */
 .mcp-status, .mcp-step { background: #fff; display: flex; flex-direction: column; gap: 10px; }
@@ -1024,4 +1072,5 @@ html[dir="rtl"][data-platform="android"] .topbar-title { text-align: right; }
 /* Emails, numbers and codes stay left to right inside Arabic text. */
 [dir="rtl"] input[type="email"], [dir="rtl"] input[type="tel"], [dir="rtl"] input[inputmode="numeric"], [dir="rtl"] input[inputmode="decimal"], [dir="rtl"] .wl-who span:first-child { direction: ltr; unicode-bidi: plaintext; text-align: right; }
 [dir="rtl"] .agent-me { align-self: flex-start; border-radius: 18px 18px 18px 4px; }
+[dir="rtl"] .agent-reply { align-self: flex-end; border-radius: 18px 18px 4px 18px; }
 [dir="rtl"] .agent-card, [dir="rtl"] .agent-head, [dir="rtl"] .mcp-key { text-align: right; }

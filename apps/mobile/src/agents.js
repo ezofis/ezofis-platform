@@ -1,7 +1,8 @@
-// Agents (Agent Builder API, contracts/agent-builder/evaluation-api.md "Try it"). The app only lists the organization's
-// agents and runs "Try it" on the published version: a try is a test run (no workflow, no ticket). Creating, editing,
-// publishing and saving test cases stay on the web. The server decides every sentence shown about a run (`ran.label`,
-// `summary`, check texts, steps); this file only reshapes the answers.
+// Agents (Agent Builder API, contracts/agent-builder/evaluation-api.md "Try it" and "Start, progress, results"). The app
+// lists the organization's agents, runs "Try it" on the published version (a test run: no workflow, no ticket), saves a
+// turn as a test case and runs the agent's test cases. Creating, editing and publishing agents stay on the web. The
+// server decides every sentence shown about a run (`ran.label`, `summary`, check texts, steps, `why_short`); this file
+// only reshapes the answers. The `admin` block (tokens, time, model, run id) comes only for an Admin or EZOFIS staff.
 import { ApiError, authed } from './api.js';
 import { t } from './i18n.js';
 
@@ -11,7 +12,8 @@ const str = (v) => (v == null ? '' : String(v));
 const enc = encodeURIComponent;
 
 // Error codes the server sends ({error} or {detail: {error}}), else from the HTTP status.
-const KNOWN = ['forbidden', 'invalid', 'no_published_version', 'session_expired', 'too_many_tries', 'try_running'];
+const KNOWN = ['forbidden', 'invalid', 'no_published_version', 'session_expired', 'too_many_tries', 'try_running', 'case_exists',
+  'evaluation_running', 'no_cases', 'cases_need_files', 'too_many_evaluations'];
 export function tryErrorCode(e) {
   const b = rec(e && e.body);
   const raw = str(b.error || rec(b.detail).error);
@@ -38,6 +40,33 @@ export function toAgent(raw) {
   };
 }
 
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/** The run limits as one plain line, the way the web shows them. */
+export function describeLimits(params) {
+  const p = rec(params);
+  const parts = [];
+  const add = (label, v, unit = '') => { if (v != null && v !== '') parts.push(`${label} ${typeof v === 'number' ? v.toLocaleString('en-US') : String(v)}${unit}`); };
+  add('reading limit', p.token_budget); add('tool rounds', p.max_tool_rounds); add('timeout', p.timeout_s, ' s');
+  add('reasoning', p.reasoning_effort); add('temperature', p.temperature);
+  return parts.join(' · ');
+}
+
+function toAdmin(raw) {
+  const a = rec(raw);
+  if (!Object.keys(a).length) return null;
+  const ms = num(a.ms);
+  return {
+    seconds: ms == null ? null : Math.round(ms / 100) / 10,
+    tokensIn: num(a.tokens_in ?? a.tokensIn),
+    tokensOut: num(a.tokens_out ?? a.tokensOut),
+    model: str(a.model),
+    version: num(a.version),
+    limits: describeLimits(a.limits),
+    runId: str(a.run_id ?? a.runId),
+  };
+}
+
 export function normalizeTry(raw) {
   const top = rec(raw);
   const t = Object.keys(rec(top.try)).length ? rec(top.try) : top;
@@ -54,6 +83,55 @@ export function normalizeTry(raw) {
     checks: (Array.isArray(t.checks) ? t.checks : []).map((c) => ({ ok: rec(c).ok === true, warning: rec(c).severity === 'warning', text: str(rec(c).text) })).filter((c) => c.text),
     steps: (Array.isArray(t.steps) ? t.steps : []).map(str).filter(Boolean),
     followUp: (t.follow_up_allowed ?? t.followUpAllowed) === true,
+    version: num(rec(ran.version).number),
+    admin: toAdmin(t.admin),
+  };
+}
+
+/** Passed / failed counts for the checks header. */
+export const checkCounts = (a) => ({ passed: a.checks.filter((c) => c.ok).length, failed: a.checks.filter((c) => !c.ok).length });
+
+/** The decision the agent gave, as text: what "Save as test case" offers as the right answer. */
+export function decisionOf(a) {
+  const o = rec(a && a.output);
+  const d = o.decision ?? o.status ?? o.result;
+  return d == null || typeof d === 'object' ? '' : String(d);
+}
+
+const ratio = (v) => (num(v) == null ? null : Math.round(v * 100));
+export function normalizeEvaluation(raw) {
+  const top = rec(raw);
+  const e = Object.keys(rec(top.evaluation)).length ? rec(top.evaluation) : top;
+  const p = rec(e.progress);
+  const m = rec(e.meters);
+  const meter = (x) => { const r = rec(x); return Object.keys(r).length ? { value: ratio(r.value), threshold: ratio(r.threshold), ok: r.ok === true, count: num(r.count) } : null; };
+  const state = ['running', 'completed', 'stopped', 'failed', 'cancelled'].includes(e.state) ? e.state : 'running';
+  return {
+    id: str(e.id),
+    state,
+    done: num(p.done) || 0,
+    total: num(p.total) || 0,
+    version: num(rec(e.version).number),
+    finishedAt: str(e.finished_at),
+    outOfDate: e.out_of_date === true,
+    meters: Object.keys(m).length ? { correct: meter(m.correct_decisions), important: meter(m.important_cases), cases: num(rec(m.cases).count) } : null,
+    cases: (Array.isArray(e.cases) ? e.cases : []).map((c) => { const r = rec(c); return { id: str(r.case_id), name: str(r.name), important: r.important === true, result: ['right', 'different', 'not_run', 'error'].includes(r.result) ? r.result : 'not_run', runs: num(r.runs) || 0, runsRight: num(r.runs_right) || 0, why: str(r.why_short) }; }).filter((c) => c.id),
+  };
+}
+
+function toWhy(raw) {
+  const r = rec(raw);
+  const show = (v) => { const o = rec(v); if (!Object.keys(o).length) return v == null ? '' : str(v); return o.decision != null ? str(o.decision) : Object.entries(o).map(([k, x]) => `${k}: ${typeof x === 'object' ? JSON.stringify(x) : x}`).join(', '); };
+  const sug = rec(r.suggestion);
+  return {
+    name: str(rec(r.case).name),
+    result: str(r.result),
+    expected: show(r.expected),
+    got: show(r.got),
+    summary: str(r.summary),
+    reasons: (Array.isArray(r.reasons) ? r.reasons : []).map(str).filter(Boolean),
+    steps: (Array.isArray(r.steps) ? r.steps : []).map(str).filter(Boolean),
+    suggestion: str(sug.text),
   };
 }
 
@@ -109,7 +187,50 @@ export const agentsApi = {
   async end(slug, session) {
     try { await authed(`${tryPath(slug)}/${enc(session)}`, { method: 'DELETE' }); return true; } catch (e) { return false; }
   },
+  /** Keeps one turn as a test case: its input and the answer the person marks as right. Needs `edit`. */
+  async saveCase(slug, session, { name, turn, expected, important, testSet }) {
+    const body = { name: name.trim(), turn, important: important === true };
+    if (expected && expected.trim()) body.expected = { decision: expected.trim() };
+    if (testSet && testSet.trim()) body.test_set = testSet.trim();
+    const r = rec(await authed(`${tryPath(slug)}/${enc(session)}/save-case`, { method: 'POST', body }));
+    return { caseName: str(rec(r.case).name || name), setName: str(rec(r.test_set).name) };
+  },
+  /** The agent's test sets and how many cases each holds (names only, never inputs). Needs `edit`. */
+  async testSets(slug) {
+    const d = rec(await authed(`${BASE}/agents/${enc(slug)}/test-sets`));
+    return (Array.isArray(d.test_sets) ? d.test_sets : []).map((x) => { const r = rec(x); const cases = Array.isArray(r.cases) ? r.cases : []; return { id: str(r.id), name: str(r.name), count: num(r.case_count) ?? cases.length }; }).filter((x) => x.id);
+  },
+  /** The newest evaluation of the agent, with its case rows, or null. */
+  async latestEvaluation(slug) {
+    const d = rec(await authed(`${BASE}/agents/${enc(slug)}/evaluations?limit=1`));
+    const first = rec((Array.isArray(d.evaluations) ? d.evaluations : [])[0]);
+    return first.id ? this.evaluation(slug, str(first.id)) : null;
+  },
+  async evaluation(slug, id) {
+    return normalizeEvaluation(await authed(`${BASE}/agents/${enc(slug)}/evaluations/${enc(id)}`));
+  },
+  /** Runs every test case of the agent on the given (published) version. A 409 names the run already going. */
+  async runAllCases(slug, versionId) {
+    const body = versionId ? { version_id: versionId } : {};
+    try {
+      return normalizeEvaluation(await authed(`${BASE}/agents/${enc(slug)}/evaluations`, { method: 'POST', body, timeout: 60000 }));
+    } catch (e) {
+      const running = rec(rec(e && e.body).evaluation);
+      if (tryErrorCode(e) === 'evaluation_running' && running.id) return normalizeEvaluation(running);
+      throw e;
+    }
+  },
+  async cancelEvaluation(slug, id) {
+    return normalizeEvaluation(await authed(`${BASE}/agents/${enc(slug)}/evaluations/${enc(id)}/cancel`, { method: 'POST', body: {} }));
+  },
+  /** Why one case passed or failed, in plain sentences. */
+  async why(slug, id, caseId) {
+    return toWhy(await authed(`${BASE}/agents/${enc(slug)}/evaluations/${enc(id)}/cases/${enc(caseId)}`));
+  },
 };
+
+/** Names the server lists for 422 cases_need_files. */
+export const casesNeedingFiles = (e) => (Array.isArray(rec(e && e.body).cases) ? rec(e.body).cases.map(str) : []);
 
 // ---- the agent's answer as label / value rows, using the output schema's x-display hints when there are any ----
 const humanise = (k) => { const s = str(k).replace(/[_-]+/g, ' ').trim(); return s ? s[0].toUpperCase() + s.slice(1) : k; };

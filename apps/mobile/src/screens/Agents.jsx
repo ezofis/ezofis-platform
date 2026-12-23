@@ -3,12 +3,15 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useStore } from '../store.jsx';
 import { WEB_HOST } from '../api.js';
 import { MAX_FILE_MB } from '../wf.js';
-import { agentsApi, answerRows, isChatAgent, tryErrorCode } from '../agents.js';
+import { agentsApi, answerRows, casesNeedingFiles, checkCounts, decisionOf, isChatAgent, tryErrorCode } from '../agents.js';
 import { t } from '../i18n.js';
-import { Icon, Pill, RefreshBtn, Sparkle, TopBar, clip } from '../ui.jsx';
+import { Icon, Pill, RefreshBtn, Sheet, Sparkle, TopBar, clip } from '../ui.jsx';
 
 // Agents: the organization's published agents and "Try it" on one of them (a test run on the published version: no
-// workflow, no request, nothing saved but the run record). Building, editing and publishing agents stay on the web.
+// workflow, no request, nothing saved but the run record). After a run the page has three tabs, as on the web:
+// Result (the latest answer, its checks, steps and, for admins, the technical details), Conversation (every turn and
+// the follow-up box) and Run all cases (the agent's test cases on the published version). Building, editing and
+// publishing agents stay on the web.
 
 const MAX_FILES = 5;
 let cache = null; // { tenant, list, status } for the detail page and Back
@@ -22,6 +25,9 @@ function errorText(code) {
     case 'too_many_tries': return t('This agent has been tried many times in a short while. Wait a minute, then try again.');
     case 'try_running': return t('The agent is still working on your last message.');
     case 'not_found': return t('This agent is no longer available.');
+    case 'case_exists': return t('A test case with this name is already in the set. Choose another name.');
+    case 'no_cases': return t('This agent has no test cases yet. Run a test, then save it as a test case.');
+    case 'too_many_evaluations': return t('Test cases were run many times in a short while. Wait a few minutes, then try again.');
     case 'offline': return t("Can't reach EZOFIS. Check your internet connection and try again.");
     default: return t('The agent could not be tried just now. Try again in a moment.');
   }
@@ -90,53 +96,265 @@ export function Agents() {
 }
 
 const STATUS = {
-  done: ['ok', 'Done'],
-  needs_review: ['warn', 'Needs a person'],
-  failed: ['bad', "Didn't work"],
-  running: ['neu', 'Working…'],
+  done: { tone: 'ok', label: 'Done', icon: 'checkCircle' },
+  needs_review: { tone: 'warn', label: 'Needs a person', icon: 'user' },
+  failed: { tone: 'bad', label: "Didn't work", icon: 'warn' },
+  running: { tone: 'neu', label: 'Working…', icon: 'clock' },
 };
 
-function Answer({ a, schema }) {
+/** The latest answer: what the agent decided, its details, checks, steps and (admins only) the technical details. */
+function ResultView({ a, schema }) {
   const [steps, setSteps] = useState(false);
-  const [tone, label] = STATUS[a.status] || STATUS.done;
+  const st = STATUS[a.status] || STATUS.done;
   const rows = a.output ? answerRows(a.output, schema) : [];
-  return (
-    <div className="card agent-ans" aria-live="polite">
-      <div className="row-between" style={{ gap: 8 }}>
-        <span className="agent-ans-h"><Sparkle size={16} />{t('The agent')}</span>
-        <Pill tone={tone} solid>{t(label)}</Pill>
+  const { passed, failed } = checkCounts(a);
+  if (a.status === 'running') {
+    return (
+      <div className="card agent-hero neu" aria-live="polite">
+        <div className="agent-hero-top"><span className="agent-hero-ic"><span className="spinner" /></span><Pill tone="neu" solid>{t(st.label)}</Pill></div>
+        <p className="agent-sum">{t('Working on it. Large files can take a few minutes. Keep this page open.')}</p>
+        {a.label ? <p className="muted agent-ran">{a.label}</p> : null}
       </div>
-      {a.label ? <p className="muted agent-ran">{a.label}</p> : null}
-      {a.status === 'running' ? (
-        <div className="agent-wait"><span className="spinner" /><span>{t('Working on it. Large files can take a few minutes. Keep this page open.')}</span></div>
-      ) : (
-        <>
-          {a.summary ? <p className="agent-sum">{a.summary}</p> : null}
-          {a.status === 'needs_review' ? <p className="muted" style={{ margin: 0, fontSize: 13 }}>{t('On a real request the agent would send this to a person to review.')}</p> : null}
+    );
+  }
+  return (
+    <>
+      <div className={'card agent-hero ' + st.tone} aria-live="polite" data-testid="agent-result">
+        <div className="agent-hero-top">
+          <span className="agent-hero-ic"><Icon name={st.icon} size={22} /></span>
+          <span className="agent-hero-t">{t('Result')}</span>
+          <Pill tone={st.tone} solid>{t(st.label)}</Pill>
+        </div>
+        {a.summary ? <p className="agent-sum">{a.summary}</p> : null}
+        {a.label ? <p className="muted agent-ran">{a.label}</p> : null}
+      </div>
+      {a.status === 'needs_review' ? <div className="notice warn"><Icon name="user" size={18} /><span className="grow">{t('On a real request the agent would send this to a person to review.')}</span></div> : null}
+
+      {a.status !== 'failed' ? (
+        <section className="card agent-sec" aria-label={t('What the agent decided')}>
+          <h3 className="agent-sec-h">{t('What the agent decided')}</h3>
           {rows.length ? (
             <dl className="agent-kv">
               {rows.map((r) => <div key={r.key} className={r.headline ? 'hl' : undefined}><dt>{r.label}</dt><dd>{r.value}</dd></div>)}
             </dl>
-          ) : null}
-          {a.checks.length ? (
-            <div className="agent-checks">
-              <div className="sec-label" style={{ margin: 0 }}>{t('Checks')}</div>
-              {a.checks.map((c, i) => (
-                <div key={i} className={'agent-check ' + (c.ok ? 'ok' : c.warning ? 'warn' : 'bad')}>
-                  <Icon name={c.ok ? 'checkCircle' : 'warn'} size={18} /><span>{c.text}</span>
-                </div>
-              ))}
+          ) : <p className="muted agent-none">{t('This run returned no details.')}</p>}
+        </section>
+      ) : null}
+
+      <section className="card agent-sec" aria-label={t('Checks')}>
+        <h3 className="agent-sec-h">
+          {!a.checks.length ? t('Checks') : failed ? t('Checks: {p} passed, {f} failed', { p: passed, f: failed }) : t('Checks: all {n} passed', { n: passed })}
+        </h3>
+        {a.checks.length ? a.checks.map((c, i) => (
+          <div key={i} className={'agent-check ' + (c.ok ? 'ok' : c.warning ? 'warn' : 'bad')}>
+            <Icon name={c.ok ? 'checkCircle' : 'warn'} size={18} />
+            <span><b>{c.ok ? t('Passed') : c.warning ? t('Warning') : t('Failed')}:</b> {c.text}</span>
+          </div>
+        )) : <p className="muted agent-none">{t('No checks ran on this answer.')}</p>}
+      </section>
+
+      {a.steps.length ? (
+        <section className="card agent-sec agent-steps-card">
+          <button type="button" className="agent-disc" aria-expanded={steps} onClick={() => setSteps(!steps)}>
+            <Icon name="list" size={18} />
+            <span className="grow">{t('What the agent did, step by step ({n})', { n: a.steps.length })}</span>
+            <span className={'agent-chev' + (steps ? ' open' : '')}><Icon name="chevD" size={18} /></span>
+          </button>
+          {steps ? <ol className="agent-steps">{a.steps.map((x, i) => <li key={i}>{x}</li>)}</ol> : null}
+        </section>
+      ) : null}
+
+      {a.admin ? (
+        <section className="agent-admin" data-testid="agent-admin">
+          <div className="agent-admin-h">{t('Technical details (administrators only)')}</div>
+          <dl>
+            {a.admin.seconds != null ? <><dt>{t('Time')}</dt><dd>{t('Done in {n} seconds', { n: a.admin.seconds })}</dd></> : null}
+            {a.admin.tokensIn != null || a.admin.tokensOut != null ? <><dt>{t('Tokens')}</dt><dd>{t('{a} in, {b} out', { a: a.admin.tokensIn || 0, b: a.admin.tokensOut || 0 })}</dd></> : null}
+            {a.admin.model ? <><dt>{t('Model')}</dt><dd>{a.admin.model}</dd></> : null}
+            {a.admin.version != null || a.version != null ? <><dt>{t('Version')}</dt><dd>{a.admin.version ?? a.version}</dd></> : null}
+            {a.admin.limits ? <><dt>{t('Limits')}</dt><dd>{a.admin.limits}</dd></> : null}
+            {a.admin.runId ? <><dt>{t('Run id')}</dt><dd>{a.admin.runId}</dd></> : null}
+          </dl>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+function SentBubble({ sent }) {
+  return (
+    <div className="agent-me">
+      {sent.message ? <p>{sent.message}</p> : null}
+      {Object.entries(sent.fields).map(([k, v]) => <p key={k} className="agent-me-f"><b>{k}:</b> {v}</p>)}
+      {sent.files.map((n) => <p key={n} className="agent-me-f"><Icon name="clip" size={14} /> {n}</p>)}
+      {!sent.message && !Object.keys(sent.fields).length && !sent.files.length ? <p className="agent-me-f">{t('Sent fields and files without a message.')}</p> : null}
+    </div>
+  );
+}
+
+/** Save one turn as a test case: its input plus the answer the person marks as right. */
+function SaveCaseSheet({ open, onClose, slug, session, turn, onSaved }) {
+  const { showToast } = useStore();
+  const [name, setName] = useState('');
+  const [expected, setExpected] = useState('');
+  const [important, setImportant] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    if (!open || !turn) return;
+    setName(clip(turn.sent.message || turn.sent.files[0] || t('Test case'), 60));
+    setExpected(decisionOf(turn.answer)); setImportant(false); setErr('');
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const save = async () => {
+    if (!name.trim()) { setErr(t('Give the test case a name.')); return; }
+    setBusy(true); setErr('');
+    try {
+      const r = await agentsApi.saveCase(slug, session, { name, turn: turn.answer.turn, expected, important });
+      showToast(t('Saved as “{name}” in the test set “{set}”.', { name: r.caseName, set: r.setName || t('Saved from Try it') }));
+      onSaved(); onClose();
+    } catch (e) {
+      const c = tryErrorCode(e);
+      setErr(c === 'session_expired' ? t('This test ended, so this answer can no longer be saved. Run it again and save the new answer.') : c === 'forbidden' ? t('You need permission to edit this agent to save test cases.') : c === 'case_exists' ? errorText(c) : t('The test case could not be saved.'));
+    } finally { setBusy(false); }
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title={t('Save as test case')}>
+      <div className="agent-form">
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>{t('Keeps this input and the answer you expect, so you can run it again later with Run all cases.')}</p>
+        <label className="field"><span className="lab">{t('Name')}</span><input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} disabled={busy} /></label>
+        <label className="field"><span className="lab">{t('The right answer')}</span><input className="input" value={expected} onChange={(e) => setExpected(e.target.value)} placeholder={t('For example: approve')} disabled={busy} />
+          <span className="muted" style={{ fontSize: 12 }}>{t('If the agent got it wrong, write the right answer here.')}</span></label>
+        <label className="mcp-tick"><input type="checkbox" checked={important} onChange={(e) => setImportant(e.target.checked)} disabled={busy} /><span>{t('Important case: it must always be right')}</span></label>
+        {err ? <div className="notice bad" role="alert"><Icon name="warn" size={18} /><span className="grow">{err}</span></div> : null}
+        <button type="button" className="btn primary full" onClick={save} disabled={busy}>{busy ? <span className="spinner" style={{ borderTopColor: '#fff' }} /> : <Icon name="check" size={20} />}{t('Save test case')}</button>
+      </div>
+    </Sheet>
+  );
+}
+
+const RESULT = { right: ['ok', 'Right'], different: ['bad', 'Different'], not_run: ['neu', 'Not run'], error: ['warn', 'Error'] };
+const pct = (v) => (v == null ? '–' : v + '%');
+const nCases = (n) => (n === 1 ? t('1 case') : t('{n} cases', { n }));
+
+/** Run all cases: the agent's saved test cases on the published version, with progress and why each passed or failed. */
+function CasesPanel({ slug, agent, canEdit }) {
+  const [sets, setSets] = useState(null);
+  const [ev, setEv] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [why, setWhy] = useState(null); // { name, loading, data, error }
+
+  useEffect(() => {
+    if (!canEdit) { setLoading(false); return undefined; }
+    let off = false;
+    Promise.all([agentsApi.testSets(slug), agentsApi.latestEvaluation(slug).catch(() => null)])
+      .then(([s, e]) => { if (!off) { setSets(s); setEv(e); setLoading(false); } })
+      .catch((e) => { if (!off) { setErr(errorText(tryErrorCode(e))); setLoading(false); } });
+    return () => { off = true; };
+  }, [slug, canEdit]);
+
+  const running = ev && ev.state === 'running';
+  useEffect(() => {
+    if (!running) return undefined;
+    let off = false;
+    const timer = setInterval(() => { agentsApi.evaluation(slug, ev.id).then((e) => { if (!off) setEv(e); }).catch(() => {}); }, 3000);
+    return () => { off = true; clearInterval(timer); };
+  }, [running, slug, ev && ev.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const runAll = async () => {
+    setBusy(true); setErr('');
+    try { setEv(await agentsApi.runAllCases(slug, agent.versionId)); } catch (e) {
+      const c = tryErrorCode(e);
+      setErr(c === 'cases_need_files' ? t('Some cases cannot run here: they use a ticket or a file that was not saved with the case: {list}.', { list: casesNeedingFiles(e).join(', ') || '—' }) : c === 'forbidden' ? t('Running test cases needs permission to edit this agent. Ask your administrator.') : errorText(c));
+    } finally { setBusy(false); }
+  };
+  const stop = async () => { setBusy(true); try { setEv(await agentsApi.cancelEvaluation(slug, ev.id)); } catch (e) { setErr(errorText(tryErrorCode(e))); } finally { setBusy(false); } };
+  const openWhy = (c) => {
+    setWhy({ name: c.name, loading: true });
+    agentsApi.why(slug, ev.id, c.id).then((d) => setWhy({ name: c.name, data: d })).catch(() => setWhy({ name: c.name, error: true }));
+  };
+
+  if (!canEdit) return <div className="notice warn"><Icon name="lock" size={18} /><span className="grow">{t('Running test cases needs permission to edit this agent. Ask your administrator.')}</span></div>;
+  if (loading) return <><div className="skel" style={{ height: 110 }} /><div className="skel" style={{ height: 160 }} /></>;
+  const total = (sets || []).reduce((n, x) => n + x.count, 0);
+  const st = ev ? ev.state : '';
+  return (
+    <>
+      <section className="card agent-sec">
+        <div className="agent-hero-top"><span className="agent-hero-ic t"><Icon name="list" size={20} /></span><span className="agent-hero-t">{t('Test cases')}</span>
+          {total ? <Pill tone="t" solid>{nCases(total)}</Pill> : null}</div>
+        {total ? (
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>{(sets || []).length > 1 ? t('{n} cases in {m} test sets.', { n: total, m: sets.length }) : t('Runs every saved test case on the published version (version {n}) and shows which the agent got right. It never touches live requests.', { n: agent.version || '–' })}</p>
+        ) : <p className="muted" style={{ margin: 0, fontSize: 13 }}>{t('This agent has no test cases yet. Run a test, then save it as a test case.')}</p>}
+        {total && (sets || []).length > 1 ? <p className="muted" style={{ margin: 0, fontSize: 13 }}>{t('Runs every saved test case on the published version (version {n}) and shows which the agent got right. It never touches live requests.', { n: agent.version || '–' })}</p> : null}
+        {running ? (
+          <>
+            <div className="agent-prog" role="progressbar" aria-valuemin={0} aria-valuemax={ev.total || 1} aria-valuenow={ev.done}><i style={{ width: `${ev.total ? Math.round((ev.done / ev.total) * 100) : 5}%` }} /></div>
+            <p className="agent-prog-t"><span className="spinner" />{t('Running {done} of {total} cases…', { done: ev.done, total: ev.total || '…' })}</p>
+            <button type="button" className="btn outline-grey full" onClick={stop} disabled={busy}><Icon name="close" size={18} />{t('Stop')}</button>
+          </>
+        ) : total ? (
+          <button type="button" className="btn primary full" onClick={runAll} disabled={busy} data-testid="agent-run-all">
+            {busy ? <span className="spinner" style={{ borderTopColor: '#fff' }} /> : <Icon name="refresh" size={20} />}{ev ? t('Run all cases again') : t('Run all cases')}
+          </button>
+        ) : null}
+      </section>
+      {err ? <div className="notice bad" role="alert"><Icon name="warn" size={18} /><span className="grow">{err}</span></div> : null}
+
+      {ev && !running ? (
+        <>
+          <section className="card agent-sec" aria-label={t('Last run')}>
+            <div className="row-between" style={{ gap: 8 }}>
+              <h3 className="agent-sec-h">{t('Last run')}{ev.version ? ' · ' + t('Version {n}', { n: ev.version }) : ''}</h3>
+              <Pill tone={st === 'completed' ? 'ok' : st === 'failed' ? 'bad' : 'warn'} solid>{st === 'completed' ? t('Finished') : st === 'failed' ? t("Didn't work") : t('Stopped')}</Pill>
+            </div>
+            {ev.outOfDate ? <p className="muted" style={{ margin: 0, fontSize: 12 }}>{t('The agent changed after this run.')}</p> : null}
+            {ev.meters ? (
+              <div className="agent-meters">
+                {ev.meters.correct ? <div className={'agent-meter ' + (ev.meters.correct.ok ? 'ok' : 'bad')}><b>{pct(ev.meters.correct.value)}</b><span>{t('Correct decisions')}</span>{ev.meters.correct.threshold != null ? <small>{t('Needs {n}', { n: pct(ev.meters.correct.threshold) })}</small> : null}</div> : null}
+                {ev.meters.important && ev.meters.important.count ? <div className={'agent-meter ' + (ev.meters.important.ok ? 'ok' : 'bad')}><b>{pct(ev.meters.important.value)}</b><span>{t('Important cases')}</span><small>{nCases(ev.meters.important.count)}</small></div> : null}
+              </div>
+            ) : null}
+          </section>
+          {ev.cases.length ? (
+            <div className="agent-cases">
+              {ev.cases.map((c) => {
+                const [tone, label] = RESULT[c.result];
+                return (
+                  <button key={c.id} type="button" className="card agent-case" onClick={() => openWhy(c)}>
+                    <span className={'agent-case-dot ' + tone}><Icon name={c.result === 'right' ? 'checkCircle' : 'warn'} size={18} /></span>
+                    <span className="agent-main">
+                      <span className="agent-n">{c.name}</span>
+                      {c.why ? <span className="agent-d">{c.why}</span> : null}
+                      <span className="agent-tags"><Pill tone={tone} solid>{t(label)}</Pill>{c.important ? <Pill tone="warn">{t('Important')}</Pill> : null}{c.runs > 1 ? <Pill tone="neu">{t('{a} of {b} runs right', { a: c.runsRight, b: c.runs })}</Pill> : null}</span>
+                    </span>
+                    <Icon name="chevR" size={18} color="#5E5873" />
+                  </button>
+                );
+              })}
             </div>
           ) : null}
-          {a.steps.length ? (
-            <>
-              <button type="button" className="text-btn" aria-expanded={steps} onClick={() => setSteps(!steps)} style={{ alignSelf: 'flex-start' }}>{steps ? t('Hide the steps') : t('How it got there ({n} steps)', { n: a.steps.length })}</button>
-              {steps ? <ol className="agent-steps">{a.steps.map((s, i) => <li key={i}>{s}</li>)}</ol> : null}
-            </>
-          ) : null}
         </>
-      )}
-    </div>
+      ) : null}
+
+      <Sheet open={!!why} onClose={() => setWhy(null)} title={why ? why.name : ''}>
+        {why && why.loading ? <div className="skel" style={{ height: 120 }} /> : null}
+        {why && why.error ? <div className="notice bad"><Icon name="warn" size={18} /><span className="grow">{t('Could not load why this case passed or failed.')}</span></div> : null}
+        {why && why.data ? (
+          <div className="agent-form">
+            {why.data.summary ? <p className="agent-sum" style={{ margin: 0 }}>{why.data.summary}</p> : null}
+            <dl className="agent-kv">
+              <div><dt>{t('Expected')}</dt><dd>{why.data.expected || '—'}</dd></div>
+              <div className="hl"><dt>{t('The agent answered')}</dt><dd>{why.data.got || '—'}</dd></div>
+            </dl>
+            {why.data.reasons.filter((r) => r !== why.data.summary).map((r, i) => <p key={i} className="muted" style={{ margin: 0, fontSize: 13 }}>{r}</p>)}
+            {why.data.suggestion ? <div className="notice info"><Icon name="help" size={18} /><span className="grow">{why.data.suggestion}</span></div> : null}
+            {why.data.steps.length ? <><div className="sec-label" style={{ margin: 0 }}>{t('What the agent did, step by step ({n})', { n: why.data.steps.length })}</div><ol className="agent-steps">{why.data.steps.map((x, i) => <li key={i}>{x}</li>)}</ol></> : null}
+          </div>
+        ) : null}
+      </Sheet>
+    </>
   );
 }
 
@@ -149,19 +367,22 @@ export function AgentTry() {
   const [fields, setFields] = useState({});
   const [msg, setMsg] = useState('');
   const [files, setFiles] = useState([]);
-  const [turns, setTurns] = useState([]); // [{ sent, answer }]
+  const [turns, setTurns] = useState([]); // [{ sent: {message, fields, files, fileObjs}, answer, saved }]
+  const [view, setView] = useState('result');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [saveOpen, setSaveOpen] = useState(false);
   const sessionRef = useRef('');
   const pickRef = useRef(null);
-  const endRef = useRef(null);
+  const topRef = useRef(null);
+  const followRef = useRef(null);
 
   useEffect(() => { if (agent) agentsApi.inputs(agent.versionId).then(setInputs); }, [agent && agent.versionId]); // eslint-disable-line react-hooks/exhaustive-deps
   // Leaving the page ends the test session (and deletes its sample files on the server).
   useEffect(() => () => { if (sessionRef.current) agentsApi.end(slug, sessionRef.current); }, [slug]);
-  useEffect(() => { if (endRef.current && turns.length) endRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [turns]);
 
-  const last = turns.length ? turns[turns.length - 1].answer : null;
+  const lastTurn = turns.length ? turns[turns.length - 1] : null;
+  const last = lastTurn ? lastTurn.answer : null;
   const running = last && last.status === 'running';
   // A slow turn answers "running": read the session every 3 seconds until it changes.
   useEffect(() => {
@@ -176,8 +397,8 @@ export function AgentTry() {
     return () => { off = true; clearInterval(timer); };
   }, [running, slug]);
 
-  const followMode = Boolean(last && last.followUp && !running && sessionRef.current);
-  const ended = Boolean(last && !last.followUp && !running);
+  const canFollow = Boolean(last && last.followUp && !running && sessionRef.current);
+  const scrollTop = () => { if (topRef.current) topRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
   const pick = (e) => {
     const chosen = Array.from(e.target.files || []);
@@ -187,32 +408,51 @@ export function AgentTry() {
     setFiles((cur) => [...cur, ...chosen.filter((f) => f.size <= MAX_FILE_MB * 1048576)].slice(0, MAX_FILES));
   };
 
-  const run = async () => {
-    if (busy || running) return;
-    const message = msg.trim();
-    const filled = followMode ? {} : Object.fromEntries(Object.entries(fields).filter(([, v]) => String(v).trim()));
-    const sendFiles = followMode ? [] : files;
-    if (!message && !Object.keys(filled).length && !sendFiles.length) { setErr(errorText('invalid')); return; }
+  // One call: a new test (turn 1) or a follow-up in the same session.
+  const send = async ({ message, fields: filled, fileObjs, follow }) => {
+    if (busy || running) return false;
+    if (!message && !Object.keys(filled).length && !fileObjs.length) { setErr(errorText('invalid')); return false; }
     setBusy(true); setErr('');
     try {
-      const uploaded = sendFiles.length ? await agentsApi.upload(sendFiles) : [];
+      const uploaded = fileObjs.length ? await agentsApi.upload(fileObjs) : [];
       const input = { message, fields: filled, files: uploaded };
-      const answer = followMode ? await agentsApi.turn(slug, sessionRef.current, input) : await agentsApi.start(slug, input);
+      const answer = follow ? await agentsApi.turn(slug, sessionRef.current, input) : await agentsApi.start(slug, input);
       sessionRef.current = answer.session || sessionRef.current;
-      setTurns((ts) => [...ts, { sent: { message, fields: filled, files: sendFiles.map((f) => f.name) }, answer }]);
-      setMsg('');
-      if (!followMode) { setFiles([]); }
+      const turn = { sent: { message, fields: filled, files: fileObjs.map((f) => f.name), fileObjs }, answer };
+      setTurns((ts) => (follow ? [...ts, turn] : [turn]));
+      return true;
     } catch (e) {
       const c = tryErrorCode(e);
-      if (c === 'session_expired') { sessionRef.current = ''; }
+      if (c === 'session_expired') sessionRef.current = '';
       setErr(errorText(c));
+      return false;
     } finally { setBusy(false); }
   };
 
-  const restart = () => {
-    if (sessionRef.current) agentsApi.end(slug, sessionRef.current);
-    sessionRef.current = ''; setTurns([]); setMsg(''); setFiles([]); setFields({}); setErr('');
+  const run = async () => {
+    const filled = Object.fromEntries(Object.entries(fields).filter(([, v]) => String(v).trim()));
+    if (await send({ message: msg.trim(), fields: filled, fileObjs: files, follow: false })) { setView('result'); scrollTop(); }
   };
+  const followUp = async () => {
+    if (await send({ message: msg.trim(), fields: {}, fileObjs: [], follow: true })) setMsg('');
+  };
+  const endSession = () => { if (sessionRef.current) agentsApi.end(slug, sessionRef.current); sessionRef.current = ''; };
+  // Try again: the first input once more, in a new session (the old session's sample files are gone, so they are sent again).
+  const again = async () => {
+    const first = turns[0];
+    if (!first) return;
+    endSession();
+    if (await send({ message: first.sent.message, fields: first.sent.fields, fileObjs: first.sent.fileObjs, follow: false })) { setView('result'); scrollTop(); }
+  };
+  // Change the input: back to the form with the first input filled in.
+  const edit = () => {
+    const first = turns[0];
+    endSession(); setTurns([]); setErr(''); setView('result');
+    if (first) { setMsg(first.sent.message); setFields(first.sent.fields); setFiles(first.sent.fileObjs); }
+    scrollTop();
+  };
+  const restart = () => { endSession(); setTurns([]); setMsg(''); setFiles([]); setFields({}); setErr(''); setView('result'); };
+  const goFollow = () => { setView('conversation'); setMsg(''); setTimeout(() => { if (followRef.current) { followRef.current.focus(); followRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }, 80); };
 
   const title = agent ? agent.name : t('Agent');
   if (!live) return <div className="screen"><TopBar title={t('Agents')} back="/app/agents" /><div className="content"><div className="empty">{t("Sign in to try your organization's agents.")}</div></div></div>;
@@ -224,14 +464,54 @@ export function AgentTry() {
       </div>
     );
   }
-  const canTry = !status || status.permissions.includes('create');
+  const perms = status ? status.permissions : null;
+  const canTry = !perms || perms.includes('create');
+  const canEdit = !perms || perms.includes('edit');
   const chat = isChatAgent(agent);
   const fieldNames = (inputs && inputs.fields) || [];
   const acceptsFiles = Boolean(inputs && inputs.acceptsFiles);
+  const tabs = [
+    { id: 'result', label: t('Result'), short: t('Result') },
+    { id: 'conversation', label: t('Conversation'), short: t('Chat') },
+    { id: 'cases', label: t('Run all cases'), short: t('All cases') },
+  ];
+  const errBox = err ? <div className="notice bad" role="alert"><Icon name="warn" size={18} /><span className="grow">{err}</span></div> : null;
+
+  const compose = canTry && !chat ? (
+    <div className="card agent-compose" aria-label={t('Try it')}>
+      <div className="agent-hero-top"><span className="agent-hero-ic t"><Sparkle size={20} color="currentColor" /></span><span className="agent-hero-t">{t('Try it')}</span></div>
+      {fieldNames.map((f) => (
+        <label key={f} className="field">
+          <span className="lab">{f.replace(/[_-]+/g, ' ').replace(/^./, (c) => c.toUpperCase())}</span>
+          <input className="input" value={fields[f] || ''} onChange={(e) => setFields({ ...fields, [f]: e.target.value })} disabled={busy} />
+        </label>
+      ))}
+      <textarea className="input" rows={4} value={msg} onChange={(e) => setMsg(e.target.value)} disabled={busy} aria-label={t('Message')}
+        placeholder={fieldNames.length ? t('Write what a person would send. The agent looks for: {list}.', { list: fieldNames.join(', ') }) : t('Write what a person would send to the agent.')} />
+      {acceptsFiles ? (
+        <>
+          {files.map((f, i) => (
+            <div key={f.name + i} className="agent-file"><Icon name="file" size={18} /><span className="grow">{f.name}</span>
+              <button type="button" className="icon-btn" aria-label={t('Remove {name}', { name: f.name })} onClick={() => setFiles(files.filter((_, j) => j !== i))} disabled={busy}><Icon name="close" size={18} /></button>
+            </div>
+          ))}
+          <input ref={pickRef} type="file" multiple hidden onChange={pick} />
+          {files.length < MAX_FILES ? <button type="button" className="btn outline-grey small" onClick={() => pickRef.current && pickRef.current.click()} disabled={busy}><Icon name="clip" size={18} />{t('Add a file')}</button> : null}
+          <p className="muted" style={{ margin: 0, fontSize: 12 }}>{t('Up to {n} files, {mb} MB each. They are deleted when the test ends.', { n: MAX_FILES, mb: MAX_FILE_MB })}</p>
+        </>
+      ) : null}
+      {errBox}
+      <button type="button" className="btn primary full" onClick={run} disabled={busy} data-testid="agent-run">
+        {busy ? <span className="spinner" style={{ borderTopColor: '#fff' }} /> : <Icon name="send" size={20} />}{busy ? t('Sending…') : t('Run')}
+      </button>
+    </div>
+  ) : null;
+
   return (
     <div className="screen">
       <TopBar title={title} sub={agent.version ? t('Version {n}', { n: agent.version }) : undefined} back="/app/agents" right={turns.length ? <button type="button" className="text-btn" onClick={restart}>{t('New test')}</button> : <span />} />
       <div className="content agent-try">
+        <div ref={topRef} />
         <div className="card p agent-head">
           <span className="agent-ic"><Sparkle size={22} color="currentColor" /></span>
           <div style={{ minWidth: 0 }}>
@@ -239,56 +519,87 @@ export function AgentTry() {
             {agent.description ? <p className="cb" style={{ margin: '4px 0 0' }}>{agent.description}</p> : null}
           </div>
         </div>
-        <div className="notice info"><Icon name="shield" size={18} /><span className="grow">{t('This runs the published version as a test. It never touches live requests or your tables, and no request is created.')}</span></div>
         {!canTry ? <div className="notice warn"><Icon name="lock" size={18} /><span className="grow">{t('Trying agents needs permission. Ask your administrator.')}</span></div> : null}
         {chat ? <div className="notice warn"><Icon name="help" size={18} /><span className="grow">{t('This is a chat agent: it fills a workflow form. Try it on {host}, where you pick the form.', { host: WEB_HOST })}</span></div> : null}
 
-        {turns.map((x, i) => (
-          <React.Fragment key={i}>
-            <div className="agent-me">
-              {x.sent.message ? <p>{x.sent.message}</p> : null}
-              {Object.entries(x.sent.fields).map(([k, v]) => <p key={k} className="agent-me-f"><b>{k}:</b> {v}</p>)}
-              {x.sent.files.map((n) => <p key={n} className="agent-me-f"><Icon name="clip" size={14} /> {n}</p>)}
-              {!x.sent.message && !Object.keys(x.sent.fields).length && !x.sent.files.length ? <p className="agent-me-f">—</p> : null}
-            </div>
-            <Answer a={x.answer} schema={inputs && inputs.outputSchema} />
-          </React.Fragment>
-        ))}
-        <div ref={endRef} />
-        {err ? <div className="notice bad" role="alert"><Icon name="warn" size={18} /><span className="grow">{err}</span></div> : null}
-
-        {canTry && !chat && !ended ? (
-          <div className="card agent-compose" aria-label={followMode ? t('Follow up') : t('Try it')}>
-            <div className="sec-label" style={{ margin: 0 }}>{followMode ? t('Follow up') : t('Try it')}</div>
-            {!followMode && !turns.length && fieldNames.map((f) => (
-              <label key={f} className="field">
-                <span className="lab">{f.replace(/[_-]+/g, ' ').replace(/^./, (c) => c.toUpperCase())}</span>
-                <input className="input" value={fields[f] || ''} onChange={(e) => setFields({ ...fields, [f]: e.target.value })} disabled={busy || running} />
-              </label>
-            ))}
-            <textarea className="input" rows={3} value={msg} onChange={(e) => setMsg(e.target.value)} disabled={busy || running}
-              aria-label={followMode ? t('Follow up') : t('Message')}
-              placeholder={followMode ? t('Ask a follow-up question.') : fieldNames.length ? t('Write what a person would send. The agent looks for: {list}.', { list: fieldNames.join(', ') }) : t('Write what a person would send to the agent.')} />
-            {!followMode && acceptsFiles ? (
-              <>
-                {files.map((f, i) => (
-                  <div key={f.name + i} className="agent-file"><Icon name="file" size={18} /><span className="grow">{f.name}</span>
-                    <button type="button" className="icon-btn" aria-label={t('Remove {name}', { name: f.name })} onClick={() => setFiles(files.filter((_, j) => j !== i))} disabled={busy}><Icon name="close" size={18} /></button>
-                  </div>
-                ))}
-                <input ref={pickRef} type="file" multiple hidden onChange={pick} />
-                {files.length < MAX_FILES ? <button type="button" className="btn outline-grey small" onClick={() => pickRef.current && pickRef.current.click()} disabled={busy || running}><Icon name="clip" size={18} />{t('Add a file')}</button> : null}
-                <p className="muted" style={{ margin: 0, fontSize: 12 }}>{t('Up to {n} files, {mb} MB each. They are deleted when the test ends.', { n: MAX_FILES, mb: MAX_FILE_MB })}</p>
-              </>
-            ) : null}
-            <button type="button" className="btn primary full" onClick={run} disabled={busy || running}>
-              {busy ? <span className="spinner" style={{ borderTopColor: '#fff' }} /> : <Icon name={followMode ? 'send' : 'checkCircle'} size={20} />}
-              {busy ? t('Sending…') : followMode ? t('Send') : t('Run')}
+        <div className="seg agent-tabs" role="tablist" aria-label={t('Try it')} style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+          {tabs.map((x) => (
+            <button key={x.id} type="button" role="tab" aria-selected={view === x.id} className={view === x.id ? 'on' : ''} onClick={() => setView(x.id)}>
+              <span className="lbl-l">{x.label}</span><span className="lbl-s">{x.short}</span>
             </button>
-          </div>
+          ))}
+        </div>
+
+        {view === 'result' ? (
+          !last ? (
+            <>
+              <div className="notice info"><Icon name="shield" size={18} /><span className="grow">{t('This runs the published version as a test. It never touches live requests or your tables, and no request is created.')}</span></div>
+              {compose}
+              {canTry && !chat ? (
+                <div className="card agent-sec agent-expect">
+                  <div className="muted" style={{ fontSize: 13 }}>{t('After a run, you will see:')}</div>
+                  <p><Icon name="chat" size={18} />{t("The agent's answer, in plain words.")}</p>
+                  <p><Icon name="checkCircle" size={18} />{t('Which checks passed and which did not.')}</p>
+                  <p><Icon name="list" size={18} />{t('The steps it took to get there.')}</p>
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <ResultView a={last} schema={inputs && inputs.outputSchema} />
+              {errBox}
+              {!running ? (
+                <div className="agent-actions">
+                  <button type="button" className="btn primary" onClick={again} disabled={busy || !canTry} data-testid="agent-again">{busy ? <span className="spinner" style={{ borderTopColor: '#fff' }} /> : <Icon name="refresh" size={18} />}{t('Try again')}</button>
+                  <button type="button" className="btn outline-grey" onClick={edit} disabled={busy}><Icon name="edit" size={18} />{t('Change input')}</button>
+                  {canFollow ? <button type="button" className="btn outline-grey" onClick={goFollow} disabled={busy}><Icon name="chat" size={18} />{t('Follow up')}</button> : null}
+                  {canEdit && sessionRef.current && last.status !== 'failed' ? (
+                    lastTurn.saved ? <span className="agent-saved"><Icon name="check" size={18} />{t('Saved as a test case')}</span>
+                      : <button type="button" className="btn outline-grey" onClick={() => setSaveOpen(true)} disabled={busy} data-testid="agent-save"><Icon name="plus" size={18} />{t('Save as test case')}</button>
+                  ) : null}
+                </div>
+              ) : null}
+            </>
+          )
         ) : null}
-        {ended ? <button type="button" className="btn neutral full" onClick={restart}>{t('Start a new test')}</button> : null}
+
+        {view === 'conversation' ? (
+          !turns.length ? (
+            <div className="empty"><Icon name="chat" size={36} color="#CFC8DC" />{t('Nothing has run yet. Run a test from the Result tab.')}</div>
+          ) : (
+            <>
+              <ol className="agent-convo" aria-label={t('Conversation')}>
+                {turns.map((x, i) => {
+                  const st = STATUS[x.answer.status] || STATUS.done;
+                  return (
+                    <li key={i}>
+                      <SentBubble sent={x.sent} />
+                      <div className="agent-reply">
+                        <span className="agent-ans-h"><Sparkle size={14} />{t('The agent')}<Pill tone={st.tone}>{t(st.label)}</Pill></span>
+                        <p>{x.answer.status === 'running' ? t('Working on it…') : x.answer.summary || '—'}</p>
+                        {x.answer.status !== 'running' && i === turns.length - 1 ? <button type="button" className="text-btn" onClick={() => setView('result')}>{t('See the full result')}</button> : null}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+              {errBox}
+              {canFollow ? (
+                <div className="card agent-compose agent-follow">
+                  <textarea ref={followRef} className="input" rows={2} value={msg} onChange={(e) => setMsg(e.target.value)} disabled={busy} aria-label={t('Follow up')} placeholder={t('Ask a follow-up question.')} />
+                  <button type="button" className="btn primary" onClick={followUp} disabled={busy || !msg.trim()} data-testid="agent-send">{busy ? <span className="spinner" style={{ borderTopColor: '#fff' }} /> : <Icon name="send" size={18} />}{t('Send')}</button>
+                </div>
+              ) : !running ? (
+                <div className="agent-ended"><p className="muted" style={{ margin: 0, fontSize: 13 }}>{t('This agent does not take follow-up questions.')}</p><button type="button" className="btn neutral full" onClick={restart}>{t('Start a new test')}</button></div>
+              ) : null}
+            </>
+          )
+        ) : null}
+
+        {view === 'cases' ? <CasesPanel slug={slug} agent={agent} canEdit={canEdit} /> : null}
       </div>
+      <SaveCaseSheet open={saveOpen} onClose={() => setSaveOpen(false)} slug={slug} session={sessionRef.current} turn={lastTurn}
+        onSaved={() => setTurns((ts) => ts.map((x, i) => (i === ts.length - 1 ? { ...x, saved: true } : x)))} />
     </div>
   );
 }
