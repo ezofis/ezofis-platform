@@ -25,16 +25,16 @@ type Props = {
   workflowId: number | string
 }
 
-/** One sentence about what the run ended with, in the words the agent gave. */
+/** Why a run needs attention. A finished run says nothing here: AI Insights already explains the result. */
 const runMessage = (run: InstanceAgentRun['run']) =>
   run.status === 'failed'
     ? run.error
     : run.status === 'review'
       ? run.review?.reason
-      : run.display?.summary || run.summary || run.display?.insight
+      : ''
 
 /**
- * The agent's run on the invoice screen: what it ended with, its steps, and Re-run. Shown once the node has a run, or
+ * The agent's run on the invoice screen: how it ended, its steps, and Re-run. Shown once the node has a run, or
  * while the request waits on the node.
  */
 const ApAgentRunRow = ({
@@ -63,15 +63,18 @@ const ApAgentRunRow = ({
   const running = rerun.running || isRunActive(env)
   const failed = !running && env?.status === 'failed'
   const review = !running && env?.status === 'review'
+  const succeeded = !running && env?.status === 'succeeded'
   const title = running
     ? t`${nodeName} is running…`
     : failed
       ? t`${nodeName} failed`
       : review
         ? t`${nodeName} needs review`
-        : env
-          ? t`${nodeName} finished`
-          : t`${nodeName} has no result yet`
+        : succeeded
+          ? t`${nodeName} succeeded`
+          : env
+            ? t`${nodeName} finished`
+            : t`${nodeName} has no result yet`
   const message = running || !env ? '' : runMessage(env)
   const lines = run?.narrative ?? []
 
@@ -85,7 +88,9 @@ const ApAgentRunRow = ({
           ? 'border-red-3 bg-red-2'
           : review
             ? 'border-orange-3 bg-orange-2'
-            : 'border-gray-3 bg-surface-primary',
+            : succeeded
+              ? 'border-green-3 bg-green-2'
+              : 'border-gray-3 bg-surface-primary',
       )}
     >
       {running ? (
@@ -102,6 +107,12 @@ const ApAgentRunRow = ({
             'size-4 shrink-0',
             failed ? 'text-red-11' : 'text-orange-11',
           )}
+        />
+      ) : succeeded ? (
+        <Icon
+          className='size-4 shrink-0 text-green-11'
+          icon='lucide:circle-check'
+          aria-hidden
         />
       ) : (
         <AiBrandIcon className='size-4 shrink-0' variant='outline-purple' />

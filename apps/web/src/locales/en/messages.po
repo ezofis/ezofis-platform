@@ -189,7 +189,7 @@ msgid "{0, plural, other {# rows} one {# row}}"
 msgstr "{0, plural, other {# rows} one {# row}}"
 
 #. placeholder {0}: shortNameFor(group, sourceIndex)
-#: src/pages/requests/components/AllWorkflowsInbox.tsx:570
+#: src/pages/requests/components/AllWorkflowsInbox.tsx:590
 msgid "{0}"
 msgstr "{0}"
 
@@ -424,7 +424,7 @@ msgid "{0} new · {1} changed"
 msgstr "{0} new · {1} changed"
 
 #. placeholder {0}: group.newTodayCount
-#: src/pages/requests/components/AllWorkflowsInbox.tsx:554
+#: src/pages/requests/components/AllWorkflowsInbox.tsx:574
 msgid "{0} new today"
 msgstr "{0} new today"
 
@@ -560,7 +560,7 @@ msgstr "{0}: {1}"
 msgid "{action} (to {to})"
 msgstr "{action} (to {to})"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:253
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:261
 msgid "{action} in {sysName}"
 msgstr "{action} in {sysName}"
 
@@ -1083,15 +1083,15 @@ msgstr "{newCount} documents added since the last run will be included. Untick a
 msgid "{newToday} new today"
 msgstr "{newToday} new today"
 
-#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:69
+#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:70
 msgid "{nodeName} failed"
 msgstr "{nodeName} failed"
 
-#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:73
+#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:76
 msgid "{nodeName} finished"
 msgstr "{nodeName} finished"
 
-#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:74
+#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:77
 msgid "{nodeName} has no result yet"
 msgstr "{nodeName} has no result yet"
 
@@ -1103,7 +1103,7 @@ msgstr "{nodeName} has not produced a result for this request."
 msgid "{nodeName} is running. The result appears here when it is ready."
 msgstr "{nodeName} is running. The result appears here when it is ready."
 
-#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:67
+#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:68
 msgid "{nodeName} is running…"
 msgstr "{nodeName} is running…"
 
@@ -1111,9 +1111,13 @@ msgstr "{nodeName} is running…"
 msgid "{nodeName} is starting. The result appears here when it is ready."
 msgstr "{nodeName} is starting. The result appears here when it is ready."
 
-#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:71
+#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:72
 msgid "{nodeName} needs review"
 msgstr "{nodeName} needs review"
+
+#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:74
+msgid "{nodeName} succeeded"
+msgstr "{nodeName} succeeded"
 
 #: src/pages/requests/components/request/components/agent-result/AgentLegacyResult.tsx:27
 msgid "{nodeName}: result from the previous agent version (view only). Re-run to process this request with the current agents."
@@ -1162,7 +1166,7 @@ msgstr "{optionTitle} connection failed. Please try again."
 msgid "{overdue} earlier"
 msgstr "{overdue} earlier"
 
-#: src/pages/requests/components/AllWorkflowsInbox.tsx:559
+#: src/pages/requests/components/AllWorkflowsInbox.tsx:579
 msgid "{overdueCount} earlier"
 msgstr "{overdueCount} earlier"
 
@@ -1483,7 +1487,7 @@ msgstr "{title} (large editor)"
 msgid "{tokensIn} in, {tokensOut} out"
 msgstr "{tokensIn} in, {tokensOut} out"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:119
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:121
 msgid "{toolCount} tools"
 msgstr "{toolCount} tools"
 
@@ -1704,23 +1708,23 @@ msgstr "+ Add rule"
 msgid "+ Add skill"
 msgstr "+ Add skill"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:349
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:367
 msgid "+ Another agent"
 msgstr "+ Another agent"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:339
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:357
 msgid "+ Calculation"
 msgstr "+ Calculation"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:307
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:325
 msgid "+ Connected system"
 msgstr "+ Connected system"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:329
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:347
 msgid "+ From an MCP server"
 msgstr "+ From an MCP server"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:318
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:336
 msgid "+ HTTP call"
 msgstr "+ HTTP call"
 
@@ -1943,7 +1947,7 @@ msgstr "1 thing to finish."
 msgid "1 to fix"
 msgstr "1 to fix"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:118
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:120
 msgid "1 tool"
 msgstr "1 tool"
 
@@ -2623,7 +2627,7 @@ msgstr "Action Time"
 msgid "Actions"
 msgstr "Actions"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:159
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:161
 msgid "Actions the agent can take, like looking up live data."
 msgstr "Actions the agent can take, like looking up live data."
 
@@ -3672,7 +3676,7 @@ msgstr "Age"
 #: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:197
 #: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:654
 #: src/pages/workflows/components/settings/APAgentPanel.tsx:88
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:218
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:220
 #: src/pages/workflows/components/settings/SectionTabsPanel.tsx:114
 msgid "Agent"
 msgstr "Agent"
@@ -4398,7 +4402,7 @@ msgstr "Allow forwarding"
 msgid "Allow MCP for this organization"
 msgstr "Allow MCP for this organization"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:382
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:400
 msgid "Allow plain http addresses"
 msgstr "Allow plain http addresses"
 
@@ -6361,7 +6365,7 @@ msgstr "Built-in provider"
 msgid "Built-in secure storage"
 msgstr "Built-in secure storage"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:392
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:410
 msgid "Built-in tools"
 msgstr "Built-in tools"
 
@@ -6532,7 +6536,7 @@ msgstr "Calculated Field"
 #: src/pages/report-builder/components/steps/FormFieldSettingsPanel.tsx:55
 #: src/pages/workflows/components/settings/common/AgentFormulaSteps.tsx:48
 #: src/pages/workflows/components/settings/common/AgentFormulaSteps.tsx:100
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:173
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:175
 msgid "Calculation"
 msgstr "Calculation"
 
@@ -6704,7 +6708,7 @@ msgstr "Can't use your app? Email me a code"
 #: src/pages/requests/components/workflow-request/components/FieldRenderer.tsx:587
 #: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1182
 #: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1491
-#: src/pages/requests/RequestsPage.tsx:2052
+#: src/pages/requests/RequestsPage.tsx:2073
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:798
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:848
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:958
@@ -8030,7 +8034,7 @@ msgstr "Clear mapping"
 #: src/pages/folders/compare/ChangeAnalysisPanel.tsx:462
 #: src/pages/portal/components/PortalMobileHome.tsx:364
 #: src/pages/report-builder/components/steps/FieldsStepLegacyDomain.tsx:184
-#: src/pages/requests/components/AllWorkflowsInbox.tsx:347
+#: src/pages/requests/components/AllWorkflowsInbox.tsx:370
 #: src/pages/search/SearchPage.tsx:465
 msgid "Clear search"
 msgstr "Clear search"
@@ -8302,7 +8306,7 @@ msgstr "Close search"
 msgid "Close settings"
 msgstr "Close settings"
 
-#: src/pages/requests/RequestsPage.tsx:2212
+#: src/pages/requests/RequestsPage.tsx:2233
 msgid "Close Tab"
 msgstr "Close Tab"
 
@@ -8639,7 +8643,7 @@ msgstr "Complete the payment in the Stripe tab. This page updates by itself."
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoSetupFlowPage.tsx:1908
 #: src/pages/requests/components/sub-workflow/SubProcessPanel.tsx:40
 #: src/pages/requests/components/sub-workflow/SubProcessRows.tsx:55
-#: src/pages/requests/RequestsPage.tsx:443
+#: src/pages/requests/RequestsPage.tsx:448
 #: src/pages/requests/utils/workflow.utils.ts:602
 #: src/pages/requests/utils/workflow.utils.ts:681
 #: src/pages/requests/utils/workflow.utils.ts:971
@@ -8950,7 +8954,7 @@ msgstr "Connect an AI tool to EZOFIS"
 msgid "Connect directly"
 msgstr "Connect directly"
 
-#: src/pages/requests/RequestsPage.tsx:2062
+#: src/pages/requests/RequestsPage.tsx:2083
 msgid "Connect Email Watch"
 msgstr "Connect Email Watch"
 
@@ -9000,7 +9004,7 @@ msgstr "Connect Oracle ERP Cloud REST API services for Accounts Payable and Proc
 msgid "Connect Oracle ERP for invoice and master data sync."
 msgstr "Connect Oracle ERP for invoice and master data sync."
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:419
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:437
 msgid "Connect other tools"
 msgstr "Connect other tools"
 
@@ -9071,7 +9075,7 @@ msgstr "Connect your QuickBooks account to sync PO and invoice data automaticall
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-three/components/OnPremSharePanel.tsx:355
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-three/components/StorageSystem.tsx:277
 #: src/pages/requests/components/Header.tsx:196
-#: src/pages/requests/RequestsPage.tsx:2191
+#: src/pages/requests/RequestsPage.tsx:2212
 #: src/pages/workflows/components/settings/manual-user/StartEmailCard.tsx:62
 msgid "Connected"
 msgstr "Connected"
@@ -9102,15 +9106,15 @@ msgstr "Connected mailbox"
 msgid "Connected mailboxes"
 msgstr "Connected mailboxes"
 
-#: src/pages/requests/RequestsPage.tsx:1895
+#: src/pages/requests/RequestsPage.tsx:1916
 msgid "Connected successfully"
 msgstr "Connected successfully"
 
-#: src/pages/requests/RequestsPage.tsx:2180
+#: src/pages/requests/RequestsPage.tsx:2201
 msgid "Connected Successfully!"
 msgstr "Connected Successfully!"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:257
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:265
 msgid "Connected system"
 msgstr "Connected system"
 
@@ -9170,7 +9174,7 @@ msgid "Connecting your mailbox…"
 msgstr "Connecting your mailbox…"
 
 #: src/pages/requests/components/Header.tsx:199
-#: src/pages/requests/RequestsPage.tsx:2042
+#: src/pages/requests/RequestsPage.tsx:2063
 msgid "Connecting..."
 msgstr "Connecting..."
 
@@ -9207,7 +9211,7 @@ msgstr "Connection Successful! SAP ERP ({sapSystemId}) RFC Destination verified 
 msgid "Connector"
 msgstr "Connector"
 
-#: src/pages/requests/RequestsPage.tsx:2196
+#: src/pages/requests/RequestsPage.tsx:2217
 msgid "Connector ID:"
 msgstr "Connector ID:"
 
@@ -9988,7 +9992,7 @@ msgstr "Couldn't open this request. It may have been removed or you may not have
 
 #: src/pages/folders/components/DocumentDetailsView.tsx:620
 #: src/pages/reports/components/OverviewTab.tsx:367
-#: src/pages/requests/RequestsPage.tsx:659
+#: src/pages/requests/RequestsPage.tsx:664
 msgid "Couldn't open this request. Try again."
 msgstr "Couldn't open this request. Try again."
 
@@ -11072,7 +11076,7 @@ msgstr "Delegations"
 #: src/pages/workflows/components/settings/common/AgentChecksEditor.tsx:273
 #: src/pages/workflows/components/settings/common/AgentTextList.tsx:256
 #: src/pages/workflows/components/settings/common/AgentTextList.tsx:364
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:534
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:552
 #: src/pages/workflows/components/settings/common/AgentVariantRules.tsx:155
 #: src/pages/workflows/components/settings/common/DynamicTableRows.tsx:187
 #: src/pages/workflows/components/settings/document-designer/DesignerProperties.tsx:191
@@ -11340,7 +11344,7 @@ msgstr "Delete the policy \"{name}\"? Documents waiting for approval under it ar
 msgid "Delete the selected rows?"
 msgstr "Delete the selected rows?"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:535
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:553
 msgid "Delete the tool {doomedName}? The agent stops being able to call it, in every workflow that uses this agent, as soon as the new version is live."
 msgstr "Delete the tool {doomedName}? The agent stops being able to call it, in every workflow that uses this agent, as soon as the new version is live."
 
@@ -11388,8 +11392,8 @@ msgstr "Delete this signature?"
 msgid "Delete this test case?"
 msgstr "Delete this test case?"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:537
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:607
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:555
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:638
 msgid "Delete tool"
 msgstr "Delete tool"
 
@@ -12909,7 +12913,7 @@ msgstr "Each setting can follow the global gateway setting or be set for this cu
 msgid "Each SLA step needs someone to notify or to escalate to."
 msgstr "Each SLA step needs someone to notify or to escalate to."
 
-#: src/pages/requests/components/AllWorkflowsInbox.tsx:590
+#: src/pages/requests/components/AllWorkflowsInbox.tsx:610
 msgid "Earlier — not yet actioned"
 msgstr "Earlier — not yet actioned"
 
@@ -13166,7 +13170,7 @@ msgstr "Editing & Workflow Actions"
 msgid "Editing the checks is not available yet."
 msgstr "Editing the checks is not available yet."
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:154
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:156
 msgid "Editing the tools is not available yet."
 msgstr "Editing the tools is not available yet."
 
@@ -14164,7 +14168,7 @@ msgid "Exception uploading file: {detail}"
 msgstr "Exception uploading file: {detail}"
 
 #: src/pages/requests/components/InboxList.tsx:2346
-#: src/pages/requests/RequestsPage.tsx:442
+#: src/pages/requests/RequestsPage.tsx:447
 #: src/pages/requests/utils/localizeRequestUi.ts:46
 #: src/pages/workflows/components/settings/RequestTabsSettingsSection.tsx:45
 msgid "Exceptions"
@@ -14705,7 +14709,7 @@ msgstr "Failed to classify document"
 msgid "Failed to complete signing process"
 msgstr "Failed to complete signing process"
 
-#: src/pages/requests/RequestsPage.tsx:1650
+#: src/pages/requests/RequestsPage.tsx:1671
 msgid "Failed to connect watch email."
 msgstr "Failed to connect watch email."
 
@@ -14867,7 +14871,7 @@ msgstr "Failed to load user draft."
 msgid "Failed to Load Workflow"
 msgstr "Failed to Load Workflow"
 
-#: src/pages/requests/RequestsPage.tsx:1637
+#: src/pages/requests/RequestsPage.tsx:1658
 msgid "Failed to obtain sign-in URL from server."
 msgstr "Failed to obtain sign-in URL from server."
 
@@ -17491,11 +17495,11 @@ msgstr "HR Documents"
 msgid "HR payslips folder"
 msgstr "HR payslips folder"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:192
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:194
 msgid "HTTP call"
 msgstr "HTTP call"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:371
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:389
 msgid "HTTP call settings"
 msgstr "HTTP call settings"
 
@@ -17983,7 +17987,7 @@ msgstr "Inactive"
 
 #: src/pages/requests/components/request/components/Header.tsx:384
 #: src/pages/requests/components/request/Request.tsx:2226
-#: src/pages/requests/RequestsPage.tsx:443
+#: src/pages/requests/RequestsPage.tsx:448
 #: src/pages/requests/utils/localizeRequestUi.ts:49
 #: src/pages/workflows/components/settings/RequestTabsSettingsSection.tsx:46
 msgid "Inbox"
@@ -18486,7 +18490,7 @@ msgid "Invoiced Qty"
 msgstr "Invoiced Qty"
 
 #: src/pages/requests/components/request/Request.tsx:2223
-#: src/pages/requests/RequestsPage.tsx:442
+#: src/pages/requests/RequestsPage.tsx:447
 #: src/pages/settings/components/plan-billing/SubscribedBilling.tsx:38
 #: src/pages/settings/components/plan-billing/SubscribedBilling.tsx:361
 #: src/pages/workflows/components/settings/RequestTabsSettingsSection.tsx:45
@@ -19563,7 +19567,7 @@ msgstr "Let people restart a finished request?"
 msgid "Let the person forward this task, for example when they're away."
 msgstr "Let the person forward this task, for example when they're away."
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:376
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:394
 msgid "Let the Test button call the real service"
 msgstr "Let the Test button call the real service"
 
@@ -20117,7 +20121,7 @@ msgstr "Loading the rules…"
 msgid "Loading the table…"
 msgstr "Loading the table…"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:152
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:154
 msgid "Loading the tools..."
 msgstr "Loading the tools..."
 
@@ -21604,7 +21608,7 @@ msgstr "Must contain:"
 msgid "My Account"
 msgstr "My Account"
 
-#: src/pages/requests/components/AllWorkflowsInbox.tsx:288
+#: src/pages/requests/components/AllWorkflowsInbox.tsx:311
 msgid "My Inbox"
 msgstr "My Inbox"
 
@@ -21612,7 +21616,7 @@ msgstr "My Inbox"
 msgid "My Inbox — everything waiting on you"
 msgstr "My Inbox — everything waiting on you"
 
-#: src/pages/requests/components/AllWorkflowsInbox.tsx:288
+#: src/pages/requests/components/AllWorkflowsInbox.tsx:311
 msgid "My Inbox ({totalCount})"
 msgstr "My Inbox ({totalCount})"
 
@@ -21939,11 +21943,11 @@ msgstr "Never use codes matching"
 
 #: src/components/common/SharePopover.tsx:702
 #: src/features/sandbox/PushToAppDialog.tsx:153
-#: src/pages/requests/components/AllWorkflowsInbox.tsx:396
+#: src/pages/requests/components/AllWorkflowsInbox.tsx:419
 #: src/pages/requests/components/request/components/agent-result/AgentRerunDialog.tsx:123
 #: src/pages/requests/components/request/components/generic-overview/LeftViewerAttachmentStrip.tsx:103
 #: src/pages/requests/components/request/components/Header.tsx:2439
-#: src/pages/requests/RequestsPage.tsx:2120
+#: src/pages/requests/RequestsPage.tsx:2141
 #: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx:585
 msgid "New"
 msgstr ""
@@ -22108,7 +22112,7 @@ msgstr "New request"
 msgid "New Request"
 msgstr "New Request"
 
-#: src/pages/requests/components/AllWorkflowsInbox.tsx:402
+#: src/pages/requests/components/AllWorkflowsInbox.tsx:425
 msgid "New request in"
 msgstr "New request in"
 
@@ -22181,7 +22185,7 @@ msgstr "New Table"
 msgid "New test set"
 msgstr "New test set"
 
-#: src/pages/requests/components/AllWorkflowsInbox.tsx:584
+#: src/pages/requests/components/AllWorkflowsInbox.tsx:604
 msgid "New today"
 msgstr "New today"
 
@@ -22551,7 +22555,7 @@ msgstr "No conditions — every new email starts a request."
 msgid "No conditions. Every new email starts a request."
 msgstr "No conditions. Every new email starts a request."
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:264
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:272
 msgid "No connection chosen: {master} is read from the agent's own form or table."
 msgstr "No connection chosen: {master} is read from the agent's own form or table."
 
@@ -23241,7 +23245,7 @@ msgstr "No requests found"
 msgid "No requests in this stage"
 msgstr "No requests in this stage"
 
-#: src/pages/requests/components/AllWorkflowsInbox.tsx:466
+#: src/pages/requests/components/AllWorkflowsInbox.tsx:489
 msgid "No requests match"
 msgstr "No requests match"
 
@@ -23516,7 +23520,7 @@ msgstr ""
 msgid "No timeline found"
 msgstr "No timeline found"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:166
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:168
 msgid "No tools yet. Add one, for example a budget check that looks up a limit."
 msgstr "No tools yet. Add one, for example a budget check that looks up a limit."
 
@@ -23675,7 +23679,7 @@ msgstr "None picked yet"
 #: src/pages/workflows/components/settings/common/AgentSkillsSection.tsx:68
 #: src/pages/workflows/components/settings/common/AgentSkillsSection.tsx:77
 #: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx:399
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:116
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:118
 msgid "None yet"
 msgstr "None yet"
 
@@ -23683,7 +23687,7 @@ msgstr "None yet"
 msgid "noreply@example.com · EZOFIS"
 msgstr "noreply@example.com · EZOFIS"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:381
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:399
 msgid "Normally only https addresses are allowed. Internal and private addresses are never allowed."
 msgstr "Normally only https addresses are allowed. Internal and private addresses are never allowed."
 
@@ -24032,7 +24036,7 @@ msgstr "Nothing came from the source yet. Click Sync now."
 
 #: src/pages/workflows/components/settings/common/AgentChecksEditor.tsx:268
 #: src/pages/workflows/components/settings/common/AgentDataHistory.tsx:250
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:136
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:138
 msgid "Nothing changed."
 msgstr "Nothing changed."
 
@@ -24076,7 +24080,7 @@ msgstr "Nothing is copied from your App. The sandbox has its own setup and sampl
 msgid "Nothing is saved until you continue."
 msgstr "Nothing is saved until you continue."
 
-#: src/pages/requests/components/AllWorkflowsInbox.tsx:471
+#: src/pages/requests/components/AllWorkflowsInbox.tsx:494
 msgid "Nothing is waiting on you in any workflow."
 msgstr "Nothing is waiting on you in any workflow."
 
@@ -24290,7 +24294,7 @@ msgstr "of these forms"
 #: src/pages/settings/components/mcp/McpGlance.tsx:33
 #: src/pages/settings/components/PortalConfiguration.tsx:1181
 #: src/pages/settings/components/tables/tableHelpers.tsx:229
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:594
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:625
 #: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:399
 msgid "Off"
 msgstr "Off"
@@ -24495,7 +24499,7 @@ msgstr "Only Admins and you can use this table. Add users or groups to share it.
 msgid "Only an administrator can change these settings."
 msgstr "Only an administrator can change these settings."
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:126
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:128
 msgid "Only an administrator can change this setting."
 msgstr "Only an administrator can change this setting."
 
@@ -24754,7 +24758,7 @@ msgid "Open Manage billing to update your payment."
 msgstr "Open Manage billing to update your payment."
 
 #: src/layouts/app/components/topbar/components/mcp/McpPanel.tsx:150
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:439
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:457
 msgid "Open MCP settings"
 msgstr "Open MCP settings"
 
@@ -27377,7 +27381,7 @@ msgid "Process Overview"
 msgstr "Process Overview"
 
 #: src/pages/requests/components/InboxList.tsx:2348
-#: src/pages/requests/RequestsPage.tsx:442
+#: src/pages/requests/RequestsPage.tsx:447
 #: src/pages/requests/utils/localizeRequestUi.ts:61
 #: src/pages/workflows/components/settings/RequestTabsSettingsSection.tsx:45
 msgid "Processed"
@@ -27965,7 +27969,7 @@ msgstr "Re-quote"
 #: src/pages/requests/components/request/components/agent-result/AgentNodeTab.tsx:205
 #: src/pages/requests/components/request/components/agent-result/AgentNodeTab.tsx:267
 #: src/pages/requests/components/request/components/agent-result/AgentRerunDialog.tsx:187
-#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:133
+#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:144
 msgid "Re-run"
 msgstr "Re-run"
 
@@ -28196,7 +28200,7 @@ msgstr "Reading..."
 msgid "Reads"
 msgstr "Reads"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:263
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:271
 msgid "Reads {master} live from {source}."
 msgstr "Reads {master} live from {source}."
 
@@ -28518,8 +28522,8 @@ msgstr "Reference Document Number"
 #: src/pages/portal/components/PortalMobileHome.tsx:320
 #: src/pages/reports/components/OverviewTab.tsx:1069
 #: src/pages/reports/components/ReportsListView.tsx:395
-#: src/pages/requests/components/AllWorkflowsInbox.tsx:360
-#: src/pages/requests/components/AllWorkflowsInbox.tsx:362
+#: src/pages/requests/components/AllWorkflowsInbox.tsx:383
+#: src/pages/requests/components/AllWorkflowsInbox.tsx:385
 #: src/pages/requests/components/buttons/RefreshButton.tsx:31
 #: src/pages/requests/components/buttons/RefreshButton.tsx:36
 #: src/pages/requests/components/InboxList.tsx:2196
@@ -29423,8 +29427,8 @@ msgstr "Require an attachment to start a request"
 #: src/pages/workflows/components/settings/common/AgentFormulaToolDialog.tsx:171
 #: src/pages/workflows/components/settings/common/AgentHttpToolDialog.tsx:380
 #: src/pages/workflows/components/settings/common/AgentToolInputs.tsx:65
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:405
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:593
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:423
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:624
 #: src/pages/workflows/components/settings/manual-user/FieldAccessGrid.tsx:124
 #: src/pages/workflows/components/settings/manual-user/FormFieldAccessTable.tsx:189
 #: src/pages/workflows/components/settings/MultiFormSettingsSection.tsx:198
@@ -29718,7 +29722,7 @@ msgstr "Retires"
 #: src/pages/portal/components/PortalHome.tsx:753
 #: src/pages/portal/components/PortalMobileHome.tsx:483
 #: src/pages/reports/components/OverviewTab.tsx:978
-#: src/pages/requests/components/AllWorkflowsInbox.tsx:454
+#: src/pages/requests/components/AllWorkflowsInbox.tsx:477
 #: src/pages/requests/components/request/components/agent-result/AgentResultView.tsx:601
 #: src/pages/requests/components/request/components/generic-overview/AgentDetailPlaceholder.tsx:450
 #: src/pages/requests/components/request/components/generic-overview/AgentDetailPlaceholder.tsx:557
@@ -30357,7 +30361,7 @@ msgstr "Rules"
 msgid "Rules applied"
 msgstr "Rules applied"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:368
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:386
 msgid "Rules for HTTP call tools in this account. They apply to every agent."
 msgstr "Rules for HTTP call tools in this account. They apply to every agent."
 
@@ -30393,7 +30397,7 @@ msgstr "Rules the agent can look up by id. You write them here as rows."
 #: src/pages/agents/try/TryItTab.tsx:468
 #: src/pages/requests/components/request/components/agent-result/AgentNodeTab.tsx:205
 #: src/pages/requests/components/request/components/agent-result/AgentRerunDialog.tsx:187
-#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:133
+#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:144
 #: src/pages/settings/components/Folders/retention/RetentionSections.tsx:1068
 #: src/pages/workflows/components/settings/common/AgentCheckTester.tsx:44
 #: src/pages/workflows/components/settings/common/run-panel/AgentRunHistory.tsx:36
@@ -31071,7 +31075,7 @@ msgid "Saved as a draft. It cannot go live until these are fixed:"
 msgstr "Saved as a draft. It cannot go live until these are fixed:"
 
 #: src/pages/workflows/components/settings/common/AgentChecksEditor.tsx:267
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:135
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:137
 msgid "Saved as a draft. It waits for the evaluation."
 msgstr "Saved as a draft. It waits for the evaluation."
 
@@ -31152,7 +31156,7 @@ msgstr "Saved when a live request finishes. Try it saves nothing. Nothing is del
 msgid "Saved, live (v{savedVersion})"
 msgstr "Saved, live (v{savedVersion})"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:126
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:128
 msgid "Saved."
 msgstr "Saved."
 
@@ -31169,7 +31173,7 @@ msgid "Saved. The change is live now."
 msgstr "Saved. The change is live now."
 
 #: src/pages/workflows/components/settings/common/AgentChecksEditor.tsx:263
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:133
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:135
 msgid "Saved. The new version is live."
 msgstr "Saved. The new version is live."
 
@@ -31328,7 +31332,7 @@ msgstr "SD (Sales & Order Processing)"
 #: src/layouts/app/components/topbar/components/notifications/components/header/components/Search.tsx:42
 #: src/pages/folders/compare/CompareDocumentPane.tsx:428
 #: src/pages/portal/components/PortalMobileHome.tsx:725
-#: src/pages/requests/components/AllWorkflowsInbox.tsx:326
+#: src/pages/requests/components/AllWorkflowsInbox.tsx:349
 #: src/pages/requests/components/request/components/sections/overview/RelatedDocumentsFinder.tsx:870
 #: src/pages/requests/components/WorkflowSwitcher.tsx:185
 #: src/pages/settings/components/SettingsSearchInput.tsx:21
@@ -31597,7 +31601,7 @@ msgstr "Search reports..."
 
 #: src/pages/portal/components/PortalMobileHome.tsx:305
 #: src/pages/portal/components/PortalMobileHome.tsx:354
-#: src/pages/requests/components/AllWorkflowsInbox.tsx:296
+#: src/pages/requests/components/AllWorkflowsInbox.tsx:319
 msgid "Search requests"
 msgstr "Search requests"
 
@@ -32555,7 +32559,7 @@ msgstr "Sensitive fields updated from the AI agent. Review them before saving."
 msgid "Sensitive Values to Redact"
 msgstr "Sensitive Values to Redact"
 
-#: src/pages/requests/RequestsPage.tsx:443
+#: src/pages/requests/RequestsPage.tsx:448
 #: src/pages/workflows/components/settings/RequestTabsSettingsSection.tsx:46
 #: src/pages/workflows/components/WorkflowSlaReportModal.tsx:104
 msgid "Sent"
@@ -33249,7 +33253,7 @@ msgstr "Show matching documents to target users."
 msgid "Show me"
 msgstr "Show me"
 
-#: src/pages/requests/components/AllWorkflowsInbox.tsx:701
+#: src/pages/requests/components/AllWorkflowsInbox.tsx:721
 #: src/pages/settings/components/audit-logs/AuditLogs.tsx:507
 msgid "Show more"
 msgstr "Show more"
@@ -33644,7 +33648,7 @@ msgstr "Sign-in details are missing"
 msgid "Sign-in expired"
 msgstr "Sign-in expired"
 
-#: src/pages/requests/RequestsPage.tsx:1840
+#: src/pages/requests/RequestsPage.tsx:1861
 msgid "Sign-in or watch creation failed."
 msgstr "Sign-in or watch creation failed."
 
@@ -34335,7 +34339,7 @@ msgstr "Start from an existing quote:"
 msgid "Start from blank"
 msgstr "Start from blank"
 
-#: src/pages/requests/RequestsPage.tsx:2108
+#: src/pages/requests/RequestsPage.tsx:2129
 msgid "Start from portal"
 msgstr "Start from portal"
 
@@ -35113,7 +35117,7 @@ msgstr "Supports PDF, Word, Excel, PowerPoint, Images & Documents · Max 10 MB"
 msgid "Supports PDF, Word, Excel, PowerPoint, Images & Documents · Max 50 MB"
 msgstr "Supports PDF, Word, Excel, PowerPoint, Images & Documents · Max 50 MB"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:602
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:633
 msgid "Switch {name} on or off"
 msgstr "Switch {name} on or off"
 
@@ -38010,8 +38014,8 @@ msgstr "This workflow has its own copy of {name}. Changes you make here do not a
 msgid "This workflow has no form configured."
 msgstr "This workflow has no form configured."
 
-#: src/pages/requests/RequestsPage.tsx:1296
-#: src/pages/requests/RequestsPage.tsx:2109
+#: src/pages/requests/RequestsPage.tsx:1307
+#: src/pages/requests/RequestsPage.tsx:2130
 msgid "This workflow is open to portal users only. Start new requests from the portal."
 msgstr "This workflow is open to portal users only. Start new requests from the portal."
 
@@ -38314,7 +38318,7 @@ msgstr "Tool permissions · All agents"
 #: src/pages/agents/detail/tabs.ts:42
 #: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:655
 #: src/pages/workflows/components/settings/APAgentPanel.tsx:89
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:144
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:146
 #: src/pages/workflows/components/settings/SectionTabsPanel.tsx:115
 msgid "Tools"
 msgstr "Tools"
@@ -38573,7 +38577,7 @@ msgstr "Try 3 times, 5 min apart"
 msgid "Try a different keyword, another folder, or switch off one of the invoice conditions."
 msgstr "Try a different keyword, another folder, or switch off one of the invoice conditions."
 
-#: src/pages/requests/components/AllWorkflowsInbox.tsx:470
+#: src/pages/requests/components/AllWorkflowsInbox.tsx:493
 #: src/pages/settings/components/pdf-templates/PdfTemplatesSettings.tsx:348
 msgid "Try a different search."
 msgstr "Try a different search."
@@ -39911,7 +39915,7 @@ msgstr "Use this revision"
 msgid "Use this template"
 msgstr "Use this template"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:433
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:451
 msgid "Use tools offered by an MCP server. MCP connections and keys are set up in Settings, under MCP (coding assistants)."
 msgstr "Use tools offered by an MCP server. MCP connections and keys are set up in Settings, under MCP (coding assistants)."
 
@@ -40557,7 +40561,7 @@ msgstr "View only · Trial ended"
 msgid "View record"
 msgstr "View record"
 
-#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:122
+#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:133
 msgid "View run"
 msgstr "View run"
 
@@ -40875,7 +40879,7 @@ msgstr "We couldn't load users."
 msgid "We couldn't load workflows."
 msgstr "We couldn't load workflows."
 
-#: src/pages/requests/components/AllWorkflowsInbox.tsx:450
+#: src/pages/requests/components/AllWorkflowsInbox.tsx:473
 msgid "We couldn't load your inbox."
 msgstr "We couldn't load your inbox."
 
@@ -41497,7 +41501,7 @@ msgstr "When new records are added"
 msgid "When off, every MCP key in your organization is refused. Keys are kept, so switching on again restores them."
 msgstr "When off, every MCP key in your organization is refused. Keys are kept, so switching on again restores them."
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:375
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:393
 msgid "When on, the Test button can call the real service once. When off, you can only look at the request."
 msgstr "When on, the Test button can call the real service once. When off, you can only look at the request."
 
@@ -42127,7 +42131,7 @@ msgstr "Writing the changes..."
 msgid "Writing the summary"
 msgstr "Writing the summary"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:389
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:407
 msgid "Written and maintained by EZOFIS. They use the tables and rules of this agent."
 msgstr "Written and maintained by EZOFIS. They use the tables and rules of this agent."
 
@@ -42248,7 +42252,7 @@ msgstr "You are on the free trial"
 msgid "You can always do it later."
 msgstr "You can always do it later."
 
-#: src/pages/requests/RequestsPage.tsx:2205
+#: src/pages/requests/RequestsPage.tsx:2226
 msgid "You can close this tab or return to the main window."
 msgstr "You can close this tab or return to the main window."
 
@@ -42457,7 +42461,7 @@ msgstr "You'll sign in with Google, click Allow, then come straight back here."
 msgid "You'll sign in with Microsoft, click Accept once, then come straight back here."
 msgstr "You'll sign in with Microsoft, click Accept once, then come straight back here."
 
-#: src/pages/requests/components/AllWorkflowsInbox.tsx:466
+#: src/pages/requests/components/AllWorkflowsInbox.tsx:489
 msgid "You're all caught up"
 msgstr "You're all caught up"
 
@@ -42652,7 +42656,7 @@ msgstr "Your logo, favicon, brand name and colors will be deleted, and your bran
 msgid "Your mailbox could not be linked right now. Open the workflow's email step and use Add mailbox."
 msgstr "Your mailbox could not be linked right now. Open the workflow's email step and use Add mailbox."
 
-#: src/pages/requests/RequestsPage.tsx:2183
+#: src/pages/requests/RequestsPage.tsx:2204
 msgid "Your mailbox has been connected and the enquiry watch is active."
 msgstr "Your mailbox has been connected and the enquiry watch is active."
 
@@ -42839,7 +42843,7 @@ msgstr "Your skills: {mySkills}"
 msgid "your table"
 msgstr "your table"
 
-#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:163
+#: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:165
 msgid "Your tools"
 msgstr "Your tools"
 

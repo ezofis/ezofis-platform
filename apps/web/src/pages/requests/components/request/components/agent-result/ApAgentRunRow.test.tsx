@@ -69,11 +69,15 @@ describe('ApAgentRunRow', () => {
   })
 
   it('offers no Re-run on a view-only request', async () => {
-    api.getInstanceAgentRuns.mockResolvedValue(runWith({ status: 'succeeded' }))
+    api.getInstanceAgentRuns.mockResolvedValue(
+      runWith({ status: 'succeeded', summary: 'Matched the PO.' }),
+    )
     renderWithProviders(<ApAgentRunRow {...base} viewOnly />)
 
-    expect(await screen.findByText('AP Invoice finished')).toBeTruthy()
+    expect(await screen.findByText('AP Invoice succeeded')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Re-run/ })).toBeNull()
+    // A finished run's explanation is in AI Insights, not repeated here.
+    expect(screen.queryByText('Matched the PO.')).toBeNull()
   })
 
   it('is not shown for a request that never used the agent', async () => {

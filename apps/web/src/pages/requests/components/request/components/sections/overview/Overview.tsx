@@ -47,6 +47,7 @@ import {
 } from '@/pages/requests/utils/appliedSuggestions'
 import { resolveDaysUntilDue } from '@/pages/requests/utils/dueDays'
 import { extractDueDate as extractInboxDueDate } from '@/pages/requests/utils/inboxItemDisplay'
+import { isPreviewPending } from '@/pages/requests/utils/isPreviewPending'
 import { supplierCardStatus } from '@/pages/requests/utils/supplierCard'
 import {
   getCanonicalFieldLabel,
@@ -3127,11 +3128,11 @@ const Overview = (props: any) => {
     console.log('formModel:', formModel)
     console.log('allowedLabels:', allowedLabels)
   }, [formModel, allowedLabels])
-  const { data: attachmentData, refetch: refetchAttachments } = useAttachments(
-    workflowId,
-    resolvedInstanceId,
-    true,
-  )
+  const {
+    data: attachmentData,
+    hasFetched: attachmentsFetched,
+    refetch: refetchAttachments,
+  } = useAttachments(workflowId, resolvedInstanceId, true)
   const attachedItemIds = useMemo(
     () =>
       new Set(
@@ -4209,6 +4210,8 @@ const Overview = (props: any) => {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [fileType, setFileType] = useState<string | null>(null)
   const [isViewerLoading, setIsViewerLoading] = useState(false)
+  // The chosen file could not be had, so the preview has nothing to wait for.
+  const [isFileMissing, setIsFileMissing] = useState(false)
   const [scale, setScale] = useState(1)
   const [scannerBounds, setScannerBounds] = useState<{
     left: number
@@ -4355,6 +4358,7 @@ const Overview = (props: any) => {
     setFileType(null)
     setScale(1)
     setIsViewerLoading(false)
+    setIsFileMissing(false)
     setActiveHighlightTerm(null)
     lastFetchedRef.current = null
     userPickedFileRef.current = false
@@ -4442,8 +4446,10 @@ const Overview = (props: any) => {
         !itemId ||
         repoId === 'undefined' ||
         itemId === 'undefined'
-      )
+      ) {
+        if (selectedFile) setIsFileMissing(true)
         return
+      }
 
       if (
         lastFetchedRef.current?.repoId === repoId &&
@@ -4466,6 +4472,7 @@ const Overview = (props: any) => {
       lastFetchedRef.current = { itemId, repoId }
 
       setIsViewerLoading(true)
+      setIsFileMissing(false)
       try {
         const res = await fetchFileBinaryData(
           repoId,
@@ -4474,6 +4481,11 @@ const Overview = (props: any) => {
           userId,
           selectedFile?.id,
         )
+        // Only the chosen file's download settles it: an earlier try from the list row may find nothing.
+        if (!res) {
+          lastFetchedRef.current = null
+          if (selectedFile) setIsFileMissing(true)
+        }
         if (res) {
           const previousBlobUrl = ownedBlobUrlRef.current
           ownedBlobUrlRef.current = res.isBlob ? res.url : null
@@ -4487,6 +4499,7 @@ const Overview = (props: any) => {
       } catch (error) {
         console.error('Error fetching file:', error)
         lastFetchedRef.current = null
+        if (selectedFile) setIsFileMissing(true)
       } finally {
         setIsViewerLoading(false)
       }
@@ -4626,7 +4639,15 @@ const Overview = (props: any) => {
         )}
       </div>
     )
-  } else if (isViewerLoading) {
+  } else if (
+    isPreviewPending({
+      attachmentCount: attachmentData.length,
+      attachmentsFetched,
+      fileLoading: isViewerLoading,
+      fileMissing: isFileMissing,
+      requestLoading: Boolean(isCurrentlyProcessing),
+    })
+  ) {
     // The one loading indicator while the file is being fetched; the viewer
     // shows the same skeleton while it draws the document.
     previewContent = <SkeletonDocumentPreview flush />
