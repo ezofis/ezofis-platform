@@ -33,16 +33,16 @@
 	reverse_proxy wopi:8080
 }
 
-# OCR: only the web app calls it, with the API key. The firewall also limits who can reach this port.
+# OCR: reachable from anywhere (so developers in any region can test); the API key is the only gate. Unkeyed requests get 401.
 {$VM_FQDN}:8443 {
 	request_body {
 		max_size 50MB
 	}
 
-	# One key per caller (nonprod, prod, and V5 until it retires on 27 Feb 2027; all share this VM). The key may come as
+	# One key per caller (nonprod, prod, dev for developer tests, and V5 until it retires on 27 Feb 2027; all share this VM). The key may come as
 	# "X-Api-Key: <key>" or as "Authorization: Bearer <key>" (the V5 function apps already send Bearer). An empty or missing
 	# header never matches, even if one of the keys is not set ("Bearer " alone is refused for the same reason).
-	@authorised expression `({http.request.header.X-Api-Key} != '' && ({http.request.header.X-Api-Key} == '{$OCR_API_KEY_NONPROD}' || {http.request.header.X-Api-Key} == '{$OCR_API_KEY_PROD}' || {http.request.header.X-Api-Key} == '{$OCR_API_KEY_V5}')) || ({http.request.header.Authorization} != '' && {http.request.header.Authorization} != 'Bearer ' && ({http.request.header.Authorization} == 'Bearer {$OCR_API_KEY_NONPROD}' || {http.request.header.Authorization} == 'Bearer {$OCR_API_KEY_PROD}' || {http.request.header.Authorization} == 'Bearer {$OCR_API_KEY_V5}'))`
+	@authorised expression `({http.request.header.X-Api-Key} != '' && ({http.request.header.X-Api-Key} == '{$OCR_API_KEY_NONPROD}' || {http.request.header.X-Api-Key} == '{$OCR_API_KEY_PROD}' || {http.request.header.X-Api-Key} == '{$OCR_API_KEY_V5}' || {http.request.header.X-Api-Key} == '{$OCR_API_KEY_DEV}')) || ({http.request.header.Authorization} != '' && {http.request.header.Authorization} != 'Bearer ' && ({http.request.header.Authorization} == 'Bearer {$OCR_API_KEY_NONPROD}' || {http.request.header.Authorization} == 'Bearer {$OCR_API_KEY_PROD}' || {http.request.header.Authorization} == 'Bearer {$OCR_API_KEY_V5}' || {http.request.header.Authorization} == 'Bearer {$OCR_API_KEY_DEV}'))`
 	handle @authorised {
 		reverse_proxy ocr:80 {
 			transport http {
