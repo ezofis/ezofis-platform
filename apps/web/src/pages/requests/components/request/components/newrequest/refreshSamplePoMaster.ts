@@ -1,10 +1,12 @@
 import formApi from '@/api/form/form'
+import { agentToolsApi } from '@/api/v6/agentTools'
 import {
   getDataTable,
   listDataTableRows,
   updateDataTableRow,
 } from '@/api/v6/dataTables'
 import {
+  apResultAgentSlug,
   apResultPoIsLive,
   apResultPoMasterFormId,
   apResultPoTableId,
@@ -230,6 +232,30 @@ const resolveFormId = async (master: { id?: string; name?: string }) => {
 const poTableIdOf = (workflow: unknown) =>
   apResultPoTableId(extractBlocks(workflow).find(isApResultAgentBlock))
 
+/**
+ * Whether the AP Invoice step's agent has a switched-on connected-system tool (QuickBooks) with a connection for its PO
+ * master. False when there is no such agent or its tools cannot be read.
+ */
+export const agentReadsPoMasterLive = async (
+  workflow: unknown,
+): Promise<boolean> => {
+  const slug = apResultAgentSlug(
+    extractBlocks(workflow).find(isApResultAgentBlock),
+  )
+  if (!slug) return false
+  try {
+    const { connected } = await agentToolsApi.get(slug)
+    return (connected ?? []).some(
+      (tool) =>
+        tool.master === 'po_master' &&
+        tool.enabled !== false &&
+        Boolean(tool.connection_id),
+    )
+  } catch {
+    return false
+  }
+}
+
 /** Where the workflow's purchase orders are: a master form, or a table of Settings > Tables. */
 export type PoMasterPlace =
   | { formId: string; isMissing?: false; tableId?: undefined }
@@ -246,6 +272,9 @@ export const checkPoMasterEmpty = async (
   workflow: any,
 ): Promise<(PoMasterPlace & { isEmpty: boolean }) | null> => {
   try {
+    // The agent reads its PO master live (a QuickBooks tool with a connection): that wins over the step's form or
+    // table in a run, so there is nothing to set up here.
+    if (await agentReadsPoMasterLive(workflow)) return null
     const tableId = poTableIdOf(workflow)
     if (tableId) {
       try {
