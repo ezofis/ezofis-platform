@@ -456,7 +456,7 @@ export default {
   "Not run": "لم يُشغَّل",
   "Error": "خطأ",
   // Try it: compact page, the agent at work, menu, side-menu highlight (6.3.1)
-  "To create, edit or manage agents, use EZOFIS in a browser at {host}. The app is for trying them.": "لإنشاء الوكلاء أو تعديلهم أو إدارتهم، استخدم EZOFIS في المتصفح على {host}. التطبيق مخصص لتجربتهم.",
+  "Create and manage agents on the web app ({host}).": "أنشئ الوكلاء وأدِرهم من تطبيق الويب ({host}).",
   "Uploading your file": "جارٍ رفع ملفك",
   "Sending what you wrote": "جارٍ إرسال ما كتبته",
   "The agent is reading it": "الوكيل يقرأه",

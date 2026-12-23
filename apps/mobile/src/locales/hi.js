@@ -456,7 +456,7 @@ export default {
   "Not run": "नहीं चला",
   "Error": "त्रुटि",
   // Try it: compact page, the agent at work, menu, side-menu highlight (6.3.1)
-  "To create, edit or manage agents, use EZOFIS in a browser at {host}. The app is for trying them.": "एजेंट बनाने, बदलने या प्रबंधित करने के लिए ब्राउज़र में {host} पर EZOFIS का उपयोग करें। ऐप उन्हें आज़माने के लिए है।",
+  "Create and manage agents on the web app ({host}).": "एजेंट वेब ऐप ({host}) पर बनाएँ और प्रबंधित करें।",
   "Uploading your file": "आपकी फ़ाइल अपलोड हो रही है",
   "Sending what you wrote": "आपने जो लिखा वह भेजा जा रहा है",
   "The agent is reading it": "एजेंट इसे पढ़ रहा है",

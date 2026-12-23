@@ -28,7 +28,7 @@ async def main():
         print('MENU help → docs:', (await pg.evaluate("window.__opened"))[-1] == 'https://docs.ezofis.com/')
         await pg.click('.menu-btn'); await pg.wait_for_timeout(300); await pg.click('.drawer-item:has-text("Agents")'); await pg.wait_for_timeout(1000)
         t=await pg.inner_text('.screen')
-        print('HINT:', 'To create, edit or manage agents, use EZOFIS in a browser at dev.ezofis.com' in t)
+        print('HINT:', 'Create and manage agents on the web app (dev.ezofis.com).' in t)
         print('AGENTS list:', 'Invoice check' in t, 'RFQ Qualify' in t, 'Leave request chat' in t, 'Version 6' in t, 'EZOFIS' in t, '3 ready to try' in t, '| no h-scroll:', await pg.evaluate(hs))
         await pg.screenshot(path=OUT+'agents-list.png')
         # Try it: message + a file, answer with checks and steps

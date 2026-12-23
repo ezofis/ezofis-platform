@@ -67,7 +67,7 @@ export function Agents() {
             <p className="muted" style={{ margin: 0, fontSize: 14 }}>{t('Pick an agent and try it with your own message or file. It is only a test: no request is created.')}</p>
             <div className="agent-hint" role="note">
               <span className="agent-hint-ic"><Icon name="globe" size={18} /></span>
-              <span className="grow">{t('To create, edit or manage agents, use EZOFIS in a browser at {host}. The app is for trying them.', { host: WEB_HOST })}</span>
+              <span className="grow">{t('Create and manage agents on the web app ({host}).', { host: WEB_HOST })}</span>
             </div>
             {status && !status.enabled ? <div className="notice info"><Icon name="help" size={18} /><span className="grow">{t('Agents are not switched on for your organization yet.')}</span></div> : null}
             {status && status.enabled && !canTry ? <div className="notice warn"><Icon name="lock" size={18} /><span className="grow">{t('You can see the agents, but trying them needs permission. Ask your administrator.')}</span></div> : null}

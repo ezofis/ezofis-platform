@@ -255,7 +255,7 @@ function AgentPicker({ open, onClose, agents }) {
             <Icon name="chevR" size={16} color="#A39DB5" />
           </button>
         ))}
-        <p className="ask-intro-s"><Icon name="globe" size={14} />{t('To create, edit or manage agents, use EZOFIS in a browser at {host}. The app is for trying them.', { host: WEB_HOST })}</p>
+        <p className="ask-intro-s"><Icon name="globe" size={14} />{t('Create and manage agents on the web app ({host}).', { host: WEB_HOST })}</p>
       </div>
     </Sheet>
   );

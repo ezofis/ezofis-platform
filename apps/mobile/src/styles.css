@@ -982,8 +982,9 @@ html[lang="hi"] body { font-family: 'Poppins', 'Noto Sans Devanagari', 'Kohinoor
 .agent-hint-ic { flex: none; width: 30px; height: 30px; border-radius: 9px; background: #fff; display: flex; align-items: center; justify-content: center; }
 .agent-working { background: #fff; display: flex; flex-direction: column; gap: 14px; padding: 18px 16px; }
 .agent-working-top { display: flex; gap: 12px; align-items: center; }
-.agent-working-t { font-weight: 700; font-size: 16px; color: var(--ink); }
-.agent-orb { flex: none; width: 46px; height: 46px; border-radius: 50%; background: var(--grad-cta); display: flex; align-items: center; justify-content: center; animation: agentPulse 1.6s ease-in-out infinite; }
+.agent-working-t { font-weight: 700; font-size: 15px; color: var(--ink); }
+.agent-orb svg { width: 55%; height: 55%; }
+.agent-orb { flex: none; width: clamp(34px, 10vw, 40px); height: clamp(34px, 10vw, 40px); border-radius: 50%; background: var(--grad-cta); display: flex; align-items: center; justify-content: center; animation: agentPulse 1.6s ease-in-out infinite; }
 @keyframes agentPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(131, 0, 230, .35); } 50% { box-shadow: 0 0 0 10px rgba(131, 0, 230, 0); } }
 @media (prefers-reduced-motion: reduce) { .agent-orb { animation: none; } }
 .agent-phases { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
