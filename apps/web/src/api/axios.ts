@@ -20,6 +20,7 @@ import usePortalSessionStore, {
 import authUserStore from '../stores/authUserStore'
 import { getBaseUrl } from '../utils/origin'
 import { rememberReturnTo } from '../utils/returnTo'
+import { addServerErrorHint } from './serverErrorHint'
 
 // Dynamic Base URL Resolution based on environment and hostname
 export const getApiBaseUrl = (): string => {
@@ -156,6 +157,8 @@ const handleResponseError = (error: AxiosError) => {
   if (axios.isCancel(error)) {
     return Promise.reject(error)
   }
+
+  addServerErrorHint(error)
 
   // Hard block at 0 credits (uploads, workflow starts, AI): one app-wide dialog. The caller still gets the error.
   if (isCreditsExhausted(error.response?.status, error.response?.data)) {

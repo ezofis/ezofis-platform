@@ -286,10 +286,6 @@ export default function AskAiBar() {
       ? t`Fix 1 issue in “${onlyIssueStep}”`
       : t`Fix ${totalIssues} issues in “${onlyIssueStep}”`
     : t`What should I fix?`
-  // Suggest only what fits: no rejection alert where nothing can be rejected.
-  const canReject = edges.some((e) =>
-    /reject/i.test(String(e.data?.action || e.data?.proceedAction || '')),
-  )
   // A new workflow has only its trigger and end: help build it, nothing to explain yet.
   const kinds = steps.map((n) => getStepKind(n.data))
   const isNew = kinds.every(
@@ -305,7 +301,6 @@ export default function AskAiBar() {
   const builtChips: { label: string; warn?: boolean }[] = [
     { label: t`Explain this workflow` },
     ...(totalIssues ? [{ label: fixChip, warn: true }] : []),
-    ...(canReject ? [{ label: t`Add a Slack alert when rejected` }] : []),
     { label: t`Add an approval step` },
   ]
   const chips = isNew ? starterChips : builtChips
