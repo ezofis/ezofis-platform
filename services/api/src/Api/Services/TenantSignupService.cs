@@ -543,12 +543,12 @@ public sealed class TenantSignupService : ITenantSignupService
             .Where(u => wanted.Contains(u.Email.ToLowerInvariant())).ToList();
         var existing = (await to.Users.AsNoTracking().Where(u => !u.IsDeleted).Select(u => u.Email).ToListAsync(cancellationToken))
             .Select(e => e.ToLowerInvariant()).ToHashSet();
-        string[] builtin = [User.RoleAdmin, User.RoleTenantUser, User.RoleExternalUser];
+        string[] builtin = [User.RoleAdmin, User.RoleBusinessUser, User.RoleExternalUser];
         var added = new List<User>();
         foreach (var s in source.Where(u => !existing.Contains(u.Email.ToLowerInvariant())))
         {
             var sourceRole = User.NormalizeRole(s.Role);
-            var role = builtin.Contains(sourceRole) ? sourceRole : User.RoleTenantUser;
+            var role = builtin.Contains(sourceRole) ? sourceRole : User.RoleBusinessUser;
             var u = User.Create(appTenantId, s.Email, s.DisplayName, role, s.FirstName, s.LastName, s.AuthStrategy ?? User.AuthStrategyEzofis);
             u.SetLoginType(s.LoginType ?? "EZOFIS");
             if (!string.IsNullOrEmpty(s.PasswordHash)) u.SetPasswordHash(s.PasswordHash);

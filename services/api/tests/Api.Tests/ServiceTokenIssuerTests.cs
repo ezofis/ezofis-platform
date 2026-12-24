@@ -54,7 +54,7 @@ public class ServiceTokenIssuerTests
         Assert.Equal(ServiceUser.ToString(), principal.FindFirst("sub")?.Value);
         Assert.Equal(Actor.ToString(), principal.FindFirst("act")?.Value);
         Assert.Equal("agents.read agents.write", principal.FindFirst("scope")?.Value);
-        Assert.Equal("TenantUser", principal.FindFirst("role")?.Value);
+        Assert.Equal("Business User", principal.FindFirst("role")?.Value);
         Assert.False(string.IsNullOrWhiteSpace(principal.FindFirst("jti")?.Value));
     }
 

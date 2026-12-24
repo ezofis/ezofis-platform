@@ -653,7 +653,7 @@ public sealed class LegacyWorkflowTransactionService : ILegacyWorkflowTransactio
             ins.Parameters.AddWithValue("@TenantId", tenantId.Value);
             ins.Parameters.AddWithValue("@Email", raw);
             ins.Parameters.AddWithValue("@DisplayName", raw);
-            ins.Parameters.AddWithValue("@Role", "TenantUser");
+            ins.Parameters.AddWithValue("@Role", "Business User");
             await ins.ExecuteNonQueryAsync(cancellationToken);
         }
 

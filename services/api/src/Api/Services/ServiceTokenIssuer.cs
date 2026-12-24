@@ -67,7 +67,7 @@ public sealed class ServiceTokenIssuer : IServiceTokenIssuer
             new(JwtRegisteredClaimNames.Email, serviceEmail),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
             new("name", "EZOFIS AI service"),
-            new("role", "TenantUser"),
+            new("role", "Business User"),
             new("tid", tenantId.ToString()),
             new(ServiceClaim, ServiceAgents)
         };

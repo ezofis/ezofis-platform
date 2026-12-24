@@ -62,7 +62,7 @@ export default function LicenseRecentResources({
               ? formatDate(u.createdAtUtc)
               : 'Active recently',
           name: u.displayName || u.firstName || u.userName || 'User',
-          role: u.role || 'TenantUser',
+          role: u.role || 'Business User',
           status: 'active' as const,
         }))
       : mockUsersList

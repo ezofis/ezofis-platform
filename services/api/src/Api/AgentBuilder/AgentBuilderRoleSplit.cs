@@ -70,7 +70,7 @@ public static class AgentBuilderRoleSplitPlanner
 
     public static string KindOf(string name) =>
         User.IsAdminRole(name) ? "admin"
-        : name.Equals(User.RoleTenantUser, StringComparison.OrdinalIgnoreCase) ? "editor"
+        : User.IsBusinessUserRole(name) ? "editor"
         : "custom";
 
     /// <summary>Pure: what the split would do to these roles. Roles are listed by name.</summary>

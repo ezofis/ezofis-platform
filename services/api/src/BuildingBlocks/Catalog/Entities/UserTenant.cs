@@ -9,7 +9,7 @@ public sealed class UserTenant
     public Guid Id { get; set; }
     public string Email { get; set; } = null!;
     public Guid TenantId { get; set; }
-    public string Role { get; set; } = null!; // e.g. "Admin", "TenantUser"
+    public string Role { get; set; } = null!; // e.g. "Admin", "Business User"
     public DateTime CreatedAtUtc { get; set; }
 
     /// <summary>Tenant <c>users.Users.Id</c>.</summary>

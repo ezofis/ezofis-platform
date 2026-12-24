@@ -239,7 +239,7 @@ internal static class TenantSchemaEnsureHelper
             cancellationToken);
 
     /// <summary>
-    /// Seeds the Admin and TenantUser roles and backfills any missing active permission categories and sidebar menus.
+    /// Seeds the Admin and Business User roles (renaming TenantUser) and backfills any missing active permission categories and sidebar menus.
     /// Skips only when Admin grants every active category, every admin user (Users.Role Admin, or TenantAdmin not migrated
     /// yet) is in the Admin role,
     /// and Admin has every seeded menu, including form, folder-create, portal, and report-builder.
@@ -251,7 +251,7 @@ internal static class TenantSchemaEnsureHelper
         CancellationToken cancellationToken) =>
         EnsureOnceAsync(
             tenantId,
-            "users-builtin-roles-v9",
+            "users-builtin-roles-v10",
             connectionString,
             """
             SELECT 1
@@ -287,9 +287,12 @@ internal static class TenantSchemaEnsureHelper
             )
             AND EXISTS (
                 SELECT 1 FROM users."Roles" r
-                WHERE r."Name" = 'TenantUser' AND r."IsDeleted" = false
+                WHERE r."Name" = 'Business User' AND r."IsDeleted" = false
             )
-            -- TenantUser is not required to hold every category (admins may remove some in Roles); new
+            -- The old name is gone, so nothing is left to rename.
+            AND NOT EXISTS (SELECT 1 FROM users."Roles" r WHERE r."Name" = 'TenantUser' AND r."IsDeleted" = false)
+            AND NOT EXISTS (SELECT 1 FROM users."Users" u WHERE u."Role" = 'TenantUser' AND u."IsDeleted" = false)
+            -- Business User is not required to hold every category (admins may remove some in Roles); new
             -- categories are granted to it once via the grant log, and the Admin check above re-runs
             -- provisioning whenever a new category appears.
             AND to_regclass('users."BuiltinRoleCategoryGrants"') IS NOT NULL
@@ -300,7 +303,7 @@ internal static class TenantSchemaEnsureHelper
                 SELECT 1
                 FROM users."Roles" r
                 INNER JOIN users."RolePermissions" rp ON rp."RoleId" = r."Id"
-                WHERE r."Name" = 'TenantUser'
+                WHERE r."Name" = 'Business User'
                   AND r."IsDeleted" = false
                   AND lower(rp."PermissionKey") = 'settings'
             )
