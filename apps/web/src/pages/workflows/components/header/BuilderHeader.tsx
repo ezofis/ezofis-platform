@@ -2,7 +2,7 @@ import { useLingui } from '@lingui/react/macro'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useEdges, useNodes, useReactFlow } from '@xyflow/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import connectorApi from '@/api/connector'
 import { getConnectionQueryOptions } from '@/api/connectorQueries'
 import emailIngestApi from '@/api/emailIngest'
@@ -13,7 +13,14 @@ import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import showToast from '@/components/base/toast/showToast'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
-import { getSettingsReturnPath } from '@/pages/settings/helpers/settingsNavigation'
+import {
+  getSettingsReturnPath,
+  openSettingsPage,
+} from '@/pages/settings/helpers/settingsNavigation'
+import {
+  CREATE_FOLDER_EVENT,
+  saveFolderRoundTrip,
+} from '@/pages/workflows/utils/folderRoundTrip'
 import cn from '@/utils/cn'
 import useAskAiStore from '../../stores/useAskAiStore'
 import useBuildWithCodeStore from '../../stores/useBuildWithCodeStore'
@@ -79,7 +86,11 @@ const BuilderHeader = () => {
   /** Saves the workflow; true when it was saved. `leaveAfterSave`: go back instead of opening the new workflow's page. */
   const handleSave = async (
     targetStatus?: 'draft' | 'published',
-    options: { leaveAfterSave?: boolean } = {},
+    options: {
+      leaveAfterSave?: boolean
+      /** Called with the saved id instead of opening the new workflow's page. */
+      onSaved?: (id: string) => void
+    } = {},
   ): Promise<boolean> => {
     if (!workflowId) {
       showToast({
@@ -367,7 +378,9 @@ const BuilderHeader = () => {
           .getState()
           .setSavedSnapshot(workflowSnapshot(getNodes(), getEdges()))
 
-        if (options.leaveAfterSave) {
+        if (options.onSaved) {
+          options.onSaved(finalWorkflowId)
+        } else if (options.leaveAfterSave) {
           goBack()
         } else if (workflowId === 'new' && newId) {
           navigate({
@@ -389,6 +402,21 @@ const BuilderHeader = () => {
       setIsSaving(false)
     }
   }
+
+  // Workflow settings asked for a new folder: keep the work as saved, then create it.
+  const createFolderRef = useRef<() => void>(() => {})
+  createFolderRef.current = () =>
+    void handleSave(undefined, {
+      onSaved: (id) => {
+        saveFolderRoundTrip({ workflowId: id })
+        openSettingsPage('folder-configuration')
+      },
+    })
+  useEffect(() => {
+    const listener = () => createFolderRef.current()
+    window.addEventListener(CREATE_FOLDER_EVENT, listener)
+    return () => window.removeEventListener(CREATE_FOLDER_EVENT, listener)
+  }, [])
 
   const isPublished = String(workflowStatus).toLowerCase() === 'published'
   const saveState = isNewWorkflow

@@ -5,6 +5,7 @@ import {
   TagsInput,
   useCombobox,
 } from '@mantine/core'
+import { useNavigate } from '@tanstack/react-router'
 import { createColumnHelper, useReactTable } from '@tanstack/react-table'
 import { Check, Plus } from 'lucide-react'
 import { AnimatePresence } from 'motion/react'
@@ -103,6 +104,10 @@ import {
 import usePiiAiFieldsStore, {
   flushPiiAiFields,
 } from '@/pages/settings/stores/usePiiAiFieldsStore'
+import {
+  readFolderRoundTrip,
+  saveFolderRoundTrip,
+} from '@/pages/workflows/utils/folderRoundTrip'
 import authUserStore from '@/stores/authUserStore'
 import { useLeaveGuard } from '@/stores/useLeaveGuardStore'
 import useStorageMoveStore, {
@@ -846,6 +851,7 @@ export default function DmsFolderConfiguration({
   onBack,
 }: DmsFolderConfigurationProps) {
   const { t } = useLingui()
+  const navigate = useNavigate()
   const storedState = useMemo(() => getStoredState(), [])
 
   // const [securityFolderName, setSecurityFolderName] = useState<string | null>(
@@ -1714,10 +1720,23 @@ export default function DmsFolderConfiguration({
     setPiiSettings(emptyFolderPiiSettings())
   }
 
+  // Opened from workflow settings: go back there once the folder is made or given up.
+  const returnToWorkflow = (folderId?: string) => {
+    const trip = readFolderRoundTrip()
+    if (!trip) return false
+    saveFolderRoundTrip({ ...trip, folderId, returning: true })
+    void navigate({
+      params: { workflowId: trip.workflowId },
+      to: '/workflow-builder/$workflowId',
+    })
+    return true
+  }
+
   const closeWizard = () => {
     void (async () => {
       await discardFolderWizardDraft()
       resetWizardUi()
+      if (returnToWorkflow()) return
       await loadRepositories()
     })()
   }
@@ -1755,6 +1774,27 @@ export default function DmsFolderConfiguration({
 
     setShowWizard(true)
   }
+
+  // "Create a new folder" in workflow settings lands straight on the new folder form.
+  const openedFromWorkflowRef = useRef(false)
+  useEffect(() => {
+    const trip = readFolderRoundTrip()
+    if (!trip || trip.folderId || openedFromWorkflowRef.current) return
+    openedFromWorkflowRef.current = true
+    void openManualBuilder()
+  }, [])
+
+  // Left for somewhere else (sidebar, another page): forget the way back.
+  useEffect(
+    () => () => {
+      setTimeout(() => {
+        const trip = readFolderRoundTrip()
+        const leftSettings = window.location.pathname !== '/settings'
+        if (trip && !trip.returning && leftSettings) saveFolderRoundTrip(null)
+      })
+    },
+    [],
+  )
 
   const openAiBuilder = async () => {
     setShowWizard(false)
@@ -2570,6 +2610,7 @@ export default function DmsFolderConfiguration({
         variant: 'success',
       })
       await finishFolderWizardDraft()
+      if (!isEditing && returnToWorkflow(piiRepositoryId || undefined)) return
       await loadRepositories()
       resetWizardUi()
     } finally {

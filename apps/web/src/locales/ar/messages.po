@@ -13,7 +13,7 @@ msgstr ""
 "Language-Team: \n"
 "Plural-Forms: \n"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4075
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4104
 msgid "Oracle Attribute"
 msgstr "سمة Oracle"
 
@@ -2427,7 +2427,7 @@ msgstr ""
 msgid "About {tokens} tokens, {chars} characters"
 msgstr ""
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:594
+#: src/pages/workflows/components/WorkflowSettings.tsx:609
 msgid "About this workflow"
 msgstr ""
 
@@ -2666,8 +2666,8 @@ msgstr ""
 msgid "Activation code copied"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:1284
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4661
+#: src/pages/settings/components/Folders/DmsSettings.tsx:1290
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4690
 #: src/pages/settings/components/Folders/FolderRetention.tsx:290
 #: src/pages/settings/components/GroupManagement.tsx:105
 #: src/pages/settings/components/GroupManagement.tsx:973
@@ -2830,7 +2830,7 @@ msgstr ""
 msgid "Add a signer by name and email. They will receive the sign request invite."
 msgstr "إضافة موقع بالاسم والبريد الإلكتروني. سوف يتلقون دعوة طلب التوقيع."
 
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:292
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:308
 msgid "Add a Slack alert when rejected"
 msgstr ""
 
@@ -2889,6 +2889,11 @@ msgstr ""
 
 #: src/pages/settings/components/tables/TableInnerColumns.tsx:78
 msgid "Add all {unusedCount} fields"
+msgstr ""
+
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:299
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:309
+msgid "Add an approval step"
 msgstr ""
 
 #: src/pages/staff/license/CustomerDetail.tsx:139
@@ -3506,11 +3511,11 @@ msgstr ""
 msgid "Added {created} test cases. Skipped {doneSkipped} rows."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2447
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2475
 msgid "Added {savedCount} records to the master form."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2446
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2474
 msgid "Added {savedCount} records to the master form. {failedCount} could not be saved."
 msgstr ""
 
@@ -3522,7 +3527,7 @@ msgstr ""
 msgid "Added after the agent's instructions, only in this workflow."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2419
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2447
 msgid "Adding {recordCount} records to the master form..."
 msgstr ""
 
@@ -4243,7 +4248,7 @@ msgid "All attachments on the request are sent to the agent."
 msgstr ""
 
 #: src/pages/agents/detail/DraftStatus.tsx:152
-#: src/pages/workflows/components/header/BuilderHeader.tsx:398
+#: src/pages/workflows/components/header/BuilderHeader.tsx:426
 msgid "All changes saved"
 msgstr ""
 
@@ -4534,7 +4539,7 @@ msgstr "المبلغ"
 msgid "Amount in Invoice"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4222
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4251
 msgid "Amount in Local Currency"
 msgstr "المبلغ بالعملة المحلية"
 
@@ -4920,7 +4925,7 @@ msgstr "إلحاق"
 #~ msgid "Append new records"
 #~ msgstr "إلحاق سجلات جديدة"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:525
+#: src/pages/settings/components/Folders/DmsSettings.tsx:530
 msgid "Append timestamp to each version"
 msgstr "إلحاق الطابع الزمني لكل إصدار"
 
@@ -4928,7 +4933,7 @@ msgstr "إلحاق الطابع الزمني لكل إصدار"
 msgid "Append to existing records"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4280
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4309
 msgid "Application Host / Router"
 msgstr "مضيف التطبيق / الموجه"
 
@@ -4937,7 +4942,7 @@ msgstr "مضيف التطبيق / الموجه"
 msgid "Application Sign in"
 msgstr "تسجيل دخول التطبيق"
 
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:693
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:710
 #: src/pages/workflows/components/ask-ai/StepAiBox.tsx:300
 #: src/pages/workflows/components/settings/common/AgentVariantTest.tsx:188
 msgid "Applied"
@@ -4957,7 +4962,7 @@ msgstr ""
 
 #: src/pages/portal/components/PortalMobileHome.tsx:709
 #: src/pages/requests/components/request/components/sections/overview/Overview.tsx:2027
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:696
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:713
 #: src/pages/workflows/components/ask-ai/StepAiBox.tsx:303
 msgid "Apply"
 msgstr ""
@@ -4997,7 +5002,7 @@ msgstr ""
 msgid "Apply your reviewed settings to create this folder."
 msgstr ""
 
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:695
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:712
 #: src/pages/workflows/components/ask-ai/StepAiBox.tsx:302
 msgid "Applying…"
 msgstr ""
@@ -5262,7 +5267,7 @@ msgstr ""
 #: src/layouts/app/components/topbar/components/TopbarMoreMenu.tsx:27
 #: src/layouts/app/components/topbar/Topbar.tsx:70
 #: src/layouts/app/components/topbar/Topbar.tsx:73
-#: src/pages/workflows/components/header/BuilderHeader.tsx:538
+#: src/pages/workflows/components/header/BuilderHeader.tsx:566
 msgid "Ask AI"
 msgstr "اسأل الذكاء الاصطناعي"
 
@@ -5274,16 +5279,16 @@ msgstr ""
 msgid "Ask AI to change this step, e.g. “make it due in 2 days”"
 msgstr ""
 
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:338
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:422
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:355
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:439
 msgid "Ask EZOFIS AI"
 msgstr ""
 
-#: src/pages/workflows/components/header/BuilderHeader.tsx:540
+#: src/pages/workflows/components/header/BuilderHeader.tsx:568
 msgid "Ask EZOFIS AI about this workflow"
 msgstr ""
 
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:424
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:441
 msgid "Ask EZOFIS AI to add a step, connect an app, or explain this workflow…"
 msgstr ""
 
@@ -5337,7 +5342,7 @@ msgstr ""
 msgid "Ask your tool first, then check."
 msgstr ""
 
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:314
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:331
 #: src/pages/workflows/components/ask-ai/StepAiBox.tsx:232
 msgid "Asking EZOFIS AI"
 msgstr ""
@@ -5584,7 +5589,7 @@ msgstr ""
 msgid "Authentication"
 msgstr "المصادقة"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4000
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4029
 msgid "Authentication Mode"
 msgstr "وضع المصادقة"
 
@@ -5631,7 +5636,7 @@ msgstr ""
 msgid "Auto-continue"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:531
+#: src/pages/settings/components/Folders/DmsSettings.tsx:536
 msgid "Auto-increment version number"
 msgstr "زيادة رقم الإصدار تلقائيًا"
 
@@ -5672,12 +5677,12 @@ msgstr ""
 msgid "Automated text recognition and document data extraction."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:449
+#: src/pages/settings/components/Folders/DmsSettings.tsx:454
 msgid "Automatic backups and versioning support"
 msgstr "النسخ الاحتياطي التلقائي ودعم الإصدارات"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:484
-#: src/pages/settings/components/Folders/DmsSettings.tsx:502
+#: src/pages/settings/components/Folders/DmsSettings.tsx:489
+#: src/pages/settings/components/Folders/DmsSettings.tsx:507
 msgid "Automatic file metadata sync"
 msgstr "مزامنة البيانات الوصفية للملف تلقائيًا"
 
@@ -5732,8 +5737,8 @@ msgstr ""
 msgid "Avg. Processing Time"
 msgstr "متوسط وقت المعالجة"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3973
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4263
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4002
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4292
 msgid "Awaiting Verification"
 msgstr "في انتظار التحقق"
 
@@ -5941,8 +5946,8 @@ msgstr ""
 
 #: src/pages/portal/components/PortalHome.tsx:669
 #: src/pages/portal/components/PortalMobileHome.tsx:285
-#: src/pages/workflows/components/header/BuilderHeader.tsx:403
-#: src/pages/workflows/components/header/BuilderHeader.tsx:407
+#: src/pages/workflows/components/header/BuilderHeader.tsx:431
+#: src/pages/workflows/components/header/BuilderHeader.tsx:435
 msgid "Back to workflows"
 msgstr "العودة إلى سير العمل"
 
@@ -6304,6 +6309,10 @@ msgstr "إنشاء تقرير مخصص من أي من مجالات بيانات 
 msgid "Build a table by hand or sync it from an external connection."
 msgstr ""
 
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:303
+msgid "Build a workflow from my description"
+msgstr ""
+
 #: src/pages/settings/SettingsMain.tsx:482
 msgid "Build and configure custom reports"
 msgstr "بناء وتكوين تقارير مخصصة"
@@ -6340,8 +6349,8 @@ msgstr "البناء باستخدام الذكاء الاصطناعي"
 
 #: src/pages/workflows/components/build-with-code/BuildWithCodePanel.tsx:92
 #: src/pages/workflows/components/build-with-code/BuildWithCodePanel.tsx:108
-#: src/pages/workflows/components/header/BuilderHeader.tsx:564
-#: src/pages/workflows/components/header/BuilderHeader.tsx:568
+#: src/pages/workflows/components/header/BuilderHeader.tsx:592
+#: src/pages/workflows/components/header/BuilderHeader.tsx:596
 msgid "Build with code"
 msgstr ""
 
@@ -6368,11 +6377,11 @@ msgstr ""
 msgid "Built-in agent, {period}"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:457
+#: src/pages/settings/components/Folders/DmsSettings.tsx:462
 msgid "Built-in provider"
 msgstr "مزود مدمج"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:455
+#: src/pages/settings/components/Folders/DmsSettings.tsx:460
 msgid "Built-in secure storage"
 msgstr "تخزين آمن مدمج"
 
@@ -6453,7 +6462,7 @@ msgstr ""
 msgid "Business Detail"
 msgstr "التفاصيل التجارية"
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:1009
+#: src/pages/workflows/components/WorkflowSettings.tsx:1024
 msgid "Business hours"
 msgstr ""
 
@@ -6474,7 +6483,7 @@ msgstr ""
 msgid "Buttons on the finished request"
 msgstr ""
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:996
+#: src/pages/workflows/components/WorkflowSettings.tsx:1011
 msgid "Buttons on the request list that open a saved report, alone or grouped in a menu."
 msgstr ""
 
@@ -6778,7 +6787,7 @@ msgstr ""
 #: src/pages/workflows/components/settings/PromptAgentPromptCard.tsx:234
 #: src/pages/workflows/components/settings/WebhookOnlyPanel.tsx:142
 #: src/pages/workflows/components/Table.tsx:747
-#: src/pages/workflows/components/WorkflowSettings.tsx:1081
+#: src/pages/workflows/components/WorkflowSettings.tsx:1096
 msgid "Cancel"
 msgstr "إلغاء"
 
@@ -8002,7 +8011,7 @@ msgstr ""
 #: src/pages/requests/components/request/components/sections/overview/RelatedDocumentsFinder.tsx:985
 #: src/pages/settings/components/tables/TableEntriesGrid.tsx:605
 #: src/pages/staff/tenants/DeleteTenantPanel.tsx:364
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:380
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:397
 #: src/pages/workflows/components/settings/common/GridRows.tsx:93
 msgid "Clear"
 msgstr "مسح"
@@ -8050,7 +8059,7 @@ msgstr "مسح الربط"
 msgid "Clear search"
 msgstr ""
 
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:382
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:399
 msgid "Clear the chat and start a new conversation"
 msgstr ""
 
@@ -8206,7 +8215,7 @@ msgstr ""
 msgid "Client engagements folder"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4300
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4329
 msgid "Client Number"
 msgstr "رقم العميل"
 
@@ -8264,7 +8273,7 @@ msgstr ""
 #: src/pages/settings/components/tables/TableHistory.tsx:112
 #: src/pages/workflows/components/AddNodeMenu.tsx:703
 #: src/pages/workflows/components/AddNodeMenu.tsx:705
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:390
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:407
 #: src/pages/workflows/components/build-with-code/BuildWithCodePanel.tsx:191
 #: src/pages/workflows/components/settings/common/AgentDataHistory.tsx:127
 #: src/pages/workflows/components/settings/common/run-panel/AgentSaveTestCase.tsx:143
@@ -8286,7 +8295,7 @@ msgstr "إغلاق"
 msgid "Close AI Insights"
 msgstr "إغلاق رؤى الذكاء الاصطناعي"
 
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:387
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:404
 msgid "Close Ask AI"
 msgstr ""
 
@@ -8312,8 +8321,8 @@ msgstr ""
 
 #: src/pages/workflows/components/panel-shell/NodePanelShell.tsx:157
 #: src/pages/workflows/components/panel-shell/NodePanelShell.tsx:161
-#: src/pages/workflows/components/WorkflowSettings.tsx:546
-#: src/pages/workflows/components/WorkflowSettings.tsx:550
+#: src/pages/workflows/components/WorkflowSettings.tsx:561
+#: src/pages/workflows/components/WorkflowSettings.tsx:565
 msgid "Close settings"
 msgstr ""
 
@@ -8337,11 +8346,11 @@ msgstr ""
 msgid "Cloud Integrations"
 msgstr "التكامل السحابي"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:501
+#: src/pages/settings/components/Folders/DmsSettings.tsx:506
 msgid "Cloud Storage bucket mapping"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4352
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4381
 msgid "CO (Controlling & Cost Centers)"
 msgstr "CO (مراقبة التكاليف ومراكز التكلفة)"
 
@@ -8816,7 +8825,7 @@ msgstr "قم بتكوين قوائم التنقل في التطبيق ومسار
 msgid "Configure Approvers"
 msgstr "تكوين الموافقين"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:538
+#: src/pages/settings/components/Folders/DmsSettings.tsx:543
 msgid "Configure ERP or system integrations later."
 msgstr "قم بتكوين ERP أو عمليات تكامل النظام لاحقًا."
 
@@ -9007,11 +9016,11 @@ msgstr "قم بتوصيل سير عمل واحد أو أكثر بهذه البو
 msgid "Connect opens the {optionTitle} sign-in in a new tab. After you allow access, this page selects the new connection."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3949
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3978
 msgid "Connect Oracle ERP Cloud REST API services for Accounts Payable and Procurement sync."
 msgstr "قم بربط خدمات واجهة برمجة تطبيقات REST لـ Oracle ERP Cloud لمزامنة الحسابات الدائنة والمشتريات."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:556
+#: src/pages/settings/components/Folders/DmsSettings.tsx:561
 msgid "Connect Oracle ERP for invoice and master data sync."
 msgstr "قم بتوصيل Oracle ERP لمزامنة الفاتورة والبيانات الرئيسية."
 
@@ -9032,9 +9041,9 @@ msgstr ""
 msgid "Connect QuickBooks, OneDrive or Google Sheets"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:471
-#: src/pages/settings/components/Folders/DmsSettings.tsx:489
-#: src/pages/settings/components/Folders/DmsSettings.tsx:507
+#: src/pages/settings/components/Folders/DmsSettings.tsx:476
+#: src/pages/settings/components/Folders/DmsSettings.tsx:494
+#: src/pages/settings/components/Folders/DmsSettings.tsx:512
 msgid "Connect required"
 msgstr "الاتصال مطلوب"
 
@@ -9095,11 +9104,11 @@ msgstr ""
 msgid "Connected · {checked}"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3972
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4001
 msgid "Connected • REST v11.13"
 msgstr "متصل • REST v11.13"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4262
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4291
 msgid "Connected • SID: {sapSystemId}"
 msgstr "متصل • SID: {sapSystemId}"
 
@@ -9172,11 +9181,11 @@ msgstr ""
 msgid "Connecting {providerTitle}…"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3913
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3942
 msgid "Connecting to Oracle Fusion ERP REST API ({oracleUrl})..."
 msgstr "جارٍ الاتصال بواجهة برمجة تطبيقات REST لـ Oracle Fusion ERP ({oracleUrl})..."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4205
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4234
 msgid "Connecting to SAP Host ({sapHost})..."
 msgstr "جارٍ الاتصال بمضيف SAP ({sapHost})..."
 
@@ -9208,11 +9217,11 @@ msgstr "اسم الاتصال"
 msgid "Connection renamed."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3921
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3950
 msgid "Connection Successful! Oracle Fusion ERP Cloud REST API Connected (200 OK, 24ms latency)."
 msgstr "نجح الاتصال! تم الاتصال بواجهة برمجة تطبيقات REST لـ Oracle Fusion ERP Cloud (200 OK، زمن الاستجابة 24 مللي ثانية)."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4213
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4242
 msgid "Connection Successful! SAP ERP ({sapSystemId}) RFC Destination verified (200 OK, 38ms latency)."
 msgstr "نجح الاتصال! تم التحقق من وجهة RFC لـ SAP ERP ({sapSystemId}) (200 OK، زمن الاستجابة 38 مللي ثانية)."
 
@@ -9403,7 +9412,7 @@ msgstr "يتم إنشاء عناصر التحكم من تعريفات حقول �
 msgid "Conversation"
 msgstr ""
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:1037
+#: src/pages/workflows/components/WorkflowSettings.tsx:1052
 msgid "Coordinators and superusers"
 msgstr ""
 
@@ -10089,7 +10098,7 @@ msgstr ""
 msgid "Create a menu to add custom navigation items."
 msgstr "قم بإنشاء قائمة لإضافة عناصر تنقل مخصصة."
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:484
+#: src/pages/workflows/components/WorkflowSettings.tsx:499
 msgid "Create a new folder"
 msgstr ""
 
@@ -10312,9 +10321,9 @@ msgstr ""
 
 #: src/features/sandbox/SandboxSettings.tsx:103
 #: src/pages/oauth/ConnectedApps.tsx:61
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2813
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4668
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4670
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2842
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4697
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4699
 #: src/pages/settings/components/GroupManagement.tsx:459
 #: src/pages/settings/components/license/LicenseRecentResources.tsx:196
 #: src/pages/settings/components/ManageUser.tsx:1269
@@ -10354,9 +10363,9 @@ msgstr "تم إنشاؤها بواسطة"
 #: src/pages/forms/FormEntriesPage.tsx:3836
 #: src/pages/forms/FormsPage.tsx:304
 #: src/pages/forms/FormsPage.tsx:703
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2818
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4681
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4683
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2847
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4710
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4712
 #: src/pages/settings/components/pdf-templates/PdfTemplatesSettings.tsx:293
 #: src/pages/workflows/components/Table.tsx:211
 #: src/pages/workflows/components/Table.tsx:638
@@ -10536,7 +10545,7 @@ msgstr "العملات"
 msgid "Currency"
 msgstr "العملة"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4223
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4252
 msgid "Currency Key"
 msgstr "مفتاح العملة"
 
@@ -10859,7 +10868,7 @@ msgstr ""
 msgid "Deadline"
 msgstr ""
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:1022
+#: src/pages/workflows/components/WorkflowSettings.tsx:1037
 msgid "Deadline for the whole request"
 msgstr ""
 
@@ -10943,7 +10952,7 @@ msgstr ""
 msgid "Default Storage"
 msgstr "التخزين الافتراضي"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:445
+#: src/pages/settings/components/Folders/DmsSettings.tsx:450
 msgid "Default storage option provided with your account for immediate access."
 msgstr "خيار التخزين الافتراضي المقدم مع حسابك للوصول الفوري."
 
@@ -11078,8 +11087,8 @@ msgstr ""
 #: src/pages/requests/components/Table.tsx:120
 #: src/pages/settings/components/delegation/DelegationSettings.tsx:527
 #: src/pages/settings/components/delegation/DelegationSettings.tsx:546
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2731
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4782
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2760
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4811
 #: src/pages/settings/components/Folders/FolderRetention.tsx:329
 #: src/pages/settings/components/Folders/FolderRetention.tsx:420
 #: src/pages/settings/components/Folders/FolderSecurity.tsx:512
@@ -11120,11 +11129,11 @@ msgstr "حذف"
 msgid "Delete \"{deletingName}\" and all of its rows? Forms that look up values from it will stop finding them. You can restore it from this list."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2739
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2768
 msgid "Delete \"{deletingName}\"? It stays in the list as Inactive, where you can restore it or delete it for good."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2748
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2777
 msgid "Delete \"{purgingName}\" for good? All its files, their versions and the folder data are removed from storage and cannot be restored."
 msgstr ""
 
@@ -11208,11 +11217,11 @@ msgstr ""
 msgid "Delete files or folders"
 msgstr "حذف الملفات أو المجلدات"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2734
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2763
 msgid "Delete Folder"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2750
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2779
 msgid "Delete Folder Permanently"
 msgstr ""
 
@@ -11243,8 +11252,8 @@ msgstr "حذف القائمة"
 msgid "Delete page"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2747
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4733
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2776
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4762
 #: src/pages/settings/components/Folders/retention/RetentionDocumentPreview.tsx:112
 #: src/pages/settings/components/Folders/retention/RetentionSections.tsx:749
 #: src/pages/settings/components/Folders/retention/RetentionSections.tsx:798
@@ -11360,7 +11369,7 @@ msgstr ""
 msgid "Delete the delegation for {0}? Requests stop routing to the delegate."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2738
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2767
 msgid "Delete the draft \"{deletingName}\"? This cannot be undone."
 msgstr ""
 
@@ -11564,7 +11573,7 @@ msgstr ""
 msgid "Describe the process you want to automate, such as who submits, who approves, and what happens next. AI drafts the workflow steps, which you can review and edit on the canvas. Prefer to start empty? Choose Build Manually."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:5529
+#: src/pages/settings/components/Folders/DmsSettings.tsx:5558
 msgid "Describe the purpose of this folder..."
 msgstr "صف الغرض من هذا المجلد..."
 
@@ -11646,12 +11655,12 @@ msgstr ""
 #: src/pages/settings/components/credits/Credits.tsx:509
 #: src/pages/settings/components/credits/Credits.tsx:510
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:2364
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2806
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4078
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4391
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4602
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4604
-#: src/pages/settings/components/Folders/DmsSettings.tsx:5527
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2835
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4107
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4420
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4631
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4633
+#: src/pages/settings/components/Folders/DmsSettings.tsx:5556
 #: src/pages/settings/components/Folders/FolderRetention.tsx:201
 #: src/pages/settings/components/Folders/FolderRetention.tsx:203
 #: src/pages/settings/components/Folders/FolderRetentionPolicyWizard.tsx:370
@@ -11676,7 +11685,7 @@ msgstr ""
 #: src/pages/workflows/components/settings/common/AgentToolInputs.tsx:53
 #: src/pages/workflows/components/settings/document-designer/templateLibrary/PdfTemplateDialogs.tsx:40
 #: src/pages/workflows/components/Table.tsx:205
-#: src/pages/workflows/components/WorkflowSettings.tsx:629
+#: src/pages/workflows/components/WorkflowSettings.tsx:644
 msgid "Description"
 msgstr "الوصف"
 
@@ -11978,7 +11987,7 @@ msgstr ""
 msgid "Document Date"
 msgstr "مستند التاريخ"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4224
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4253
 msgid "Document Date in Document"
 msgstr "تاريخ المستند في المستند"
 
@@ -12402,16 +12411,16 @@ msgstr "DPO"
 #: src/pages/portal/components/PortalShell.tsx:440
 #: src/pages/portal/components/PortalShell.tsx:462
 #: src/pages/reports/components/ReportsListView.tsx:347
-#: src/pages/settings/components/Folders/DmsSettings.tsx:1285
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4661
+#: src/pages/settings/components/Folders/DmsSettings.tsx:1291
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4690
 #: src/pages/settings/components/license/LicenseRecentResources.tsx:324
 #: src/pages/settings/components/license/LicenseRecentResources.tsx:456
 #: src/pages/settings/components/ManageUser.tsx:1444
 #: src/pages/settings/components/ManageUser.tsx:2609
 #: src/pages/settings/components/PortalConfiguration.tsx:500
-#: src/pages/workflows/components/header/BuilderHeader.tsx:423
+#: src/pages/workflows/components/header/BuilderHeader.tsx:451
 #: src/pages/workflows/components/Table.tsx:631
-#: src/pages/workflows/components/WorkflowSettings.tsx:428
+#: src/pages/workflows/components/WorkflowSettings.tsx:433
 msgid "Draft"
 msgstr "مسودة"
 
@@ -12745,7 +12754,7 @@ msgstr ""
 msgid "e.g. AP Agent failing"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:5511
+#: src/pages/settings/components/Folders/DmsSettings.tsx:5540
 msgid "e.g. AP Invoices 2026"
 msgstr "مثال: فواتير الحسابات الدائنة 2026"
 
@@ -12763,7 +12772,7 @@ msgstr ""
 
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:677
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:862
-#: src/pages/settings/components/Folders/DmsSettings.tsx:5559
+#: src/pages/settings/components/Folders/DmsSettings.tsx:5588
 msgid "e.g. Cost Center"
 msgstr "على سبيل المثال مركز التكلفة"
 
@@ -12982,7 +12991,7 @@ msgstr ""
 #: src/pages/settings/components/Folders/AiFolderBuilderTimeline.tsx:125
 #: src/pages/settings/components/Folders/AiFolderBuilderTimeline.tsx:238
 #: src/pages/settings/components/Folders/AiFolderBuilderWorkspace.tsx:785
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4761
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4790
 #: src/pages/settings/components/Folders/FolderRetention.tsx:322
 #: src/pages/settings/components/Folders/FolderSecurity.tsx:505
 #: src/pages/settings/components/Folders/FolderSecurity.tsx:687
@@ -13797,11 +13806,11 @@ msgstr "أدخل اسم المستخدم الخاص بك"
 msgid "Enter your verification code"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:466
+#: src/pages/settings/components/Folders/DmsSettings.tsx:471
 msgid "Enterprise sharing policies supported"
 msgstr "دعم سياسات مشاركة المؤسسة"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:447
+#: src/pages/settings/components/Folders/DmsSettings.tsx:452
 msgid "Enterprise-grade encryption at rest"
 msgstr "تشفير على مستوى المؤسسات أثناء الراحة"
 
@@ -13862,7 +13871,7 @@ msgstr "يساوي"
 msgid "equals (any value if empty)"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:415
+#: src/pages/settings/components/Folders/DmsSettings.tsx:420
 msgid "ERP & sync mapping"
 msgstr "تخطيط موارد المؤسسات والمزامنة"
 
@@ -14303,7 +14312,7 @@ msgstr "يجب أن تكون أيام الانتهاء 1 على الأقل."
 msgid "Expiry date updated"
 msgstr ""
 
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:290
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:306
 msgid "Explain this workflow"
 msgstr ""
 
@@ -14551,7 +14560,7 @@ msgid "EZOFIS Agent"
 msgstr ""
 
 #: src/pages/settings/components/tables/TableChatBuilder.tsx:725
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:371
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:388
 #: src/pages/workflows/components/ask-ai/StepAiBox.tsx:101
 #: src/pages/workflows/components/ask-ai/useAssistantAnswer.ts:205
 msgid "EZOFIS AI"
@@ -14639,8 +14648,8 @@ msgstr ""
 msgid "EZOFIS sees only the files it creates."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:909
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2137
+#: src/pages/settings/components/Folders/DmsSettings.tsx:915
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2165
 msgid "EZOFIS storage"
 msgstr ""
 
@@ -14740,14 +14749,14 @@ msgstr ""
 
 #. placeholder {0}: error?.message || t`Unknown error`
 #. placeholder {0}: response.error
-#: src/pages/settings/components/Folders/DmsSettings.tsx:1857
-#: src/pages/settings/components/Folders/DmsSettings.tsx:1872
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2529
+#: src/pages/settings/components/Folders/DmsSettings.tsx:1885
+#: src/pages/settings/components/Folders/DmsSettings.tsx:1900
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2557
 msgid "Failed to create folder: {0}"
 msgstr "فشل إنشاء المجلد: {0}"
 
 #. placeholder {0}: formRes.error
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2329
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2357
 msgid "Failed to create Master Form: {0}"
 msgstr "فشل إنشاء النموذج الرئيسي: {0}"
 
@@ -14760,7 +14769,7 @@ msgstr ""
 msgid "Failed to delete entry"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:1681
+#: src/pages/settings/components/Folders/DmsSettings.tsx:1687
 msgid "Failed to delete folder"
 msgstr "فشل حذف المجلد"
 
@@ -14832,13 +14841,13 @@ msgstr "فشل تحميل بيانات لوحة القيادة"
 msgid "Failed to load demo data"
 msgstr "فشل تحميل البيانات التجريبية"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:1360
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2092
+#: src/pages/settings/components/Folders/DmsSettings.tsx:1366
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2120
 #: src/pages/settings/components/Folders/PiiUnredactedAccessSection.tsx:138
 msgid "Failed to load folder details."
 msgstr "فشل تحميل تفاصيل المجلد."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:1307
+#: src/pages/settings/components/Folders/DmsSettings.tsx:1313
 msgid "Failed to load folder draft."
 msgstr "فشل تحميل مسودة المجلد."
 
@@ -14884,7 +14893,7 @@ msgid "Failed to load the table."
 msgstr ""
 
 #: src/pages/forms/FormEntriesPage.tsx:1978
-#: src/pages/settings/components/Folders/DmsSettings.tsx:1560
+#: src/pages/settings/components/Folders/DmsSettings.tsx:1566
 msgid "Failed to load Trash"
 msgstr ""
 
@@ -15026,8 +15035,8 @@ msgstr ""
 
 #. placeholder {0}: check.error
 #. placeholder {0}: response.error
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2118
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2528
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2146
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2556
 msgid "Failed to update folder: {0}"
 msgstr "فشل تحديث المجلد: {0}"
 
@@ -15144,7 +15153,7 @@ msgstr "تفاصيل الجلب.."
 msgid "Fetching the latest portal configuration."
 msgstr "جارٍ جلب أحدث تكوين للبوابة الإلكترونية."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4350
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4379
 msgid "FI / MM (Financial Accounting & Materials)"
 msgstr "FI / MM (المحاسبة المالية وإدارة المواد)"
 
@@ -15186,7 +15195,7 @@ msgstr "اسم الحقل"
 
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:676
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:861
-#: src/pages/settings/components/Folders/DmsSettings.tsx:5555
+#: src/pages/settings/components/Folders/DmsSettings.tsx:5584
 msgid "Field Name"
 msgstr "اسم الحقل"
 
@@ -15199,7 +15208,7 @@ msgstr "إعدادات الحقل"
 msgid "Field to add up"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:5576
+#: src/pages/settings/components/Folders/DmsSettings.tsx:5605
 msgid "Field type"
 msgstr "نوع الحقل"
 
@@ -15220,7 +15229,7 @@ msgstr "حقول"
 #: src/pages/reports/components/ReportKpiCards.tsx:37
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:1272
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:2686
-#: src/pages/settings/components/Folders/DmsSettings.tsx:406
+#: src/pages/settings/components/Folders/DmsSettings.tsx:411
 #: src/pages/workflows/components/PropertiesPanel.tsx:141
 #: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx:186
 #: src/pages/workflows/components/settings/common/CopyAgentFields.tsx:89
@@ -15713,7 +15722,7 @@ msgid "Fix"
 msgstr ""
 
 #. placeholder {0}: tab.fix
-#: src/pages/workflows/components/WorkflowSettings.tsx:577
+#: src/pages/workflows/components/WorkflowSettings.tsx:592
 msgid "Fix {0}"
 msgstr ""
 
@@ -15731,7 +15740,7 @@ msgstr ""
 
 #: src/pages/agents/detail/GateBar.tsx:53
 #: src/pages/agents/detail/GateBar.tsx:54
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:706
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:723
 #: src/pages/workflows/components/panel-shell/NodePanelShell.tsx:176
 msgid "Fix it"
 msgstr ""
@@ -15792,10 +15801,10 @@ msgstr ""
 #: src/pages/settings/components/audit-logs/AuditEventDialog.tsx:141
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:777
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:943
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2791
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3346
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4580
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4582
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2820
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3375
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4609
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4611
 msgid "Folder"
 msgstr "مجلد"
 
@@ -15803,7 +15812,7 @@ msgstr "مجلد"
 msgid "Folder “{folderName}” is ready. Continue to choose a storage provider."
 msgstr "المجلد «{folderName}» جاهز. تابع لاختيار مزود التخزين."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:1599
+#: src/pages/settings/components/Folders/DmsSettings.tsx:1605
 msgid "Folder \"{folderName}\" restored."
 msgstr ""
 
@@ -15818,8 +15827,8 @@ msgstr ""
 msgid "Folder Configuration"
 msgstr "تكوين المجلد"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:1864
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2569
+#: src/pages/settings/components/Folders/DmsSettings.tsx:1892
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2597
 msgid "Folder created successfully."
 msgstr "تم إنشاء المجلد بنجاح."
 
@@ -15827,11 +15836,11 @@ msgstr "تم إنشاء المجلد بنجاح."
 msgid "Folder Creator"
 msgstr "منشئ المجلدات"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:1628
+#: src/pages/settings/components/Folders/DmsSettings.tsx:1634
 msgid "Folder deleted permanently."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:1691
+#: src/pages/settings/components/Folders/DmsSettings.tsx:1697
 msgid "Folder deleted successfully."
 msgstr "تم حذف المجلد بنجاح."
 
@@ -15842,7 +15851,7 @@ msgstr "تفاصيل المجلد"
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:1252
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:2658
 #: src/pages/settings/components/Folders/AiFolderBuilderWorkspace.tsx:17
-#: src/pages/settings/components/Folders/DmsSettings.tsx:404
+#: src/pages/settings/components/Folders/DmsSettings.tsx:409
 msgid "Folder Details"
 msgstr "مجلد التفاصيل"
 
@@ -15859,8 +15868,8 @@ msgid "Folder field"
 msgstr ""
 
 #: src/pages/settings/components/Folders/DmsColumnMapping.tsx:248
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4081
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4394
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4110
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4423
 msgid "Folder Field"
 msgstr "حقل المجلد"
 
@@ -15877,7 +15886,7 @@ msgstr ""
 msgid "Folder hierarchy field"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:1692
+#: src/pages/settings/components/Folders/DmsSettings.tsx:1698
 msgid "Folder is now Inactive. You can restore it from the list."
 msgstr ""
 
@@ -15895,7 +15904,7 @@ msgstr ""
 msgid "Folder Name"
 msgstr "اسم المجلد"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:5510
+#: src/pages/settings/components/Folders/DmsSettings.tsx:5539
 msgid "Folder Name *"
 msgstr "اسم المجلد *"
 
@@ -15907,7 +15916,7 @@ msgstr "تم تسجيل اسم المجلد كـ \"{folderName}\". جارٍ إن
 msgid "Folder on a Windows server"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2560
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2588
 msgid "Folder saved, but the extra sensitive values were not saved: {piiError}"
 msgstr ""
 
@@ -15936,7 +15945,7 @@ msgstr "تم حفظ سياسة أمان المجلد بنجاح."
 msgid "Folder Security Setup"
 msgstr "إعداد أمان المجلد"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2568
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2596
 msgid "Folder updated successfully."
 msgstr "تم تحديث المجلد بنجاح."
 
@@ -16437,11 +16446,11 @@ msgid "general"
 msgstr ""
 
 #: src/pages/workflows/components/settings/document-designer/DesignerProperties.tsx:226
-#: src/pages/workflows/components/WorkflowSettings.tsx:436
+#: src/pages/workflows/components/WorkflowSettings.tsx:441
 msgid "General"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4040
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4069
 msgid "General Ledger (Journal Feeds)"
 msgstr "دفتر الأستاذ العام (موجزات اليومية)"
 
@@ -16774,16 +16783,16 @@ msgstr ""
 msgid "Google"
 msgstr "جوجل"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:493
-#: src/pages/settings/components/Folders/DmsSettings.tsx:511
+#: src/pages/settings/components/Folders/DmsSettings.tsx:498
+#: src/pages/settings/components/Folders/DmsSettings.tsx:516
 msgid "Google cloud"
 msgstr "سحابة جوجل"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:509
+#: src/pages/settings/components/Folders/DmsSettings.tsx:514
 msgid "Google Cloud"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:500
+#: src/pages/settings/components/Folders/DmsSettings.tsx:505
 msgid "Google Cloud Platform authentication"
 msgstr ""
 
@@ -16823,11 +16832,11 @@ msgstr "تم إلغاء تسجيل الدخول عبر Google أو فشل"
 msgid "Google sign-in worked"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:491
+#: src/pages/settings/components/Folders/DmsSettings.tsx:496
 msgid "Google Workspace"
 msgstr "مساحة عمل جوجل"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:482
+#: src/pages/settings/components/Folders/DmsSettings.tsx:487
 msgid "Google Workspace sign-in"
 msgstr "تسجيل الدخول إلى Google Workspace"
 
@@ -17068,7 +17077,7 @@ msgstr ""
 msgid "Header Title"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3931
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3960
 msgid "Header Total Invoice Amount"
 msgstr "إجمالي مبلغ الفاتورة في الترويسة"
 
@@ -17394,11 +17403,11 @@ msgstr ""
 msgid "How Documents Will Be Protected"
 msgstr "كيف سيتم حماية الوثائق"
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:760
+#: src/pages/workflows/components/WorkflowSettings.tsx:775
 msgid "How each request is numbered, for example AP-2026-0001."
 msgstr ""
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:1021
+#: src/pages/workflows/components/WorkflowSettings.tsx:1036
 msgid "How long a request may take from start to finish, and what happens when it runs late."
 msgstr ""
 
@@ -17414,7 +17423,7 @@ msgstr ""
 msgid "How many agents may ask agents in a row."
 msgstr ""
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:659
+#: src/pages/workflows/components/WorkflowSettings.tsx:674
 msgid "How requests start"
 msgstr ""
 
@@ -18002,8 +18011,8 @@ msgstr "قيد الاستخدام: {locked}"
 msgid "In-progress"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:1286
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4647
+#: src/pages/settings/components/Folders/DmsSettings.tsx:1292
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4676
 #: src/pages/settings/components/GroupManagement.tsx:106
 #: src/pages/settings/components/GroupManagement.tsx:973
 #: src/pages/settings/components/ManageUser.tsx:1448
@@ -18039,7 +18048,7 @@ msgstr "أحجام عبء العمل الوارد خلال آخر 6 أشهر"
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:1336
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:2642
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:2785
-#: src/pages/settings/components/Folders/DmsSettings.tsx:532
+#: src/pages/settings/components/Folders/DmsSettings.tsx:537
 msgid "Incremental Version"
 msgstr "إصدار تدريجي"
 
@@ -18237,7 +18246,7 @@ msgstr ""
 msgid "Installs Document Preparation (published). Agents already up to date are skipped."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4310
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4339
 msgid "Instance / System Number"
 msgstr "المثيل / رقم النظام"
 
@@ -18274,7 +18283,7 @@ msgstr ""
 msgid "Insurance Claims"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:562
+#: src/pages/settings/components/Folders/DmsSettings.tsx:567
 msgid "Integrate with Microsoft Dynamics for finance workflows."
 msgstr "التكامل مع Microsoft Dynamics لسير العمل المالي."
 
@@ -18287,7 +18296,7 @@ msgstr "اندماج"
 #: src/pages/settings/components/audit-logs/useAuditLabels.ts:10
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:1287
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:2802
-#: src/pages/settings/components/Folders/DmsSettings.tsx:417
+#: src/pages/settings/components/Folders/DmsSettings.tsx:422
 msgid "Integrations"
 msgstr "التكامل"
 
@@ -18418,7 +18427,7 @@ msgstr "مبلغ الفاتورة"
 msgid "Invoice Date"
 msgstr "تاريخ الفاتورة"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3928
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3957
 msgid "Invoice Document Number"
 msgstr "رقم مستند الفاتورة"
 
@@ -18618,7 +18627,7 @@ msgstr ""
 msgid "is working"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3933
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3962
 msgid "ISO Currency Code"
 msgstr "رمز عملة ISO"
 
@@ -18824,7 +18833,7 @@ msgstr "أغراض"
 msgid "Items"
 msgstr "العناصر"
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:593
+#: src/pages/workflows/components/WorkflowSettings.tsx:608
 msgid "Its name, a short name for request numbers, and whether it is live."
 msgstr ""
 
@@ -18862,7 +18871,7 @@ msgstr "يونيو"
 msgid "Justify"
 msgstr ""
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:970
+#: src/pages/workflows/components/WorkflowSettings.tsx:985
 msgid "Kanban view"
 msgstr ""
 
@@ -19141,7 +19150,7 @@ msgstr "يرجى رسم التوقيع"
 msgid "Knowledge"
 msgstr ""
 
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:374
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:391
 msgid "Knows this workflow · {name}"
 msgstr ""
 
@@ -19827,7 +19836,7 @@ msgstr ""
 msgid "Link invoices to POs with precision."
 msgstr "اربط الفواتير بأوامر الشراء بدقة."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:568
+#: src/pages/settings/components/Folders/DmsSettings.tsx:573
 msgid "Link QuickBooks for accounting and payment updates."
 msgstr "قم بربط QuickBooks لتحديثات المحاسبة والدفع."
 
@@ -20398,7 +20407,7 @@ msgid "Looks good."
 msgstr ""
 
 #: src/pages/workflows/components/settings/manual-user/RequestNumberPreview.tsx:34
-#: src/pages/workflows/components/WorkflowSettings.tsx:959
+#: src/pages/workflows/components/WorkflowSettings.tsx:974
 msgid "Looks like:"
 msgstr ""
 
@@ -20628,7 +20637,7 @@ msgstr ""
 msgid "Map Excel file headers (source) to EZOFIS database fields (destination)."
 msgstr "قم بتعيين رؤوس ملفات Excel (المصدر) إلى حقول قاعدة بيانات EZOFIS (الوجهة)."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4066
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4095
 msgid "Map Oracle REST attributes to folder fields"
 msgstr "تعيين سمات Oracle REST إلى حقول المجلد"
 
@@ -20636,7 +20645,7 @@ msgstr "تعيين سمات Oracle REST إلى حقول المجلد"
 msgid "Map Repository Fields (destination) to Excel Fields (source)."
 msgstr "قم بتعيين حقول المستودع (الوجهة) إلى حقول Excel (المصدر)."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4379
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4408
 msgid "Map SAP structure fields to folder fields"
 msgstr "تعيين حقول بنية SAP إلى حقول المجلد"
 
@@ -20705,7 +20714,7 @@ msgstr "حدد موضعاً واحداً للتوقيع على الأقل قبل
 msgid "Marketing Assets"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:410
+#: src/pages/settings/components/Folders/DmsSettings.tsx:415
 msgid "Mask sensitive data"
 msgstr ""
 
@@ -20750,11 +20759,11 @@ msgstr ""
 msgid "Master Form"
 msgstr "النموذج الرئيسي"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2342
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2370
 msgid "Master Form created but no form ID was returned."
 msgstr "تم إنشاء النموذج الرئيسي ولكن لم يتم إرجاع معرف النموذج."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:547
+#: src/pages/settings/components/Folders/DmsSettings.tsx:552
 msgid "Master Form Sync"
 msgstr "مزامنة النموذج الرئيسي"
 
@@ -21123,7 +21132,7 @@ msgstr ""
 msgid "Metadata"
 msgstr "البيانات الوصفية"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:406
+#: src/pages/settings/components/Folders/DmsSettings.tsx:411
 msgid "Metadata fields"
 msgstr "حقول البيانات الوصفية"
 
@@ -21161,11 +21170,11 @@ msgstr "طريقة وزارة الخارجية"
 msgid "Microsoft"
 msgstr "مايكروسوفت"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:464
+#: src/pages/settings/components/Folders/DmsSettings.tsx:469
 msgid "Microsoft 365 authentication"
 msgstr "مصادقة مايكروسوفت 365"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:475
+#: src/pages/settings/components/Folders/DmsSettings.tsx:480
 msgid "Microsoft cloud"
 msgstr "سحابة مايكروسوفت"
 
@@ -21173,7 +21182,7 @@ msgstr "سحابة مايكروسوفت"
 msgid "Microsoft Dynamics"
 msgstr "مايكروسوفت ديناميات"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:473
+#: src/pages/settings/components/Folders/DmsSettings.tsx:478
 msgid "Microsoft OneDrive"
 msgstr "مايكروسوفت ون درايف"
 
@@ -21202,11 +21211,11 @@ msgstr ""
 
 #: src/features/setup-guide/SetupGuide.tsx:182
 #: src/features/setup-guide/SetupGuide.tsx:183
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:353
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:370
 msgid "Minimise"
 msgstr ""
 
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:351
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:368
 msgid "Minimise EZOFIS AI"
 msgstr ""
 
@@ -21582,7 +21591,7 @@ msgid "Moving"
 msgstr ""
 
 #. placeholder {0}: pendingSwitch.files
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2518
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2546
 msgid "Moving {0} files in the background. New uploads go to the new storage right away."
 msgstr ""
 
@@ -21732,7 +21741,7 @@ msgstr "غير متوفر (لا توجد قيمة مطلوبة)"
 msgid "Name"
 msgstr "الاسم"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:402
+#: src/pages/settings/components/Folders/DmsSettings.tsx:407
 #: src/pages/settings/components/tables/TableWizard.tsx:64
 msgid "Name & description"
 msgstr "الاسم والوصف"
@@ -21981,7 +21990,7 @@ msgstr ""
 msgid "New"
 msgstr "جديد"
 
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:568
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:585
 msgid "NEW"
 msgstr ""
 
@@ -22180,7 +22189,7 @@ msgstr "تقديم جديد"
 msgid "New submission in"
 msgstr ""
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:692
+#: src/pages/workflows/components/WorkflowSettings.tsx:707
 msgid "New Submission offers Upload or Use form side by side."
 msgstr ""
 
@@ -22222,7 +22231,7 @@ msgstr ""
 msgid "New tool"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:519
+#: src/pages/settings/components/Folders/DmsSettings.tsx:524
 msgid "New uploads replace the existing file"
 msgstr "التحميلات الجديدة تحل محل الملف الموجود"
 
@@ -22659,7 +22668,7 @@ msgstr ""
 msgid "No deployments yet."
 msgstr ""
 
-#: src/pages/workflows/components/header/BuilderHeader.tsx:428
+#: src/pages/workflows/components/header/BuilderHeader.tsx:456
 msgid "No description"
 msgstr ""
 
@@ -23537,7 +23546,7 @@ msgstr ""
 msgid "No text was found in the file."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:448
+#: src/pages/settings/components/Folders/DmsSettings.tsx:453
 msgid "No third-party account required"
 msgstr "لا يوجد حساب طرف ثالث مطلوب"
 
@@ -23916,7 +23925,7 @@ msgstr ""
 msgid "Not saved"
 msgstr ""
 
-#: src/pages/workflows/components/header/BuilderHeader.tsx:395
+#: src/pages/workflows/components/header/BuilderHeader.tsx:423
 #: src/pages/workflows/components/settings/PromptAgentPromptCard.tsx:157
 msgid "Not saved yet"
 msgstr ""
@@ -24262,7 +24271,7 @@ msgstr ""
 msgid "Number of rows"
 msgstr ""
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:799
+#: src/pages/workflows/components/WorkflowSettings.tsx:814
 msgid "Number parts"
 msgstr ""
 
@@ -24270,11 +24279,11 @@ msgstr ""
 msgid "Numbers: a number is a decimal. Write 1000 or 1000.0 to compare with a number; do not mix whole-number functions with decimals in one comparison."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4010
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4039
 msgid "OAuth Client ID"
 msgstr "معرّف عميل OAuth"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4020
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4049
 msgid "OAuth Client Secret"
 msgstr "سر عميل OAuth"
 
@@ -24661,7 +24670,7 @@ msgstr ""
 #: src/pages/requests/components/request/components/generic-overview/QuoteVariantCards.tsx:453
 #: src/pages/settings/components/Folders/AiFolderBuilderWorkspace.tsx:790
 #: src/pages/settings/components/plan-billing/InvoicesTable.tsx:119
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:659
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:676
 #: src/pages/workflows/components/settings/EmailActivityReport.tsx:581
 #: src/pages/workflows/components/settings/manual-user/StartEmailCard.tsx:72
 msgid "Open"
@@ -24724,7 +24733,7 @@ msgstr ""
 msgid "Open Evaluation"
 msgstr ""
 
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:333
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:350
 msgid "Open EZOFIS AI"
 msgstr ""
 
@@ -25128,7 +25137,7 @@ msgstr "أو اكتب استراتيجية إصدارات…"
 msgid "Or type an integration…"
 msgstr "أو اكتب تكاملاً…"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3990
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4019
 msgid "Oracle Cloud Instance URL"
 msgstr "عنوان URL لمثيل Oracle Cloud"
 
@@ -25136,11 +25145,11 @@ msgstr "عنوان URL لمثيل Oracle Cloud"
 msgid "Oracle ERP"
 msgstr "أوراكل لتخطيط موارد المؤسسات"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3946
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3975
 msgid "Oracle Fusion ERP Cloud Integration"
 msgstr "تكامل سحابة Oracle Fusion ERP"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4063
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4092
 msgid "Oracle Fusion REST Field Mapping"
 msgstr "تعيين حقول REST في Oracle Fusion"
 
@@ -25601,7 +25610,7 @@ msgstr ""
 msgid "Paused"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4038
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4067
 msgid "Payables (Invoices & Disbursements)"
 msgstr "الحسابات الدائنة (الفواتير والمدفوعات)"
 
@@ -25787,7 +25796,7 @@ msgstr "قيد المراجعة"
 #: src/pages/workflows/components/ask-ai/useStepFixes.ts:95
 #: src/pages/workflows/components/settings/common/PeopleChipPicker.tsx:136
 #: src/pages/workflows/components/settings/ManualUserSettingsPanel.tsx:642
-#: src/pages/workflows/components/WorkflowSettings.tsx:445
+#: src/pages/workflows/components/WorkflowSettings.tsx:450
 msgid "People"
 msgstr ""
 
@@ -25815,7 +25824,7 @@ msgstr ""
 msgid "People upload the file first; the form follows."
 msgstr ""
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:1036
+#: src/pages/workflows/components/WorkflowSettings.tsx:1051
 msgid "People who look after every request of this workflow."
 msgstr ""
 
@@ -26204,7 +26213,7 @@ msgstr ""
 msgid "Picking the right column type"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:412
+#: src/pages/settings/components/Folders/DmsSettings.tsx:417
 #: src/pages/settings/components/Folders/FolderSecurity.tsx:68
 #: src/pages/settings/components/Folders/FolderSecurityPolicyWizard.tsx:142
 msgid "PII Redaction"
@@ -26458,8 +26467,8 @@ msgstr ""
 msgid "Please enter a field name."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:1783
-#: src/pages/settings/components/Folders/DmsSettings.tsx:1996
+#: src/pages/settings/components/Folders/DmsSettings.tsx:1811
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2024
 msgid "Please enter a folder name."
 msgstr ""
 
@@ -26651,7 +26660,7 @@ msgstr ""
 msgid "Please select a file to upload."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:5789
+#: src/pages/settings/components/Folders/DmsSettings.tsx:5818
 msgid "Please select a storage connection."
 msgstr ""
 
@@ -26736,7 +26745,7 @@ msgstr ""
 msgid "Please upload a PNG or JPG image."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2168
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2196
 msgid "Please upload an Excel file for the Master Form."
 msgstr "يرجى تحميل ملف Excel للنموذج الرئيسي."
 
@@ -27112,8 +27121,8 @@ msgid "Position & size (mm)"
 msgstr ""
 
 #: src/pages/workflows/components/ask-ai/AskAiBar.tsx:293
-msgid "Post approved requests to SAP"
-msgstr ""
+#~ msgid "Post approved requests to SAP"
+#~ msgstr ""
 
 #: src/pages/workflows/components/settings/WebhookOnlyPanel.tsx:192
 msgid "POST to the URL with the header X-Webhook-Key."
@@ -27221,7 +27230,7 @@ msgstr ""
 #: src/pages/settings/components/tables/ImportPanel.tsx:455
 #: src/pages/staff/agent-releases/AgentReleasesSection.tsx:319
 #: src/pages/staff/agent-releases/AgentReleasesSection.tsx:347
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:550
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:567
 #: src/pages/workflows/components/build-with-code/BuildWithCodePanel.tsx:113
 #: src/pages/workflows/components/settings/common/AgentMappingPreview.tsx:75
 #: src/pages/workflows/components/settings/document-designer/DocumentTemplateDesigner.tsx:1031
@@ -27249,7 +27258,7 @@ msgstr ""
 msgid "Preview & Confirm"
 msgstr "معاينة وتأكيد"
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:752
+#: src/pages/workflows/components/WorkflowSettings.tsx:767
 msgid "Preview and request title use the main form's fields."
 msgstr ""
 
@@ -27480,7 +27489,7 @@ msgstr "جاري المعالجة..."
 msgid "Procurement (group)"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4039
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4068
 msgid "Procurement (POs & Requisitions)"
 msgstr "المشتريات (أوامر الشراء والطلبات)"
 
@@ -27631,7 +27640,7 @@ msgstr ""
 msgid "Publish v{publishVersion}"
 msgstr ""
 
-#: src/pages/workflows/components/header/BuilderHeader.tsx:483
+#: src/pages/workflows/components/header/BuilderHeader.tsx:511
 msgid "Publish workflow"
 msgstr ""
 
@@ -27640,9 +27649,9 @@ msgstr ""
 #: src/pages/forms/FormsPage.tsx:695
 #: src/pages/reports/components/ReportsListView.tsx:348
 #: src/pages/settings/components/license/LicenseRecentResources.tsx:456
-#: src/pages/workflows/components/header/BuilderHeader.tsx:423
+#: src/pages/workflows/components/header/BuilderHeader.tsx:451
 #: src/pages/workflows/components/Table.tsx:630
-#: src/pages/workflows/components/WorkflowSettings.tsx:429
+#: src/pages/workflows/components/WorkflowSettings.tsx:434
 msgid "Published"
 msgstr "منشور"
 
@@ -27678,11 +27687,11 @@ msgstr "أمر شراء #"
 msgid "Purchase order added"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4220
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4249
 msgid "Purchase Order Number"
 msgstr "رقم أمر الشراء"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3930
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3959
 msgid "Purchase Order Reference ID"
 msgstr "معرّف مرجع أمر الشراء"
 
@@ -28214,7 +28223,7 @@ msgstr ""
 msgid "Reading this step"
 msgstr ""
 
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:314
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:331
 msgid "Reading this workflow"
 msgstr ""
 
@@ -28307,7 +28316,7 @@ msgstr ""
 msgid "Ready to share"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:453
+#: src/pages/settings/components/Folders/DmsSettings.tsx:458
 msgid "Ready to use"
 msgstr "جاهز للاستخدام"
 
@@ -28544,7 +28553,7 @@ msgstr "إعادة"
 msgid "Redo (Ctrl+Y)"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4225
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4254
 msgid "Reference Document Number"
 msgstr "رقم المستند المرجعي"
 
@@ -28574,7 +28583,7 @@ msgstr "رقم المستند المرجعي"
 #: src/pages/settings/components/AuditMonitoring.tsx:186
 #: src/pages/settings/components/credits/Credits.tsx:925
 #: src/pages/settings/components/delegation/DelegationSettings.tsx:295
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2780
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2809
 #: src/pages/settings/components/GroupManagement.tsx:613
 #: src/pages/settings/components/ManageUser.tsx:1584
 #: src/pages/settings/components/mcp/McpActivity.tsx:37
@@ -29104,7 +29113,7 @@ msgid "Replace changes made in a client after the last release"
 msgstr ""
 
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:1338
-#: src/pages/settings/components/Folders/DmsSettings.tsx:520
+#: src/pages/settings/components/Folders/DmsSettings.tsx:525
 msgid "Replace Existing"
 msgstr "استبدال الموجود"
 
@@ -29163,7 +29172,7 @@ msgstr ""
 msgid "Report Builder"
 msgstr "منشئ التقارير"
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:997
+#: src/pages/workflows/components/WorkflowSettings.tsx:1012
 msgid "Report buttons"
 msgstr ""
 
@@ -29343,8 +29352,8 @@ msgstr "رقم الطلب"
 
 #: src/pages/workflows/components/settings/common/AgentFormMappingEditor.tsx:298
 #: src/pages/workflows/components/settings/manual-user/RequestNumberPreview.tsx:21
-#: src/pages/workflows/components/WorkflowSettings.tsx:438
-#: src/pages/workflows/components/WorkflowSettings.tsx:761
+#: src/pages/workflows/components/WorkflowSettings.tsx:443
+#: src/pages/workflows/components/WorkflowSettings.tsx:776
 msgid "Request number"
 msgstr ""
 
@@ -29388,7 +29397,7 @@ msgstr "تم إرسال الطلب بنجاح"
 msgid "Request submitted successfully."
 msgstr ""
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:983
+#: src/pages/workflows/components/WorkflowSettings.tsx:998
 msgid "Request tabs"
 msgstr ""
 
@@ -29621,7 +29630,7 @@ msgstr ""
 #: src/pages/agents/detail/AgentDetailPage.tsx:279
 #: src/pages/forms/FormEntriesPage.tsx:2304
 #: src/pages/forms/FormEntriesPage.tsx:2673
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4726
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4755
 #: src/pages/settings/components/Folders/retention/RetentionDocumentPreview.tsx:106
 #: src/pages/settings/components/Folders/retention/RetentionSections.tsx:738
 #: src/pages/settings/components/tables/RestoreRenameModal.tsx:58
@@ -30052,11 +30061,11 @@ msgstr ""
 #~ msgid "Rewriting with the model is not available yet."
 #~ msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4330
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4359
 msgid "RFC Password"
 msgstr "كلمة مرور RFC"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4320
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4349
 msgid "RFC User ID"
 msgstr "معرّف مستخدم RFC"
 
@@ -30782,11 +30791,11 @@ msgstr ""
 msgid "SAP BTP"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4238
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4267
 msgid "SAP ERP Connection"
 msgstr "اتصال SAP ERP"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4388
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4417
 msgid "SAP Field"
 msgstr "حقل SAP"
 
@@ -30794,7 +30803,7 @@ msgstr "حقل SAP"
 msgid "SAP Invoice Status"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4376
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4405
 msgid "SAP Table Field Mapping"
 msgstr "تعيين حقول جدول SAP"
 
@@ -30827,14 +30836,14 @@ msgstr ""
 #: src/pages/settings/components/mcp/McpOrganizationSettings.tsx:237
 #: src/pages/settings/components/pdf-templates/PdfTemplatesSettings.tsx:508
 #: src/pages/settings/components/SettingsWizardLayout.tsx:147
-#: src/pages/workflows/components/header/BuilderHeader.tsx:473
+#: src/pages/workflows/components/header/BuilderHeader.tsx:501
 #: src/pages/workflows/components/settings/common/AgentConnectedToolForm.tsx:486
 #: src/pages/workflows/components/settings/common/AgentDataSaveBar.tsx:64
 #: src/pages/workflows/components/settings/common/AgentSaveBar.tsx:191
 #: src/pages/workflows/components/settings/common/run-panel/AgentSaveTestCase.tsx:136
 #: src/pages/workflows/components/settings/document-designer/DocumentTemplateDesigner.tsx:1041
 #: src/pages/workflows/components/settings/document-designer/templateLibrary/PdfTemplateDialogs.tsx:277
-#: src/pages/workflows/components/WorkflowSettings.tsx:1143
+#: src/pages/workflows/components/WorkflowSettings.tsx:1158
 msgid "Save"
 msgstr "حفظ"
 
@@ -30921,7 +30930,7 @@ msgstr ""
 msgid "Save Dashboard"
 msgstr "حفظ لوحة القيادة"
 
-#: src/pages/workflows/components/header/BuilderHeader.tsx:473
+#: src/pages/workflows/components/header/BuilderHeader.tsx:501
 msgid "Save draft"
 msgstr ""
 
@@ -31405,7 +31414,7 @@ msgstr ""
 msgid "Screen prompts (governance)"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4353
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4382
 msgid "SD (Sales & Order Processing)"
 msgstr "المبيعات ومعالجة الطلبات (SD)"
 
@@ -31523,7 +31532,7 @@ msgstr "بحث في الأعمدة..."
 msgid "Search components and fields..."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2821
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2850
 msgid "Search created by..."
 msgstr "البحث الذي تم إنشاؤه بواسطة..."
 
@@ -31546,7 +31555,7 @@ msgstr ""
 msgid "Search department..."
 msgstr "بحث department..."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2809
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2838
 msgid "Search description..."
 msgstr "وصف البحث..."
 
@@ -31588,7 +31597,7 @@ msgstr ""
 msgid "Search folder fields..."
 msgstr "البحث في حقول المجلد..."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2794
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2823
 msgid "Search folder..."
 msgstr "مجلد البحث..."
 
@@ -31610,7 +31619,7 @@ msgstr "ابحث عن الأشخاص للمشاركة معهم"
 msgid "Search forms..."
 msgstr "بحث forms..."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3028
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3057
 msgid "Search icons"
 msgstr "أيقونات البحث"
 
@@ -31764,7 +31773,7 @@ msgstr ""
 
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:700
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:881
-#: src/pages/settings/components/Folders/DmsSettings.tsx:5577
+#: src/pages/settings/components/Folders/DmsSettings.tsx:5606
 msgid "Search type"
 msgstr "نوع البحث"
 
@@ -31858,7 +31867,7 @@ msgstr ""
 #: src/layouts/app/components/topbar/components/user-menu/UserMenu.tsx:69
 #: src/pages/my-account/MyAccountPage.tsx:32
 #: src/pages/settings/components/AuditMonitoring.tsx:133
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4767
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4796
 msgid "Security"
 msgstr "الأمان"
 
@@ -32084,8 +32093,8 @@ msgstr ""
 msgid "Select an integration"
 msgstr "حدد تكاملاً"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:1982
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2018
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2010
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2046
 msgid "Select at least one field to redact, or turn PII redaction off."
 msgstr ""
 
@@ -32169,11 +32178,11 @@ msgstr ""
 msgid "Select folders"
 msgstr "حدد المجلدات"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:6229
+#: src/pages/settings/components/Folders/DmsSettings.tsx:6258
 msgid "Select Forms"
 msgstr "حدد النماذج"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:6230
+#: src/pages/settings/components/Folders/DmsSettings.tsx:6259
 msgid "Select forms..."
 msgstr "تحديد النماذج..."
 
@@ -32458,8 +32467,8 @@ msgstr "التصنيف الدلالي"
 #: src/pages/settings/components/tables/TableChatBuilder.tsx:555
 #: src/pages/settings/components/tables/TableChatBuilder.tsx:654
 #: src/pages/workflows/components/AiWorkflowBuilder.tsx:180
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:431
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:436
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:448
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:453
 #: src/pages/workflows/components/ask-ai/StepAiBox.tsx:193
 #: src/pages/workflows/components/ask-ai/StepAiBox.tsx:199
 msgid "Send"
@@ -33114,7 +33123,7 @@ msgstr ""
 msgid "Share with users"
 msgstr "المشاركة مع المستخدمين"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:483
+#: src/pages/settings/components/Folders/DmsSettings.tsx:488
 msgid "Shared drive compatibility"
 msgstr "توافق محرك الأقراص المشترك"
 
@@ -33302,7 +33311,7 @@ msgstr "إظهار تكوين المجلد في الإعدادات"
 msgid "Show folders only"
 msgstr "إظهار المجلدات فقط"
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:693
+#: src/pages/workflows/components/WorkflowSettings.tsx:708
 msgid "Show form on initiate"
 msgstr ""
 
@@ -33933,7 +33942,7 @@ msgstr "يتخطى"
 
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-two/StepTwo.tsx:259
 #: src/pages/report-builder/components/ReportBuilderWizard.tsx:274
-#: src/pages/settings/components/Folders/DmsSettings.tsx:541
+#: src/pages/settings/components/Folders/DmsSettings.tsx:546
 #: src/pages/settings/components/SettingsWizardLayout.tsx:393
 msgid "Skip for now"
 msgstr "تخطي الآن"
@@ -34014,7 +34023,7 @@ msgstr ""
 msgid "SLA {span}"
 msgstr ""
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:443
+#: src/pages/workflows/components/WorkflowSettings.tsx:448
 msgid "SLA & business hours"
 msgstr ""
 
@@ -34489,6 +34498,10 @@ msgstr ""
 msgid "Start with a blank form"
 msgstr ""
 
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:301
+msgid "Start with a form instead of email"
+msgstr ""
+
 #: src/pages/settings/components/mcp/McpGlance.tsx:77
 msgid "Start with read only if you are unsure. You can allow changes later."
 msgstr ""
@@ -34618,9 +34631,9 @@ msgstr "اتجاه الائتمان الثابت لـ {selectedMonth}"
 #: src/pages/requests/components/request/components/newrequest/poFlow/steps/Step3PreviewConfirm.tsx:68
 #: src/pages/requests/components/Table.tsx:42
 #: src/pages/settings/components/delegation/DelegationSettings.tsx:326
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2801
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4634
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4639
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2830
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4663
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4668
 #: src/pages/settings/components/Folders/FolderRetention.tsx:264
 #: src/pages/settings/components/Folders/FolderRetention.tsx:266
 #: src/pages/settings/components/GroupManagement.tsx:446
@@ -34640,7 +34653,7 @@ msgstr "اتجاه الائتمان الثابت لـ {selectedMonth}"
 #: src/pages/staff/license/LicenseCenterSection.tsx:374
 #: src/pages/workflows/components/Table.tsx:190
 #: src/pages/workflows/components/Table.tsx:628
-#: src/pages/workflows/components/WorkflowSettings.tsx:638
+#: src/pages/workflows/components/WorkflowSettings.tsx:653
 #: src/pages/workflows/components/WorkflowSlaReportModal.tsx:180
 #: src/pages/workflows/components/WorkflowSlaReportModal.tsx:460
 msgid "Status"
@@ -34788,10 +34801,10 @@ msgstr ""
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:1277
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:2762
 #: src/pages/settings/components/Folders/AiFolderBuilderWorkspace.tsx:18
-#: src/pages/settings/components/Folders/DmsSettings.tsx:407
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2798
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4615
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4620
+#: src/pages/settings/components/Folders/DmsSettings.tsx:412
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2827
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4644
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4649
 msgid "Storage"
 msgstr "التخزين"
 
@@ -34811,7 +34824,7 @@ msgstr ""
 msgid "Storage moves"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:407
+#: src/pages/settings/components/Folders/DmsSettings.tsx:412
 msgid "Storage provider"
 msgstr "مزود التخزين"
 
@@ -34823,15 +34836,15 @@ msgstr "تم تحديد التخزين. ستُحفظ المستندات هنا �
 msgid "Storage Settings"
 msgstr "إعدادات التخزين"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:498
+#: src/pages/settings/components/Folders/DmsSettings.tsx:503
 msgid "Store folder documents in Google Cloud Storage."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:480
+#: src/pages/settings/components/Folders/DmsSettings.tsx:485
 msgid "Store folder documents in Google Drive."
 msgstr "تخزين مستندات المجلد في Google Drive."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:462
+#: src/pages/settings/components/Folders/DmsSettings.tsx:467
 msgid "Store folder documents in Microsoft OneDrive."
 msgstr "قم بتخزين مستندات المجلد في Microsoft OneDrive."
 
@@ -35069,7 +35082,7 @@ msgstr ""
 msgid "Supplier"
 msgstr "المورد"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3929
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3958
 msgid "Supplier / Vendor Entity Name"
 msgstr "اسم كيان المورد / البائع"
 
@@ -35273,8 +35286,8 @@ msgid "Switching workspace"
 msgstr ""
 
 #: src/pages/settings/components/Folders/DmsColumnMapping.tsx:172
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4084
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4397
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4113
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4426
 msgid "Sync"
 msgstr "مزامنة"
 
@@ -35282,7 +35295,7 @@ msgstr "مزامنة"
 msgid "Sync customers, vendors, items, purchase orders and more from QuickBooks."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4241
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4270
 msgid "Sync document fields, PO master, and vendor records via SAP NetWeaver RFC / OData."
 msgstr "مزامنة حقول المستندات وبيانات أوامر الشراء الرئيسية وسجلات البائعين عبر SAP NetWeaver RFC / OData."
 
@@ -35295,7 +35308,7 @@ msgstr ""
 msgid "Sync failed."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:550
+#: src/pages/settings/components/Folders/DmsSettings.tsx:555
 msgid "Sync folder documents and metadata with SAP ERP."
 msgstr "مزامنة مستندات المجلد والبيانات التعريفية مع SAP ERP."
 
@@ -35306,7 +35319,7 @@ msgstr "مزامنة مستندات المجلد والبيانات التعري
 msgid "Sync Master Data"
 msgstr "مزامنة البيانات الرئيسية"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:544
+#: src/pages/settings/components/Folders/DmsSettings.tsx:549
 msgid "Sync Master Form data with corresponding folder fields."
 msgstr "مزامنة بيانات النموذج الرئيسي مع حقول المجلدات المقابلة."
 
@@ -35320,7 +35333,7 @@ msgstr ""
 msgid "Sync purchase orders from SAP BTP."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:465
+#: src/pages/settings/components/Folders/DmsSettings.tsx:470
 msgid "Sync with existing OneDrive folders"
 msgstr "المزامنة مع مجلدات OneDrive الموجودة"
 
@@ -35391,7 +35404,7 @@ msgstr "الافتراضي للنظام"
 msgid "System Field"
 msgstr "حقل النظام"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4290
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4319
 msgid "System ID (SID)"
 msgstr "معرف النظام (SID)"
 
@@ -35609,11 +35622,11 @@ msgstr ""
 msgid "target folder"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4034
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4063
 msgid "Target Oracle Fusion Endpoints"
 msgstr "نقاط نهاية Oracle Fusion المستهدفة"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4344
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4373
 msgid "Target SAP Modules"
 msgstr "وحدات SAP المستهدفة"
 
@@ -35844,8 +35857,8 @@ msgstr ""
 msgid "Test connection"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3977
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4267
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4006
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4296
 msgid "Test Connection"
 msgstr "اختبار الاتصال"
 
@@ -35865,7 +35878,7 @@ msgstr ""
 msgid "Test Reports"
 msgstr ""
 
-#: src/pages/workflows/components/header/BuilderHeader.tsx:464
+#: src/pages/workflows/components/header/BuilderHeader.tsx:492
 #: src/pages/workflows/components/settings/common/run-panel/AgentRunHistory.tsx:36
 msgid "Test run"
 msgstr ""
@@ -36345,7 +36358,7 @@ msgstr ""
 msgid "The column that is different on every row, like a code. The agent finds each row by it."
 msgstr ""
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:969
+#: src/pages/workflows/components/WorkflowSettings.tsx:984
 msgid "The columns and cards people see on the Kanban board."
 msgstr ""
 
@@ -36553,7 +36566,7 @@ msgid "The first tab is read. The signed-in Google account must be able to open 
 msgstr ""
 
 #. placeholder {0}: pendingSwitch.files
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2519
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2547
 msgid "The folder now uses the new storage. Deleting {0} old files in the background."
 msgstr ""
 
@@ -36562,7 +36575,7 @@ msgid "The folder uses {to} right away"
 msgstr ""
 
 #. placeholder {0}: started.error
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2504
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2532
 msgid "The folder was saved, but the storage switch didn't start: {0}"
 msgstr ""
 
@@ -37238,7 +37251,7 @@ msgstr ""
 msgid "The tables could not be loaded."
 msgstr ""
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:982
+#: src/pages/workflows/components/WorkflowSettings.tsx:997
 msgid "The tabs on this workflow's request list."
 msgstr ""
 
@@ -37345,7 +37358,7 @@ msgstr ""
 msgid "The workflow has no form yet."
 msgstr ""
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:1008
+#: src/pages/workflows/components/WorkflowSettings.tsx:1023
 msgid "The working days and hours deadlines count in."
 msgstr ""
 
@@ -37749,7 +37762,7 @@ msgstr ""
 msgid "This folder has no date fields, so only the upload date and the last activity date can be used."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2125
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2153
 msgid "This folder is already switching storage. Wait for it to finish, then try again."
 msgstr ""
 
@@ -38275,7 +38288,7 @@ msgid "Timeout (seconds)"
 msgstr ""
 
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:1337
-#: src/pages/settings/components/Folders/DmsSettings.tsx:526
+#: src/pages/settings/components/Folders/DmsSettings.tsx:531
 msgid "Timestamp Version"
 msgstr "إصدار الطابع الزمني"
 
@@ -38601,7 +38614,7 @@ msgstr ""
 msgid "Transaction Activity"
 msgstr "نشاط المعاملات"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3932
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3961
 msgid "Transaction Date"
 msgstr "تاريخ المعاملة"
 
@@ -38917,7 +38930,7 @@ msgstr "التحقق بخطوتين"
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:879
 #: src/pages/settings/components/Folders/AutoGenerateFormatEditor.tsx:126
 #: src/pages/settings/components/Folders/AutoGenerateFormatEditor.tsx:169
-#: src/pages/settings/components/Folders/DmsSettings.tsx:5574
+#: src/pages/settings/components/Folders/DmsSettings.tsx:5603
 #: src/pages/settings/components/Menus.tsx:397
 #: src/pages/settings/components/tables/TableChatGrid.tsx:472
 #: src/pages/settings/components/tables/TableWizard.tsx:763
@@ -39287,7 +39300,7 @@ msgstr ""
 msgid "Unknown"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:1872
+#: src/pages/settings/components/Folders/DmsSettings.tsx:1900
 msgid "Unknown error"
 msgstr "خطأ غير معروف"
 
@@ -39357,7 +39370,7 @@ msgstr ""
 #: src/pages/agents/detail/DraftStatus.tsx:147
 #: src/pages/agents/detail/editor-tabs/FieldsTable.tsx:147
 #: src/pages/workflows/components/ask-ai/useApplyAnswer.ts:36
-#: src/pages/workflows/components/header/BuilderHeader.tsx:397
+#: src/pages/workflows/components/header/BuilderHeader.tsx:425
 #: src/pages/workflows/components/header/LeaveWorkflowDialog.tsx:86
 #: src/pages/workflows/components/settings/common/AgentDataSaveBar.tsx:58
 #: src/pages/workflows/components/settings/common/AgentSaveBar.tsx:201
@@ -39409,7 +39422,7 @@ msgstr "تقرير بدون عنوان"
 
 #: src/pages/agents/use/AddToWorkflow.tsx:82
 #: src/pages/workflows/components/header/LeaveWorkflowDialog.tsx:33
-#: src/pages/workflows/components/WorkflowSettings.tsx:542
+#: src/pages/workflows/components/WorkflowSettings.tsx:557
 msgid "Untitled workflow"
 msgstr ""
 
@@ -39859,7 +39872,7 @@ msgstr ""
 msgid "Use {value} as the auto-proceed threshold"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:574
+#: src/pages/settings/components/Folders/DmsSettings.tsx:579
 msgid "Use a custom API endpoint for your own systems."
 msgstr "استخدم نقطة نهاية API مخصصة لأنظمتك الخاصة."
 
@@ -39965,7 +39978,7 @@ msgstr ""
 msgid "Use one delegate for all workflows"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:456
+#: src/pages/settings/components/Folders/DmsSettings.tsx:461
 msgid "Use secure cloud storage"
 msgstr "استخدم التخزين السحابي الآمن"
 
@@ -40352,7 +40365,7 @@ msgstr ""
 msgid "Vendor"
 msgstr "البائع"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4221
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4250
 msgid "Vendor / Account Number"
 msgstr "رقم البائع / الحساب"
 
@@ -40497,7 +40510,7 @@ msgstr ""
 msgid "Version History"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:408
+#: src/pages/settings/components/Folders/DmsSettings.tsx:413
 msgid "Version strategy"
 msgstr "استراتيجية الإصدار"
 
@@ -40514,7 +40527,7 @@ msgstr ""
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:1282
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:2782
 #: src/pages/settings/components/Folders/AiFolderBuilderWorkspace.tsx:20
-#: src/pages/settings/components/Folders/DmsSettings.tsx:408
+#: src/pages/settings/components/Folders/DmsSettings.tsx:413
 msgid "Versioning"
 msgstr "الإصدار"
 
@@ -40693,7 +40706,7 @@ msgstr "عرض الاقتراحات"
 msgid "View-only users"
 msgstr ""
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:439
+#: src/pages/workflows/components/WorkflowSettings.tsx:444
 msgid "Views"
 msgstr ""
 
@@ -41027,7 +41040,7 @@ msgstr ""
 msgid "We couldn't open this file. Please choose another file and try again."
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:5001
+#: src/pages/settings/components/Folders/DmsSettings.tsx:5030
 msgid "We couldn't read this Excel file. Please check the file and try again."
 msgstr ""
 
@@ -41359,7 +41372,7 @@ msgstr ""
 msgid "What kind of agent?"
 msgstr ""
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:658
+#: src/pages/workflows/components/WorkflowSettings.tsx:673
 msgid "What people fill in or upload to raise a request, and what the request list shows."
 msgstr ""
 
@@ -42063,9 +42076,9 @@ msgstr ""
 msgid "Workflow name (optional)"
 msgstr ""
 
-#: src/pages/workflows/components/header/BuilderHeader.tsx:452
-#: src/pages/workflows/components/header/BuilderHeader.tsx:456
-#: src/pages/workflows/components/WorkflowSettings.tsx:539
+#: src/pages/workflows/components/header/BuilderHeader.tsx:480
+#: src/pages/workflows/components/header/BuilderHeader.tsx:484
+#: src/pages/workflows/components/WorkflowSettings.tsx:554
 msgid "Workflow settings"
 msgstr ""
 
@@ -42236,7 +42249,7 @@ msgstr ""
 msgid "Writing rows that fit {tableName}"
 msgstr ""
 
-#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:314
+#: src/pages/workflows/components/ask-ai/AskAiBar.tsx:331
 #: src/pages/workflows/components/ask-ai/StepAiBox.tsx:233
 msgid "Writing the answer"
 msgstr ""

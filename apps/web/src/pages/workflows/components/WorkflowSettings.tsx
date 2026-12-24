@@ -23,6 +23,11 @@ import Tabs from '@/components/base/tabs/Tabs'
 import showToast from '@/components/base/toast/showToast'
 import { folderApi } from '@/pages/folders/api/folderApi'
 import { normalizeFieldKey } from '@/pages/folders/utils/repositoryFieldUtils'
+import {
+  CREATE_FOLDER_EVENT,
+  readFolderRoundTrip,
+  saveFolderRoundTrip,
+} from '@/pages/workflows/utils/folderRoundTrip'
 import cn from '@/utils/cn'
 import type { PrefixSegment } from '../stores/useWorkflowStore'
 import useWorkflowStore from '../stores/useWorkflowStore'
@@ -235,10 +240,10 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
     )
 
   const { data: workflowFormsData } = useQuery(getWorkflowFormsQueryOptions())
-  // Refetched on return, so a folder created in another tab is offered.
   const { data: folderOptionsData } = useQuery({
     ...getRepositoriesQueryOptions(),
-    refetchOnWindowFocus: 'always',
+    // Back from creating a folder: the list must include it.
+    refetchOnMount: 'always',
   })
   const workflowForms = Array.isArray(workflowFormsData)
     ? workflowFormsData
@@ -445,6 +450,17 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
     { fix: 0, id: 'people', label: t`People` },
   ]
 
+  // Back from creating a folder: reopen General with it selected, once the workflow has loaded.
+  const loadedNodes = useWorkflowStore((s) => s.loadedNodes)
+  useEffect(() => {
+    const trip = readFolderRoundTrip()
+    if (!trip || !loadedNodes) return
+    saveFolderRoundTrip(null)
+    const store = useWorkflowStore.getState()
+    store.openSettings('general')
+    if (trip.folderId) store.setFolder(trip.folderId as unknown as number)
+  }, [loadedNodes])
+
   if (!isSettingsOpen) return null
 
   const folderField = (
@@ -475,14 +491,13 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
           }
         }}
       />
-      <a
+      <button
         className='self-start text-13 font-medium text-primary-9 hover:underline'
-        href='/settings?page=folder-configuration'
-        rel='noreferrer'
-        target='_blank'
+        type='button'
+        onClick={() => window.dispatchEvent(new Event(CREATE_FOLDER_EVENT))}
       >
         {t`Create a new folder`}
-      </a>
+      </button>
     </div>
   )
 
