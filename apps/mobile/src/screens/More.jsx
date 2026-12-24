@@ -58,8 +58,9 @@ export function Notifications() {
     <button type="button" className={'card' + (n.unread ? '' : ' read')} aria-label={n.unread ? t('Unread: {title}', { title: n.title }) : n.title} onClick={() => { markRead(n.id); nav(n.to); }} style={{ background: n.unread ? TONE_BG[n.tone] : '#fff', display: 'flex', gap: 12, position: 'relative', flex: 1, minWidth: 0, textAlign: 'left' }}>
       <span style={{ flex: 'none', width: 38, height: 38, borderRadius: 999, background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ width: 12, height: 12, borderRadius: 999, background: n.unread ? TONE_DOT[n.tone] : '#D6D0E2' }} /></span>
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span className="row-between"><span style={{ fontSize: 14, fontWeight: n.unread ? 600 : 500, color: n.unread ? TONE_FG[n.tone] : 'var(--body)' }}>{n.title}</span><span className="muted" style={{ flex: 'none', fontSize: 11 }}>{n.time}</span></span>
-        <span style={{ display: 'block', fontSize: 13, color: 'var(--body)', marginTop: 2, lineHeight: 1.4 }}>{n.body}</span>
+        <span style={{ display: 'block', fontSize: 14, fontWeight: n.unread ? 600 : 500, color: n.unread ? TONE_FG[n.tone] : 'var(--body)', overflowWrap: 'anywhere' }}>{n.title}</span>
+        <span style={{ display: 'block', fontSize: 13, color: 'var(--body)', marginTop: 2, lineHeight: 1.4, overflowWrap: 'anywhere' }}>{n.body}</span>
+        <span className="muted" style={{ display: 'block', fontSize: 11, marginTop: 4 }}>{n.time}</span>
       </span>
       {n.unread ? <span aria-label={t('Unread')} style={{ position: 'absolute', left: 6, top: 6, width: 8, height: 8, borderRadius: 999, background: '#8300E6' }} /> : null}
     </button>
@@ -156,7 +157,7 @@ export function Settings() {
           <button type="button" className="setting-row" onClick={openHelp}><span className="ic"><Icon name="help" size={20} /></span><span className="tx">{t('Help & docs')}<small>{t('Guides and documentation on docs.ezofis.com')}</small></span><Icon name="ext" size={18} color="#5E5873" /></button>
           <button type="button" className="setting-row" onClick={signOut}><span className="ic" style={{ background: 'var(--tint-r)', color: 'var(--bad)' }}><Icon name="logout" size={20} /></span><span className="tx" style={{ color: 'var(--bad)' }}>{t('Sign out')}</span></button>
         </div>
-        <p className="muted" style={{ fontSize: 12, textAlign: 'center', marginTop: 10 }}>EZOFIS Mobile · V6 · 6.3.3</p>
+        <p className="muted" style={{ fontSize: 12, textAlign: 'center', marginTop: 10 }}>EZOFIS Mobile · V6 · 6.3.4</p>
       </div>
       <Sheet open={lang} onClose={() => setLang(false)} title={t('Choose the app language')}>
         <div className="sheet-list">{LANGUAGES.map((l) => <button key={l.code} type="button" lang={l.code} dir={l.dir || 'ltr'} className={'opt' + (l.code === language ? ' on' : '')} onClick={() => { setAppLang(l.code); setLang(false); }}>{l.name}{l.code !== 'en' ? <small className="opt-sub" lang="en" dir="ltr">{l.english}</small> : null}</button>)}</div>
