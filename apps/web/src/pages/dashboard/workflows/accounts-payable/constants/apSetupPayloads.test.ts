@@ -20,10 +20,10 @@ describe('the AP setup workflow rules', () => {
     'PARTIALLY MATCHED',
     'DUPLICATE',
     'NON-INVOICE',
-  ])('lets the Verifier of a %s invoice verify or reject it', (result) => {
+  ])('shows Reject, then Verify, to the Verifier of a %s invoice', (result) => {
     const actions = rules.filter((r) => r.fromBlockId === targetOf(result))
 
-    expect(actions.map((r) => r.proceedAction).sort()).toEqual([
+    expect(actions.map((r) => r.proceedAction)).toEqual([
       'Reject',
       'Verify',
     ])
@@ -32,13 +32,13 @@ describe('the AP setup workflow rules', () => {
     )
   })
 
-  it('lets the Approver approve or reject', () => {
+  it('shows Reject, then Approve, to the Approver', () => {
     const approverId = blocks.find((b) => b.settings.label === 'Approver')!.id
     const actions = rules.filter((r) => r.fromBlockId === approverId)
 
-    expect(actions.map((r) => r.proceedAction).sort()).toEqual([
-      'Approve',
+    expect(actions.map((r) => r.proceedAction)).toEqual([
       'Reject',
+      'Approve',
     ])
     expect(actions.find((r) => r.proceedAction === 'Reject')!.toBlockId).toBe(
       rejectedEndId,
