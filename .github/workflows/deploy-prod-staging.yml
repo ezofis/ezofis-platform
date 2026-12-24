@@ -39,7 +39,7 @@ jobs:
           echo ",${APPROVERS// /}," | grep -qi ",$ACTOR," || { echo "::error::Only these people may deploy: $APPROVERS (started by $ACTOR)."; exit 1; }
           [[ "$TAG" =~ ^prod-[0-9a-f]{7}$ ]] || { echo "::error::tag must look like prod-ea7b554."; exit 1; }
       - uses: actions/checkout@v7
-      - uses: azure/login@v2
+      - uses: azure/login@v3
         with:
           client-id: ${{ vars.AZURE_PROD_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
