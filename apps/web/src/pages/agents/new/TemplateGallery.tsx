@@ -231,109 +231,113 @@ const TemplateGallery = ({ viewOnly }: Props) => {
         </div>
       ) : (
         <div className='grid gap-4 md:grid-cols-2 xl:grid-cols-3'>
-          {shown.map((tpl) => {
-            const open = picked === tpl.id
-            const freeName = taken?.id === tpl.id ? taken.slug : null
-            const reads = (tpl.accepts ?? []).map((a) => readsLabel[a] ?? a)
-            return (
-              <article
-                key={tpl.id}
-                className={cn(
-                  'animate-in fade-in slide-in-from-bottom-2 flex h-full flex-col overflow-hidden rounded-xl border border-gray-3 bg-surface-primary shadow-xs transition-all duration-300 hover:border-primary-6 hover:shadow-md',
-                  open && 'border-primary-9',
-                  tpl.comingSoon && 'opacity-70',
-                )}
-              >
-                <div className='flex-1 space-y-3 p-5'>
-                  <div className='flex items-start gap-3'>
-                    <div className='flex size-10 shrink-0 items-center justify-center rounded-xl bg-purple-2 text-purple-11'>
-                      <AiBrandIcon
-                        className='size-5'
-                        variant='outline-purple'
-                      />
-                    </div>
-                    <div className='min-w-0 flex-1 space-y-1'>
-                      <h3 className='text-15 font-semibold text-gray-13'>
-                        {tpl.name}
-                      </h3>
-                      <div className='flex flex-wrap gap-1.5'>
-                        {tpl.tag && <Badge color='violet' label={tpl.tag} />}
-                        {tpl.installed && (
-                          <Badge color='green' label={t`Already added`} />
-                        )}
-                        {tpl.comingSoon && (
-                          <Badge color='gray' label={t`Coming soon`} />
-                        )}
+          {shown
+            .filter((tpl) => !tpl.comingSoon)
+            .map((tpl) => {
+              const open = picked === tpl.id
+              const freeName = taken?.id === tpl.id ? taken.slug : null
+              const reads = (tpl.accepts ?? []).map((a) => readsLabel[a] ?? a)
+              return (
+                <article
+                  key={tpl.id}
+                  className={cn(
+                    'animate-in fade-in slide-in-from-bottom-2 flex h-full flex-col overflow-hidden rounded-xl border border-gray-3 bg-surface-primary shadow-xs transition-all duration-300 hover:border-primary-6 hover:shadow-md',
+                    open && 'border-primary-9',
+                    tpl.comingSoon && 'opacity-70',
+                  )}
+                >
+                  <div className='flex-1 space-y-3 p-5'>
+                    <div className='flex items-start gap-3'>
+                      <div className='flex size-10 shrink-0 items-center justify-center rounded-xl bg-purple-2 text-purple-11'>
+                        <AiBrandIcon
+                          className='size-5'
+                          variant='outline-purple'
+                        />
+                      </div>
+                      <div className='min-w-0 flex-1 space-y-1'>
+                        <h3 className='text-15 font-semibold text-gray-13'>
+                          {tpl.name}
+                        </h3>
+                        <div className='flex flex-wrap gap-1.5'>
+                          {tpl.tag && <Badge color='violet' label={tpl.tag} />}
+                          {tpl.installed && (
+                            <Badge color='green' label={t`Already added`} />
+                          )}
+                          {tpl.comingSoon && (
+                            <Badge color='gray' label={t`Coming soon`} />
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <p className='line-clamp-3 text-13 text-gray-11'>
-                    {tpl.description}
-                  </p>
-                  {(reads.length > 0 || (tpl.givesBack?.length ?? 0) > 0) && (
-                    <dl className='grid grid-cols-[auto_1fr] items-start gap-x-4 gap-y-2 text-12'>
-                      {reads.length > 0 && (
-                        <>
-                          <dt className='pt-0.5 font-medium text-gray-10'>{t`Reads`}</dt>
-                          <dd className='flex flex-wrap gap-1'>
-                            {reads.map((r) => (
-                              <Badge
-                                className='h-5 px-1.5 text-11'
-                                key={r}
-                                label={r}
-                              />
-                            ))}
-                          </dd>
-                        </>
-                      )}
-                      {tpl.givesBack && tpl.givesBack.length > 0 && (
-                        <>
-                          <dt className='pt-0.5 font-medium text-gray-10'>{t`Returns`}</dt>
-                          <dd className='flex flex-wrap gap-1'>
-                            {tpl.givesBack.map((g) => (
-                              <Badge
-                                className='h-5 px-1.5 text-11'
-                                key={g}
-                                label={g}
-                              />
-                            ))}
-                          </dd>
-                        </>
-                      )}
-                    </dl>
-                  )}
-                </div>
-
-                {open ? (
-                  <CopyPanel
-                    freeName={freeName}
-                    pending={install.isPending}
-                    templateName={tpl.name}
-                    viewOnly={viewOnly}
-                    onCancel={() => setPicked(null)}
-                    onCreate={(name) => createCopy(tpl, name)}
-                    onCreateAs={(slug) => install.mutate({ id: tpl.id, slug })}
-                  />
-                ) : (
-                  <div className='flex items-center justify-between gap-2 border-t border-gray-3 px-5 py-3'>
-                    <span className='truncate text-12 text-gray-10'>
-                      {tpl.by ? <ByLine name={tpl.by} /> : null}
-                    </span>
-                    {!tpl.comingSoon && (
-                      <Button
-                        data-view-only={viewOnly || undefined}
-                        disabled={viewOnly}
-                        label={t`Use this template`}
-                        size='sm'
-                        variant={tpl.installed ? 'outline' : undefined}
-                        onClick={() => pick(tpl)}
-                      />
+                    <p className='line-clamp-3 text-13 text-gray-11'>
+                      {tpl.description}
+                    </p>
+                    {(reads.length > 0 || (tpl.givesBack?.length ?? 0) > 0) && (
+                      <dl className='grid grid-cols-[auto_1fr] items-start gap-x-4 gap-y-2 text-12'>
+                        {reads.length > 0 && (
+                          <>
+                            <dt className='pt-0.5 font-medium text-gray-10'>{t`Reads`}</dt>
+                            <dd className='flex flex-wrap gap-1'>
+                              {reads.map((r) => (
+                                <Badge
+                                  className='h-5 px-1.5 text-11'
+                                  key={r}
+                                  label={r}
+                                />
+                              ))}
+                            </dd>
+                          </>
+                        )}
+                        {tpl.givesBack && tpl.givesBack.length > 0 && (
+                          <>
+                            <dt className='pt-0.5 font-medium text-gray-10'>{t`Returns`}</dt>
+                            <dd className='flex flex-wrap gap-1'>
+                              {tpl.givesBack.map((g) => (
+                                <Badge
+                                  className='h-5 px-1.5 text-11'
+                                  key={g}
+                                  label={g}
+                                />
+                              ))}
+                            </dd>
+                          </>
+                        )}
+                      </dl>
                     )}
                   </div>
-                )}
-              </article>
-            )
-          })}
+
+                  {open ? (
+                    <CopyPanel
+                      freeName={freeName}
+                      pending={install.isPending}
+                      templateName={tpl.name}
+                      viewOnly={viewOnly}
+                      onCancel={() => setPicked(null)}
+                      onCreate={(name) => createCopy(tpl, name)}
+                      onCreateAs={(slug) =>
+                        install.mutate({ id: tpl.id, slug })
+                      }
+                    />
+                  ) : (
+                    <div className='flex items-center justify-between gap-2 border-t border-gray-3 px-5 py-3'>
+                      <span className='truncate text-12 text-gray-10'>
+                        {tpl.by ? <ByLine name={tpl.by} /> : null}
+                      </span>
+                      {!tpl.comingSoon && (
+                        <Button
+                          data-view-only={viewOnly || undefined}
+                          disabled={viewOnly}
+                          label={t`Use this template`}
+                          size='sm'
+                          variant={tpl.installed ? 'outline' : undefined}
+                          onClick={() => pick(tpl)}
+                        />
+                      )}
+                    </div>
+                  )}
+                </article>
+              )
+            })}
         </div>
       )}
     </div>

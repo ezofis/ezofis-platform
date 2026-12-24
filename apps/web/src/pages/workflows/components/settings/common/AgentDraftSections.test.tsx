@@ -72,14 +72,10 @@ describe('AgentInstructionSection', () => {
     expect(screen.getByText('Note for this node')).toBeTruthy()
   })
 
-  it('keeps the text and offers Improve with AI when the service does not offer it', () => {
+  it('does not offer Improve with AI while nothing can rewrite the text', () => {
     renderWithProviders(<InstructionHarness />)
     open('Instruction')
-    const btn = screen.getByText('Improve with AI').closest('button')!
-    expect(btn.hasAttribute('disabled')).toBe(false)
-    fireEvent.click(btn)
-    expect(screen.queryByTestId('agent-improve-diff')).toBeNull()
-    expect(screen.getByTestId('text').textContent).toBe('Line one\nLine two')
+    expect(screen.queryByText('Improve with AI')).toBeNull()
   })
 
   it('shows a diff for the rewrite and applies it on accept', async () => {
