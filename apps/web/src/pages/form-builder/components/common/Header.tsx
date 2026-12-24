@@ -2,9 +2,11 @@ import { useNavigate, useParams } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
+import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
 import LeaveGuardDialog from '@/components/common/LeaveGuardDialog'
+import { useBuilderUiStore } from '@/pages/form-builder/store/builderUiStore'
 import {
   clearFormBaseline,
   getDefaultFormName,
@@ -154,6 +156,10 @@ const Header = () => {
 
       {/* Right: Controls */}
       <div className='flex items-center gap-2'>
+        <BuilderUiSwitch />
+
+        <div className='mx-1 h-6 w-px bg-gray-3' />
+
         <IconButton
           className='cursor-pointer'
           color='gray'
@@ -213,3 +219,25 @@ const Header = () => {
 }
 
 export default Header
+
+const BUILDER_UI_OPTIONS = [
+  { id: 'classic', name: 'Old UI' },
+  { id: 'new', name: 'New UI' },
+]
+
+/** Lets the team flip between the old and the new field settings UI to compare them. */
+function BuilderUiSwitch() {
+  const ui = useBuilderUiStore((state) => state.ui)
+  const setUi = useBuilderUiStore((state) => state.setUi)
+  return (
+    <InputSegmentedControl
+      className='w-44'
+      options={BUILDER_UI_OPTIONS}
+      variant='compact'
+      value={
+        BUILDER_UI_OPTIONS.find((o) => o.id === ui) ?? BUILDER_UI_OPTIONS[1]
+      }
+      onChange={(o) => setUi(o.id === 'classic' ? 'classic' : 'new')}
+    />
+  )
+}

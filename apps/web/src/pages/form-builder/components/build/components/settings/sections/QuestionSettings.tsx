@@ -34,6 +34,8 @@ import SettingSwitchRow from '@/components/base/inputs/SettingSwitchRow'
 import { classNames as baseInputClassNames } from '@/components/base/inputs/shared/constants'
 import SortableContainer from '@/components/base/sortable/SortableContainer'
 import SortableItem from '@/components/base/sortable/SortableItem'
+import Tab from '@/components/base/tabs/Tab'
+import Tabs from '@/components/base/tabs/Tabs'
 import {
   editingRightsPatch,
   getEditingRights,
@@ -55,6 +57,7 @@ import {
   getFieldOptions,
 } from '@/pages/requests/components/workflow-request/utils/fieldRendering'
 import cn from '@/utils/cn'
+import type { FieldSettingsTab } from '../../../../common/fieldSettingsTabs'
 import SettingsSection from '../../../../common/SettingsSection'
 import ChoiceCardSettings from './ChoiceCardSettings'
 import FormulaBuilder from './FormulaBuilder'
@@ -147,6 +150,8 @@ const TableColumnNameInput = ({
 
 interface QuestionSettingsProps {
   activeQuestion: Question
+  /** tabs: the new UI's tabbed panel. classic (default): the accordion panel. */
+  layout?: 'classic' | 'tabs'
 }
 
 // Display-only fields hold no value, so a master form column can never be one.
@@ -196,6 +201,7 @@ const getMasterFieldOptions = (details: any) => {
 
 const QuestionSettings = ({
   activeQuestion: rawQuestion,
+  layout = 'classic',
 }: QuestionSettingsProps) => {
   const activeQuestion = {
     ...rawQuestion,
@@ -448,6 +454,7 @@ const QuestionSettings = ({
   const [openLookup, setOpenLookup] = useState(false)
   const [openSearchField, setOpenSearchField] = useState(true)
   const [openSpecific, setOpenSpecific] = useState(false)
+  const [settingsTab, setSettingsTab] = useState<FieldSettingsTab>('setup')
 
   const [localLabel, setLocalLabel] = useState(activeQuestion.label || '')
   const [localDesc, setLocalDesc] = useState(
@@ -1220,6 +1227,49 @@ const QuestionSettings = ({
     })
   }
 
+  // Same condition as the Validation rules section below.
+  const showValidationSection =
+    !isDivider &&
+    (isShortText ||
+      isLongText ||
+      isNumber ||
+      isDate ||
+      isTime ||
+      isDateTime ||
+      isSelect ||
+      isCurrency ||
+      isCalculated ||
+      isCountryCode ||
+      isFileUpload ||
+      isPassword ||
+      isTable ||
+      isRating ||
+      isOpinionScale ||
+      isSignature ||
+      isMatrix ||
+      isYesNoToggle ||
+      isAddress ||
+      isFIB ||
+      isFullName ||
+      isTextBuilder)
+
+  const settingsTabs: Array<{ id: FieldSettingsTab; label: string }> = [
+    { id: 'setup', label: 'Setup' },
+    ...(showValidationSection
+      ? [{ id: 'validation' as const, label: 'Validation' }]
+      : []),
+    ...((!isDivider && (isSelect || hasLookupSettings)) || isSearchableSupported
+      ? [{ id: 'fill' as const, label: 'Fill data' }]
+      : []),
+    ...(!isDivider ? [{ id: 'rules' as const, label: 'Rules' }] : []),
+    { id: 'advanced', label: 'Advanced' },
+  ]
+  const shownTab = settingsTabs.some((x) => x.id === settingsTab)
+    ? settingsTab
+    : 'setup'
+  // The open tab in the new UI, or null in the classic panel.
+  const fieldTab: FieldSettingsTab | null = layout === 'tabs' ? shownTab : null
+
   const activeTableColumn = isTable
     ? tableColumns.find((c) => c.id === expandedColumnId)
     : undefined
@@ -1299,11 +1349,35 @@ const QuestionSettings = ({
   }
 
   return (
-    <div className='custom-scrollbar content-scrollbar animate-in fade-in flex-1 space-y-1 overflow-y-auto bg-surface p-4 duration-500'>
+    <div
+      key={fieldTab ?? undefined}
+      className={cn(
+        'custom-scrollbar content-scrollbar animate-in fade-in flex-1 space-y-1 overflow-y-auto bg-surface p-4 duration-500',
+        fieldTab !== null &&
+          'flex flex-col gap-3 space-y-0 bg-surface-muted p-0 pb-4',
+      )}
+    >
+      {fieldTab !== null && (
+        <div className='sticky top-0 z-10 shrink-0 border-b border-gray-3 bg-surface'>
+          <Tabs
+            color='primary'
+            listClassName='flex-nowrap gap-1 overflow-x-auto px-3 [scrollbar-width:none]'
+            tabClassName='h-10 !px-2.5 whitespace-nowrap data-[active]:!text-primary-9 data-[active]:font-semibold'
+            value={fieldTab}
+            onChange={(v) => v && setSettingsTab(v as FieldSettingsTab)}
+          >
+            {settingsTabs.map((x) => (
+              <Tab key={x.id} label={x.label} value={x.id} />
+            ))}
+          </Tabs>
+        </div>
+      )}
+
       {/* 1. GENERAL SETUP SECTION */}
       <SettingsSection
         icon='lucide:settings-2'
         isOpen={openSetup}
+        openTab={fieldTab}
         title='Field setup'
         variant='premium'
         onToggle={() => setOpenSetup(!openSetup)}
@@ -1598,6 +1672,7 @@ const QuestionSettings = ({
         isPassword) && (
         <SettingsSection
           isOpen={openSpecific}
+          openTab={fieldTab}
           title='Field options'
           variant='premium'
           icon={
@@ -5021,11 +5096,22 @@ const QuestionSettings = ({
           <SettingsSection
             icon='lucide:shield-check'
             isOpen={openValidation}
-            title='Validation rules'
+            openTab={fieldTab}
+            tab={['validation', 'rules']}
+            title={
+              fieldTab === 'rules'
+                ? 'Rules for other fields'
+                : 'Validation rules'
+            }
             variant='premium'
             onToggle={() => setOpenValidation(!openValidation)}
           >
-            <div className='animate-in fade-in slide-in-from-bottom-2 space-y-4 duration-300'>
+            <div
+              className={cn(
+                'animate-in fade-in slide-in-from-bottom-2 space-y-4 duration-300',
+                fieldTab === 'rules' && '[&>*:not([data-rules])]:hidden',
+              )}
+            >
               <div className='space-y-3 rounded-lg border border-accent-soft/10 bg-accent-soft/5 p-2'>
                 <SettingSwitchRow
                   help='Users must fill this in before they can submit.'
@@ -5817,7 +5903,14 @@ const QuestionSettings = ({
               )}
 
               {/* Conditional Rules (mandatorySettings & readonlySettings) */}
-              <div className='space-y-4 border-t border-gray-2 pt-4'>
+              <div
+                data-rules
+                className={cn(
+                  'space-y-4',
+                  fieldTab === null && 'border-t border-gray-2 pt-4',
+                  fieldTab === 'validation' && 'hidden',
+                )}
+              >
                 {/* Conditional Mandatory Rules */}
                 <div className='space-y-3 rounded-xl border border-gray-2 bg-surface p-3.5'>
                   <div className='flex items-center justify-between'>
@@ -6313,6 +6406,8 @@ const QuestionSettings = ({
         <SettingsSection
           icon='lucide:database'
           isOpen={openLookup}
+          openTab={fieldTab}
+          tab='fill'
           title='Outside data lookup (for admins)'
           variant='premium'
           onToggle={() => setOpenLookup(!openLookup)}
@@ -6588,6 +6683,8 @@ const QuestionSettings = ({
         <SettingsSection
           icon='lucide:search'
           isOpen={openSearchField}
+          openTab={fieldTab}
+          tab='fill'
           title='Search Field Settings'
           variant='premium'
           onToggle={() => setOpenSearchField(!openSearchField)}
@@ -6896,6 +6993,7 @@ const QuestionSettings = ({
         <SettingsSection
           icon='lucide:palette'
           isOpen={openAppearance}
+          openTab={fieldTab}
           title='Appearance'
           variant='premium'
           onToggle={() => setOpenAppearance(!openAppearance)}
@@ -7004,6 +7102,8 @@ const QuestionSettings = ({
       <SettingsSection
         icon='lucide:zap'
         isOpen={openAdvanced}
+        openTab={fieldTab}
+        tab='advanced'
         title='Advanced (for admins)'
         variant='premium'
         onToggle={() => setOpenAdvanced(!openAdvanced)}
@@ -7043,6 +7143,8 @@ const QuestionSettings = ({
         <SettingsSection
           icon='lucide:split'
           isOpen={openLogic}
+          openTab={fieldTab}
+          tab='rules'
           title='Show or hide this field or panels'
           variant='premium'
           onToggle={() => setOpenLogic(!openLogic)}

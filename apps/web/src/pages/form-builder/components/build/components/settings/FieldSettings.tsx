@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from 'react'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import { getFieldTypeName } from '@/helpers/fieldTypeNames'
+import { useBuilderUiStore } from '@/pages/form-builder/store/builderUiStore'
 import { useFormStore } from '@/pages/form-builder/store/formStore'
+import cn from '@/utils/cn'
 import GeneralSettings from './sections/GeneralSettings'
 import QuestionSettings from './sections/QuestionSettings'
 
@@ -44,6 +46,7 @@ const FieldSettings = () => {
   const updateQuestion = useFormStore((state) => state.updateQuestion)
   const selectionType = useFormStore((state) => state.selectionType)
   const setSidebarOpen = useFormStore((state) => state.setSidebarOpen)
+  const isNewUi = useBuilderUiStore((state) => state.ui === 'new')
 
   const activeQuestion = (panels ?? [])
     .flatMap((p) => p.fields ?? [])
@@ -78,7 +81,11 @@ const FieldSettings = () => {
         return <GeneralSettings />
       case 'question':
         return activeQuestion ? (
-          <QuestionSettings activeQuestion={activeQuestion} />
+          <QuestionSettings
+            activeQuestion={activeQuestion}
+            key={isNewUi ? 'new' : 'classic'}
+            layout={isNewUi ? 'tabs' : 'classic'}
+          />
         ) : null
       default:
         return null
@@ -106,7 +113,12 @@ const FieldSettings = () => {
   if (selectionType === 'question' && !activeQuestion) return null
 
   return (
-    <div className='animate-in slide-in-from-right flex h-full w-[400px] flex-col border-l border-gray-3 bg-surface font-inter shadow-xl transition-all duration-300'>
+    <div
+      className={cn(
+        'animate-in slide-in-from-right flex h-full flex-col border-l border-gray-3 bg-surface font-inter shadow-xl transition-all duration-300',
+        isNewUi ? 'w-[440px]' : 'w-[400px]',
+      )}
+    >
       <SettingsHeader
         activeQuestion={activeQuestion}
         handleLabelSave={handleLabelSave}
