@@ -694,7 +694,7 @@ LIMIT 1;
     return "low";
   }
 
-  private static string ResolvePaymentStatus(
+  internal static string ResolvePaymentStatus(
     string? instanceStatus,
     string? review,
     string? stageType,
@@ -703,6 +703,10 @@ LIMIT 1;
     var reviewNorm = review?.Trim() ?? string.Empty;
     var stageNorm = stageType?.Trim() ?? string.Empty;
     var statusNorm = instanceStatus?.Trim() ?? string.Empty;
+
+    // A rejected invoice ends on an END step too, but no money moves for it.
+    if (reviewNorm.Contains("reject", StringComparison.OrdinalIgnoreCase))
+      return "rejected";
 
     if (reviewNorm.Contains("paid", StringComparison.OrdinalIgnoreCase)
         || statusNorm.Equals("Completed", StringComparison.OrdinalIgnoreCase)
