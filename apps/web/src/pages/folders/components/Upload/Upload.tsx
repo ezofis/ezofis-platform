@@ -3693,14 +3693,14 @@ export default function Upload({
           onFinished: ({ error }) => {
             if (error) {
               showToast({
-                message: t`Couldn't export ${fileName}: ${error}. It is still in Drafts.`,
+                message: t`Couldn't save ${fileName}: ${error}. It is still in Drafts.`,
                 variant: 'error',
               })
               return
             }
             if (!options?.quiet) {
               showToast({
-                message: t`${fileName} exported successfully.`,
+                message: t`${fileName} saved successfully.`,
                 variant: 'success',
               })
             }
@@ -3709,7 +3709,7 @@ export default function Upload({
         })
         if (!queued) {
           showToast({
-            message: t`${fileName} is already exporting.`,
+            message: t`${fileName} is already saving.`,
             variant: 'info',
           })
           return null
@@ -3719,7 +3719,7 @@ export default function Upload({
         setAutoSaveStatus('saved')
         if (!options?.quiet) {
           showToast({
-            message: t`Exporting ${fileName} in the background.`,
+            message: t`Saving ${fileName} in the background.`,
             variant: 'info',
           })
         }
@@ -3782,10 +3782,10 @@ export default function Upload({
       const dateLabel = primary.value || primary.status
       const description =
         badStatuses.length === 1
-          ? t`This file has expired with date ${dateLabel}. Do you want to export?`
+          ? t`This file has expired with date ${dateLabel}. Do you want to save it?`
           : t`This file still has expired or invalid fields (${badStatuses
               .map((item) => `${item.fieldName}: ${item.status}`)
-              .join(', ')}). Do you want to export?`
+              .join(', ')}). Do you want to save it?`
 
       pendingExpiredExportRef.current = { id, options }
       setExpiredExportDescription(description)
@@ -4460,8 +4460,8 @@ export default function Upload({
         showToast({
           message:
             successCount === 1
-              ? t`Exporting 1 file in the background.`
-              : t`Exporting ${successCount} files in the background.`,
+              ? t`Saving 1 file in the background.`
+              : t`Saving ${successCount} files in the background.`,
           variant: 'info',
         })
       }
@@ -4509,7 +4509,7 @@ export default function Upload({
                 {
                   count: exportQueue.length,
                   id: 'export' as const,
-                  label: t`Ready to export`,
+                  label: t`Ready to save`,
                 },
                 {
                   count: uploadingQueue.length,
@@ -4652,7 +4652,7 @@ export default function Upload({
             <p className='px-3 py-6 text-center text-xs font-medium text-[var(--gray-10)]'>
               {queueListTab === 'uploading'
                 ? t`No files are processing, and none are missing required fields.`
-                : t`No files are ready to export yet. Files missing required fields are listed under In progress.`}
+                : t`No files are ready to save yet. Files missing required fields are listed under In progress.`}
             </p>
           ) : (
             visibleQueue.map((entry) => (
@@ -4996,7 +4996,7 @@ export default function Upload({
                     <div className='flex w-full items-center justify-between gap-3 text-xs text-gray-12'>
                       <span className='flex min-w-0 items-center gap-1.5'>
                         <span className='size-1.5 shrink-0 rounded-full bg-green-9' />
-                        {t`Ready to export`}
+                        {t`Ready to save`}
                       </span>
                       <span className='font-semibold'>
                         {isLoadingDraftCount ? '…' : draftCounts.waiting}
@@ -5190,13 +5190,13 @@ export default function Upload({
 
                           {isFieldsStep && isFieldsPhase ? (
                             <span className='mt-1 block text-[11px] font-medium text-[var(--gray-10)]'>
-                              {t`Review fields before export...`}
+                              {t`Review fields before saving...`}
                             </span>
                           ) : null}
 
                           {isDoneStep && isExporting ? (
                             <span className='mt-1 block text-[11px] font-medium text-[var(--gray-10)]'>
-                              {t`Exporting...`}
+                              {t`Saving...`}
                             </span>
                           ) : null}
                         </div>
@@ -5475,7 +5475,7 @@ export default function Upload({
                       ) : (
                         <ArrowUpFromLine size={14} />
                       )}
-                      {isExporting ? t`Exporting...` : t`Export`}
+                      {isExporting ? t`Saving...` : t`Save`}
                     </Button>
                   </div>
                 </div>
@@ -5720,11 +5720,11 @@ export default function Upload({
       />
       <ConfirmDialog
         cancelLabel={t`Cancel`}
-        confirmLabel={t`Export`}
+        confirmLabel={t`Save`}
         description={expiredExportDescription}
         isConfirming={isExporting}
         opened={expiredExportConfirmOpen}
-        title={t`Export file`}
+        title={t`Save file`}
         variant='danger'
         onCancel={() => {
           if (isExporting) return
@@ -5759,15 +5759,15 @@ export default function Upload({
       />
       <ConfirmDialog
         cancelLabel={t`Cancel`}
-        confirmLabel={t`Export`}
+        confirmLabel={t`Save`}
         isConfirming={isBulkExporting}
         opened={bulkExportConfirmOpen}
-        title={t`Export staged files`}
+        title={t`Save staged files`}
         variant='default'
         description={
           selectedVisibleCount === 1
-            ? t`Are you sure you want to export 1 selected staged file?`
-            : t`Are you sure you want to export ${selectedVisibleCount} selected staged files?`
+            ? t`Are you sure you want to save 1 selected staged file?`
+            : t`Are you sure you want to save ${selectedVisibleCount} selected staged files?`
         }
         onCancel={() => {
           if (!isBulkExporting) setBulkExportConfirmOpen(false)

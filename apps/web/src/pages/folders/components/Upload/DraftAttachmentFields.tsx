@@ -661,7 +661,7 @@ export default function DraftAttachmentFields({
             color='primary'
             disabled={exportDisabled || exportLoading || isAnalyzing}
             icon='lucide:arrow-up-from-line'
-            label={t`Export`}
+            label={t`Save`}
             loading={exportLoading}
             size='xs'
             onClick={onExport}

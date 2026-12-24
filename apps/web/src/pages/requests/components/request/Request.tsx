@@ -1,4 +1,4 @@
-import { useLingui } from '@lingui/react/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import formApi from '@/api/form/form'
@@ -67,6 +67,11 @@ import {
 } from '../../utils/dynamicTable.utils'
 import { isRaisedByEmail } from '../../utils/emailRequest'
 import { setFieldForAttachment } from '../../utils/fieldAttachmentMap'
+import {
+  getAgentReason,
+  isForwardAction,
+  isMismatchDecision,
+} from '../../utils/mismatch'
 import {
   finalizeApAgentJobIfSucceeded,
   markApAgentJobHandled,
@@ -3022,6 +3027,11 @@ const Request = ({
     needs: ActionPromptNeeds
   } | null>(null)
 
+  const isMismatch = isMismatchDecision(
+    currentAgentData?.decision || selectedItem?.decision,
+  )
+  const mismatchReason = isMismatch ? getAgentReason(currentAgentData) : ''
+
   const handleMoveNext = async (
     action: string,
     prompted?: ActionPromptResult,
@@ -3038,6 +3048,8 @@ const Request = ({
         (r: any) => (r.proceedAction || r.action || 'Submit') === action,
       )
       const needs = getActionPromptNeeds(rule)
+      // A mismatched invoice is never passed on without a second look.
+      if (isMismatch && isForwardAction(action)) needs.confirm = true
       if (hasActionPrompts(needs)) {
         setPendingPrompt({ action, needs })
         setActiveAction(null)
@@ -4031,6 +4043,19 @@ const Request = ({
           onPrev={onPrev}
           onShare={handleShare}
         />
+        {mismatchReason && (
+          <div
+            className='border-b border-red-6 bg-red-2 px-4 py-2 text-13 text-red-11'
+            role='status'
+          >
+            <p className='line-clamp-2' title={mismatchReason}>
+              <span className='font-semibold'>
+                <Trans>Why it did not match:</Trans>
+              </span>{' '}
+              {mismatchReason}
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Tab Content */}
@@ -4144,6 +4169,11 @@ const Request = ({
           action={pendingPrompt.action}
           needs={pendingPrompt.needs}
           opened={!!pendingPrompt}
+          warning={
+            isMismatch && isForwardAction(pendingPrompt.action)
+              ? t`This invoice does not match its purchase order.`
+              : undefined
+          }
           onCancel={() => setPendingPrompt(null)}
           onComplete={(result) => {
             const { action } = pendingPrompt

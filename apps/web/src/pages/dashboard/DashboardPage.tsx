@@ -1,14 +1,11 @@
 import { useLingui } from '@lingui/react/macro'
-import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import React, { useEffect, useState } from 'react'
 import type { Option } from '@/types/option'
-import { getAuditStatus } from '@/api/v6/auditLogs'
 import dashboardApiV6 from '@/api/v6/dashboard'
 import { getRepositorys } from '@/api/v6/folder/folder'
 import workflowsApiV6 from '@/api/v6/workflows'
-import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import EmptyState from '@/components/base/EmptyState'
 import InputSelect from '@/components/base/inputs/InputSelect'
@@ -69,16 +66,6 @@ const DashboardPage = () => {
     userRole.toLowerCase() === 'adminuser' ||
     userRole.toLowerCase() === 'admin user' ||
     userRole.toLowerCase().includes('admin')
-
-  // Dashboard › Monitoring: admins, once Audit & Logs (the customer's log database) is on.
-  const auditStatus = useQuery({
-    enabled: isAdminUser,
-    queryFn: getAuditStatus,
-    queryKey: ['audit-logs', 'status'],
-    retry: false,
-    staleTime: 60_000,
-  })
-  const showMonitoring = isAdminUser && Boolean(auditStatus.data?.enabled)
 
   const isActivatingAutomation = setupStore(
     (state) => state.isActivatingAutomation,
@@ -346,16 +333,6 @@ const DashboardPage = () => {
                   </p>
                 </div>
                 <div className='flex items-center gap-3'>
-                  {showMonitoring ? (
-                    <Button
-                      color='gray'
-                      icon='lucide:activity'
-                      label={t`Live Monitoring`}
-                      size='md'
-                      variant='outline'
-                      onClick={() => void navigate({ to: '/monitoring' })}
-                    />
-                  ) : null}
                   <div className='w-[220px] sm:w-[280px]'>
                     <InputSelect
                       disabled={isLoadingRepos}

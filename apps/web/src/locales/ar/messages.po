@@ -610,7 +610,7 @@ msgstr ""
 msgid "{columnCount, plural, other {# columns} one {# column}} · {rowCount, plural, other {# rows} one {# row}}"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:703
+#: src/pages/settings/components/tables/TableWizard.tsx:705
 msgid "{columnCount} columns"
 msgstr ""
 
@@ -739,7 +739,11 @@ msgid "{driftCount} mapped field(s) are no longer on the form. Fix or remove tho
 msgstr ""
 
 #: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1030
-msgid "{earlierCount} not exported"
+#~ msgid "{earlierCount} not exported"
+#~ msgstr ""
+
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1030
+msgid "{earlierCount} not saved"
 msgstr ""
 
 #: src/pages/workflows/components/settings/document-designer/DocumentTemplateDesigner.tsx:1115
@@ -803,11 +807,19 @@ msgid "{fileCount} files, {draftCount} drafts"
 msgstr ""
 
 #: src/pages/folders/components/Upload/Upload.tsx:3703
-msgid "{fileName} exported successfully."
-msgstr ""
+#~ msgid "{fileName} exported successfully."
+#~ msgstr ""
 
 #: src/pages/folders/components/Upload/Upload.tsx:3712
-msgid "{fileName} is already exporting."
+#~ msgid "{fileName} is already exporting."
+#~ msgstr ""
+
+#: src/pages/folders/components/Upload/Upload.tsx:3712
+msgid "{fileName} is already saving."
+msgstr ""
+
+#: src/pages/folders/components/Upload/Upload.tsx:3703
+msgid "{fileName} saved successfully."
 msgstr ""
 
 #: src/pages/folders/components/Upload/Upload.tsx:2564
@@ -1310,7 +1322,7 @@ msgstr ""
 msgid "{rows} rows"
 msgstr ""
 
-#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:121
+#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:127
 msgid "{ruleCount} sets"
 msgstr ""
 
@@ -1724,7 +1736,7 @@ msgstr ""
 msgid "+ New category “{typed}”"
 msgstr ""
 
-#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:154
+#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:160
 msgid "+ New rule set"
 msgstr ""
 
@@ -1791,8 +1803,8 @@ msgstr "0 حقول"
 msgid "0 skipped"
 msgstr "0 تم تخطيه"
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:579
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:598
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:583
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:602
 msgid "0 to 1"
 msgstr ""
 
@@ -1808,6 +1820,7 @@ msgstr ""
 msgid "1 = same as the source"
 msgstr ""
 
+#: src/pages/settings/components/tables/TableWizard.tsx:704
 #: src/pages/workflows/components/settings/common/useDataTableSummary.ts:27
 msgid "1 column"
 msgstr ""
@@ -2218,7 +2231,7 @@ msgstr ""
 msgid "A new table arrives empty. Add or import its rows in App under Settings > Tables."
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:292
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:296
 msgid "A newer version (v{latest}) is published."
 msgstr ""
 
@@ -2400,6 +2413,10 @@ msgstr ""
 msgid "A web address"
 msgstr ""
 
+#: src/pages/agents/detail/AgentDetailPage.tsx:346
+msgid "A workflow's own copy of a shared agent. It is not in the Agents list; changes here apply only to that workflow."
+msgstr ""
+
 #: src/pages/agents/evaluation/EvaluationTab.tsx:269
 msgid "about {estimateTokens} tokens (administrators only)"
 msgstr ""
@@ -2525,7 +2542,7 @@ msgstr "بيانات اعتماد الحساب والهوية"
 msgid "Accounts Payable"
 msgstr "الحسابات الدائنة"
 
-#: src/pages/dashboard/DashboardPage.tsx:287
+#: src/pages/dashboard/DashboardPage.tsx:274
 msgid "Accounts Payable Automation"
 msgstr "أتمتة الحسابات الدائنة"
 
@@ -2537,8 +2554,8 @@ msgstr "مجلد الحسابات الدائنة"
 msgid "Accounts Payable isn't set up in this App yet."
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:359
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:362
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:363
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:366
 msgid "Accounts Payable screens"
 msgstr ""
 
@@ -2595,7 +2612,7 @@ msgstr ""
 #: src/pages/dashboard/workflows/shared/components/Header.tsx:2236
 #: src/pages/forms/FormEntriesPage.tsx:2631
 #: src/pages/forms/FormsPage.tsx:338
-#: src/pages/reports/components/ReportsListView.tsx:275
+#: src/pages/reports/components/ReportsListView.tsx:291
 #: src/pages/reports/components/UserActivityModal.tsx:198
 #: src/pages/requests/components/columns/useDynamicColumns.tsx:2374
 #: src/pages/requests/components/request/components/generic-overview/AgentFlatTable.tsx:401
@@ -2617,7 +2634,7 @@ msgstr "الإجراءات"
 msgid "Actions the agent can take, like looking up live data."
 msgstr ""
 
-#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/StepFour.tsx:962
+#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/StepFour.tsx:965
 msgid "Activate Agent"
 msgstr ""
 
@@ -2706,7 +2723,7 @@ msgstr "الفعلي مقابل المتوقع"
 #: src/pages/requests/components/workflow-request/components/FieldRenderer.tsx:348
 #: src/pages/requests/components/workflow-request/components/FieldRenderer.tsx:578
 #: src/pages/settings/components/Folders/PiiUnredactedAccessSection.tsx:299
-#: src/pages/settings/components/tables/TableWizard.tsx:967
+#: src/pages/settings/components/tables/TableWizard.tsx:969
 #: src/pages/staff/license/CustomerDetail.tsx:236
 #: src/pages/workflows/components/panel-shell/NodePanelShell.tsx:68
 msgid "Add"
@@ -2821,11 +2838,11 @@ msgstr ""
 msgid "Add a status column"
 msgstr ""
 
-#: src/pages/workflows/components/AddNodeMenu.tsx:683
+#: src/pages/workflows/components/AddNodeMenu.tsx:688
 msgid "Add a step"
 msgstr ""
 
-#: src/pages/workflows/components/AddNodeMenu.tsx:683
+#: src/pages/workflows/components/AddNodeMenu.tsx:688
 msgid "Add a step after {afterName}"
 msgstr ""
 
@@ -2946,8 +2963,8 @@ msgstr ""
 #: src/pages/requests/components/workflow-request/components/TableFieldRenderer.tsx:4387
 #: src/pages/settings/components/tables/TableChatGrid.tsx:163
 #: src/pages/settings/components/tables/TableInnerColumns.tsx:93
-#: src/pages/settings/components/tables/TableWizard.tsx:731
-#: src/pages/settings/components/tables/TableWizard.tsx:952
+#: src/pages/settings/components/tables/TableWizard.tsx:733
+#: src/pages/settings/components/tables/TableWizard.tsx:954
 #: src/pages/workflows/components/settings/common/AgentDataGrid.tsx:185
 #: src/pages/workflows/components/settings/common/AgentDataGrid.tsx:268
 #: src/pages/workflows/components/settings/common/NewAgentTable.tsx:406
@@ -3330,7 +3347,7 @@ msgstr ""
 msgid "Add the server to {appName}, then test the connection."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:713
+#: src/pages/settings/components/tables/TableWizard.tsx:715
 msgid "Add the table's columns. Drag to reorder."
 msgstr ""
 
@@ -3409,7 +3426,7 @@ msgstr ""
 msgid "Add User"
 msgstr "إضافة مستخدم"
 
-#: src/pages/settings/components/tables/TableWizard.tsx:1060
+#: src/pages/settings/components/tables/TableWizard.tsx:1062
 msgid "Add user or group"
 msgstr ""
 
@@ -3604,7 +3621,7 @@ msgstr ""
 msgid "After · {newerLabel}"
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:671
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:685
 msgid "after {previousStep}"
 msgstr ""
 
@@ -3659,8 +3676,8 @@ msgstr ""
 #: src/pages/settings/components/credits/Credits.tsx:480
 #: src/pages/settings/components/credits/Credits.tsx:936
 #: src/pages/staff/agent-releases/AgentReleasesSection.tsx:370
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:197
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:654
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:201
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:668
 #: src/pages/workflows/components/settings/APAgentPanel.tsx:88
 #: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:220
 #: src/pages/workflows/components/settings/SectionTabsPanel.tsx:114
@@ -3770,7 +3787,7 @@ msgstr ""
 msgid "Agent to copy from"
 msgstr "الوكيل المنسوخ منه"
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:729
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:743
 msgid "Agent version"
 msgstr ""
 
@@ -3784,7 +3801,7 @@ msgid "agents"
 msgstr "وكلاء"
 
 #: src/layouts/app/components/sidebar/Sidebar.tsx:46
-#: src/pages/agents/detail/AgentDetailPage.tsx:83
+#: src/pages/agents/detail/AgentDetailPage.tsx:96
 #: src/pages/agents/list/AgentsListPage.tsx:49
 #: src/pages/agents/list/AgentsListPage.tsx:301
 #: src/pages/agents/list/AgentsListPage.tsx:555
@@ -3794,7 +3811,7 @@ msgstr "وكلاء"
 msgid "Agents"
 msgstr ""
 
-#: src/pages/agents/detail/AgentDetailPage.tsx:236
+#: src/pages/agents/detail/AgentDetailPage.tsx:249
 #: src/pages/agents/list/AgentsListPage.tsx:348
 #: src/pages/agents/new/NewAgentPage.tsx:122
 msgid "Agents are not enabled for your account"
@@ -3828,7 +3845,7 @@ msgstr ""
 #: src/pages/settings/components/audit-logs/AuditEventDialog.tsx:173
 #: src/pages/settings/components/audit-logs/AuditLogs.tsx:575
 #: src/pages/workflows/components/nodes/useStepKindLabels.ts:8
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:669
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:683
 msgid "AI agent"
 msgstr ""
 
@@ -3939,15 +3956,15 @@ msgid "AI generated"
 msgstr "تم إنشاؤه بالذكاء الاصطناعي"
 
 #: src/pages/requests/components/columns/useDynamicColumns.tsx:2056
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5927
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5956
 msgid "AI Insight"
 msgstr "انسايت الذكاء الاصطناعي"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6513
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6546
 msgid "AI Insight & Back Order Analysis"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5275
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5304
 msgid "AI Insight & Verification Summary"
 msgstr ""
 
@@ -4304,7 +4321,7 @@ msgstr ""
 msgid "All options must be checked to fulfill requirements."
 msgstr "يجب التحقق من جميع الخيارات للوفاء بالمتطلبات."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6474
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6507
 msgid "All purchase order quantities match this invoice. No outstanding back orders detected."
 msgstr ""
 
@@ -4498,7 +4515,7 @@ msgstr ""
 msgid "Always print this text, never replace it with request data"
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:248
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:252
 msgid "Always the latest"
 msgstr ""
 
@@ -4816,7 +4833,7 @@ msgstr "قرار وكيل الحسابات الدائنة"
 msgid "AP Command Center"
 msgstr "مركز قيادة الحسابات الدائنة"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5170
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5199
 msgid "AP Invoice agent"
 msgstr ""
 
@@ -4939,7 +4956,7 @@ msgid "Applies when"
 msgstr ""
 
 #: src/pages/portal/components/PortalMobileHome.tsx:709
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:2025
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:2027
 #: src/pages/workflows/components/ask-ai/AskAiBar.tsx:696
 #: src/pages/workflows/components/ask-ai/StepAiBox.tsx:303
 msgid "Apply"
@@ -5111,7 +5128,7 @@ msgstr ""
 msgid "Archive matched documents. They stay where they are but no longer show in the folder or in search, and can be brought back from the archive."
 msgstr ""
 
-#: src/pages/agents/detail/AgentDetailPage.tsx:209
+#: src/pages/agents/detail/AgentDetailPage.tsx:222
 #: src/pages/agents/list/AgentsListPage.tsx:84
 #: src/pages/folders/components/FileCategorySegmentedControl.tsx:98
 #: src/pages/settings/components/Folders/retention/RetentionDocumentPreview.tsx:92
@@ -5133,8 +5150,8 @@ msgid "are not filled"
 msgstr ""
 
 #: src/pages/requests/components/request/components/ActionPrompts.tsx:177
-msgid "Are you sure you want to {action} this request?"
-msgstr ""
+#~ msgid "Are you sure you want to {action} this request?"
+#~ msgstr ""
 
 #. placeholder {0}: `${deletingUser.firstName} ${deletingUser.lastName}`.trim() || deletingUser.email
 #. placeholder {0}: deletingGroup.name
@@ -5151,7 +5168,7 @@ msgstr "هل أنت متأكد أنك تريد حذف \"{0}\"؟ لا يمكن ا
 msgid "Are you sure you want to delete \"{deletingFormName}\"? This action is permanent and cannot be undone."
 msgstr ""
 
-#: src/pages/reports/components/ReportsListView.tsx:450
+#: src/pages/reports/components/ReportsListView.tsx:467
 msgid "Are you sure you want to delete \"{deletingReportName}\"? This action is permanent and cannot be undone."
 msgstr ""
 
@@ -5197,12 +5214,12 @@ msgid "Are you sure you want to exit signing mode? Any unsaved signature placeme
 msgstr ""
 
 #: src/pages/folders/components/Upload/Upload.tsx:5770
-msgid "Are you sure you want to export {selectedVisibleCount} selected staged files?"
-msgstr ""
+#~ msgid "Are you sure you want to export {selectedVisibleCount} selected staged files?"
+#~ msgstr ""
 
 #: src/pages/folders/components/Upload/Upload.tsx:5769
-msgid "Are you sure you want to export 1 selected staged file?"
-msgstr ""
+#~ msgid "Are you sure you want to export 1 selected staged file?"
+#~ msgstr ""
 
 #: src/pages/forms/FormEntriesPage.tsx:3738
 msgid "Are you sure you want to move this entry to Trash? You can restore it from the Trash tab."
@@ -5210,6 +5227,14 @@ msgstr ""
 
 #: src/pages/forms/FormEntriesPage.tsx:3760
 msgid "Are you sure you want to permanently delete this entry? This action is permanent and cannot be undone."
+msgstr ""
+
+#: src/pages/folders/components/Upload/Upload.tsx:5770
+msgid "Are you sure you want to save {selectedVisibleCount} selected staged files?"
+msgstr ""
+
+#: src/pages/folders/components/Upload/Upload.tsx:5769
+msgid "Are you sure you want to save 1 selected staged file?"
 msgstr ""
 
 #: src/pages/settings/components/plan-billing/PaidBillingDetails.tsx:282
@@ -5290,7 +5315,7 @@ msgstr ""
 msgid "Ask why they are restarting it"
 msgstr ""
 
-#: src/pages/agents/detail/AgentDetailPage.tsx:234
+#: src/pages/agents/detail/AgentDetailPage.tsx:247
 #: src/pages/agents/list/AgentsListPage.tsx:346
 #: src/pages/agents/new/NewAgentPage.tsx:120
 msgid "Ask your account administrator or EZOFIS support to turn it on."
@@ -5385,7 +5410,7 @@ msgstr ""
 msgid "Assistant"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6307
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6336
 msgid "Associated Entity"
 msgstr ""
 
@@ -5481,7 +5506,7 @@ msgid "Attached files are deleted when the session ends, unless you save the cas
 msgstr ""
 
 #: src/pages/portal/components/PortalDetail.tsx:371
-#: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:2293
+#: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:2259
 #: src/pages/workflows/components/settings/EmailTicketSettings.tsx:119
 msgid "Attachment"
 msgstr "مرفق"
@@ -5509,7 +5534,7 @@ msgstr ""
 #: src/pages/requests/components/request/components/Header.tsx:1274
 #: src/pages/requests/components/request/components/newrequest/Header.tsx:74
 #: src/pages/requests/components/request/components/sections/attachment/Attachments.tsx:751
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5194
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5223
 #: src/pages/requests/components/workflow-request/components/AttachmentsPanel.tsx:80
 #: src/pages/requests/components/workflow-request/components/AttachmentsPanel.tsx:184
 #: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:665
@@ -5581,7 +5606,7 @@ msgstr ""
 msgid "Authority"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5458
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5487
 msgid "Authorized Amount"
 msgstr "المبلغ المصرح به"
 
@@ -5618,7 +5643,7 @@ msgstr ""
 msgid "Auto-match with AI"
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:580
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:584
 msgid "Auto-proceed at or above"
 msgstr ""
 
@@ -5716,7 +5741,7 @@ msgstr "في انتظار التحقق"
 #: src/pages/agents/guide/AgentGuide.tsx:117
 #: src/pages/agents/new/NewAgentPage.tsx:77
 #: src/pages/agents/new/NewAgentPage.tsx:81
-#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/StepFour.tsx:956
+#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/StepFour.tsx:959
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-three/StepThree.tsx:34
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-two/StepTwo.tsx:223
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/StepZero.tsx:96
@@ -5731,10 +5756,10 @@ msgstr "في انتظار التحقق"
 #: src/pages/folders/components/ExplorerLocationBar.tsx:35
 #: src/pages/folders/components/IntelligentUpload/IntelligentUploadView.tsx:786
 #: src/pages/folders/components/ShareView.tsx:258
-#: src/pages/folders/components/StartWorkflowView.tsx:270
-#: src/pages/folders/components/StartWorkflowView.tsx:330
-#: src/pages/folders/components/StartWorkflowView.tsx:412
-#: src/pages/folders/components/StartWorkflowView.tsx:586
+#: src/pages/folders/components/StartWorkflowView.tsx:272
+#: src/pages/folders/components/StartWorkflowView.tsx:332
+#: src/pages/folders/components/StartWorkflowView.tsx:414
+#: src/pages/folders/components/StartWorkflowView.tsx:588
 #: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:852
 #: src/pages/folders/components/Upload/Upload.tsx:4704
 #: src/pages/folders/components/Upload/Upload.tsx:5071
@@ -5749,7 +5774,7 @@ msgstr "في انتظار التحقق"
 #: src/pages/requests/components/request/components/newrequest/Header.tsx:90
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoMasterInTable.tsx:85
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoSetupFlowPage.tsx:1401
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:1322
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:1324
 #: src/pages/requests/components/workflow-request/components/MultiFormStartPanel.tsx:372
 #: src/pages/requests/components/workflow-request/WorkflowFormRenderer.tsx:1279
 #: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1143
@@ -5775,7 +5800,7 @@ msgstr "في انتظار التحقق"
 msgid "Back"
 msgstr "رجوع"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5054
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5083
 msgid "Back Order"
 msgstr "طلب متأخر"
 
@@ -5783,7 +5808,7 @@ msgstr "طلب متأخر"
 msgid "Back Order Detected"
 msgstr "تم اكتشاف الطلب الخلفي"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6376
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6405
 msgid "Back Order Reconciliation"
 msgstr ""
 
@@ -5801,9 +5826,9 @@ msgid "Back to accounts"
 msgstr ""
 
 #: src/pages/agents/AgentsStubPage.tsx:16
-#: src/pages/agents/detail/AgentDetailPage.tsx:217
-#: src/pages/agents/detail/AgentDetailPage.tsx:310
-#: src/pages/agents/detail/AgentDetailPage.tsx:315
+#: src/pages/agents/detail/AgentDetailPage.tsx:230
+#: src/pages/agents/detail/AgentDetailPage.tsx:323
+#: src/pages/agents/detail/AgentDetailPage.tsx:328
 #: src/pages/agents/new/NewAgentPage.tsx:77
 #: src/pages/agents/new/NewAgentPage.tsx:81
 #: src/pages/agents/new/NewAgentPage.tsx:131
@@ -5835,8 +5860,8 @@ msgstr "العودة إلى المصمم"
 msgid "Back to document"
 msgstr ""
 
-#: src/pages/folders/components/StartWorkflowView.tsx:302
-#: src/pages/folders/components/StartWorkflowView.tsx:362
+#: src/pages/folders/components/StartWorkflowView.tsx:304
+#: src/pages/folders/components/StartWorkflowView.tsx:364
 msgid "Back to Document"
 msgstr ""
 
@@ -5951,7 +5976,7 @@ msgstr ""
 msgid "Backup user per workflow"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6668
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6701
 msgid "Balance Qty"
 msgstr ""
 
@@ -5991,7 +6016,7 @@ msgstr ""
 msgid "Basic"
 msgstr "أساسي"
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:897
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:928
 msgid "Basic Setup"
 msgstr ""
 
@@ -6679,7 +6704,7 @@ msgstr ""
 #: src/pages/oauth/ConsentPage.tsx:207
 #: src/pages/portal/components/PortalWizard.tsx:1738
 #: src/pages/reports/components/ReportHighlightsPanel.tsx:170
-#: src/pages/reports/components/ReportsListView.tsx:448
+#: src/pages/reports/components/ReportsListView.tsx:465
 #: src/pages/requests/components/request/components/ActionPrompts.tsx:185
 #: src/pages/requests/components/request/components/agent-result/AgentRerunDialog.tsx:182
 #: src/pages/requests/components/request/components/generic-overview/AttachmentSignAction.tsx:233
@@ -6694,7 +6719,7 @@ msgstr ""
 #: src/pages/requests/components/workflow-request/components/FieldRenderer.tsx:587
 #: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1182
 #: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1491
-#: src/pages/requests/RequestsPage.tsx:2073
+#: src/pages/requests/RequestsPage.tsx:2053
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:798
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:848
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:958
@@ -6732,7 +6757,7 @@ msgstr ""
 #: src/pages/workflows/components/settings/common/AgentFormulaToolDialog.tsx:311
 #: src/pages/workflows/components/settings/common/AgentHttpToolDialog.tsx:481
 #: src/pages/workflows/components/settings/common/AgentInstructionSection.tsx:183
-#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:188
+#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:194
 #: src/pages/workflows/components/settings/common/AgentRulesEditor.tsx:320
 #: src/pages/workflows/components/settings/common/AgentScopeSection.tsx:238
 #: src/pages/workflows/components/settings/common/AgentTableEditor.tsx:434
@@ -6770,7 +6795,7 @@ msgstr ""
 msgid "Cancel reconnect"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:2264
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:2266
 msgid "Cancel Remaining"
 msgstr "إلغاء المتبقية"
 
@@ -6849,7 +6874,7 @@ msgstr ""
 
 #: src/pages/reports/components/UserActivityModal.tsx:212
 #: src/pages/reports/components/UserActivityModal.tsx:225
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5542
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5571
 #: src/pages/settings/components/audit-logs/AuditEventDialog.tsx:368
 #: src/pages/settings/components/audit-logs/AuditLogs.tsx:299
 #: src/pages/settings/components/audit-logs/AuditLogs.tsx:405
@@ -7065,7 +7090,7 @@ msgstr ""
 msgid "Changes made before the history was added are not shown."
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:788
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:802
 msgid "Changes on this tab change the agent itself, not only this step. Save them with the bar below."
 msgstr ""
 
@@ -7098,7 +7123,7 @@ msgstr ""
 msgid "Charts"
 msgstr "المخططات البيانية"
 
-#: src/pages/agents/detail/AgentDetailPage.tsx:334
+#: src/pages/agents/detail/AgentDetailPage.tsx:355
 #: src/pages/agents/detail/overview/AgentType.tsx:20
 #: src/pages/form-builder/components/build/components/settings/sections/ChatAgentPicker.tsx:26
 msgid "Chat agent"
@@ -7118,7 +7143,7 @@ msgstr ""
 msgid "Check"
 msgstr ""
 
-#: src/pages/folders/components/StartWorkflowView.tsx:310
+#: src/pages/folders/components/StartWorkflowView.tsx:312
 msgid "Check Again"
 msgstr ""
 
@@ -7548,7 +7573,7 @@ msgstr "اختر سير عمل لعرض التقديمات الخاصة به."
 msgid "Choose an agent to see its outcomes."
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:103
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:107
 msgid "Choose an agent under Basic Setup first."
 msgstr ""
 
@@ -8153,7 +8178,7 @@ msgstr ""
 msgid "Click to view table data ({rowCount} {0})"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6323
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6352
 #: src/pages/settings/components/mcp/McpActivity.tsx:70
 #: src/pages/settings/components/mcp/McpOrgKeys.tsx:102
 #: src/pages/staff/agent-releases/AgentReleasesSection.tsx:369
@@ -8219,7 +8244,7 @@ msgstr ""
 #: src/pages/reports/components/OverviewTab.tsx:1140
 #: src/pages/reports/components/UserActivityModal.tsx:285
 #: src/pages/requests/components/request/components/agent-result/AgentRunDetailsDialog.tsx:80
-#: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:2325
+#: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:2291
 #: src/pages/requests/components/request/components/Header.tsx:1090
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoMasterInTable.tsx:108
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoSetupFlowPage.tsx:847
@@ -8237,8 +8262,8 @@ msgstr ""
 #: src/pages/settings/components/Folders/StorageSwitchDialog.tsx:150
 #: src/pages/settings/components/tables/TableEntriesGrid.tsx:1002
 #: src/pages/settings/components/tables/TableHistory.tsx:112
-#: src/pages/workflows/components/AddNodeMenu.tsx:698
-#: src/pages/workflows/components/AddNodeMenu.tsx:700
+#: src/pages/workflows/components/AddNodeMenu.tsx:703
+#: src/pages/workflows/components/AddNodeMenu.tsx:705
 #: src/pages/workflows/components/ask-ai/AskAiBar.tsx:390
 #: src/pages/workflows/components/build-with-code/BuildWithCodePanel.tsx:191
 #: src/pages/workflows/components/settings/common/AgentDataHistory.tsx:127
@@ -8273,7 +8298,7 @@ msgstr ""
 msgid "Close guide"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6489
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6522
 msgid "Close out remaining purchase order quantities and request a credit memo or amended PO."
 msgstr ""
 
@@ -8292,7 +8317,7 @@ msgstr ""
 msgid "Close settings"
 msgstr ""
 
-#: src/pages/requests/RequestsPage.tsx:2233
+#: src/pages/requests/RequestsPage.tsx:2213
 msgid "Close Tab"
 msgstr ""
 
@@ -8425,7 +8450,7 @@ msgstr "ربط الأعمدة"
 #: src/pages/settings/components/tables/TableEntriesGrid.tsx:671
 #: src/pages/settings/components/tables/TableEntriesGrid.tsx:727
 #: src/pages/settings/components/tables/TableInnerColumns.tsx:121
-#: src/pages/settings/components/tables/TableWizard.tsx:759
+#: src/pages/settings/components/tables/TableWizard.tsx:761
 msgid "Column name"
 msgstr ""
 
@@ -8542,7 +8567,7 @@ msgstr ""
 #: src/pages/requests/components/request/components/Header.tsx:1280
 #: src/pages/requests/components/request/components/newrequest/Header.tsx:80
 #: src/pages/requests/components/request/components/sections/comment/Comments.tsx:189
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5199
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5228
 #: src/pages/requests/components/workflow-request/components/CommentsPanel.tsx:76
 #: src/pages/requests/components/workflow-request/components/CommentsPanel.tsx:168
 #: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:671
@@ -8643,7 +8668,7 @@ msgstr "المكتمل"
 msgid "Completed at"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6224
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6253
 msgid "Completed Date"
 msgstr ""
 
@@ -8674,11 +8699,11 @@ msgstr ""
 msgid "Completely different documents: only {differentPercent}% of the content matches."
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6270
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6299
 msgid "Completion Insights"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5102
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5131
 msgid "Completion Status"
 msgstr ""
 
@@ -8686,7 +8711,7 @@ msgstr ""
 msgid "Compliance & Risk Assessment"
 msgstr "تقييم الامتثال والمخاطر"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6348
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6377
 msgid "Compliance Note"
 msgstr ""
 
@@ -8728,7 +8753,7 @@ msgstr "الشروط"
 msgid "Confidence"
 msgstr "الثقة"
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:537
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:541
 msgid "Confidence field"
 msgstr ""
 
@@ -8746,7 +8771,7 @@ msgid "Confidence Scoring"
 msgstr "درجات الثقة"
 
 #: src/pages/workflows/components/agent/SamplePreviews.tsx:128
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:819
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:833
 msgid "Confidence threshold"
 msgstr ""
 
@@ -8786,7 +8811,7 @@ msgstr "تكوين سياسات الوصول والامتيازات للمجلد
 msgid "Configure application navigation menus, route paths, and display order"
 msgstr "قم بتكوين قوائم التنقل في التطبيق ومسارات المسار وترتيب العرض"
 
-#: src/pages/folders/components/StartWorkflowView.tsx:497
+#: src/pages/folders/components/StartWorkflowView.tsx:499
 #: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:334
 msgid "Configure Approvers"
 msgstr "تكوين الموافقين"
@@ -8940,11 +8965,11 @@ msgstr ""
 msgid "Connect directly"
 msgstr ""
 
-#: src/pages/requests/RequestsPage.tsx:2083
+#: src/pages/requests/RequestsPage.tsx:2063
 msgid "Connect Email Watch"
 msgstr ""
 
-#: src/pages/dashboard/DashboardPage.tsx:293
+#: src/pages/dashboard/DashboardPage.tsx:280
 msgid "Connect email, ERP, and storage to start invoice processing."
 msgstr "اربط البريد الإلكتروني وERP والتخزين لبدء معالجة الفواتير."
 
@@ -9061,7 +9086,7 @@ msgstr "اربط حساب QuickBooks لمزامنة بيانات أوامر ال
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-three/components/OnPremSharePanel.tsx:355
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-three/components/StorageSystem.tsx:277
 #: src/pages/requests/components/Header.tsx:196
-#: src/pages/requests/RequestsPage.tsx:2212
+#: src/pages/requests/RequestsPage.tsx:2192
 #: src/pages/workflows/components/settings/manual-user/StartEmailCard.tsx:62
 msgid "Connected"
 msgstr ""
@@ -9092,11 +9117,11 @@ msgstr ""
 msgid "Connected mailboxes"
 msgstr ""
 
-#: src/pages/requests/RequestsPage.tsx:1916
+#: src/pages/requests/RequestsPage.tsx:1896
 msgid "Connected successfully"
 msgstr ""
 
-#: src/pages/requests/RequestsPage.tsx:2201
+#: src/pages/requests/RequestsPage.tsx:2181
 msgid "Connected Successfully!"
 msgstr ""
 
@@ -9160,7 +9185,7 @@ msgid "Connecting your mailbox…"
 msgstr ""
 
 #: src/pages/requests/components/Header.tsx:199
-#: src/pages/requests/RequestsPage.tsx:2063
+#: src/pages/requests/RequestsPage.tsx:2043
 msgid "Connecting..."
 msgstr ""
 
@@ -9197,7 +9222,7 @@ msgstr "نجح الاتصال! تم التحقق من وجهة RFC لـ SAP ERP 
 msgid "Connector"
 msgstr "الموصل"
 
-#: src/pages/requests/RequestsPage.tsx:2217
+#: src/pages/requests/RequestsPage.tsx:2197
 msgid "Connector ID:"
 msgstr ""
 
@@ -9214,11 +9239,11 @@ msgstr ""
 msgid "Contact"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:2256
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:2258
 msgid "Contact Vendor"
 msgstr "اتصل بالمورد"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6486
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6519
 msgid "Contact vendor for estimated delivery schedule on remaining backordered quantities."
 msgstr ""
 
@@ -9339,6 +9364,10 @@ msgstr ""
 
 #: src/pages/settings/components/tables/TableChatBuilder.tsx:825
 msgid "Continue without connecting"
+msgstr ""
+
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:884
+msgid "Continue without them"
 msgstr ""
 
 #: src/pages/workflows/components/agent/SamplePreviews.tsx:289
@@ -9535,7 +9564,7 @@ msgstr ""
 msgid "Copy URL"
 msgstr "انسخ عنوان URL"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6366
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6395
 msgid "Corporate legal invoices are checked for compliance against corporate billing guidelines, valid client matter IDs, and active legal budgets."
 msgstr ""
 
@@ -9731,8 +9760,8 @@ msgstr ""
 msgid "Could not load the prompt."
 msgstr ""
 
-#: src/pages/workflows/components/AddNodeMenu.tsx:880
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:218
+#: src/pages/workflows/components/AddNodeMenu.tsx:885
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:222
 msgid "Could not load the published agents."
 msgstr ""
 
@@ -9740,11 +9769,11 @@ msgstr ""
 msgid "Could not load the SLA details. Please try again."
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:178
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:182
 msgid "Could not load this agent's instruction, skills, rules, documents and tables. They are not empty, they just could not be read."
 msgstr ""
 
-#: src/pages/agents/detail/AgentDetailPage.tsx:398
+#: src/pages/agents/detail/AgentDetailPage.tsx:419
 msgid "Could not load this agent's instructions, skills and rules. They are not empty, they just could not be read."
 msgstr ""
 
@@ -9901,12 +9930,12 @@ msgid "Couldn't discard the draft. Please try again."
 msgstr ""
 
 #: src/pages/folders/components/Upload/Upload.tsx:3696
-msgid "Couldn't export {fileName}: {error}. It is still in Drafts."
-msgstr ""
+#~ msgid "Couldn't export {fileName}: {error}. It is still in Drafts."
+#~ msgstr ""
 
 #: src/pages/folders/components/FolderExplorer.tsx:327
-msgid "Couldn't export this staged file. Missing ID."
-msgstr ""
+#~ msgid "Couldn't export this staged file. Missing ID."
+#~ msgstr ""
 
 #: src/pages/folders/compare/DocumentComparePage.tsx:357
 msgid "Couldn't load"
@@ -9973,6 +10002,7 @@ msgid "Couldn't open the document for signing."
 msgstr ""
 
 #: src/pages/requests/hooks/useOpenLinkedRequest.ts:45
+#: src/pages/requests/RequestsPage.tsx:1121
 msgid "Couldn't open this request. It may have been removed or you may not have access."
 msgstr ""
 
@@ -9989,6 +10019,14 @@ msgstr ""
 #: src/pages/folders/components/CollaboraEditor.tsx:217
 msgid "Couldn't retrieve the edited document."
 msgstr "تعذر استرداد المستند الذي تم تحريره."
+
+#: src/pages/folders/components/Upload/Upload.tsx:3696
+msgid "Couldn't save {fileName}: {error}. It is still in Drafts."
+msgstr ""
+
+#: src/pages/folders/components/FolderExplorer.tsx:327
+msgid "Couldn't save this staged file. Missing ID."
+msgstr ""
 
 #: src/pages/portal/components/PortalShell.tsx:436
 msgid "Couldn't save your draft. Retrying…"
@@ -10015,7 +10053,7 @@ msgstr ""
 #: src/pages/agents/evaluation/EvalCases.tsx:472
 #: src/pages/settings/components/RoleActionChips.tsx:7
 #: src/pages/staff/license/LicenseCenterSection.tsx:169
-#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:182
+#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:188
 msgid "Create"
 msgstr ""
 
@@ -10079,7 +10117,7 @@ msgstr ""
 msgid "Create a workflow"
 msgstr ""
 
-#: src/pages/dashboard/DashboardPage.tsx:484
+#: src/pages/dashboard/DashboardPage.tsx:461
 msgid "Create a workflow or a folder to start working. Its dashboard shows here."
 msgstr ""
 
@@ -10240,7 +10278,7 @@ msgid "Create User"
 msgstr "إنشاء مستخدم"
 
 #: src/pages/agents/use/StartNewWorkflow.tsx:61
-#: src/pages/dashboard/DashboardPage.tsx:487
+#: src/pages/dashboard/DashboardPage.tsx:464
 msgid "Create workflow"
 msgstr ""
 
@@ -10449,7 +10487,7 @@ msgstr ""
 msgid "CRM reference"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5866
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5895
 msgid "Cross-Check Status"
 msgstr "حالة الفحص المتقاطع"
 
@@ -10498,7 +10536,7 @@ msgstr "العملة"
 msgid "Currency Key"
 msgstr "مفتاح العملة"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6543
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6576
 #: src/pages/sign-in/components/SignInForm.tsx:1304
 msgid "Current"
 msgstr ""
@@ -10642,7 +10680,7 @@ msgstr "داكن"
 #: src/layouts/app/components/sidebar/Sidebar.tsx:32
 #: src/layouts/app/components/topbar/components/PageTitle.tsx:78
 #: src/pages/dashboard/components/DashboardApiBuilder.tsx:587
-#: src/pages/dashboard/DashboardPage.tsx:286
+#: src/pages/dashboard/DashboardPage.tsx:273
 #: src/pages/settings/components/PortalConfiguration.tsx:859
 msgid "Dashboard"
 msgstr "لوحة المعلومات"
@@ -10683,7 +10721,7 @@ msgstr "تم حفظ لوحة المعلومات لـ {repositoryName}!"
 msgid "Dashboard schema not generated yet"
 msgstr "لم يتم إنشاء مخطط لوحة المعلومات بعد"
 
-#: src/pages/dashboard/DashboardPage.tsx:390
+#: src/pages/dashboard/DashboardPage.tsx:367
 msgid "Dashboard shared"
 msgstr ""
 
@@ -10700,7 +10738,7 @@ msgstr "الوصول إلى البيانات"
 msgid "Data changes"
 msgstr ""
 
-#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/StepFour.tsx:981
+#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/StepFour.tsx:984
 msgid "Data Destination"
 msgstr "وجهة البيانات"
 
@@ -10803,7 +10841,7 @@ msgstr "اليوم {trialDay} من {trialLengthDays}"
 msgid "days"
 msgstr "أيام"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6174
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6203
 #: src/pages/settings/components/tables/SlaStepsField.tsx:119
 msgid "Days"
 msgstr ""
@@ -10821,7 +10859,7 @@ msgstr ""
 msgid "Deadline for the whole request"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6271
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6300
 msgid "Deadlines & Penalty Insights"
 msgstr ""
 
@@ -11058,7 +11096,7 @@ msgstr ""
 #: src/pages/settings/components/RolesPermissions.tsx:1873
 #: src/pages/settings/components/tables/TableEntriesGrid.tsx:613
 #: src/pages/settings/components/tables/TablesSettings.tsx:305
-#: src/pages/settings/components/tables/TableWizard.tsx:969
+#: src/pages/settings/components/tables/TableWizard.tsx:971
 #: src/pages/workflows/components/settings/common/AgentChecksEditor.tsx:273
 #: src/pages/workflows/components/settings/common/AgentTextList.tsx:256
 #: src/pages/workflows/components/settings/common/AgentTextList.tsx:364
@@ -11226,7 +11264,7 @@ msgstr ""
 msgid "Delete Portal"
 msgstr "حذف البوابة"
 
-#: src/pages/reports/components/ReportsListView.tsx:453
+#: src/pages/reports/components/ReportsListView.tsx:470
 msgid "Delete Report"
 msgstr "حذف التقرير"
 
@@ -11600,7 +11638,7 @@ msgstr ""
 #: src/pages/requests/components/request/components/generic-overview/QuoteLineItemsTable.tsx:1353
 #: src/pages/requests/components/request/components/newrequest/SummaryScreen.tsx:152
 #: src/pages/requests/components/request/components/sections/overview/LineItemTable.tsx:627
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5539
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5568
 #: src/pages/settings/components/credits/Credits.tsx:509
 #: src/pages/settings/components/credits/Credits.tsx:510
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:2364
@@ -11700,7 +11738,7 @@ msgstr "التفاصيل"
 msgid "Detect type"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6380
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6409
 msgid "Detected"
 msgstr ""
 
@@ -11848,7 +11886,7 @@ msgstr ""
 msgid "Dismiss"
 msgstr "رفض"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:2029
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:2031
 msgid "Dismiss suggestion"
 msgstr ""
 
@@ -11871,6 +11909,10 @@ msgstr ""
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:2263
 msgid "Do you require an ERP or system integration, or should integrations be configured later?"
 msgstr "هل تحتاج إلى تخطيط موارد المؤسسات (ERP) أو تكامل النظام، أم يجب تكوين عمليات التكامل لاحقًا؟"
+
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:177
+msgid "Do you want to continue with \"{action}\" on this request?"
+msgstr ""
 
 #: src/pages/settings/components/credits/Credits.tsx:1595
 msgid "Doc agent"
@@ -11904,11 +11946,11 @@ msgstr "وثيقة"
 msgid "Document & Form"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5418
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5447
 msgid "Document & Procurement Ledger Mapping"
 msgstr ""
 
-#: src/pages/folders/components/StartWorkflowView.tsx:290
+#: src/pages/folders/components/StartWorkflowView.tsx:292
 msgid "Document Approval Process Not Configured"
 msgstr ""
 
@@ -11946,7 +11988,7 @@ msgstr ""
 msgid "Document Designer"
 msgstr ""
 
-#: src/pages/folders/components/StartWorkflowView.tsx:534
+#: src/pages/folders/components/StartWorkflowView.tsx:536
 #: src/pages/requests/components/request/components/generic-overview/AttachmentSplitView.tsx:176
 #: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:359
 msgid "Document Details"
@@ -12071,7 +12113,7 @@ msgstr ""
 msgid "Document uploaded"
 msgstr "تم تحميل المستند"
 
-#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:84
+#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:90
 #: src/pages/workflows/components/settings/common/AgentReadOnlySections.tsx:83
 msgid "documents"
 msgstr ""
@@ -12239,7 +12281,7 @@ msgstr ""
 msgid "Double payments flagged by ledger algorithms"
 msgstr "مدفوعات مزدوجة رصدتها خوارزميات دفتر الأستاذ"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5946
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5975
 msgid "Double-payment prevention checks analyze historical invoices by combining:"
 msgstr ""
 
@@ -12348,14 +12390,14 @@ msgid "DPO"
 msgstr "DPO"
 
 #: src/components/common/ReportStatusBadge.tsx:27
-#: src/pages/agents/detail/AgentDetailPage.tsx:210
+#: src/pages/agents/detail/AgentDetailPage.tsx:223
 #: src/pages/agents/list/AgentsListPage.tsx:86
 #: src/pages/agents/use/WhereUsedList.tsx:77
 #: src/pages/forms/FormsPage.tsx:696
 #: src/pages/portal/components/PortalDraftLanding.tsx:158
 #: src/pages/portal/components/PortalShell.tsx:440
 #: src/pages/portal/components/PortalShell.tsx:462
-#: src/pages/reports/components/ReportsListView.tsx:330
+#: src/pages/reports/components/ReportsListView.tsx:347
 #: src/pages/settings/components/Folders/DmsSettings.tsx:1285
 #: src/pages/settings/components/Folders/DmsSettings.tsx:4661
 #: src/pages/settings/components/license/LicenseRecentResources.tsx:324
@@ -12414,7 +12456,7 @@ msgid "Draft saved"
 msgstr "تم حفظ المسودة"
 
 #: src/pages/workflows/components/settings/common/AgentDocumentsCard.tsx:112
-#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:144
+#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:150
 #: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx:149
 msgid "draft waiting"
 msgstr ""
@@ -12468,7 +12510,7 @@ msgstr "اسحب لإعادة الترتيب"
 msgid "Drag to resize columns"
 msgstr ""
 
-#: src/pages/requests/components/request/components/generic-overview/SplitResizeHandle.tsx:138
+#: src/pages/requests/components/request/components/generic-overview/SplitResizeHandle.tsx:139
 #: src/pages/settings/components/tables/TableChatResizer.tsx:89
 msgid "Drag to resize. Double-click to reset."
 msgstr ""
@@ -12574,7 +12616,7 @@ msgstr ""
 #: src/pages/requests/components/InboxList.tsx:2165
 #: src/pages/requests/components/request/components/sections/overview/components/properties/Properties.tsx:36
 #: src/pages/requests/components/request/components/sections/overview/components/properties/PropertiesCards.tsx:35
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6247
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6276
 #: src/pages/requests/utils/localizeRequestUi.ts:11
 msgid "Due Date"
 msgstr "تاريخ الاستحقاق"
@@ -12626,11 +12668,11 @@ msgstr ""
 msgid "Duplicate Detected"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4884
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4913
 msgid "Duplicate Detection"
 msgstr "اكتشاف التكرار"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4905
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4934
 msgid "Duplicate invoice detected"
 msgstr ""
 
@@ -12643,7 +12685,7 @@ msgstr "مراقبة الفواتير المكررة"
 msgid "Duplicate page"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5851
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5880
 msgid "Duplicate Payment Check"
 msgstr "فحص الدفع المكرر"
 
@@ -12794,7 +12836,7 @@ msgstr ""
 #~ msgstr ""
 
 #: src/pages/settings/components/tables/TableChatGrid.tsx:463
-#: src/pages/settings/components/tables/TableWizard.tsx:828
+#: src/pages/settings/components/tables/TableWizard.tsx:830
 msgid "e.g. PO Number"
 msgstr ""
 
@@ -12921,8 +12963,8 @@ msgstr ""
 #: src/pages/dashboard/components/DashboardAiBuilder.tsx:902
 #: src/pages/dashboard/components/DashboardApiBuilder.tsx:529
 #: src/pages/dashboard/components/DashboardApiBuilder.tsx:550
-#: src/pages/dashboard/DashboardPage.tsx:447
-#: src/pages/dashboard/DashboardPage.tsx:452
+#: src/pages/dashboard/DashboardPage.tsx:424
+#: src/pages/dashboard/DashboardPage.tsx:429
 #: src/pages/forms/FormEntriesPage.tsx:2656
 #: src/pages/forms/FormsPage.tsx:390
 #: src/pages/monitoring/MonitoringAlerts.tsx:639
@@ -12947,7 +12989,7 @@ msgstr ""
 #: src/pages/settings/components/RoleActionChips.tsx:9
 #: src/pages/settings/components/RolesPermissions.tsx:1866
 #: src/pages/settings/components/tables/TablesSettings.tsx:299
-#: src/pages/settings/components/tables/TableWizard.tsx:968
+#: src/pages/settings/components/tables/TableWizard.tsx:970
 #: src/pages/workflows/components/settings/common/AgentInstructionSection.tsx:127
 #: src/pages/workflows/components/settings/common/AgentVariantRules.tsx:132
 #: src/pages/workflows/components/settings/document-designer/DocumentTemplateDesigner.tsx:1031
@@ -13824,7 +13866,7 @@ msgstr "تخطيط موارد المؤسسات والمزامنة"
 msgid "ERP data will be used to validate incoming invoices to match with PO information and supplier data."
 msgstr "ستُستخدم بيانات ERP للتحقق من الفواتير الواردة ومطابقتها مع معلومات أمر الشراء وبيانات المورد."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5518
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5547
 msgid "ERP PO Line Items Mapped"
 msgstr ""
 
@@ -13832,7 +13874,7 @@ msgstr ""
 msgid "ERP Settings"
 msgstr "إعدادات تخطيط موارد المؤسسات"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6197
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6226
 msgid "ERP System"
 msgstr ""
 
@@ -13845,7 +13887,7 @@ msgstr ""
 msgid "Error"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5887
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5916
 msgid "Error Severity"
 msgstr ""
 
@@ -14093,7 +14135,7 @@ msgstr ""
 msgid "Everything you set up stays when you upgrade."
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5950
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5979
 msgid "Exact Invoice Number string similarity."
 msgstr ""
 
@@ -14193,8 +14235,8 @@ msgstr ""
 msgid "Expand row"
 msgstr ""
 
-#: src/pages/requests/components/request/components/generic-overview/SplitResizeHandle.tsx:174
 #: src/pages/requests/components/request/components/generic-overview/SplitResizeHandle.tsx:175
+#: src/pages/requests/components/request/components/generic-overview/SplitResizeHandle.tsx:176
 msgid "Expand the right panel"
 msgstr ""
 
@@ -14281,12 +14323,6 @@ msgid "Explore, test, and debug API endpoints with live requests and sample resp
 msgstr "استكشف واختبر ونقح نقاط نهاية واجهة برمجة التطبيقات بطلبات مباشرة واستجابات نموذجية."
 
 #: src/pages/agents/detail/overview/ManageAgent.tsx:146
-#: src/pages/folders/components/StagedFileDeleteButton.tsx:156
-#: src/pages/folders/components/StagedFileDeleteButton.tsx:170
-#: src/pages/folders/components/Upload/DraftAttachmentFields.tsx:664
-#: src/pages/folders/components/Upload/Upload.tsx:5478
-#: src/pages/folders/components/Upload/Upload.tsx:5723
-#: src/pages/folders/components/Upload/Upload.tsx:5762
 #: src/pages/requests/components/buttons/ExportButton.tsx:13
 #: src/pages/requests/components/buttons/ExportButton.tsx:16
 #: src/pages/settings/components/audit-logs/AuditLogs.tsx:224
@@ -14298,8 +14334,8 @@ msgid "Export"
 msgstr "تصدير"
 
 #: src/pages/folders/components/StagedFileDeleteButton.tsx:171
-msgid "Export {fileName} to the repository?"
-msgstr ""
+#~ msgid "Export {fileName} to the repository?"
+#~ msgstr ""
 
 #: src/layouts/app/components/topbar/components/ExportActivity.tsx:34
 msgid "Export complete"
@@ -14314,8 +14350,8 @@ msgid "Export failed. Try a shorter time range."
 msgstr ""
 
 #: src/pages/folders/components/Upload/Upload.tsx:5727
-msgid "Export file"
-msgstr ""
+#~ msgid "Export file"
+#~ msgstr ""
 
 #: src/pages/workflows/components/settings/document-designer/DocumentTemplateDesigner.tsx:1021
 msgid "Export JSON"
@@ -14330,17 +14366,17 @@ msgid "Export PDF"
 msgstr "تصدير PDF"
 
 #: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:513
-msgid "Export selected"
-msgstr ""
+#~ msgid "Export selected"
+#~ msgstr ""
 
 #: src/pages/folders/components/StagedFileDeleteButton.tsx:154
 #: src/pages/folders/components/StagedFileDeleteButton.tsx:174
-msgid "Export staged file"
-msgstr ""
+#~ msgid "Export staged file"
+#~ msgstr ""
 
 #: src/pages/folders/components/Upload/Upload.tsx:5765
-msgid "Export staged files"
-msgstr ""
+#~ msgid "Export staged files"
+#~ msgstr ""
 
 #: src/pages/settings/components/audit-logs/AuditEventDialog.tsx:420
 msgid "Export this run"
@@ -14371,16 +14407,16 @@ msgid "Exporting {active} files..."
 msgstr ""
 
 #: src/pages/folders/components/Upload/Upload.tsx:3722
-msgid "Exporting {fileName} in the background."
-msgstr ""
+#~ msgid "Exporting {fileName} in the background."
+#~ msgstr ""
 
 #: src/pages/folders/components/Upload/Upload.tsx:4464
-msgid "Exporting {successCount} files in the background."
-msgstr ""
+#~ msgid "Exporting {successCount} files in the background."
+#~ msgstr ""
 
 #: src/pages/folders/components/Upload/Upload.tsx:4463
-msgid "Exporting 1 file in the background."
-msgstr ""
+#~ msgid "Exporting 1 file in the background."
+#~ msgstr ""
 
 #: src/layouts/app/components/topbar/components/ExportActivity.tsx:28
 msgid "Exporting 1 file..."
@@ -14391,8 +14427,6 @@ msgid "Exporting to the folder..."
 msgstr ""
 
 #: src/pages/folders/components/AiSummaryView.tsx:257
-#: src/pages/folders/components/Upload/Upload.tsx:5199
-#: src/pages/folders/components/Upload/Upload.tsx:5478
 msgid "Exporting..."
 msgstr "جاري التصدير..."
 
@@ -14441,7 +14475,7 @@ msgstr ""
 #: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1097
 #: src/pages/folders/components/Upload/Upload.tsx:5401
 #: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:818
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5184
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5213
 #: src/pages/requests/components/RequestSummary.tsx:194
 #: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:653
 msgid "Extracted Data"
@@ -14695,7 +14729,7 @@ msgstr "فشل تصنيف المستند"
 msgid "Failed to complete signing process"
 msgstr ""
 
-#: src/pages/requests/RequestsPage.tsx:1671
+#: src/pages/requests/RequestsPage.tsx:1651
 msgid "Failed to connect watch email."
 msgstr ""
 
@@ -14729,7 +14763,7 @@ msgstr "فشل حذف المجلد"
 msgid "Failed to delete form"
 msgstr "فشل to delete form"
 
-#: src/pages/reports/components/ReportsListView.tsx:315
+#: src/pages/reports/components/ReportsListView.tsx:332
 msgid "Failed to delete report"
 msgstr "فشل حذف التقرير"
 
@@ -14820,7 +14854,7 @@ msgstr "فشل تحميل القائمة"
 msgid "Failed to load report"
 msgstr "فشل تحميل التقرير"
 
-#: src/pages/reports/components/ReportsListView.tsx:346
+#: src/pages/reports/components/ReportsListView.tsx:363
 msgid "Failed to load reports."
 msgstr "فشل تحميل التقارير."
 
@@ -14853,11 +14887,11 @@ msgstr ""
 msgid "Failed to load user draft."
 msgstr "فشل تحميل مسودة المستخدم."
 
-#: src/pages/folders/components/StartWorkflowView.tsx:350
+#: src/pages/folders/components/StartWorkflowView.tsx:352
 msgid "Failed to Load Workflow"
 msgstr ""
 
-#: src/pages/requests/RequestsPage.tsx:1658
+#: src/pages/requests/RequestsPage.tsx:1638
 msgid "Failed to obtain sign-in URL from server."
 msgstr ""
 
@@ -14939,7 +14973,7 @@ msgstr ""
 msgid "Failed to save unredacted access."
 msgstr ""
 
-#: src/pages/dashboard/DashboardPage.tsx:426
+#: src/pages/dashboard/DashboardPage.tsx:403
 msgid "Failed to share dashboard"
 msgstr ""
 
@@ -15013,10 +15047,10 @@ msgstr ""
 msgid "Failed to upload {fileName}."
 msgstr ""
 
-#: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:1735
-#: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:1758
-#: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:1825
-#: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:1849
+#: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:1701
+#: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:1724
+#: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:1791
+#: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:1815
 msgid "Failed to upload the file."
 msgstr "فشل تحميل الملف."
 
@@ -15113,7 +15147,7 @@ msgstr "FI / MM (المحاسبة المالية وإدارة المواد)"
 #: src/pages/report-builder/components/steps/FiltersStep.tsx:106
 #: src/pages/reports/components/JsonValueTable.tsx:106
 #: src/pages/requests/components/request/components/agent-result/AgentResultView.tsx:252
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5694
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5723
 #: src/pages/settings/components/audit-logs/AuditEventDialog.tsx:528
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:735
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:913
@@ -15137,7 +15171,7 @@ msgid "Field Mapping"
 msgstr ""
 
 #: src/pages/requests/components/request/components/newrequest/SummaryScreen.tsx:255
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5673
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5702
 msgid "Field Matching"
 msgstr "مطابقة الحقول"
 
@@ -15305,7 +15339,7 @@ msgstr ""
 msgid "File Size"
 msgstr "حجم الملف"
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:381
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:385
 msgid "File the document in the repository with the answer (metadata and folder), as the AP agent does"
 msgstr ""
 
@@ -15510,6 +15544,10 @@ msgstr ""
 msgid "Find related documents"
 msgstr "البحث عن الوثائق ذات الصلة"
 
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:467
+msgid "Find requests, documents, workflows and folders."
+msgstr ""
+
 #: src/pages/staff/license/CustomerDetail.tsx:252
 msgid "Find the customer's App tenant by name, email or Tenant ID. A sandbox is not registered: it inherits its App tenant's license."
 msgstr ""
@@ -15573,7 +15611,7 @@ msgstr ""
 msgid "Finish the {optionTitle} sign-in in the new tab. This page updates when you're done."
 msgstr ""
 
-#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/StepFour.tsx:865
+#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/StepFour.tsx:868
 msgid "Finish the WatchFox sign-in in the new tab to start receiving invoice emails."
 msgstr ""
 
@@ -15665,7 +15703,7 @@ msgstr ""
 msgid "Fit width"
 msgstr ""
 
-#: src/pages/agents/detail/AgentDetailPage.tsx:438
+#: src/pages/agents/detail/AgentDetailPage.tsx:459
 msgid "Fix"
 msgstr ""
 
@@ -15722,7 +15760,7 @@ msgstr ""
 msgid "Fixed text mixed with workflow field values"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6483
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6516
 msgid "Flag or reject transaction. Short shipment deviates from the vendor purchase agreement without prior authorization."
 msgstr ""
 
@@ -16340,11 +16378,11 @@ msgstr ""
 msgid "FTP Agent"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6671
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6704
 msgid "Fulfillment"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6569
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6602
 msgid "Fulfillment & Ledger Summary"
 msgstr ""
 
@@ -16594,11 +16632,11 @@ msgstr ""
 msgid "GL & Category"
 msgstr "GL والفئة"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5028
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5057
 msgid "GL Account Matching"
 msgstr "مطابقة حساب دفتر الأستاذ"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6057
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6086
 msgid "GL Account Matching Report"
 msgstr "تقرير مطابقة حساب دفتر الأستاذ"
 
@@ -16628,6 +16666,10 @@ msgstr ""
 #: src/layouts/auth/components/AuthHeader.tsx:49
 msgid "Go Back"
 msgstr "رجوع"
+
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:883
+msgid "Go back and save them"
+msgstr ""
 
 #: src/pages/workflows/components/settings/common/AgentVersionsPanel.tsx:155
 msgid "Go back to an earlier version?"
@@ -16671,7 +16713,7 @@ msgstr ""
 msgid "Go to evaluation"
 msgstr ""
 
-#: src/pages/dashboard/DashboardPage.tsx:488
+#: src/pages/dashboard/DashboardPage.tsx:465
 msgid "Go to Folders"
 msgstr ""
 
@@ -16712,8 +16754,8 @@ msgstr ""
 msgid "Good to know"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5017
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6048
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5046
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6077
 msgid "Goods Receipt Matching"
 msgstr ""
 
@@ -16800,7 +16842,7 @@ msgstr ""
 msgid "Grace period"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5951
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5980
 msgid "Grand Total and individual line-item value mapping."
 msgstr ""
 
@@ -16841,8 +16883,8 @@ msgstr "إجمالي قيمة العملة"
 #: src/pages/settings/components/GroupManagement.tsx:403
 #: src/pages/settings/components/GroupManagement.tsx:405
 #: src/pages/settings/components/tables/SlaStepsField.tsx:131
-#: src/pages/settings/components/tables/TableWizard.tsx:1023
-#: src/pages/settings/components/tables/TableWizard.tsx:1037
+#: src/pages/settings/components/tables/TableWizard.tsx:1025
+#: src/pages/settings/components/tables/TableWizard.tsx:1039
 msgid "Group"
 msgstr "المجموعة"
 
@@ -16924,7 +16966,7 @@ msgstr ""
 
 #: src/pages/agents/detail/editor-tabs/ChecksTab.tsx:25
 #: src/pages/agents/detail/tabs.ts:41
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:657
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:671
 #: src/pages/workflows/components/settings/APAgentPanel.tsx:91
 #: src/pages/workflows/components/settings/SectionTabsPanel.tsx:117
 msgid "Guardrails"
@@ -16970,7 +17012,7 @@ msgstr "مكتوب بخط اليد"
 msgid "Handwritten Invoice"
 msgstr "فاتورة مكتوبة بخط اليد"
 
-#: src/pages/workflows/components/AddNodeMenu.tsx:628
+#: src/pages/workflows/components/AddNodeMenu.tsx:633
 msgid "Have a person review the request and pick an action."
 msgstr ""
 
@@ -16988,7 +17030,7 @@ msgstr ""
 msgid "Header Fields"
 msgstr "حقول الرأس"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5686
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5715
 msgid "Header Fields Checked"
 msgstr ""
 
@@ -17195,7 +17237,7 @@ msgstr ""
 msgid "Hide suggestions"
 msgstr "إخفاء الاقتراحات"
 
-#: src/pages/agents/detail/AgentDetailPage.tsx:453
+#: src/pages/agents/detail/AgentDetailPage.tsx:474
 msgid "Hide Try it"
 msgstr ""
 
@@ -17219,7 +17261,7 @@ msgstr "مرتفع"
 msgid "High Match"
 msgstr "تطابق عالٍ"
 
-#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/StepFour.tsx:995
+#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/StepFour.tsx:998
 msgid "High Precision"
 msgstr "دقة عالية"
 
@@ -17263,16 +17305,16 @@ msgstr ""
 msgid "Highlights saved"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5861
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5890
 msgid "Historical Match & Integrity Results"
 msgstr ""
 
 #: src/pages/portal/components/PortalShell.tsx:502
 #: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:839
 #: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:872
-#: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:2322
+#: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:2288
 #: src/pages/requests/components/request/components/Header.tsx:1282
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5204
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5233
 #: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:673
 #: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:709
 #: src/pages/settings/components/Folders/FolderRetention.tsx:393
@@ -17291,7 +17333,7 @@ msgstr ""
 msgid "Hold"
 msgstr "معلّق"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6480
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6513
 msgid "Hold balance or keep PO open. Track remaining units under backorder until the supplemental shipment and invoice arrive."
 msgstr ""
 
@@ -17408,7 +17450,7 @@ msgstr ""
 msgid "How steps connect and route"
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:817
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:831
 msgid "How sure the agent must be before the request moves on without a person."
 msgstr ""
 
@@ -18248,7 +18290,7 @@ msgstr "التكامل"
 msgid "INTELLIGENCE"
 msgstr "الذكاء"
 
-#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/StepFour.tsx:993
+#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/StepFour.tsx:996
 msgid "Intelligence Profile"
 msgstr "الملف الاستخباراتي"
 
@@ -18358,7 +18400,7 @@ msgstr "فاتورة #"
 msgid "Invoice address and contact"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6574
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6607
 #: src/pages/requests/utils/localizeRequestUi.ts:13
 msgid "Invoice Amount"
 msgstr "مبلغ الفاتورة"
@@ -18366,7 +18408,7 @@ msgstr "مبلغ الفاتورة"
 #: src/pages/requests/components/columns/useDynamicColumns.tsx:2186
 #: src/pages/requests/components/request/components/sections/overview/components/properties/Properties.tsx:31
 #: src/pages/requests/components/request/components/sections/overview/components/properties/PropertiesCards.tsx:29
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6206
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6235
 #: src/pages/requests/utils/localizeRequestUi.ts:14
 msgid "Invoice Date"
 msgstr "تاريخ الفاتورة"
@@ -18404,7 +18446,7 @@ msgid "Invoice line"
 msgstr ""
 
 #: src/pages/folders/components/DocumentDetailsView.tsx:3494
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:7142
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:7175
 msgid "Invoice Line Items"
 msgstr "بنود الفاتورة"
 
@@ -18422,11 +18464,11 @@ msgid "Invoice Number"
 msgstr "رقم الفاتورة"
 
 #. placeholder {0}: formatErpSystem(completionCard.system)
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6278
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6307
 msgid "Invoice payment has been successfully processed and synced with ERP database ({0}). No outstanding balance or late penalties remain."
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6279
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6308
 msgid "Invoice payment has been successfully processed. No outstanding balance or late penalties remain."
 msgstr ""
 
@@ -18434,7 +18476,7 @@ msgstr ""
 msgid "Invoice processing funnel"
 msgstr "قمع معالجة الفواتير"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5896
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5925
 msgid "Invoice Ref"
 msgstr ""
 
@@ -18455,12 +18497,12 @@ msgstr "ملخص الفاتورة"
 msgid "Invoice Tax Amount"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6677
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6710
 msgid "Invoice Total"
 msgstr ""
 
 #: src/pages/requests/components/request/components/Header.tsx:1864
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5695
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5724
 msgid "Invoice Value"
 msgstr "قيمة الفاتورة"
 
@@ -18468,7 +18510,7 @@ msgstr "قيمة الفاتورة"
 msgid "Invoice value reduced."
 msgstr "تم تقليل قيمة الفاتورة."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6665
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6698
 msgid "Invoiced Qty"
 msgstr ""
 
@@ -18656,7 +18698,7 @@ msgstr ""
 msgid "It looks like {accountEmail} is used with more than one account. Which account do you want to use?"
 msgstr ""
 
-#: src/pages/agents/detail/AgentDetailPage.tsx:246
+#: src/pages/agents/detail/AgentDetailPage.tsx:259
 msgid "It may have been deleted, or the link is wrong."
 msgstr ""
 
@@ -18664,7 +18706,7 @@ msgstr ""
 msgid "It opens on its own setup page, with demo PO data and sample invoices to practise with."
 msgstr ""
 
-#: src/pages/agents/detail/AgentDetailPage.tsx:258
+#: src/pages/agents/detail/AgentDetailPage.tsx:271
 msgid "It refuses new runs. Restore it to edit or use it again."
 msgstr ""
 
@@ -18712,7 +18754,7 @@ msgstr ""
 msgid "It was not deleted."
 msgstr ""
 
-#: src/pages/agents/detail/AgentDetailPage.tsx:389
+#: src/pages/agents/detail/AgentDetailPage.tsx:410
 #: src/pages/agents/detail/GateBar.tsx:140
 msgid "It was not published. Nothing went live. See the reasons above, or try again."
 msgstr ""
@@ -18745,7 +18787,7 @@ msgstr ""
 msgid "Italic → Upright"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6603
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6636
 msgid "item"
 msgstr ""
 
@@ -18753,7 +18795,7 @@ msgstr ""
 msgid "Item"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5774
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5803
 msgid "Item Description"
 msgstr ""
 
@@ -18767,7 +18809,7 @@ msgstr ""
 
 #: src/pages/dashboard/workflows/shared/components/Header.tsx:2193
 #: src/pages/forms/FormEntriesPage.tsx:2507
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6604
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6637
 msgid "items"
 msgstr "أغراض"
 
@@ -19089,7 +19131,7 @@ msgid "Kindly draw the signature"
 msgstr "يرجى رسم التوقيع"
 
 #: src/pages/workflows/components/PropertiesPanel.tsx:101
-#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:78
+#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:84
 #: src/pages/workflows/components/settings/common/AgentReadOnlySections.tsx:88
 msgid "Knowledge"
 msgstr ""
@@ -19345,8 +19387,8 @@ msgstr ""
 msgid "Later steps and the result use this name."
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:665
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:666
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:679
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:680
 msgid "latest"
 msgstr ""
 
@@ -19362,7 +19404,7 @@ msgstr ""
 #~ msgid "Latest published"
 #~ msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:684
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:698
 msgid "Latest published is v{latest}."
 msgstr ""
 
@@ -19500,7 +19542,7 @@ msgstr ""
 msgid "Legal hold released."
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6291
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6320
 msgid "Legal Matter Association Check"
 msgstr "فحص ارتباط المسألة القانونية"
 
@@ -19522,7 +19564,7 @@ msgstr ""
 msgid "Less Than"
 msgstr "أقل من"
 
-#: src/pages/workflows/components/AddNodeMenu.tsx:614
+#: src/pages/workflows/components/AddNodeMenu.tsx:619
 msgid "Let an AI agent read the request and its files first."
 msgstr ""
 
@@ -19667,11 +19709,11 @@ msgstr ""
 msgid "Line #{0}"
 msgstr "السطر #{0}"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6645
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6678
 msgid "Line Item"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6659
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6692
 msgid "Line Item Description"
 msgstr ""
 
@@ -19688,11 +19730,11 @@ msgid "Line item info: PO Number mapping not matched. Please map the same PO Num
 msgstr "معلومات البند: لم يتم مطابقة ربط رقم أمر الشراء. يرجى ربط عمود رقم أمر الشراء نفسه في كلا القسمين."
 
 #: src/pages/requests/components/request/components/newrequest/SummaryScreen.tsx:307
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5753
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5782
 msgid "Line Item Matching"
 msgstr "مطابقة بنود السطر"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6801
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6834
 msgid "line item reconciled"
 msgstr ""
 
@@ -19704,25 +19746,25 @@ msgstr ""
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoSetupFlowPage.tsx:1754
 #: src/pages/requests/components/request/components/sections/overview/components/line-items/LineItems.tsx:63
 #: src/pages/requests/components/request/components/sections/overview/components/line-items/LineItemsCards.tsx:41
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5189
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6646
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5218
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6679
 #: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:658
 msgid "Line Items"
 msgstr "بنود السطر"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5527
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5556
 msgid "Line Items Mapped"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6802
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6835
 msgid "line items reconciled"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5766
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5795
 msgid "Line Items Verified"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5778
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5807
 msgid "Line Score"
 msgstr ""
 
@@ -19746,7 +19788,7 @@ msgstr ""
 msgid "Lines and outcomes"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6583
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6616
 msgid "Lines Invoiced"
 msgstr ""
 
@@ -19830,7 +19872,7 @@ msgid "Litigation Files"
 msgstr ""
 
 #: src/layouts/app/components/topbar/components/mcp/McpPanel.tsx:85
-#: src/pages/agents/detail/AgentDetailPage.tsx:211
+#: src/pages/agents/detail/AgentDetailPage.tsx:224
 #: src/pages/agents/list/AgentsListPage.tsx:87
 #: src/pages/monitoring/MonitoringPage.tsx:357
 #: src/pages/oauth/ConsentPage.tsx:97
@@ -19858,7 +19900,6 @@ msgstr "لوحة معلومات مباشرة تم إنشاؤها من الأدو
 msgid "Live dashboard HTML was empty."
 msgstr "كان كود HTML للوحة المعلومات المباشرة فارغاً."
 
-#: src/pages/dashboard/DashboardPage.tsx:353
 #: src/pages/monitoring/MonitoringPage.tsx:220
 #: src/pages/settings/SettingsMain.tsx:588
 msgid "Live Monitoring"
@@ -19911,8 +19952,8 @@ msgstr ""
 msgid "Loading activity..."
 msgstr "جارٍ تحميل النشاط..."
 
-#: src/pages/workflows/components/AddNodeMenu.tsx:878
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:204
+#: src/pages/workflows/components/AddNodeMenu.tsx:883
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:208
 msgid "Loading agents..."
 msgstr ""
 
@@ -19920,7 +19961,7 @@ msgstr ""
 msgid "Loading attachments..."
 msgstr "جارٍ تحميل المرفقات..."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:7186
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:7219
 msgid "Loading Attachments..."
 msgstr "جاري تحميل المرفقات..."
 
@@ -19937,7 +19978,7 @@ msgstr "جاري تحميل التعليقات..."
 msgid "Loading comments…"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:7232
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:7265
 msgid "Loading Comments..."
 msgstr "جاري تحميل التعليقات..."
 
@@ -19991,7 +20032,7 @@ msgstr "جارٍ تحميل المجموعات..."
 msgid "Loading history..."
 msgstr "جارٍ تحميل السجل..."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:7261
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:7294
 msgid "Loading History..."
 msgstr "جاري تحميل السجل..."
 
@@ -20008,7 +20049,7 @@ msgstr ""
 msgid "Loading menus..."
 msgstr "جارٍ تحميل القوائم..."
 
-#: src/layouts/app/components/topbar/components/notifications/Notifications.tsx:180
+#: src/layouts/app/components/topbar/components/notifications/Notifications.tsx:181
 msgid "Loading notifications..."
 msgstr "جارٍ تحميل الإشعارات..."
 
@@ -20079,7 +20120,7 @@ msgid "Loading sub-process history..."
 msgstr ""
 
 #: src/pages/agents/detail/editor-tabs/editState.ts:16
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:105
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:109
 msgid "Loading the agent..."
 msgstr ""
 
@@ -20429,7 +20470,7 @@ msgstr ""
 #~ msgid "Make this a key column, so a row is never added twice"
 #~ msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:889
+#: src/pages/settings/components/tables/TableWizard.tsx:891
 msgid "Make this column unique, so a row is never added twice"
 msgstr ""
 
@@ -20456,7 +20497,7 @@ msgstr ""
 msgid "Manage document-level access rules evaluated against document metadata for folder \"{folderName}\""
 msgstr "إدارة قواعد الوصول على مستوى المستند التي تم تقييمها مقابل بيانات تعريف المستند للمجلد \"{folderName}\""
 
-#: src/pages/dashboard/DashboardPage.tsx:139
+#: src/pages/dashboard/DashboardPage.tsx:126
 msgid "Manage files and metadata in {label} repository"
 msgstr "إدارة الملفات والبيانات الوصفية في مستودع {label}"
 
@@ -20472,7 +20513,7 @@ msgstr ""
 msgid "Manage navigation menus, routes, and display order across the platform."
 msgstr "إدارة قوائم التنقل والمسارات وترتيب العرض عبر النظام الأساسي."
 
-#: src/pages/dashboard/DashboardPage.tsx:296
+#: src/pages/dashboard/DashboardPage.tsx:283
 msgid "Manage repository files and document automation"
 msgstr "إدارة ملفات المستودع وأتمتة المستندات"
 
@@ -20522,7 +20563,7 @@ msgstr ""
 msgid "Mandatory fields are missing"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:1679
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:1681
 #: src/pages/requests/components/workflow-request/components/ExtractedFieldCell.tsx:95
 #: src/pages/settings/components/tables/tableHelpers.tsx:43
 msgid "Manual"
@@ -20574,7 +20615,7 @@ msgstr "ربط الأعمدة"
 msgid "Map columns to preview data"
 msgstr "اربط الأعمدة لمعاينة البيانات"
 
-#: src/pages/settings/components/tables/TableWizard.tsx:712
+#: src/pages/settings/components/tables/TableWizard.tsx:714
 msgid "Map each column to a source field. Drag to reorder."
 msgstr ""
 
@@ -20789,7 +20830,7 @@ msgid "Match on"
 msgstr ""
 
 #: src/pages/requests/components/request/components/sections/overview/components/line-items/LineItemsCards.tsx:94
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5298
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5327
 msgid "Match Score"
 msgstr "نتيجة المباراة"
 
@@ -20805,9 +20846,9 @@ msgstr "مباراة:"
 #: src/pages/requests/components/InboxList.tsx:2172
 #: src/pages/requests/components/QuickFilters.tsx:144
 #: src/pages/requests/components/request/components/sections/history/History.tsx:585
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4823
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4828
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5250
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4852
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4857
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5279
 #: src/pages/requests/utils/localizeRequestUi.ts:50
 #: src/pages/workflows/components/agent/UserViewPreviews.tsx:62
 msgid "Matched"
@@ -20817,7 +20858,7 @@ msgstr "مطابق"
 msgid "Matched documents wait in the approval list until an admin approves or rejects each one."
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6075
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6104
 msgid "Matched GL Account"
 msgstr "حساب دفتر الأستاذ المطابق"
 
@@ -20869,11 +20910,11 @@ msgstr ""
 msgid "Matching…"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5540
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5569
 msgid "Material Group"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5538
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5567
 msgid "Material ID"
 msgstr ""
 
@@ -20881,15 +20922,15 @@ msgstr ""
 msgid "Matter found"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6312
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6341
 msgid "Matter Reference"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5142
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5171
 msgid "Matter Validation"
 msgstr "التحقق من المسألة"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6362
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6391
 msgid "Matter Validation Rules"
 msgstr ""
 
@@ -21176,11 +21217,11 @@ msgstr "8 أحرف كحد أدنى"
 msgid "Minutes"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6019
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6048
 msgid "Mismatches"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6024
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6053
 msgid "Mismatches Found"
 msgstr ""
 
@@ -21249,14 +21290,14 @@ msgid "Model used"
 msgstr ""
 
 #: src/pages/folders/compare/compareLabels.ts:10
-#: src/pages/reports/components/ReportsListView.tsx:265
+#: src/pages/reports/components/ReportsListView.tsx:281
 #: src/pages/settings/components/license/LicenseRecentResources.tsx:203
 msgid "Modified"
 msgstr "تم التعديل"
 
 #: src/pages/forms/FormEntriesPage.tsx:2621
 #: src/pages/forms/FormsPage.tsx:324
-#: src/pages/reports/components/ReportsListView.tsx:188
+#: src/pages/reports/components/ReportsListView.tsx:199
 #: src/pages/settings/components/tables/TableEntries.tsx:409
 #: src/pages/settings/components/tables/TableEntriesGrid.tsx:772
 #: src/pages/settings/components/tables/TablesSettings.tsx:402
@@ -21267,7 +21308,7 @@ msgstr "تم التعديل في"
 #: src/pages/forms/FormEntriesPage.tsx:2615
 #: src/pages/forms/FormsPage.tsx:317
 #: src/pages/forms/FormsPage.tsx:708
-#: src/pages/reports/components/ReportsListView.tsx:194
+#: src/pages/reports/components/ReportsListView.tsx:205
 #: src/pages/settings/components/pdf-templates/PdfTemplatesSettings.tsx:295
 #: src/pages/settings/components/tables/TableEntries.tsx:416
 #: src/pages/settings/components/tables/TableEntriesGrid.tsx:777
@@ -21365,7 +21406,7 @@ msgstr "المزيد (+{hiddenCount})"
 msgid "More actions"
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:771
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:785
 msgid "More options"
 msgstr ""
 
@@ -21655,8 +21696,8 @@ msgstr "غير متوفر (لا توجد قيمة مطلوبة)"
 #: src/pages/forms/FormsPage.tsx:686
 #: src/pages/monitoring/MonitoringAlerts.tsx:328
 #: src/pages/oauth/ConnectedApps.tsx:59
-#: src/pages/reports/components/ReportsListView.tsx:153
-#: src/pages/reports/components/ReportsListView.tsx:204
+#: src/pages/reports/components/ReportsListView.tsx:159
+#: src/pages/reports/components/ReportsListView.tsx:215
 #: src/pages/requests/components/Table.tsx:28
 #: src/pages/settings/components/GroupManagement.tsx:625
 #: src/pages/settings/components/ManageUser.tsx:1146
@@ -21864,7 +21905,7 @@ msgstr ""
 #: src/pages/agents/list/AgentsListPage.tsx:85
 #: src/pages/settings/components/audit-logs/AuditLogs.tsx:138
 #: src/pages/staff/tenants/DeleteTenantPanel.tsx:183
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:884
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:915
 #: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:398
 #: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:236
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:616
@@ -21875,7 +21916,7 @@ msgstr ""
 msgid "needs engineering review"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6335
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6364
 msgid "Needs Manual Entry"
 msgstr ""
 
@@ -21908,7 +21949,7 @@ msgstr "صافي 30 يوماً"
 msgid "Net Amount"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5545
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5574
 msgid "Net Value"
 msgstr ""
 
@@ -21930,7 +21971,7 @@ msgstr ""
 #: src/pages/requests/components/request/components/agent-result/AgentRerunDialog.tsx:123
 #: src/pages/requests/components/request/components/generic-overview/LeftViewerAttachmentStrip.tsx:103
 #: src/pages/requests/components/request/components/Header.tsx:2439
-#: src/pages/requests/RequestsPage.tsx:2141
+#: src/pages/requests/RequestsPage.tsx:2121
 #: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx:585
 msgid "New"
 msgstr "جديد"
@@ -22080,7 +22121,7 @@ msgstr ""
 msgid "New record"
 msgstr ""
 
-#: src/pages/reports/components/ReportsListView.tsx:364
+#: src/pages/reports/components/ReportsListView.tsx:381
 msgid "New Report"
 msgstr "تقرير جديد"
 
@@ -22291,10 +22332,10 @@ msgstr ""
 msgid "Next week (Mon–Fri)"
 msgstr ""
 
-#: src/pages/reports/components/ReportsListView.tsx:254
+#: src/pages/reports/components/ReportsListView.tsx:270
 #: src/pages/requests/components/request/components/agent-result/AgentResultView.tsx:557
 #: src/pages/requests/components/request/components/agent-result/DocumentPrepResultView.tsx:119
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6341
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6370
 #: src/pages/requests/components/workflow-request/chat/NextQuestion.tsx:57
 #: src/pages/requests/components/workflow-request/chat/NextQuestion.tsx:60
 #: src/pages/settings/components/tables/SlaStepsField.tsx:123
@@ -22562,7 +22603,7 @@ msgstr ""
 msgid "No Dashboard Configured"
 msgstr ""
 
-#: src/pages/dashboard/DashboardPage.tsx:489
+#: src/pages/dashboard/DashboardPage.tsx:466
 msgid "No dashboards yet"
 msgstr ""
 
@@ -22695,7 +22736,7 @@ msgstr "No Due التاريخ"
 msgid "No Duplicate"
 msgstr "لا تكرار"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4906
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4935
 #: src/pages/requests/utils/localizeRequestUi.ts:52
 msgid "No duplicates detected"
 msgstr "لم يتم اكتشاف تكرارات"
@@ -22801,7 +22842,11 @@ msgid "No files are processing, and none are missing required fields."
 msgstr ""
 
 #: src/pages/folders/components/Upload/Upload.tsx:4655
-msgid "No files are ready to export yet. Files missing required fields are listed under In progress."
+#~ msgid "No files are ready to export yet. Files missing required fields are listed under In progress."
+#~ msgstr ""
+
+#: src/pages/folders/components/Upload/Upload.tsx:4655
+msgid "No files are ready to save yet. Files missing required fields are listed under In progress."
 msgstr ""
 
 #: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:999
@@ -22933,7 +22978,7 @@ msgstr ""
 msgid "No line items available for this quote."
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6688
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6721
 msgid "No line items found for this back order record"
 msgstr ""
 
@@ -23077,7 +23122,7 @@ msgstr ""
 msgid "No next step yet"
 msgstr ""
 
-#: src/layouts/app/components/topbar/components/notifications/Notifications.tsx:196
+#: src/layouts/app/components/topbar/components/notifications/Notifications.tsx:197
 msgid "No notifications"
 msgstr "لا توجد إشعارات"
 
@@ -23117,7 +23162,7 @@ msgstr "لم يتم منح أي أذونات"
 msgid "No permissions to configure"
 msgstr "لا أذونات للتكوين"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4860
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4889
 #: src/pages/requests/utils/localizeRequestUi.ts:53
 msgid "No PO Found"
 msgstr "لم يتم العثور على أمر شراء"
@@ -23150,7 +23195,7 @@ msgstr ""
 msgid "No prompt yet. Click Edit to write or paste one, upload a file, or ask EZOFIS AI above."
 msgstr ""
 
-#: src/pages/workflows/components/AddNodeMenu.tsx:881
+#: src/pages/workflows/components/AddNodeMenu.tsx:886
 msgid "No published agents yet. Publish one in the Agent Builder to add it here."
 msgstr ""
 
@@ -23286,7 +23331,7 @@ msgstr ""
 msgid "No rows yet. Point at the header and press +, or paste cells from a sheet."
 msgstr ""
 
-#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:125
+#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:131
 msgid "No rule sets yet."
 msgstr ""
 
@@ -23294,7 +23339,7 @@ msgstr ""
 msgid "No rule uses these facts"
 msgstr ""
 
-#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:143
+#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:149
 msgid "No rules yet · add them"
 msgstr ""
 
@@ -23658,7 +23703,7 @@ msgstr ""
 
 #: src/pages/agents/detail/editor-tabs/ChecksTab.tsx:18
 #: src/pages/workflows/components/settings/common/AgentDocumentsCard.tsx:139
-#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:120
+#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:126
 #: src/pages/workflows/components/settings/common/AgentSkillsSection.tsx:68
 #: src/pages/workflows/components/settings/common/AgentSkillsSection.tsx:77
 #: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx:399
@@ -23678,13 +23723,13 @@ msgstr ""
 msgid "Not added"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4849
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4902
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4878
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4931
 msgid "Not an invoice"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4820
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4887
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4849
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4916
 msgid "Not Applicable"
 msgstr ""
 
@@ -23796,7 +23841,7 @@ msgstr ""
 
 #: src/pages/requests/components/request/components/newrequest/poFlow/steps/Step3PreviewConfirm.tsx:95
 #: src/pages/settings/components/tables/TableInnerColumns.tsx:128
-#: src/pages/settings/components/tables/TableWizard.tsx:838
+#: src/pages/settings/components/tables/TableWizard.tsx:840
 msgid "Not mapped"
 msgstr "غير مرتبط"
 
@@ -23806,9 +23851,9 @@ msgstr ""
 
 #: src/pages/requests/components/InboxList.tsx:1469
 #: src/pages/requests/components/request/components/sections/history/History.tsx:595
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4826
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4829
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5251
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4855
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4858
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5280
 #: src/pages/requests/utils/localizeRequestUi.ts:54
 msgid "Not Matched"
 msgstr "غير مطابق"
@@ -23954,7 +23999,7 @@ msgstr ""
 msgid "not used by this agent"
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:679
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:693
 msgid "Not used in other workflows."
 msgstr ""
 
@@ -23967,7 +24012,7 @@ msgstr ""
 msgid "Not valid"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4919
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4948
 #: src/pages/requests/utils/localizeRequestUi.ts:55
 msgid "Not Verified"
 msgstr "غير مُتحقق"
@@ -24474,7 +24519,7 @@ msgstr ""
 msgid "Only {similarityPercent}% of the content matches."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:1086
+#: src/pages/settings/components/tables/TableWizard.tsx:1088
 msgid "Only Admins and you can use this table. Add users or groups to share it."
 msgstr ""
 
@@ -24637,7 +24682,7 @@ msgstr ""
 msgid "Open agent activity"
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:452
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:456
 msgid "Open agent in builder"
 msgstr ""
 
@@ -25182,7 +25227,7 @@ msgstr ""
 msgid "Outcome routes"
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:837
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:851
 #: src/pages/workflows/components/settings/APAgentPanel.tsx:176
 msgid "Outcome routing"
 msgstr ""
@@ -25266,7 +25311,7 @@ msgstr "المالك"
 #: src/pages/agents/list/AgentsListPage.tsx:477
 #: src/pages/folders/components/FolderSharePopover.tsx:1161
 #: src/pages/folders/components/FolderSharePopover.tsx:1221
-#: src/pages/reports/components/ReportsListView.tsx:259
+#: src/pages/reports/components/ReportsListView.tsx:275
 #: src/pages/requests/components/request/components/Header.tsx:2298
 #: src/pages/settings/components/license/LicenseRecentResources.tsx:202
 #: src/pages/settings/components/mcp/McpOrgKeys.tsx:96
@@ -25362,7 +25407,7 @@ msgstr ""
 msgid "Paid"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6223
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6252
 msgid "Paid Date"
 msgstr ""
 
@@ -25401,7 +25446,7 @@ msgstr "تمت الموافقة عليه جزئيًا"
 
 #: src/pages/requests/components/InboxList.tsx:1471
 #: src/pages/requests/components/request/components/sections/history/History.tsx:590
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4825
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4854
 #: src/pages/requests/utils/localizeRequestUi.ts:58
 msgid "Partially Matched"
 msgstr "مطابق جزئياً"
@@ -25575,11 +25620,11 @@ msgstr ""
 msgid "Payment Channel"
 msgstr "قناة الدفع"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6269
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6298
 msgid "Payment Completion Insights"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6129
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6158
 msgid "Payment Deadlines & Terms"
 msgstr ""
 
@@ -25624,20 +25669,20 @@ msgstr ""
 msgid "Payment received. Stripe sends your receipts."
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5101
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5130
 msgid "Payment Status"
 msgstr "حالة الدفع"
 
 #: src/pages/requests/components/request/components/newrequest/poFlow/components/EditFieldMappings.tsx:49
 #: src/pages/requests/components/request/components/sections/overview/components/properties/Properties.tsx:39
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5112
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6134
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5141
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6163
 #: src/pages/requests/utils/localizeRequestUi.ts:21
 #: src/pages/requests/utils/localizeRequestUi.ts:37
 msgid "Payment Terms"
 msgstr "شروط الدفع"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6123
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6152
 msgid "Payment Terms Analysis"
 msgstr "تحليل شروط الدفع"
 
@@ -25645,7 +25690,7 @@ msgstr "تحليل شروط الدفع"
 msgid "Payment terms are Net 30, as on the PO."
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6281
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6310
 msgid "Payment terms are verified by cross-referencing values extracted from invoice headers against agreed vendor contract parameters. Late fees may apply if settlement exceeds due date boundaries."
 msgstr ""
 
@@ -25694,7 +25739,7 @@ msgstr "فترة ذروة الاستخدام"
 msgid "Pen width"
 msgstr "سمك القلم"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6761
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6794
 msgid "pending"
 msgstr ""
 
@@ -25717,7 +25762,7 @@ msgstr "في انتظار التصنيف"
 msgid "Pending delivery items."
 msgstr "بنود التسليم المعلقة."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6591
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6624
 msgid "Pending Items"
 msgstr ""
 
@@ -25725,7 +25770,7 @@ msgstr ""
 msgid "Pending Payments"
 msgstr "المدفوعات المعلقة"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6610
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6643
 msgid "Pending PO Balance"
 msgstr ""
 
@@ -26156,7 +26201,7 @@ msgstr ""
 msgid "PII Redaction"
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:249
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:253
 msgid "Pin a version"
 msgstr ""
 
@@ -26263,7 +26308,7 @@ msgstr ""
 msgid "Plan: {q}"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5541
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5570
 msgid "Plant"
 msgstr ""
 
@@ -26309,7 +26354,7 @@ msgstr ""
 msgid "Please choose an action and the date that starts the retention period."
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4945
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4974
 msgid "Please click 'Verify' to validate this supplier and ensure vendor compliance."
 msgstr ""
 
@@ -26524,7 +26569,7 @@ msgstr ""
 msgid "Please enter your password."
 msgstr ""
 
-#: src/pages/folders/components/StartWorkflowView.tsx:440
+#: src/pages/folders/components/StartWorkflowView.tsx:442
 msgid "Please fill in required field(s)"
 msgstr ""
 
@@ -26751,7 +26796,7 @@ msgstr "رقم طلب الشراء"
 msgid "PO Amount"
 msgstr "مبلغ أمر الشراء"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5454
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5483
 #: src/pages/requests/utils/localizeRequestUi.ts:23
 msgid "PO Date"
 msgstr ""
@@ -26763,7 +26808,7 @@ msgstr ""
 
 #. placeholder {0}: totalRemainingUnits === 1 ? '' : 's'
 #. placeholder {1}: pendingItemsCount === 1 ? '' : 's'
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6472
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6505
 msgid "PO fulfillment is partial: {totalRemainingUnits} unit{0} across {pendingItemsCount} line item{1} remain unfulfilled. This invoice accounts for {totalReceivedUnits} of {totalPoQty} ordered units."
 msgstr ""
 
@@ -26787,11 +26832,11 @@ msgstr "مصدر أمر الشراء أو جهة اتصال المشتريات"
 msgid "PO Line Item"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:7093
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:7126
 msgid "PO Line Items"
 msgstr "بنود أمر الشراء"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6635
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6668
 msgid "PO Line Items & Backorder Reconciliation"
 msgstr ""
 
@@ -26799,7 +26844,7 @@ msgstr ""
 msgid "PO master"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:1706
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:1708
 msgid "PO Master"
 msgstr "بو ماستر"
 
@@ -26837,11 +26882,11 @@ msgstr "تحديث PO الرئيسي"
 msgid "PO master with PO number, vendor, order date, total amount and status"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4817
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4846
 msgid "PO Matching"
 msgstr "مطابقة أمر الشراء"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5246
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5275
 msgid "PO Matching Analysis"
 msgstr "تحليل مطابقة أمر الشراء"
 
@@ -26859,12 +26904,12 @@ msgstr ""
 #: src/pages/requests/components/columns/useDynamicColumns.tsx:2106
 #: src/pages/requests/components/request/components/newrequest/SummaryScreen.tsx:216
 #: src/pages/requests/components/request/components/newrequest/SummaryScreen.tsx:260
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5423
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5452
 #: src/pages/requests/utils/localizeRequestUi.ts:25
 msgid "PO Number"
 msgstr "رقم أمر الشراء"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6662
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6695
 msgid "PO Qty"
 msgstr ""
 
@@ -26879,7 +26924,7 @@ msgstr "إعداد PO"
 
 #: src/pages/requests/components/request/components/Header.tsx:1889
 #: src/pages/requests/components/request/components/newrequest/SummaryScreen.tsx:291
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5696
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5725
 msgid "PO Value"
 msgstr "قيمة أمر الشراء"
 
@@ -27314,7 +27359,7 @@ msgstr "طباعة المستندات"
 msgid "Print file"
 msgstr "طباعة الملف"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6559
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6592
 msgid "Prior Ticket"
 msgstr ""
 
@@ -27335,7 +27380,7 @@ msgstr ""
 msgid "Private cloud / on-premise"
 msgstr ""
 
-#: src/pages/reports/components/ReportsListView.tsx:334
+#: src/pages/reports/components/ReportsListView.tsx:351
 msgid "Private to me"
 msgstr "خاص بي فقط"
 
@@ -27572,7 +27617,7 @@ msgstr ""
 msgid "Publish this agent first: a workflow step always runs the published version."
 msgstr ""
 
-#: src/pages/agents/detail/AgentDetailPage.tsx:368
+#: src/pages/agents/detail/AgentDetailPage.tsx:389
 msgid "Publish v{publishVersion}"
 msgstr ""
 
@@ -27583,7 +27628,7 @@ msgstr ""
 #: src/components/common/ReportStatusBadge.tsx:21
 #: src/pages/agents/use/WhereUsedList.tsx:77
 #: src/pages/forms/FormsPage.tsx:695
-#: src/pages/reports/components/ReportsListView.tsx:331
+#: src/pages/reports/components/ReportsListView.tsx:348
 #: src/pages/settings/components/license/LicenseRecentResources.tsx:456
 #: src/pages/workflows/components/header/BuilderHeader.tsx:423
 #: src/pages/workflows/components/Table.tsx:630
@@ -27618,7 +27663,7 @@ msgstr ""
 msgid "Purchase Order #"
 msgstr "أمر شراء #"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4757
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4786
 #: src/pages/requests/utils/apPoRecordToasts.ts:61
 msgid "Purchase order added"
 msgstr ""
@@ -27719,7 +27764,7 @@ msgstr ""
 msgid "Qty"
 msgstr "الكمية"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5543
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5572
 msgid "Qty / UOM"
 msgstr ""
 
@@ -27752,7 +27797,7 @@ msgstr ""
 msgid "Quantity"
 msgstr "كمية"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5775
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5804
 msgid "Quantity (Inv / PO)"
 msgstr ""
 
@@ -28028,8 +28073,8 @@ msgstr ""
 msgid "Read from a scan (pages {list}). Check numbers and names."
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:405
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:408
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:409
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:412
 msgid "Read images and scanned PDFs (OCR)"
 msgstr ""
 
@@ -28073,8 +28118,8 @@ msgstr ""
 msgid "Read tables and columns"
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:428
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:431
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:432
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:435
 msgid "Read the form answers"
 msgstr ""
 
@@ -28123,7 +28168,7 @@ msgid "Reading document content..."
 msgstr "جارٍ قراءة محتوى المستند..."
 
 #: src/pages/settings/components/tables/TableWizard.tsx:221
-#: src/pages/settings/components/tables/TableWizard.tsx:741
+#: src/pages/settings/components/tables/TableWizard.tsx:743
 msgid "Reading fields from the source…"
 msgstr ""
 
@@ -28199,7 +28244,7 @@ msgstr ""
 msgid "Reads the mailbox directly. No outside access."
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:402
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:406
 msgid "Reads the text in image files and scanned PDF pages (OCR) before the agent runs. Turn off to read only files that already contain text."
 msgstr ""
 
@@ -28232,11 +28277,16 @@ msgstr ""
 msgid "Ready to create folder?"
 msgstr ""
 
+#: src/pages/folders/components/Upload/UploadQueueFileCard.tsx:177
+#: src/pages/folders/components/Upload/UploadQueueFileCard.tsx:256
+#~ msgid "Ready to export"
+#~ msgstr ""
+
 #: src/pages/folders/components/Upload/Upload.tsx:4512
 #: src/pages/folders/components/Upload/Upload.tsx:4999
 #: src/pages/folders/components/Upload/UploadQueueFileCard.tsx:177
 #: src/pages/folders/components/Upload/UploadQueueFileCard.tsx:256
-msgid "Ready to export"
+msgid "Ready to save"
 msgstr ""
 
 #: src/pages/agents/detail/overview/ImportNewVersion.tsx:167
@@ -28259,7 +28309,7 @@ msgstr ""
 #~ msgid "Ready-made agents from EZOFIS with rules and test cases. Recommended."
 #~ msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:708
+#: src/pages/settings/components/tables/TableWizard.tsx:710
 msgid "Ready-made for time limit rules, so they can't be changed. Add the rules as entries after you create the table."
 msgstr ""
 
@@ -28383,7 +28433,7 @@ msgstr "موصى به"
 msgid "Recommended {0} fields for “{1}”. Adjust them below, then continue."
 msgstr "تم التوصية بـ {0} حقول لـ «{1}». عدّلها أدناه، ثم تابع."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6521
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6554
 msgid "Recommended Action"
 msgstr ""
 
@@ -28492,8 +28542,8 @@ msgstr "رقم المستند المرجعي"
 #: src/pages/dashboard/components/DashboardAiBuilder.tsx:791
 #: src/pages/dashboard/components/DashboardAiBuilder.tsx:1149
 #: src/pages/dashboard/components/DashboardApiBuilder.tsx:808
-#: src/pages/dashboard/DashboardPage.tsx:435
-#: src/pages/dashboard/DashboardPage.tsx:442
+#: src/pages/dashboard/DashboardPage.tsx:412
+#: src/pages/dashboard/DashboardPage.tsx:419
 #: src/pages/folders/components/FolderFilterBar.tsx:768
 #: src/pages/folders/components/SignRequestAssignForm.tsx:473
 #: src/pages/forms/FormEntriesPage.tsx:3804
@@ -28504,7 +28554,7 @@ msgstr "رقم المستند المرجعي"
 #: src/pages/portal/components/PortalHome.tsx:728
 #: src/pages/portal/components/PortalMobileHome.tsx:320
 #: src/pages/reports/components/OverviewTab.tsx:1069
-#: src/pages/reports/components/ReportsListView.tsx:395
+#: src/pages/reports/components/ReportsListView.tsx:412
 #: src/pages/requests/components/AllWorkflowsInbox.tsx:383
 #: src/pages/requests/components/AllWorkflowsInbox.tsx:385
 #: src/pages/requests/components/buttons/RefreshButton.tsx:31
@@ -28553,7 +28603,7 @@ msgstr ""
 msgid "Refresh Preview"
 msgstr "تحديث المعاينة"
 
-#: src/pages/reports/components/ReportsListView.tsx:400
+#: src/pages/reports/components/ReportsListView.tsx:417
 msgid "Refresh reports"
 msgstr ""
 
@@ -28602,7 +28652,7 @@ msgstr ""
 msgid "Region"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6031
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6060
 msgid "Registry Verification Log"
 msgstr ""
 
@@ -28628,7 +28678,7 @@ msgstr ""
 msgid "Reject all"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:2240
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:2242
 msgid "Reject Transaction"
 msgstr "رفض المعاملة"
 
@@ -28700,7 +28750,7 @@ msgid "Reload"
 msgstr ""
 
 #: src/pages/agents/detail/editor-tabs/FieldsTable.tsx:278
-#: src/pages/settings/components/tables/TableWizard.tsx:721
+#: src/pages/settings/components/tables/TableWizard.tsx:723
 msgid "Reload fields"
 msgstr ""
 
@@ -28802,7 +28852,7 @@ msgid "Remove {title}"
 msgstr ""
 
 #: src/components/common/share/SharePeopleList.tsx:361
-#: src/pages/settings/components/tables/TableWizard.tsx:1128
+#: src/pages/settings/components/tables/TableWizard.tsx:1130
 msgid "Remove access"
 msgstr ""
 
@@ -28823,8 +28873,8 @@ msgstr ""
 #: src/pages/settings/components/tables/TableEntriesGrid.tsx:742
 #: src/pages/settings/components/tables/TableEntriesGrid.tsx:747
 #: src/pages/settings/components/tables/TableInnerColumns.tsx:163
-#: src/pages/settings/components/tables/TableWizard.tsx:805
-#: src/pages/settings/components/tables/TableWizard.tsx:913
+#: src/pages/settings/components/tables/TableWizard.tsx:807
+#: src/pages/settings/components/tables/TableWizard.tsx:915
 #: src/pages/workflows/components/settings/common/AgentDataGrid.tsx:225
 #: src/pages/workflows/components/settings/common/AgentMappingGrid.tsx:208
 #: src/pages/workflows/components/settings/common/AgentMappingTable.tsx:265
@@ -29107,7 +29157,7 @@ msgstr "منشئ التقارير"
 msgid "Report buttons"
 msgstr ""
 
-#: src/pages/reports/components/ReportsListView.tsx:321
+#: src/pages/reports/components/ReportsListView.tsx:338
 msgid "Report deleted successfully"
 msgstr "تم حذف التقرير بنجاح"
 
@@ -29174,7 +29224,7 @@ msgstr "حقول المستودع"
 msgid "Repository ID is missing. Cannot run OCR."
 msgstr "معرف المستودع مفقود. لا يمكن تشغيل OCR."
 
-#: src/pages/dashboard/DashboardPage.tsx:363
+#: src/pages/dashboard/DashboardPage.tsx:340
 msgid "Repository or workflow"
 msgstr "المستودع أو سير العمل"
 
@@ -29319,7 +29369,7 @@ msgstr "تمت مشاركة الطلب بنجاح"
 msgid "Request Status"
 msgstr "طلب Status"
 
-#: src/pages/folders/components/StartWorkflowView.tsx:432
+#: src/pages/folders/components/StartWorkflowView.tsx:434
 #: src/pages/requests/components/request/Request.tsx:3453
 msgid "Request submitted successfully"
 msgstr "تم إرسال الطلب بنجاح"
@@ -29406,7 +29456,7 @@ msgstr ""
 #: src/pages/settings/components/tables/SlaStepsField.tsx:186
 #: src/pages/settings/components/tables/SlaStepsField.tsx:228
 #: src/pages/settings/components/tables/SlaStepsField.tsx:244
-#: src/pages/settings/components/tables/TableWizard.tsx:831
+#: src/pages/settings/components/tables/TableWizard.tsx:833
 #: src/pages/workflows/components/settings/common/AgentFormulaToolDialog.tsx:171
 #: src/pages/workflows/components/settings/common/AgentHttpToolDialog.tsx:380
 #: src/pages/workflows/components/settings/common/AgentToolInputs.tsx:65
@@ -29532,7 +29582,7 @@ msgstr "إعادة تعيين التكبير"
 msgid "Resize chat"
 msgstr ""
 
-#: src/pages/requests/components/request/components/generic-overview/SplitResizeHandle.tsx:129
+#: src/pages/requests/components/request/components/generic-overview/SplitResizeHandle.tsx:130
 msgid "Resize the right panel"
 msgstr ""
 
@@ -29558,7 +29608,7 @@ msgstr ""
 msgid "Restart"
 msgstr ""
 
-#: src/pages/agents/detail/AgentDetailPage.tsx:266
+#: src/pages/agents/detail/AgentDetailPage.tsx:279
 #: src/pages/forms/FormEntriesPage.tsx:2304
 #: src/pages/forms/FormEntriesPage.tsx:2673
 #: src/pages/settings/components/Folders/DmsSettings.tsx:4726
@@ -29769,7 +29819,7 @@ msgstr "مراجعة"
 msgid "Review & Apply"
 msgstr "المراجعة والتطبيق"
 
-#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/StepFour.tsx:949
+#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/StepFour.tsx:952
 msgid "Review & Complete Setup"
 msgstr "المراجعة والإعداد الكامل"
 
@@ -29863,10 +29913,14 @@ msgid "Review Column Mapping"
 msgstr "مراجعة ربط الأعمدة"
 
 #: src/pages/folders/components/Upload/Upload.tsx:5193
-msgid "Review fields before export..."
-msgstr "راجع الحقول قبل التصدير..."
+#~ msgid "Review fields before export..."
+#~ msgstr "راجع الحقول قبل التصدير..."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6491
+#: src/pages/folders/components/Upload/Upload.tsx:5193
+msgid "Review fields before saving..."
+msgstr ""
+
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6524
 msgid "Review line item fulfillment against purchase order terms and vendor delivery schedule."
 msgstr ""
 
@@ -30011,7 +30065,7 @@ msgstr ""
 msgid "Right edge"
 msgstr ""
 
-#: src/pages/requests/components/request/components/generic-overview/SplitResizeHandle.tsx:134
+#: src/pages/requests/components/request/components/generic-overview/SplitResizeHandle.tsx:135
 msgid "Right panel {rightPct}% wide"
 msgstr ""
 
@@ -30313,13 +30367,13 @@ msgstr ""
 msgid "Rule name"
 msgstr ""
 
-#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:162
-#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:164
+#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:168
+#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:170
 msgid "Rule set name"
 msgstr ""
 
 #: src/pages/agents/detail/overview/ImportNewVersion.tsx:108
-#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:115
+#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:121
 msgid "Rule sets"
 msgstr ""
 
@@ -30327,7 +30381,7 @@ msgstr ""
 msgid "Rule table"
 msgstr ""
 
-#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:144
+#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:150
 #: src/pages/workflows/components/settings/common/AgentSkillsSection.tsx:77
 msgid "rules"
 msgstr ""
@@ -30372,7 +30426,7 @@ msgstr ""
 msgid "Rules that archive, bin, or permanently delete documents in folder \"{folderName}\" once they meet your retention criteria, or leave them alone with No Action."
 msgstr ""
 
-#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:113
+#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:119
 msgid "Rules the agent can look up by id. You write them here as rows."
 msgstr ""
 
@@ -30536,7 +30590,7 @@ msgstr ""
 msgid "Runs as part of this workflow."
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:334
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:338
 msgid "Runs as soon as the request reaches this step"
 msgstr ""
 
@@ -30584,7 +30638,7 @@ msgstr ""
 msgid "Runs the published version. Nothing is saved or sent."
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:734
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:748
 msgid "Runs v{latest} now and moves to new versions on its own."
 msgstr ""
 
@@ -30710,7 +30764,7 @@ msgstr ""
 #~ msgid "SANDBOX"
 #~ msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:1706
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:1708
 msgid "SAP"
 msgstr ""
 
@@ -30726,7 +30780,7 @@ msgstr "اتصال SAP ERP"
 msgid "SAP Field"
 msgstr "حقل SAP"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6146
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6175
 msgid "SAP Invoice Status"
 msgstr ""
 
@@ -30748,6 +30802,12 @@ msgstr ""
 #: src/pages/folders/components/DocumentDetailsView.tsx:2896
 #: src/pages/folders/components/DocumentDetailsView.tsx:3227
 #: src/pages/folders/components/DocumentDetailsView.tsx:3249
+#: src/pages/folders/components/StagedFileDeleteButton.tsx:156
+#: src/pages/folders/components/StagedFileDeleteButton.tsx:170
+#: src/pages/folders/components/Upload/DraftAttachmentFields.tsx:664
+#: src/pages/folders/components/Upload/Upload.tsx:5478
+#: src/pages/folders/components/Upload/Upload.tsx:5723
+#: src/pages/folders/components/Upload/Upload.tsx:5762
 #: src/pages/forms/components/SlaFormDialog.tsx:94
 #: src/pages/monitoring/MonitoringAlerts.tsx:447
 #: src/pages/requests/components/request/components/Header.tsx:2491
@@ -30770,6 +30830,10 @@ msgstr "حفظ"
 
 #: src/pages/settings/components/plan-billing/PlanBilling.tsx:567
 msgid "Save {annualSavePct}%"
+msgstr ""
+
+#: src/pages/folders/components/StagedFileDeleteButton.tsx:171
+msgid "Save {fileName} to the folder?"
 msgstr ""
 
 #: src/pages/forms/FormEntriesPage.tsx:1073
@@ -30863,6 +30927,10 @@ msgstr "فشل الحفظ داخل محرر المستندات."
 msgid "Save Field"
 msgstr ""
 
+#: src/pages/folders/components/Upload/Upload.tsx:5727
+msgid "Save file"
+msgstr ""
+
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:2836
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:2903
 msgid "Save Folder"
@@ -30946,6 +31014,19 @@ msgstr "حفظ الدور"
 #: src/pages/settings/components/Folders/DocumentSecurityRuleWizard.tsx:1228
 msgid "Save Rules"
 msgstr "حفظ القواعد"
+
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:513
+msgid "Save selected"
+msgstr ""
+
+#: src/pages/folders/components/StagedFileDeleteButton.tsx:154
+#: src/pages/folders/components/StagedFileDeleteButton.tsx:174
+msgid "Save staged file"
+msgstr ""
+
+#: src/pages/folders/components/Upload/Upload.tsx:5765
+msgid "Save staged files"
+msgstr ""
 
 #: src/pages/workflows/components/panel-shell/NodePanelShell.tsx:266
 msgid "Save step"
@@ -31164,8 +31245,20 @@ msgstr ""
 msgid "Saved. The next AI call for this customer uses it."
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:356
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:360
 msgid "Saves the agent's answer for the Accounts Payable screens: Decision Details, the AP list columns and the upload page with sample invoices."
+msgstr ""
+
+#: src/pages/folders/components/Upload/Upload.tsx:3722
+msgid "Saving {fileName} in the background."
+msgstr ""
+
+#: src/pages/folders/components/Upload/Upload.tsx:4464
+msgid "Saving {successCount} files in the background."
+msgstr ""
+
+#: src/pages/folders/components/Upload/Upload.tsx:4463
+msgid "Saving 1 file in the background."
 msgstr ""
 
 #: src/pages/portal/components/PortalShell.tsx:448
@@ -31188,7 +31281,9 @@ msgstr ""
 #: src/pages/folders/components/DocumentDetailsView.tsx:2896
 #: src/pages/folders/components/DocumentDetailsView.tsx:3246
 #: src/pages/folders/components/EditMetadataView.tsx:427
+#: src/pages/folders/components/Upload/Upload.tsx:5199
 #: src/pages/folders/components/Upload/Upload.tsx:5409
+#: src/pages/folders/components/Upload/Upload.tsx:5478
 #: src/pages/requests/components/request/components/generic-overview/AttachmentEditAction.tsx:218
 #: src/pages/settings/components/Folders/DocumentSecurityRuleWizard.tsx:1228
 #: src/pages/settings/components/Folders/FolderRetentionPolicyWizard.tsx:868
@@ -31260,7 +31355,7 @@ msgstr "جدولة الدفع"
 msgid "Schedule report delivery"
 msgstr ""
 
-#: src/pages/reports/components/ReportsListView.tsx:245
+#: src/pages/reports/components/ReportsListView.tsx:261
 msgid "Scheduled"
 msgstr "مجدول"
 
@@ -31283,7 +31378,7 @@ msgid "Scoped, shown once"
 msgstr ""
 
 #: src/pages/requests/components/request/components/sections/overview/LineItemTable.tsx:655
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5697
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5726
 #: src/pages/workflows/components/settings/common/AgentUserViewCards.tsx:63
 msgid "Score"
 msgstr "نتيجة"
@@ -31292,7 +31387,7 @@ msgstr "نتيجة"
 msgid "Score 92"
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:927
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:958
 msgid "Scoring & Thresholds"
 msgstr ""
 
@@ -31475,6 +31570,10 @@ msgstr ""
 msgid "Search fields..."
 msgstr "حقول البحث..."
 
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:537
+msgid "Search files"
+msgstr ""
+
 #: src/pages/settings/components/Folders/DmsColumnMapping.tsx:310
 msgid "Search folder fields..."
 msgstr "البحث في حقول المجلد..."
@@ -31531,8 +31630,8 @@ msgid "Search manager..."
 msgstr "مدير البحث..."
 
 #: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:537
-msgid "Search media"
-msgstr ""
+#~ msgid "Search media"
+#~ msgstr ""
 
 #: src/pages/staff/license/LicenseCenterSection.tsx:84
 msgid "Search name, CU- id or CRM ref"
@@ -31578,7 +31677,7 @@ msgstr ""
 msgid "Search PO range..."
 msgstr "بحث PO range..."
 
-#: src/pages/reports/components/ReportsListView.tsx:354
+#: src/pages/reports/components/ReportsListView.tsx:371
 msgid "Search reports..."
 msgstr "البحث في التقارير..."
 
@@ -31663,7 +31762,7 @@ msgstr "نوع البحث"
 msgid "Search users"
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:1063
+#: src/pages/settings/components/tables/TableWizard.tsx:1065
 msgid "Search users and groups…"
 msgstr ""
 
@@ -31693,7 +31792,7 @@ msgid "Search: {search}"
 msgstr ""
 
 #: src/layouts/app/components/topbar/components/GlobalSearch.tsx:390
-#: src/pages/workflows/components/AddNodeMenu.tsx:688
+#: src/pages/workflows/components/AddNodeMenu.tsx:693
 msgid "Search..."
 msgstr "بحث..."
 
@@ -31753,7 +31852,7 @@ msgstr ""
 msgid "Security"
 msgstr "الأمان"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5942
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5971
 msgid "Security & Auditing Policy"
 msgstr "سياسة الأمان والتدقيق"
 
@@ -31765,7 +31864,7 @@ msgstr ""
 msgid "Security & verification"
 msgstr "الأمان والتحقق"
 
-#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/StepFour.tsx:1001
+#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/StepFour.tsx:1004
 msgid "Security Protocol"
 msgstr "بروتوكول الأمان"
 
@@ -31849,7 +31948,7 @@ msgstr ""
 msgid "Select a folder before uploading."
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:540
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:544
 msgid "Select a number output..."
 msgstr ""
 
@@ -31955,7 +32054,7 @@ msgstr ""
 msgid "Select an action..."
 msgstr "حدد الإجراء..."
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:204
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:208
 msgid "Select an agent..."
 msgstr ""
 
@@ -32269,7 +32368,7 @@ msgstr "حدد المستخدمين..."
 msgid "Select version"
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:269
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:273
 msgid "Select version..."
 msgstr ""
 
@@ -32447,7 +32546,7 @@ msgstr ""
 msgid "Send it to your SAP system"
 msgstr ""
 
-#: src/pages/workflows/components/AddNodeMenu.tsx:624
+#: src/pages/workflows/components/AddNodeMenu.tsx:629
 msgid "Send large amounts to a second approver."
 msgstr ""
 
@@ -32482,7 +32581,7 @@ msgstr "إرسال طلب التوقيع"
 msgid "Send test"
 msgstr ""
 
-#: src/pages/workflows/components/AddNodeMenu.tsx:619
+#: src/pages/workflows/components/AddNodeMenu.tsx:624
 msgid "Send the request one way or another by the agent's answer."
 msgstr ""
 
@@ -32490,7 +32589,7 @@ msgstr ""
 msgid "Send this code to the customer's admin now. It is shown only once; if it is lost, use \"New code\" in key history."
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:599
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:603
 msgid "Send to review below"
 msgstr ""
 
@@ -32863,7 +32962,7 @@ msgstr ""
 #: src/pages/workflows/components/PropertiesPanel.tsx:173
 #: src/pages/workflows/components/PropertiesPanel.tsx:668
 #: src/pages/workflows/components/PropertiesPanel.tsx:708
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:651
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:665
 #: src/pages/workflows/components/settings/APAgentPanel.tsx:87
 #: src/pages/workflows/components/settings/EmailPanelShell.tsx:89
 #: src/pages/workflows/components/settings/SectionTabsPanel.tsx:113
@@ -32913,7 +33012,7 @@ msgstr ""
 #: src/components/common/SharePopover.tsx:304
 #: src/components/common/SharePopover.tsx:332
 #: src/components/common/SharePopover.tsx:689
-#: src/pages/dashboard/DashboardPage.tsx:392
+#: src/pages/dashboard/DashboardPage.tsx:369
 #: src/pages/folders/components/DocumentDetailsView.tsx:3050
 #: src/pages/folders/components/DocumentsListView.tsx:1128
 #: src/pages/folders/components/FolderFilterBar.tsx:817
@@ -32935,7 +33034,7 @@ msgstr "مشاركة"
 msgid "Share a tab with the next agent step"
 msgstr ""
 
-#: src/pages/dashboard/DashboardPage.tsx:391
+#: src/pages/dashboard/DashboardPage.tsx:368
 msgid "Share Dashboard"
 msgstr ""
 
@@ -33021,7 +33120,7 @@ msgstr "تمت المشاركة بنجاح"
 msgid "Shared with {shareCount}"
 msgstr ""
 
-#: src/pages/reports/components/ReportsListView.tsx:335
+#: src/pages/reports/components/ReportsListView.tsx:352
 #: src/pages/settings/components/tables/TablesSettings.tsx:595
 msgid "Shared with me"
 msgstr "تمت مشاركتها معي"
@@ -33039,7 +33138,7 @@ msgid "Shared with you: Document from {org}"
 msgstr ""
 
 #: src/pages/report-builder/components/steps/DetailsStep.tsx:110
-#: src/pages/reports/components/ReportsListView.tsx:381
+#: src/pages/reports/components/ReportsListView.tsx:398
 #: src/pages/settings/components/tables/TablesSettings.tsx:592
 msgid "Sharing"
 msgstr "المشاركة"
@@ -33092,7 +33191,7 @@ msgstr ""
 msgid "Short must-do and must-not-do statements."
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6739
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6772
 msgid "Short Ship"
 msgstr ""
 
@@ -33277,8 +33376,8 @@ msgstr ""
 msgid "Show the agent card on the request"
 msgstr ""
 
-#: src/pages/requests/components/request/components/generic-overview/SplitResizeHandle.tsx:174
 #: src/pages/requests/components/request/components/generic-overview/SplitResizeHandle.tsx:175
+#: src/pages/requests/components/request/components/generic-overview/SplitResizeHandle.tsx:176
 msgid "Show the document"
 msgstr ""
 
@@ -33306,7 +33405,7 @@ msgstr ""
 msgid "Show together with the next Agent step"
 msgstr ""
 
-#: src/pages/agents/detail/AgentDetailPage.tsx:453
+#: src/pages/agents/detail/AgentDetailPage.tsx:474
 msgid "Show Try it"
 msgstr ""
 
@@ -33629,7 +33728,7 @@ msgstr ""
 msgid "Sign-in expired"
 msgstr ""
 
-#: src/pages/requests/RequestsPage.tsx:1861
+#: src/pages/requests/RequestsPage.tsx:1841
 msgid "Sign-in or watch creation failed."
 msgstr ""
 
@@ -33969,7 +34068,7 @@ msgstr ""
 msgid "Snap to grid and other elements"
 msgstr ""
 
-#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/StepFour.tsx:1003
+#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/StepFour.tsx:1006
 msgid "SOC2 Compliant"
 msgstr "متوافق مع SOC2"
 
@@ -34117,9 +34216,9 @@ msgstr "ترتيب الفرز *"
 
 #: src/pages/report-builder/components/ReportBuilderWizard.tsx:83
 #: src/pages/reports/components/OverviewTab.tsx:860
-#: src/pages/reports/components/ReportsListView.tsx:172
-#: src/pages/reports/components/ReportsListView.tsx:223
-#: src/pages/reports/components/ReportsListView.tsx:386
+#: src/pages/reports/components/ReportsListView.tsx:183
+#: src/pages/reports/components/ReportsListView.tsx:239
+#: src/pages/reports/components/ReportsListView.tsx:403
 #: src/pages/settings/components/tables/TablesSettings.tsx:600
 #: src/pages/settings/components/tables/TableWizard.tsx:79
 #: src/pages/workflows/components/settings/common/AgentInputsMappingSection.tsx:119
@@ -34131,7 +34230,7 @@ msgid "Source agent"
 msgstr ""
 
 #: src/pages/settings/components/tables/ImportPanel.tsx:508
-#: src/pages/settings/components/tables/TableWizard.tsx:760
+#: src/pages/settings/components/tables/TableWizard.tsx:762
 msgid "Source field"
 msgstr ""
 
@@ -34147,17 +34246,17 @@ msgstr "ملف المصدر"
 #~ msgid "Source File:"
 #~ msgstr "ملف المصدر:"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5431
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5460
 msgid "Source System"
 msgstr ""
 
-#: src/pages/reports/components/ReportsListView.tsx:180
-#: src/pages/reports/components/ReportsListView.tsx:231
+#: src/pages/reports/components/ReportsListView.tsx:191
+#: src/pages/reports/components/ReportsListView.tsx:247
 #: src/pages/settings/components/tables/TablesSettings.tsx:375
 msgid "Source Type"
 msgstr "نوع المصدر"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:1673
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:1675
 msgid "Source: Manual Entry"
 msgstr "المصدر: الإدخال اليدوي"
 
@@ -34165,11 +34264,11 @@ msgstr "المصدر: الإدخال اليدوي"
 msgid "Source: OCR Document"
 msgstr "المصدر: وثيقة التعرف الضوئي على الحروف"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:1699
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:1701
 msgid "Source: PO Master (ERP/Excel Data)"
 msgstr "المصدر: أمر الشراء الرئيسي (ERP/بيانات Excel)"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:1698
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:1700
 msgid "Source: SAP (HANA Cloud)"
 msgstr ""
 
@@ -34218,7 +34317,11 @@ msgid "Staged file deleted."
 msgstr ""
 
 #: src/pages/folders/components/FolderExplorer.tsx:345
-msgid "Staged file exported successfully."
+#~ msgid "Staged file exported successfully."
+#~ msgstr ""
+
+#: src/pages/folders/components/FolderExplorer.tsx:345
+msgid "Staged file saved successfully."
 msgstr ""
 
 #: src/pages/folders/components/Upload/Upload.tsx:2816
@@ -34274,7 +34377,7 @@ msgstr ""
 msgid "Start another workflow?"
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:337
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:341
 msgid "Start automatically"
 msgstr ""
 
@@ -34320,7 +34423,7 @@ msgstr ""
 msgid "Start from blank"
 msgstr ""
 
-#: src/pages/requests/RequestsPage.tsx:2129
+#: src/pages/requests/RequestsPage.tsx:2109
 msgid "Start from portal"
 msgstr ""
 
@@ -34495,8 +34598,8 @@ msgstr "اتجاه الائتمان الثابت لـ {selectedMonth}"
 #: src/pages/monitoring/MonitoringAlerts.tsx:473
 #: src/pages/monitoring/MonitoringPage.tsx:720
 #: src/pages/monitoring/MonitoringPage.tsx:1145
-#: src/pages/reports/components/ReportsListView.tsx:239
-#: src/pages/reports/components/ReportsListView.tsx:374
+#: src/pages/reports/components/ReportsListView.tsx:255
+#: src/pages/reports/components/ReportsListView.tsx:391
 #: src/pages/requests/components/request/components/Header.tsx:1188
 #: src/pages/requests/components/request/components/newrequest/poFlow/steps/Step3PreviewConfirm.tsx:68
 #: src/pages/requests/components/Table.tsx:42
@@ -34898,7 +35001,7 @@ msgstr ""
 msgid "Suggested {schemaKpiCount} KPIs and {schemaChartCount} charts"
 msgstr "تم اقتراح {schemaKpiCount} من مؤشرات الأداء الرئيسية و{schemaChartCount} من الرسوم البيانية"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6070
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6099
 msgid "Suggested Allocation"
 msgstr "التوزيع المقترح"
 
@@ -34911,8 +35014,8 @@ msgstr ""
 msgid "Suggested Report"
 msgstr ""
 
-#: src/pages/workflows/components/AddNodeMenu.tsx:711
-#: src/pages/workflows/components/AddNodeMenu.tsx:723
+#: src/pages/workflows/components/AddNodeMenu.tsx:716
+#: src/pages/workflows/components/AddNodeMenu.tsx:728
 msgid "Suggested: {suggestedLabel}"
 msgstr ""
 
@@ -34969,7 +35072,7 @@ msgstr ""
 msgid "Supplier Conflict"
 msgstr "تعارض المورد"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5980
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6009
 msgid "Supplier Details"
 msgstr "تفاصيل المورد"
 
@@ -34981,7 +35084,7 @@ msgstr "تفاصيل المورد مختلفة."
 msgid "Supplier Follow-ups"
 msgstr "متابعات الموردين"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5450
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5479
 msgid "Supplier ID"
 msgstr ""
 
@@ -35019,11 +35122,11 @@ msgstr "عنوان إرسال الفواتير الفعلي للمورد"
 msgid "Supplier Risk Radar"
 msgstr "رادار مخاطر الموردين"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5999
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6028
 msgid "Supplier Status"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5949
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5978
 msgid "Supplier tax identity and banking details."
 msgstr ""
 
@@ -35031,22 +35134,22 @@ msgstr ""
 msgid "Supplier Trend Insight"
 msgstr "رؤية اتجاه المورد"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4918
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4957
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4976
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4947
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4986
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5005
 msgid "Supplier Verification"
 msgstr "التحقق من المورد"
 
 #. placeholder {0}: result.value
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:2974
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:2976
 msgid "Supplier verification completed: {0}"
 msgstr "اكتمل التحقق من المورد: {0}"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5961
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5990
 msgid "Supplier Verification Registry"
 msgstr "سجل التحقق من المورد"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5002
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5031
 msgid "Supplier verified"
 msgstr "تم التحقق من المورد"
 
@@ -35687,7 +35790,7 @@ msgstr ""
 msgid "Terminal coding agent"
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:705
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:719
 #: src/pages/workflows/components/settings/common/AgentConnectedToolForm.tsx:443
 msgid "Test"
 msgstr ""
@@ -35940,7 +36043,7 @@ msgstr ""
 msgid "The agent answered"
 msgstr ""
 
-#: src/pages/workflows/components/AddNodeMenu.tsx:876
+#: src/pages/workflows/components/AddNodeMenu.tsx:881
 msgid "The Agent Builder is not turned on for this company."
 msgstr ""
 
@@ -35957,7 +36060,7 @@ msgid "The agent changed after this evaluation ran, so it no longer counts for p
 msgstr ""
 
 #: src/pages/agents/detail/editor-tabs/editState.ts:18
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:107
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:111
 msgid "The agent could not be loaded, so nothing can be edited here."
 msgstr ""
 
@@ -36276,7 +36379,7 @@ msgstr ""
 msgid "The details this agent gives back. \"Agent guidance\" tells the agent what to look for."
 msgstr "التفاصيل التي يعيدها هذا الوكيل. تخبر \"إرشادات الوكيل\" الوكيل بما يجب البحث عنه."
 
-#: src/pages/folders/components/StartWorkflowView.tsx:293
+#: src/pages/folders/components/StartWorkflowView.tsx:295
 msgid "The Document Approval workflow process is not configured yet. Please configure the workflow or contact your administrator to get started."
 msgstr ""
 
@@ -36483,6 +36586,10 @@ msgstr ""
 msgid "The image must be 5 MB or smaller."
 msgstr ""
 
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:885
+msgid "The instructions belong to the agent, so \"Save step\" does not save them. Save them with the bar at the bottom of the Agent tab: publish them as a new version, or keep them in this workflow only."
+msgstr ""
+
 #: src/pages/agents/detail/overview/ImportNewVersion.tsx:110
 msgid "The instructions change."
 msgstr ""
@@ -36556,7 +36663,7 @@ msgstr ""
 msgid "The key lets your tool act as you, with only the rights you tick."
 msgstr ""
 
-#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:94
+#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:100
 msgid "The knowledge could not be loaded."
 msgstr ""
 
@@ -36629,7 +36736,7 @@ msgstr ""
 msgid "the number field"
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:534
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:538
 msgid "The number output that holds the agent's confidence"
 msgstr ""
 
@@ -36746,11 +36853,11 @@ msgstr ""
 msgid "The preview could not be loaded. Check the policy settings and try again."
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:194
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:198
 msgid "The published agent this step runs"
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:718
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:732
 msgid "The published agent this step runs."
 msgstr ""
 
@@ -36911,7 +37018,7 @@ msgstr ""
 msgid "The rule could not be saved. Try again."
 msgstr ""
 
-#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:69
+#: src/pages/workflows/components/settings/common/AgentKnowledgeEditor.tsx:75
 msgid "The rule set could not be created."
 msgstr ""
 
@@ -37369,7 +37476,7 @@ msgstr ""
 #~ msgid "This adds a copy to your account, with its sample rules, tables and test cases. It starts as a draft: nothing runs in your workflows until you publish it."
 #~ msgstr ""
 
-#: src/pages/agents/detail/AgentDetailPage.tsx:248
+#: src/pages/agents/detail/AgentDetailPage.tsx:261
 msgid "This agent could not be found"
 msgstr ""
 
@@ -37434,7 +37541,7 @@ msgstr ""
 msgid "This agent is not published yet. A workflow always runs the published version, so publish it first."
 msgstr ""
 
-#: src/pages/agents/detail/AgentDetailPage.tsx:260
+#: src/pages/agents/detail/AgentDetailPage.tsx:273
 msgid "This agent was archived"
 msgstr ""
 
@@ -37528,8 +37635,8 @@ msgid "This entry is linked to a workflow request, so it cannot be deleted perma
 msgstr ""
 
 #: src/pages/requests/components/request/components/generic-overview/IndexingFieldsForm.tsx:128
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:1889
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:1979
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:1891
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:1981
 #: src/pages/requests/components/workflow-request/components/RepoFieldsPanel.tsx:103
 #: src/pages/requests/components/workflow-request/WorkflowFormRenderer.tsx:718
 #: src/pages/requests/components/workflow-request/WorkflowFormRenderer.tsx:786
@@ -37558,7 +37665,11 @@ msgid "This file can't be retried automatically — remove it and add it again."
 msgstr ""
 
 #: src/pages/folders/components/Upload/Upload.tsx:3785
-msgid "This file has expired with date {dateLabel}. Do you want to export?"
+#~ msgid "This file has expired with date {dateLabel}. Do you want to export?"
+#~ msgstr ""
+
+#: src/pages/folders/components/Upload/Upload.tsx:3785
+msgid "This file has expired with date {dateLabel}. Do you want to save it?"
 msgstr ""
 
 #: src/pages/agents/detail/overview/ImportNewVersion.tsx:164
@@ -37594,9 +37705,13 @@ msgstr ""
 msgid "This file is too large. Please upload a file smaller than 5 MB."
 msgstr ""
 
+#: src/pages/folders/components/Upload/Upload.tsx:3786
+#~ msgid "This file still has expired or invalid fields ({0}). Do you want to export?"
+#~ msgstr ""
+
 #. placeholder {0}: badStatuses .map((item) => `${item.fieldName}: ${item.status}`) .join(', ')
 #: src/pages/folders/components/Upload/Upload.tsx:3786
-msgid "This file still has expired or invalid fields ({0}). Do you want to export?"
+msgid "This file still has expired or invalid fields ({0}). Do you want to save it?"
 msgstr ""
 
 #: src/pages/folders/compare/DocumentComparePage.tsx:348
@@ -37782,7 +37897,7 @@ msgid "This request can’t be moved to this stage from its current stage."
 msgstr "لا يمكن نقل هذا الطلب إلى هذه المرحلة من مرحلته الحالية."
 
 #. placeholder {0}: completionCard.value
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6280
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6309
 msgid "This request has ended at \"{0}\"."
 msgstr ""
 
@@ -37894,7 +38009,7 @@ msgstr ""
 msgid "This step reads purchase orders from SAP or QuickBooks, which the AP Invoice agent can't do. Set PO Source to Master Form first."
 msgstr ""
 
-#: src/pages/agents/detail/AgentDetailPage.tsx:497
+#: src/pages/agents/detail/AgentDetailPage.tsx:518
 msgid "This tab could not be shown. The rest of the page still works. Reload the page to try again."
 msgstr ""
 
@@ -37995,8 +38110,8 @@ msgstr ""
 msgid "This workflow has no form configured."
 msgstr "لم يتم تكوين نموذج لسير العمل هذا."
 
-#: src/pages/requests/RequestsPage.tsx:1307
-#: src/pages/requests/RequestsPage.tsx:2130
+#: src/pages/requests/RequestsPage.tsx:1325
+#: src/pages/requests/RequestsPage.tsx:2110
 msgid "This workflow is open to portal users only. Start new requests from the portal."
 msgstr ""
 
@@ -38043,7 +38158,7 @@ msgstr ""
 msgid "Three-Way Matching"
 msgstr "المطابقة الثلاثية"
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:574
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:578
 msgid "Thresholds"
 msgstr ""
 
@@ -38136,8 +38251,8 @@ msgstr "الإطار الزمني"
 msgid "Timeline"
 msgstr "الجدول الزمني"
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:313
 #: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:317
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:321
 msgid "Timeout (seconds)"
 msgstr ""
 
@@ -38297,7 +38412,7 @@ msgstr ""
 
 #: src/pages/agents/detail/overview/ImportNewVersion.tsx:106
 #: src/pages/agents/detail/tabs.ts:42
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:655
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:669
 #: src/pages/workflows/components/settings/APAgentPanel.tsx:89
 #: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:146
 #: src/pages/workflows/components/settings/SectionTabsPanel.tsx:115
@@ -38366,7 +38481,7 @@ msgstr ""
 msgid "Total Amount"
 msgstr "المبلغ الإجمالي"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5777
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5806
 msgid "Total Amount (Inv / PO)"
 msgstr ""
 
@@ -38577,7 +38692,7 @@ msgid "Try after connecting"
 msgstr ""
 
 #: src/features/sandbox/PushAllDialog.tsx:202
-#: src/pages/agents/detail/AgentDetailPage.tsx:401
+#: src/pages/agents/detail/AgentDetailPage.tsx:422
 #: src/pages/agents/detail/GateBar.tsx:75
 #: src/pages/agents/evaluation/EvaluationTab.tsx:179
 #: src/pages/agents/list/AgentsListPage.tsx:377
@@ -38591,7 +38706,7 @@ msgstr ""
 #: src/pages/settings/components/mcp/McpOrganizationSettings.tsx:82
 #: src/pages/settings/components/mcp/McpOrgKeys.tsx:83
 #: src/pages/settings/components/tables/TableChatBuilder.tsx:840
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:182
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:186
 #: src/pages/workflows/components/settings/common/AgentChecksSection.tsx:38
 #: src/pages/workflows/components/settings/common/AgentReadOnlySections.tsx:54
 #: src/pages/workflows/components/settings/common/AgentTableEditor.tsx:181
@@ -38600,7 +38715,7 @@ msgstr ""
 msgid "Try again"
 msgstr ""
 
-#: src/pages/folders/components/StartWorkflowView.tsx:370
+#: src/pages/folders/components/StartWorkflowView.tsx:372
 msgid "Try Again"
 msgstr ""
 
@@ -38632,7 +38747,7 @@ msgstr ""
 msgid "Try EZOFIS REST requests live with a key, then use the matching MCP tool."
 msgstr ""
 
-#: src/pages/agents/detail/AgentDetailPage.tsx:511
+#: src/pages/agents/detail/AgentDetailPage.tsx:532
 #: src/pages/agents/detail/tabs.ts:37
 #: src/pages/agents/evaluation/EvalResults.tsx:106
 #: src/pages/agents/guide/AgentGuide.tsx:66
@@ -38787,7 +38902,7 @@ msgstr "التحقق بخطوتين"
 #: src/pages/settings/components/Folders/DmsSettings.tsx:5574
 #: src/pages/settings/components/Menus.tsx:397
 #: src/pages/settings/components/tables/TableChatGrid.tsx:472
-#: src/pages/settings/components/tables/TableWizard.tsx:761
+#: src/pages/settings/components/tables/TableWizard.tsx:763
 #: src/pages/staff/license/KeyTable.tsx:77
 #: src/pages/staff/tenants/DeleteTenantPanel.tsx:271
 #: src/pages/staff/tenants/RecentTenantsTable.tsx:72
@@ -38863,8 +38978,8 @@ msgid "Type the text to print"
 msgstr ""
 
 #: src/layouts/app/components/topbar/components/GlobalSearch.tsx:467
-msgid "Type to search the data. To find the Request,Document,Workflows,Folders, "
-msgstr ""
+#~ msgid "Type to search the data. To find the Request,Document,Workflows,Folders, "
+#~ msgstr ""
 
 #: src/pages/agents/detail/overview/SeeHowItWorks.tsx:72
 #~ msgid "Type what a person would send, for example a short request."
@@ -39108,8 +39223,8 @@ msgstr ""
 msgid "Unfinished requests go back to the original assignee."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:770
-#: src/pages/settings/components/tables/TableWizard.tsx:894
+#: src/pages/settings/components/tables/TableWizard.tsx:772
+#: src/pages/settings/components/tables/TableWizard.tsx:896
 msgid "Unique"
 msgstr ""
 
@@ -39121,11 +39236,11 @@ msgstr ""
 msgid "Unique PO Identifier"
 msgstr "معرف أمر الشراء الفريد"
 
-#: src/pages/settings/components/tables/TableWizard.tsx:768
+#: src/pages/settings/components/tables/TableWizard.tsx:770
 msgid "Unique: no two rows can share this column's value. Import updates the row with the same value."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:888
+#: src/pages/settings/components/tables/TableWizard.tsx:890
 msgid "Unique: no two rows can share this value. Import updates the row with the same value."
 msgstr ""
 
@@ -39133,20 +39248,20 @@ msgstr ""
 msgid "Unit"
 msgstr "وحدة"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5544
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5573
 msgid "Unit Cost"
 msgstr ""
 
 #: src/pages/requests/components/request/components/sections/overview/components/line-items/LineItemsCards.tsx:89
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6674
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6707
 msgid "Unit Price"
 msgstr "سعر الوحدة"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5776
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5805
 msgid "Unit Price (Inv / PO)"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6605
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6638
 msgid "units"
 msgstr ""
 
@@ -39183,7 +39298,7 @@ msgstr "مستخدم غير معروف"
 msgid "Unlimited credits under the Fair Usage Policy. Always needs approval."
 msgstr ""
 
-#: src/pages/settings/components/tables/TableWizard.tsx:1025
+#: src/pages/settings/components/tables/TableWizard.tsx:1027
 msgid "Unnamed group"
 msgstr ""
 
@@ -39199,7 +39314,7 @@ msgstr ""
 msgid "Unpublish"
 msgstr ""
 
-#: src/pages/agents/detail/AgentDetailPage.tsx:212
+#: src/pages/agents/detail/AgentDetailPage.tsx:225
 #: src/pages/agents/list/AgentsListPage.tsx:88
 msgid "Unpublished changes"
 msgstr ""
@@ -39239,7 +39354,7 @@ msgstr ""
 msgid "Unsupported file type. Please upload a CSV or XLSX file."
 msgstr "نوع ملف غير مدعوم. يرجى رفع ملف CSV أو XLSX."
 
-#: src/pages/settings/components/tables/TableWizard.tsx:710
+#: src/pages/settings/components/tables/TableWizard.tsx:712
 msgid "Untick the fields you don't need. Drag to reorder."
 msgstr ""
 
@@ -39900,7 +40015,7 @@ msgstr ""
 msgid "Use tools offered by an MCP server. MCP connections and keys are set up in Settings, under MCP (coding assistants)."
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:300
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:304
 msgid "Use v{latest}"
 msgstr ""
 
@@ -39944,11 +40059,11 @@ msgstr ""
 #~ msgid "Used for this workflow only. The file's text is sent after it."
 #~ msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:682
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:696
 msgid "Used in {otherWorkflows} other workflows."
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:681
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:695
 msgid "Used in 1 other workflow."
 msgstr ""
 
@@ -39970,9 +40085,9 @@ msgstr ""
 #: src/pages/settings/components/RolesPermissions.tsx:2186
 #: src/pages/settings/components/RolesPermissions.tsx:2188
 #: src/pages/settings/components/tables/SlaStepsField.tsx:130
-#: src/pages/settings/components/tables/TableWizard.tsx:1018
-#: src/pages/settings/components/tables/TableWizard.tsx:1018
-#: src/pages/settings/components/tables/TableWizard.tsx:1040
+#: src/pages/settings/components/tables/TableWizard.tsx:1020
+#: src/pages/settings/components/tables/TableWizard.tsx:1020
+#: src/pages/settings/components/tables/TableWizard.tsx:1042
 msgid "User"
 msgstr "المستخدم"
 
@@ -40016,7 +40131,7 @@ msgstr "إدارة المستخدمين"
 msgid "User name"
 msgstr "اسم المستخدم"
 
-#: src/pages/settings/components/tables/TableWizard.tsx:1091
+#: src/pages/settings/components/tables/TableWizard.tsx:1093
 msgid "User or group"
 msgstr ""
 
@@ -40032,7 +40147,7 @@ msgstr "ملخص المستخدم"
 msgid "User updated successfully"
 msgstr "تم تحديث المستخدم بنجاح"
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:658
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:672
 #: src/pages/workflows/components/settings/APAgentPanel.tsx:92
 #: src/pages/workflows/components/settings/SectionTabsPanel.tsx:118
 msgid "User view"
@@ -40114,11 +40229,11 @@ msgstr ""
 msgid "Using default settings"
 msgstr ""
 
-#: src/pages/agents/detail/AgentDetailPage.tsx:344
+#: src/pages/agents/detail/AgentDetailPage.tsx:365
 msgid "v{version}"
 msgstr ""
 
-#: src/pages/agents/detail/AgentDetailPage.tsx:343
+#: src/pages/agents/detail/AgentDetailPage.tsx:364
 msgid "v{version} draft"
 msgstr ""
 
@@ -40143,7 +40258,7 @@ msgstr "التحقق من صحة الحسابات لإتقان"
 msgid "Validate mappings and confirm to finalize import payload."
 msgstr "تحقق من الربط وأكد لإنهاء حمولة الاستيراد."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4927
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4956
 msgid "Validate supplier credentials and ensure vendor compliance"
 msgstr ""
 
@@ -40208,7 +40323,7 @@ msgstr ""
 msgid "Value..."
 msgstr "قيمة..."
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:571
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:575
 msgid "Values from 0 to 1"
 msgstr ""
 
@@ -40255,9 +40370,9 @@ msgstr ""
 msgid "Vendor list with vendor name, vendor code, contact email, payment terms and credit limit"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5435
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5910
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5985
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5464
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5939
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6014
 #: src/pages/requests/utils/localizeRequestUi.ts:39
 msgid "Vendor Name"
 msgstr "اسم البائع"
@@ -40266,7 +40381,7 @@ msgstr "اسم البائع"
 msgid "Vendors needing prompt outreach or query resolution"
 msgstr "موردون يحتاجون تواصلًا سريعًا أو حل استفسارات"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6035
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6064
 msgid "Verification checks supplier address registry, bank details, and business license status against corporate supplier directories and compliance watchlists."
 msgstr ""
 
@@ -40274,11 +40389,11 @@ msgstr ""
 msgid "Verification Code"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:2981
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:2983
 msgid "Verification failed. 1 credit has been refunded."
 msgstr "فشل التحقق. تم استرداد رصيد واحد."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6008
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6037
 msgid "Verification Rationale"
 msgstr ""
 
@@ -40287,7 +40402,7 @@ msgid "Verified"
 msgstr "مُتحقق"
 
 #: src/pages/forgot-password/components/VerifyResetCodeForm.tsx:104
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4935
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4964
 #: src/pages/sign-in/components/TwoFactorSignInStep.tsx:180
 #: src/pages/sign-in/components/VerificationForm.tsx:66
 msgid "Verify"
@@ -40323,8 +40438,8 @@ msgstr "تحقق من السياسة التي تم تكوينها قبل تنش�
 msgid "Verify your security rules before applying settings."
 msgstr "تحقق من قواعد الأمان الخاصة بك قبل تطبيق الإعدادات."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4955
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4967
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4984
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4996
 msgid "Verifying..."
 msgstr "جاري التحقق..."
 
@@ -40333,7 +40448,7 @@ msgstr "جاري التحقق..."
 #: src/pages/requests/components/request/components/agent-result/AgentRunDetailsDialog.tsx:148
 #: src/pages/settings/components/Folders/AutoGenerateFormatEditor.tsx:40
 #: src/pages/staff/agent-releases/AgentReleasesSection.tsx:285
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:244
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:248
 #: src/pages/workflows/components/settings/common/AgentReadOnlySections.tsx:107
 #: src/pages/workflows/components/settings/common/AgentReadOnlySections.tsx:148
 #: src/pages/workflows/components/settings/common/run-panel/AgentRunPanel.tsx:246
@@ -40418,7 +40533,7 @@ msgstr ""
 
 #: src/components/common/SharePopover.tsx:104
 #: src/features/sandbox/SandboxTopbar.tsx:220
-#: src/pages/dashboard/DashboardPage.tsx:395
+#: src/pages/dashboard/DashboardPage.tsx:372
 #: src/pages/folders/components/FolderSharePopover.tsx:187
 #: src/pages/folders/components/FolderSharePopover.tsx:1238
 #: src/pages/forms/FormEntriesPage.tsx:2656
@@ -40426,7 +40541,7 @@ msgstr ""
 #: src/pages/settings/components/Folders/FolderSecurityPolicyWizard.tsx:76
 #: src/pages/settings/components/plan-billing/SubscribedBilling.tsx:314
 #: src/pages/settings/components/RoleActionChips.tsx:12
-#: src/pages/settings/components/tables/TableWizard.tsx:966
+#: src/pages/settings/components/tables/TableWizard.tsx:968
 #: src/pages/workflows/components/settings/common/run-panel/AgentRunHistory.tsx:68
 #: src/pages/workflows/components/settings/manual-user/FormFieldAccessTable.tsx:158
 msgid "View"
@@ -40521,8 +40636,8 @@ msgstr ""
 
 #: src/features/sandbox/SandboxTopbar.tsx:165
 #: src/layouts/app/components/ShareGuestBanner.tsx:87
-#: src/pages/agents/detail/AgentDetailPage.tsx:348
-#: src/pages/agents/detail/AgentDetailPage.tsx:490
+#: src/pages/agents/detail/AgentDetailPage.tsx:369
+#: src/pages/agents/detail/AgentDetailPage.tsx:511
 #: src/pages/agents/list/AgentsListPage.tsx:326
 #: src/pages/agents/list/AgentsListPage.tsx:517
 #: src/pages/folders/components/FolderSharePopover.tsx:648
@@ -40625,7 +40740,7 @@ msgstr ""
 msgid "Wait for AI classification to finish before indexing."
 msgstr "انتظر حتى ينتهي التصنيف بالذكاء الاصطناعي قبل الفهرسة."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:2248
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:2250
 msgid "Wait for Balance"
 msgstr "انتظر الرصيد"
 
@@ -40741,7 +40856,7 @@ msgstr ""
 msgid "WatchFox"
 msgstr ""
 
-#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/StepFour.tsx:874
+#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/StepFour.tsx:877
 msgid "WatchFox could not be connected now. You can connect it later in the workflow's email step."
 msgstr ""
 
@@ -41445,7 +41560,7 @@ msgstr ""
 msgid "When {who} finds {found}, or cannot finish"
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:425
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:429
 msgid "When a request comes in through the form (no email), the agent also reads the answers typed into the form. Fields that agents fill in are left out."
 msgstr ""
 
@@ -41542,7 +41657,7 @@ msgstr ""
 msgid "Where should the data go?"
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:835
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:849
 msgid "Where the request goes for each result the agent gives."
 msgstr ""
 
@@ -41574,7 +41689,7 @@ msgstr ""
 msgid "Where your changes to this agent's instructions, skills, tables and checks apply."
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:720
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:734
 msgid "Which agent runs here?"
 msgstr ""
 
@@ -41616,7 +41731,7 @@ msgstr ""
 msgid "Which prompt runs here?"
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:241
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:245
 msgid "Which published version of the agent runs"
 msgstr ""
 
@@ -41733,7 +41848,7 @@ msgstr "عدد صحيح"
 msgid "Whole or decimal numbers"
 msgstr ""
 
-#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:310
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:314
 msgid "Whole run, 10 to 3600 seconds."
 msgstr ""
 
@@ -41853,7 +41968,7 @@ msgstr ""
 msgid "Workflow / Folder"
 msgstr ""
 
-#: src/pages/agents/detail/AgentDetailPage.tsx:334
+#: src/pages/agents/detail/AgentDetailPage.tsx:355
 #: src/pages/agents/detail/overview/AgentType.tsx:19
 msgid "Workflow agent"
 msgstr ""
@@ -41883,6 +41998,10 @@ msgstr ""
 msgid "Workflow connector: runs another workflow for the request."
 msgstr ""
 
+#: src/pages/agents/detail/AgentDetailPage.tsx:348
+msgid "Workflow copy"
+msgstr ""
+
 #: src/pages/workflows/components/Table.tsx:775
 msgid "Workflow deleted successfully"
 msgstr ""
@@ -41891,12 +42010,12 @@ msgstr ""
 msgid "Workflow design"
 msgstr ""
 
-#: src/pages/folders/components/StartWorkflowView.tsx:196
+#: src/pages/folders/components/StartWorkflowView.tsx:198
 msgid "Workflow details could not be loaded."
 msgstr ""
 
-#: src/pages/dashboard/DashboardPage.tsx:159
-#: src/pages/dashboard/DashboardPage.tsx:295
+#: src/pages/dashboard/DashboardPage.tsx:146
+#: src/pages/dashboard/DashboardPage.tsx:282
 msgid "Workflow document processing and automation"
 msgstr "معالجة مستندات سير العمل وأتمتتها"
 
@@ -42136,10 +42255,10 @@ msgstr "سنوي"
 msgid "years"
 msgstr "سنين"
 
-#: src/pages/reports/components/ReportsListView.tsx:251
+#: src/pages/reports/components/ReportsListView.tsx:267
 #: src/pages/requests/components/request/components/agent-result/AgentResultView.tsx:559
 #: src/pages/requests/components/request/components/agent-result/DocumentPrepResultView.tsx:118
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6340
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6369
 #: src/pages/requests/components/workflow-request/chat/NextQuestion.tsx:51
 #: src/pages/requests/components/workflow-request/chat/NextQuestion.tsx:54
 #: src/pages/settings/components/tables/SlaStepsField.tsx:122
@@ -42162,7 +42281,7 @@ msgstr "نعم أو لا"
 msgid "Yes, also save as a template"
 msgstr ""
 
-#: src/pages/reports/components/ReportsListView.tsx:449
+#: src/pages/reports/components/ReportsListView.tsx:466
 #: src/pages/settings/components/tables/TableEntries.tsx:737
 #: src/pages/settings/components/tables/TablesSettings.tsx:734
 msgid "Yes, Delete"
@@ -42233,7 +42352,7 @@ msgstr ""
 msgid "You can always do it later."
 msgstr ""
 
-#: src/pages/requests/RequestsPage.tsx:2226
+#: src/pages/requests/RequestsPage.tsx:2206
 msgid "You can close this tab or return to the main window."
 msgstr ""
 
@@ -42282,7 +42401,7 @@ msgstr ""
 msgid "You can see the results, not the test cases. Running an evaluation needs permission to edit this agent."
 msgstr ""
 
-#: src/pages/agents/detail/AgentDetailPage.tsx:488
+#: src/pages/agents/detail/AgentDetailPage.tsx:509
 msgid "You can see the results, not the text. Ask for edit rights to change this agent."
 msgstr ""
 
@@ -42548,6 +42667,10 @@ msgstr ""
 msgid "Your changes stay in this workflow. The saved template “{linked}” is not changed."
 msgstr ""
 
+#: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:887
+msgid "Your changes to the agent are not saved yet"
+msgstr ""
+
 #: src/pages/workflows/components/settings/document-designer/DocumentTemplateDesigner.tsx:1377
 msgid "Your changes to this template are not saved."
 msgstr ""
@@ -42585,7 +42708,7 @@ msgstr ""
 msgid "Your current plan"
 msgstr ""
 
-#: src/pages/dashboard/DashboardPage.tsx:290
+#: src/pages/dashboard/DashboardPage.tsx:277
 msgid "Your dashboards show here once you have a workflow or a folder."
 msgstr ""
 
@@ -42633,11 +42756,11 @@ msgstr ""
 msgid "Your logo, favicon, brand name and colors will be deleted, and your branded sign-in link will stop working. This can't be undone. Continue?"
 msgstr ""
 
-#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/StepFour.tsx:835
+#: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-four/StepFour.tsx:838
 msgid "Your mailbox could not be linked right now. Open the workflow's email step and use Add mailbox."
 msgstr ""
 
-#: src/pages/requests/RequestsPage.tsx:2204
+#: src/pages/requests/RequestsPage.tsx:2184
 msgid "Your mailbox has been connected and the enquiry watch is active."
 msgstr ""
 

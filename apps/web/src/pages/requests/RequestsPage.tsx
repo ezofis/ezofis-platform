@@ -1104,6 +1104,9 @@ const RequestsPage = () => {
           },
         )
         closeRequest()
+        // Tag the request with the list it is really in, not the open tab.
+        if (row.mailbox === 'completed') setRequestListTab('Closed')
+        else if (row.mailbox === 'sent') setRequestListTab('Sent')
         openRequest(
           transformedRow,
           selectedWorkflow,
@@ -1114,6 +1117,10 @@ const RequestsPage = () => {
           '❌ [RequestsPage Error: Could not locate ticket item for instanceId]',
           instId,
         )
+        showToast({
+          message: t`Couldn't open this request. It may have been removed or you may not have access.`,
+          variant: 'error',
+        })
       }
 
       if (!cancelled) {

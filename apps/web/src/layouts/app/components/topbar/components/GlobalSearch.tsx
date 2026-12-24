@@ -464,7 +464,7 @@ const GlobalSearch = () => {
                       {t`Start typing to search`}
                     </p>
                     <p className='max-w-[280px] text-xs leading-5 text-gray-10'>
-                      {t`Type to search the data. To find the Request,Document,Workflows,Folders, `}
+                      {t`Find requests, documents, workflows and folders.`}
                     </p>
                   </motion.div>
                 )}

@@ -1049,13 +1049,16 @@ export default function DashboardCharts({
                     <div className='mt-1.5 font-poppins text-18 font-semibold text-text-primary'>
                       {kpi.displayValue}
                     </div>
-                    <div className='mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-11 font-semibold'>
+                    <div className='mt-2 flex flex-col items-start gap-1 text-11 font-semibold'>
                       <span
                         className={cn(
                           'rounded px-1.5 py-0.5 whitespace-nowrap',
-                          config.isGood
-                            ? 'bg-success-light text-success'
-                            : 'bg-red-2 text-red-11',
+                          // No figure, or no change, is neither good nor bad.
+                          !kpi.changePercent
+                            ? 'bg-gray-3 text-gray-11'
+                            : config.isGood
+                              ? 'bg-success-light text-success'
+                              : 'bg-red-2 text-red-11',
                         )}
                       >
                         {trendVal}
