@@ -1188,3 +1188,41 @@ html[dir="rtl"][data-platform="android"] .topbar-title { text-align: right; }
 .sum-hint { margin: -4px 0 0; font-size: 12px; color: var(--muted); text-align: center; }
 [dir="rtl"] .fab.fab-corner { right: auto; left: calc(env(safe-area-inset-left, 0px) + 20px); }
 @media (min-width: 768px) { [dir="rtl"] .fab.fab-corner { left: calc(env(safe-area-inset-left, 0px) + 32px); } }
+
+/* ---- Text that must never run off the screen (long names, emails, file names, folder names) ----
+   Headings and paragraphs wrap even inside a long unbroken word such as an email; flex children may shrink;
+   .clip ends a single line with "…"; placeholders in one-line boxes stay on one line. */
+h1, h2, h3, h4, p, .ct, .cb, .notice, .err, .toast, .sheet-title { overflow-wrap: anywhere; }
+.grow, .content > *, .card > *, .row > * { min-width: 0; }
+.clip { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.id-card span { min-width: 0; overflow-wrap: anywhere; }
+input::placeholder, textarea.ask-input::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.btn, .sso { min-width: 0; max-width: 100%; }
+.btn > span:not(.spinner), .sso > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-ai-sec.is-empty { display: none; }
+.up-dest { display: flex; align-items: center; gap: 8px; text-align: left; min-width: 0; }
+.up-dest-sw { flex: none; font-size: 13px; font-weight: 600; color: var(--purple); padding: 4px 10px; border-radius: 999px; background: var(--tint-p); }
+.smart-done span, .smart-wait span, .rv-ai span, .repo-opt .grow { min-width: 0; overflow-wrap: anywhere; }
+.grid2 > .btn { min-width: 0; }
+.id-card span.clip, .id-card .clip { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+input { text-overflow: ellipsis; }
+.ask-input.empty { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Dashboard header: menu, avatar, Welcome + name, ✨, bell in one row on every width. The text gives way first
+   ("…"), then the gaps and the avatar shrink on narrow phones, and the avatar goes on the narrowest. */
+.home-head { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.home-head > * { flex: none; }
+.home-head > div { flex: 1 1 auto; min-width: 0; }
+.home-av { width: 56px; height: 56px; border-radius: 999px; background: linear-gradient(135deg, #19C1D4, #0A7C89); display: flex; align-items: center; justify-content: center; font-family: var(--head); font-weight: 700; font-size: 24px; box-shadow: 0 6px 16px rgba(0,0,0,.25); }
+.home-hi { font-family: var(--head); font-weight: 700; font-size: 22px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-name { font-size: 15px; letter-spacing: .4px; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-bell { position: relative; width: 46px; height: 46px; border: 1.5px solid rgba(255,255,255,.6); border-radius: 999px; background: rgba(255,255,255,.08); color: #fff; display: flex; align-items: center; justify-content: center; }
+.home-bell > span { position: absolute; top: 9px; right: 11px; width: 9px; height: 9px; border-radius: 999px; background: #5CE1E6; }
+[dir="rtl"] .home-bell > span { right: auto; left: 11px; }
+@media (max-width: 430px) {
+  .home-head { gap: 8px; }
+  .home-av { width: 42px; height: 42px; font-size: 18px; }
+  .home-hi { font-size: 19px; }
+  .home-name { font-size: 13px; }
+}
+@media (max-width: 350px) { .home-av { display: none; } }

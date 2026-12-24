@@ -344,7 +344,8 @@ export function SignDoc() {
 
 // ---------- 1. intelligent upload (one file at a time: AI picks the folder, OCR fills the details, user checks, archive) ----------
 const toDate = (v) => { const s = String(v || ''); const m = /^(\d{4}-\d{2}-\d{2})/.exec(s); if (m) return m[1]; const d = new Date(s); return s && !isNaN(d) ? d.toISOString().slice(0, 10) : ''; };
-export function SmartUpload({ files, repos, onFinished, onCancel }) {
+// folderId: opened from a folder (or a folder chosen on the upload page): no AI folder guess, OCR runs for that folder.
+export function SmartUpload({ files, repos, onFinished, onCancel, folderId = '' }) {
   const { showToast, session } = useStore();
   const [errs, setErrs] = useState({});
   const [i, setI] = useState(0);
@@ -371,12 +372,13 @@ export function SmartUpload({ files, repos, onFinished, onCancel }) {
       setStep('choose');
     } catch (e) { setErr(e && (e.status === 502 || e.status === 504) ? "The AI couldn't place this file right now. Choose a folder yourself." : apiErrorMessage(e, 'this file')); setStep('choose'); }
   };
-  useEffect(() => { if (file) classify(); }, [i]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!file) return; if (folderId && repos.some((r) => r.id === folderId)) { setRepoId(folderId); readFields(folderId); } else classify(); }, [i]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // OCR (EZOFIS uploadForOcr) → the file is staged right away as a draft (uploadWithOcr) so it survives leaving the
   // screen (Upload › Drafts); the reviewed values are saved to the draft and it is archived on Save.
-  const readFields = async () => {
+  const readFields = async (id = repoId) => {
     setStep('ocr'); setErr(''); setErrs({});
+    const repoId = id; // eslint-disable-line no-shadow
     try {
       const sc = toSchema(await repoApi.detail(repoId));
       let r = { ocrFieldList: [] };
@@ -397,7 +399,8 @@ export function SmartUpload({ files, repos, onFinished, onCancel }) {
     setStep('saving'); setErr('');
     try {
       const fields = toStageFields(ocr.schema, vals);
-      await repoApi.saveStaged(ocr.fileId, repoId, fields);
+      // A folder without detail fields: nothing to save on the draft (the API refuses an empty list: "fields is required").
+      if (fields.length) await repoApi.saveStaged(ocr.fileId, repoId, fields);
       const arch = await repoApi.exportStaged(ocr.fileId, repoId, fields);
       setResult({ itemId: arch && arch.itemId, fileName: (arch && arch.fileName) || file.name });
       setDone((d) => [...d, { name: file.name, repo: repo && repo.name }]);
@@ -427,13 +430,15 @@ export function SmartUpload({ files, repos, onFinished, onCancel }) {
             </div>
           ) : <div className="muted" style={{ fontSize: 13 }}>{err ? '' : "AI couldn't suggest a folder for this file."} Choose where it goes.</div>}
           <button type="button" className="input strong" style={{ display: 'flex', alignItems: 'center', textAlign: 'left', gap: 8 }} onClick={() => setPick(true)}><Icon name="folder" size={18} color="#643094" /><span style={{ flex: 1 }}>{ai && ai.suggested ? 'Choose another folder' : repo ? repo.name : 'Choose a folder'}</span><Icon name="chevD" size={16} stroke={2.4} /></button>
-          <button type="button" className="btn primary" disabled={!repoId} onClick={readFields}>Continue with {repo ? repo.name : 'this folder'}</button>
+          <button type="button" className="btn primary" disabled={!repoId} onClick={() => readFields()}><span>Continue with {repo ? repo.name : 'this folder'}</span></button>
         </>
       ) : null}
       {step === 'ocr' ? <div className="smart-wait"><span className="spinner" /><span><b>Reading the details…</b><span>EZOFIS OCR is extracting the {repo ? repo.name : 'folder'} fields, then the file is saved as a draft.</span></span></div> : null}
       {(step === 'review' || step === 'saving') && ocr ? (
         <>
-          <div className="rv-ai"><Sparkle size={18} color="#fff" /><span className="grow"><b>{ocr.found.size} of {ocr.schema.length} details found</b><span>Saved as a draft. Check the details, then save to {repo && repo.name}.</span></span></div>
+          {ocr.schema.length && ocr.found.size ? <div className="rv-ai"><Sparkle size={18} color="#fff" /><span className="grow"><b>{ocr.found.size} of {ocr.schema.length} details found</b><span>Saved as a draft. Check the details, then save to {repo && repo.name}.</span></span></div>
+            : <div className="notice info" data-testid="smart-manual"><Icon name="file" size={18} /><span className="grow">{ocr.schema.length ? `AI couldn't read the details of this file. Fill them in below, then save to ${repo ? repo.name : 'the folder'}.` : `${repo ? repo.name : 'This folder'} has no details to fill in. Save the file to it.`}</span></div>}
+          <button type="button" className="text-btn" style={{ alignSelf: 'flex-start', height: 30 }} disabled={step === 'saving'} onClick={() => { if (ocr && ocr.fileId) repoApi.deleteStaged([ocr.fileId], repoId).catch(() => {}); setOcr(null); setErr(''); setStep('choose'); }}><Icon name="folder" size={16} />Choose another folder</button>
           {req ? <p className="muted" style={{ margin: 0, fontSize: 12 }}><span className="req">*</span> {req} required detail{req > 1 ? 's' : ''}; the rest are optional.</p> : null}
           <MetaForm repoId={repoId} schema={ocr.schema} values={vals} base={ocr.values} found={ocr.found} errors={errs} disabled={step === 'saving'} idPrefix="sm" onChange={(v, name) => { setVals(v); setErrs((x) => ({ ...x, [name]: '' })); }} />
           <div className="grid2"><button type="button" className="btn outline-grey" disabled={step === 'saving'} onClick={next}>Finish later</button><button type="button" className="btn primary" disabled={step === 'saving'} onClick={save}>{step === 'saving' ? <><span className="spinner" />Saving…</> : 'Save to folder'}</button></div>
