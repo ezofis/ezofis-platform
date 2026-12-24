@@ -30,7 +30,7 @@ concurrency:
 jobs:
   launch:
     name: iOS launch (simulator)
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 45
     defaults:
       run:
@@ -46,8 +46,8 @@ jobs:
           cache: npm
           cache-dependency-path: apps/mobile/package-lock.json
 
-      # macos-26 machines are often unavailable ("not acquired by Runner ... capacity constraints"), so this runs on
-      # macos-15, which carries Xcode 26 next to its default Xcode 16: pick the newest Xcode 26.
+      # The Apple-silicon (arm64) macOS pool is often out of machines ("not acquired by Runner ... capacity
+      # constraints"), so this runs on the Intel pool (macos-26-intel). Pin the newest Xcode 26 installed there.
       - name: Select Xcode 26
         run: |
           x=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)
