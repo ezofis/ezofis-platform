@@ -32,6 +32,19 @@ describe('the AP setup workflow rules', () => {
     )
   })
 
+  it('lets the Approver approve or reject', () => {
+    const approverId = blocks.find((b) => b.settings.label === 'Approver')!.id
+    const actions = rules.filter((r) => r.fromBlockId === approverId)
+
+    expect(actions.map((r) => r.proceedAction).sort()).toEqual([
+      'Approve',
+      'Reject',
+    ])
+    expect(actions.find((r) => r.proceedAction === 'Reject')!.toBlockId).toBe(
+      rejectedEndId,
+    )
+  })
+
   it('gives every rule its own id', () => {
     expect(new Set(rules.map((r) => r.id)).size).toBe(rules.length)
   })

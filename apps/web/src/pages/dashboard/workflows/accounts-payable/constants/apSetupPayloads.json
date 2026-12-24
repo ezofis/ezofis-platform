@@ -28672,6 +28672,19 @@
         "signature": false,
         "toBlockId": "v2AqLN2JnL6WicTqWo7y3",
         "top": 0
+      },
+      {
+        "action": "Reject",
+        "confirm": false,
+        "fromBlockId": "SaAu0Ba34JRlKBNpvJ8K7",
+        "id": "Rz7pQ3nWc5KtY8dLf2VhM",
+        "left": 0,
+        "passwordAccess": false,
+        "proceedAction": "Reject",
+        "remarks": false,
+        "signature": false,
+        "toBlockId": "v2AqLN2JnL6WicTqWo7y3",
+        "top": 0
       }
     ],
     "settings": {
