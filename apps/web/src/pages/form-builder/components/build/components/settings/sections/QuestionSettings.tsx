@@ -68,6 +68,7 @@ import cn from '@/utils/cn'
 import type { FieldSettingsTab } from '../../../../common/fieldSettingsTabs'
 import SettingsSection from '../../../../common/SettingsSection'
 import ChoiceCardSettings from './ChoiceCardSettings'
+import FieldRulesList from './FieldRulesList'
 import FormulaBuilder from './FormulaBuilder'
 import MasterPreselectSettings from './MasterPreselectSettings'
 import { settingHeadingClass, settingLabelClass } from './settingLabelClasses'
@@ -1595,7 +1596,6 @@ const QuestionSettings = ({
     valueSources.length > 0
       ? [{ id: 'fill' as const, label: 'Fill data' }]
       : []),
-    { id: 'advanced', label: 'Advanced' },
   ]
   const shownTab = settingsTabs.some((x) => x.id === settingsTab)
     ? settingsTab
@@ -2049,6 +2049,22 @@ const QuestionSettings = ({
 
       {fieldTab === 'setup' && renderBasicsCard()}
       {fieldTab === 'fill' && renderValueSourceCards()}
+      {fieldTab === 'rules' && (
+        <FieldRulesList
+          fieldLabel={activeQuestion.label || ''}
+          lockTargets={requiredLockRuleTargets}
+          showTargets={showRuleTargets}
+          valueOptions={activeFieldOptions}
+          rules={{
+            enableSettings: activeQuestion.settings.validation.enableSettings,
+            mandatorySettings:
+              activeQuestion.settings.validation.mandatorySettings,
+            readonlySettings:
+              activeQuestion.settings.validation.readonlySettings,
+          }}
+          onChange={(patch) => updateNested('validation', patch)}
+        />
+      )}
 
       {/* 1. GENERAL SETUP SECTION */}
       <SettingsSection
@@ -5467,7 +5483,8 @@ const QuestionSettings = ({
             icon='lucide:shield-check'
             isOpen={openValidation}
             openTab={fieldTab}
-            tab={['validation', 'rules']}
+            // The new UI's Rules tab shows these rules as one list.
+            tab='validation'
             title={
               fieldTab === 'rules'
                 ? 'Rules for other fields'
@@ -7476,7 +7493,7 @@ const QuestionSettings = ({
         icon='lucide:zap'
         isOpen={openAdvanced}
         openTab={fieldTab}
-        tab='advanced'
+        tab='setup'
         title='Advanced (for admins)'
         variant='premium'
         onToggle={() => setOpenAdvanced(!openAdvanced)}
