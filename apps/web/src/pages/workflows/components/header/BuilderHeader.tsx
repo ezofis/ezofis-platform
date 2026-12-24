@@ -47,6 +47,9 @@ import {
 } from '../../utils/workflowSnapshot'
 import LeaveWorkflowDialog from './LeaveWorkflowDialog'
 
+// Off: it only animates the path across the steps, it runs nothing.
+const TEST_RUN_ENABLED: boolean = false
+
 const BuilderHeader = () => {
   const navigate = useNavigate()
   const { workflowId } = useParams({ strict: false }) as any
@@ -480,19 +483,21 @@ const BuilderHeader = () => {
           ariaLabel={t`Workflow settings`}
           color='gray'
           icon='lucide:settings'
-          size='lg'
+          size='md'
           tooltip={t`Workflow settings`}
           variant='outline'
           onClick={() => useWorkflowStore.getState().openSettings()}
         />
-        <Button
-          color='gray'
-          disabled={isPublished}
-          icon='lucide:play'
-          label={t`Test run`}
-          variant='outline'
-          onClick={() => useWorkflowStore.getState().startTestRun()}
-        />
+        {TEST_RUN_ENABLED && (
+          <Button
+            color='gray'
+            disabled={isPublished}
+            icon='lucide:play'
+            label={t`Test run`}
+            variant='outline'
+            onClick={() => useWorkflowStore.getState().startTestRun()}
+          />
+        )}
         <Button
           className='cursor-pointer font-medium'
           color={isPublished ? 'primary' : 'gray'}
@@ -508,7 +513,7 @@ const BuilderHeader = () => {
             className='cursor-pointer font-medium'
             disabled={isSaving}
             icon='lucide:rocket'
-            label={t`Publish workflow`}
+            label={t`Publish`}
             onClick={() => handleSave('published')}
           />
         )}
@@ -568,7 +573,7 @@ function AskAiButton() {
       title={t`Ask EZOFIS AI about this workflow`}
       type='button'
       className={cn(
-        'flex size-9 items-center justify-center rounded-lg border transition-colors duration-150 active:scale-[0.95]',
+        'flex size-8 items-center justify-center rounded-md border transition-colors duration-150 active:scale-[0.95]',
         // Purple AI icon in a light purple square; a stronger border shows it is open.
         isOpen
           ? 'border-wf-brand bg-wf-brand-tint'
@@ -592,7 +597,7 @@ function BuildWithCodeButton() {
       ariaLabel={t`Build with code`}
       color={isOpen ? 'primary' : 'gray'}
       icon='lucide:code-xml'
-      size='lg'
+      size='md'
       tooltip={t`Build with code`}
       variant={isOpen ? 'subtle' : 'outline'}
       onClick={toggle}

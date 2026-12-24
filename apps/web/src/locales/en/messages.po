@@ -13,7 +13,7 @@ msgstr ""
 "Language-Team: \n"
 "Plural-Forms: \n"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4104
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4120
 msgid "Oracle Attribute"
 msgstr "Oracle Attribute"
 
@@ -49,7 +49,7 @@ msgstr "· 3 steps · for Admins"
 msgid "· No licences left ({total} of {total} used)"
 msgstr "· No licences left ({total} of {total} used)"
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:742
+#: src/pages/settings/components/tables/TablesSettings.tsx:743
 msgid ""
 "\"{deletingName}\" is linked in:\n"
 "{usedBy}\n"
@@ -61,7 +61,7 @@ msgstr ""
 "\n"
 "Deleting it removes the link from these workflow steps. Forms and agents will stop finding it. You can restore the table from this list, but you will need to link it again."
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:743
+#: src/pages/settings/components/tables/TablesSettings.tsx:744
 msgid ""
 "\"{deletingName}\" is linked in:\n"
 "{usedBy}\n"
@@ -111,7 +111,7 @@ msgstr "“{name}” added to this block. Changes here don't change the saved te
 msgid "\"{name}\" and its file will be removed for good. This cannot be undone, and the document cannot be restored afterwards."
 msgstr "\"{name}\" and its file will be removed for good. This cannot be undone, and the document cannot be restored afterwards."
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:724
+#: src/pages/settings/components/tables/TablesSettings.tsx:725
 msgid "\"{purgingName}\" and its rows ({purgingRows}) will be removed for good. This cannot be undone, and the table cannot be restored."
 msgstr "\"{purgingName}\" and its rows ({purgingRows}) will be removed for good. This cannot be undone, and the table cannot be restored."
 
@@ -632,6 +632,11 @@ msgstr "{columnLabel} row {number}"
 msgid "{columns} columns"
 msgstr "{columns} columns"
 
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:257
+msgid "{count} comments"
+msgstr "{count} comments"
+
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:259
 #: src/pages/workflows/components/settings/common/AgentDocumentsCard.tsx:140
 msgid "{count} documents"
 msgstr "{count} documents"
@@ -639,6 +644,14 @@ msgstr "{count} documents"
 #: src/pages/reports/components/JsonValueTable.tsx:36
 msgid "{count} fields"
 msgstr "{count} fields"
+
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:261
+msgid "{count} folders"
+msgstr "{count} folders"
+
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:263
+msgid "{count} forms"
+msgstr "{count} forms"
 
 #: src/pages/requests/components/workflow-request/components/TableFieldRenderer.tsx:3653
 msgid "{count} line item(s) found in the uploaded document."
@@ -652,6 +665,10 @@ msgstr "{count} of {MAX_SELECTED} versions selected"
 msgid "{count} on"
 msgstr "{count} on"
 
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:269
+msgid "{count} others"
+msgstr "{count} others"
+
 #: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:805
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoMasterInTable.tsx:35
 msgid "{count} purchase orders imported."
@@ -660,6 +677,10 @@ msgstr "{count} purchase orders imported."
 #: src/pages/requests/components/request/components/generic-overview/QuoteAgentResultView.tsx:1282
 msgid "{count} quote PDFs regenerated."
 msgstr "{count} quote PDFs regenerated."
+
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:265
+msgid "{count} requests"
+msgstr "{count} requests"
 
 #: src/pages/reports/components/JsonValueTable.tsx:33
 #: src/pages/settings/components/tables/ColumnsPreview.tsx:32
@@ -680,6 +701,10 @@ msgstr "{count} to fix"
 #: src/pages/agents/detail/editor-tabs/VersionsTab.tsx:41
 msgid "{count} versions"
 msgstr "{count} versions"
+
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:267
+msgid "{count} workflows"
+msgstr "{count} workflows"
 
 #. placeholder {0}: box.assigneeName
 #: src/pages/folders/components/DocumentSigningPage.tsx:1130
@@ -1837,6 +1862,10 @@ msgstr "1 = same as the source"
 msgid "1 column"
 msgstr "1 column"
 
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:257
+msgid "1 comment"
+msgstr "1 comment"
+
 #: src/pages/settings/components/Folders/retention/RetentionDocumentPreview.tsx:95
 #: src/pages/settings/components/Folders/retention/RetentionSections.tsx:603
 msgid "1 day"
@@ -1851,6 +1880,7 @@ msgstr "1 day left"
 msgid "1 day left in this period"
 msgstr "1 day left in this period"
 
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:259
 #: src/pages/agents/detail/overview/OverviewTab.tsx:112
 msgid "1 document"
 msgstr "1 document"
@@ -1877,6 +1907,11 @@ msgstr "1 field"
 msgid "1 field needs attention"
 msgstr "1 field needs attention"
 
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:261
+msgid "1 folder"
+msgstr "1 folder"
+
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:263
 #: src/pages/workflows/components/settings/MultiFormSettingsSection.tsx:139
 msgid "1 form"
 msgstr "1 form"
@@ -1897,9 +1932,17 @@ msgstr "1 needs attention"
 msgid "1 new step"
 msgstr "1 new step"
 
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:269
+msgid "1 other"
+msgstr "1 other"
+
 #: src/pages/requests/components/request/components/agent-result/DocumentPrepResultView.tsx:314
 msgid "1 page"
 msgstr "1 page"
+
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:265
+msgid "1 request"
+msgstr "1 request"
 
 #: src/pages/forms/FormEntriesPage.tsx:3642
 msgid "1 required field left"
@@ -1971,6 +2014,10 @@ msgstr "1 type selected"
 #: src/pages/agents/detail/editor-tabs/VersionsTab.tsx:40
 msgid "1 version"
 msgstr "1 version"
+
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:267
+msgid "1 workflow"
+msgstr "1 workflow"
 
 #: src/pages/settings/components/mcp/McpSetupSnippets.tsx:52
 msgid "1. Put your key in the {MCP_KEY_ENV} environment variable, for example in your shell profile. Never paste the key into a project file: MCP settings files are often committed."
@@ -2556,7 +2603,7 @@ msgstr "Account credentials & identity"
 msgid "Accounts Payable"
 msgstr "Accounts Payable"
 
-#: src/pages/dashboard/DashboardPage.tsx:274
+#: src/pages/dashboard/DashboardPage.tsx:275
 msgid "Accounts Payable Automation"
 msgstr "Accounts Payable Automation"
 
@@ -2681,7 +2728,7 @@ msgid "Activation code copied"
 msgstr "Activation code copied"
 
 #: src/pages/settings/components/Folders/DmsSettings.tsx:1290
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4690
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4706
 #: src/pages/settings/components/Folders/FolderRetention.tsx:290
 #: src/pages/settings/components/GroupManagement.tsx:105
 #: src/pages/settings/components/GroupManagement.tsx:973
@@ -3258,7 +3305,7 @@ msgstr "Add Row"
 msgid "Add rows"
 msgstr "Add rows"
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:687
+#: src/pages/settings/components/tables/TablesSettings.tsx:688
 msgid "Add rows by hand or sync them from a connection, then use them in your forms."
 msgstr "Add rows by hand or sync them from a connection, then use them in your forms."
 
@@ -3525,11 +3572,11 @@ msgstr "Added {addedCount} matching rows."
 msgid "Added {created} test cases. Skipped {doneSkipped} rows."
 msgstr "Added {created} test cases. Skipped {doneSkipped} rows."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2475
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2491
 msgid "Added {savedCount} records to the master form."
 msgstr "Added {savedCount} records to the master form."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2474
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2490
 msgid "Added {savedCount} records to the master form. {failedCount} could not be saved."
 msgstr "Added {savedCount} records to the master form. {failedCount} could not be saved."
 
@@ -3541,7 +3588,7 @@ msgstr "Added a row"
 msgid "Added after the agent's instructions, only in this workflow."
 msgstr "Added after the agent's instructions, only in this workflow."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2447
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2463
 msgid "Adding {recordCount} records to the master form..."
 msgstr "Adding {recordCount} records to the master form..."
 
@@ -3826,7 +3873,7 @@ msgstr "agents"
 #: src/pages/agents/list/AgentsListPage.tsx:555
 #: src/pages/agents/new/NewAgentPage.tsx:56
 #: src/pages/settings/components/mcp/useMcpLabels.ts:12
-#: src/pages/settings/components/tables/TablesSettings.tsx:558
+#: src/pages/settings/components/tables/TablesSettings.tsx:559
 msgid "Agents"
 msgstr "Agents"
 
@@ -4262,7 +4309,7 @@ msgid "All attachments on the request are sent to the agent."
 msgstr "All attachments on the request are sent to the agent."
 
 #: src/pages/agents/detail/DraftStatus.tsx:152
-#: src/pages/workflows/components/header/BuilderHeader.tsx:426
+#: src/pages/workflows/components/header/BuilderHeader.tsx:429
 msgid "All changes saved"
 msgstr "All changes saved"
 
@@ -4361,7 +4408,7 @@ msgstr "All required fields are filled"
 msgid "All results"
 msgstr "All results"
 
-#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:705
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:739
 msgid "All search results for “{searchLabel}”"
 msgstr "All search results for “{searchLabel}”"
 
@@ -4553,7 +4600,7 @@ msgstr "Amount"
 msgid "Amount in Invoice"
 msgstr "Amount in Invoice"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4251
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4267
 msgid "Amount in Local Currency"
 msgstr "Amount in Local Currency"
 
@@ -4947,7 +4994,7 @@ msgstr "Append timestamp to each version"
 msgid "Append to existing records"
 msgstr "Append to existing records"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4309
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4325
 msgid "Application Host / Router"
 msgstr "Application Host / Router"
 
@@ -5281,7 +5328,7 @@ msgstr "Ask a follow-up question."
 #: src/layouts/app/components/topbar/components/TopbarMoreMenu.tsx:27
 #: src/layouts/app/components/topbar/Topbar.tsx:70
 #: src/layouts/app/components/topbar/Topbar.tsx:73
-#: src/pages/workflows/components/header/BuilderHeader.tsx:566
+#: src/pages/workflows/components/header/BuilderHeader.tsx:571
 msgid "Ask AI"
 msgstr "Ask AI"
 
@@ -5298,7 +5345,7 @@ msgstr "Ask AI to change this step, e.g. “make it due in 2 days”"
 msgid "Ask EZOFIS AI"
 msgstr "Ask EZOFIS AI"
 
-#: src/pages/workflows/components/header/BuilderHeader.tsx:568
+#: src/pages/workflows/components/header/BuilderHeader.tsx:573
 msgid "Ask EZOFIS AI about this workflow"
 msgstr "Ask EZOFIS AI about this workflow"
 
@@ -5603,7 +5650,7 @@ msgstr "Authenticate"
 msgid "Authentication"
 msgstr "Authentication"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4029
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4045
 msgid "Authentication Mode"
 msgstr "Authentication Mode"
 
@@ -5751,8 +5798,8 @@ msgstr "Avg time"
 msgid "Avg. Processing Time"
 msgstr "Avg. Processing Time"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4002
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4292
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4018
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4308
 msgid "Awaiting Verification"
 msgstr "Awaiting Verification"
 
@@ -5960,8 +6007,8 @@ msgstr "Back to versions"
 
 #: src/pages/portal/components/PortalHome.tsx:669
 #: src/pages/portal/components/PortalMobileHome.tsx:285
-#: src/pages/workflows/components/header/BuilderHeader.tsx:431
-#: src/pages/workflows/components/header/BuilderHeader.tsx:435
+#: src/pages/workflows/components/header/BuilderHeader.tsx:434
+#: src/pages/workflows/components/header/BuilderHeader.tsx:438
 msgid "Back to workflows"
 msgstr "Back to workflows"
 
@@ -6363,8 +6410,8 @@ msgstr "Build with AI"
 
 #: src/pages/workflows/components/build-with-code/BuildWithCodePanel.tsx:92
 #: src/pages/workflows/components/build-with-code/BuildWithCodePanel.tsx:108
-#: src/pages/workflows/components/header/BuilderHeader.tsx:592
-#: src/pages/workflows/components/header/BuilderHeader.tsx:596
+#: src/pages/workflows/components/header/BuilderHeader.tsx:597
+#: src/pages/workflows/components/header/BuilderHeader.tsx:601
 msgid "Build with code"
 msgstr "Build with code"
 
@@ -6761,8 +6808,8 @@ msgstr "Can't use your app? Email me a code"
 #: src/pages/settings/components/tables/TableEntries.tsx:736
 #: src/pages/settings/components/tables/TableEntriesGrid.tsx:697
 #: src/pages/settings/components/tables/TableEntriesGrid.tsx:1202
-#: src/pages/settings/components/tables/TablesSettings.tsx:722
-#: src/pages/settings/components/tables/TablesSettings.tsx:733
+#: src/pages/settings/components/tables/TablesSettings.tsx:723
+#: src/pages/settings/components/tables/TablesSettings.tsx:734
 #: src/pages/staff/license/CustomerDetail.tsx:230
 #: src/pages/staff/license/CustomerDetail.tsx:277
 #: src/pages/staff/license/GenerateKeyModal.tsx:409
@@ -8229,7 +8276,7 @@ msgstr "Client Engagements"
 msgid "Client engagements folder"
 msgstr "Client engagements folder"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4329
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4345
 msgid "Client Number"
 msgstr "Client Number"
 
@@ -8364,7 +8411,7 @@ msgstr "Cloud Integrations"
 msgid "Cloud Storage bucket mapping"
 msgstr "Cloud Storage bucket mapping"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4381
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4397
 msgid "CO (Controlling & Cost Centers)"
 msgstr "CO (Controlling & Cost Centers)"
 
@@ -8992,7 +9039,7 @@ msgstr "Connect directly"
 msgid "Connect Email Watch"
 msgstr "Connect Email Watch"
 
-#: src/pages/dashboard/DashboardPage.tsx:280
+#: src/pages/dashboard/DashboardPage.tsx:281
 msgid "Connect email, ERP, and storage to start invoice processing."
 msgstr "Connect email, ERP, and storage to start invoice processing."
 
@@ -9030,7 +9077,7 @@ msgstr "Connect one or more workflows to this portal"
 msgid "Connect opens the {optionTitle} sign-in in a new tab. After you allow access, this page selects the new connection."
 msgstr "Connect opens the {optionTitle} sign-in in a new tab. After you allow access, this page selects the new connection."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3978
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3994
 msgid "Connect Oracle ERP Cloud REST API services for Accounts Payable and Procurement sync."
 msgstr "Connect Oracle ERP Cloud REST API services for Accounts Payable and Procurement sync."
 
@@ -9118,11 +9165,11 @@ msgstr "Connected"
 msgid "Connected · {checked}"
 msgstr "Connected · {checked}"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4001
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4017
 msgid "Connected • REST v11.13"
 msgstr "Connected • REST v11.13"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4291
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4307
 msgid "Connected • SID: {sapSystemId}"
 msgstr "Connected • SID: {sapSystemId}"
 
@@ -9195,11 +9242,11 @@ msgstr "Connecting"
 msgid "Connecting {providerTitle}…"
 msgstr "Connecting {providerTitle}…"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3942
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3958
 msgid "Connecting to Oracle Fusion ERP REST API ({oracleUrl})..."
 msgstr "Connecting to Oracle Fusion ERP REST API ({oracleUrl})..."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4234
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4250
 msgid "Connecting to SAP Host ({sapHost})..."
 msgstr "Connecting to SAP Host ({sapHost})..."
 
@@ -9231,11 +9278,11 @@ msgstr "Connection name"
 msgid "Connection renamed."
 msgstr "Connection renamed."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3950
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3966
 msgid "Connection Successful! Oracle Fusion ERP Cloud REST API Connected (200 OK, 24ms latency)."
 msgstr "Connection Successful! Oracle Fusion ERP Cloud REST API Connected (200 OK, 24ms latency)."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4242
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4258
 msgid "Connection Successful! SAP ERP ({sapSystemId}) RFC Destination verified (200 OK, 38ms latency)."
 msgstr "Connection Successful! SAP ERP ({sapSystemId}) RFC Destination verified (200 OK, 38ms latency)."
 
@@ -10144,7 +10191,7 @@ msgstr "Create a template here, or save one from a workflow's Document Generator
 msgid "Create a workflow"
 msgstr "Create a workflow"
 
-#: src/pages/dashboard/DashboardPage.tsx:461
+#: src/pages/dashboard/DashboardPage.tsx:463
 msgid "Create a workflow or a folder to start working. Its dashboard shows here."
 msgstr "Create a workflow or a folder to start working. Its dashboard shows here."
 
@@ -10305,7 +10352,7 @@ msgid "Create User"
 msgstr "Create User"
 
 #: src/pages/agents/use/StartNewWorkflow.tsx:61
-#: src/pages/dashboard/DashboardPage.tsx:464
+#: src/pages/dashboard/DashboardPage.tsx:466
 msgid "Create workflow"
 msgstr "Create workflow"
 
@@ -10335,9 +10382,9 @@ msgstr "Create your workspace"
 
 #: src/features/sandbox/SandboxSettings.tsx:103
 #: src/pages/oauth/ConnectedApps.tsx:61
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2842
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4697
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4699
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2858
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4713
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4715
 #: src/pages/settings/components/GroupManagement.tsx:459
 #: src/pages/settings/components/license/LicenseRecentResources.tsx:196
 #: src/pages/settings/components/ManageUser.tsx:1269
@@ -10377,9 +10424,9 @@ msgstr "Created by"
 #: src/pages/forms/FormEntriesPage.tsx:3836
 #: src/pages/forms/FormsPage.tsx:304
 #: src/pages/forms/FormsPage.tsx:703
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2847
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4710
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4712
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2863
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4726
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4728
 #: src/pages/settings/components/pdf-templates/PdfTemplatesSettings.tsx:293
 #: src/pages/workflows/components/Table.tsx:211
 #: src/pages/workflows/components/Table.tsx:638
@@ -10559,7 +10606,7 @@ msgstr "Currencies"
 msgid "Currency"
 msgstr "Currency"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4252
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4268
 msgid "Currency Key"
 msgstr "Currency Key"
 
@@ -10707,7 +10754,7 @@ msgstr "Dark"
 #: src/layouts/app/components/sidebar/Sidebar.tsx:32
 #: src/layouts/app/components/topbar/components/PageTitle.tsx:78
 #: src/pages/dashboard/components/DashboardApiBuilder.tsx:587
-#: src/pages/dashboard/DashboardPage.tsx:273
+#: src/pages/dashboard/DashboardPage.tsx:274
 #: src/pages/settings/components/PortalConfiguration.tsx:859
 msgid "Dashboard"
 msgstr "Dashboard"
@@ -10748,7 +10795,7 @@ msgstr "Dashboard saved for {repositoryName}!"
 msgid "Dashboard schema not generated yet"
 msgstr "Dashboard schema not generated yet"
 
-#: src/pages/dashboard/DashboardPage.tsx:367
+#: src/pages/dashboard/DashboardPage.tsx:369
 msgid "Dashboard shared"
 msgstr "Dashboard shared"
 
@@ -11101,8 +11148,8 @@ msgstr "Delegations"
 #: src/pages/requests/components/Table.tsx:120
 #: src/pages/settings/components/delegation/DelegationSettings.tsx:527
 #: src/pages/settings/components/delegation/DelegationSettings.tsx:546
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2760
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4811
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2776
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4827
 #: src/pages/settings/components/Folders/FolderRetention.tsx:329
 #: src/pages/settings/components/Folders/FolderRetention.tsx:420
 #: src/pages/settings/components/Folders/FolderSecurity.tsx:512
@@ -11139,15 +11186,15 @@ msgstr "Delegations"
 msgid "Delete"
 msgstr "Delete"
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:744
+#: src/pages/settings/components/tables/TablesSettings.tsx:745
 msgid "Delete \"{deletingName}\" and all of its rows? Forms that look up values from it will stop finding them. You can restore it from this list."
 msgstr "Delete \"{deletingName}\" and all of its rows? Forms that look up values from it will stop finding them. You can restore it from this list."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2768
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2784
 msgid "Delete \"{deletingName}\"? It stays in the list as Inactive, where you can restore it or delete it for good."
 msgstr "Delete \"{deletingName}\"? It stays in the list as Inactive, where you can restore it or delete it for good."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2777
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2793
 msgid "Delete \"{purgingName}\" for good? All its files, their versions and the folder data are removed from storage and cannot be restored."
 msgstr "Delete \"{purgingName}\" for good? All its files, their versions and the folder data are removed from storage and cannot be restored."
 
@@ -11184,7 +11231,7 @@ msgstr "Delete and switch"
 msgid "Delete another"
 msgstr "Delete another"
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:734
+#: src/pages/settings/components/tables/TablesSettings.tsx:735
 msgid "Delete anyway"
 msgstr "Delete anyway"
 
@@ -11231,11 +11278,11 @@ msgstr "Delete file"
 msgid "Delete files or folders"
 msgstr "Delete files or folders"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2763
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2779
 msgid "Delete Folder"
 msgstr "Delete Folder"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2779
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2795
 msgid "Delete Folder Permanently"
 msgstr "Delete Folder Permanently"
 
@@ -11266,14 +11313,14 @@ msgstr "Delete Menu"
 msgid "Delete page"
 msgstr "Delete page"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2776
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4762
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2792
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4778
 #: src/pages/settings/components/Folders/retention/RetentionDocumentPreview.tsx:112
 #: src/pages/settings/components/Folders/retention/RetentionSections.tsx:749
 #: src/pages/settings/components/Folders/retention/RetentionSections.tsx:798
 #: src/pages/settings/components/tables/TablesSettings.tsx:291
-#: src/pages/settings/components/tables/TablesSettings.tsx:723
-#: src/pages/settings/components/tables/TablesSettings.tsx:727
+#: src/pages/settings/components/tables/TablesSettings.tsx:724
+#: src/pages/settings/components/tables/TablesSettings.tsx:728
 msgid "Delete permanently"
 msgstr "Delete permanently"
 
@@ -11366,7 +11413,7 @@ msgstr "Delete staged files"
 msgid "Delete step"
 msgstr "Delete step"
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:737
+#: src/pages/settings/components/tables/TablesSettings.tsx:738
 msgid "Delete Table"
 msgstr "Delete Table"
 
@@ -11383,7 +11430,7 @@ msgstr "Delete the check {doomedName}? It stops applying to every workflow that 
 msgid "Delete the delegation for {0}? Requests stop routing to the delegate."
 msgstr "Delete the delegation for {0}? Requests stop routing to the delegate."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2767
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2783
 msgid "Delete the draft \"{deletingName}\"? This cannot be undone."
 msgstr "Delete the draft \"{deletingName}\"? This cannot be undone."
 
@@ -11587,7 +11634,7 @@ msgstr "Describe the job in a sentence or two. You can write the details later."
 msgid "Describe the process you want to automate, such as who submits, who approves, and what happens next. AI drafts the workflow steps, which you can review and edit on the canvas. Prefer to start empty? Choose Build Manually."
 msgstr "Describe the process you want to automate, such as who submits, who approves, and what happens next. AI drafts the workflow steps, which you can review and edit on the canvas. Prefer to start empty? Choose Build Manually."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:5558
+#: src/pages/settings/components/Folders/DmsSettings.tsx:5574
 msgid "Describe the purpose of this folder..."
 msgstr "Describe the purpose of this folder..."
 
@@ -11669,12 +11716,12 @@ msgstr "Describe your table in the chat, or add a column yourself."
 #: src/pages/settings/components/credits/Credits.tsx:509
 #: src/pages/settings/components/credits/Credits.tsx:510
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:2364
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2835
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4107
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4420
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4631
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4633
-#: src/pages/settings/components/Folders/DmsSettings.tsx:5556
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2851
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4123
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4436
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4647
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4649
+#: src/pages/settings/components/Folders/DmsSettings.tsx:5572
 #: src/pages/settings/components/Folders/FolderRetention.tsx:201
 #: src/pages/settings/components/Folders/FolderRetention.tsx:203
 #: src/pages/settings/components/Folders/FolderRetentionPolicyWizard.tsx:370
@@ -12001,7 +12048,7 @@ msgstr "Document data could not be loaded"
 msgid "Document Date"
 msgstr "Document Date"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4253
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4269
 msgid "Document Date in Document"
 msgstr "Document Date in Document"
 
@@ -12426,13 +12473,13 @@ msgstr "DPO"
 #: src/pages/portal/components/PortalShell.tsx:462
 #: src/pages/reports/components/ReportsListView.tsx:347
 #: src/pages/settings/components/Folders/DmsSettings.tsx:1291
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4690
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4706
 #: src/pages/settings/components/license/LicenseRecentResources.tsx:324
 #: src/pages/settings/components/license/LicenseRecentResources.tsx:456
 #: src/pages/settings/components/ManageUser.tsx:1444
 #: src/pages/settings/components/ManageUser.tsx:2609
 #: src/pages/settings/components/PortalConfiguration.tsx:500
-#: src/pages/workflows/components/header/BuilderHeader.tsx:451
+#: src/pages/workflows/components/header/BuilderHeader.tsx:454
 #: src/pages/workflows/components/Table.tsx:631
 #: src/pages/workflows/components/WorkflowSettings.tsx:433
 msgid "Draft"
@@ -12768,7 +12815,7 @@ msgstr "e.g. 4"
 msgid "e.g. AP Agent failing"
 msgstr "e.g. AP Agent failing"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:5540
+#: src/pages/settings/components/Folders/DmsSettings.tsx:5556
 msgid "e.g. AP Invoices 2026"
 msgstr "e.g. AP Invoices 2026"
 
@@ -12786,7 +12833,7 @@ msgstr "e.g. Contracts in another language"
 
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:677
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:862
-#: src/pages/settings/components/Folders/DmsSettings.tsx:5588
+#: src/pages/settings/components/Folders/DmsSettings.tsx:5604
 msgid "e.g. Cost Center"
 msgstr ""
 
@@ -12990,8 +13037,8 @@ msgstr "Earlier step"
 #: src/pages/dashboard/components/DashboardAiBuilder.tsx:902
 #: src/pages/dashboard/components/DashboardApiBuilder.tsx:529
 #: src/pages/dashboard/components/DashboardApiBuilder.tsx:550
-#: src/pages/dashboard/DashboardPage.tsx:424
-#: src/pages/dashboard/DashboardPage.tsx:429
+#: src/pages/dashboard/DashboardPage.tsx:426
+#: src/pages/dashboard/DashboardPage.tsx:431
 #: src/pages/forms/FormEntriesPage.tsx:2656
 #: src/pages/forms/FormsPage.tsx:390
 #: src/pages/monitoring/MonitoringAlerts.tsx:639
@@ -13005,7 +13052,7 @@ msgstr "Earlier step"
 #: src/pages/settings/components/Folders/AiFolderBuilderTimeline.tsx:125
 #: src/pages/settings/components/Folders/AiFolderBuilderTimeline.tsx:238
 #: src/pages/settings/components/Folders/AiFolderBuilderWorkspace.tsx:785
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4790
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4806
 #: src/pages/settings/components/Folders/FolderRetention.tsx:322
 #: src/pages/settings/components/Folders/FolderSecurity.tsx:505
 #: src/pages/settings/components/Folders/FolderSecurity.tsx:687
@@ -14663,7 +14710,7 @@ msgid "EZOFIS sees only the files it creates."
 msgstr "EZOFIS sees only the files it creates."
 
 #: src/pages/settings/components/Folders/DmsSettings.tsx:915
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2165
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2181
 msgid "EZOFIS storage"
 msgstr "EZOFIS storage"
 
@@ -14763,14 +14810,14 @@ msgstr "Failed to connect watch email."
 
 #. placeholder {0}: error?.message || t`Unknown error`
 #. placeholder {0}: response.error
-#: src/pages/settings/components/Folders/DmsSettings.tsx:1885
-#: src/pages/settings/components/Folders/DmsSettings.tsx:1900
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2557
+#: src/pages/settings/components/Folders/DmsSettings.tsx:1901
+#: src/pages/settings/components/Folders/DmsSettings.tsx:1916
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2573
 msgid "Failed to create folder: {0}"
 msgstr "Failed to create folder: {0}"
 
 #. placeholder {0}: formRes.error
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2357
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2373
 msgid "Failed to create Master Form: {0}"
 msgstr "Failed to create Master Form: {0}"
 
@@ -14856,7 +14903,7 @@ msgid "Failed to load demo data"
 msgstr "Failed to load demo data"
 
 #: src/pages/settings/components/Folders/DmsSettings.tsx:1366
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2120
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2136
 #: src/pages/settings/components/Folders/PiiUnredactedAccessSection.tsx:138
 msgid "Failed to load folder details."
 msgstr "Failed to load folder details."
@@ -14898,7 +14945,7 @@ msgstr "Failed to load role permissions"
 msgid "Failed to load sample document."
 msgstr "Failed to load sample document."
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:574
+#: src/pages/settings/components/tables/TablesSettings.tsx:575
 msgid "Failed to load tables."
 msgstr "Failed to load tables."
 
@@ -15001,7 +15048,7 @@ msgstr "Failed to save the highlights"
 msgid "Failed to save unredacted access."
 msgstr "Failed to save unredacted access."
 
-#: src/pages/dashboard/DashboardPage.tsx:403
+#: src/pages/dashboard/DashboardPage.tsx:405
 msgid "Failed to share dashboard"
 msgstr "Failed to share dashboard"
 
@@ -15049,8 +15096,8 @@ msgstr "Failed to update access"
 
 #. placeholder {0}: check.error
 #. placeholder {0}: response.error
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2146
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2556
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2162
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2572
 msgid "Failed to update folder: {0}"
 msgstr "Failed to update folder: {0}"
 
@@ -15167,7 +15214,7 @@ msgstr "Fetching Details.."
 msgid "Fetching the latest portal configuration."
 msgstr "Fetching the latest portal configuration."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4379
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4395
 msgid "FI / MM (Financial Accounting & Materials)"
 msgstr "FI / MM (Financial Accounting & Materials)"
 
@@ -15209,7 +15256,7 @@ msgstr "Field name"
 
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:676
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:861
-#: src/pages/settings/components/Folders/DmsSettings.tsx:5584
+#: src/pages/settings/components/Folders/DmsSettings.tsx:5600
 msgid "Field Name"
 msgstr "Field Name"
 
@@ -15222,7 +15269,7 @@ msgstr "Field settings"
 msgid "Field to add up"
 msgstr "Field to add up"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:5605
+#: src/pages/settings/components/Folders/DmsSettings.tsx:5621
 msgid "Field type"
 msgstr "Field type"
 
@@ -15572,7 +15619,7 @@ msgstr "Find agents and versions"
 msgid "Find related documents"
 msgstr "Find related documents"
 
-#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:467
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:488
 msgid "Find requests, documents, workflows and folders."
 msgstr "Find requests, documents, workflows and folders."
 
@@ -15815,10 +15862,10 @@ msgstr "Flows after"
 #: src/pages/settings/components/audit-logs/AuditEventDialog.tsx:141
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:777
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:943
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2820
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3375
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4609
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4611
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2836
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3391
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4625
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4627
 msgid "Folder"
 msgstr "Folder"
 
@@ -15841,8 +15888,8 @@ msgstr "Folder / Repository"
 msgid "Folder Configuration"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:1892
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2597
+#: src/pages/settings/components/Folders/DmsSettings.tsx:1908
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2613
 msgid "Folder created successfully."
 msgstr ""
 
@@ -15882,8 +15929,8 @@ msgid "Folder field"
 msgstr "Folder field"
 
 #: src/pages/settings/components/Folders/DmsColumnMapping.tsx:248
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4110
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4423
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4126
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4439
 msgid "Folder Field"
 msgstr "Folder Field"
 
@@ -15918,7 +15965,7 @@ msgstr "Folder location"
 msgid "Folder Name"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:5539
+#: src/pages/settings/components/Folders/DmsSettings.tsx:5555
 msgid "Folder Name *"
 msgstr "Folder Name *"
 
@@ -15930,7 +15977,7 @@ msgstr "Folder name recorded as “{folderName}”. Generating details now…"
 msgid "Folder on a Windows server"
 msgstr "Folder on a Windows server"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2588
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2604
 msgid "Folder saved, but the extra sensitive values were not saved: {piiError}"
 msgstr "Folder saved, but the extra sensitive values were not saved: {piiError}"
 
@@ -15959,7 +16006,7 @@ msgstr "Folder security policy saved successfully."
 msgid "Folder Security Setup"
 msgstr "Folder Security Setup"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2596
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2612
 msgid "Folder updated successfully."
 msgstr "Folder updated successfully."
 
@@ -16293,7 +16340,7 @@ msgstr "Formatting changed across the document"
 #: src/pages/search/SearchPage.tsx:343
 #: src/pages/settings/components/mcp/useMcpLabels.ts:15
 #: src/pages/settings/components/SettingsBreadcrumbs.tsx:32
-#: src/pages/settings/components/tables/TablesSettings.tsx:559
+#: src/pages/settings/components/tables/TablesSettings.tsx:560
 #: src/pages/settings/SettingsMain.tsx:464
 #: src/pages/workflows/components/settings/FormsConditionEditor.tsx:90
 msgid "Forms"
@@ -16311,7 +16358,7 @@ msgstr "Formula"
 msgid "Forward"
 msgstr "Forward"
 
-#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:543
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:562
 msgid "found"
 msgstr "found"
 
@@ -16464,7 +16511,7 @@ msgstr "general"
 msgid "General"
 msgstr "General"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4069
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4085
 msgid "General Ledger (Journal Feeds)"
 msgstr "General Ledger (Journal Feeds)"
 
@@ -16741,7 +16788,7 @@ msgstr "Go to App"
 msgid "Go to evaluation"
 msgstr "Go to evaluation"
 
-#: src/pages/dashboard/DashboardPage.tsx:465
+#: src/pages/dashboard/DashboardPage.tsx:467
 msgid "Go to Folders"
 msgstr "Go to Folders"
 
@@ -17091,7 +17138,7 @@ msgstr "Header style"
 msgid "Header Title"
 msgstr "Header Title"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3960
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3976
 msgid "Header Total Invoice Amount"
 msgstr "Header Total Invoice Amount"
 
@@ -18029,7 +18076,7 @@ msgid "In-progress"
 msgstr "In-progress"
 
 #: src/pages/settings/components/Folders/DmsSettings.tsx:1292
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4676
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4692
 #: src/pages/settings/components/GroupManagement.tsx:106
 #: src/pages/settings/components/GroupManagement.tsx:973
 #: src/pages/settings/components/ManageUser.tsx:1448
@@ -18263,7 +18310,7 @@ msgstr "Installed {slug} v{version} ({state})"
 msgid "Installs Document Preparation (published). Agents already up to date are skipped."
 msgstr "Installs Document Preparation (published). Agents already up to date are skipped."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4339
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4355
 msgid "Instance / System Number"
 msgstr "Instance / System Number"
 
@@ -18444,7 +18491,7 @@ msgstr "Invoice Amount"
 msgid "Invoice Date"
 msgstr "Invoice Date"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3957
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3973
 msgid "Invoice Document Number"
 msgstr "Invoice Document Number"
 
@@ -18644,7 +18691,7 @@ msgstr "is updated in App."
 msgid "is working"
 msgstr "is working"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3962
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3978
 msgid "ISO Currency Code"
 msgstr "ISO Currency Code"
 
@@ -20528,7 +20575,7 @@ msgstr "Manage billing"
 msgid "Manage document-level access rules evaluated against document metadata for folder \"{folderName}\""
 msgstr "Manage document-level access rules evaluated against document metadata for folder \"{folderName}\""
 
-#: src/pages/dashboard/DashboardPage.tsx:126
+#: src/pages/dashboard/DashboardPage.tsx:127
 msgid "Manage files and metadata in {label} repository"
 msgstr "Manage files and metadata in {label} repository"
 
@@ -20544,7 +20591,7 @@ msgstr "Manage keys in Settings › MCP"
 msgid "Manage navigation menus, routes, and display order across the platform."
 msgstr "Manage navigation menus, routes, and display order across the platform."
 
-#: src/pages/dashboard/DashboardPage.tsx:283
+#: src/pages/dashboard/DashboardPage.tsx:284
 msgid "Manage repository files and document automation"
 msgstr "Manage repository files and document automation"
 
@@ -20569,7 +20616,7 @@ msgstr "Manage your data in Cloud Storage"
 #~ msgid "Managed by EZOFIS. This agent is provided and updated by EZOFIS for every customer. Change how it works for this workflow here: a note for this step, master forms, check severity and outcome routes."
 #~ msgstr "Managed by EZOFIS. This agent is provided and updated by EZOFIS for every customer. Change how it works for this workflow here: a note for this step, master forms, check severity and outcome routes."
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:594
+#: src/pages/settings/components/tables/TablesSettings.tsx:595
 msgid "Managed by me"
 msgstr "Managed by me"
 
@@ -20654,7 +20701,7 @@ msgstr "Map each column to a source field. Drag to reorder."
 msgid "Map Excel file headers (source) to EZOFIS database fields (destination)."
 msgstr "Map Excel file headers (source) to EZOFIS database fields (destination)."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4095
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4111
 msgid "Map Oracle REST attributes to folder fields"
 msgstr "Map Oracle REST attributes to folder fields"
 
@@ -20662,7 +20709,7 @@ msgstr "Map Oracle REST attributes to folder fields"
 msgid "Map Repository Fields (destination) to Excel Fields (source)."
 msgstr "Map Repository Fields (destination) to Excel Fields (source)."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4408
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4424
 msgid "Map SAP structure fields to folder fields"
 msgstr "Map SAP structure fields to folder fields"
 
@@ -20776,7 +20823,7 @@ msgstr "Master form"
 msgid "Master Form"
 msgstr "Master Form"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2370
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2386
 msgid "Master Form created but no form ID was returned."
 msgstr "Master Form created but no form ID was returned."
 
@@ -21608,7 +21655,7 @@ msgid "Moving"
 msgstr "Moving"
 
 #. placeholder {0}: pendingSwitch.files
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2546
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2562
 msgid "Moving {0} files in the background. New uploads go to the new storage right away."
 msgstr "Moving {0} files in the background. New uploads go to the new storage right away."
 
@@ -22229,8 +22276,8 @@ msgstr "New table"
 
 #: src/pages/settings/components/tables/TableChatBuilder.tsx:514
 #: src/pages/settings/components/tables/TableChatBuilder.tsx:519
-#: src/pages/settings/components/tables/TablesSettings.tsx:634
-#: src/pages/settings/components/tables/TablesSettings.tsx:638
+#: src/pages/settings/components/tables/TablesSettings.tsx:635
+#: src/pages/settings/components/tables/TablesSettings.tsx:639
 #: src/pages/settings/components/tables/TableWizard.tsx:444
 #: src/pages/settings/components/tables/TableWizard.tsx:454
 msgid "New Table"
@@ -22634,7 +22681,7 @@ msgstr "No customers yet. Create one to start issuing keys."
 msgid "No Dashboard Configured"
 msgstr "No Dashboard Configured"
 
-#: src/pages/dashboard/DashboardPage.tsx:466
+#: src/pages/dashboard/DashboardPage.tsx:468
 msgid "No dashboards yet"
 msgstr "No dashboards yet"
 
@@ -22685,7 +22732,7 @@ msgstr "No delegations yet"
 msgid "No deployments yet."
 msgstr "No deployments yet."
 
-#: src/pages/workflows/components/header/BuilderHeader.tsx:456
+#: src/pages/workflows/components/header/BuilderHeader.tsx:459
 msgid "No description"
 msgstr "No description"
 
@@ -23081,7 +23128,7 @@ msgstr "No matching master fields"
 msgid "No matching permissions found"
 msgstr "No matching permissions found"
 
-#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:518
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:539
 msgid "No matching results found"
 msgstr "No matching results found"
 
@@ -23515,11 +23562,11 @@ msgstr "No table data available."
 msgid "No table rows added yet."
 msgstr "No table rows added yet."
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:688
+#: src/pages/settings/components/tables/TablesSettings.tsx:689
 msgid "No tables are shared with you yet."
 msgstr "No tables are shared with you yet."
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:670
+#: src/pages/settings/components/tables/TablesSettings.tsx:671
 msgid "No tables yet"
 msgstr "No tables yet"
 
@@ -23942,7 +23989,7 @@ msgstr "Not run"
 msgid "Not saved"
 msgstr "Not saved"
 
-#: src/pages/workflows/components/header/BuilderHeader.tsx:423
+#: src/pages/workflows/components/header/BuilderHeader.tsx:426
 #: src/pages/workflows/components/settings/PromptAgentPromptCard.tsx:157
 msgid "Not saved yet"
 msgstr "Not saved yet"
@@ -24296,11 +24343,11 @@ msgstr "Number parts"
 msgid "Numbers: a number is a decimal. Write 1000 or 1000.0 to compare with a number; do not mix whole-number functions with decimals in one comparison."
 msgstr "Numbers: a number is a decimal. Write 1000 or 1000.0 to compare with a number; do not mix whole-number functions with decimals in one comparison."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4039
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4055
 msgid "OAuth Client ID"
 msgstr "OAuth Client ID"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4049
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4065
 msgid "OAuth Client Secret"
 msgstr "OAuth Client Secret"
 
@@ -25154,7 +25201,7 @@ msgstr "Or type a versioning strategy…"
 msgid "Or type an integration…"
 msgstr "Or type an integration…"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4019
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4035
 msgid "Oracle Cloud Instance URL"
 msgstr "Oracle Cloud Instance URL"
 
@@ -25162,11 +25209,11 @@ msgstr "Oracle Cloud Instance URL"
 msgid "Oracle ERP"
 msgstr "Oracle ERP"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3975
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3991
 msgid "Oracle Fusion ERP Cloud Integration"
 msgstr "Oracle Fusion ERP Cloud Integration"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4092
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4108
 msgid "Oracle Fusion REST Field Mapping"
 msgstr "Oracle Fusion REST Field Mapping"
 
@@ -25627,7 +25674,7 @@ msgstr "Pause or disconnect at any time"
 msgid "Paused"
 msgstr "Paused"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4067
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4083
 msgid "Payables (Invoices & Disbursements)"
 msgstr "Payables (Invoices & Disbursements)"
 
@@ -26484,8 +26531,8 @@ msgstr "Please enter {label}."
 msgid "Please enter a field name."
 msgstr "Please enter a field name."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:1811
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2024
+#: src/pages/settings/components/Folders/DmsSettings.tsx:1827
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2040
 msgid "Please enter a folder name."
 msgstr "Please enter a folder name."
 
@@ -26677,7 +26724,7 @@ msgstr "Please select a field for this condition."
 msgid "Please select a file to upload."
 msgstr "Please select a file to upload."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:5818
+#: src/pages/settings/components/Folders/DmsSettings.tsx:5834
 msgid "Please select a storage connection."
 msgstr "Please select a storage connection."
 
@@ -26762,7 +26809,7 @@ msgstr "Please upload a document before you submit."
 msgid "Please upload a PNG or JPG image."
 msgstr "Please upload a PNG or JPG image."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2196
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2212
 msgid "Please upload an Excel file for the Master Form."
 msgstr "Please upload an Excel file for the Master Form."
 
@@ -27225,7 +27272,7 @@ msgstr "preparing…"
 msgid "Preparing..."
 msgstr "Preparing..."
 
-#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:708
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:742
 msgid "Press"
 msgstr "Press"
 
@@ -27506,7 +27553,7 @@ msgstr "Processing..."
 msgid "Procurement (group)"
 msgstr "Procurement (group)"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4068
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4084
 msgid "Procurement (POs & Requisitions)"
 msgstr "Procurement (POs & Requisitions)"
 
@@ -27637,6 +27684,7 @@ msgstr "Public"
 #: src/pages/agents/detail/GateBar.tsx:162
 #: src/pages/agents/detail/GateBar.tsx:170
 #: src/pages/settings/components/PortalConfiguration.tsx:618
+#: src/pages/workflows/components/header/BuilderHeader.tsx:516
 #: src/pages/workflows/components/settings/common/AgentDocumentsCard.tsx:182
 msgid "Publish"
 msgstr "Publish"
@@ -27658,15 +27706,15 @@ msgid "Publish v{publishVersion}"
 msgstr "Publish v{publishVersion}"
 
 #: src/pages/workflows/components/header/BuilderHeader.tsx:511
-msgid "Publish workflow"
-msgstr "Publish workflow"
+#~ msgid "Publish workflow"
+#~ msgstr "Publish workflow"
 
 #: src/components/common/ReportStatusBadge.tsx:21
 #: src/pages/agents/use/WhereUsedList.tsx:77
 #: src/pages/forms/FormsPage.tsx:695
 #: src/pages/reports/components/ReportsListView.tsx:348
 #: src/pages/settings/components/license/LicenseRecentResources.tsx:456
-#: src/pages/workflows/components/header/BuilderHeader.tsx:451
+#: src/pages/workflows/components/header/BuilderHeader.tsx:454
 #: src/pages/workflows/components/Table.tsx:630
 #: src/pages/workflows/components/WorkflowSettings.tsx:434
 msgid "Published"
@@ -27704,11 +27752,11 @@ msgstr "Purchase Order #"
 msgid "Purchase order added"
 msgstr "Purchase order added"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4249
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4265
 msgid "Purchase Order Number"
 msgstr "Purchase Order Number"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3959
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3975
 msgid "Purchase Order Reference ID"
 msgstr "Purchase Order Reference ID"
 
@@ -28570,7 +28618,7 @@ msgstr "Redo"
 msgid "Redo (Ctrl+Y)"
 msgstr "Redo (Ctrl+Y)"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4254
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4270
 msgid "Reference Document Number"
 msgstr "Reference Document Number"
 
@@ -28578,8 +28626,8 @@ msgstr "Reference Document Number"
 #: src/pages/dashboard/components/DashboardAiBuilder.tsx:791
 #: src/pages/dashboard/components/DashboardAiBuilder.tsx:1149
 #: src/pages/dashboard/components/DashboardApiBuilder.tsx:808
-#: src/pages/dashboard/DashboardPage.tsx:412
-#: src/pages/dashboard/DashboardPage.tsx:419
+#: src/pages/dashboard/DashboardPage.tsx:414
+#: src/pages/dashboard/DashboardPage.tsx:421
 #: src/pages/folders/components/FolderFilterBar.tsx:768
 #: src/pages/folders/components/SignRequestAssignForm.tsx:473
 #: src/pages/forms/FormEntriesPage.tsx:3804
@@ -28600,7 +28648,7 @@ msgstr "Reference Document Number"
 #: src/pages/settings/components/AuditMonitoring.tsx:186
 #: src/pages/settings/components/credits/Credits.tsx:925
 #: src/pages/settings/components/delegation/DelegationSettings.tsx:295
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2809
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2825
 #: src/pages/settings/components/GroupManagement.tsx:613
 #: src/pages/settings/components/ManageUser.tsx:1584
 #: src/pages/settings/components/mcp/McpActivity.tsx:37
@@ -28608,7 +28656,7 @@ msgstr "Reference Document Number"
 #: src/pages/settings/components/PortalConfiguration.tsx:725
 #: src/pages/settings/components/RolesPermissions.tsx:1922
 #: src/pages/settings/components/tables/TableEntries.tsx:625
-#: src/pages/settings/components/tables/TablesSettings.tsx:622
+#: src/pages/settings/components/tables/TablesSettings.tsx:623
 #: src/pages/settings/components/tables/TableTools.tsx:37
 #: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:182
 #: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:184
@@ -29260,7 +29308,7 @@ msgstr "Repository Fields"
 msgid "Repository ID is missing. Cannot run OCR."
 msgstr "Repository ID is missing. Cannot run OCR."
 
-#: src/pages/dashboard/DashboardPage.tsx:340
+#: src/pages/dashboard/DashboardPage.tsx:342
 msgid "Repository or workflow"
 msgstr "Repository or workflow"
 
@@ -29647,7 +29695,7 @@ msgstr "Restart"
 #: src/pages/agents/detail/AgentDetailPage.tsx:279
 #: src/pages/forms/FormEntriesPage.tsx:2304
 #: src/pages/forms/FormEntriesPage.tsx:2673
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4755
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4771
 #: src/pages/settings/components/Folders/retention/RetentionDocumentPreview.tsx:106
 #: src/pages/settings/components/Folders/retention/RetentionSections.tsx:738
 #: src/pages/settings/components/tables/RestoreRenameModal.tsx:58
@@ -30078,11 +30126,11 @@ msgstr "Revoked. It stops working within a minute."
 #~ msgid "Rewriting with the model is not available yet."
 #~ msgstr "Rewriting with the model is not available yet."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4359
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4375
 msgid "RFC Password"
 msgstr "RFC Password"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4349
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4365
 msgid "RFC User ID"
 msgstr "RFC User ID"
 
@@ -30808,11 +30856,11 @@ msgstr "SAP"
 msgid "SAP BTP"
 msgstr "SAP BTP"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4267
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4283
 msgid "SAP ERP Connection"
 msgstr "SAP ERP Connection"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4417
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4433
 msgid "SAP Field"
 msgstr "SAP Field"
 
@@ -30820,7 +30868,7 @@ msgstr "SAP Field"
 msgid "SAP Invoice Status"
 msgstr "SAP Invoice Status"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4405
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4421
 msgid "SAP Table Field Mapping"
 msgstr "SAP Table Field Mapping"
 
@@ -30853,7 +30901,7 @@ msgstr "Satisfied when"
 #: src/pages/settings/components/mcp/McpOrganizationSettings.tsx:237
 #: src/pages/settings/components/pdf-templates/PdfTemplatesSettings.tsx:508
 #: src/pages/settings/components/SettingsWizardLayout.tsx:147
-#: src/pages/workflows/components/header/BuilderHeader.tsx:501
+#: src/pages/workflows/components/header/BuilderHeader.tsx:506
 #: src/pages/workflows/components/settings/common/AgentConnectedToolForm.tsx:486
 #: src/pages/workflows/components/settings/common/AgentDataSaveBar.tsx:64
 #: src/pages/workflows/components/settings/common/AgentSaveBar.tsx:191
@@ -30947,7 +30995,7 @@ msgstr "Save checks"
 msgid "Save Dashboard"
 msgstr "Save Dashboard"
 
-#: src/pages/workflows/components/header/BuilderHeader.tsx:501
+#: src/pages/workflows/components/header/BuilderHeader.tsx:506
 msgid "Save draft"
 msgstr "Save draft"
 
@@ -31431,7 +31479,7 @@ msgstr "Scoring & Thresholds"
 msgid "Screen prompts (governance)"
 msgstr "Screen prompts (governance)"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4382
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4398
 msgid "SD (Sales & Order Processing)"
 msgstr "SD (Sales & Order Processing)"
 
@@ -31440,9 +31488,9 @@ msgstr "SD (Sales & Order Processing)"
 #: src/components/base/data-table/actions/TableSearch.tsx:239
 #: src/components/base/data-table/actions/TableSearch.tsx:335
 #: src/components/common/CustomFilter.tsx:1042
-#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:371
-#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:375
-#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:408
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:392
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:396
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:429
 #: src/layouts/app/components/topbar/components/notifications/components/header/components/Search.tsx:42
 #: src/pages/folders/compare/CompareDocumentPane.tsx:428
 #: src/pages/portal/components/PortalMobileHome.tsx:725
@@ -31478,7 +31526,7 @@ msgstr "Search {selectedColumnLabel}"
 msgid "Search agents..."
 msgstr "Search agents..."
 
-#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:459
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:480
 msgid "Search AI"
 msgstr ""
 
@@ -31549,7 +31597,7 @@ msgstr "Search columns..."
 msgid "Search components and fields..."
 msgstr "Search components and fields..."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2850
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2866
 msgid "Search created by..."
 msgstr "Search created by..."
 
@@ -31572,7 +31620,7 @@ msgstr "Search delegations"
 msgid "Search department..."
 msgstr "Search department..."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2838
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2854
 msgid "Search description..."
 msgstr "Search description..."
 
@@ -31614,7 +31662,7 @@ msgstr "Search files"
 msgid "Search folder fields..."
 msgstr "Search folder fields..."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2823
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2839
 msgid "Search folder..."
 msgstr "Search folder..."
 
@@ -31636,7 +31684,7 @@ msgstr "Search for people to share with"
 msgid "Search forms..."
 msgstr "Search forms..."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3057
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3073
 msgid "Search icons"
 msgstr "Search icons"
 
@@ -31764,7 +31812,7 @@ msgstr "Search supplier..."
 msgid "Search suppliers..."
 msgstr "Search suppliers..."
 
-#: src/pages/settings/components/tables/TablesSettings.tsx:582
+#: src/pages/settings/components/tables/TablesSettings.tsx:583
 msgid "Search tables..."
 msgstr "Search tables..."
 
@@ -31790,7 +31838,7 @@ msgstr "Search this tab..."
 
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:700
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:881
-#: src/pages/settings/components/Folders/DmsSettings.tsx:5606
+#: src/pages/settings/components/Folders/DmsSettings.tsx:5622
 msgid "Search type"
 msgstr "Search type"
 
@@ -31827,16 +31875,16 @@ msgstr "Search workflows…"
 msgid "Search: {search}"
 msgstr "Search: {search}"
 
-#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:390
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:411
 #: src/pages/workflows/components/AddNodeMenu.tsx:693
 msgid "Search..."
 msgstr "Search..."
 
-#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:494
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:515
 msgid "Searching AI"
 msgstr "Searching AI"
 
-#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:499
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:520
 msgid "Searching…"
 msgstr "Searching…"
 
@@ -31884,7 +31932,7 @@ msgstr "Secure your account"
 #: src/layouts/app/components/topbar/components/user-menu/UserMenu.tsx:69
 #: src/pages/my-account/MyAccountPage.tsx:32
 #: src/pages/settings/components/AuditMonitoring.tsx:133
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4796
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4812
 msgid "Security"
 msgstr "Security"
 
@@ -32110,8 +32158,8 @@ msgstr "Select an end date."
 msgid "Select an integration"
 msgstr ""
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2010
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2046
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2026
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2062
 msgid "Select at least one field to redact, or turn PII redaction off."
 msgstr "Select at least one field to redact, or turn PII redaction off."
 
@@ -32195,11 +32243,11 @@ msgstr "Select folder..."
 msgid "Select folders"
 msgstr "Select folders"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:6258
+#: src/pages/settings/components/Folders/DmsSettings.tsx:6274
 msgid "Select Forms"
 msgstr "Select Forms"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:6259
+#: src/pages/settings/components/Folders/DmsSettings.tsx:6275
 msgid "Select forms..."
 msgstr "Select forms..."
 
@@ -33050,7 +33098,7 @@ msgstr "SFTP folder"
 #: src/components/common/SharePopover.tsx:304
 #: src/components/common/SharePopover.tsx:332
 #: src/components/common/SharePopover.tsx:689
-#: src/pages/dashboard/DashboardPage.tsx:369
+#: src/pages/dashboard/DashboardPage.tsx:371
 #: src/pages/folders/components/DocumentDetailsView.tsx:3050
 #: src/pages/folders/components/DocumentsListView.tsx:1128
 #: src/pages/folders/components/FolderFilterBar.tsx:817
@@ -33072,7 +33120,7 @@ msgstr "Share"
 msgid "Share a tab with the next agent step"
 msgstr "Share a tab with the next agent step"
 
-#: src/pages/dashboard/DashboardPage.tsx:368
+#: src/pages/dashboard/DashboardPage.tsx:370
 msgid "Share Dashboard"
 msgstr "Share Dashboard"
 
@@ -33159,7 +33207,7 @@ msgid "Shared with {shareCount}"
 msgstr "Shared with {shareCount}"
 
 #: src/pages/reports/components/ReportsListView.tsx:352
-#: src/pages/settings/components/tables/TablesSettings.tsx:595
+#: src/pages/settings/components/tables/TablesSettings.tsx:596
 msgid "Shared with me"
 msgstr "Shared with me"
 
@@ -33177,7 +33225,7 @@ msgstr "Shared with you: Document from {org}"
 
 #: src/pages/report-builder/components/steps/DetailsStep.tsx:110
 #: src/pages/reports/components/ReportsListView.tsx:398
-#: src/pages/settings/components/tables/TablesSettings.tsx:592
+#: src/pages/settings/components/tables/TablesSettings.tsx:593
 msgid "Sharing"
 msgstr "Sharing"
 
@@ -34257,7 +34305,7 @@ msgstr "Sort Order *"
 #: src/pages/reports/components/ReportsListView.tsx:183
 #: src/pages/reports/components/ReportsListView.tsx:239
 #: src/pages/reports/components/ReportsListView.tsx:403
-#: src/pages/settings/components/tables/TablesSettings.tsx:600
+#: src/pages/settings/components/tables/TablesSettings.tsx:601
 #: src/pages/settings/components/tables/TableWizard.tsx:79
 #: src/pages/workflows/components/settings/common/AgentInputsMappingSection.tsx:119
 msgid "Source"
@@ -34489,7 +34537,7 @@ msgstr "Start step: requests start from the form, from an email, or both."
 msgid "Start this email's failed tickets again"
 msgstr "Start this email's failed tickets again"
 
-#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:464
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:485
 msgid "Start typing to search"
 msgstr ""
 
@@ -34650,9 +34698,9 @@ msgstr "Static credit trend for {selectedMonth}"
 #: src/pages/requests/components/request/components/newrequest/poFlow/steps/Step3PreviewConfirm.tsx:68
 #: src/pages/requests/components/Table.tsx:42
 #: src/pages/settings/components/delegation/DelegationSettings.tsx:326
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2830
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4663
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4668
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2846
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4679
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4684
 #: src/pages/settings/components/Folders/FolderRetention.tsx:264
 #: src/pages/settings/components/Folders/FolderRetention.tsx:266
 #: src/pages/settings/components/GroupManagement.tsx:446
@@ -34821,9 +34869,9 @@ msgstr "Stopped"
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:2762
 #: src/pages/settings/components/Folders/AiFolderBuilderWorkspace.tsx:18
 #: src/pages/settings/components/Folders/DmsSettings.tsx:412
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2827
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4644
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4649
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2843
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4660
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4665
 msgid "Storage"
 msgstr "Storage"
 
@@ -35101,7 +35149,7 @@ msgstr "Summary"
 msgid "Supplier"
 msgstr "Supplier"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3958
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3974
 msgid "Supplier / Vendor Entity Name"
 msgstr "Supplier / Vendor Entity Name"
 
@@ -35305,8 +35353,8 @@ msgid "Switching workspace"
 msgstr "Switching workspace"
 
 #: src/pages/settings/components/Folders/DmsColumnMapping.tsx:172
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4113
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4426
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4129
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4442
 msgid "Sync"
 msgstr "Sync"
 
@@ -35314,7 +35362,7 @@ msgstr "Sync"
 msgid "Sync customers, vendors, items, purchase orders and more from QuickBooks."
 msgstr "Sync customers, vendors, items, purchase orders and more from QuickBooks."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4270
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4286
 msgid "Sync document fields, PO master, and vendor records via SAP NetWeaver RFC / OData."
 msgstr "Sync document fields, PO master, and vendor records via SAP NetWeaver RFC / OData."
 
@@ -35423,7 +35471,7 @@ msgstr "System Default"
 msgid "System Field"
 msgstr "System Field"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4319
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4335
 msgid "System ID (SID)"
 msgstr "System ID (SID)"
 
@@ -35582,8 +35630,8 @@ msgstr "tables"
 #: src/pages/agents/detail/tabs.ts:40
 #: src/pages/settings/components/tables/TableChatBuilder.tsx:524
 #: src/pages/settings/components/tables/TableEntries.tsx:475
-#: src/pages/settings/components/tables/TablesSettings.tsx:567
-#: src/pages/settings/components/tables/TablesSettings.tsx:696
+#: src/pages/settings/components/tables/TablesSettings.tsx:568
+#: src/pages/settings/components/tables/TablesSettings.tsx:697
 #: src/pages/settings/components/tables/TableWizard.tsx:448
 #: src/pages/workflows/components/settings/common/AgentReadOnlySections.tsx:129
 #: src/pages/workflows/components/settings/common/AgentTablesEditor.tsx:347
@@ -35641,11 +35689,11 @@ msgstr "Target {target}"
 msgid "target folder"
 msgstr "target folder"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4063
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4079
 msgid "Target Oracle Fusion Endpoints"
 msgstr "Target Oracle Fusion Endpoints"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4373
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4389
 msgid "Target SAP Modules"
 msgstr "Target SAP Modules"
 
@@ -35876,8 +35924,8 @@ msgstr "Test changes safely in the sandbox, then push them to App. Only setup mo
 msgid "Test connection"
 msgstr "Test connection"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4006
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4296
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4022
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4312
 msgid "Test Connection"
 msgstr "Test Connection"
 
@@ -35897,7 +35945,7 @@ msgstr "Test new folders, forms and workflows in the sandbox before they reach A
 msgid "Test Reports"
 msgstr "Test Reports"
 
-#: src/pages/workflows/components/header/BuilderHeader.tsx:492
+#: src/pages/workflows/components/header/BuilderHeader.tsx:496
 #: src/pages/workflows/components/settings/common/run-panel/AgentRunHistory.tsx:36
 msgid "Test run"
 msgstr "Test run"
@@ -36585,7 +36633,7 @@ msgid "The first tab is read. The signed-in Google account must be able to open 
 msgstr "The first tab is read. The signed-in Google account must be able to open the sheet."
 
 #. placeholder {0}: pendingSwitch.files
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2547
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2563
 msgid "The folder now uses the new storage. Deleting {0} old files in the background."
 msgstr "The folder now uses the new storage. Deleting {0} old files in the background."
 
@@ -36594,7 +36642,7 @@ msgid "The folder uses {to} right away"
 msgstr "The folder uses {to} right away"
 
 #. placeholder {0}: started.error
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2532
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2548
 msgid "The folder was saved, but the storage switch didn't start: {0}"
 msgstr "The folder was saved, but the storage switch didn't start: {0}"
 
@@ -37781,7 +37829,7 @@ msgstr "This folder has {files} files. Choose what happens to them."
 msgid "This folder has no date fields, so only the upload date and the last activity date can be used."
 msgstr "This folder has no date fields, so only the upload date and the last activity date can be used."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:2153
+#: src/pages/settings/components/Folders/DmsSettings.tsx:2169
 msgid "This folder is already switching storage. Wait for it to finish, then try again."
 msgstr "This folder is already switching storage. Wait for it to finish, then try again."
 
@@ -38633,7 +38681,7 @@ msgstr "Training Certificates"
 msgid "Transaction Activity"
 msgstr "Transaction Activity"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:3961
+#: src/pages/settings/components/Folders/DmsSettings.tsx:3977
 msgid "Transaction Date"
 msgstr "Transaction Date"
 
@@ -38949,7 +38997,7 @@ msgstr "Two-Step Verification"
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:879
 #: src/pages/settings/components/Folders/AutoGenerateFormatEditor.tsx:126
 #: src/pages/settings/components/Folders/AutoGenerateFormatEditor.tsx:169
-#: src/pages/settings/components/Folders/DmsSettings.tsx:5603
+#: src/pages/settings/components/Folders/DmsSettings.tsx:5619
 #: src/pages/settings/components/Menus.tsx:397
 #: src/pages/settings/components/tables/TableChatGrid.tsx:472
 #: src/pages/settings/components/tables/TableWizard.tsx:763
@@ -39319,7 +39367,7 @@ msgstr "units"
 msgid "Unknown"
 msgstr "Unknown"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:1900
+#: src/pages/settings/components/Folders/DmsSettings.tsx:1916
 msgid "Unknown error"
 msgstr "Unknown error"
 
@@ -39389,7 +39437,7 @@ msgstr "Unsaved"
 #: src/pages/agents/detail/DraftStatus.tsx:147
 #: src/pages/agents/detail/editor-tabs/FieldsTable.tsx:147
 #: src/pages/workflows/components/ask-ai/useApplyAnswer.ts:36
-#: src/pages/workflows/components/header/BuilderHeader.tsx:425
+#: src/pages/workflows/components/header/BuilderHeader.tsx:428
 #: src/pages/workflows/components/header/LeaveWorkflowDialog.tsx:86
 #: src/pages/workflows/components/settings/common/AgentDataSaveBar.tsx:58
 #: src/pages/workflows/components/settings/common/AgentSaveBar.tsx:201
@@ -40384,7 +40432,7 @@ msgstr "Values from 0 to 1"
 msgid "Vendor"
 msgstr "Vendor"
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:4250
+#: src/pages/settings/components/Folders/DmsSettings.tsx:4266
 msgid "Vendor / Account Number"
 msgstr "Vendor / Account Number"
 
@@ -40583,7 +40631,7 @@ msgstr "Via WatchFox"
 
 #: src/components/common/SharePopover.tsx:104
 #: src/features/sandbox/SandboxTopbar.tsx:220
-#: src/pages/dashboard/DashboardPage.tsx:372
+#: src/pages/dashboard/DashboardPage.tsx:374
 #: src/pages/folders/components/FolderSharePopover.tsx:187
 #: src/pages/folders/components/FolderSharePopover.tsx:1238
 #: src/pages/forms/FormEntriesPage.tsx:2656
@@ -40985,7 +41033,7 @@ msgstr "We couldn't connect {0}. Please try again."
 msgid "We couldn't connect to the service. Please try again or contact your administrator."
 msgstr "We couldn't connect to the service. Please try again or contact your administrator."
 
-#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:521
+#: src/layouts/app/components/topbar/components/GlobalSearch.tsx:542
 msgid "We couldn't find any records matching “{searchLabel}”. Try searching with different keywords or check spelling."
 msgstr "We couldn't find any records matching “{searchLabel}”. Try searching with different keywords or check spelling."
 
@@ -41059,7 +41107,7 @@ msgstr "We couldn't open or read this version."
 msgid "We couldn't open this file. Please choose another file and try again."
 msgstr "We couldn't open this file. Please choose another file and try again."
 
-#: src/pages/settings/components/Folders/DmsSettings.tsx:5030
+#: src/pages/settings/components/Folders/DmsSettings.tsx:5046
 msgid "We couldn't read this Excel file. Please check the file and try again."
 msgstr "We couldn't read this Excel file. Please check the file and try again."
 
@@ -42064,8 +42112,8 @@ msgstr "Workflow design"
 msgid "Workflow details could not be loaded."
 msgstr "Workflow details could not be loaded."
 
-#: src/pages/dashboard/DashboardPage.tsx:146
-#: src/pages/dashboard/DashboardPage.tsx:282
+#: src/pages/dashboard/DashboardPage.tsx:147
+#: src/pages/dashboard/DashboardPage.tsx:283
 msgid "Workflow document processing and automation"
 msgstr "Workflow document processing and automation"
 
@@ -42095,8 +42143,8 @@ msgstr "Workflow Name"
 msgid "Workflow name (optional)"
 msgstr "Workflow name (optional)"
 
-#: src/pages/workflows/components/header/BuilderHeader.tsx:480
-#: src/pages/workflows/components/header/BuilderHeader.tsx:484
+#: src/pages/workflows/components/header/BuilderHeader.tsx:483
+#: src/pages/workflows/components/header/BuilderHeader.tsx:487
 #: src/pages/workflows/components/WorkflowSettings.tsx:554
 msgid "Workflow settings"
 msgstr "Workflow settings"
@@ -42148,7 +42196,7 @@ msgstr "Workflow View Format"
 #: src/pages/settings/components/PortalConfiguration.tsx:1457
 #: src/pages/settings/components/PortalConfiguration.tsx:1687
 #: src/pages/settings/components/SettingsBreadcrumbs.tsx:35
-#: src/pages/settings/components/tables/TablesSettings.tsx:560
+#: src/pages/settings/components/tables/TablesSettings.tsx:561
 #: src/pages/settings/SettingsMain.tsx:472
 #: src/pages/workflows/components/AiWorkflowBuilder.tsx:109
 #: src/pages/workflows/components/Table.tsx:728
@@ -42333,7 +42381,7 @@ msgstr "Yes, also save as a template"
 
 #: src/pages/reports/components/ReportsListView.tsx:466
 #: src/pages/settings/components/tables/TableEntries.tsx:737
-#: src/pages/settings/components/tables/TablesSettings.tsx:734
+#: src/pages/settings/components/tables/TablesSettings.tsx:735
 msgid "Yes, Delete"
 msgstr "Yes, Delete"
 
@@ -42758,7 +42806,7 @@ msgstr "Your copy is ready. Try it, then add test cases."
 msgid "Your current plan"
 msgstr "Your current plan"
 
-#: src/pages/dashboard/DashboardPage.tsx:277
+#: src/pages/dashboard/DashboardPage.tsx:278
 msgid "Your dashboards show here once you have a workflow or a folder."
 msgstr "Your dashboards show here once you have a workflow or a folder."
 

@@ -879,7 +879,7 @@ export default function DashboardCharts({
   }
 
   return (
-    <div className='@container flex flex-col gap-4 px-4 pt-4 pb-6'>
+    <div className='@container flex flex-col gap-4 pt-4 pr-[max(0px,calc(1rem-var(--scrollbar-width,0px)))] pb-6 pl-4'>
       {/* 1. QUICK FILTERS ROW */}
       <CustomFilter
         filters={filtersProp}

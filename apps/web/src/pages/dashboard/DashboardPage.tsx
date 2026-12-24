@@ -23,6 +23,7 @@ import DashboardApiBuilder, {
 } from './components/DashboardApiBuilder'
 import McpAskStrip from './components/McpAskStrip'
 import useDashboardStore from './stores/useDashboardStore'
+import trackScrollbarWidth from './utils/trackScrollbarWidth'
 import AccountsPayable from './workflows/accounts-payable/AccountsPayable'
 import setupStore from './workflows/accounts-payable/stores/useSetupStore'
 import DocumentRepositorySetup from './workflows/document-repository/DocumentRepositorySetup'
@@ -307,6 +308,7 @@ const DashboardPage = () => {
 
   return (
     <div
+      ref={trackScrollbarWidth}
       className={cn(
         'flex h-full flex-col bg-gray-1',
         isDmsSetupStarted ||
@@ -323,7 +325,7 @@ const DashboardPage = () => {
         <>
           {!isSetupStarted && (
             <AnimateFadeIn delay={0.05}>
-              <div className='flex flex-wrap items-center justify-between gap-3 border-b border-gray-3 px-4 py-3'>
+              <div className='flex flex-wrap items-center justify-between gap-3 border-b border-gray-3 py-3 pr-[max(0px,calc(1rem-var(--scrollbar-width,0px)))] pl-4'>
                 <div className='min-w-0'>
                   <p className='text-14 font-medium text-gray-13'>
                     {displayTitle}

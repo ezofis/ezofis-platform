@@ -667,7 +667,12 @@ export function getSearchHitIcon(type: string) {
   if (normalized.includes('folder') || normalized.includes('repository')) {
     return 'lucide:folder'
   }
-  if (normalized.includes('request') || normalized.includes('clipboard')) {
+  if (normalized.includes('comment')) return 'lucide:message-square'
+  if (
+    normalized.includes('request') ||
+    normalized.includes('ticket') ||
+    normalized.includes('clipboard')
+  ) {
     return 'lucide:clipboard-list'
   }
   if (normalized.includes('workflow') || normalized.includes('process')) {

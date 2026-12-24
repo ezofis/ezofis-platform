@@ -22,7 +22,10 @@ const AccountsPayable = () => {
       {isSetupStarted ? (
         <Steps key='steps' />
       ) : waitingForSetupState ? (
-        <div className='flex flex-col gap-4 px-4 pt-3' key='loading'>
+        <div
+          className='flex flex-col gap-4 pt-3 pr-[max(0px,calc(1rem-var(--scrollbar-width,0px)))] pl-4'
+          key='loading'
+        >
           <SkeletonCard height='h-20' />
           <div className='grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3'>
             <SkeletonCard height='h-28' />
