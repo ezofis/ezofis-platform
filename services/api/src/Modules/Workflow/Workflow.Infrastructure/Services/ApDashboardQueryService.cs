@@ -324,6 +324,7 @@ WHERE a.is_deleted = false;
         inst?.InstanceStatus,
         tx?.Review,
         tx?.StageType,
+        tx?.Accepted ?? false,
         inst?.StartedAt,
         inst?.CompletedAt,
         row.AgentCreatedAt));
@@ -338,7 +339,7 @@ WHERE a.is_deleted = false;
     DateTime? StartedAt,
     DateTime? CompletedAt);
 
-  internal sealed record TransactionRow(string? Review, string? StageType);
+  internal sealed record TransactionRow(string? Review, string? StageType, bool Accepted = false);
 
   /// <summary>
   /// Where a request stands, from its history rows ordered newest first. A finished request ends on an
@@ -347,7 +348,10 @@ WHERE a.is_deleted = false;
   /// </summary>
   internal static TransactionRow LatestState(IReadOnlyList<TransactionRow> newestFirst)
   {
-    var latest = newestFirst[0];
+    var accepted = newestFirst.Any(row =>
+      row.Review?.Contains("approv", StringComparison.OrdinalIgnoreCase) == true
+      || row.Review?.Contains("verif", StringComparison.OrdinalIgnoreCase) == true);
+    var latest = newestFirst[0] with { Accepted = accepted };
     if (!string.IsNullOrWhiteSpace(latest.Review)
         || !string.Equals(latest.StageType?.Trim(), "END", StringComparison.OrdinalIgnoreCase))
       return latest;
@@ -545,6 +549,14 @@ LIMIT 1;
       : tableName;
   }
 
+  private const string DuplicateFlagField = "__duplicate_invoice";
+
+  internal static bool IsFlaggedDuplicate(JsonElement agentResponse) =>
+    agentResponse.ValueKind == JsonValueKind.Object
+    && TryGetPropertyIgnoreCase(agentResponse, "invoice_errors", out var errors)
+    && errors.ValueKind == JsonValueKind.Object
+    && string.Equals(ReadJsonString(errors, "severity"), "DUPLICATE", StringComparison.OrdinalIgnoreCase);
+
   private static Dictionary<string, string> ParseAgentFields(string? agentJson)
   {
     var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -567,6 +579,8 @@ LIMIT 1;
 
       MergeMatchingAgentDebugFields(doc.RootElement, fields);
       ApplyApFieldAliases(fields);
+      if (IsFlaggedDuplicate(doc.RootElement))
+        fields[DuplicateFlagField] = "true";
     }
     catch (JsonException)
     {
@@ -628,6 +642,7 @@ LIMIT 1;
     string? instanceStatus,
     string? review,
     string? stageType,
+    bool accepted,
     DateTime? startedAt,
     DateTime? completedAt,
     DateTime? agentCreatedAt)
@@ -642,7 +657,9 @@ LIMIT 1;
     var department = FirstField(fields, "Department", "Cost Center", "CostCenter", "GL Category", "GlCategory") ?? "General";
     var matchedStatus = FirstField(fields, "MatchedStatus", "Matched Status", "decision", "AiStatus");
     var country = ResolveCountry(fields, currency);
-    var paymentStatus = ResolvePaymentStatus(instanceStatus, review, stageType, dueDate);
+    // A flagged duplicate is not owed until someone verifies or approves it anyway.
+    var heldAsDuplicate = fields.ContainsKey(DuplicateFlagField) && !accepted;
+    var paymentStatus = ResolvePaymentStatus(instanceStatus, review, stageType, dueDate, heldAsDuplicate);
     var approvalStatus = ApDashboardFilterSupport.ResolveApprovalStatus(paymentStatus, matchedStatus, review);
     var requestStatus = ApDashboardFilterSupport.ResolveRequestStatus(instanceStatus);
     var processingDays = ComputeProcessingDays(startedAt, completedAt, agentCreatedAt);
@@ -721,7 +738,8 @@ LIMIT 1;
     string? instanceStatus,
     string? review,
     string? stageType,
-    DateTime? dueDate)
+    DateTime? dueDate,
+    bool heldAsDuplicate = false)
   {
     var reviewNorm = review?.Trim() ?? string.Empty;
     var stageNorm = stageType?.Trim() ?? string.Empty;
@@ -735,6 +753,9 @@ LIMIT 1;
         || statusNorm.Equals("Completed", StringComparison.OrdinalIgnoreCase)
         && stageNorm.Equals("END", StringComparison.OrdinalIgnoreCase))
       return "paid";
+
+    if (heldAsDuplicate)
+      return "duplicate";
 
     if (dueDate.HasValue)
     {

@@ -97,4 +97,37 @@ public sealed class ApDashboardNumbersTests
 
         Assert.Null(state.Review);
     }
+
+    [Fact]
+    public void A_held_duplicate_is_not_owed_and_does_not_change_dpo()
+    {
+        var r = Build(ApDashboardPeriod.ThisMonth,
+            [Invoice(75m, "paid"), Invoice(25m, "pending"), Invoice(900m, "duplicate")], []);
+
+        Assert.Equal(25m, r.Kpis.Single(k => k.Key == "total_outstanding").Value);
+        Assert.Equal(8m, ApDashboardBuilder.ComputeDpoDays(
+            [Invoice(75m, "paid"), Invoice(25m, "pending"), Invoice(900m, "duplicate")], Start, End));
+    }
+
+    [Fact]
+    public void A_duplicate_counts_again_once_someone_verifies_it()
+    {
+        var held = ApDashboardQueryService.LatestState([new(null, "INTERNAL_ACTOR"), new("Duplicate", "AGENT")]);
+        var verified = ApDashboardQueryService.LatestState(
+            [new(null, "INTERNAL_ACTOR"), new("Verify", "INTERNAL_ACTOR"), new("Duplicate", "AGENT")]);
+
+        Assert.False(held.Accepted);
+        Assert.True(verified.Accepted);
+        Assert.Equal("duplicate", ApDashboardQueryService.ResolvePaymentStatus("Running", held.Review, held.StageType, null, true));
+    }
+
+    [Theory]
+    [InlineData("""{"invoice_errors":{"severity":"DUPLICATE"}}""", true)]
+    [InlineData("""{"invoice_errors":{"severity":"NONE"}}""", false)]
+    [InlineData("""{"decision":"Matched"}""", false)]
+    public void Duplicate_flag_is_read_from_the_agent_result(string json, bool expected)
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        Assert.Equal(expected, ApDashboardQueryService.IsFlaggedDuplicate(doc.RootElement));
+    }
 }
