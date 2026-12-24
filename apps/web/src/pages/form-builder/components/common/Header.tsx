@@ -17,6 +17,7 @@ import {
 import { getSettingsReturnPath } from '@/pages/settings/helpers/settingsNavigation'
 import useLeaveGuardStore, { useLeaveGuard } from '@/stores/useLeaveGuardStore'
 import cn from '@/utils/cn'
+import BuildWithCodePanel from './BuildWithCodePanel'
 import FormShareModal from './FormShareModal'
 
 const Header = () => {
@@ -35,6 +36,7 @@ const Header = () => {
   const navigate = useNavigate()
   const [isSaving, setIsSaving] = useState(false)
   const [isShareOpen, setIsShareOpen] = useState(false)
+  const [isCodeOpen, setIsCodeOpen] = useState(false)
   const isGoingBackRef = useRef(false)
 
   const navigateBack = () => {
@@ -195,6 +197,16 @@ const Header = () => {
           <span className='font-semibold'>Ask AI</span>
         </Button>
 
+        <Button
+          className='cursor-pointer font-medium'
+          color='gray'
+          icon='lucide:code-xml'
+          label='Code'
+          size='sm'
+          variant={isCodeOpen ? 'subtle' : 'ghost'}
+          onClick={() => setIsCodeOpen((open) => !open)}
+        />
+
         {!isNewForm && (
           <Button
             className='cursor-pointer font-medium'
@@ -229,6 +241,10 @@ const Header = () => {
         />
       </div>
       <LeaveGuardDialog />
+      <BuildWithCodePanel
+        opened={isCodeOpen}
+        onClose={() => setIsCodeOpen(false)}
+      />
       {!isNewForm && formId && (
         <FormShareModal
           formId={formId}

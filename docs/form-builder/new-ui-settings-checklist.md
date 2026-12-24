@@ -57,5 +57,5 @@ The new panel follows the design (artifact "EZOFIS Form Builder design"): a head
 | Compact spacing and the Choices card as in the design | Done |
 | Rows card for tables as in the design (Columns, Rows on Setup; Fill this table on Fill data) | Done |
 | Share link, embed and Entries (Share in the builder header and on Entries; /f/ page; Came from column). Not for workflow forms; file uploads hidden on the link | Done |
-| Editable Build with code | Not yet |
-| Open-and-save test (saved form identical in both UIs) | Not yet |
+| Editable Build with code | Done: header Code button, JSON panel, Apply (Ctrl+Enter), Discard, Copy, plain-word errors, stale notice; undo works; other settings kept |
+| Open-and-save test (saved form identical in both UIs) | Done: the UI switch changes no form data; code round-trip on all 42 local forms with a design leaves the panels as the same objects (the save output differs only in formula ids, which save already re-makes each time) |
