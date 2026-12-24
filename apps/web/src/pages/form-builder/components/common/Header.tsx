@@ -17,10 +17,12 @@ import {
 import { getSettingsReturnPath } from '@/pages/settings/helpers/settingsNavigation'
 import useLeaveGuardStore, { useLeaveGuard } from '@/stores/useLeaveGuardStore'
 import cn from '@/utils/cn'
+import FormShareModal from './FormShareModal'
 
 const Header = () => {
   const {
     description,
+    formType,
     name,
     publishStatus,
     saveForm,
@@ -32,6 +34,7 @@ const Header = () => {
   const { formId } = useParams({ strict: false }) as { formId?: string }
   const navigate = useNavigate()
   const [isSaving, setIsSaving] = useState(false)
+  const [isShareOpen, setIsShareOpen] = useState(false)
   const isGoingBackRef = useRef(false)
 
   const navigateBack = () => {
@@ -192,6 +195,18 @@ const Header = () => {
           <span className='font-semibold'>Ask AI</span>
         </Button>
 
+        {!isNewForm && (
+          <Button
+            className='cursor-pointer font-medium'
+            color='gray'
+            icon='lucide:share-2'
+            label='Share'
+            size='sm'
+            variant='ghost'
+            onClick={() => setIsShareOpen(true)}
+          />
+        )}
+
         <Button
           className='cursor-pointer font-medium'
           color='gray'
@@ -214,6 +229,16 @@ const Header = () => {
         />
       </div>
       <LeaveGuardDialog />
+      {!isNewForm && formId && (
+        <FormShareModal
+          formId={formId}
+          formName={name}
+          isPublished={publishStatus === 'PUBLISHED'}
+          isWorkflowForm={formType === 'WORKFLOW'}
+          opened={isShareOpen}
+          onClose={() => setIsShareOpen(false)}
+        />
+      )}
     </header>
   )
 }
