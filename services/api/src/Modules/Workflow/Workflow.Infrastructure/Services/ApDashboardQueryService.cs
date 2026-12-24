@@ -338,7 +338,25 @@ WHERE a.is_deleted = false;
     DateTime? StartedAt,
     DateTime? CompletedAt);
 
-  private sealed record TransactionRow(string? Review, string? StageType);
+  internal sealed record TransactionRow(string? Review, string? StageType);
+
+  /// <summary>
+  /// Where a request stands, from its history rows ordered newest first. A finished request ends on an
+  /// END row that carries no review, so the decision (approve, reject, paid) is read from the row
+  /// before it. Forward rows only record a reassignment and are not decisions.
+  /// </summary>
+  internal static TransactionRow LatestState(IReadOnlyList<TransactionRow> newestFirst)
+  {
+    var latest = newestFirst[0];
+    if (!string.IsNullOrWhiteSpace(latest.Review)
+        || !string.Equals(latest.StageType?.Trim(), "END", StringComparison.OrdinalIgnoreCase))
+      return latest;
+
+    var decision = newestFirst.FirstOrDefault(row =>
+      !string.IsNullOrWhiteSpace(row.Review)
+      && !WorkflowLegacyTransactionSyncService.IsForwardReview(row.Review));
+    return latest with { Review = decision?.Review };
+  }
 
   private async Task<Dictionary<Guid, InstanceRow>> TryLoadInstancesBulkAsync(
     NpgsqlConnection connection,
@@ -392,7 +410,7 @@ WHERE i.id = ANY(@Ids);
         return result;
 
       var sql = $"""
-SELECT DISTINCT ON (t.workflow_instance_id) t.workflow_instance_id, t.review, t.stage_type
+SELECT t.workflow_instance_id, t.review, t.stage_type
 FROM workflow.{table} t
 WHERE t.is_deleted = false AND t.workflow_instance_id = ANY(@Ids)
 ORDER BY t.workflow_instance_id, t.created_at DESC, t.id DESC;
@@ -400,8 +418,13 @@ ORDER BY t.workflow_instance_id, t.created_at DESC, t.id DESC;
       await using var cmd = new NpgsqlCommand(sql, connection) { CommandTimeout = 60 };
       cmd.Parameters.AddWithValue("@Ids", ids);
       await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+      var rows = new List<(Guid InstanceId, TransactionRow Row)>();
       while (await reader.ReadAsync(cancellationToken))
-        result[reader.GetGuid(0)] = new TransactionRow(ReadScalarString(reader, 1), ReadScalarString(reader, 2));
+        rows.Add((reader.GetGuid(0), new TransactionRow(ReadScalarString(reader, 1), ReadScalarString(reader, 2))));
+
+      // GroupBy keeps the newest-first order inside each request.
+      foreach (var request in rows.GroupBy(r => r.InstanceId, r => r.Row))
+        result[request.Key] = LatestState(request.ToList());
     }
     catch (Exception ex) when (ex is not OperationCanceledException)
     {

@@ -68,4 +68,33 @@ public sealed class ApDashboardNumbersTests
     [Fact]
     public void A_rejected_request_on_an_end_step_is_not_paid() =>
         Assert.Equal("rejected", ApDashboardQueryService.ResolvePaymentStatus("Completed", "Reject", "END", null));
+
+    [Theory]
+    [InlineData("Reject", "rejected")]
+    [InlineData("Approve", "paid")]
+    public void A_finished_request_reports_the_decision_before_its_blank_end_row(string decision, string expected)
+    {
+        var state = ApDashboardQueryService.LatestState(
+            [new(null, "END"), new(decision, "INTERNAL_ACTOR"), new("Verified", "INTERNAL_ACTOR")]);
+
+        Assert.Equal(expected, ApDashboardQueryService.ResolvePaymentStatus("Completed", state.Review, state.StageType, null));
+    }
+
+    [Fact]
+    public void A_forward_row_is_not_taken_as_the_decision()
+    {
+        var state = ApDashboardQueryService.LatestState(
+            [new(null, "END"), new("Forward", "INTERNAL_ACTOR"), new("Reject", "INTERNAL_ACTOR")]);
+
+        Assert.Equal("Reject", state.Review);
+    }
+
+    [Fact]
+    public void An_open_step_does_not_inherit_an_earlier_rejection()
+    {
+        var state = ApDashboardQueryService.LatestState(
+            [new(null, "INTERNAL_ACTOR"), new("Reject", "INTERNAL_ACTOR")]);
+
+        Assert.Null(state.Review);
+    }
 }
