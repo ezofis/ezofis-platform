@@ -235,7 +235,11 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
     )
 
   const { data: workflowFormsData } = useQuery(getWorkflowFormsQueryOptions())
-  const { data: folderOptionsData } = useQuery(getRepositoriesQueryOptions())
+  // Refetched on return, so a folder created in another tab is offered.
+  const { data: folderOptionsData } = useQuery({
+    ...getRepositoriesQueryOptions(),
+    refetchOnWindowFocus: 'always',
+  })
   const workflowForms = Array.isArray(workflowFormsData)
     ? workflowFormsData
     : []
@@ -444,31 +448,42 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
   if (!isSettingsOpen) return null
 
   const folderField = (
-    <InputSelect
-      error={settingsValidationErrors?.folder}
-      label='Folder'
-      options={folderOptions}
-      placeholder='Select'
-      required={isFolderRequired}
-      searchable
-      value={
-        folder
-          ? {
-              id: folder,
-              name: folderOptions.find((f: any) => f.id == folder)?.name || '',
-            }
-          : null
-      }
-      onChange={(val: any) => {
-        setFolder(val?.id || null)
-        if (settingsValidationErrors?.folder) {
-          setSettingsValidationErrors({
-            ...settingsValidationErrors,
-            folder: undefined,
-          })
+    <div className='flex flex-col gap-1'>
+      <InputSelect
+        error={settingsValidationErrors?.folder}
+        label='Folder'
+        options={folderOptions}
+        placeholder='Select'
+        required={isFolderRequired}
+        searchable
+        value={
+          folder
+            ? {
+                id: folder,
+                name:
+                  folderOptions.find((f: any) => f.id == folder)?.name || '',
+              }
+            : null
         }
-      }}
-    />
+        onChange={(val: any) => {
+          setFolder(val?.id || null)
+          if (settingsValidationErrors?.folder) {
+            setSettingsValidationErrors({
+              ...settingsValidationErrors,
+              folder: undefined,
+            })
+          }
+        }}
+      />
+      <a
+        className='self-start text-13 font-medium text-primary-9 hover:underline'
+        href='/settings?page=folder-configuration'
+        rel='noreferrer'
+        target='_blank'
+      >
+        {t`Create a new folder`}
+      </a>
+    </div>
   )
 
   // Number of forms: one (the Form picker) or several (main form + extra forms).

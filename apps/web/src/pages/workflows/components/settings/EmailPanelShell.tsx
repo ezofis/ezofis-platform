@@ -73,7 +73,11 @@ export default function EmailPanelShell({
 
   const nextNames = nextSteps.join(', ')
   const issues: PanelIssue<EmailTab>[] = []
-  if (mode === 'read' && mailboxesLoaded && (mailboxes?.length ?? 0) === 0)
+  // An unsaved workflow has no mailbox yet, so it is not ready either.
+  if (
+    mode === 'read' &&
+    (!savedId || (mailboxesLoaded && (mailboxes?.length ?? 0) === 0))
+  )
     issues.push({
       message: t`Add a mailbox, or no email can start a request`,
       tab: 'setup',

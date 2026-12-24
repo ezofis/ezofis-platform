@@ -87,7 +87,7 @@ msgstr "\"{deletingName}\" stops alerting. Alerts it already fired stay in the l
 
 #. placeholder {0}: range.start
 #. placeholder {1}: range.end
-#: src/pages/requests/components/request/Request.tsx:2895
+#: src/pages/requests/components/request/Request.tsx:2892
 msgid "\"{fieldLabel}\" must be between {0} and {1}."
 msgstr "\"{fieldLabel}\" must be between {0} and {1}."
 
@@ -501,7 +501,7 @@ msgid "{0} rows found."
 msgstr "{0} rows found."
 
 #. placeholder {0}: selectedIds.size
-#: src/pages/requests/components/GridView.tsx:1848
+#: src/pages/requests/components/GridView.tsx:1863
 msgid "{0} Selected"
 msgstr "{0} Selected"
 
@@ -1095,15 +1095,15 @@ msgstr "{newCount} documents added since the last run will be included. Untick a
 msgid "{newToday} new today"
 msgstr "{newToday} new today"
 
-#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:70
+#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:75
 msgid "{nodeName} failed"
 msgstr "{nodeName} failed"
 
-#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:76
+#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:81
 msgid "{nodeName} finished"
 msgstr "{nodeName} finished"
 
-#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:77
+#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:82
 msgid "{nodeName} has no result yet"
 msgstr "{nodeName} has no result yet"
 
@@ -1115,7 +1115,7 @@ msgstr "{nodeName} has not produced a result for this request."
 msgid "{nodeName} is running. The result appears here when it is ready."
 msgstr "{nodeName} is running. The result appears here when it is ready."
 
-#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:68
+#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:73
 msgid "{nodeName} is running…"
 msgstr "{nodeName} is running…"
 
@@ -1123,11 +1123,11 @@ msgstr "{nodeName} is running…"
 msgid "{nodeName} is starting. The result appears here when it is ready."
 msgstr "{nodeName} is starting. The result appears here when it is ready."
 
-#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:72
+#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:77
 msgid "{nodeName} needs review"
 msgstr "{nodeName} needs review"
 
-#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:74
+#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:79
 msgid "{nodeName} succeeded"
 msgstr "{nodeName} succeeded"
 
@@ -1266,11 +1266,11 @@ msgstr "{processingCount} analyzing..."
 msgid "{progress}% Complete"
 msgstr "{progress}% Complete"
 
-#: src/pages/workflows/components/settings/EmailPanelShell.tsx:105
+#: src/pages/workflows/components/settings/EmailPanelShell.tsx:109
 msgid "{provider} · Sends an email"
 msgstr "{provider} · Sends an email"
 
-#: src/pages/workflows/components/settings/EmailPanelShell.tsx:106
+#: src/pages/workflows/components/settings/EmailPanelShell.tsx:110
 msgid "{provider} · Starts this workflow"
 msgstr "{provider} · Starts this workflow"
 
@@ -2179,9 +2179,9 @@ msgstr "A field"
 msgid "A field was renamed. Checks and the headline follow it. Workflow steps that fill a form from it, and saved test cases, still use the old name: check them before you publish."
 msgstr "A field was renamed. Checks and the headline follow it. Workflow steps that fill a form from it, and saved test cases, still use the old name: check them before you publish."
 
-#: src/pages/requests/components/request/Request.tsx:2810
-#: src/pages/requests/components/request/Request.tsx:3854
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:732
+#: src/pages/requests/components/request/Request.tsx:2807
+#: src/pages/requests/components/request/Request.tsx:3851
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:733
 msgid "A file is still uploading. Please wait for it to finish."
 msgstr "A file is still uploading. Please wait for it to finish."
 
@@ -2189,7 +2189,7 @@ msgstr "A file is still uploading. Please wait for it to finish."
 msgid "A flowing element moves down when the element above it grows, for example below a long table."
 msgstr "A flowing element moves down when the element above it grows, for example below a long table."
 
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:754
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:763
 msgid "a form"
 msgstr "a form"
 
@@ -2441,7 +2441,7 @@ msgstr "about {estimateTokens} tokens (administrators only)"
 msgid "About {tokens} tokens, {chars} characters"
 msgstr "About {tokens} tokens, {chars} characters"
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:579
+#: src/pages/workflows/components/WorkflowSettings.tsx:594
 msgid "About this workflow"
 msgstr "About this workflow"
 
@@ -2796,7 +2796,7 @@ msgstr "Add a field"
 msgid "Add a mailbox"
 msgstr "Add a mailbox"
 
-#: src/pages/workflows/components/settings/EmailPanelShell.tsx:78
+#: src/pages/workflows/components/settings/EmailPanelShell.tsx:82
 msgid "Add a mailbox, or no email can start a request"
 msgstr "Add a mailbox, or no email can start a request"
 
@@ -3970,15 +3970,15 @@ msgid "AI generated"
 msgstr "AI generated"
 
 #: src/pages/requests/components/columns/useDynamicColumns.tsx:2056
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5956
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5957
 msgid "AI Insight"
 msgstr "AI Insight"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6546
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6547
 msgid "AI Insight & Back Order Analysis"
 msgstr "AI Insight & Back Order Analysis"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5304
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5305
 msgid "AI Insight & Verification Summary"
 msgstr "AI Insight & Verification Summary"
 
@@ -4335,7 +4335,7 @@ msgstr "All MCP keys and connected apps revoked. They stop working within a minu
 msgid "All options must be checked to fulfill requirements."
 msgstr "All options must be checked to fulfill requirements."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6507
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6508
 msgid "All purchase order quantities match this invoice. No outstanding back orders detected."
 msgstr "All purchase order quantities match this invoice. No outstanding back orders detected."
 
@@ -4602,7 +4602,7 @@ msgid "An error occurred during indexing."
 msgstr "An error occurred during indexing."
 
 #. placeholder {0}: e.message || e
-#: src/pages/requests/components/request/Request.tsx:3466
+#: src/pages/requests/components/request/Request.tsx:3463
 msgid "An error occurred: {0}"
 msgstr "An error occurred: {0}"
 
@@ -4664,7 +4664,7 @@ msgstr "Analyzing document..."
 msgid "Analyzing file and mapping fields..."
 msgstr "Analyzing file and mapping fields..."
 
-#: src/pages/requests/components/GridView.tsx:1094
+#: src/pages/requests/components/GridView.tsx:1100
 msgid "Analyzing invoice…"
 msgstr "Analyzing invoice…"
 
@@ -4729,7 +4729,7 @@ msgstr "Annually"
 msgid "Another element on this page already uses that name."
 msgstr "Another element on this page already uses that name."
 
-#: src/pages/requests/components/request/Request.tsx:2930
+#: src/pages/requests/components/request/Request.tsx:2927
 msgid "another form"
 msgstr "another form"
 
@@ -4847,7 +4847,7 @@ msgstr "AP Agent Decision"
 msgid "AP Command Center"
 msgstr "AP Command Center"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5199
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5200
 msgid "AP Invoice agent"
 msgstr "AP Invoice agent"
 
@@ -5314,8 +5314,8 @@ msgid "Ask for a verification code after your password when you sign in. Choose 
 msgstr "Ask for a verification code after your password when you sign in. Choose one method."
 
 #: src/pages/workflows/components/settings/manual-user/StartSourceCard.tsx:121
-msgid "Ask for the invoice file"
-msgstr "Ask for the invoice file"
+#~ msgid "Ask for the invoice file"
+#~ msgstr "Ask for the invoice file"
 
 #: src/pages/workflows/components/settings/common/AgentConnectorTester.tsx:103
 msgid "Ask the agent"
@@ -5424,7 +5424,7 @@ msgstr "Assignee"
 msgid "Assistant"
 msgstr "Assistant"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6336
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6337
 msgid "Associated Entity"
 msgstr "Associated Entity"
 
@@ -5548,11 +5548,11 @@ msgstr "Attachment view"
 #: src/pages/requests/components/request/components/Header.tsx:1274
 #: src/pages/requests/components/request/components/newrequest/Header.tsx:74
 #: src/pages/requests/components/request/components/sections/attachment/Attachments.tsx:751
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5223
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5224
 #: src/pages/requests/components/workflow-request/components/AttachmentsPanel.tsx:80
 #: src/pages/requests/components/workflow-request/components/AttachmentsPanel.tsx:184
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:665
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:701
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:666
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:702
 #: src/pages/workflows/components/agent/UserViewPreviews.tsx:51
 #: src/pages/workflows/components/settings/common/AgentInputsMappingSection.tsx:100
 #: src/pages/workflows/components/settings/EmailActivityReport.tsx:294
@@ -5620,7 +5620,7 @@ msgstr "Authorised signature"
 msgid "Authority"
 msgstr "Authority"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5487
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5488
 msgid "Authorized Amount"
 msgstr "Authorized Amount"
 
@@ -5791,8 +5791,8 @@ msgstr "Awaiting Verification"
 #: src/pages/requests/components/request/components/sections/overview/Overview.tsx:1324
 #: src/pages/requests/components/workflow-request/components/MultiFormStartPanel.tsx:372
 #: src/pages/requests/components/workflow-request/WorkflowFormRenderer.tsx:1279
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1143
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1450
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1152
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1459
 #: src/pages/search/SearchPage.tsx:431
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:2470
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:2520
@@ -5822,7 +5822,7 @@ msgstr "Back Order"
 msgid "Back Order Detected"
 msgstr "Back Order Detected"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6405
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6406
 msgid "Back Order Reconciliation"
 msgstr "Back Order Reconciliation"
 
@@ -5990,7 +5990,7 @@ msgstr "Backorder detected on purchase order fulfillment"
 msgid "Backup user per workflow"
 msgstr "Backup user per workflow"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6701
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6702
 msgid "Balance Qty"
 msgstr "Balance Qty"
 
@@ -6396,7 +6396,7 @@ msgstr "Built-in tools"
 
 #. placeholder {0}: actionValidation.action.label
 #. placeholder {1}: selectedIds.size
-#: src/pages/requests/components/GridView.tsx:1880
+#: src/pages/requests/components/GridView.tsx:1895
 msgid "Bulk action \"{0}\" applied to {1} requests successfully!"
 msgstr "Bulk action \"{0}\" applied to {1} requests successfully!"
 
@@ -6406,7 +6406,7 @@ msgid "Bulk Import Entries"
 msgstr "Bulk Import Entries"
 
 #. placeholder {0}: selectedIds.size
-#: src/pages/requests/components/GridView.tsx:1857
+#: src/pages/requests/components/GridView.tsx:1872
 msgid "Bulk marked {0} requests as Paid successfully!"
 msgstr "Bulk marked {0} requests as Paid successfully!"
 
@@ -6467,7 +6467,7 @@ msgstr "Business & Enterprise plans"
 msgid "Business Detail"
 msgstr "Business Detail"
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:994
+#: src/pages/workflows/components/WorkflowSettings.tsx:1009
 msgid "Business hours"
 msgstr "Business hours"
 
@@ -6488,7 +6488,7 @@ msgstr "Button name"
 msgid "Buttons on the finished request"
 msgstr "Buttons on the finished request"
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:981
+#: src/pages/workflows/components/WorkflowSettings.tsx:996
 msgid "Buttons on the request list that open a saved report, alone or grouped in a menu."
 msgstr "Buttons on the request list that open a saved report, alone or grouped in a menu."
 
@@ -6731,8 +6731,8 @@ msgstr "Can't use your app? Email me a code"
 #: src/pages/requests/components/request/ForwardPopover.tsx:192
 #: src/pages/requests/components/workflow-request/components/FieldRenderer.tsx:357
 #: src/pages/requests/components/workflow-request/components/FieldRenderer.tsx:587
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1182
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1491
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1191
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1500
 #: src/pages/requests/RequestsPage.tsx:2053
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:798
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:848
@@ -6792,7 +6792,7 @@ msgstr "Can't use your app? Email me a code"
 #: src/pages/workflows/components/settings/PromptAgentPromptCard.tsx:234
 #: src/pages/workflows/components/settings/WebhookOnlyPanel.tsx:142
 #: src/pages/workflows/components/Table.tsx:747
-#: src/pages/workflows/components/WorkflowSettings.tsx:1066
+#: src/pages/workflows/components/WorkflowSettings.tsx:1081
 msgid "Cancel"
 msgstr "Cancel"
 
@@ -6888,7 +6888,7 @@ msgstr "Catch up on missed mail when you resume"
 
 #: src/pages/reports/components/UserActivityModal.tsx:212
 #: src/pages/reports/components/UserActivityModal.tsx:225
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5571
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5572
 #: src/pages/settings/components/audit-logs/AuditEventDialog.tsx:368
 #: src/pages/settings/components/audit-logs/AuditLogs.tsx:299
 #: src/pages/settings/components/audit-logs/AuditLogs.tsx:405
@@ -8192,7 +8192,7 @@ msgstr "Click to upload a PNG or JPG of your signature"
 msgid "Click to view table data ({rowCount} {0})"
 msgstr "Click to view table data ({rowCount} {0})"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6352
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6353
 #: src/pages/settings/components/mcp/McpActivity.tsx:70
 #: src/pages/settings/components/mcp/McpOrgKeys.tsx:102
 #: src/pages/staff/agent-releases/AgentReleasesSection.tsx:369
@@ -8312,7 +8312,7 @@ msgstr "Close Build with code"
 msgid "Close guide"
 msgstr "Close guide"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6522
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6523
 msgid "Close out remaining purchase order quantities and request a credit memo or amended PO."
 msgstr "Close out remaining purchase order quantities and request a credit memo or amended PO."
 
@@ -8326,8 +8326,8 @@ msgstr "Close search"
 
 #: src/pages/workflows/components/panel-shell/NodePanelShell.tsx:157
 #: src/pages/workflows/components/panel-shell/NodePanelShell.tsx:161
-#: src/pages/workflows/components/WorkflowSettings.tsx:531
-#: src/pages/workflows/components/WorkflowSettings.tsx:535
+#: src/pages/workflows/components/WorkflowSettings.tsx:546
+#: src/pages/workflows/components/WorkflowSettings.tsx:550
 msgid "Close settings"
 msgstr "Close settings"
 
@@ -8581,11 +8581,11 @@ msgstr "Comment template"
 #: src/pages/requests/components/request/components/Header.tsx:1280
 #: src/pages/requests/components/request/components/newrequest/Header.tsx:80
 #: src/pages/requests/components/request/components/sections/comment/Comments.tsx:189
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5228
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5229
 #: src/pages/requests/components/workflow-request/components/CommentsPanel.tsx:76
 #: src/pages/requests/components/workflow-request/components/CommentsPanel.tsx:168
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:671
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:707
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:672
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:708
 msgid "Comments"
 msgstr "Comments"
 
@@ -8669,10 +8669,10 @@ msgstr "Complete the payment in the Stripe tab. This page updates by itself."
 #: src/pages/requests/components/sub-workflow/SubProcessPanel.tsx:40
 #: src/pages/requests/components/sub-workflow/SubProcessRows.tsx:55
 #: src/pages/requests/RequestsPage.tsx:448
-#: src/pages/requests/utils/workflow.utils.ts:602
-#: src/pages/requests/utils/workflow.utils.ts:681
-#: src/pages/requests/utils/workflow.utils.ts:971
-#: src/pages/requests/utils/workflow.utils.ts:1084
+#: src/pages/requests/utils/workflow.utils.ts:607
+#: src/pages/requests/utils/workflow.utils.ts:686
+#: src/pages/requests/utils/workflow.utils.ts:976
+#: src/pages/requests/utils/workflow.utils.ts:1089
 #: src/pages/workflows/components/settings/RequestTabsSettingsSection.tsx:46
 msgid "Completed"
 msgstr "Completed"
@@ -8682,7 +8682,7 @@ msgstr "Completed"
 msgid "Completed at"
 msgstr "Completed at"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6253
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6254
 msgid "Completed Date"
 msgstr "Completed Date"
 
@@ -8713,7 +8713,7 @@ msgstr "Completely different documents"
 msgid "Completely different documents: only {differentPercent}% of the content matches."
 msgstr "Completely different documents: only {differentPercent}% of the content matches."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6299
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6300
 msgid "Completion Insights"
 msgstr "Completion Insights"
 
@@ -8725,7 +8725,7 @@ msgstr "Completion Status"
 msgid "Compliance & Risk Assessment"
 msgstr "Compliance & Risk Assessment"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6377
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6378
 msgid "Compliance Note"
 msgstr "Compliance Note"
 
@@ -8753,7 +8753,7 @@ msgstr "Condition · picks the path for each request"
 msgid "Condition: picks the path for each request from your rules."
 msgstr "Condition: picks the path for each request from your rules."
 
-#: src/pages/requests/utils/workflow.utils.ts:685
+#: src/pages/requests/utils/workflow.utils.ts:690
 msgid "Conditional flow"
 msgstr "Conditional flow"
 
@@ -9009,7 +9009,7 @@ msgstr "Connect integrations"
 msgid "connect it to the next step"
 msgstr "connect it to the next step"
 
-#: src/pages/workflows/components/settings/EmailPanelShell.tsx:83
+#: src/pages/workflows/components/settings/EmailPanelShell.tsx:87
 msgid "connect it to the next step, or new emails go nowhere"
 msgstr "connect it to the next step, or new emails go nowhere"
 
@@ -9257,7 +9257,7 @@ msgstr "Contact"
 msgid "Contact Vendor"
 msgstr "Contact Vendor"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6519
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6520
 msgid "Contact vendor for estimated delivery schedule on remaining backordered quantities."
 msgstr "Contact vendor for estimated delivery schedule on remaining backordered quantities."
 
@@ -9417,7 +9417,7 @@ msgstr "Controls are generated from repository field definitions only. Empty or 
 msgid "Conversation"
 msgstr "Conversation"
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:1022
+#: src/pages/workflows/components/WorkflowSettings.tsx:1037
 msgid "Coordinators and superusers"
 msgstr "Coordinators and superusers"
 
@@ -9578,7 +9578,7 @@ msgstr "Copy to all other pages now"
 msgid "Copy URL"
 msgstr "Copy URL"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6395
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6396
 msgid "Corporate legal invoices are checked for compliance against corporate billing guidelines, valid client matter IDs, and active legal budgets."
 msgstr "Corporate legal invoices are checked for compliance against corporate billing guidelines, valid client matter IDs, and active legal budgets."
 
@@ -10103,6 +10103,10 @@ msgstr "Create a linked request in another published workflow."
 msgid "Create a menu to add custom navigation items."
 msgstr "Create a menu to add custom navigation items."
 
+#: src/pages/workflows/components/WorkflowSettings.tsx:484
+msgid "Create a new folder"
+msgstr "Create a new folder"
+
 #: src/pages/settings/components/PortalConfiguration.tsx:777
 msgid "Create a portal to configure login methods and connected workflows."
 msgstr "Create a portal to configure login methods and connected workflows."
@@ -10501,7 +10505,7 @@ msgstr "CRM ref"
 msgid "CRM reference"
 msgstr "CRM reference"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5895
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5896
 msgid "Cross-Check Status"
 msgstr "Cross-Check Status"
 
@@ -10550,7 +10554,7 @@ msgstr "Currency"
 msgid "Currency Key"
 msgstr "Currency Key"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6576
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6577
 #: src/pages/sign-in/components/SignInForm.tsx:1304
 msgid "Current"
 msgstr "Current"
@@ -10855,7 +10859,7 @@ msgstr "Day {trialDay} of {trialLengthDays}"
 msgid "days"
 msgstr "days"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6203
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6204
 #: src/pages/settings/components/tables/SlaStepsField.tsx:119
 msgid "Days"
 msgstr "Days"
@@ -10869,11 +10873,11 @@ msgstr "days left"
 msgid "Deadline"
 msgstr "Deadline"
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:1007
+#: src/pages/workflows/components/WorkflowSettings.tsx:1022
 msgid "Deadline for the whole request"
 msgstr "Deadline for the whole request"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6300
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6301
 msgid "Deadlines & Penalty Insights"
 msgstr "Deadlines & Penalty Insights"
 
@@ -11652,7 +11656,7 @@ msgstr "Describe your table in the chat, or add a column yourself."
 #: src/pages/requests/components/request/components/generic-overview/QuoteLineItemsTable.tsx:1353
 #: src/pages/requests/components/request/components/newrequest/SummaryScreen.tsx:152
 #: src/pages/requests/components/request/components/sections/overview/LineItemTable.tsx:627
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5568
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5569
 #: src/pages/settings/components/credits/Credits.tsx:509
 #: src/pages/settings/components/credits/Credits.tsx:510
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:2364
@@ -11686,7 +11690,7 @@ msgstr "Describe your table in the chat, or add a column yourself."
 #: src/pages/workflows/components/settings/common/AgentToolInputs.tsx:53
 #: src/pages/workflows/components/settings/document-designer/templateLibrary/PdfTemplateDialogs.tsx:40
 #: src/pages/workflows/components/Table.tsx:205
-#: src/pages/workflows/components/WorkflowSettings.tsx:614
+#: src/pages/workflows/components/WorkflowSettings.tsx:629
 msgid "Description"
 msgstr "Description"
 
@@ -11710,7 +11714,7 @@ msgstr "Description pending"
 msgid "Deselect All"
 msgstr "Deselect All"
 
-#: src/pages/requests/components/GridView.tsx:1129
+#: src/pages/requests/components/GridView.tsx:1135
 msgid "Deselect request"
 msgstr "Deselect request"
 
@@ -11752,7 +11756,7 @@ msgstr "Details"
 msgid "Detect type"
 msgstr "Detect type"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6409
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6410
 msgid "Detected"
 msgstr "Detected"
 
@@ -11960,7 +11964,7 @@ msgstr "Document"
 msgid "Document & Form"
 msgstr "Document & Form"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5447
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5448
 msgid "Document & Procurement Ledger Mapping"
 msgstr "Document & Procurement Ledger Mapping"
 
@@ -12295,7 +12299,7 @@ msgstr "Double click to rename or drag to reorder"
 msgid "Double payments flagged by ledger algorithms"
 msgstr ""
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5975
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5976
 msgid "Double-payment prevention checks analyze historical invoices by combining:"
 msgstr "Double-payment prevention checks analyze historical invoices by combining:"
 
@@ -12421,7 +12425,7 @@ msgstr "DPO"
 #: src/pages/settings/components/PortalConfiguration.tsx:500
 #: src/pages/workflows/components/header/BuilderHeader.tsx:423
 #: src/pages/workflows/components/Table.tsx:631
-#: src/pages/workflows/components/WorkflowSettings.tsx:424
+#: src/pages/workflows/components/WorkflowSettings.tsx:428
 msgid "Draft"
 msgstr "Draft"
 
@@ -12535,7 +12539,7 @@ msgstr "Drag to resize. Double-click to reset."
 msgid "Draw"
 msgstr "Draw"
 
-#: src/pages/workflows/components/settings/EmailPanelShell.tsx:147
+#: src/pages/workflows/components/settings/EmailPanelShell.tsx:151
 msgid "Draw a line on the canvas from this step to the next one."
 msgstr "Draw a line on the canvas from this step to the next one."
 
@@ -12630,7 +12634,7 @@ msgstr "Due date"
 #: src/pages/requests/components/InboxList.tsx:2165
 #: src/pages/requests/components/request/components/sections/overview/components/properties/Properties.tsx:36
 #: src/pages/requests/components/request/components/sections/overview/components/properties/PropertiesCards.tsx:35
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6276
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6277
 #: src/pages/requests/utils/localizeRequestUi.ts:11
 msgid "Due Date"
 msgstr "Due Date"
@@ -12699,7 +12703,7 @@ msgstr "Duplicate invoice watch"
 msgid "Duplicate page"
 msgstr "Duplicate page"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5880
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5881
 msgid "Duplicate Payment Check"
 msgstr "Duplicate Payment Check"
 
@@ -12907,7 +12911,7 @@ msgstr "Each new email in a mailbox starts a request."
 msgid "Each new email starts tickets by this workflow's Tickets settings."
 msgstr "Each new email starts tickets by this workflow's Tickets settings."
 
-#: src/pages/workflows/components/settings/EmailPanelShell.tsx:180
+#: src/pages/workflows/components/settings/EmailPanelShell.tsx:184
 msgid "Each new email that matches starts a request in this workflow."
 msgstr "Each new email that matches starts a request in this workflow."
 
@@ -13294,7 +13298,7 @@ msgstr "Email content"
 msgid "Email field for the person"
 msgstr "Email field for the person"
 
-#: src/pages/workflows/components/settings/EmailPanelShell.tsx:183
+#: src/pages/workflows/components/settings/EmailPanelShell.tsx:187
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:270
 msgid "Email intake"
 msgstr "Email intake"
@@ -13880,7 +13884,7 @@ msgstr "ERP & sync mapping"
 msgid "ERP data will be used to validate incoming invoices to match with PO information and supplier data."
 msgstr "ERP data will be used to validate incoming invoices to match with PO information and supplier data."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5547
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5548
 msgid "ERP PO Line Items Mapped"
 msgstr "ERP PO Line Items Mapped"
 
@@ -13888,7 +13892,7 @@ msgstr "ERP PO Line Items Mapped"
 msgid "ERP Settings"
 msgstr "ERP Settings"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6226
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6227
 msgid "ERP System"
 msgstr "ERP System"
 
@@ -13901,7 +13905,7 @@ msgstr "ERP System"
 msgid "Error"
 msgstr "Error"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5916
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5917
 msgid "Error Severity"
 msgstr "Error Severity"
 
@@ -14149,7 +14153,7 @@ msgstr "Everything you built is safe and kept."
 msgid "Everything you set up stays when you upgrade."
 msgstr "Everything you set up stays when you upgrade."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5979
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5980
 msgid "Exact Invoice Number string similarity."
 msgstr "Exact Invoice Number string similarity."
 
@@ -14210,7 +14214,7 @@ msgid "Exception uploading file: {detail}"
 msgstr "Exception uploading file: {detail}"
 
 #: src/pages/requests/components/InboxList.tsx:2346
-#: src/pages/requests/components/request/Request.tsx:2225
+#: src/pages/requests/components/request/Request.tsx:2222
 #: src/pages/requests/RequestsPage.tsx:447
 #: src/pages/requests/utils/localizeRequestUi.ts:46
 #: src/pages/workflows/components/settings/RequestTabsSettingsSection.tsx:45
@@ -14490,9 +14494,9 @@ msgstr "Extracted by OCR"
 #: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1095
 #: src/pages/folders/components/Upload/Upload.tsx:5401
 #: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:818
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5213
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5214
 #: src/pages/requests/components/RequestSummary.tsx:194
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:653
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:654
 msgid "Extracted Data"
 msgstr "Extracted Data"
 
@@ -14923,7 +14927,7 @@ msgid "Failed to proceed request:"
 msgstr "Failed to proceed request:"
 
 #. placeholder {0}: response.error
-#: src/pages/requests/components/request/Request.tsx:3177
+#: src/pages/requests/components/request/Request.tsx:3174
 msgid "Failed to proceed request: {0}"
 msgstr "Failed to proceed request: {0}"
 
@@ -14933,7 +14937,7 @@ msgid "Failed to process file"
 msgstr "Failed to process file"
 
 #. placeholder {0}: response.error
-#: src/pages/requests/components/request/Request.tsx:3301
+#: src/pages/requests/components/request/Request.tsx:3298
 msgid "Failed to re-initiate request: {0}"
 msgstr "Failed to re-initiate request: {0}"
 
@@ -14976,7 +14980,7 @@ msgid "Failed to save report"
 msgstr "Failed to save report"
 
 #. placeholder {0}: response.error
-#: src/pages/requests/components/request/Request.tsx:3403
+#: src/pages/requests/components/request/Request.tsx:3400
 msgid "Failed to save request: {0}"
 msgstr "Failed to save request: {0}"
 
@@ -15000,7 +15004,7 @@ msgstr "Failed to share file"
 msgid "Failed to share report"
 msgstr "Failed to share report"
 
-#: src/pages/requests/components/request/Request.tsx:3766
+#: src/pages/requests/components/request/Request.tsx:3763
 msgid "Failed to share request"
 msgstr "Failed to share request"
 
@@ -15016,16 +15020,16 @@ msgstr "Failed to stage file for upload."
 msgid "Failed to stage files for upload."
 msgstr "Failed to stage files for upload."
 
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:850
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:859
 msgid "Failed to start the workflow. Please try again."
 msgstr "Failed to start the workflow. Please try again."
 
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:484
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:485
 msgid "Failed to start workflow"
 msgstr "Failed to start workflow"
 
 #. placeholder {0}: response.error
-#: src/pages/requests/components/request/Request.tsx:3404
+#: src/pages/requests/components/request/Request.tsx:3401
 msgid "Failed to submit request: {0}"
 msgstr "Failed to submit request: {0}"
 
@@ -15070,8 +15074,8 @@ msgid "Failed to upload the file."
 msgstr "Failed to upload the file."
 
 #: src/pages/portal/components/PortalWizard.tsx:580
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:999
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1013
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1008
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1022
 msgid "Failed to upload the file. Please try again."
 msgstr "Failed to upload the file. Please try again."
 
@@ -15162,7 +15166,7 @@ msgstr "FI / MM (Financial Accounting & Materials)"
 #: src/pages/report-builder/components/steps/FiltersStep.tsx:106
 #: src/pages/reports/components/JsonValueTable.tsx:106
 #: src/pages/requests/components/request/components/agent-result/AgentResultView.tsx:252
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5723
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5724
 #: src/pages/settings/components/audit-logs/AuditEventDialog.tsx:528
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:735
 #: src/pages/settings/components/Folders/AiFolderBuilder.tsx:913
@@ -15186,7 +15190,7 @@ msgid "Field Mapping"
 msgstr "Field Mapping"
 
 #: src/pages/requests/components/request/components/newrequest/SummaryScreen.tsx:255
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5702
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5703
 msgid "Field Matching"
 msgstr "Field Matching"
 
@@ -15723,7 +15727,7 @@ msgid "Fix"
 msgstr "Fix"
 
 #. placeholder {0}: tab.fix
-#: src/pages/workflows/components/WorkflowSettings.tsx:562
+#: src/pages/workflows/components/WorkflowSettings.tsx:577
 msgid "Fix {0}"
 msgstr "Fix {0}"
 
@@ -15775,7 +15779,7 @@ msgstr "Fixed text"
 msgid "Fixed text mixed with workflow field values"
 msgstr "Fixed text mixed with workflow field values"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6516
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6517
 msgid "Flag or reject transaction. Short shipment deviates from the vendor purchase agreement without prior authorization."
 msgstr "Flag or reject transaction. Short shipment deviates from the vendor purchase agreement without prior authorization."
 
@@ -16393,11 +16397,11 @@ msgstr "FTP · uploads the request's files to a server"
 msgid "FTP Agent"
 msgstr "FTP Agent"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6704
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6705
 msgid "Fulfillment"
 msgstr "Fulfillment"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6602
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6603
 msgid "Fulfillment & Ledger Summary"
 msgstr "Fulfillment & Ledger Summary"
 
@@ -16447,7 +16451,7 @@ msgid "general"
 msgstr "general"
 
 #: src/pages/workflows/components/settings/document-designer/DesignerProperties.tsx:226
-#: src/pages/workflows/components/WorkflowSettings.tsx:432
+#: src/pages/workflows/components/WorkflowSettings.tsx:436
 msgid "General"
 msgstr "General"
 
@@ -16651,7 +16655,7 @@ msgstr "GL & Category"
 msgid "GL Account Matching"
 msgstr "GL Account Matching"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6086
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6087
 msgid "GL Account Matching Report"
 msgstr "GL Account Matching Report"
 
@@ -16770,7 +16774,7 @@ msgid "Good to know"
 msgstr "Good to know"
 
 #: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5046
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6077
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6078
 msgid "Goods Receipt Matching"
 msgstr "Goods Receipt Matching"
 
@@ -16857,7 +16861,7 @@ msgstr "Grace"
 msgid "Grace period"
 msgstr "Grace period"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5980
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5981
 msgid "Grand Total and individual line-item value mapping."
 msgstr "Grand Total and individual line-item value mapping."
 
@@ -17045,7 +17049,7 @@ msgstr "Header Band"
 msgid "Header Fields"
 msgstr "Header Fields"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5715
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5716
 msgid "Header Fields Checked"
 msgstr "Header Fields Checked"
 
@@ -17323,7 +17327,7 @@ msgstr "Highlights amounts, vendors or dates that don't match."
 msgid "Highlights saved"
 msgstr "Highlights saved"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5890
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5891
 msgid "Historical Match & Integrity Results"
 msgstr "Historical Match & Integrity Results"
 
@@ -17332,9 +17336,9 @@ msgstr "Historical Match & Integrity Results"
 #: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:872
 #: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:2288
 #: src/pages/requests/components/request/components/Header.tsx:1282
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5233
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:673
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:709
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5234
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:674
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:710
 #: src/pages/settings/components/Folders/FolderRetention.tsx:393
 #: src/pages/settings/components/tables/TableHistory.tsx:108
 #: src/pages/settings/components/tables/TableTools.tsx:65
@@ -17351,7 +17355,7 @@ msgstr "History of {name}"
 msgid "Hold"
 msgstr "Hold"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6513
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6514
 msgid "Hold balance or keep PO open. Track remaining units under backorder until the supplemental shipment and invoice arrive."
 msgstr "Hold balance or keep PO open. Track remaining units under backorder until the supplemental shipment and invoice arrive."
 
@@ -17407,11 +17411,11 @@ msgstr "How do you want to build your agent?"
 msgid "How Documents Will Be Protected"
 msgstr "How Documents Will Be Protected"
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:745
+#: src/pages/workflows/components/WorkflowSettings.tsx:760
 msgid "How each request is numbered, for example AP-2026-0001."
 msgstr "How each request is numbered, for example AP-2026-0001."
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:1006
+#: src/pages/workflows/components/WorkflowSettings.tsx:1021
 msgid "How long a request may take from start to finish, and what happens when it runs late."
 msgstr "How long a request may take from start to finish, and what happens when it runs late."
 
@@ -17427,7 +17431,7 @@ msgstr "How long logs stay here, and how long they are kept in the locked archiv
 msgid "How many agents may ask agents in a row."
 msgstr "How many agents may ask agents in a row."
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:644
+#: src/pages/workflows/components/WorkflowSettings.tsx:659
 msgid "How requests start"
 msgstr "How requests start"
 
@@ -18029,7 +18033,7 @@ msgid "Inactive"
 msgstr "Inactive"
 
 #: src/pages/requests/components/request/components/Header.tsx:384
-#: src/pages/requests/components/request/Request.tsx:2225
+#: src/pages/requests/components/request/Request.tsx:2222
 #: src/pages/requests/RequestsPage.tsx:448
 #: src/pages/requests/utils/localizeRequestUi.ts:49
 #: src/pages/workflows/components/settings/RequestTabsSettingsSection.tsx:46
@@ -18156,8 +18160,8 @@ msgid "Initiate - {childName}"
 msgstr "Initiate - {childName}"
 
 #: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1172
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:424
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:460
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:425
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:461
 msgid "Initiating..."
 msgstr "Initiating..."
 
@@ -18418,7 +18422,7 @@ msgstr "Invoice #"
 msgid "Invoice address and contact"
 msgstr "Invoice address and contact"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6607
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6608
 #: src/pages/requests/utils/localizeRequestUi.ts:13
 msgid "Invoice Amount"
 msgstr "Invoice Amount"
@@ -18426,7 +18430,7 @@ msgstr "Invoice Amount"
 #: src/pages/requests/components/columns/useDynamicColumns.tsx:2186
 #: src/pages/requests/components/request/components/sections/overview/components/properties/Properties.tsx:31
 #: src/pages/requests/components/request/components/sections/overview/components/properties/PropertiesCards.tsx:29
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6235
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6236
 #: src/pages/requests/utils/localizeRequestUi.ts:14
 msgid "Invoice Date"
 msgstr "Invoice Date"
@@ -18464,7 +18468,7 @@ msgid "Invoice line"
 msgstr "Invoice line"
 
 #: src/pages/folders/components/DocumentDetailsView.tsx:3494
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:7175
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:7176
 msgid "Invoice Line Items"
 msgstr "Invoice Line Items"
 
@@ -18482,11 +18486,11 @@ msgid "Invoice Number"
 msgstr "Invoice Number"
 
 #. placeholder {0}: formatErpSystem(completionCard.system)
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6307
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6308
 msgid "Invoice payment has been successfully processed and synced with ERP database ({0}). No outstanding balance or late penalties remain."
 msgstr "Invoice payment has been successfully processed and synced with ERP database ({0}). No outstanding balance or late penalties remain."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6308
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6309
 msgid "Invoice payment has been successfully processed. No outstanding balance or late penalties remain."
 msgstr "Invoice payment has been successfully processed. No outstanding balance or late penalties remain."
 
@@ -18494,7 +18498,7 @@ msgstr "Invoice payment has been successfully processed. No outstanding balance 
 msgid "Invoice processing funnel"
 msgstr "Invoice processing funnel"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5925
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5926
 msgid "Invoice Ref"
 msgstr "Invoice Ref"
 
@@ -18515,12 +18519,12 @@ msgstr "Invoice Summary"
 msgid "Invoice Tax Amount"
 msgstr "Invoice Tax Amount"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6710
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6711
 msgid "Invoice Total"
 msgstr "Invoice Total<<<<<<< HEAD"
 
 #: src/pages/requests/components/request/components/Header.tsx:1864
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5724
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5725
 msgid "Invoice Value"
 msgstr "Invoice Value"
 
@@ -18528,11 +18532,11 @@ msgstr "Invoice Value"
 msgid "Invoice value reduced."
 msgstr "Invoice value reduced."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6698
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6699
 msgid "Invoiced Qty"
 msgstr "Invoiced Qty"
 
-#: src/pages/requests/components/request/Request.tsx:2225
+#: src/pages/requests/components/request/Request.tsx:2222
 #: src/pages/requests/RequestsPage.tsx:447
 #: src/pages/settings/components/plan-billing/SubscribedBilling.tsx:38
 #: src/pages/settings/components/plan-billing/SubscribedBilling.tsx:361
@@ -18805,7 +18809,7 @@ msgstr "Italic"
 msgid "Italic → Upright"
 msgstr "Italic → Upright"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6636
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6637
 msgid "item"
 msgstr "item"
 
@@ -18813,7 +18817,7 @@ msgstr "item"
 msgid "Item"
 msgstr "Item"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5803
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5804
 msgid "Item Description"
 msgstr "Item Description"
 
@@ -18827,7 +18831,7 @@ msgstr "Item key"
 
 #: src/pages/dashboard/workflows/shared/components/Header.tsx:2196
 #: src/pages/forms/FormEntriesPage.tsx:2507
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6637
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6638
 msgid "items"
 msgstr "items"
 
@@ -18837,7 +18841,7 @@ msgstr "items"
 msgid "Items"
 msgstr "Items"
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:578
+#: src/pages/workflows/components/WorkflowSettings.tsx:593
 msgid "Its name, a short name for request numbers, and whether it is live."
 msgstr "Its name, a short name for request numbers, and whether it is live."
 
@@ -18875,7 +18879,7 @@ msgstr "June"
 msgid "Justify"
 msgstr "Justify"
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:955
+#: src/pages/workflows/components/WorkflowSettings.tsx:970
 msgid "Kanban view"
 msgstr "Kanban view"
 
@@ -19560,7 +19564,7 @@ msgstr "Legal hold released"
 msgid "Legal hold released."
 msgstr "Legal hold released."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6320
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6321
 msgid "Legal Matter Association Check"
 msgstr "Legal Matter Association Check"
 
@@ -19727,11 +19731,11 @@ msgstr "Line {lineNumber}"
 msgid "Line #{0}"
 msgstr "Line #{0}"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6678
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6679
 msgid "Line Item"
 msgstr "Line Item"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6692
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6693
 msgid "Line Item Description"
 msgstr "Line Item Description"
 
@@ -19748,11 +19752,11 @@ msgid "Line item info: PO Number mapping not matched. Please map the same PO Num
 msgstr "Line item info: PO Number mapping not matched. Please map the same PO Number column in both sections."
 
 #: src/pages/requests/components/request/components/newrequest/SummaryScreen.tsx:307
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5782
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5783
 msgid "Line Item Matching"
 msgstr "Line Item Matching"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6834
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6835
 msgid "line item reconciled"
 msgstr "line item reconciled"
 
@@ -19764,25 +19768,25 @@ msgstr "line item reconciled"
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoSetupFlowPage.tsx:1754
 #: src/pages/requests/components/request/components/sections/overview/components/line-items/LineItems.tsx:63
 #: src/pages/requests/components/request/components/sections/overview/components/line-items/LineItemsCards.tsx:41
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5218
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6679
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:658
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5219
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6680
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:659
 msgid "Line Items"
 msgstr "Line Items"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5556
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5557
 msgid "Line Items Mapped"
 msgstr "Line Items Mapped"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6835
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6836
 msgid "line items reconciled"
 msgstr "line items reconciled"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5795
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5796
 msgid "Line Items Verified"
 msgstr "Line Items Verified"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5807
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5808
 msgid "Line Score"
 msgstr "Line Score"
 
@@ -19806,7 +19810,7 @@ msgstr "Lines"
 msgid "Lines and outcomes"
 msgstr "Lines and outcomes"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6616
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6617
 msgid "Lines Invoiced"
 msgstr "Lines Invoiced"
 
@@ -19848,7 +19852,7 @@ msgstr "Link QuickBooks for accounting and payment updates."
 msgid "Link workflow fields to the values their labels name"
 msgstr "Link workflow fields to the values their labels name"
 
-#: src/pages/requests/components/request/Request.tsx:3801
+#: src/pages/requests/components/request/Request.tsx:3798
 msgid "Linked {childLabel} to {resolvedRequestNo} as a sub-process."
 msgstr "Linked {childLabel} to {resolvedRequestNo} as a sub-process."
 
@@ -19979,7 +19983,7 @@ msgstr "Loading agents..."
 msgid "Loading attachments..."
 msgstr "Loading attachments..."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:7219
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:7220
 msgid "Loading Attachments..."
 msgstr ""
 
@@ -19996,7 +20000,7 @@ msgstr "Loading comments..."
 msgid "Loading comments…"
 msgstr "Loading comments…"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:7265
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:7266
 msgid "Loading Comments..."
 msgstr "Loading Comments..."
 
@@ -20035,7 +20039,7 @@ msgstr "Loading files…"
 msgid "Loading folders..."
 msgstr "Loading folders..."
 
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1120
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1129
 msgid "Loading form…"
 msgstr "Loading form…"
 
@@ -20050,7 +20054,7 @@ msgstr "Loading groups..."
 msgid "Loading history..."
 msgstr "Loading history..."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:7294
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:7295
 msgid "Loading History..."
 msgstr ""
 
@@ -20411,7 +20415,7 @@ msgid "Looks good."
 msgstr "Looks good."
 
 #: src/pages/workflows/components/settings/manual-user/RequestNumberPreview.tsx:34
-#: src/pages/workflows/components/WorkflowSettings.tsx:944
+#: src/pages/workflows/components/WorkflowSettings.tsx:959
 msgid "Looks like:"
 msgstr "Looks like:"
 
@@ -20702,7 +20706,7 @@ msgstr "Mark all as read"
 msgid "Mark as done"
 msgstr "Mark as done"
 
-#: src/pages/requests/components/GridView.tsx:1867
+#: src/pages/requests/components/GridView.tsx:1882
 msgid "Mark as Paid"
 msgstr "Mark as Paid"
 
@@ -20848,7 +20852,7 @@ msgid "Match on"
 msgstr "Match on"
 
 #: src/pages/requests/components/request/components/sections/overview/components/line-items/LineItemsCards.tsx:94
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5327
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5328
 msgid "Match Score"
 msgstr "Match Score"
 
@@ -20866,7 +20870,7 @@ msgstr "Match:"
 #: src/pages/requests/components/request/components/sections/history/History.tsx:585
 #: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4852
 #: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4857
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5279
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5280
 #: src/pages/requests/utils/localizeRequestUi.ts:50
 #: src/pages/workflows/components/agent/UserViewPreviews.tsx:62
 msgid "Matched"
@@ -20876,7 +20880,7 @@ msgstr "Matched"
 msgid "Matched documents wait in the approval list until an admin approves or rejects each one."
 msgstr "Matched documents wait in the approval list until an admin approves or rejects each one."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6104
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6105
 msgid "Matched GL Account"
 msgstr "Matched GL Account"
 
@@ -20928,11 +20932,11 @@ msgstr "Matching PO numbers were updated and new ones added. Your other records 
 msgid "Matching…"
 msgstr "Matching…"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5569
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5570
 msgid "Material Group"
 msgstr "Material Group"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5567
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5568
 msgid "Material ID"
 msgstr "Material ID"
 
@@ -20940,7 +20944,7 @@ msgstr "Material ID"
 msgid "Matter found"
 msgstr "Matter found"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6341
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6342
 msgid "Matter Reference"
 msgstr "Matter Reference"
 
@@ -20948,7 +20952,7 @@ msgstr "Matter Reference"
 msgid "Matter Validation"
 msgstr "Matter Validation"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6391
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6392
 msgid "Matter Validation Rules"
 msgstr "Matter Validation Rules"
 
@@ -21235,11 +21239,11 @@ msgstr "Minimum 8 characters"
 msgid "Minutes"
 msgstr "Minutes"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6048
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6049
 msgid "Mismatches"
 msgstr "Mismatches"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6053
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6054
 msgid "Mismatches Found"
 msgstr "Mismatches Found"
 
@@ -21934,7 +21938,7 @@ msgstr "Needs attention"
 msgid "needs engineering review"
 msgstr "needs engineering review"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6364
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6365
 msgid "Needs Manual Entry"
 msgstr "Needs Manual Entry"
 
@@ -21967,7 +21971,7 @@ msgstr "Net 30 Days"
 msgid "Net Amount"
 msgstr "Net Amount"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5574
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5575
 msgid "Net Value"
 msgstr "Net Value"
 
@@ -22143,14 +22147,14 @@ msgstr "New record"
 msgid "New Report"
 msgstr "New Report"
 
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1089
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1098
 msgid "New request"
 msgstr "New request"
 
 #: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1049
 #: src/pages/requests/components/request/components/newrequest/FileUpload.tsx:1171
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:422
 #: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:423
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:424
 msgid "New Request"
 msgstr "New Request"
 
@@ -22193,7 +22197,7 @@ msgstr "New Submission"
 msgid "New submission in"
 msgstr "New submission in"
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:677
+#: src/pages/workflows/components/WorkflowSettings.tsx:692
 msgid "New Submission offers Upload or Use form side by side."
 msgstr "New Submission offers Upload or Use form side by side."
 
@@ -22338,7 +22342,7 @@ msgstr "Next stages"
 msgid "Next step"
 msgstr "Next step"
 
-#: src/pages/workflows/components/settings/EmailPanelShell.tsx:142
+#: src/pages/workflows/components/settings/EmailPanelShell.tsx:146
 msgid "Next step: {nextNames}"
 msgstr "Next step: {nextNames}"
 
@@ -22353,7 +22357,7 @@ msgstr "Next week (Mon–Fri)"
 #: src/pages/reports/components/ReportsListView.tsx:270
 #: src/pages/requests/components/request/components/agent-result/AgentResultView.tsx:557
 #: src/pages/requests/components/request/components/agent-result/DocumentPrepResultView.tsx:119
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6370
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6371
 #: src/pages/requests/components/workflow-request/chat/NextQuestion.tsx:57
 #: src/pages/requests/components/workflow-request/chat/NextQuestion.tsx:60
 #: src/pages/settings/components/tables/SlaStepsField.tsx:123
@@ -22378,8 +22382,8 @@ msgstr "No {sysName} connection yet"
 msgid "No account found, choose one"
 msgstr "No account found, choose one"
 
-#: src/pages/requests/components/GridView.tsx:1537
-#: src/pages/requests/components/GridView.tsx:1541
+#: src/pages/requests/components/GridView.tsx:1552
+#: src/pages/requests/components/GridView.tsx:1556
 msgid "No action"
 msgstr "No action"
 
@@ -22639,7 +22643,7 @@ msgid "No Data Available"
 msgstr "No Data Available"
 
 #: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:1209
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1376
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1385
 msgid "No data available yet."
 msgstr "No data available yet."
 
@@ -22945,7 +22949,7 @@ msgstr "No image yet."
 msgid "No inner columns yet: every field of the nested rows is kept. Add columns to choose and name them."
 msgstr "No inner columns yet: every field of the nested rows is kept. Add columns to choose and name them."
 
-#: src/pages/requests/components/request/Request.tsx:3739
+#: src/pages/requests/components/request/Request.tsx:3736
 msgid "No instance ID available to share"
 msgstr "No instance ID available to share"
 
@@ -22996,7 +23000,7 @@ msgstr "no license yet"
 msgid "No line items available for this quote."
 msgstr "No line items available for this quote."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6721
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6722
 msgid "No line items found for this back order record"
 msgstr "No line items found for this back order record"
 
@@ -23136,7 +23140,7 @@ msgstr "No name"
 msgid "No new matches found."
 msgstr "No new matches found."
 
-#: src/pages/workflows/components/settings/EmailPanelShell.tsx:143
+#: src/pages/workflows/components/settings/EmailPanelShell.tsx:147
 msgid "No next step yet"
 msgstr "No next step yet"
 
@@ -23871,7 +23875,7 @@ msgstr "Not marked both duplicate and possible duplicate"
 #: src/pages/requests/components/request/components/sections/history/History.tsx:595
 #: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4855
 #: src/pages/requests/components/request/components/sections/overview/Overview.tsx:4858
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5280
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5281
 #: src/pages/requests/utils/localizeRequestUi.ts:54
 msgid "Not Matched"
 msgstr "Not Matched"
@@ -24275,7 +24279,7 @@ msgstr "Number of forms"
 msgid "Number of rows"
 msgstr "Number of rows"
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:784
+#: src/pages/workflows/components/WorkflowSettings.tsx:799
 msgid "Number parts"
 msgstr "Number parts"
 
@@ -25425,7 +25429,7 @@ msgstr "Pages"
 msgid "Paid"
 msgstr "Paid"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6252
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6253
 msgid "Paid Date"
 msgstr "Paid Date"
 
@@ -25638,11 +25642,11 @@ msgstr "Payment cancelled. Nothing was charged."
 msgid "Payment Channel"
 msgstr "Payment Channel"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6298
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6299
 msgid "Payment Completion Insights"
 msgstr "Payment Completion Insights"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6158
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6159
 msgid "Payment Deadlines & Terms"
 msgstr "Payment Deadlines & Terms"
 
@@ -25694,13 +25698,13 @@ msgstr "Payment Status"
 #: src/pages/requests/components/request/components/newrequest/poFlow/components/EditFieldMappings.tsx:49
 #: src/pages/requests/components/request/components/sections/overview/components/properties/Properties.tsx:39
 #: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5141
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6163
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6164
 #: src/pages/requests/utils/localizeRequestUi.ts:21
 #: src/pages/requests/utils/localizeRequestUi.ts:37
 msgid "Payment Terms"
 msgstr "Payment Terms"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6152
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6153
 msgid "Payment Terms Analysis"
 msgstr "Payment Terms Analysis"
 
@@ -25708,7 +25712,7 @@ msgstr "Payment Terms Analysis"
 msgid "Payment terms are Net 30, as on the PO."
 msgstr "Payment terms are Net 30, as on the PO."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6310
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6311
 msgid "Payment terms are verified by cross-referencing values extracted from invoice headers against agreed vendor contract parameters. Late fees may apply if settlement exceeds due date boundaries."
 msgstr "Payment terms are verified by cross-referencing values extracted from invoice headers against agreed vendor contract parameters. Late fees may apply if settlement exceeds due date boundaries."
 
@@ -25757,7 +25761,7 @@ msgstr "Peak usage period"
 msgid "Pen width"
 msgstr "Pen width"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6794
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6795
 msgid "pending"
 msgstr "pending"
 
@@ -25780,7 +25784,7 @@ msgstr "Pending classification"
 msgid "Pending delivery items."
 msgstr "Pending delivery items."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6624
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6625
 msgid "Pending Items"
 msgstr "Pending Items"
 
@@ -25788,7 +25792,7 @@ msgstr "Pending Items"
 msgid "Pending Payments"
 msgstr "Pending Payments"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6643
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6644
 msgid "Pending PO Balance"
 msgstr "Pending PO Balance"
 
@@ -25800,13 +25804,13 @@ msgstr "Pending Review"
 #: src/pages/workflows/components/ask-ai/useStepFixes.ts:95
 #: src/pages/workflows/components/settings/common/PeopleChipPicker.tsx:136
 #: src/pages/workflows/components/settings/ManualUserSettingsPanel.tsx:642
-#: src/pages/workflows/components/WorkflowSettings.tsx:441
+#: src/pages/workflows/components/WorkflowSettings.tsx:445
 msgid "People"
 msgstr "People"
 
 #: src/pages/workflows/components/settings/manual-user/StartSourceCard.tsx:124
-msgid "People attach the invoice when they fill in the form."
-msgstr "People attach the invoice when they fill in the form."
+#~ msgid "People attach the invoice when they fill in the form."
+#~ msgstr "People attach the invoice when they fill in the form."
 
 #: src/pages/workflows/components/settings/EndNodeSettings.tsx:127
 msgid "People can restart a finished request. It goes back to {restartName}."
@@ -25824,7 +25828,11 @@ msgstr "People connected"
 #~ msgid "People in these roles can make MCP keys. What they can do with a key is still decided by their other permissions. No role has it until you tick it."
 #~ msgstr "People in these roles can make MCP keys. What they can do with a key is still decided by their other permissions. No role has it until you tick it."
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:1021
+#: src/pages/workflows/components/settings/manual-user/StartSourceCard.tsx:124
+msgid "People upload the file first; the form follows."
+msgstr "People upload the file first; the form follows."
+
+#: src/pages/workflows/components/WorkflowSettings.tsx:1036
 msgid "People who look after every request of this workflow."
 msgstr "People who look after every request of this workflow."
 
@@ -26010,7 +26018,7 @@ msgstr "Pick a time between {0} and {1}."
 msgid "Pick at least one email type for WatchFox to forward."
 msgstr "Pick at least one email type for WatchFox to forward."
 
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:745
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:754
 msgid "Pick at least one form before you submit."
 msgstr "Pick at least one form before you submit."
 
@@ -26050,7 +26058,7 @@ msgstr "Pick it in Workflow settings"
 msgid "Pick KPIs and charts"
 msgstr "Pick KPIs and charts"
 
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:744
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:753
 msgid "Pick one form before you submit."
 msgstr "Pick one form before you submit."
 
@@ -26070,7 +26078,7 @@ msgstr "Pick one or more forms"
 #~ msgid "Pick one or more forms. Required forms are always included."
 #~ msgstr "Pick one or more forms. Required forms are always included."
 
-#: src/pages/workflows/components/settings/EmailPanelShell.tsx:113
+#: src/pages/workflows/components/settings/EmailPanelShell.tsx:117
 msgid "Pick one. You can change it later."
 msgstr "Pick one. You can change it later."
 
@@ -26326,7 +26334,7 @@ msgstr "Plan ends {0}"
 msgid "Plan: {q}"
 msgstr "Plan: {q}"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5570
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5571
 msgid "Plant"
 msgstr "Plant"
 
@@ -26364,7 +26372,8 @@ msgstr "Please add at least one person who needs to sign."
 msgid "Please assign a folder for all files before proceeding."
 msgstr "Please assign a folder for all files before proceeding."
 
-#: src/pages/requests/components/request/Request.tsx:2959
+#: src/pages/requests/components/request/Request.tsx:2956
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:741
 msgid "Please attach at least one file before continuing."
 msgstr "Please attach at least one file before continuing."
 
@@ -26377,19 +26386,19 @@ msgid "Please click 'Verify' to validate this supplier and ensure vendor complia
 msgstr "Please click 'Verify' to validate this supplier and ensure vendor compliance."
 
 #. placeholder {0}: missingChecklistItem.label
-#: src/pages/requests/components/request/Request.tsx:2949
+#: src/pages/requests/components/request/Request.tsx:2946
 msgid "Please complete \"{0}\" before continuing."
 msgstr "Please complete \"{0}\" before continuing."
 
-#: src/pages/requests/components/request/Request.tsx:2880
+#: src/pages/requests/components/request/Request.tsx:2877
 msgid "Please complete \"{fieldLabel}\" before continuing."
 msgstr "Please complete \"{fieldLabel}\" before continuing."
 
-#: src/pages/requests/components/request/Request.tsx:2934
+#: src/pages/requests/components/request/Request.tsx:2931
 msgid "Please complete \"{fieldLabel}\" in {formName} before continuing."
 msgstr "Please complete \"{fieldLabel}\" in {formName} before continuing."
 
-#: src/pages/requests/components/request/Request.tsx:2998
+#: src/pages/requests/components/request/Request.tsx:2995
 msgid "Please complete all required fields before continuing."
 msgstr "Please complete all required fields before continuing."
 
@@ -26427,11 +26436,11 @@ msgstr "Please complete these required fields: {0} and {1}."
 msgid "Please complete these required fields: {rest}, and {last}."
 msgstr "Please complete these required fields: {rest}, and {last}."
 
-#: src/pages/requests/components/request/Request.tsx:2966
+#: src/pages/requests/components/request/Request.tsx:2963
 msgid "Please confirm your signature before continuing."
 msgstr "Please confirm your signature before continuing."
 
-#: src/pages/requests/components/request/Request.tsx:2919
+#: src/pages/requests/components/request/Request.tsx:2916
 msgid "Please correct {tableMessage}"
 msgstr "Please correct {tableMessage}"
 
@@ -26615,12 +26624,12 @@ msgstr "Please fill the required field: Password"
 msgid "Please fill the required fields: {0}"
 msgstr "Please fill the required fields: {0}"
 
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:557
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:762
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:558
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:771
 msgid "Please fill these mandatory fields in {formName}:"
 msgstr "Please fill these mandatory fields in {formName}:"
 
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:798
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:807
 msgid "Please fill these mandatory fields to submit:"
 msgstr "Please fill these mandatory fields to submit:"
 
@@ -26715,7 +26724,7 @@ msgstr "Please sign in with {loginType} to continue."
 msgid "Please sign in with your email and password to continue."
 msgstr "Please sign in with your email and password to continue."
 
-#: src/pages/requests/components/request/Request.tsx:2980
+#: src/pages/requests/components/request/Request.tsx:2977
 msgid "Please sign the document before continuing. Open the PDF attachment and click Sign."
 msgstr "Please sign the document before continuing. Open the PDF attachment and click Sign."
 
@@ -26814,7 +26823,7 @@ msgstr "PO #"
 msgid "PO Amount"
 msgstr "PO Amount"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5483
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5484
 #: src/pages/requests/utils/localizeRequestUi.ts:23
 msgid "PO Date"
 msgstr "PO Date"
@@ -26826,7 +26835,7 @@ msgstr "PO file"
 
 #. placeholder {0}: totalRemainingUnits === 1 ? '' : 's'
 #. placeholder {1}: pendingItemsCount === 1 ? '' : 's'
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6505
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6506
 msgid "PO fulfillment is partial: {totalRemainingUnits} unit{0} across {pendingItemsCount} line item{1} remain unfulfilled. This invoice accounts for {totalReceivedUnits} of {totalPoQty} ordered units."
 msgstr "PO fulfillment is partial: {totalRemainingUnits} unit{0} across {pendingItemsCount} line item{1} remain unfulfilled. This invoice accounts for {totalReceivedUnits} of {totalPoQty} ordered units."
 
@@ -26850,11 +26859,11 @@ msgstr "PO issuer or procurement contact"
 msgid "PO Line Item"
 msgstr "PO Line Item"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:7126
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:7127
 msgid "PO Line Items"
 msgstr "PO Line Items"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6668
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6669
 msgid "PO Line Items & Backorder Reconciliation"
 msgstr "PO Line Items & Backorder Reconciliation"
 
@@ -26904,7 +26913,7 @@ msgstr "PO master with PO number, vendor, order date, total amount and status"
 msgid "PO Matching"
 msgstr "PO Matching"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5275
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5276
 msgid "PO Matching Analysis"
 msgstr "PO Matching Analysis"
 
@@ -26922,12 +26931,12 @@ msgstr "PO not in PO master."
 #: src/pages/requests/components/columns/useDynamicColumns.tsx:2106
 #: src/pages/requests/components/request/components/newrequest/SummaryScreen.tsx:216
 #: src/pages/requests/components/request/components/newrequest/SummaryScreen.tsx:260
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5452
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5453
 #: src/pages/requests/utils/localizeRequestUi.ts:25
 msgid "PO Number"
 msgstr "PO Number"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6695
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6696
 msgid "PO Qty"
 msgstr "PO Qty"
 
@@ -26942,7 +26951,7 @@ msgstr "PO Setup"
 
 #: src/pages/requests/components/request/components/Header.tsx:1889
 #: src/pages/requests/components/request/components/newrequest/SummaryScreen.tsx:291
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5725
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5726
 msgid "PO Value"
 msgstr "PO Value"
 
@@ -27234,7 +27243,7 @@ msgstr "Press Run to see what the agent does with this input."
 #: src/pages/workflows/components/settings/common/AgentMappingPreview.tsx:75
 #: src/pages/workflows/components/settings/document-designer/DocumentTemplateDesigner.tsx:1031
 #: src/pages/workflows/components/settings/email/EmailStepPreviews.tsx:292
-#: src/pages/workflows/components/settings/EmailPanelShell.tsx:225
+#: src/pages/workflows/components/settings/EmailPanelShell.tsx:229
 #: src/pages/workflows/components/settings/manual-user/StageFormAccessSection.tsx:240
 msgid "Preview"
 msgstr "Preview"
@@ -27257,7 +27266,7 @@ msgstr "Preview (first rows):"
 msgid "Preview & Confirm"
 msgstr "Preview & Confirm"
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:737
+#: src/pages/workflows/components/WorkflowSettings.tsx:752
 msgid "Preview and request title use the main form's fields."
 msgstr "Preview and request title use the main form's fields."
 
@@ -27377,7 +27386,7 @@ msgstr "Print documents"
 msgid "Print file"
 msgstr "Print file"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6592
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6593
 msgid "Prior Ticket"
 msgstr "Prior Ticket"
 
@@ -27453,7 +27462,7 @@ msgstr "processing"
 #: src/pages/folders/components/Upload/Upload.tsx:4979
 #: src/pages/requests/components/request/components/agent-result/AgentSummaryCard.tsx:52
 #: src/pages/requests/components/request/components/agent-result/AgentSummaryCard.tsx:59
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:885
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:894
 #: src/pages/workflows/components/settings/common/AgentDataHistory.tsx:52
 msgid "Processing"
 msgstr "Processing"
@@ -27471,7 +27480,7 @@ msgstr "Processing & Bottlenecks"
 msgid "Processing active"
 msgstr "Processing active"
 
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:418
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:419
 msgid "Processing Document..."
 msgstr "Processing Document..."
 
@@ -27650,7 +27659,7 @@ msgstr "Publish workflow"
 #: src/pages/settings/components/license/LicenseRecentResources.tsx:456
 #: src/pages/workflows/components/header/BuilderHeader.tsx:423
 #: src/pages/workflows/components/Table.tsx:630
-#: src/pages/workflows/components/WorkflowSettings.tsx:425
+#: src/pages/workflows/components/WorkflowSettings.tsx:429
 msgid "Published"
 msgstr "Published"
 
@@ -27782,7 +27791,7 @@ msgstr "QR code for your authenticator app"
 msgid "Qty"
 msgstr "Qty"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5572
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5573
 msgid "Qty / UOM"
 msgstr "Qty / UOM"
 
@@ -27815,7 +27824,7 @@ msgstr "Quality Certificates"
 msgid "Quantity"
 msgstr "Quantity"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5804
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5805
 msgid "Quantity (Inv / PO)"
 msgstr "Quantity (Inv / PO)"
 
@@ -27918,7 +27927,7 @@ msgstr "Quote agent · prepares quotes"
 msgid "Quote changed after the PDF was generated"
 msgstr "Quote changed after the PDF was generated"
 
-#: src/pages/requests/components/request/Request.tsx:3874
+#: src/pages/requests/components/request/Request.tsx:3871
 msgid "Quote data has changed. Regenerate the PDF before you continue."
 msgstr "Quote data has changed. Regenerate the PDF before you continue."
 
@@ -28015,7 +28024,7 @@ msgstr "Re-quote"
 #: src/pages/requests/components/request/components/agent-result/AgentNodeTab.tsx:205
 #: src/pages/requests/components/request/components/agent-result/AgentNodeTab.tsx:267
 #: src/pages/requests/components/request/components/agent-result/AgentRerunDialog.tsx:187
-#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:144
+#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:149
 msgid "Re-run"
 msgstr "Re-run"
 
@@ -28451,7 +28460,7 @@ msgstr "Recommended"
 msgid "Recommended {0} fields for “{1}”. Adjust them below, then continue."
 msgstr "Recommended {0} fields for “{1}”. Adjust them below, then continue."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6554
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6555
 msgid "Recommended Action"
 msgstr "Recommended Action"
 
@@ -28670,7 +28679,7 @@ msgstr "Regenerate PDF"
 msgid "Region"
 msgstr "Region"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6060
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6061
 msgid "Registry Verification Log"
 msgstr "Registry Verification Log"
 
@@ -29171,7 +29180,7 @@ msgstr "Report"
 msgid "Report Builder"
 msgstr "Report Builder"
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:982
+#: src/pages/workflows/components/WorkflowSettings.tsx:997
 msgid "Report buttons"
 msgstr "Report buttons"
 
@@ -29281,23 +29290,23 @@ msgstr "Request {requestNo} created."
 msgid "Request {requestNo} has been moved successfully."
 msgstr "Request {requestNo} has been moved successfully."
 
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:863
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:872
 msgid "Request {requestNo} submitted successfully."
 msgstr "Request {requestNo} submitted successfully."
 
-#: src/pages/requests/components/request/Request.tsx:3260
+#: src/pages/requests/components/request/Request.tsx:3257
 msgid "Request {resolvedRequestNo} action \"{action}\" completed successfully"
 msgstr "Request {resolvedRequestNo} action \"{action}\" completed successfully"
 
-#: src/pages/requests/components/request/Request.tsx:3228
+#: src/pages/requests/components/request/Request.tsx:3225
 msgid "Request {resolvedRequestNo} is being processed."
 msgstr "Request {resolvedRequestNo} is being processed."
 
-#: src/pages/requests/components/request/Request.tsx:3308
+#: src/pages/requests/components/request/Request.tsx:3305
 msgid "Request {resolvedRequestNo} re-initiated successfully"
 msgstr "Request {resolvedRequestNo} re-initiated successfully"
 
-#: src/pages/requests/components/request/Request.tsx:3259
+#: src/pages/requests/components/request/Request.tsx:3256
 msgid "Request {resolvedRequestNo} submitted successfully"
 msgstr "Request {resolvedRequestNo} submitted successfully"
 
@@ -29328,7 +29337,7 @@ msgstr "Request details"
 msgid "Request form field"
 msgstr "Request form field"
 
-#: src/pages/requests/components/request/Request.tsx:3428
+#: src/pages/requests/components/request/Request.tsx:3425
 msgid "Request is being processed."
 msgstr "Request is being processed."
 
@@ -29351,8 +29360,8 @@ msgstr "Request No"
 
 #: src/pages/workflows/components/settings/common/AgentFormMappingEditor.tsx:298
 #: src/pages/workflows/components/settings/manual-user/RequestNumberPreview.tsx:21
-#: src/pages/workflows/components/WorkflowSettings.tsx:434
-#: src/pages/workflows/components/WorkflowSettings.tsx:746
+#: src/pages/workflows/components/WorkflowSettings.tsx:438
+#: src/pages/workflows/components/WorkflowSettings.tsx:761
 msgid "Request number"
 msgstr "Request number"
 
@@ -29368,7 +29377,7 @@ msgstr "Request numbers"
 msgid "Request Owner"
 msgstr "Request Owner"
 
-#: src/pages/requests/components/request/Request.tsx:3447
+#: src/pages/requests/components/request/Request.tsx:3444
 msgid "Request saved successfully"
 msgstr "Request saved successfully"
 
@@ -29377,7 +29386,7 @@ msgid "Request sent. Ezofis support will contact you."
 msgstr "Request sent. Ezofis support will contact you."
 
 #: src/pages/requests/components/request/components/Header.tsx:974
-#: src/pages/requests/components/request/Request.tsx:3761
+#: src/pages/requests/components/request/Request.tsx:3758
 msgid "Request shared successfully"
 msgstr "Request shared successfully"
 
@@ -29388,15 +29397,15 @@ msgid "Request Status"
 msgstr "Request Status"
 
 #: src/pages/folders/components/StartWorkflowView.tsx:434
-#: src/pages/requests/components/request/Request.tsx:3448
+#: src/pages/requests/components/request/Request.tsx:3445
 msgid "Request submitted successfully"
 msgstr "Request submitted successfully"
 
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:864
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:873
 msgid "Request submitted successfully."
 msgstr "Request submitted successfully."
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:968
+#: src/pages/workflows/components/WorkflowSettings.tsx:983
 msgid "Request tabs"
 msgstr "Request tabs"
 
@@ -29938,7 +29947,7 @@ msgstr "Review Column Mapping"
 msgid "Review fields before saving..."
 msgstr "Review fields before saving..."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6524
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6525
 msgid "Review line item fulfillment against purchase order terms and vendor delivery schedule."
 msgstr "Review line item fulfillment against purchase order terms and vendor delivery schedule."
 
@@ -30452,7 +30461,7 @@ msgstr "Rules the agent can look up by id. You write them here as rows."
 #: src/pages/agents/try/TryItTab.tsx:468
 #: src/pages/requests/components/request/components/agent-result/AgentNodeTab.tsx:205
 #: src/pages/requests/components/request/components/agent-result/AgentRerunDialog.tsx:187
-#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:144
+#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:149
 #: src/pages/settings/components/Folders/retention/RetentionSections.tsx:1068
 #: src/pages/workflows/components/settings/common/AgentCheckTester.tsx:44
 #: src/pages/workflows/components/settings/common/run-panel/AgentRunHistory.tsx:36
@@ -30798,7 +30807,7 @@ msgstr "SAP ERP Connection"
 msgid "SAP Field"
 msgstr "SAP Field"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6175
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6176
 msgid "SAP Invoice Status"
 msgstr "SAP Invoice Status"
 
@@ -30842,7 +30851,7 @@ msgstr "Satisfied when"
 #: src/pages/workflows/components/settings/common/run-panel/AgentSaveTestCase.tsx:136
 #: src/pages/workflows/components/settings/document-designer/DocumentTemplateDesigner.tsx:1041
 #: src/pages/workflows/components/settings/document-designer/templateLibrary/PdfTemplateDialogs.tsx:277
-#: src/pages/workflows/components/WorkflowSettings.tsx:1128
+#: src/pages/workflows/components/WorkflowSettings.tsx:1143
 msgid "Save"
 msgstr "Save"
 
@@ -31396,7 +31405,7 @@ msgid "Scoped, shown once"
 msgstr "Scoped, shown once"
 
 #: src/pages/requests/components/request/components/sections/overview/LineItemTable.tsx:655
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5726
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5727
 #: src/pages/workflows/components/settings/common/AgentUserViewCards.tsx:63
 msgid "Score"
 msgstr "Score"
@@ -31870,7 +31879,7 @@ msgstr "Secure your account"
 msgid "Security"
 msgstr "Security"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5971
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5972
 msgid "Security & Auditing Policy"
 msgstr "Security & Auditing Policy"
 
@@ -32262,7 +32271,7 @@ msgstr "Select Quote 1, 2, or 3 to preview"
 msgid "Select recipients"
 msgstr "Select recipients"
 
-#: src/pages/requests/components/GridView.tsx:1129
+#: src/pages/requests/components/GridView.tsx:1135
 msgid "Select request"
 msgstr "Select request"
 
@@ -32498,11 +32507,11 @@ msgid "Send a short request. I'll show what the agent decides and why."
 msgstr "Send a short request. I'll show what the agent decides and why."
 
 #: src/pages/workflows/components/settings/email/EmailStepPreviews.tsx:256
-#: src/pages/workflows/components/settings/EmailPanelShell.tsx:189
+#: src/pages/workflows/components/settings/EmailPanelShell.tsx:193
 msgid "Send an email"
 msgstr "Send an email"
 
-#: src/pages/workflows/components/settings/EmailPanelShell.tsx:186
+#: src/pages/workflows/components/settings/EmailPanelShell.tsx:190
 msgid "Send an email when the workflow reaches this step."
 msgstr "Send an email when the workflow reaches this step."
 
@@ -32627,7 +32636,7 @@ msgstr "Sending"
 msgid "Sending a 6-digit code to <0>{targetEmail}</0>…"
 msgstr "Sending a 6-digit code to <0>{targetEmail}</0>…"
 
-#: src/pages/workflows/components/settings/EmailPanelShell.tsx:119
+#: src/pages/workflows/components/settings/EmailPanelShell.tsx:123
 msgid "Sending is a preview. Nothing below is saved, and this step still reads incoming emails."
 msgstr "Sending is a preview. Nothing below is saved, and this step still reads incoming emails."
 
@@ -32764,11 +32773,11 @@ msgstr "Set access privileges"
 msgid "Set all to:"
 msgstr "Set all to:"
 
-#: src/pages/workflows/components/settings/EmailPanelShell.tsx:150
+#: src/pages/workflows/components/settings/EmailPanelShell.tsx:154
 msgid "Set by the line on the canvas. It receives the email, its body and attachments."
 msgstr "Set by the line on the canvas. It receives the email, its body and attachments."
 
-#: src/pages/workflows/components/settings/EmailPanelShell.tsx:149
+#: src/pages/workflows/components/settings/EmailPanelShell.tsx:153
 msgid "Set by the line on the canvas. The request moves on as soon as the email is sent."
 msgstr "Set by the line on the canvas. The request moves on as soon as the email is sent."
 
@@ -32984,7 +32993,7 @@ msgstr "Settings for each step"
 #: src/pages/workflows/components/PropertiesPanel.tsx:708
 #: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:665
 #: src/pages/workflows/components/settings/APAgentPanel.tsx:87
-#: src/pages/workflows/components/settings/EmailPanelShell.tsx:89
+#: src/pages/workflows/components/settings/EmailPanelShell.tsx:93
 #: src/pages/workflows/components/settings/SectionTabsPanel.tsx:113
 msgid "Setup"
 msgstr "Setup"
@@ -33211,7 +33220,7 @@ msgstr "Shipping documents folder"
 msgid "Short must-do and must-not-do statements."
 msgstr "Short must-do and must-not-do statements."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6772
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6773
 msgid "Short Ship"
 msgstr "Short Ship"
 
@@ -33312,7 +33321,7 @@ msgstr "Show Folder Configuration in Settings"
 msgid "Show folders only"
 msgstr "Show folders only"
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:678
+#: src/pages/workflows/components/WorkflowSettings.tsx:693
 msgid "Show form on initiate"
 msgstr "Show form on initiate"
 
@@ -34024,7 +34033,7 @@ msgstr "SLA"
 msgid "SLA {span}"
 msgstr "SLA {span}"
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:439
+#: src/pages/workflows/components/WorkflowSettings.tsx:443
 msgid "SLA & business hours"
 msgstr "SLA & business hours"
 
@@ -34266,7 +34275,7 @@ msgstr "Source File"
 #~ msgid "Source File:"
 #~ msgstr "Source File:"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5460
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5461
 msgid "Source System"
 msgstr "Source System"
 
@@ -34438,6 +34447,10 @@ msgstr "Start from an Excel or CSV file"
 #: src/pages/requests/components/request/components/generic-overview/QuoteVariantCards.tsx:532
 msgid "Start from an existing quote:"
 msgstr "Start from an existing quote:"
+
+#: src/pages/workflows/components/settings/manual-user/StartSourceCard.tsx:121
+msgid "Start from an uploaded file"
+msgstr "Start from an uploaded file"
 
 #: src/pages/agents/new/TemplateGallery.tsx:161
 msgid "Start from blank"
@@ -34646,7 +34659,7 @@ msgstr "Static credit trend for {selectedMonth}"
 #: src/pages/staff/license/LicenseCenterSection.tsx:374
 #: src/pages/workflows/components/Table.tsx:190
 #: src/pages/workflows/components/Table.tsx:628
-#: src/pages/workflows/components/WorkflowSettings.tsx:623
+#: src/pages/workflows/components/WorkflowSettings.tsx:638
 #: src/pages/workflows/components/WorkflowSlaReportModal.tsx:180
 #: src/pages/workflows/components/WorkflowSlaReportModal.tsx:460
 msgid "Status"
@@ -34744,7 +34757,7 @@ msgstr "Step 4"
 msgid "Step 5"
 msgstr "Step 5"
 
-#: src/pages/workflows/components/settings/EmailPanelShell.tsx:194
+#: src/pages/workflows/components/settings/EmailPanelShell.tsx:198
 msgid "Step action"
 msgstr "Step action"
 
@@ -35021,7 +35034,7 @@ msgstr "Suggest more columns"
 msgid "Suggested {schemaKpiCount} KPIs and {schemaChartCount} charts"
 msgstr "Suggested {schemaKpiCount} KPIs and {schemaChartCount} charts"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6099
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6100
 msgid "Suggested Allocation"
 msgstr "Suggested Allocation"
 
@@ -35092,7 +35105,7 @@ msgstr "Supplier address isn't our Bill-To"
 msgid "Supplier Conflict"
 msgstr "Supplier Conflict"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6009
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6010
 msgid "Supplier Details"
 msgstr "Supplier Details"
 
@@ -35104,7 +35117,7 @@ msgstr "Supplier details differ."
 msgid "Supplier Follow-ups"
 msgstr "Supplier Follow-ups"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5479
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5480
 msgid "Supplier ID"
 msgstr "Supplier ID"
 
@@ -35142,11 +35155,11 @@ msgstr "Supplier physical billing address"
 msgid "Supplier Risk Radar"
 msgstr "Supplier Risk Radar"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6028
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6029
 msgid "Supplier Status"
 msgstr "Supplier Status"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5978
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5979
 msgid "Supplier tax identity and banking details."
 msgstr "Supplier tax identity and banking details."
 
@@ -35165,7 +35178,7 @@ msgstr "Supplier Verification"
 msgid "Supplier verification completed: {0}"
 msgstr "Supplier verification completed: {0}"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5990
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5991
 msgid "Supplier Verification Registry"
 msgstr "Supplier Verification Registry"
 
@@ -36351,7 +36364,7 @@ msgstr "The column that is different on every row, like a code. Same value: row 
 msgid "The column that is different on every row, like a code. The agent finds each row by it."
 msgstr "The column that is different on every row, like a code. The agent finds each row by it."
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:954
+#: src/pages/workflows/components/WorkflowSettings.tsx:969
 msgid "The columns and cards people see on the Kanban board."
 msgstr "The columns and cards people see on the Kanban board."
 
@@ -36953,15 +36966,15 @@ msgstr "The request still moves on. Failed saves show on the request."
 msgid "The request was cancelled."
 msgstr "The request was cancelled."
 
-#: src/pages/requests/components/request/Request.tsx:3806
+#: src/pages/requests/components/request/Request.tsx:3803
 msgid "The request was created, but it could not be linked to {resolvedRequestNo}."
 msgstr "The request was created, but it could not be linked to {resolvedRequestNo}."
 
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:911
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:920
 msgid "The request was created, but its sub-process could not be linked."
 msgstr "The request was created, but its sub-process could not be linked."
 
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:869
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:878
 msgid "The request was created, but the comments could not be saved."
 msgstr "The request was created, but the comments could not be saved."
 
@@ -37244,7 +37257,7 @@ msgstr "The table's rows come from here and stay up to date."
 msgid "The tables could not be loaded."
 msgstr "The tables could not be loaded."
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:967
+#: src/pages/workflows/components/WorkflowSettings.tsx:982
 msgid "The tabs on this workflow's request list."
 msgstr "The tabs on this workflow's request list."
 
@@ -37351,7 +37364,7 @@ msgstr "The workflow form has no field of this kind."
 msgid "The workflow has no form yet."
 msgstr "The workflow has no form yet."
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:993
+#: src/pages/workflows/components/WorkflowSettings.tsx:1008
 msgid "The working days and hours deadlines count in."
 msgstr "The working days and hours deadlines count in."
 
@@ -37759,7 +37772,7 @@ msgstr "This folder has no date fields, so only the upload date and the last act
 msgid "This folder is already switching storage. Wait for it to finish, then try again."
 msgstr "This folder is already switching storage. Wait for it to finish, then try again."
 
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:550
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:551
 msgid "this form"
 msgstr "this form"
 
@@ -37799,7 +37812,7 @@ msgstr "This image could not be read. Try another file."
 msgid "This instruction belongs to the agent. It applies to the agent in every workflow of your company, not only this one."
 msgstr "This instruction belongs to the agent. It applies to the agent in every workflow of your company, not only this one."
 
-#: src/pages/requests/components/request/Request.tsx:4144
+#: src/pages/requests/components/request/Request.tsx:4141
 msgid "This invoice does not match its purchase order."
 msgstr "This invoice does not match its purchase order."
 
@@ -37921,7 +37934,7 @@ msgid "This request can’t be moved to this stage from its current stage."
 msgstr "This request can’t be moved to this stage from its current stage."
 
 #. placeholder {0}: completionCard.value
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6309
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6310
 msgid "This request has ended at \"{0}\"."
 msgstr "This request has ended at \"{0}\"."
 
@@ -38505,7 +38518,7 @@ msgstr "Total {label}"
 msgid "Total Amount"
 msgstr "Total Amount"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5806
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5807
 msgid "Total Amount (Inv / PO)"
 msgstr "Total Amount (Inv / PO)"
 
@@ -39272,20 +39285,20 @@ msgstr "Unique: no two rows can share this value. Import updates the row with th
 msgid "Unit"
 msgstr "Unit"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5573
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5574
 msgid "Unit Cost"
 msgstr "Unit Cost"
 
 #: src/pages/requests/components/request/components/sections/overview/components/line-items/LineItemsCards.tsx:89
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6707
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6708
 msgid "Unit Price"
 msgstr "Unit Price"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5805
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5806
 msgid "Unit Price (Inv / PO)"
 msgstr "Unit Price (Inv / PO)"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6638
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6639
 msgid "units"
 msgstr "units"
 
@@ -39415,7 +39428,7 @@ msgstr "Untitled Report"
 
 #: src/pages/agents/use/AddToWorkflow.tsx:82
 #: src/pages/workflows/components/header/LeaveWorkflowDialog.tsx:33
-#: src/pages/workflows/components/WorkflowSettings.tsx:527
+#: src/pages/workflows/components/WorkflowSettings.tsx:542
 msgid "Untitled workflow"
 msgstr "Untitled workflow"
 
@@ -39439,7 +39452,7 @@ msgstr "Update available"
 msgid "Update card"
 msgstr "Update card"
 
-#: src/pages/workflows/components/settings/EmailPanelShell.tsx:91
+#: src/pages/workflows/components/settings/EmailPanelShell.tsx:95
 #: src/pages/workflows/components/settings/EndNodeSettings.tsx:119
 #: src/pages/workflows/components/settings/SectionTabsPanel.tsx:136
 msgid "Update data"
@@ -39568,8 +39581,8 @@ msgstr "Upgrade to make changes"
 #: src/pages/requests/components/request/components/sections/attachment/Attachments.tsx:759
 #: src/pages/requests/components/request/components/sections/attachment/Attachments.tsx:810
 #: src/pages/requests/components/workflow-request/components/AttachmentsPanel.tsx:86
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1188
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1497
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1197
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1506
 #: src/pages/settings/components/Folders/FolderSecurityPolicyWizard.tsx:82
 #: src/pages/settings/components/PortalBrandingFields.tsx:180
 msgid "Upload"
@@ -40394,9 +40407,9 @@ msgstr "Vendor list"
 msgid "Vendor list with vendor name, vendor code, contact email, payment terms and credit limit"
 msgstr "Vendor list with vendor name, vendor code, contact email, payment terms and credit limit"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5464
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5939
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6014
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5465
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5940
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6015
 #: src/pages/requests/utils/localizeRequestUi.ts:39
 msgid "Vendor Name"
 msgstr "Vendor Name"
@@ -40405,7 +40418,7 @@ msgstr "Vendor Name"
 msgid "Vendors needing prompt outreach or query resolution"
 msgstr "Vendors needing prompt outreach or query resolution"
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6064
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6065
 msgid "Verification checks supplier address registry, bank details, and business license status against corporate supplier directories and compliance watchlists."
 msgstr "Verification checks supplier address registry, bank details, and business license status against corporate supplier directories and compliance watchlists."
 
@@ -40417,7 +40430,7 @@ msgstr "Verification Code"
 msgid "Verification failed. 1 credit has been refunded."
 msgstr "Verification failed. 1 credit has been refunded."
 
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6037
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6038
 msgid "Verification Rationale"
 msgstr "Verification Rationale"
 
@@ -40681,7 +40694,7 @@ msgstr "View only · Trial ended"
 msgid "View record"
 msgstr "View record"
 
-#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:133
+#: src/pages/requests/components/request/components/agent-result/ApAgentRunRow.tsx:138
 msgid "View run"
 msgstr "View run"
 
@@ -40699,7 +40712,7 @@ msgstr "View suggestions"
 msgid "View-only users"
 msgstr "View-only users"
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:435
+#: src/pages/workflows/components/WorkflowSettings.tsx:439
 msgid "Views"
 msgstr "Views"
 
@@ -41365,7 +41378,7 @@ msgstr "What it takes"
 msgid "What kind of agent?"
 msgstr "What kind of agent?"
 
-#: src/pages/workflows/components/WorkflowSettings.tsx:643
+#: src/pages/workflows/components/WorkflowSettings.tsx:658
 msgid "What people fill in or upload to raise a request, and what the request list shows."
 msgstr "What people fill in or upload to raise a request, and what the request list shows."
 
@@ -41388,7 +41401,7 @@ msgstr "What should I fix?"
 msgid "What should it do?"
 msgstr "What should it do?"
 
-#: src/pages/workflows/components/settings/EmailPanelShell.tsx:114
+#: src/pages/workflows/components/settings/EmailPanelShell.tsx:118
 msgid "What should this step do?"
 msgstr "What should this step do?"
 
@@ -41928,7 +41941,7 @@ msgstr "Width %"
 msgid "Will be deleted"
 msgstr "Will be deleted"
 
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1058
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:1067
 msgid "Will be linked as a sub-process when you submit"
 msgstr "Will be linked as a sub-process when you submit"
 
@@ -42071,7 +42084,7 @@ msgstr "Workflow name (optional)"
 
 #: src/pages/workflows/components/header/BuilderHeader.tsx:452
 #: src/pages/workflows/components/header/BuilderHeader.tsx:456
-#: src/pages/workflows/components/WorkflowSettings.tsx:524
+#: src/pages/workflows/components/WorkflowSettings.tsx:539
 msgid "Workflow settings"
 msgstr "Workflow settings"
 
@@ -42282,7 +42295,7 @@ msgstr "years"
 #: src/pages/reports/components/ReportsListView.tsx:267
 #: src/pages/requests/components/request/components/agent-result/AgentResultView.tsx:559
 #: src/pages/requests/components/request/components/agent-result/DocumentPrepResultView.tsx:118
-#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6369
+#: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6370
 #: src/pages/requests/components/workflow-request/chat/NextQuestion.tsx:51
 #: src/pages/requests/components/workflow-request/chat/NextQuestion.tsx:54
 #: src/pages/settings/components/tables/SlaStepsField.tsx:122
@@ -42392,12 +42405,12 @@ msgstr "You can keep working while it moves"
 msgid "You can look around, but you can't create or change anything until you upgrade."
 msgstr "You can look around, but you can't create or change anything until you upgrade."
 
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:747
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:756
 msgid "You can pick only one form."
 msgstr "You can pick only one form."
 
 #. placeholder {0}: check.max
-#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:748
+#: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:757
 msgid "You can pick up to {0} forms."
 msgstr "You can pick up to {0} forms."
 

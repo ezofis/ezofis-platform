@@ -118,10 +118,10 @@ export default function StartSourceCard() {
       {usesForm && (
         <SettingSwitchRow
           checked={usesDocument}
-          title={t`Ask for the invoice file`}
+          title={t`Start from an uploaded file`}
           help={
             usesDocument
-              ? t`People attach the invoice when they fill in the form.`
+              ? t`People upload the file first; the form follows.`
               : t`Without a file, the agents have nothing to read.`
           }
           onChange={(on) => setInitiateUsing(on ? 'DOCUMENT_FORM' : 'FORM')}
