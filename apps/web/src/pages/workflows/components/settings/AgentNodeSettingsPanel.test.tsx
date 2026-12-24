@@ -1,3 +1,4 @@
+import { ReactFlowProvider } from '@xyflow/react'
 // @vitest-environment jsdom
 import type { Node } from '@xyflow/react'
 import {
@@ -321,5 +322,59 @@ describe('AgentNodeSettingsPanel with an installed agent (directory form: skills
     expect(
       (await screen.findByTestId('agent-save-conflict')).textContent,
     ).toContain('Someone else changed this agent')
+  })
+})
+
+describe('AgentNodeSettingsPanel: "Save step" and unsaved agent changes', () => {
+  const chrome = () => ({
+    icon: 'lucide:bot',
+    onCancel: vi.fn(),
+    onClose: vi.fn(),
+    onRename: vi.fn(),
+    onSave: vi.fn(),
+    title: 'AP step',
+  })
+  const mountWith = (c: ReturnType<typeof chrome>) =>
+    renderWithProviders(
+      // The shell's cards read the canvas (React Flow), as on the real builder page.
+      <ReactFlowProvider>
+        <AgentNodeSettingsPanel chrome={c} node={node} />
+      </ReactFlowProvider>,
+    )
+  const openInstructions = async () => {
+    fireEvent.click(screen.getByRole('tab', { name: /^Agent/ }))
+    const section = await screen.findByTestId('agent-instruction')
+    await within(section).findByText(/Never guess a price/)
+    fireEvent.click(within(section).getByRole('button', { name: 'Edit' }))
+    await waitFor(() => expect(instructionBox()).toBeTruthy())
+  }
+
+  it('saves the step at once when the agent is unchanged', async () => {
+    const c = chrome()
+    mountWith(c)
+    await openInstructions()
+    fireEvent.click(screen.getByText('Save step'))
+    expect(c.onSave).toHaveBeenCalledTimes(1)
+  })
+
+  it('warns instead of dropping changed instructions, and goes on only when asked', async () => {
+    const c = chrome()
+    mountWith(c)
+    await openInstructions()
+    fireEvent.change(instructionBox(), { target: { value: 'New text' } })
+
+    fireEvent.click(screen.getByText('Save step'))
+    expect(
+      await screen.findByText('Your changes to the agent are not saved yet'),
+    ).toBeTruthy()
+    expect(c.onSave).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByText('Go back and save them'))
+    expect(c.onSave).not.toHaveBeenCalled()
+    expect(http.put).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByLabelText('Close settings'))
+    fireEvent.click(await screen.findByText('Continue without them'))
+    expect(c.onClose).toHaveBeenCalledTimes(1)
   })
 })

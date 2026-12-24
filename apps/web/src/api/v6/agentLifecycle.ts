@@ -209,6 +209,28 @@ const ACCEPTED: Record<AgentAccepts, string[]> = {
   form: ['text'],
 }
 
+/**
+ * One agent by slug (`GET agents/{slug}`). Unlike the list, it also finds a
+ * workflow's own copy ("Keep in this workflow only"), which the list hides.
+ * Null when the agent does not exist.
+ */
+export const getAgentOne = async (
+  slug: string,
+): Promise<AgentOverviewItem | null> => {
+  try {
+    const { data } = await axiosV6({
+      headers: tenantHeaders(),
+      method: 'GET',
+      url: `${BASE}/agents/${encodeURIComponent(slug)}`,
+    })
+    return data && typeof data === 'object' ? normalizeOverviewItem(data) : null
+  } catch (e) {
+    if ((e as { response?: { status?: number } })?.response?.status === 404)
+      return null
+    throw e
+  }
+}
+
 export const createAgent = async (
   input: CreateAgentInput,
 ): Promise<CreatedAgent> => {

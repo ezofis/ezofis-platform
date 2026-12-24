@@ -10,7 +10,11 @@ import {
   useRef,
   useState,
 } from 'react'
-import { getAgentsOverview, restoreAgent } from '@/api/v6/agentLifecycle'
+import {
+  getAgentOne,
+  getAgentsOverview,
+  restoreAgent,
+} from '@/api/v6/agentLifecycle'
 import { readinessKey } from '@/api/v6/agentReadiness'
 import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
@@ -74,7 +78,16 @@ export default function AgentDetailPage({ slug, tab }: Props) {
     queryKey: ['agents-overview'],
     retry: false,
   })
-  const agent = list.data?.find((a) => a.slug === slug) ?? null
+  const listed = list.data?.find((a) => a.slug === slug) ?? null
+  // The list hides a workflow's own copy ("Keep in this workflow only"): ask for this one agent so the copy still opens.
+  const one = useQuery({
+    enabled: visible && list.isSuccess && !listed,
+    queryFn: () => getAgentOne(slug),
+    queryKey: ['agent-one', slug],
+    retry: false,
+  })
+  const agent = listed ?? one.data ?? null
+  const workflowCopy = !listed && Boolean(one.data)
 
   // "Agents > <name>" in the top bar.
   const crumbName = agent?.name || slug
@@ -218,7 +231,7 @@ export default function AgentDetailPage({ slug, tab }: Props) {
     </Link>
   )
 
-  if (moduleLoading)
+  if (moduleLoading || (list.isSuccess && !listed && one.isLoading))
     return (
       <div aria-busy='true' className='space-y-3 p-6'>
         <Skeleton className='h-8 w-64' />
@@ -238,7 +251,7 @@ export default function AgentDetailPage({ slug, tab }: Props) {
       </div>
     )
 
-  if (list.isSuccess && !agent)
+  if (list.isSuccess && !agent && (one.isSuccess || one.isError))
     return (
       <div className='space-y-4 p-6'>
         {back}
@@ -326,6 +339,14 @@ export default function AgentDetailPage({ slug, tab }: Props) {
                     color={statusColor(agent.status)}
                     label={statusLabels[agent.status]}
                   />
+                ) : null}
+                {workflowCopy ? (
+                  <span
+                    data-testid='agent-workflow-copy'
+                    title={t`A workflow's own copy of a shared agent. It is not in the Agents list; changes here apply only to that workflow.`}
+                  >
+                    <Badge color='blue' label={t`Workflow copy`} />
+                  </span>
                 ) : null}
                 {agentType ? (
                   <Badge
